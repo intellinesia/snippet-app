@@ -489,7 +489,7 @@ class SettingsPanelState extends State<SettingsPanel> {
               duration: Motion.base,
               reverseDuration: Motion.fast,
               switchInCurve: Motion.enter,
-              switchOutCurve: Motion.exit,
+              switchOutCurve: Motion.reverse,
               // `StackFit.expand`, not the default centered `Stack`: these are
               // full-body screens, and loose constraints would let each one
               // shrink-wrap into the middle of the transition.

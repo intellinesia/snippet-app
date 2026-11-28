@@ -27,8 +27,8 @@ Future<void> showPreviewCanvas(
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: false,
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 240),
-    reverseTransitionDuration: const Duration(milliseconds: 160),
+    transitionDuration: Motion.open,
+    reverseTransitionDuration: Motion.close,
     pageBuilder: (_, __, ___) => _PreviewCanvas(
       client: client,
       images: images,
@@ -37,7 +37,8 @@ Future<void> showPreviewCanvas(
       sheetWidth: sheetWidth,
     ),
     transitionsBuilder: (_, a, __, child) {
-      final curve = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+      final curve = CurvedAnimation(
+          parent: a, curve: Motion.enter, reverseCurve: Motion.reverse);
       return FadeTransition(
         opacity: curve,
         child: ScaleTransition(

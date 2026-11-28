@@ -607,53 +607,65 @@ class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
                     child: Text('${lines.length} lines',
                         maxLines: 1, style: sans(11.5, color: AppColors.fg3)),
                   ),
-                  AppIcon(_expanded ? 'chevron-up' : 'chevron-down',
-                      size: 13, color: AppColors.fg3),
+                  DisclosureChevron(
+                      open: _expanded,
+                      down: true,
+                      size: 13,
+                      color: AppColors.fg3),
                 ]),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.bg,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.border),
+          SizeEase(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.bg,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Text(shown,
+                    maxLines: shownCount,
+                    overflow: TextOverflow.ellipsis,
+                    style: codeMono(12, height: 1.5, color: AppColors.fg2)),
               ),
-              child: Text(shown,
-                  maxLines: shownCount,
-                  overflow: TextOverflow.ellipsis,
-                  style: codeMono(12, height: 1.5, color: AppColors.fg2)),
             ),
           ),
-          if (_expanded) ...[
-            Container(height: 1, color: AppColors.border),
-            SizedBox(
-              height: 34,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(children: [
-                  Expanded(
-                    child: Text('Showing $shownCount of ${lines.length} lines',
-                        style: sans(11.5, color: AppColors.fg3)),
+          Reveal(
+            show: _expanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 1, color: AppColors.border),
+                SizedBox(
+                  height: 34,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(
+                            'Showing $shownCount of ${lines.length} lines',
+                            style: sans(11.5, color: AppColors.fg3)),
+                      ),
+                      DesktopRichButton('Copy',
+                          variant: DesktopRichButtonVariant.secondary,
+                          parentSurface: 1, onTap: () {
+                        Clipboard.setData(ClipboardData(text: widget.text));
+                        toast(context, 'Copied');
+                      }),
+                      const SizedBox(width: 8),
+                      DesktopRichButton('Collapse',
+                          variant: DesktopRichButtonVariant.ghost,
+                          onTap: () => setState(() => _expanded = false)),
+                    ]),
                   ),
-                  DesktopRichButton('Copy',
-                      variant: DesktopRichButtonVariant.secondary,
-                      parentSurface: 1, onTap: () {
-                    Clipboard.setData(ClipboardData(text: widget.text));
-                    toast(context, 'Copied');
-                  }),
-                  const SizedBox(width: 8),
-                  DesktopRichButton('Collapse',
-                      variant: DesktopRichButtonVariant.ghost,
-                      onTap: () => setState(() => _expanded = false)),
-                ]),
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -892,17 +904,20 @@ class _DesktopCodeBlockCardState extends State<DesktopCodeBlockCard> {
             ),
           ),
           Container(height: 1, color: AppColors.border),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: _wrap
-                ? Text(shown,
-                    style: codeMono(12, height: 1.5, color: AppColors.fg1))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Text(shown,
-                        softWrap: false,
-                        style: codeMono(12, height: 1.5, color: AppColors.fg1)),
-                  ),
+          SizeEase(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: _wrap
+                  ? Text(shown,
+                      style: codeMono(12, height: 1.5, color: AppColors.fg1))
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Text(shown,
+                          softWrap: false,
+                          style:
+                              codeMono(12, height: 1.5, color: AppColors.fg1)),
+                    ),
+            ),
           ),
           if (lines.length > 10 || _visible > 10) ...[
             Container(height: 1, color: AppColors.border),
@@ -1024,7 +1039,37 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
     final adds = lines.where((l) => l.$1 == 'add').length;
     final dels = lines.where((l) => l.$1 == 'del').length;
     final file = widget.file.isEmpty ? 'diff' : widget.file;
-    final header = SizedBox(
+    var oldNum = 0;
+    var newNum = 0;
+    final rows = <Widget>[];
+    for (final line in lines) {
+      var number = 0;
+      if (line.$1 == 'del') number = ++oldNum;
+      if (line.$1 != 'del' && line.$1 != 'hunk') number = ++newNum;
+      rows.add(_line(line, number));
+    }
+    final chevron = DisclosureChevron(
+        open: _expanded,
+        down: true,
+        size: 13,
+        color: _expanded ? AppColors.fg2 : AppColors.fg3);
+    final collapseButton = Tooltip(
+      message: 'Collapse diff',
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          onTap: () => setState(() => _expanded = false),
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Center(child: chevron),
+          ),
+        ),
+      ),
+    );
+    final headerRow = SizedBox(
       height: 40,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1039,52 +1084,40 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
           ),
           Text('+$adds −$dels', style: codeMono(11.5, color: AppColors.fg2)),
           const SizedBox(width: 8),
-          if (_expanded)
-            DesktopCardIconButton('chevron-up',
-                tooltip: 'Collapse diff',
-                onTap: () => setState(() => _expanded = false))
-          else
-            AppIcon('chevron-down', size: 13, color: AppColors.fg3),
+          if (_expanded) collapseButton else chevron,
         ]),
       ),
     );
-    if (!_expanded) {
-      return Material(
+    final header = _expanded
+        ? headerRow
+        : InkWell(
+            onTap: () => setState(() => _expanded = true),
+            borderRadius: BorderRadius.circular(8),
+            child: headerRow,
+          );
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
         color: AppColors.surface1,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() => _expanded = true),
-          borderRadius: BorderRadius.circular(8),
-          child: header,
-        ),
-      );
-    }
-    var oldNum = 0;
-    var newNum = 0;
-    final rows = <Widget>[];
-    for (final line in lines) {
-      var number = 0;
-      if (line.$1 == 'del') number = ++oldNum;
-      if (line.$1 != 'del' && line.$1 != 'hunk') number = ++newNum;
-      rows.add(_line(line, number));
-    }
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          header,
+          Reveal(
+            show: _expanded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 1, color: AppColors.border),
+                ...rows,
+              ],
+            ),
+          ),
+        ]),
       ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        header,
-        Container(height: 1, color: AppColors.border),
-        ...rows,
-      ]),
     );
   }
 }
@@ -1457,37 +1490,46 @@ class _DesktopVoiceTranscriptCardState
                         style: sans(13,
                             weight: FontWeight.w500, color: AppColors.fg1)),
                   ),
-                  AppIcon(_open ? 'chevron-up' : 'chevron-down',
-                      size: 13, color: AppColors.fg3),
+                  DisclosureChevron(
+                      open: _open,
+                      down: true,
+                      size: 13,
+                      color: AppColors.fg3),
                 ]),
               ),
             ),
           ),
-          if (_open) ...[
-            Container(height: 1, color: AppColors.border),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final line in widget.lines)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: DesktopBlockquote(text: line),
-                    ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: DesktopRichButton('Copy',
-                        variant: DesktopRichButtonVariant.ghost, onTap: () {
-                      Clipboard.setData(
-                          ClipboardData(text: widget.lines.join('\n')));
-                      toast(context, 'Copied');
-                    }),
+          Reveal(
+            show: _open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 1, color: AppColors.border),
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in widget.lines)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 5),
+                          child: DesktopBlockquote(text: line),
+                        ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: DesktopRichButton('Copy',
+                            variant: DesktopRichButtonVariant.ghost, onTap: () {
+                          Clipboard.setData(
+                              ClipboardData(text: widget.lines.join('\n')));
+                          toast(context, 'Copied');
+                        }),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ]),
       );
 }

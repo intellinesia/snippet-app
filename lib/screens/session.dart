@@ -2254,7 +2254,7 @@ class _SessionScreenState extends State<SessionScreen>
                   duration: Motion.fast,
                   reverseDuration: Motion.quick,
                   switchInCurve: Motion.enter,
-                  switchOutCurve: Motion.exit,
+                  switchOutCurve: Motion.reverse,
                   transitionBuilder: (child, animation) => FadeTransition(
                     opacity: animation,
                     child: SlideTransition(

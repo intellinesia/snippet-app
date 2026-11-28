@@ -1232,8 +1232,9 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
             () => setState(() => _open = !_open),
           ),
         ),
-        if (_open)
-          Padding(
+        Reveal(
+          show: _open,
+          child: Padding(
             padding: EdgeInsets.only(top: S.s4),
             child: Stack(
               children: [
@@ -1251,6 +1252,7 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
               ],
             ),
           ),
+        ),
       ],
     );
   }

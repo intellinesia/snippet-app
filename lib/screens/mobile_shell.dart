@@ -113,7 +113,7 @@ class _MobileShellState extends State<MobileShell>
           duration: PlatformPageMotion.duration, curve: Curves.linear);
     } else if (reduced) {
       _v.animateTo(to,
-          duration: const Duration(milliseconds: 150), curve: Curves.linear);
+          duration: Motion.quick, curve: Curves.linear);
     } else {
       springTo(_v, to, velocity ?? 0,
           spring: AppPageRoute.pageSpring, epsilon: 0.001);

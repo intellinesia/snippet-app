@@ -235,7 +235,8 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
         : parsed.file!.split('/').last;
 
     if (kMobile && !_expanded) {
-      return Padding(
+      return SizeEase(
+        child: Padding(
         padding: EdgeInsets.symmetric(vertical: S.s8),
         child: Material(
           color: AppColors.surface2,
@@ -260,13 +261,15 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
                   Text('+${parsed.adds} -${parsed.dels}',
                       style: codeMono(13, color: AppColors.fg2)),
                   const SizedBox(width: 10),
-                  AppIcon('chevron-down', size: 14, color: AppColors.fg2),
+                  DisclosureChevron(
+                      open: false, down: true, size: 14, color: AppColors.fg2),
                 ]),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
     }
 
     Widget buildRows({required bool wrapped}) {
@@ -278,16 +281,17 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
       );
     }
 
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s8),
-      child: Container(
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: kMobile ? AppColors.surface2 : AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: null,
-        ),
+    return SizeEase(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: S.s8),
+        child: Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: kMobile ? AppColors.surface2 : AppColors.surface1,
+            borderRadius: BorderRadius.circular(8),
+            border: null,
+          ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -345,7 +349,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
             if (_wrap)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: S.s4),
-                child: buildRows(wrapped: true),
+                child: SizeEase(child: buildRows(wrapped: true)),
               )
             else
               NotificationListener<ScrollNotification>(
@@ -353,7 +357,8 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: EdgeInsets.symmetric(vertical: S.s4),
-                  child: IntrinsicWidth(child: buildRows(wrapped: false)),
+                  child: IntrinsicWidth(
+                      child: SizeEase(child: buildRows(wrapped: false))),
                 ),
               ),
             if (canCollapse) ...[
@@ -368,8 +373,11 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      AppIcon(_expanded ? 'chevron-up' : 'chevron-down',
-                          size: 13, color: AppColors.accent),
+                      DisclosureChevron(
+                          open: _expanded,
+                          down: true,
+                          size: 13,
+                          color: AppColors.accent),
                       SizedBox(width: S.s6),
                       Text(
                         _expanded
@@ -386,7 +394,8 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildLine(_MdDiffLine l, double gutterW, {required bool wrapped}) {
@@ -527,17 +536,19 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
               ),
             ),
             Container(height: 1, color: AppColors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (_) => true,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SelectableText.rich(highlightedCodeSpan(
-                      visible.join('\n'),
-                      language: widget.language,
-                      fontSize: 12,
-                      height: 18 / 12)),
+            SizeEase(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (_) => true,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SelectableText.rich(highlightedCodeSpan(
+                        visible.join('\n'),
+                        language: widget.language,
+                        fontSize: 12,
+                        height: 18 / 12)),
+                  ),
                 ),
               ),
             ),
@@ -650,7 +661,7 @@ class _HoverToolsState extends State<_HoverTools> {
               right: 4,
               child: AnimatedOpacity(
                 opacity: _hover ? 1 : 0,
-                duration: const Duration(milliseconds: 120),
+                duration: Motion.quick,
                 child: IgnorePointer(
                   ignoring: !_hover,
                   child: Row(children: [

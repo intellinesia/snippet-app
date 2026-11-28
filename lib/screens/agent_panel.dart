@@ -668,8 +668,8 @@ class _HoverCardState extends State<_HoverCard> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          curve: const Cubic(.23, 1, .32, 1),
+          duration: Motion.quick,
+          curve: Motion.enter,
           decoration: BoxDecoration(
             color: _hover ? AppColors.surface3 : AppColors.surface2,
             borderRadius: BorderRadius.circular(R.of(8)),

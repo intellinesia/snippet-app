@@ -766,8 +766,8 @@ class FileTreeRow extends StatelessWidget {
                 loading
                     ? const SizedBox(
                         width: 16, height: 16, child: Spinner(size: 12))
-                    : AppIcon(expanded ? 'chevron-down' : 'chevron-right',
-                        size: 16, color: AppColors.fg3),
+                    : DisclosureChevron(
+                        open: expanded, size: 16, color: AppColors.fg3),
               ],
             ]),
           ),
@@ -799,8 +799,8 @@ extension on FileTreeRow {
                 child: entry.isDir
                     ? (loading
                         ? const Center(child: Spinner(size: 10))
-                        : AppIcon(
-                            expanded ? 'chevron-down' : 'chevron-right',
+                        : DisclosureChevron(
+                            open: expanded,
                             size: 11,
                             color: hasError ? AppColors.danger : AppColors.fg4))
                     : null,
@@ -907,7 +907,8 @@ Future<void> showFileSearchDialog(
         ),
       ]),
       transitionBuilder: (ctx, anim, _, child) {
-        final c = CurvedAnimation(parent: anim, curve: Motion.enter);
+        final c = CurvedAnimation(
+            parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
         return FadeTransition(
           opacity: c,
           child: ScaleTransition(

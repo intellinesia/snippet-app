@@ -924,11 +924,11 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     super.initState();
     _spring = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: Motion.base,
     )..addListener(() {
         setState(() {
-          _dragOffset = _springStart *
-              (1.0 - Curves.easeOutCubic.transform(_spring.value));
+          _dragOffset =
+              _springStart * (1.0 - Motion.enter.transform(_spring.value));
         });
       });
   }

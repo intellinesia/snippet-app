@@ -99,7 +99,7 @@ Future<T?> presentScreen<T>(
     },
     transitionBuilder: (ctx, anim, _, child) {
       final curved = CurvedAnimation(
-          parent: anim, curve: Motion.enter, reverseCurve: Motion.exit);
+          parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
       final narrow = MediaQuery.sizeOf(ctx).width < kDesktopBreakpoint;
       if (narrow && !reduceMotion(ctx)) {
         // Full-screen on a phone: rise like a sheet instead of a bare fade.
@@ -160,7 +160,7 @@ Future<T?> showModal<T>(
       ),
     ),
     transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Motion.enter);
+      final curved = CurvedAnimation(parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
       return ModalGlass(
         child: FadeTransition(
           opacity: curved,

@@ -5,6 +5,7 @@ import '../mochi.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
+import '../widgets.dart' show SizeEase;
 import 'run_head.dart';
 
 /// Face, name and time, shown once above a run of one agent's posts.
@@ -156,11 +157,12 @@ class _CappedProseState extends State<CappedProse> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_open)
-          body
-        else
-          _LineClamp(
-              maxHeight: kPostClampHeight, onOverflow: _report, child: body),
+        SizeEase(
+          child: _open
+              ? body
+              : _LineClamp(
+                  maxHeight: kPostClampHeight, onOverflow: _report, child: body),
+        ),
         if (_overflows)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -182,7 +184,7 @@ class _CappedProseState extends State<CappedProse> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        widget.builder(_open ? widget.body : preview),
+        SizeEase(child: widget.builder(_open ? widget.body : preview)),
         TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _open = !_open),

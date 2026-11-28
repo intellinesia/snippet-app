@@ -469,7 +469,7 @@ class _LiveRingState extends State<LiveRing> {
       animation: _c,
       child: widget.child,
       builder: (context, child) {
-        final t = Curves.easeInOut.transform(_c.value);
+        final t = Motion.move.transform(_c.value);
         return DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(

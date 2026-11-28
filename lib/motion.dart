@@ -107,7 +107,7 @@ class Swap extends StatelessWidget {
         duration: duration ?? Motion.fast,
         reverseDuration: Motion.quick,
         switchInCurve: Motion.enter,
-        switchOutCurve: Motion.exit,
+        switchOutCurve: Motion.reverse,
         layoutBuilder: (current, previous) => Stack(
           alignment: alignment,
           fit: fill ? StackFit.expand : StackFit.loose,

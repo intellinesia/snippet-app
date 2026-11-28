@@ -132,7 +132,7 @@ class _ShellSplitViewState extends State<ShellSplitView>
   late final AnimationController _reveal =
       AnimationController(vsync: this, duration: Motion.base);
   late final CurvedAnimation _revealCurve = CurvedAnimation(
-      parent: _reveal, curve: Motion.enter, reverseCurve: Motion.exit);
+      parent: _reveal, curve: Motion.enter, reverseCurve: Motion.reverse);
   bool _revealInit = false;
   Widget? _lastRight;
 

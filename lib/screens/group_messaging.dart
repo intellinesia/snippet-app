@@ -721,7 +721,7 @@ class _AgentPickRow extends StatelessWidget {
                 SizedBox(width: S.of(10)),
               ],
               AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: Motion.quick,
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(

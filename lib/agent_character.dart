@@ -336,10 +336,10 @@ class AgentCharacter extends StatefulWidget {
         var dy = 0.0;
         if (p >= 0.78 && p < 0.84) {
           dy = lerpDouble(0.0, -0.05 * size,
-              Curves.easeInOut.transform((p - 0.78) / 0.06))!;
+              Motion.move.transform((p - 0.78) / 0.06))!;
         } else if (p >= 0.84 && p < 0.90) {
           dy = lerpDouble(-0.05 * size, 0.0,
-              Curves.easeInOut.transform((p - 0.84) / 0.06))!;
+              Motion.move.transform((p - 0.84) / 0.06))!;
         }
         return CharacterPose(bodyDy: dy, eyeState: 'wide');
       case AgentCharacterState.sleeping:
@@ -362,17 +362,17 @@ class AgentCharacter extends StatefulWidget {
     if (g < 0.28) return 0.0;
     if (g < 0.34) {
       return lerpDouble(
-          0.0, 0.04 * size, Curves.easeInOut.transform((g - 0.28) / 0.06))!;
+          0.0, 0.04 * size, Motion.move.transform((g - 0.28) / 0.06))!;
     }
     if (g < 0.56) return 0.04 * size;
     if (g < 0.62) {
       return lerpDouble(0.04 * size, -0.03 * size,
-          Curves.easeInOut.transform((g - 0.56) / 0.06))!;
+          Motion.move.transform((g - 0.56) / 0.06))!;
     }
     if (g < 0.80) return -0.03 * size;
     if (g < 0.86) {
       return lerpDouble(-0.03 * size, 0.0,
-          Curves.easeInOut.transform((g - 0.80) / 0.06))!;
+          Motion.move.transform((g - 0.80) / 0.06))!;
     }
     return 0.0;
   }

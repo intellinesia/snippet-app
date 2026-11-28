@@ -137,7 +137,9 @@ class _ToastCardState extends State<_ToastCard>
   void initState() {
     super.initState();
     _c = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 200))
+        vsync: this,
+        duration: Motion.fast,
+        reverseDuration: Motion.close)
       ..forward();
     d.dismiss.addListener(_onDismiss);
     _left = d.hold;
@@ -246,7 +248,8 @@ class _ToastCardState extends State<_ToastCard>
   Widget build(BuildContext context) {
     Theme.of(context);
     if (reduceMotion(context)) _c.value = 1;
-    final curve = CurvedAnimation(parent: _c, curve: Curves.easeOut);
+    final curve = CurvedAnimation(
+        parent: _c, curve: Motion.enter, reverseCurve: Motion.reverse);
     final hasAction = d.actionLabel != null;
     final style = sans(14,
             weight: d.actionLabel != null ? FontWeight.w400 : FontWeight.w400,

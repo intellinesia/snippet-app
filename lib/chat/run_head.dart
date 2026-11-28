@@ -320,7 +320,7 @@ class _StreamingCaretState extends State<StreamingCaret>
   Widget build(BuildContext context) => Semantics(
         label: 'Writing',
         child: FadeTransition(
-          opacity: CurvedAnimation(parent: _blink, curve: Curves.easeInOut),
+          opacity: CurvedAnimation(parent: _blink, curve: Motion.move),
           child: Container(width: 2, height: 14, color: AppColors.fg1),
         ),
       );

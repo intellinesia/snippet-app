@@ -560,8 +560,8 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(top: 1.5, right: 7),
-              child: Icon(_open ? PhIcons.caretDown : PhIcons.caretRight,
-                  size: 14, color: AppColors.fg3),
+              child: DisclosureChevron(
+                  open: _open, size: 14, color: AppColors.fg3),
             ),
           ],
         ]),
@@ -582,7 +582,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             child: line,
           ),
         ),
-        if (_open) _detail(),
+        Reveal(show: _open, child: _detail()),
       ],
     );
   }

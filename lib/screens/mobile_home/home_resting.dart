@@ -53,7 +53,7 @@ class HomeResting extends StatelessWidget {
     final reduce = reduceMotion(context);
     final isWorking = working.isNotEmpty;
     return AnimatedSwitcher(
-      duration: reduce ? const Duration(milliseconds: 120) : Motion.base,
+      duration: reduce ? Motion.quick : Motion.base,
       child: isWorking
           ? _workingView(context)
           : _quietView(context),

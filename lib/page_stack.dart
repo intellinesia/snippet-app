@@ -14,8 +14,10 @@ import 'theme.dart';
 /// quarter width and fades in, the old one slides a quarter back and fades.
 class PlatformPageMotion {
   static bool get android => kMobile && kAndroidLook;
-  static const Duration duration = Duration(milliseconds: 450);
-  static const Curve _curve = Curves.easeInOutCubicEmphasized;
+  // WHY: Android keeps the platform-specified fade-forward duration.
+  static const Duration duration = Duration(
+      milliseconds: FadeForwardsPageTransitionsBuilder.kTransitionMilliseconds);
+  static const Curve _curve = Motion.move;
   static const Interval _fadeIn = Interval(0.0, 0.75);
   static const Interval _fadeOut = Interval(0.0, 0.25);
 
@@ -107,7 +109,7 @@ class _PhonePageStackState extends State<PhonePageStack>
           duration: PlatformPageMotion.duration, curve: Curves.linear);
     } else if (reduceMotion(context)) {
       f = _v.animateTo(to,
-          duration: const Duration(milliseconds: 150), curve: Curves.linear);
+          duration: Motion.quick, curve: Curves.linear);
     } else {
       f = springTo(_v, to, velocity,
           spring: AppPageRoute.pageSpring, epsilon: 0.001);

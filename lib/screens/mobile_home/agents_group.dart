@@ -44,7 +44,6 @@ class AgentsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final live = [...rows.working, ...rows.needs];
     final asleep = rows.asleep;
-    final reduce = reduceMotion(context);
     final children = <Widget>[
       for (final r in live) _row(r),
       if (asleep.isNotEmpty)
@@ -70,16 +69,12 @@ class AgentsGroup extends StatelessWidget {
     ];
     return HomeCard(children: [
       ...withDividers(children),
-      AnimatedSize(
-        duration: reduce ? const Duration(milliseconds: 1) : Motion.base,
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: asleepOpen && asleep.isNotEmpty
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const HomeDivider(),
-                ...withDividers([for (final r in asleep) _row(r)]),
-              ])
-            : const SizedBox(width: double.infinity),
+      Reveal(
+        show: asleepOpen && asleep.isNotEmpty,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const HomeDivider(),
+          ...withDividers([for (final r in asleep) _row(r)]),
+        ]),
       ),
     ]);
   }

@@ -703,7 +703,7 @@ class _FileExplorerState extends State<FileExplorer> {
       child: AnimatedSwitcher(
         duration: Motion.base,
         switchInCurve: Motion.enter,
-        switchOutCurve: Motion.exit,
+        switchOutCurve: Motion.reverse,
         layoutBuilder: (current, previous) => Stack(
           fit: StackFit.expand,
           children: [...previous, if (current != null) current],
@@ -943,7 +943,7 @@ class _FileExplorerState extends State<FileExplorer> {
     return AnimatedSwitcher(
       duration: Motion.base,
       switchInCurve: Motion.enter,
-      switchOutCurve: Motion.exit,
+      switchOutCurve: Motion.reverse,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topCenter,
         children: [...previous, if (current != null) current],

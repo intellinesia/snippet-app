@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'components.dart';
 import 'platform.dart';
 import 'theme.dart';
-import 'widgets.dart' show AppIcon, PressKind, Pressable;
+import 'widgets.dart' show AppIcon, PressKind, Pressable, SizeEase;
 import 'tap_detector.dart';
 
 class TranscriptCard extends StatefulWidget {
@@ -59,10 +59,12 @@ class _TranscriptCardState extends State<TranscriptCard> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(text,
-                style: style,
-                maxLines: _open ? null : widget.maxLines,
-                overflow: _open ? null : TextOverflow.ellipsis),
+            SizeEase(
+              child: Text(text,
+                  style: style,
+                  maxLines: _open ? null : widget.maxLines,
+                  overflow: _open ? null : TextOverflow.ellipsis),
+            ),
             if (long)
               TapDetector(
                 behavior: HitTestBehavior.opaque,

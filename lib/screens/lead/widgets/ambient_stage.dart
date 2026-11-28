@@ -316,7 +316,7 @@ class _AmbientStageState extends State<AmbientStage>
   late final AmbientModel _m = AmbientModel(widget.client)
     ..addListener(_changed);
   late final CurvedAnimation _a = CurvedAnimation(
-      parent: widget.animation, curve: Motion.enter, reverseCurve: Motion.exit);
+      parent: widget.animation, curve: Motion.enter, reverseCurve: Motion.reverse);
   List<AmbientEvent> _recent = const [];
   List<AmbientEvent> _recentAll = const [];
   Revalidator? _recentLive;

@@ -43,7 +43,7 @@ class _CollapsingRootState extends State<CollapsingRoot> {
   Widget build(BuildContext context) {
     final d = reduceMotion(context)
         ? Duration.zero
-        : const Duration(milliseconds: 150);
+        : Motion.quick;
     final a = kAndroidLook;
     // iPhone groups header actions in one glass capsule; Android keeps bare
     // 48 icon buttons on the app bar.

@@ -254,12 +254,12 @@ class _CrewStackState extends State<CrewStack> {
             alignment: Alignment.topLeft,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
-              duration: Motion.fast,
-              curve: Curves.easeOutCubic,
+              duration: Motion.quick,
+              curve: Motion.enter,
               builder: (_, t, child) => Opacity(
                 opacity: t,
                 child: Transform.scale(
-                    scale: 0.96 + 0.04 * t,
+                    scale: 0.98 + 0.02 * t,
                     alignment: Alignment.topLeft,
                     child: child),
               ),

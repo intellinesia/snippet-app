@@ -109,7 +109,7 @@ class _MkPageState extends State<MkPage> {
         Positioned.fill(
           child: AnimatedOpacity(
             opacity: _folded ? 1 : 0,
-            duration: const Duration(milliseconds: 160),
+            duration: Motion.fast,
             child: a
                 ? ColoredBox(color: AppColors.surface1)
                 : ClipRect(
@@ -140,7 +140,7 @@ class _MkPageState extends State<MkPage> {
               Expanded(
                 child: AnimatedOpacity(
                   opacity: _folded ? 1 : 0,
-                  duration: const Duration(milliseconds: 160),
+                  duration: Motion.fast,
                   child: Text(widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -303,7 +303,7 @@ class MkTabBar extends StatelessWidget {
                       child: _tabSemantics(
                         i,
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
+                          duration: Motion.fast,
                           height: 52,
                           decoration: BoxDecoration(
                             color: i == selected
@@ -372,7 +372,7 @@ class MkTabBar extends StatelessWidget {
                   i,
                   Column(mainAxisSize: MainAxisSize.min, children: [
                     AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: Motion.fast,
                       width: 56,
                       height: 32,
                       decoration: BoxDecoration(

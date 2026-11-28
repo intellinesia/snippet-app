@@ -530,7 +530,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     return AnimatedSwitcher(
       duration: reduceMotion(context) ? Duration.zero : Motion.base,
       switchInCurve: Motion.exit,
-      switchOutCurve: Motion.exit,
+      switchOutCurve: Motion.reverse,
       layoutBuilder: (current, previous) => Stack(
         fit: StackFit.expand,
         children: [...previous, if (current != null) current],
@@ -2484,8 +2484,8 @@ class _HeadButtonState extends State<_HeadButton> {
         child: TapDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: const Cubic(.23, 1, .32, 1),
+            duration: Motion.quick,
+            curve: Motion.enter,
             constraints: const BoxConstraints(minHeight: 28),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             alignment: Alignment.center,

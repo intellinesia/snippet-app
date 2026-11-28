@@ -36,7 +36,7 @@ class LiveCaptionAnchor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final motion = media.disableAnimations ? Duration.zero : const Duration(milliseconds: 160);
+    final motion = media.disableAnimations ? Duration.zero : Motion.fast;
     final lineHeight = media.textScaler.scale(13) * 1.4;
     return Stack(
       fit: StackFit.passthrough,

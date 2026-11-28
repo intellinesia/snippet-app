@@ -351,7 +351,7 @@ class _ChatCardPill extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: enabled ? b.onTap : null,
           child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 150),
+            duration: Motion.quick,
             opacity: enabled ? 1 : 0.45,
             child: Container(
               height: h,
@@ -465,7 +465,7 @@ class ChatCardOption extends StatelessWidget {
     final accent = ChatCardAccent.of(context);
     final mark = multi
         ? AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: Motion.quick,
             width: 20,
             height: 20,
             decoration: BoxDecoration(
@@ -481,7 +481,7 @@ class ChatCardOption extends StatelessWidget {
                 : null,
           )
         : AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: Motion.quick,
             width: 20,
             height: 20,
             decoration: BoxDecoration(

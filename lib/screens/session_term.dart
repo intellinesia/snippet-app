@@ -222,17 +222,21 @@ class _ChurningStatusState extends State<_ChurningStatus> {
                     style: sans(12, color: AppColors.fg4, tabular: true)),
                 if (thought.isNotEmpty) ...[
                   SizedBox(width: S.s6),
-                  AppIcon(_open ? 'chevron-down' : 'chevron-right',
-                      size: 13, color: AppColors.accent.withValues(alpha: 0.7)),
+                  DisclosureChevron(
+                      open: _open,
+                      size: 13,
+                      color: AppColors.accent.withValues(alpha: 0.7)),
                 ],
               ],
             ),
           ),
-          if (_open && thought.isNotEmpty)
-            Padding(
+          Reveal(
+            show: _open && thought.isNotEmpty,
+            child: Padding(
               padding: EdgeInsets.only(top: S.s6),
               child: ThinkingMarkdown(data: thought),
             ),
+          ),
         ],
       ),
     );

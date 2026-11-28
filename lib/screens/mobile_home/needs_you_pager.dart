@@ -89,7 +89,7 @@ class _NeedsYouSectionState extends State<NeedsYouSection> {
     final reduce = reduceMotion(context);
     return AnimatedSize(
       duration: reduce ? const Duration(milliseconds: 1) : Motion.base,
-      curve: Curves.easeOutCubic,
+      curve: Motion.enter,
       alignment: Alignment.topCenter,
       child: items.isEmpty
           ? const SizedBox(width: double.infinity)
@@ -246,7 +246,7 @@ class AskCard extends StatelessWidget {
         ? 'Untitled session'
         : item.session.title.trim();
     final canDecide = item.kind == AskKind.approval && onDecide != null;
-    final dur = reduce ? const Duration(milliseconds: 150) : Motion.base;
+    final dur = reduce ? Motion.quick : Motion.base;
     return AnimatedOpacity(
       duration: dur,
       opacity: leaving ? 0 : 1,

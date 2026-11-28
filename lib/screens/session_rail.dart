@@ -240,33 +240,34 @@ class _DeleteInPlaceState extends State<_DeleteInPlace> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_asking) {
-      return _RailRow(
-          icon: 'trash',
-          label: 'Delete session',
-          danger: true,
-          onTap: () => setState(() => _asking = true));
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 2, 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Delete this session?',
-            style: sans(13, weight: W.title, color: AppColors.fg1)),
-        const SizedBox(height: 2),
-        Text('Removes the conversation. Files on disk stay.',
-            style: sans(11.5, color: AppColors.fg4)),
-        const SizedBox(height: 10),
-        Row(children: [
-          const Spacer(),
-          Btn('Cancel',
-              small: true,
-              variant: BtnVariant.surface,
-              onTap: () => setState(() => _asking = false)),
-          const SizedBox(width: 6),
-          Btn('Delete',
-              small: true, variant: BtnVariant.danger, onTap: widget.onDelete),
-        ]),
-      ]),
+    return SizeEase(
+      child: !_asking
+          ? _RailRow(
+              icon: 'trash',
+              label: 'Delete session',
+              danger: true,
+              onTap: () => setState(() => _asking = true))
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 2, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Delete this session?',
+                    style: sans(13, weight: W.title, color: AppColors.fg1)),
+                const SizedBox(height: 2),
+                Text('Removes the conversation. Files on disk stay.',
+                    style: sans(11.5, color: AppColors.fg4)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  const Spacer(),
+                  Btn('Cancel',
+                      small: true,
+                      variant: BtnVariant.surface,
+                      onTap: () => setState(() => _asking = false)),
+                  const SizedBox(width: 6),
+                  Btn('Delete',
+                      small: true, variant: BtnVariant.danger, onTap: widget.onDelete),
+                ]),
+              ]),
+            ),
     );
   }
 }
@@ -588,15 +589,15 @@ class _SessionRailState extends State<SessionRail> {
             // Near-instant while dragging; a zero duration relayouts mid-layout.
             duration: _resizing
                 ? const Duration(milliseconds: 1)
-                : const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
+                : Motion.open,
+            curve: Motion.enter,
             alignment: Alignment.centerLeft,
             child: AnimatedSlide(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
+              duration: Motion.open,
+              curve: Motion.enter,
               offset: collapsed ? const Offset(0.08, 0) : Offset.zero,
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 180),
+                duration: Motion.fast,
                 opacity: collapsed ? 0 : 1,
                 child: collapsed
                     ? const SizedBox(width: 0, height: double.infinity)
@@ -638,7 +639,7 @@ class _SessionRailState extends State<SessionRail> {
               duration: Motion.fast,
               reverseDuration: Motion.quick,
               switchInCurve: Motion.enter,
-              switchOutCurve: Motion.exit,
+              switchOutCurve: Motion.reverse,
               layoutBuilder: (cur, prev) => Stack(
                   alignment: Alignment.topCenter,
                   children: [...prev, if (cur != null) cur]),
@@ -839,7 +840,7 @@ class _SessionRailState extends State<SessionRail> {
       ),
       AnimatedSize(
         duration: Motion.fast,
-        curve: Curves.easeOutCubic,
+        curve: Motion.enter,
         alignment: Alignment.topCenter,
         child: _actionSection(),
       ),
@@ -1558,11 +1559,7 @@ class _RailGroupState extends State<_RailGroup> {
       child: SizedBox(
         height: 24,
         child: Row(children: [
-          AnimatedRotation(
-            turns: open ? 0.25 : 0,
-            duration: Motion.fast,
-            child: AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-          ),
+          DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
           const SizedBox(width: 6),
           Text(w.label, style: sans(12, weight: W.label, color: AppColors.fg3)),
           if (w.meta != null) ...[
@@ -1597,18 +1594,14 @@ class _RailGroupState extends State<_RailGroup> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           head,
-          AnimatedSize(
-            duration: Motion.fast,
-            curve: Motion.enter,
-            alignment: Alignment.topCenter,
-            child: open
-                ? Padding(
-                    padding: const EdgeInsets.only(left: 4, top: 4),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: w.children),
-                  )
-                : const SizedBox(width: double.infinity),
+          Reveal(
+            show: open,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4, top: 4),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: w.children),
+            ),
           ),
         ],
       ),
@@ -1756,8 +1749,8 @@ class _RailCardState extends State<_RailCard> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: const Cubic(.23, 1, .32, 1),
+            duration: Motion.quick,
+            curve: Motion.enter,
             // The destination card: 48 pt, a tone above the pane, hairline.
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -1872,7 +1865,7 @@ class _RailResizeHandleState extends State<_RailResizeHandle> {
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
+            duration: Motion.quick,
             width: 2,
             color: _hover || _drag ? AppColors.border2 : Colors.transparent,
           ),

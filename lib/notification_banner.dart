@@ -7,8 +7,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart' show AppIcon;
 
-/// Slides a banner down 8 and fades it in, 200 ms ease-out; reduced motion
-/// is a 1 ms fade.
+/// Slides a banner down 8 and fades it in; reduced motion is a 1 ms fade.
 class BannerArrival extends StatelessWidget {
   const BannerArrival({super.key, required this.child});
   final Widget child;
@@ -18,8 +17,8 @@ class BannerArrival extends StatelessWidget {
     final calm = reduceMotion(context);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: calm ? 1 : 200),
-      curve: Curves.easeOut,
+      duration: calm ? const Duration(milliseconds: 1) : Motion.fast,
+      curve: Motion.enter,
       builder: (_, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(

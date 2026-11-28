@@ -118,76 +118,89 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     width: 28,
                     height: 28,
                     child: Center(
-                      child: AnimatedRotation(
-                        turns: _open ? 0.25 : 0,
-                        duration: Motion.fast,
-                        child: AppIcon('chevron-right',
-                            size: 12, color: AppColors.fg3),
-                      ),
+                      child: DisclosureChevron(
+                          open: _open, size: 12, color: AppColors.fg3),
                     ),
                   ),
                 ]),
               ),
             ),
           ),
-          if (_open) ...[
-            Container(height: 1, color: AppColors.line),
-            for (final f in shown)
-              TapDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onOpenFile == null
-                    ? null
-                    : () => widget.onOpenFile!(f.path),
-                child: SizedBox(
-                  height: 28,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(children: [
-                      FileGlyph(f.path.split('/').last, size: 14),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(f.path,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: mono(12,
-                                weight: W.label, color: AppColors.fg1)),
+          Reveal(
+            show: _open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 1, color: AppColors.line),
+                SizeEase(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final f in shown)
+                        TapDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onOpenFile == null
+                              ? null
+                              : () => widget.onOpenFile!(f.path),
+                          child: SizedBox(
+                            height: 28,
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              child: Row(children: [
+                                FileGlyph(f.path.split('/').last, size: 14),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(f.path,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: mono(12,
+                                          weight: W.label,
+                                          color: AppColors.fg1)),
+                                ),
+                                const SizedBox(width: 10),
+                                _Delta(f.add, f.del,
+                                    size: 11, color: AppColors.fg3),
+                              ]),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (hidden > 0 || files.length > shown.length)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 0, 10, 0),
+                    child: SizedBox(
+                      height: 24,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            '${total - shown.length} more ${total - shown.length == 1 ? 'file' : 'files'}',
+                            style: sans(11, color: AppColors.fg3)),
                       ),
-                      const SizedBox(width: 10),
-                      _Delta(f.add, f.del, size: 11, color: AppColors.fg3),
-                    ]),
+                    ),
                   ),
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                  decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: AppColors.line))),
+                  child: Row(children: [
+                    if (reverted)
+                      Text('Reverted', style: sans(11.5, color: AppColors.fg3))
+                    else if (reverting)
+                      Text('Reverting',
+                          style: sans(11.5, color: AppColors.fg2))
+                    else
+                      const SizedBox.shrink(),
+                    const Spacer(),
+                    _deskAction(context),
+                  ]),
                 ),
-              ),
-            if (hidden > 0 || files.length > shown.length)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(32, 0, 10, 0),
-                child: SizedBox(
-                  height: 24,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                        '${total - shown.length} more ${total - shown.length == 1 ? 'file' : 'files'}',
-                        style: sans(11, color: AppColors.fg3)),
-                  ),
-                ),
-              ),
-            Container(
-              height: 36,
-              padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.line))),
-              child: Row(children: [
-                if (reverted)
-                  Text('Reverted', style: sans(11.5, color: AppColors.fg3))
-                else if (reverting)
-                  Text('Reverting', style: sans(11.5, color: AppColors.fg2))
-                else
-                  const SizedBox.shrink(),
-                const Spacer(),
-                _deskAction(context),
-              ]),
+              ],
             ),
-          ],
+          ),
         ]),
       ),
     );
@@ -310,61 +323,66 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     const SizedBox(width: 12),
                     _Delta(_n(e['add']), _n(e['del']), size: 13.5, tint: true),
                     const SizedBox(width: 10),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: Motion.fast,
-                      child: AppIcon('chevron-down',
-                          size: 16, color: AppColors.fg3),
-                    ),
+                    DisclosureChevron(
+                        open: _open,
+                        down: true,
+                        size: 16,
+                        color: AppColors.fg3),
                   ]),
                 ),
               ),
             ),
           ),
-          if (_open) ...[
-            Container(height: 0.5, color: MK.hairline),
-            for (var i = 0; i < files.length; i++) ...[
-              if (i > 0) hair,
-              _PhoneFileRow(
-                path: files[i].path,
-                add: files[i].add,
-                del: files[i].del,
-                onTap: widget.onOpenFile == null
-                    ? null
-                    : () => widget.onOpenFile!(files[i].path),
-              ),
-            ],
-            if (hidden > 0) ...[
-              hair,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(52, 0, 16, 0),
-                child: SizedBox(
-                  height: 44,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                        '$hidden more ${hidden == 1 ? 'file' : 'files'}',
-                        style: sans(13, color: AppColors.fg3)),
+          Reveal(
+            show: _open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 0.5, color: MK.hairline),
+                for (var i = 0; i < files.length; i++) ...[
+                  if (i > 0) hair,
+                  _PhoneFileRow(
+                    path: files[i].path,
+                    add: files[i].add,
+                    del: files[i].del,
+                    onTap: widget.onOpenFile == null
+                        ? null
+                        : () => widget.onOpenFile!(files[i].path),
                   ),
+                ],
+                if (hidden > 0) ...[
+                  hair,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(52, 0, 16, 0),
+                    child: SizedBox(
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            '$hidden more ${hidden == 1 ? 'file' : 'files'}',
+                            style: sans(13, color: AppColors.fg3)),
+                      ),
+                    ),
+                  ),
+                ],
+                Container(height: 0.5, color: MK.hairline),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+                  child: Row(children: [
+                    if (reverting)
+                      Text('Reverting', style: sans(13, color: AppColors.fg2))
+                    else if (reverted)
+                      Text('Reverted', style: sans(13, color: AppColors.fg3)),
+                    const Spacer(),
+                    if (reverted)
+                      action('Undo', widget.onReview)
+                    else if (!reverting)
+                      action('Revert all', widget.onReview),
+                  ]),
                 ),
-              ),
-            ],
-            Container(height: 0.5, color: MK.hairline),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-              child: Row(children: [
-                if (reverting)
-                  Text('Reverting', style: sans(13, color: AppColors.fg2))
-                else if (reverted)
-                  Text('Reverted', style: sans(13, color: AppColors.fg3)),
-                const Spacer(),
-                if (reverted)
-                  action('Undo', widget.onReview)
-                else if (!reverting)
-                  action('Revert all', widget.onReview),
-              ]),
+              ],
             ),
-          ],
+          ),
         ]),
       ),
     );

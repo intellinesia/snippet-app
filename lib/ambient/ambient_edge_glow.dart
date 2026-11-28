@@ -63,7 +63,8 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
 
     _fadeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 350),
+      duration: Motion.slow,
+      reverseDuration: Motion.close,
     );
 
     _ambient.addListener(_onAmbientChanged);

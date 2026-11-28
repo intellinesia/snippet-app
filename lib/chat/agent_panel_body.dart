@@ -864,17 +864,19 @@ class _SectionState extends State<_Section> {
               if (widget.meta != null)
                 Text(widget.meta!,
                     style: sans(12, color: AppColors.fg3, tabular: true)),
-              if (!open) ...[
-                const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 11, color: AppColors.fg4),
-              ],
+              const SizedBox(width: 6),
+              DisclosureChevron(
+                  open: open, size: 11, color: AppColors.fg4),
             ]),
           ),
         ),
-        if (open && widget.children.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          ...widget.children,
-        ],
+        Reveal(
+          show: open && widget.children.isNotEmpty,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [const SizedBox(height: 4), ...widget.children],
+          ),
+        ),
       ]),
     );
   }
@@ -901,11 +903,7 @@ class _SectionState extends State<_Section> {
                 style: sans(12.5, color: AppColors.fg4, tabular: true)),
           ],
           const Spacer(),
-          AnimatedRotation(
-            turns: open ? 0.25 : 0,
-            duration: Motion.fast,
-            child: AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-          ),
+          DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
           const SizedBox(width: 2),
         ]),
       ),
@@ -923,22 +921,18 @@ class _SectionState extends State<_Section> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           head,
-          AnimatedSize(
-            duration: Motion.fast,
-            curve: Motion.enter,
-            alignment: Alignment.topCenter,
-            child: open && rows.isNotEmpty
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Container(
-                      decoration: _cardDecoration(),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: rows),
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
+          Reveal(
+            show: open && rows.isNotEmpty,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                decoration: _cardDecoration(),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: rows),
+              ),
+            ),
           ),
         ],
       ),

@@ -232,7 +232,7 @@ Future<T?> showAppPopoverMenu<T>(
       child: IntrinsicWidth(child: _PopoverMenu<T>(items: items)),
     ),
     transitionBuilder: (_, animation, __, child) {
-      final curve = CurvedAnimation(parent: animation, curve: Motion.enter);
+      final curve = CurvedAnimation(parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
       return FadeTransition(
         opacity: curve,
         child: ScaleTransition(

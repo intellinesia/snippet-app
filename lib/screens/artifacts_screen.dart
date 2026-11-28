@@ -211,8 +211,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       padding: kMobile
           ? EdgeInsets.symmetric(horizontal: S.s16)
           : tabRoot
-              ? const EdgeInsets.fromLTRB(24, 4, 24, 8)
-              : const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              ? const EdgeInsets.fromLTRB(24, 4, 24, 0)
+              : const EdgeInsets.fromLTRB(8, 8, 8, 0),
       child: Container(
         height: kMobile ? 44 : 32,
         padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : 10),
@@ -361,7 +361,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               ]),
             ),
           ),
-        if (_searchOpen) searchW else SizedBox(height: tabRoot ? 0 : 8),
+        Reveal(show: _searchOpen, child: searchW),
+        SizedBox(height: tabRoot ? 0 : 8),
         chipsW,
         Expanded(child: _body(shown)),
       ],
@@ -405,14 +406,23 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       if (narrow) return sel == null ? master : detail;
       final detailW = (width * 0.42).clamp(360.0, 560.0).toDouble();
       final wide = _expanded && sel != null;
+      final masterW = (width - detailW - AppColors.hairline)
+          .clamp(0.0, double.infinity)
+          .toDouble();
       return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (!wide) Expanded(child: master),
-        if (!wide)
-          Container(width: AppColors.hairline, color: AppColors.paneLine),
-        if (wide)
-          Expanded(child: detail)
-        else
-          SizedBox(width: detailW, child: detail),
+        Reveal(
+          show: !wide,
+          axis: Axis.horizontal,
+          fade: false,
+          child: SizedBox(
+            width: masterW + AppColors.hairline,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: master),
+              Container(width: AppColors.hairline, color: AppColors.paneLine),
+            ]),
+          ),
+        ),
+        Expanded(child: detail),
       ]);
     }
 
@@ -498,7 +508,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     ];
     final head = <Widget>[
       const LargeTitle('Artifacts'),
-      if (_searchOpen) _phoneSearch(),
+      Reveal(show: _searchOpen, child: _phoneSearch()),
       if (all.isNotEmpty) _phoneFilters(all.length),
     ];
     final Widget list;

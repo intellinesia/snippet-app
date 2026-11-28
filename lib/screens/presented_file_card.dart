@@ -432,15 +432,22 @@ class _PresentedFilesState extends State<PresentedFiles> {
                   link('Download all', _downloadAll),
                 ]),
               ),
-              for (var i = 0; i < visible.length; i++) ...[
-                if (i > 0) const SizedBox(height: 4),
-                PresentedFileCard(
-                  client: widget.client,
-                  path: visible[i].path,
-                  caption: visible[i].caption,
-                  onOpenFileTab: widget.onOpenFileTab,
-                ).deskThumbRow(context),
-              ],
+              SizeEase(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < visible.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 4),
+                      PresentedFileCard(
+                        client: widget.client,
+                        path: visible[i].path,
+                        caption: visible[i].caption,
+                        onOpenFileTab: widget.onOpenFileTab,
+                      ).deskThumbRow(context),
+                    ],
+                  ],
+                ),
+              ),
               if (hidden > 0 || (_all && files.length > _shown))
                 Padding(
                   padding: const EdgeInsets.only(left: 2, top: 6),
@@ -508,16 +515,18 @@ class _PresentedFilesState extends State<PresentedFiles> {
         ),
         Padding(
           padding: EdgeInsets.symmetric(vertical: S.s4),
-          child: Material(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.lg),
-            clipBehavior: Clip.antiAlias,
-            child: Column(children: [
-              for (var i = 0; i < visible.length; i++) ...[
-                if (i > 0) Container(height: 1, color: AppColors.line),
-                _row(visible[i], grouped: true),
-              ],
-            ]),
+          child: SizeEase(
+            child: Material(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(R.lg),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                for (var i = 0; i < visible.length; i++) ...[
+                  if (i > 0) Container(height: 1, color: AppColors.line),
+                  _row(visible[i], grouped: true),
+                ],
+              ]),
+            ),
           ),
         ),
         if (hidden > 0 || (_all && files.length > _shown))

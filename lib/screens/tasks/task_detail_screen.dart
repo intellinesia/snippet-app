@@ -456,7 +456,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             SizedBox(height: S.s4),
           ] else
             _paneHead('Log', count: '${log.length}'),
-          BoardLog(entries: shown, showAgent: true),
+          SizeEase(child: BoardLog(entries: shown, showAgent: true)),
           if (log.length > collapsed)
             TextButton(
               onPressed: () => setState(() => logExpanded = !logExpanded),
@@ -1482,11 +1482,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ? Text('No log entries yet.',
                   style: sans(15, color: AppColors.fg4))
               : Column(children: [
-                  BoardLog(
-                      entries: logExpanded || log.length <= 4
-                          ? log
-                          : log.sublist(0, 4),
-                      showAgent: true),
+                  SizeEase(
+                    child: BoardLog(
+                        entries: logExpanded || log.length <= 4
+                            ? log
+                            : log.sublist(0, 4),
+                        showAgent: true),
+                  ),
                   if (log.length > 4)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -2654,10 +2656,7 @@ class _DescriptionState extends State<_Description> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedSize(
-          duration: Motion.base,
-          curve: Motion.enter,
-          alignment: Alignment.topCenter,
+        SizeEase(
           child: _expanded
               ? body
               : SizedBox(
@@ -2681,9 +2680,25 @@ class _DescriptionState extends State<_Description> {
                   ),
                 ),
         ),
-        TextAction(_expanded ? 'Show less' : 'Show more',
-            icon: _expanded ? 'chevron-up' : 'chevron-down',
-            onTap: () => setState(() => _expanded = !_expanded)),
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          borderRadius: BorderRadius.circular(R.sm),
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? M.minTarget : 24),
+            padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s8 : S.s4),
+            alignment: Alignment.center,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(_expanded ? 'Show less' : 'Show more',
+                  style: TS.label(AppColors.accent)),
+              SizedBox(width: S.s4),
+              DisclosureChevron(
+                  open: _expanded,
+                  down: true,
+                  size: 14,
+                  color: AppColors.accent),
+            ]),
+          ),
+        ),
       ],
     );
   }

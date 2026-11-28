@@ -1242,8 +1242,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         // Drops in from under the header rather than popping into place.
         return TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+          duration: Motion.fast,
+          curve: Motion.enter,
           builder: (_, t, child) => Opacity(
             opacity: t,
             child: Transform.translate(

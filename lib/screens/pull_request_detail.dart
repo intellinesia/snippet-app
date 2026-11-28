@@ -308,7 +308,7 @@ class _CollapsibleState extends State<_Collapsible> {
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: S.of(3)),
           child: Row(children: [
-            AppIcon(_open ? 'chevron-down' : 'chevron-right', size: 13, color: AppColors.fg3),
+            DisclosureChevron(open: _open, size: 13, color: AppColors.fg3),
             SizedBox(width: S.s6),
             Expanded(
               child: Text(widget.summary,
@@ -319,11 +319,13 @@ class _CollapsibleState extends State<_Collapsible> {
           ]),
         ),
       ),
-      if (_open)
-        Padding(
+      Reveal(
+        show: _open,
+        child: Padding(
           padding: EdgeInsets.fromLTRB(S.of(19), S.s6, 0, S.s4),
           child: PrCommentBody(widget.body),
         ),
+      ),
     ]);
   }
 }
@@ -463,7 +465,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
     final focused = _focus.hasFocus;
     final text = widget.controller.text;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
+      duration: Motion.quick,
       decoration: BoxDecoration(
         color: kMobile ? AppColors.tint2 : Grouped.card,
         borderRadius: BorderRadius.circular(kMobile ? R.lg : R.of(9)),
@@ -600,9 +602,9 @@ class PrRoute<T> extends PageRoute<T> {
   final WidgetBuilder builder;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 320);
+  Duration get transitionDuration => Motion.page;
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
+  Duration get reverseTransitionDuration => Motion.close;
   @override
   bool get opaque => true;
   @override
@@ -624,9 +626,9 @@ class PrRoute<T> extends PageRoute<T> {
       return FadeTransition(opacity: animation, child: child);
     }
     final incoming = CurvedAnimation(
-        parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
     final outgoing = CurvedAnimation(
-        parent: secondary, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        parent: secondary, curve: Motion.enter, reverseCurve: Motion.reverse);
     return SlideTransition(
       position: Tween(begin: Offset.zero, end: const Offset(-0.25, 0)).animate(outgoing),
       child: AnimatedBuilder(
@@ -1013,44 +1015,54 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     return [
       if (_open && pr.autoMergeMethod.isEmpty && !s.draft)
         _row(icon: merge.$1, ink: merge.$2, label: merge.$3, detail: merge.$4),
-      _row(
-        icon: check.$1,
-        ink: check.$2,
-        label: check.$3,
-        trailing: checks.isEmpty
-            ? null
-            : AppIcon(_checksOpen ? 'chevron-up' : (kMobile ? 'chevron-right' : 'chevron-down'), size: 14, color: AppColors.fg4),
-        onTap: checks.isEmpty ? null : () => setState(() => _checksOpen = !_checksOpen),
-      ),
-      if (_checksOpen)
-        for (final c in checks)
-          InkWell(
-            onTap: c.url.isEmpty
-                ? null
-                : () => launchUrl(Uri.parse(c.url), mode: LaunchMode.externalApplication),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(S.of(45), S.s6, S.s16, S.s6),
-              child: Row(children: [
-                AppIcon(
-                    switch (c.state) {
-                      ChecksState.failing => 'x-circle',
-                      ChecksState.pending => 'clock',
-                      _ => 'check-circle',
-                    },
-                    size: 13,
-                    color: switch (c.state) {
-                      ChecksState.failing => AppColors.danger,
-                      ChecksState.pending => AppColors.run,
-                      _ => AppColors.ok,
-                    }),
-                SizedBox(width: S.s8),
-                Expanded(
-                  child: Text(c.workflow.isEmpty ? c.name : '${c.workflow} / ${c.name}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TS.ui(AppColors.fg2)),
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _row(
+          icon: check.$1,
+          ink: check.$2,
+          label: check.$3,
+          trailing: checks.isEmpty
+              ? null
+              : DisclosureChevron(
+                  open: _checksOpen,
+                  down: !kMobile,
+                  size: 14,
+                  color: AppColors.fg4),
+          onTap: checks.isEmpty ? null : () => setState(() => _checksOpen = !_checksOpen),
+        ),
+        Reveal(
+          show: _checksOpen,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final c in checks)
+              InkWell(
+                onTap: c.url.isEmpty
+                    ? null
+                    : () => launchUrl(Uri.parse(c.url), mode: LaunchMode.externalApplication),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(S.of(45), S.s6, S.s16, S.s6),
+                  child: Row(children: [
+                    AppIcon(
+                        switch (c.state) {
+                          ChecksState.failing => 'x-circle',
+                          ChecksState.pending => 'clock',
+                          _ => 'check-circle',
+                        },
+                        size: 13,
+                        color: switch (c.state) {
+                          ChecksState.failing => AppColors.danger,
+                          ChecksState.pending => AppColors.run,
+                          _ => AppColors.ok,
+                        }),
+                    SizedBox(width: S.s8),
+                    Expanded(
+                      child: Text(c.workflow.isEmpty ? c.name : '${c.workflow} / ${c.name}',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TS.ui(AppColors.fg2)),
+                    ),
+                  ]),
                 ),
-              ]),
-            ),
-          ),
+              ),
+          ]),
+        ),
+      ]),
       _row(icon: review.$1, ink: review.$2, label: review.$3, detail: review.$4),
     ];
   }
@@ -1194,8 +1206,11 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     if (text.isEmpty) return Text('No description provided.', style: TS.meta(AppColors.fg4));
     final long = text.length > 700 || '\n'.allMatches(text).length > 14;
     final content = PrCommentBody(text);
-    if (!long || _bodyOpen) return content;
-    return Stack(children: [
+    if (!long) return content;
+    return SizeEase(
+        child: _bodyOpen
+            ? content
+            : Stack(children: [
       SizedBox(height: 220, child: ClipRect(child: OverflowBox(
         alignment: Alignment.topCenter,
         maxHeight: double.infinity,
@@ -1226,7 +1241,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
           ),
         ),
       ),
-    ]);
+    ]));
   }
 
   Widget _overview(PrDetail pr) {
@@ -1889,7 +1904,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
   Widget build(BuildContext context) {
     return Padding(
       padding: widget.padding?? EdgeInsets.fromLTRB(S.s16, S.s6, S.s16, S.of(10)),
-      child: _content(),
+      child: SizeEase(child: _content()),
     );
   }
 }
@@ -2133,8 +2148,9 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
     final pending = widget.pending.length;
     return Center(
       child: AnimatedSize(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
+        duration: Motion.open,
+        reverseDuration: Motion.close,
+        curve: Motion.enter,
         child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: DecoratedBox(
@@ -2359,7 +2375,8 @@ class PrFileDiff extends StatefulWidget {
   State<PrFileDiff> createState() => _PrFileDiffState();
 }
 
-class _PrFileDiffState extends State<PrFileDiff> {
+class _PrFileDiffState extends State<PrFileDiff>
+    with SingleTickerProviderStateMixin {
   static const _bigFile = 400;
   late bool _collapsed =
       widget.viewed || widget.startCollapsed || widget.lines.length > _bigFile;
@@ -2368,15 +2385,41 @@ class _PrFileDiffState extends State<PrFileDiff> {
   final _composer = TextEditingController();
   bool _posting = false;
   final Map<int, TextSpan> _spans = {};
+  late final AnimationController _bodyFade;
+  late final Animation<double> _bodyFadeIn;
+
+  @override
+  void initState() {
+    super.initState();
+    _bodyFade = AnimationController(
+      vsync: this,
+      value: _collapsed ? 0 : 1,
+      duration: Motion.fast,
+    );
+    _bodyFadeIn = CurveTween(curve: Motion.enter).animate(_bodyFade);
+  }
 
   @override
   void didUpdateWidget(PrFileDiff old) {
     super.didUpdateWidget(old);
-    if (widget.viewed && !old.viewed) _collapsed = true;
+    if (widget.viewed && !old.viewed) {
+      _collapsed = true;
+      _bodyFade.value = 0;
+    }
+  }
+
+  void _toggleCollapsed() {
+    setState(() => _collapsed = !_collapsed);
+    if (_collapsed) {
+      _bodyFade.value = 0;
+    } else {
+      _bodyFade.forward(from: 0);
+    }
   }
 
   @override
   void dispose() {
+    _bodyFade.dispose();
     _composer.dispose();
     super.dispose();
   }
@@ -2516,7 +2559,7 @@ class _PrFileDiffState extends State<PrFileDiff> {
     return Material(
       color: AppColors.tint1,
       child: InkWell(
-        onTap: () => setState(() => _collapsed = !_collapsed),
+        onTap: _toggleCollapsed,
         child: Container(
           margin: EdgeInsets.only(top: kMobile ? S.s8 : S.s6),
           padding: kMobile
@@ -2524,8 +2567,10 @@ class _PrFileDiffState extends State<PrFileDiff> {
               : const EdgeInsets.fromLTRB(8, 0, 4, 0),
           constraints: kMobile ? null : const BoxConstraints(minHeight: 32),
           child: Row(children: [
-            AppIcon(_collapsed ? 'chevron-right' : 'chevron-down',
-                size: kMobile ? 14 : 12, color: AppColors.fg3),
+            DisclosureChevron(
+                open: !_collapsed,
+                size: kMobile ? 14 : 12,
+                color: AppColors.fg3),
             SizedBox(width: S.s6),
             Expanded(child: _fileName(f.path)),
             SizedBox(width: S.s8),
@@ -2705,7 +2750,7 @@ class _PrFileDiffState extends State<PrFileDiff> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = <Widget Function()>[_header];
+    final rows = <Widget Function()>[];
     if (!_collapsed) {
       if (widget.lines.isEmpty) {
         rows.add(() => Padding(
@@ -2744,10 +2789,17 @@ class _PrFileDiffState extends State<PrFileDiff> {
         if (r != null && i == r.$2) rows.add(_composerBox);
       }
     }
-    return SliverList.builder(
-      itemCount: rows.length,
-      itemBuilder: (_, i) => rows[i](),
-    );
+    return SliverMainAxisGroup(slivers: [
+      SliverToBoxAdapter(child: _header()),
+      if (!_collapsed)
+        SliverFadeTransition(
+          opacity: _bodyFadeIn,
+          sliver: SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) => rows[i](),
+          ),
+        ),
+    ]);
   }
 }
 
@@ -2905,65 +2957,70 @@ class _PrThreadBoxState extends State<PrThreadBox>
                     ].join(' · '),
                     style: TS.meta(AppColors.fg3)),
               ),
-              AppIcon(_open ? 'chevron-up' : 'chevron-down', size: 13, color: AppColors.fg4),
+              DisclosureChevron(
+                  open: _open, down: true, size: 13, color: AppColors.fg4),
             ]),
           ),
         ),
-        if (_open) ...[
-          Container(height: AppColors.hairline, color: kMobile ? AppColors.border : AppColors.paneLine),
-          for (var i = 0; i < t.comments.length; i++) _comment(t.comments[i], first: i == 0),
-          SizedBox(height: S.of(10)),
-          Container(height: AppColors.hairline, color: kMobile ? AppColors.border : AppColors.paneLine),
-          if (_replying)
-            Padding(
-              padding: EdgeInsets.all(S.of(10)),
-              child: PrMarkdownComposer(
-                controller: _reply,
-                hint: 'Reply',
-                minLines: 2,
-                autofocus: true,
-                onChanged: () => setState(() {}),
-                footer: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _replying = false;
-                      _reply.clear();
-                    }),
-                    child: Text('Cancel', style: sans(13, weight: W.label, color: AppColors.fg3)),
-                  ),
-                  SizedBox(width: S.s4),
-                  FilledButton(
-                    onPressed: _busy || _reply.text.trim().isEmpty ? null : _sendReply,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      backgroundColor: AppColors.accentFill,
-                      foregroundColor: AppColors.accentFg,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
-                    ),
-                    child: Text('Reply', style: sans(13, weight: W.label, color: AppColors.accentFg)),
-                  ),
-                ]),
-              ),
-            )
-          else
-            Row(children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _replying = true),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
-                    child: Text('Reply…', style: sans(13, color: AppColors.fg4)),
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: _busy ? null : _resolve,
-                child: Text(t.resolved ? 'Unresolve' : 'Resolve conversation',
-                    style: sans(13, weight: W.label, color: AppColors.fg2)),
-              ),
-              SizedBox(width: S.s4),
-            ]),
-        ],
+        Reveal(
+          show: _open,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(height: AppColors.hairline, color: kMobile ? AppColors.border : AppColors.paneLine),
+            for (var i = 0; i < t.comments.length; i++) _comment(t.comments[i], first: i == 0),
+            SizedBox(height: S.of(10)),
+            Container(height: AppColors.hairline, color: kMobile ? AppColors.border : AppColors.paneLine),
+            SizeEase(
+              child: _replying
+                  ? Padding(
+                      padding: EdgeInsets.all(S.of(10)),
+                      child: PrMarkdownComposer(
+                        controller: _reply,
+                        hint: 'Reply',
+                        minLines: 2,
+                        autofocus: true,
+                        onChanged: () => setState(() {}),
+                        footer: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _replying = false;
+                              _reply.clear();
+                            }),
+                            child: Text('Cancel', style: sans(13, weight: W.label, color: AppColors.fg3)),
+                          ),
+                          SizedBox(width: S.s4),
+                          FilledButton(
+                            onPressed: _busy || _reply.text.trim().isEmpty ? null : _sendReply,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 32),
+                              backgroundColor: AppColors.accentFill,
+                              foregroundColor: AppColors.accentFg,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
+                            ),
+                            child: Text('Reply', style: sans(13, weight: W.label, color: AppColors.accentFg)),
+                          ),
+                        ]),
+                      ),
+                    )
+                  : Row(children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _replying = true),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
+                            child: Text('Reply…', style: sans(13, color: AppColors.fg4)),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _resolve,
+                        child: Text(t.resolved ? 'Unresolve' : 'Resolve conversation',
+                            style: sans(13, weight: W.label, color: AppColors.fg2)),
+                      ),
+                      SizedBox(width: S.s4),
+                    ]),
+            ),
+          ]),
+        ),
       ]),
     );
   }
@@ -3074,10 +3131,13 @@ class _CommitRowState extends State<_CommitRow> {
                     ),
                 ]),
               ),
-              if (_body) ...[
-                SizedBox(height: S.s6),
-                Text(c.body.trim(), style: codeMono(12, height: 1.5, color: AppColors.fg2)),
-              ],
+              Reveal(
+                show: _body,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(height: S.s6),
+                  Text(c.body.trim(), style: codeMono(12, height: 1.5, color: AppColors.fg2)),
+                ]),
+              ),
               SizedBox(height: S.s6),
               Row(children: [
                 prAvatar(c.author, size: 18),

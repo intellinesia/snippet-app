@@ -197,8 +197,8 @@ class MkFilterGroup<T> extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
+            duration: Motion.fast,
+            curve: Motion.enter,
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
@@ -431,7 +431,7 @@ class MkToggle extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: a ? 8 : 6.5),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: Motion.fast,
             width: w,
             height: h,
             decoration: BoxDecoration(
@@ -444,14 +444,14 @@ class MkToggle extends StatelessWidget {
                   : null,
             ),
             child: AnimatedAlign(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
+              duration: Motion.fast,
+              curve: Motion.enter,
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
               child: Padding(
                 // Android's off track spends 2 of its 6 on the border.
                 padding: EdgeInsets.all(a ? 4 : 2),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: Motion.fast,
                   width: knob,
                   height: knob,
                   decoration: BoxDecoration(

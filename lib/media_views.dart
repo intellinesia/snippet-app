@@ -1565,7 +1565,7 @@ class _ImageViewerState extends State<_ImageViewer>
                         for (var i = 0; i < widget.paths.length; i++)
                           GestureDetector(
                             onTap: () => _pages.animateToPage(i,
-                                duration: Motion.quick, curve: Curves.easeOut),
+                                duration: Motion.quick, curve: Motion.enter),
                             child: Container(
                               width: 44,
                               height: 44,
@@ -1698,56 +1698,62 @@ class _PastedTextCardState extends State<PastedTextCard> {
                         overflow: TextOverflow.ellipsis,
                         style: sans(13, color: AppColors.fg3)),
                   ),
-                  AppIcon(_open ? 'chevron-up' : 'chevron-down',
-                      size: 14, color: AppColors.fg2),
+                  DisclosureChevron(
+                      open: _open,
+                      down: true,
+                      size: 14,
+                      color: AppColors.fg2),
                 ]),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Container(
-              height: _open ? 178 : 70,
-              padding: const EdgeInsets.all(8),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: SingleChildScrollView(
-                physics: _open
-                    ? const ClampingScrollPhysics()
-                    : const NeverScrollableScrollPhysics(),
-                child: SelectableText(
-                  bodyText,
-                  style: codeMono(12, height: 18 / 12, color: AppColors.fg2),
+          SizeEase(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Container(
+                height: _open ? 178 : 70,
+                padding: const EdgeInsets.all(8),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: SingleChildScrollView(
+                  physics: _open
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: SelectableText(
+                    bodyText,
+                    style: codeMono(12, height: 18 / 12, color: AppColors.fg2),
+                  ),
                 ),
               ),
             ),
           ),
-          if (_open)
-            SizedBox(
-              height: 44,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(children: [
-                  Expanded(
-                    child: Text(
-                      'Showing ${expandedLines.length} of $lineCount lines',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg3),
+          SizeEase(
+            child: _open
+                ? SizedBox(
+                    height: 44,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(
+                            'Showing ${expandedLines.length} of $lineCount lines',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(12, color: AppColors.fg3),
+                          ),
+                        ),
+                        DesktopRichButton('Collapse',
+                            variant: DesktopRichButtonVariant.secondary,
+                            parentSurface: 1,
+                            onTap: () => setState(() => _open = false)),
+                      ]),
                     ),
-                  ),
-                  DesktopRichButton('Collapse',
-                      variant: DesktopRichButtonVariant.secondary,
-                      parentSurface: 1,
-                      onTap: () => setState(() => _open = false)),
-                ]),
-              ),
-            )
-          else
-            const SizedBox(height: 10),
+                  )
+                : const SizedBox(height: 10),
+          ),
         ],
       ),
     );

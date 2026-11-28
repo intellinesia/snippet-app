@@ -160,7 +160,7 @@ class _CallButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: Motion.fast,
             width: 52,
             height: 52,
             decoration: BoxDecoration(

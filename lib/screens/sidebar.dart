@@ -408,9 +408,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _mountedHomes.add(_slot(_currentHome));
         // Tabs: Material fade-through on Android, an instant switch on iOS.
         _homeAnim.duration = reduceMotion(context)
-            ? const Duration(milliseconds: 150)
+            ? Motion.quick
             : PlatformPageMotion.android
-                ? const Duration(milliseconds: 300)
+                ? Motion.slow
                 : Duration.zero;
         _homeAnim.forward(from: 0.0);
       }
@@ -1485,7 +1485,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // New agents and sessions come from the top + menu.
             _agentsHeader(),
-            if (_agentSearchOpen) _agentInlineSearch(),
+            Reveal(show: _agentSearchOpen, child: _agentInlineSearch()),
             Expanded(
               child: PullToRefresh(
                 onRefresh: () async => widget.onRefreshSessions(),
@@ -1493,11 +1493,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
                   children: [
-                    if (!_agentsCollapsed)
-                      _agentList(widget.client!,
+                    Reveal(
+                      show: !_agentsCollapsed,
+                      child: _agentList(widget.client!,
                           lead: mc,
                           onOpenLead: widget.onOpenLead,
                           embedded: true),
+                    ),
                   ],
                 ),
               ),

@@ -432,7 +432,7 @@ Future<T?> showPointPopover<T>(
     barrierDismissible: true,
     barrierLabel: 'Dismiss',
     barrierColor: Colors.transparent,
-    transitionDuration: Motion.fast,
+    transitionDuration: Motion.quick,
     pageBuilder: (ctx, _, __) => Stack(
       children: [
         Positioned(
@@ -448,13 +448,14 @@ Future<T?> showPointPopover<T>(
       ],
     ),
     transitionBuilder: (_, animation, __, child) {
-      final curve = CurvedAnimation(parent: animation, curve: Motion.enter);
+      final curve = CurvedAnimation(
+          parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
       return popoverBackdrop(
         curve,
         FadeTransition(
           opacity: curve,
           child: ScaleTransition(
-            scale: Tween(begin: 0.97, end: 1.0).animate(curve),
+            scale: Tween(begin: 0.98, end: 1.0).animate(curve),
             alignment: origin,
             child: child,
           ),
@@ -788,7 +789,7 @@ Future<T?> showAnchoredPanel<T>(
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.transparent,
-      transitionDuration: Motion.fast,
+      transitionDuration: Motion.quick,
       pageBuilder: (ctx, _, __) => Stack(
         children: [
           Positioned(
@@ -833,13 +834,14 @@ Future<T?> showAnchoredPanel<T>(
         ],
       ),
       transitionBuilder: (_, animation, __, child) {
-        final curve = CurvedAnimation(parent: animation, curve: Motion.enter);
+        final curve = CurvedAnimation(
+          parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
         return popoverBackdrop(
           curve,
           FadeTransition(
             opacity: curve,
             child: ScaleTransition(
-              scale: Tween(begin: 0.97, end: 1.0).animate(curve),
+              scale: Tween(begin: 0.98, end: 1.0).animate(curve),
               alignment: grow,
               child: child,
             ),
@@ -914,7 +916,8 @@ Future<T?> showSidePopover<T>(
       ),
     ),
     transitionBuilder: (_, anim, __, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: anim, curve: Motion.enter),
+      opacity: CurvedAnimation(
+          parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse),
       child: child,
     ),
   );

@@ -273,8 +273,8 @@ class _ExploreGroupState extends State<_ExploreGroup> {
                         color: AppColors.fg2, fontWeight: weightFor(FontWeight.w500))),
           ]),
         ),
-        SpringExpand(
-          open: _open,
+        Reveal(
+          show: _open,
           child: Padding(
             padding: const EdgeInsets.only(left: 14, top: _rowGap),
             child: Column(
@@ -400,8 +400,8 @@ class _DenseToolRowState extends State<DenseToolRow> {
           open: open,
           showChevron: canExpand,
         ),
-        SpringExpand(
-          open: open,
+        Reveal(
+          show: open,
           child: canExpand
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(0, 2, 0, 8),
@@ -598,23 +598,25 @@ class _TerminalBlockState extends State<TerminalBlock> {
               ]),
             ),
           if (cmdLines.isNotEmpty)
-            Text.rich(
-                TextSpan(style: base, children: [
-                  for (var i = 0; i < cmdLines.length; i++) ...[
-                    if (i > 0) const TextSpan(text: '\n'),
-                    TextSpan(
-                        text: i == 0 ? r'$ ' : '  ',
-                        style: TextStyle(color: AppColors.fg3)),
-                    TextSpan(
-                        text: cmdLines[i],
-                        style: TextStyle(color: AppColors.fg2)),
-                  ],
-                ]),
-                // Ellipsis without a line cap would cut the command to one line.
-                maxLines: clampCmd && !_cmdFull ? widget.commandLines : null,
-                overflow: clampCmd && !_cmdFull
-                    ? TextOverflow.ellipsis
-                    : TextOverflow.clip),
+            SizeEase(
+              child: Text.rich(
+                  TextSpan(style: base, children: [
+                    for (var i = 0; i < cmdLines.length; i++) ...[
+                      if (i > 0) const TextSpan(text: '\n'),
+                      TextSpan(
+                          text: i == 0 ? r'$ ' : '  ',
+                          style: TextStyle(color: AppColors.fg3)),
+                      TextSpan(
+                          text: cmdLines[i],
+                          style: TextStyle(color: AppColors.fg2)),
+                    ],
+                  ]),
+                  // Ellipsis without a line cap would cut the command to one line.
+                  maxLines: clampCmd && !_cmdFull ? widget.commandLines : null,
+                  overflow: clampCmd && !_cmdFull
+                      ? TextOverflow.ellipsis
+                      : TextOverflow.clip),
+            ),
           if (clampCmd)
             TapDetector(
               behavior: HitTestBehavior.opaque,
@@ -627,39 +629,41 @@ class _TerminalBlockState extends State<TerminalBlock> {
             ),
           if (output != null) ...[
             if (cmdLines.isNotEmpty) const SizedBox(height: 6),
-            capped
-                ? SizedBox(
-                    height: _cap * _size * _lineHeight,
-                    child: Stack(children: [
-                      ClipRect(
-                        child: SingleChildScrollView(
-                          physics: const NeverScrollableScrollPhysics(),
-                          child: output,
+            SizeEase(
+              child: capped
+                  ? SizedBox(
+                      height: _cap * _size * _lineHeight,
+                      child: Stack(children: [
+                        ClipRect(
+                          child: SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: output,
+                          ),
                         ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: widget.tail ? 0 : null,
-                        bottom: widget.tail ? null : 0,
-                        height: 3 * _size * _lineHeight,
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: widget.tail
-                                    ? [fill, fill.withValues(alpha: 0)]
-                                    : [fill.withValues(alpha: 0), fill],
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: widget.tail ? 0 : null,
+                          bottom: widget.tail ? null : 0,
+                          height: 3 * _size * _lineHeight,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: widget.tail
+                                      ? [fill, fill.withValues(alpha: 0)]
+                                      : [fill.withValues(alpha: 0), fill],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ]),
-                  )
-                : output,
+                      ]),
+                    )
+                  : output,
+            ),
           ],
           if (overflow ||
               badge != null ||
@@ -764,17 +768,19 @@ class _StepDetailState extends State<_StepDetail> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ClipRect(
-                child: ConstrainedBox(
-                  constraints:
-                      BoxConstraints(maxHeight: _full ? double.infinity : _cap),
-                  child: SingleChildScrollView(
-                    physics: const NeverScrollableScrollPhysics(),
-                    child: KeyedSubtree(
-                      key: _key,
-                      child: safeToolDetailView(context,
-                          tool: step.tool,
-                          args: step.args,
-                          result: step.result),
+                child: SizeEase(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: _full ? double.infinity : _cap),
+                    child: SingleChildScrollView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: KeyedSubtree(
+                        key: _key,
+                        child: safeToolDetailView(context,
+                            tool: step.tool,
+                            args: step.args,
+                            result: step.result),
+                      ),
                     ),
                   ),
                 ),
@@ -860,9 +866,11 @@ class ActivityFold extends StatelessWidget {
               open: open,
               onTap: onTap,
               took: took),
-          SpringExpand(
-              open: open, child: WorkSteps(rows: rows, header: false)),
-          if (running && !open) WorkSteps(rows: [rows.last], header: false),
+          Reveal(
+              show: open, child: WorkSteps(rows: rows, header: false)),
+          Reveal(
+              show: running && !open,
+              child: WorkSteps(rows: [rows.last], header: false)),
         ],
       );
     }
@@ -885,7 +893,7 @@ class ActivityFold extends StatelessWidget {
               ),
             ),
           ),
-          SpringExpand(open: open, child: WorkSteps(rows: rows)),
+          Reveal(show: open, child: WorkSteps(rows: rows)),
         ],
       );
     }
@@ -894,7 +902,7 @@ class ActivityFold extends StatelessWidget {
       children: [
         WorkLine(
             steps: steps, running: false, open: open, onTap: onTap, took: took),
-        SpringExpand(open: open, child: WorkSteps(rows: rows)),
+        Reveal(show: open, child: WorkSteps(rows: rows)),
       ],
     );
   }
@@ -954,13 +962,8 @@ class PhoneFoldLine extends StatelessWidget {
                   maxLines: 1,
                   style: sans(13, color: AppColors.fg4, tabular: true)),
             const SizedBox(width: 6),
-            AnimatedRotation(
-              turns: open ? 0.5 : 0,
-              duration: reduceMotion(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              child: AppIcon('chevron-down', size: 14, color: AppColors.fg4),
-            ),
+            DisclosureChevron(
+                open: open, down: true, size: 14, color: AppColors.fg4),
           ]),
         ),
       ),
@@ -1438,8 +1441,9 @@ class _WatchFiredState extends State<_WatchFired> {
           time: widget.time,
           onTap: canExpand ? () => setState(() => _open = !_open) : null,
         ),
-        if (_open && canExpand)
-          Padding(
+        Reveal(
+          show: _open && canExpand,
+          child: Padding(
             padding: EdgeInsets.fromLTRB(S.of(28), S.s2, 0, S.s8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1460,6 +1464,7 @@ class _WatchFiredState extends State<_WatchFired> {
               ],
             ),
           ),
+        ),
       ],
     );
   }
@@ -1654,8 +1659,8 @@ class _Rise extends StatelessWidget {
     if (reduceMotion(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
+      duration: Motion.slow,
+      curve: Motion.enter,
       child: child,
       builder: (_, t, child) => Opacity(
         opacity: t,

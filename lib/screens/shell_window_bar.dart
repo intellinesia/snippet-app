@@ -347,7 +347,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
       barrierDismissible: true,
       barrierLabel: 'tabs',
       barrierColor: Colors.transparent,
-      transitionDuration: Motion.press,
+      transitionDuration: Motion.quick,
       pageBuilder: (ctx, _, __) => Stack(children: [
         Positioned(
           right: (size.width - origin.dx - box.size.width).clamp(10.0, 900.0),
@@ -379,6 +379,11 @@ class _MainTabsStripState extends State<MainTabsStrip> {
           ),
         ),
       ]),
+      transitionBuilder: (_, anim, __, child) => FadeTransition(
+        opacity: CurvedAnimation(
+            parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse),
+        child: child,
+      ),
     );
   }
 
@@ -582,7 +587,7 @@ class _TabSlotState extends State<_TabSlot>
   late final AnimationController _c = AnimationController(
       vsync: this, duration: Motion.fast, value: widget.animate ? 0 : 1);
   late final CurvedAnimation _curve = CurvedAnimation(
-      parent: _c, curve: Motion.enter, reverseCurve: Motion.exit);
+      parent: _c, curve: Motion.enter, reverseCurve: Motion.reverse);
 
   @override
   void initState() {

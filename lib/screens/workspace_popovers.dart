@@ -576,8 +576,8 @@ class _FilesPopoverState extends State<FilesPopover> {
         final open = _expanded.contains(e.path);
         out.add(_Row(
           indent: depth * 16.0,
-          leading: AppIcon(open ? 'chevron-down' : 'chevron-right',
-              size: 12, color: AppColors.fg3),
+          leading:
+              DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
           icon: FileGlyph(e.name, isDir: true, open: open),
           label: e.name,
           trailing: open ? null : _delta(_countFor(rel, dir: true)),
@@ -587,7 +587,15 @@ class _FilesPopoverState extends State<FilesPopover> {
             if (!open) _list(e.path);
           },
         ));
-        if (open) out.addAll(_tree(e.path, depth + 1));
+        out.add(Reveal(
+          show: open,
+          child: Builder(
+            builder: (_) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _tree(e.path, depth + 1)),
+          ),
+        ));
       } else {
         out.add(_Row(
           indent: depth * 16.0,

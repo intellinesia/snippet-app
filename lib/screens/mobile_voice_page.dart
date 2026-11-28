@@ -64,7 +64,7 @@ Future<void> openMobileVoicePage(
       final curved = CurvedAnimation(
         parent: animation,
         curve: Motion.enter,
-        reverseCurve: Motion.exit,
+        reverseCurve: Motion.reverse,
       );
       return SlideTransition(
         position: Tween<Offset>(
@@ -270,7 +270,7 @@ class _MobileVoicePageState extends State<MobileVoicePage>
                       AnimatedSwitcher(
                         duration: reduce
                             ? Duration.zero
-                            : const Duration(milliseconds: 200),
+                            : Motion.fast,
                         child: Text(
                           statusText,
                           key: ValueKey(statusText),

@@ -540,13 +540,23 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
             // The Tasks layout: the list takes the room, the selected pull
             // request sits in a pane on the right; hiding the list widens it.
             final paneW = (box.maxWidth * 0.5).clamp(480.0, 760.0).toDouble();
+            final listW = (box.maxWidth - paneW - AppColors.hairline)
+                .clamp(0.0, double.infinity)
+                .toDouble();
             return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (showList) ...[
-                Expanded(child: list),
-                Container(width: AppColors.hairline, color: AppColors.paneLine),
-                SizedBox(width: paneW, child: detail),
-              ] else
-                Expanded(child: detail),
+              Reveal(
+                show: showList,
+                axis: Axis.horizontal,
+                fade: false,
+                child: SizedBox(
+                  width: listW + AppColors.hairline,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: list),
+                    Container(width: AppColors.hairline, color: AppColors.paneLine),
+                  ]),
+                ),
+              ),
+              Expanded(child: detail),
             ]);
           }),
         ),

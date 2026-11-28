@@ -172,7 +172,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     );
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: Motion.open,
     )..addListener(_onAnimTick);
 
     if (widget.client != null) {
@@ -292,7 +292,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     final from = _animFrom;
     final to = _animTo;
     if (from == null || to == null) return;
-    final t = Curves.easeOutCubic.transform(_animController.value);
+    final t = Motion.enter.transform(_animController.value);
     final next = Matrix4.identity();
     for (var i = 0; i < 16; i++) {
       next.storage[i] = ui.lerpDouble(from.storage[i], to.storage[i], t)!;

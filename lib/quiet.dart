@@ -126,7 +126,7 @@ class _QuietRowState extends State<QuietRow> {
             ? AppColors.surface2
             : Colors.transparent;
     final body = AnimatedContainer(
-        duration: const Duration(milliseconds: 100),
+        duration: Motion.press,
         margin: EdgeInsets.symmetric(horizontal: S.s4),
         decoration:
             BoxDecoration(color: fill, borderRadius: BorderRadius.circular(14)),
@@ -207,17 +207,18 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
                     style: sans(13, height: 18 / 13, color: AppColors.fg3)),
               ),
               if (expandable)
-                AppIcon(_open ? 'chevron-down' : 'chevron-right',
-                    size: 14, color: AppColors.fg4),
+                DisclosureChevron(open: _open, size: 14, color: AppColors.fg4),
             ]),
           ),
         ),
-        if (_open)
-          Padding(
+        Reveal(
+          show: _open,
+          child: Padding(
             padding: EdgeInsets.only(bottom: S.s6),
             child: SelectableText(detail,
                 style: codeMono(12, height: 18 / 12, color: AppColors.fg3)),
           ),
+        ),
       ],
     );
   }

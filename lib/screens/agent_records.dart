@@ -1485,12 +1485,13 @@ Future<void> _showRecord(
     // Already in the right panel: a page of the panel's own navigator.
     if (ShellPanelRoot.inPanel(context)) {
       return Navigator.of(context).push<void>(PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 160),
-        reverseTransitionDuration: const Duration(milliseconds: 120),
+        transitionDuration: Motion.fast,
+        reverseTransitionDuration: Motion.quick,
         pageBuilder: (page, _, __) => _RecordDetailPage(
             title: title, child: body(() => Navigator.of(page).pop())),
         transitionsBuilder: (_, a, __, child) => FadeTransition(
-            opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+            opacity: CurvedAnimation(
+                parent: a, curve: Motion.enter, reverseCurve: Motion.reverse),
             child: child),
       ));
     }

@@ -51,9 +51,9 @@ class AppPageRoute<T> extends PageRoute<T> {
   @override
   final bool maintainState;
 
-  static const Duration _phoneForward = Duration(milliseconds: 320);
-  static const Duration _phoneReverse = Duration(milliseconds: 260);
-  static const Duration _reducedDuration = Duration(milliseconds: 150);
+  static Duration get _phoneForward => Motion.slow;
+  static Duration get _phoneReverse => Motion.page;
+  static Duration get _reducedDuration => Motion.quick;
 
   /// Push, pop and back-swipe settle on phones (zeta 0.95, about 380ms).
   static const SpringDescription pageSpring =
@@ -289,8 +289,8 @@ class _AppIncomingTransitionState extends State<_AppIncomingTransition> {
     if (!widget.linear) {
       _curve = CurvedAnimation(
         parent: widget.primaryAnimation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeOutCubic.flipped,
+        curve: Motion.enter,
+        reverseCurve: Motion.reverse,
       );
     }
     _position = (_curve ?? widget.primaryAnimation).drive(_slideTween);
@@ -358,8 +358,8 @@ class _AppOutgoingTransitionState extends State<_AppOutgoingTransition> {
     if (!widget.linear) {
       _curve = CurvedAnimation(
         parent: widget.secondaryAnimation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeOutCubic.flipped,
+        curve: Motion.enter,
+        reverseCurve: Motion.reverse,
       );
     }
     final anim = _curve ?? widget.secondaryAnimation;

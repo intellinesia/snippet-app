@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../diagnostics.dart';
+import '../theme.dart';
 import 'send_in.dart';
 
 /// Remembers where the composer's text field was when the user pressed send,
@@ -53,8 +54,7 @@ class _SendFlightTargetState extends State<SendFlightTarget>
   void initState() {
     super.initState();
     // Created up front: dispose runs for the rise fallback too.
-    _c = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 460));
+    _c = AnimationController(vsync: this, duration: Motion.slow);
     _from = SendFlight.take();
     Diag.crumb('send flight target ${_from == null ? 'rise' : 'fly'}');
     if (_from != null) {
@@ -113,7 +113,7 @@ class _SendFlightTargetState extends State<SendFlightTarget>
     }
     final startLeft = from.left + 16;
     final startTop = from.center.dy - first.height / 2;
-    final curve = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+    final curve = CurvedAnimation(parent: _c, curve: Motion.enter);
     _entry = OverlayEntry(
       builder: (_) => AnimatedBuilder(
         animation: curve,

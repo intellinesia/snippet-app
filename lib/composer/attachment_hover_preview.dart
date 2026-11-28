@@ -89,7 +89,11 @@ class _AttachmentHoverPreviewState extends State<AttachmentHoverPreview>
   @override
   void initState() {
     super.initState();
-    _anim = AnimationController(vsync: this, duration: Motion.fast);
+    _anim = AnimationController(
+      vsync: this,
+      duration: Motion.quick,
+      reverseDuration: Motion.press,
+    );
   }
 
   @override
@@ -130,7 +134,7 @@ class _AttachmentHoverPreviewState extends State<AttachmentHoverPreview>
     if (reduceMotion(context)) {
       _anim.value = 1;
     } else {
-      _anim.duration = Motion.fast;
+      _anim.duration = Motion.quick;
       _anim.forward();
     }
   }
@@ -174,7 +178,7 @@ class _AttachmentHoverPreviewState extends State<AttachmentHoverPreview>
             child: AnimatedBuilder(
               animation: _anim,
               builder: (_, child) => Opacity(
-                opacity: Curves.easeOut.transform(_anim.value),
+                opacity: Motion.enter.transform(_anim.value),
                 child: Transform.translate(
                   offset: Offset(0, (1 - _anim.value) * (_below ? -4 : 4)),
                   child: child,

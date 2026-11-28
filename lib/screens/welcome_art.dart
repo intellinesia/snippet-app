@@ -51,7 +51,7 @@ class UnboxArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final f = _Fit(box.biggest);
-        final pop = Curves.easeOutBack.transform(hover.clamp(0.0, 1.0));
+        final pop = Motion.enter.transform(hover.clamp(0.0, 1.0));
         final feet = 236 - 22 - 32 * pop;
         return AnimatedBuilder(
           animation: time,
@@ -102,7 +102,7 @@ class _BoxFront extends CustomPainter {
     canvas.save();
     canvas.translate(f.ox, f.oy);
     canvas.scale(f.u);
-    final open = Curves.easeOutBack.transform(h.clamp(0.0, 1.0));
+    final open = Motion.enter.transform(h.clamp(0.0, 1.0));
     _flap(
         canvas,
         const [
@@ -262,7 +262,7 @@ class _PlugScene extends CustomPainter {
       canvas.restore();
     }
 
-    final dx = 52 * Curves.easeOutBack.transform(h.clamp(0.0, 1.0));
+    final dx = 52 * Motion.enter.transform(h.clamp(0.0, 1.0));
     canvas.save();
     canvas.translate(dx, 0);
     canvas.drawRRect(

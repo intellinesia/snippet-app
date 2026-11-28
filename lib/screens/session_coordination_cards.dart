@@ -82,10 +82,7 @@ class _CardMarkdownBodyState extends State<CardMarkdownBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedSize(
-          duration: Motion.fast,
-          curve: Motion.enter,
-          alignment: Alignment.topLeft,
+        SizeEase(
           child: SizedBox(
             width: double.infinity,
             child: !_open && long && widget.preview != null
@@ -386,10 +383,7 @@ class _PreviewBodyState extends State<_PreviewBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedSize(
-          duration: Motion.fast,
-          curve: Motion.enter,
-          alignment: Alignment.topLeft,
+        SizeEase(
           child: SizedBox(
             width: double.infinity,
             child: _open || !long
@@ -564,28 +558,35 @@ class _PlanChecklistState extends State<PlanChecklist> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (text, state) in shown)
-          Padding(
-            padding: EdgeInsets.only(bottom: S.of(3)),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                mark(state),
-                SizedBox(width: S.s6),
-                Expanded(
-                  child: Text(text,
-                      maxLines: _open ? null : 1,
-                      overflow: _open ? null : TextOverflow.ellipsis,
-                      style: style.copyWith(
-                          color: switch (state) {
-                        PlanStep.done => AppColors.fg4,
-                        PlanStep.now => AppColors.fg1,
-                        PlanStep.todo => AppColors.fg2,
-                      })),
+        SizeEase(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (text, state) in shown)
+                Padding(
+                  padding: EdgeInsets.only(bottom: S.of(3)),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      mark(state),
+                      SizedBox(width: S.s6),
+                      Expanded(
+                        child: Text(text,
+                            maxLines: _open ? null : 1,
+                            overflow: _open ? null : TextOverflow.ellipsis,
+                            style: style.copyWith(
+                                color: switch (state) {
+                              PlanStep.done => AppColors.fg4,
+                              PlanStep.now => AppColors.fg1,
+                              PlanStep.todo => AppColors.fg2,
+                            })),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+            ],
           ),
+        ),
         if (steps.length > cap)
           TapDetector(
             behavior: HitTestBehavior.opaque,
@@ -743,20 +744,27 @@ class _AutonomousRoundCardState extends State<AutonomousRoundCard> {
           time: _roundTime(r.time),
           onTap: items.isEmpty ? null : () => setState(() => _open = !_open),
         ),
-        if (_open)
-          for (final (label, list) in sections) ...[
-            Padding(
-              padding: EdgeInsets.only(left: S.of(28), top: S.s4),
-              child: Text(label,
-                  style: sans(TranscriptCard.metaSize,
-                      weight: W.label, color: AppColors.fg4)),
-            ),
-            for (final item in list)
-              Padding(
-                padding: EdgeInsets.only(left: S.of(28), top: S.s2),
-                child: SelectableText(_plain(item), style: body),
-              ),
-          ],
+        Reveal(
+          show: _open,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (label, list) in sections) ...[
+                Padding(
+                  padding: EdgeInsets.only(left: S.of(28), top: S.s4),
+                  child: Text(label,
+                      style: sans(TranscriptCard.metaSize,
+                          weight: W.label, color: AppColors.fg4)),
+                ),
+                for (final item in list)
+                  Padding(
+                    padding: EdgeInsets.only(left: S.of(28), top: S.s2),
+                    child: SelectableText(_plain(item), style: body),
+                  ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -800,11 +808,7 @@ class _QuietWakesRowState extends State<QuietWakesRow> {
             constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             child: Row(children: [
-              AnimatedRotation(
-                turns: _open ? 0.25 : 0,
-                duration: Motion.fast,
-                child: AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-              ),
+              DisclosureChevron(open: _open, size: 12, color: AppColors.fg3),
               const SizedBox(width: 8),
               Text('${wakes.length} quiet wake${wakes.length == 1 ? '' : 's'}',
                   style: sans(meta, weight: W.label, color: AppColors.fg2)),
@@ -820,21 +824,29 @@ class _QuietWakesRowState extends State<QuietWakesRow> {
             ]),
           ),
         ),
-        if (_open)
-          for (final wake in wakes)
-            Padding(
-              padding: EdgeInsets.only(left: S.of(28), top: S.s4, bottom: S.s4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_roundTime(wake.time),
-                      style: sans(meta, color: AppColors.fg4)),
-                  SizedBox(height: S.s2),
-                  SelectableText(_plain(wake.reply),
-                      style: TranscriptCard.bodyStyle),
-                ],
-              ),
-            ),
+        Reveal(
+          show: _open,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final wake in wakes)
+                Padding(
+                  padding:
+                      EdgeInsets.only(left: S.of(28), top: S.s4, bottom: S.s4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_roundTime(wake.time),
+                          style: sans(meta, color: AppColors.fg4)),
+                      SizedBox(height: S.s2),
+                      SelectableText(_plain(wake.reply),
+                          style: TranscriptCard.bodyStyle),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1172,8 +1184,8 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _earlier = !_earlier),
             child: Row(children: [
-              AppIcon(_earlier ? 'chevron-down' : 'chevron-right',
-                  size: 12, color: AppColors.fg3),
+              DisclosureChevron(
+                  open: _earlier, size: 12, color: AppColors.fg3),
               const SizedBox(width: 5),
               Text(
                   _earlier
@@ -1186,22 +1198,29 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
             ]),
           ),
         ));
-        if (_earlier) {
-          for (final n in earlier) {
-            final t = formatEventTime(n.at);
-            bodyChildren.add(Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child:
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: noteBody(n, open: _open)),
-                if (t != null) ...[
-                  const SizedBox(width: 8),
-                  Text(t, style: sans(11.5, height: 18 / 11.5, color: faint)),
-                ],
-              ]),
-            ));
-          }
-        }
+        bodyChildren.add(Reveal(
+          show: _earlier,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final n in earlier)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: noteBody(n, open: _open)),
+                        if (formatEventTime(n.at) case final t?) ...[
+                          const SizedBox(width: 8),
+                          Text(t,
+                              style: sans(11.5,
+                                  height: 18 / 11.5, color: faint)),
+                        ],
+                      ]),
+                ),
+            ],
+          ),
+        ));
       }
       if (newest != null) {
         bodyChildren.add(noteBody(newest, open: _open));
@@ -1339,17 +1358,19 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
                         style: sans(11.5, height: 15 / 11.5, color: faint)),
                     const SizedBox(width: 6),
                   ],
-                  AppIcon(_open ? 'chevron-down' : 'chevron-right',
-                      size: 12, color: AppColors.fg4),
+                  DisclosureChevron(
+                      open: _open, size: 12, color: AppColors.fg4),
                 ]),
               ),
               if (bodyChildren.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: bodyChildren,
+                  child: SizeEase(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: bodyChildren,
+                    ),
                   ),
                 ),
               if (widget.waiting && widget.onOpenLane != null)
@@ -1428,21 +1449,31 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
           ]),
         ),
       ));
-      if (_earlier) {
-        for (final n in earlier) {
-          final t = formatEventTime(n.at);
-          children.add(Padding(
-            padding: EdgeInsets.only(left: indent),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: noteBody(n, open: _open)),
-              if (t != null) ...[
-                const SizedBox(width: 8),
-                Text(t, style: sans(12, height: 20 / 12, color: faint)),
-              ],
-            ]),
-          ));
-        }
-      }
+      children.add(Reveal(
+        show: _earlier,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < earlier.length; i++) ...[
+              if (i > 0) const SizedBox(height: 2),
+              Padding(
+                padding: EdgeInsets.only(left: indent),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: noteBody(earlier[i], open: _open)),
+                      if (formatEventTime(earlier[i].at) case final t?) ...[
+                        const SizedBox(width: 8),
+                        Text(t,
+                            style:
+                                sans(12, height: 20 / 12, color: faint)),
+                      ],
+                    ]),
+              ),
+            ],
+          ],
+        ),
+      ));
     }
     if (newest != null) {
       children.add(Padding(
@@ -1512,15 +1543,17 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
       onTap: () => setState(() => _open = !_open),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const SizedBox(height: 2),
-              children[i],
+        child: SizeEase(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) const SizedBox(height: 2),
+                children[i],
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1825,34 +1858,40 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
                   textAlign: TextAlign.end,
                   style: sans(kMobile ? 13 : 12, color: AppColors.fg4)),
             ),
-            if (_open) ...[
-              SizedBox(height: S.s6),
-              if (turn.judged.isNotEmpty ||
-                  turn.addressed != null ||
-                  turn.userVoice != null)
-                Text(
-                    [
-                      if (turn.judged.isNotEmpty) 'Judged ${turn.judged}',
-                      if (turn.userVoice != null)
-                        'voice match ${(turn.userVoice! * 100).round()}%',
-                      if (turn.addressed != null)
-                        'reply expected ${(turn.addressed! * 100).round()}%',
-                      if (turn.expects.isNotEmpty)
-                        'answering a ${turn.expects} question',
-                    ].join(' · '),
-                    textAlign: TextAlign.end,
-                    style: detail),
-              if (turn.interruptedReply.isNotEmpty) ...[
-                SizedBox(height: S.s4),
-                Text('Heard of its last reply: ${turn.interruptedReply}',
-                    textAlign: TextAlign.end, style: detail),
-              ],
-              for (final line in turn.context) ...[
-                SizedBox(height: S.s4),
-                Text('Earlier, not sent: $line',
-                    textAlign: TextAlign.end, style: detail),
-              ],
-            ],
+            Reveal(
+              show: _open,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  SizedBox(height: S.s6),
+                  if (turn.judged.isNotEmpty ||
+                      turn.addressed != null ||
+                      turn.userVoice != null)
+                    Text(
+                        [
+                          if (turn.judged.isNotEmpty) 'Judged ${turn.judged}',
+                          if (turn.userVoice != null)
+                            'voice match ${(turn.userVoice! * 100).round()}%',
+                          if (turn.addressed != null)
+                            'reply expected ${(turn.addressed! * 100).round()}%',
+                          if (turn.expects.isNotEmpty)
+                            'answering a ${turn.expects} question',
+                        ].join(' · '),
+                        textAlign: TextAlign.end,
+                        style: detail),
+                  if (turn.interruptedReply.isNotEmpty) ...[
+                    SizedBox(height: S.s4),
+                    Text('Heard of its last reply: ${turn.interruptedReply}',
+                        textAlign: TextAlign.end, style: detail),
+                  ],
+                  for (final line in turn.context) ...[
+                    SizedBox(height: S.s4),
+                    Text('Earlier, not sent: $line',
+                        textAlign: TextAlign.end, style: detail),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       );

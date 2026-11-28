@@ -256,9 +256,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
     if (changed) tapHaptic();
     final target = open ? 1.0 : 0.0;
     if (reduceMotion(context)) {
-      _sheet.animateTo(target,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut);
+      _sheet.animateTo(target, duration: Motion.quick, curve: Motion.enter);
       return;
     }
     final v = velocity / _sheetHeight;

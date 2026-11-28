@@ -875,8 +875,8 @@ class SettingsSwitch extends StatelessWidget {
               ? SystemMouseCursors.basic
               : SystemMouseCursors.click,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
+            duration: Motion.fast,
+            curve: Motion.enter,
             width: w,
             height: h,
             padding: EdgeInsets.all((h - knob) / 2),

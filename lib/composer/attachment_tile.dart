@@ -111,8 +111,8 @@ class ComposerAttachmentTile extends StatelessWidget {
                 Expanded(
                   child: AnimatedOpacity(
                     opacity: uploading ? 0.4 : 1,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOut,
+                    duration: Motion.base,
+                    curve: Motion.enter,
                     child: Row(children: [
                       SizedBox(width: S.s8),
                       Container(

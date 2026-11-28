@@ -5,7 +5,7 @@ import 'anchored_scroll.dart';
 
 /// Animates a newly added chat message into place: smoothly expands its layout
 /// height (so older messages glide upward instead of jumping in a reversed
-/// list) while fading and sliding up over 180 ms.
+/// list) while fading and sliding up over the fast motion token.
 ///
 /// Plays once on mount when [animate] is true, and renders immediately at rest
 /// under reduced motion.
@@ -14,13 +14,13 @@ class MessageEnter extends StatefulWidget {
     super.key,
     required this.child,
     this.animate = true,
-    this.duration = const Duration(milliseconds: 180),
+    this.duration,
     this.offset = 10,
   });
 
   final Widget child;
   final bool animate;
-  final Duration duration;
+  final Duration? duration;
   final double offset;
 
   @override
@@ -45,14 +45,15 @@ class _MessageEnterState extends State<MessageEnter>
         MediaQuery.disableAnimationsOf(context)) {
       return;
     }
-    final c = AnimationController(vsync: this, duration: widget.duration);
+    final c = AnimationController(
+        vsync: this, duration: widget.duration ?? Motion.fast);
     _c = c;
-    final curve = CurvedAnimation(parent: c, curve: Curves.easeOutCubic);
+    final curve = CurvedAnimation(parent: c, curve: Motion.enter);
     _curve = curve;
     // Start at a tiny non-zero factor so the child stays laid out on frame 0.
     _size = Tween<double>(begin: 0.01, end: 1).animate(curve);
     _fade = CurvedAnimation(
-        parent: c, curve: const Interval(0, 0.85, curve: Curves.easeOut));
+        parent: c, curve: Interval(0, 0.85, curve: Motion.enter));
     c.forward();
   }
 
@@ -155,8 +156,8 @@ class ChatBottomTracker {
     scroll
         .animateTo(
           0,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+          duration: Motion.fast,
+          curve: Motion.enter,
         )
         .whenComplete(() => _programmatic = false);
   }

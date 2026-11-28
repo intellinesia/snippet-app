@@ -74,7 +74,7 @@ class _ToolBatchViewState extends State<ToolBatchView> {
             child: AnimatedSwitcher(
               duration: Motion.base,
               switchInCurve: Motion.enter,
-              switchOutCurve: Motion.exit,
+              switchOutCurve: Motion.reverse,
               transitionBuilder: (child, animation) {
                 final incoming = child.key == ValueKey(open ?? -1);
                 final dx = (_forward == incoming) ? 0.12 : -0.12;

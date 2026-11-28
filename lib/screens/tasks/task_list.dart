@@ -303,7 +303,12 @@ class _FoldedTasksState extends State<FoldedTasks> {
   @override
   Widget build(BuildContext context) => Column(children: [
         ...widget.visible,
-        if (_open) ...widget.hidden,
+        Reveal(
+          show: _open,
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: widget.hidden),
+        ),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _open = !_open),

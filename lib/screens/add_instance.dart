@@ -46,10 +46,11 @@ Future<Instance?> showAddMachineDialog(BuildContext context) {
     barrierDismissible: true,
     barrierLabel: 'add-machine',
     barrierColor: AppColors.modalScrim,
-    transitionDuration: Motion.fast,
+    transitionDuration: Motion.open,
     pageBuilder: (_, __, ___) => const Center(child: _AddMachineDialog()),
     transitionBuilder: (_, anim, __, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Motion.enter);
+      final curved = CurvedAnimation(
+          parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
       return ModalGlass(
         child: FadeTransition(
           opacity: curved,

@@ -1407,29 +1407,30 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             ),
         ],
         SizedBox(height: S.s16),
-        if (_confirmingDelete)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(R.md),
-            child: InlineConfirmStrip(
-              title: 'Delete ${widget.watch.name}?',
-              body: 'Stops the watch and removes its script and event history.',
-              confirmLabel: 'Delete',
-              onCancel: () {
-                if (mounted) setState(() => _confirmingDelete = false);
-              },
-              onConfirm: _deleteWatch,
-            ),
-          )
-        else
-          Row(children: [
-            Btn(
-              _deleting ? 'Deleting' : 'Delete',
-              variant: BtnVariant.danger,
-              small: true,
-              disabled: _deleting,
-              onTap: _deleteWatch,
-            ),
-          ]),
+        SizeEase(
+          child: _confirmingDelete
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(R.md),
+                  child: InlineConfirmStrip(
+                    title: 'Delete ${widget.watch.name}?',
+                    body: 'Stops the watch and removes its script and event history.',
+                    confirmLabel: 'Delete',
+                    onCancel: () {
+                      if (mounted) setState(() => _confirmingDelete = false);
+                    },
+                    onConfirm: _deleteWatch,
+                  ),
+                )
+              : Row(children: [
+                  Btn(
+                    _deleting ? 'Deleting' : 'Delete',
+                    variant: BtnVariant.danger,
+                    small: true,
+                    disabled: _deleting,
+                    onTap: _deleteWatch,
+                  ),
+                ]),
+        ),
       ],
     );
   }

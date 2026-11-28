@@ -438,7 +438,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
       top: -lift - eatenTop,
       height: mq.padding.top + eatenTop + barH,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: Motion.fast,
         color: an && _scrolled ? AppColors.surface2 : Colors.transparent,
         padding: EdgeInsets.fromLTRB(
             an ? 4 : 14, mq.padding.top + eatenTop, an ? 4 : 14, 0),

@@ -161,7 +161,7 @@ class _OneThingAskState extends State<OneThingAsk> {
     final leaving = _leaving.contains(item.id);
     final busy = _busy == item.id;
     final reduce = reduceMotion(context);
-    final dur = reduce ? const Duration(milliseconds: 120) : Motion.base;
+    final dur = reduce ? Motion.quick : Motion.base;
     final headlineStyle = sans(30, weight: FontWeight.w500, height: 39 / 30, color: _kAskWhite);
 
     final body = AnimatedOpacity(
@@ -184,8 +184,8 @@ class _OneThingAskState extends State<OneThingAsk> {
           child: AnimatedContainer(
             duration: _dragging || reduce
                 ? Duration.zero
-                : const Duration(milliseconds: 260),
-            curve: Curves.easeOutBack,
+                : Motion.page,
+            curve: Motion.enter,
             transform: Matrix4.translationValues(_dx, 0, 0),
             child: Semantics(
             container: true,
@@ -244,7 +244,7 @@ class _OneThingAskState extends State<OneThingAsk> {
                 ),
                 SizedBox(height: S.of(24)),
                 AnimatedOpacity(
-                  duration: const Duration(milliseconds: 90),
+                  duration: Motion.press,
                   opacity: _dx.abs() > 12 ? 0 : 1,
                   child: IgnorePointer(
                       ignoring: _dx.abs() > 12,
@@ -267,8 +267,8 @@ class _OneThingAskState extends State<OneThingAsk> {
 
     return AnimatedSwitcher(
       duration: reduce ? Duration.zero : Motion.fast,
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
+      switchInCurve: Motion.enter,
+      switchOutCurve: Motion.reverse,
       child: KeyedSubtree(key: ValueKey(item.id), child: body),
     );
   }

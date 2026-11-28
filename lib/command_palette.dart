@@ -95,7 +95,7 @@ Future<void> showCommandPalette(
         ),
       ),
       transitionBuilder: (ctx, anim, _, child) {
-        final c = CurvedAnimation(parent: anim, curve: Motion.enter);
+        final c = CurvedAnimation(parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
         return FadeTransition(
             opacity: c,
             child: ScaleTransition(

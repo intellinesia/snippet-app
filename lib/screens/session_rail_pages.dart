@@ -1065,51 +1065,52 @@ extension _RailPages on _SessionRailState {
           hoverColor: AppColors.fg1.withValues(alpha: 0.04),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(children: [
-                      AppIcon('history', size: 12, color: AppColors.fg4),
-                      const SizedBox(width: 6),
-                      Text(
-                          t == null
-                              ? ''
-                              : relativeTime(t.millisecondsSinceEpoch ~/ 1000),
-                          style: mono(11.5, color: AppColors.fg4)),
-                    ]),
-                    const SizedBox(height: 3),
-                    Text(c.label.isEmpty ? c.id : c.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13, height: 1.4, color: AppColors.fg1)),
-                    if (armed) ...[
-                      const SizedBox(height: 8),
-                      Text('Restore here? Files return to this point.',
-                          style: sans(12, color: AppColors.fg3)),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        const Spacer(),
-                        Btn('Cancel',
-                            small: true,
-                            variant: BtnVariant.surface,
-                            onTap: () => _set(() => _armedRewind = null)),
-                        const SizedBox(width: 6),
-                        Btn('Restore', small: true, onTap: () {
-                          if (widget.onRewindNow != null) {
-                            _go(null);
-                            widget.onRewindNow!(c);
-                          } else {
-                            widget.onCheckpoints?.call();
-                          }
-                        }),
-                      ]),
-                    ],
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    AppIcon('history', size: 12, color: AppColors.fg4),
+                    const SizedBox(width: 6),
+                    Text(
+                        t == null
+                            ? ''
+                            : relativeTime(t.millisecondsSinceEpoch ~/ 1000),
+                        style: mono(11.5, color: AppColors.fg4)),
                   ]),
-            ),
+                  const SizedBox(height: 3),
+                  Text(c.label.isEmpty ? c.id : c.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13, height: 1.4, color: AppColors.fg1)),
+                  Reveal(
+                    show: armed,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 8),
+                        Text('Restore here? Files return to this point.',
+                            style: sans(12, color: AppColors.fg3)),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          const Spacer(),
+                          Btn('Cancel',
+                              small: true,
+                              variant: BtnVariant.surface,
+                              onTap: () => _set(() => _armedRewind = null)),
+                          const SizedBox(width: 6),
+                          Btn('Restore', small: true, onTap: () {
+                            if (widget.onRewindNow != null) {
+                              _go(null);
+                              widget.onRewindNow!(c);
+                            } else {
+                              widget.onCheckpoints?.call();
+                            }
+                          }),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ]),
           ),
         ),
       ),

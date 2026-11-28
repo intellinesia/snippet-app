@@ -58,7 +58,7 @@ class SidebarModeSwitch extends StatelessWidget {
         child: Stack(children: [
           AnimatedPositioned(
             duration: reduceMotion(context) ? Duration.zero : Motion.base,
-            curve: Curves.easeOutCubic,
+            curve: Motion.enter,
             left: agents ? _cell : 0,
             top: 0,
             child: Container(
@@ -158,7 +158,7 @@ class _SidebarModeSwapState extends State<SidebarModeSwap>
 
   late final _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 340),
+    duration: Motion.slow,
     reverseDuration: Motion.page,
     value: widget.agentsFirst ? 1 : 0,
   );
@@ -184,9 +184,9 @@ class _SidebarModeSwapState extends State<SidebarModeSwap>
       animation: _c,
       builder: (context, _) {
         final t = reduce ? (widget.agentsFirst ? 1.0 : 0.0) : _c.value;
-        final out = Curves.easeInCubic.transform((t / 0.7).clamp(0.0, 1.0));
+        final out = Motion.exit.transform((t / 0.7).clamp(0.0, 1.0));
         final inn =
-            Curves.easeOutCubic.transform(((t - 0.2) / 0.8).clamp(0.0, 1.0));
+            Motion.enter.transform(((t - 0.2) / 0.8).clamp(0.0, 1.0));
         // The sessions layer stays mounted so its scroll position survives.
         return ClipRect(
           child: Stack(fit: StackFit.expand, children: [

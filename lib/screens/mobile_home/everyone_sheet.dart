@@ -113,7 +113,6 @@ class EveryoneSheet extends StatelessWidget {
     final bottom = mq.padding.bottom;
     final active = [...rows.working, ...rows.needs];
     final asleep = rows.asleep;
-    final reduce = reduceMotion(context);
     final glass = Glass.effectiveEnabled;
     final radius = const BorderRadius.vertical(top: Radius.circular(30));
 
@@ -149,28 +148,24 @@ class EveryoneSheet extends StatelessWidget {
             ]),
           ),
         ),
-        AnimatedSize(
-          duration: reduce ? const Duration(milliseconds: 1) : Motion.base,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: asleepOpen
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < asleep.length; i++) ...[
-                      _hairline(inset: kHomeMargin + 54),
-                      _SheetAgentRow(
-                        key: ValueKey('agent-row-${asleep[i].agent.id}'),
-                        row: asleep[i],
-                        dimmed: true,
-                        managedCount: managed[asleep[i].agent.id]?.length ?? 0,
-                        onOpen: () => onOpenAgent(asleep[i].agent),
-                        onManaged: () => onOpenManaged(asleep[i].agent),
-                      ),
-                    ],
-                  ],
-                )
-              : const SizedBox(width: double.infinity),
+        Reveal(
+          show: asleepOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < asleep.length; i++) ...[
+                _hairline(inset: kHomeMargin + 54),
+                _SheetAgentRow(
+                  key: ValueKey('agent-row-${asleep[i].agent.id}'),
+                  row: asleep[i],
+                  dimmed: true,
+                  managedCount: managed[asleep[i].agent.id]?.length ?? 0,
+                  onOpen: () => onOpenAgent(asleep[i].agent),
+                  onManaged: () => onOpenManaged(asleep[i].agent),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     ];
@@ -258,29 +253,24 @@ class EveryoneSheet extends StatelessWidget {
               open: settledOpen,
               onTap: onToggleSettled,
             ),
-            AnimatedSize(
-              duration: reduce ? const Duration(milliseconds: 1) : Motion.base,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: settledOpen
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < settledSessions.length; i++) ...[
-                          _hairline(inset: kHomeMargin + 44),
-                          _SheetSessionRow(
-                            key: ValueKey(
-                                'session-row-${settledSessions[i].id}'),
-                            session: settledSessions[i],
-                            onOpen: () => onOpenSession(settledSessions[i]),
-                            onLongPress: onSessionActions == null
-                                ? null
-                                : () => onSessionActions!(settledSessions[i]),
-                          ),
-                        ],
-                      ],
-                    )
-                  : const SizedBox(width: double.infinity),
+            Reveal(
+              show: settledOpen,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < settledSessions.length; i++) ...[
+                    _hairline(inset: kHomeMargin + 44),
+                    _SheetSessionRow(
+                      key: ValueKey('session-row-${settledSessions[i].id}'),
+                      session: settledSessions[i],
+                      onOpen: () => onOpenSession(settledSessions[i]),
+                      onLongPress: onSessionActions == null
+                          ? null
+                          : () => onSessionActions!(settledSessions[i]),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
           if (empty)
@@ -781,14 +771,7 @@ class _SheetFoldRow extends StatelessWidget {
                   SizedBox(width: S.s8),
                   Text('$count', style: mono(12, color: AppColors.fg3)),
                   const Spacer(),
-                  AnimatedRotation(
-                    turns: open ? 0.25 : 0,
-                    duration:
-                        reduceMotion(context) ? Duration.zero : Motion.base,
-                    curve: Curves.easeOutCubic,
-                    child: AppIcon('chevron-right',
-                        size: 14, color: AppColors.fg3),
-                  ),
+                  DisclosureChevron(open: open, size: 14, color: AppColors.fg3),
                 ]),
               ),
             ),

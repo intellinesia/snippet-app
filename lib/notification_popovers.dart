@@ -327,7 +327,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
             duration: reducedMotion ? Duration.zero : Motion.open,
             reverseDuration: reducedMotion ? Duration.zero : Motion.close,
             switchInCurve: Motion.enter,
-            switchOutCurve: Motion.exit,
+            switchOutCurve: Motion.reverse,
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: SlideTransition(
@@ -353,7 +353,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
               duration: reducedMotion ? Duration.zero : Motion.open,
               reverseDuration: reducedMotion ? Duration.zero : Motion.close,
               switchInCurve: Motion.enter,
-              switchOutCurve: Motion.exit,
+              switchOutCurve: Motion.reverse,
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation,
                 child: SlideTransition(

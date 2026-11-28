@@ -2077,7 +2077,7 @@ class _NestedPageRoute extends PageRoute<void> {
     Widget child,
   ) {
     final curved = CurvedAnimation(
-        parent: animation, curve: Motion.enter, reverseCurve: Motion.exit);
+        parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
     // The panel is see-through, so a covered page must fade or it shows under the new one.
     final covered = FadeTransition(
         opacity: ReverseAnimation(secondaryAnimation), child: child);

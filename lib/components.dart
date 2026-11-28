@@ -794,7 +794,7 @@ class _LoadingSweepState extends State<LoadingSweep>
         animation: _c,
         child: widget.child,
         builder: (_, child) {
-          final x = -2.0 + 4.0 * Curves.easeInOut.transform(_c.value);
+          final x = -2.0 + 4.0 * Motion.move.transform(_c.value);
           return ShaderMask(
             blendMode: BlendMode.srcATop,
             shaderCallback: (rect) => LinearGradient(

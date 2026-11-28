@@ -1433,6 +1433,10 @@ class Motion {
   }
 
   static const move = Curves.easeInOut;
+
+  /// For reverseCurve and switchOutCurve: a reverse runs t from 1 to 0, so
+  /// the exit shape is flipped to leave fast and settle soft.
+  static Curve get reverse => exit.flipped;
 }
 
 /// True when the platform asks for motion to be reduced.
@@ -1838,11 +1842,11 @@ class SnappyPageTransitionsBuilder extends PageTransitionsBuilder {
       return FadeTransition(opacity: animation, child: child);
     }
     final incoming = CurvedAnimation(
-        parent: animation, curve: Motion.enter, reverseCurve: Motion.exit);
+        parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
     final outgoing = CurvedAnimation(
         parent: secondaryAnimation,
         curve: Motion.enter,
-        reverseCurve: Motion.exit);
+        reverseCurve: Motion.reverse);
     return SlideTransition(
       position: Tween(begin: Offset.zero, end: const Offset(-0.06, 0))
           .animate(outgoing),

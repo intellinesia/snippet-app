@@ -37,7 +37,6 @@ class SessionsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = reduceMotion(context);
     return HomeCard(children: [
       ...withDividers([for (final s in main) _row(s)]),
       if (settled.isNotEmpty) ...[
@@ -49,19 +48,15 @@ class SessionsGroup extends StatelessWidget {
           open: settledOpen,
           onTap: onToggleSettled,
         ),
-        AnimatedSize(
-          duration: reduce ? const Duration(milliseconds: 1) : Motion.base,
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: settledOpen
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const HomeDivider(inset: 0),
-                    ...withDividers([for (final s in settled) _row(s)]),
-                  ],
-                )
-              : const SizedBox(width: double.infinity),
+        Reveal(
+          show: settledOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const HomeDivider(inset: 0),
+              ...withDividers([for (final s in settled) _row(s)]),
+            ],
+          ),
         ),
       ],
     ]);

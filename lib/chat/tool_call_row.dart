@@ -151,11 +151,7 @@ class ToolCallRow extends StatelessWidget {
         ],
         if (showChevron) ...[
           SizedBox(width: desktop ? 6 : 8),
-          AnimatedRotation(
-            turns: open ? 0.25 : 0,
-            duration: Motion.fast,
-            child: AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-          ),
+          DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
         ],
       ]),
     );
@@ -400,11 +396,7 @@ class _ToolCallGroupState extends State<ToolCallGroup> {
                   style: mono(11, color: AppColors.fg3)),
             ],
             const SizedBox(width: 6),
-            AnimatedRotation(
-              turns: _open ? 0.25 : 0,
-              duration: Motion.fast,
-              child: AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-            ),
+            DisclosureChevron(open: _open, size: 12, color: AppColors.fg3),
           ]),
         ),
       ),
@@ -419,17 +411,23 @@ class _ToolCallGroupState extends State<ToolCallGroup> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           groupHeader,
-          if (_open) ...[
-            Container(height: 1, color: AppColors.line),
-            for (var i = 0; i < steps.length; i++)
-              ToolCallSubRow(
-                step: steps[i],
-                onTap: widget.onOpenStep == null
-                    ? null
-                    : () => widget.onOpenStep!(i),
-              ),
-            const SizedBox(height: 2),
-          ],
+          Reveal(
+            show: _open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(height: 1, color: AppColors.line),
+                for (var i = 0; i < steps.length; i++)
+                  ToolCallSubRow(
+                    step: steps[i],
+                    onTap: widget.onOpenStep == null
+                        ? null
+                        : () => widget.onOpenStep!(i),
+                  ),
+                const SizedBox(height: 2),
+              ],
+            ),
+          ),
         ],
       ),
     );

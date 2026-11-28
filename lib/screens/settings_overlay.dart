@@ -83,7 +83,7 @@ Future<void> showSettings(
       barrierColor: AppColors.scrim,
       transitionDuration: still
           ? const Duration(milliseconds: 1)
-          : const Duration(milliseconds: 200),
+          : Motion.open,
       pageBuilder: (ctx, _, __) {
         _register(ctx);
         return SettingsDialog(host: host);
@@ -91,8 +91,8 @@ Future<void> showSettings(
       transitionBuilder: (ctx, animation, _, child) {
         final t = CurvedAnimation(
             parent: animation,
-            curve: Curves.easeOut,
-            reverseCurve: Curves.easeOut);
+            curve: Motion.enter,
+            reverseCurve: Motion.reverse);
         return FadeTransition(
           opacity: t,
           // Reduced motion keeps only the 1 ms fade, no rise.

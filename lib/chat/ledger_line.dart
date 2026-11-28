@@ -312,20 +312,18 @@ class _LedgerLineState extends State<LedgerLine> {
                       width: expanded ? 28 : 16,
                       height: 28,
                       child: Center(
-                        child: AnimatedRotation(
-                          turns: expanded ? 0.25 : 0,
-                          duration: const Duration(milliseconds: 160),
-                          child: AppIcon('chevron-right',
-                              size: 12, color: AppColors.fg3),
-                        ),
+                        child: DisclosureChevron(
+                            open: expanded,
+                            size: 12,
+                            color: AppColors.fg3),
                       ),
                     ),
                   ]),
                 ),
               ),
             ),
-              SpringExpand(
-                open: widget.open,
+              Reveal(
+                show: widget.open,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -338,8 +336,8 @@ class _LedgerLineState extends State<LedgerLine> {
                   ],
                 ),
               ),
-              SpringExpand(
-                open: _phrase != null && !widget.open,
+              Reveal(
+                show: _phrase != null && !widget.open,
                 child: shown == null
                     ? const SizedBox.shrink()
                     : Column(
@@ -408,27 +406,25 @@ class _LedgerLineState extends State<LedgerLine> {
                 onTap: widget.onTap,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
-                  child: AnimatedRotation(
-                    turns: widget.open ? 0.25 : 0,
-                    duration: const Duration(milliseconds: 160),
-                    child: AppIcon('chevron-right',
-                        size: 13, color: AppColors.fg3),
-                  ),
+                  child: DisclosureChevron(
+                      open: widget.open,
+                      size: 13,
+                      color: AppColors.fg3),
                 ),
               ),
             ],
           ),
         ),
-        SpringExpand(
-          open: widget.open,
+        Reveal(
+          show: widget.open,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
             child: LedgerGantt(
                 steps: widget.steps, rows: widget.rows, total: took),
           ),
         ),
-        SpringExpand(
-          open: _phrase != null && !widget.open,
+        Reveal(
+          show: _phrase != null && !widget.open,
           child: shown == null
               ? const SizedBox.shrink()
               : Padding(
@@ -658,8 +654,8 @@ class _LedgerGanttState extends State<LedgerGantt> {
             onTap: () => setState(() => _open = _open == i ? null : i),
             child: line,
           ),
-          SpringExpand(
-            open: _open == i,
+          Reveal(
+            show: _open == i,
             child: Padding(
               // Lines the block up with the step text after the icon.
               padding: const EdgeInsets.fromLTRB(28, 2, 4, 6),
@@ -995,9 +991,9 @@ class _LedgerStripState extends State<LedgerStrip> {
             ),
           ),
         strip,
-        SpringExpand(
+        Reveal(
           key: const ValueKey('ledger-gantt'),
-          open: _pinned,
+          show: _pinned,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: LedgerGantt(

@@ -991,8 +991,8 @@ class _InlineWebPageState extends State<_InlineWebPage> {
     _bg = _cssHex(theme.scaffoldBackgroundColor);
     _dark = theme.brightness == Brightness.dark;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
+      duration: Motion.fast,
+      curve: Motion.enter,
       height: _height,
       child: Stack(children: [
         if (_onScreen)
@@ -1002,7 +1002,7 @@ class _InlineWebPageState extends State<_InlineWebPage> {
             ignoring: _ready,
             child: AnimatedOpacity(
               opacity: _ready ? 0 : 1,
-              duration: const Duration(milliseconds: 200),
+              duration: Motion.close,
               child: ColoredBox(
                 color: theme.scaffoldBackgroundColor,
                 child: const ArtifactSkeleton(fill: true),

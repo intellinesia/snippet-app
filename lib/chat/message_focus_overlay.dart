@@ -155,7 +155,7 @@ class _FocusOverlayRoute<T> extends PageRoute<T> {
   bool get maintainState => true;
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 260);
+  Duration get transitionDuration => Motion.open;
 
   @override
   Duration get reverseTransitionDuration => Motion.close;
@@ -204,7 +204,6 @@ class MessageFocusOverlay extends StatelessWidget {
   final VoidCallback onDismiss;
   final ValueChanged<FocusOutcome> onPick;
 
-  static const _springCurve = Cubic(0.22, 1.12, 0.36, 1.0);
   static const _gap = 10.0;
   // Desktop (MSG-08): a 36 bar of 28 targets, 28 rows on a 200 card.
   static double get _barHeight => kMobile ? 44.0 : 36.0;
@@ -293,7 +292,7 @@ class MessageFocusOverlay extends StatelessWidget {
           final t = raw.clamp(0.0, 1.0);
           final curveT = animation.status == AnimationStatus.reverse
               ? Motion.exit.transform(t)
-              : _springCurve.transform(raw);
+              : Motion.enter.transform(raw);
           final barOpacity = calm ? t : const Interval(0.0, 0.72).transform(t);
           final bubbleScale = calm ? 1.0 : 0.96 + 0.04 * curveT;
           final barScale = calm ? 1.0 : 0.84 + 0.16 * curveT;

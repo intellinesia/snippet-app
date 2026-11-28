@@ -1486,9 +1486,7 @@ class _NestedSessionState extends State<_NestedSession> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: reduceMotion(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
+          duration: reduceMotion(context) ? Duration.zero : Motion.quick,
           height: 26,
           decoration: BoxDecoration(
             color: _hover ? AppColors.hoverPlate : Colors.transparent,

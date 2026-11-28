@@ -275,21 +275,13 @@ class _SessionGroupHeaderState extends State<SessionGroupHeader> {
         fontWeight: W.body,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final still = reduceMotion(context);
-    final turns = widget.chevronRight
-        ? (widget.collapsed ? 0.0 : 0.25)
-        : (widget.collapsed ? -0.25 : 0.0);
     final chevron = AnimatedOpacity(
       opacity: kMobile || _hover ? 1 : 0,
       duration: still ? Duration.zero : Motion.quick,
-      child: AnimatedRotation(
-        turns: turns,
-        duration: still ? Duration.zero : Motion.base,
-        curve: Curves.easeOutCubic,
-        child: AppIcon(
-          widget.chevronRight ? 'chevron-right' : 'chevron-down',
-          size: 11,
-          color: AppColors.fg3,
-        ),
+      child: DisclosureChevron(
+        open: !widget.collapsed,
+        size: 11,
+        color: AppColors.fg3,
       ),
     );
 
@@ -1009,7 +1001,7 @@ class _WorkingDotsState extends State<WorkingDots> {
   double _wave(double t, int i) {
     final p = (t - i * 0.16) % 1.0;
     final up = p < 0.5 ? p * 2 : 2 - p * 2;
-    return Curves.easeInOut.transform(up);
+    return Motion.move.transform(up);
   }
 
   @override
@@ -1124,7 +1116,7 @@ class _SelectBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: Motion.quick,
         width: 16,
         height: 16,
         decoration: BoxDecoration(

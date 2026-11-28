@@ -7,9 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'theme.dart';
 
 // Phone dialog kit (spec W2-2, DL-01): one centred, opaque card for confirms
-// and prompts. No backdrop blur, 200 ms ease-out, buttons 48 high.
-
-const Duration kDialogMotion = Duration(milliseconds: 200);
+// and prompts. No backdrop blur; buttons 48 high.
 
 /// Open [builder] as a centred card dialog. The card moves up with the
 /// keyboard and never exceeds 85 percent of the screen.
@@ -26,7 +24,7 @@ Future<T?> showAppDialog<T>(
     barrierLabel: label,
     barrierColor: AppColors.scrim,
     transitionDuration:
-        instant ? const Duration(milliseconds: 1) : kDialogMotion,
+        instant ? const Duration(milliseconds: 1) : Motion.open,
     pageBuilder: (ctx, _, __) => SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -53,7 +51,8 @@ Future<T?> showAppDialog<T>(
       ),
     ),
     transitionBuilder: (_, anim, __, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+      opacity: CurvedAnimation(
+          parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse),
       child: child,
     ),
   );

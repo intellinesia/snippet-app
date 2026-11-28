@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// A message you just sent rises from the composer into its place in the
 /// transcript, like a messaging app. Plays once, when first built.
 class SendIn extends StatefulWidget {
@@ -15,8 +17,8 @@ class SendIn extends StatefulWidget {
 }
 
 class _SendInState extends State<SendIn> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 360));
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: Motion.slow);
 
   @override
   void initState() {
@@ -37,7 +39,7 @@ class _SendInState extends State<SendIn> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return widget.child;
-    final curve = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+    final curve = CurvedAnimation(parent: _c, curve: Motion.enter);
     return AnimatedBuilder(
       animation: curve,
       child: widget.child,

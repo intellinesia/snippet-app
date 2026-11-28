@@ -64,8 +64,8 @@ class StateChip extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
+              duration: Motion.fast,
+              curve: Motion.enter,
               constraints: const BoxConstraints(minHeight: 36),
               padding: EdgeInsets.only(left: amberDot ? 10 : 14, right: 14),
               decoration: BoxDecoration(

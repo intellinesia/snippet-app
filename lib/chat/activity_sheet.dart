@@ -117,7 +117,7 @@ class _ActivitySheetState extends State<ActivitySheet> {
           child: AnimatedSwitcher(
             duration: Motion.base,
             switchInCurve: Motion.enter,
-            switchOutCurve: Motion.exit,
+            switchOutCurve: Motion.reverse,
             transitionBuilder: (child, a) {
               final incoming = child.key == ValueKey(open ?? -1);
               final dx = _forward == incoming ? 0.12 : -0.12;

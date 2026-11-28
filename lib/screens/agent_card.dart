@@ -838,8 +838,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
               width: 20,
               height: 16,
               child: Center(
-                child: AppIcon(
-                  widget.expanded ? 'chevron-down' : 'chevron-right',
+                child: DisclosureChevron(
+                  open: widget.expanded,
                   size: 12,
                   color: AppColors.fg3,
                 ),
@@ -850,8 +850,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
       ]),
     );
     final row = AnimatedContainer(
-      duration: still ? Duration.zero : const Duration(milliseconds: 150),
-      curve: const Cubic(0.23, 1, 0.32, 1),
+      duration: still ? Duration.zero : Motion.quick,
+      curve: Motion.enter,
       clipBehavior: Clip.antiAlias,
       padding: EdgeInsets.symmetric(
           horizontal: 8, vertical: compact ? 4 : 7),
@@ -965,8 +965,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
             padding: const EdgeInsets.only(bottom: 1),
             child: AnimatedContainer(
               duration:
-                  still ? Duration.zero : const Duration(milliseconds: 150),
-              curve: const Cubic(0.23, 1, 0.32, 1),
+                  still ? Duration.zero : Motion.quick,
+              curve: Motion.enter,
               padding: EdgeInsets.symmetric(
                   horizontal: 8, vertical: kMobile ? 6 : 5.5),
               decoration: BoxDecoration(
