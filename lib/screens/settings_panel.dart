@@ -1686,6 +1686,18 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       setState(() => _connecting = true);
       return;
     }
+    // Phone: the full-screen scan-or-paste flow.
+    if (kMobile) {
+      showModal<Instance>(context, const AddInstanceScreen()).then((inst) {
+        if (inst != null && mounted) {
+          _saveInstances((items) => items
+            ..removeWhere((e) => e.url == inst.url || e.token == inst.token)
+            ..add(inst));
+          widget.onAdd?.call(inst);
+        }
+      });
+      return;
+    }
     setState(() {
       _addingMachine = true;
       _addMachineError = null;
@@ -2311,6 +2323,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                 )
               else
                 for (final i in _instances) _machineRow(i),
+              MkGroupRow(
+                key: const ValueKey('add-machine'),
+                label: 'Add machine',
+                subtitle: 'Scan its QR code or paste its link',
+                icon: 'plus',
+                onTap: _addMachine,
+              ),
             ],
           ),
           MkGroup(
