@@ -769,12 +769,17 @@ class Btn extends StatelessWidget {
                 AppColors.border
               ),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg2, null),
-            BtnVariant.danger => (
-                AppColors.dangerBg,
-                AppColors.danger,
-                AppColors.danger.withValues(alpha: 0.3)
-              ),
+            // Fill alone, like the other quiet buttons; no red outline.
+            BtnVariant.danger => (AppColors.dangerBg, AppColors.danger, null),
           };
+    // Desktop hover is a step in the button's own hue, never a grey wash over
+    // a coloured fill.
+    final hover = switch (variant) {
+      BtnVariant.primary => AppColors.accentFg.withValues(alpha: 0.10),
+      BtnVariant.danger => AppColors.danger.withValues(alpha: 0.10),
+      BtnVariant.ghost || BtnVariant.outline => AppColors.surface2,
+      _ => AppColors.fg1.withValues(alpha: 0.06),
+    };
     // Compact on desktop (mouse), roomy touch targets on mobile.
     // 44 on mobile for BOTH variants. `small` was 34 — under Apple's 44pt and
     // Material's 48dp floors — and it is the primary action of the agent thread
@@ -815,6 +820,9 @@ class Btn extends StatelessWidget {
                   onTap!();
                 },
           borderRadius: BorderRadius.circular(radius),
+          hoverColor: hover,
+          highlightColor: hover,
+          focusColor: hover,
           child: Container(
             constraints: BoxConstraints(minHeight: h),
             width: full ? double.infinity : null,

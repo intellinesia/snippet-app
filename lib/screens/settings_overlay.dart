@@ -675,30 +675,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       return Semantics(
                         header: true,
                         child: Row(children: [
-                          Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: crumb.onBack,
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(0, 5, 7, 5),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(PhIcons.arrowLeft,
-                                        size: 13, color: AppColors.fg2),
-                                    const SizedBox(width: 6),
-                                    Text(crumb.parent,
-                                        style: sans(13,
-                                            weight: FontWeight.w500,
-                                            color: AppColors.fg2)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                          _CrumbBack(
+                              label: crumb.parent, onTap: crumb.onBack),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text('/',
@@ -1193,4 +1171,48 @@ class _TonalButtonState extends State<_TonalButton> {
           ),
         ),
       );
+}
+
+
+/// The parent link in the Settings breadcrumb: text that brightens on hover,
+/// no plate, so it reads as a link beside the title rather than a button.
+class _CrumbBack extends StatefulWidget {
+  const _CrumbBack({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_CrumbBack> createState() => _CrumbBackState();
+}
+
+class _CrumbBackState extends State<_CrumbBack> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _hover ? AppColors.fg1 : AppColors.fg3;
+    return Semantics(
+      button: true,
+      label: 'Back to ${widget.label}',
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(PhIcons.arrowLeft, size: 13, color: color),
+              const SizedBox(width: 6),
+              Text(widget.label,
+                  style: sans(13, weight: W.body, color: color)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -953,12 +953,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   }),
                 ]),
         ),
-        SettingsRow(
-          label: 'Status',
-          sub: limitedLabel == null ? null : 'Limit reached, $limitedLabel',
-          trailing: Tag(account.active ? 'In use' : 'Standby',
-              tone: account.active ? Tone.accent : Tone.neutral),
-        ),
+        // In the dialog the identity strip already carries status and id.
+        if (!SettingsChromeScope.of(context) || limitedLabel != null)
+          SettingsRow(
+            label: 'Status',
+            sub: limitedLabel == null ? null : 'Limit reached, $limitedLabel',
+            trailing: Tag(account.active ? 'In use' : 'Standby',
+                tone: account.active ? Tone.ok : Tone.neutral),
+          ),
         if (_canMakePrimary(account, index))
           SettingsRow(
             label: 'Make primary',
@@ -986,10 +988,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         limitWindowLabel(usage!.secondary!), usage.secondary!),
                 ]),
           ),
-        SettingsRow(
-          label: 'Identifier',
-          trailing: Text(account.id, style: mono(13, color: AppColors.fg2)),
-        ),
+        if (!SettingsChromeScope.of(context))
+          SettingsRow(
+            label: 'Identifier',
+            trailing: Text(account.id, style: mono(13, color: AppColors.fg2)),
+          ),
       ]),
       if (canRemove && _removingAccount == '$provider/${account.id}')
         SettingsGroup(children: [
@@ -1029,19 +1032,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
         identity: SettingsIdentityStrip(
           leading: ProviderLogo(provider, size: 16),
           title: name,
-          badge: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: account.active ? AppColors.diffAddBg : AppColors.surface2,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(account.active ? 'In use' : 'Standby',
-                style: sans(11,
-                    weight: FontWeight.w500,
-                    color: account.active
-                        ? AppColors.diffAddFg
-                        : AppColors.fg3)),
-          ),
+          badge: Tag(account.active ? 'In use' : 'Standby',
+              tone: account.active ? Tone.ok : Tone.neutral),
           subtitle: '${_title(provider)} · ${account.id}',
           trailing: (index > 0 || index < accounts.length - 1) ? reorder : null,
         ),
