@@ -386,8 +386,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
                             Row(mainAxisSize: MainAxisSize.min, children: [
                           if (!p.usable) const WarnChip(),
                           if (p.active)
-                            Text('Active',
-                                style: sans(12, color: AppColors.fg3)),
+                            const Tag('Active', tone: Tone.ok, dot: true),
                         ]),
                       )),
               ],
@@ -545,7 +544,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
                   cells: [p.name, p.provider, p.model],
                   tag: !p.usable
                       ? const WarnChip()
-                      : (p.active ? const SettingsTag('Active') : null),
+                      : (p.active ? const Tag('Active', tone: Tone.ok, dot: true) : null),
                   onTap: () => _edit(p),
                 ),
             ],

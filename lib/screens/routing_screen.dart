@@ -275,8 +275,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
                     ]),
                     Text(
                         isPrimary
-                            ? 'Primary · tap to edit'
-                            : 'Fallback · tap to edit',
+                            ? 'Primary · ${kMobile ? 'tap' : 'click'} to edit'
+                            : 'Fallback · ${kMobile ? 'tap' : 'click'} to edit',
                         style: sans(11, color: AppColors.fg3)),
                   ],
                 ),

@@ -126,11 +126,7 @@ class _UsageMeter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = percent.clamp(0, 100).toDouble();
-    final fill = p >= 100
-        ? AppColors.danger
-        : p >= 85
-            ? const Color(0xFFD4923C)
-            : AppColors.accent;
+    final fill = _meterFill(p);
     return Row(children: [
       SizedBox(
           width: 56,
@@ -169,13 +165,22 @@ Widget _accountTop(String name, Account account) {
                   : sans(13.5, weight: W.label, color: AppColors.fg1))),
       if (limited != null || account.active) ...[
         const SizedBox(width: 12),
-        Text(limited != null ? _backIn(limited) : 'In use',
-            style: sans(kMobile ? 14 : 12,
-                color: limited != null ? AppColors.danger : AppColors.accent)),
+        if (limited == null && !kMobile)
+          const Tag('In use', tone: Tone.ok, dot: true)
+        else
+          Text(limited != null ? _backIn(limited) : 'In use',
+              style: sans(kMobile ? 14 : 12,
+                  color:
+                      limited != null ? AppColors.danger : AppColors.accent)),
       ],
     ]),
   );
 }
+
+// One rule for every usage meter: near the limit is danger, never amber
+// (amber means the user is needed).
+Color _meterFill(double percent) =>
+    percent >= 85 ? AppColors.danger : AppColors.accent;
 
 Widget? _accountMeters(AccountUsage? usage) {
   final ws = _usageWindows(usage);
@@ -959,7 +964,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
             label: 'Status',
             sub: limitedLabel == null ? null : 'Limit reached, $limitedLabel',
             trailing: Tag(account.active ? 'In use' : 'Standby',
-                tone: account.active ? Tone.ok : Tone.neutral),
+                tone: account.active ? Tone.ok : Tone.neutral,
+                dot: account.active),
           ),
         if (_canMakePrimary(account, index))
           SettingsRow(
@@ -1033,7 +1039,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
           leading: ProviderLogo(provider, size: 16),
           title: name,
           badge: Tag(account.active ? 'In use' : 'Standby',
-              tone: account.active ? Tone.ok : Tone.neutral),
+              tone: account.active ? Tone.ok : Tone.neutral,
+              dot: account.active),
           subtitle: '${_title(provider)} · ${account.id}',
           trailing: (index > 0 || index < accounts.length - 1) ? reorder : null,
         ),
@@ -1135,9 +1142,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       value: percent / 100,
                       minHeight: 4,
                       backgroundColor: AppColors.surface3,
-                      color: percent >= 85
-                          ? AppColors.danger
-                          : AppColors.accent))),
+                      color: _meterFill(percent)))),
           SizedBox(width: S.s8),
           SizedBox(
               width: 34,

@@ -154,7 +154,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           SettingsRow(
             label: 'Exa search',
             sub: 'Web search and page reading for agents',
-            trailing: SettingsTag(keySet ? 'Active' : 'Not set'),
+            trailing: keySet
+                ? const Tag('Active', tone: Tone.ok, dot: true)
+                : const SettingsTag('Not set'),
           ),
           SettingsRow(
             label: keySet ? 'Replace key' : 'API key',
