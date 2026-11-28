@@ -298,6 +298,8 @@ class AgentInfoPanel extends StatefulWidget {
     this.onOpenBoard,
     this.onOpenDesk,
     this.onOpenMemory,
+    this.onOpenReach,
+    this.onOpenTasks,
     this.onChanged,
     this.onClose,
     this.docked = false,
@@ -325,6 +327,8 @@ class AgentInfoPanel extends StatefulWidget {
   final VoidCallback? onOpenBoard;
   final VoidCallback? onOpenDesk;
   final VoidCallback? onOpenMemory;
+  final VoidCallback? onOpenReach;
+  final VoidCallback? onOpenTasks;
   final VoidCallback? onChanged;
   final VoidCallback? onClose;
 
@@ -716,6 +720,10 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   }
 
   void _openTasks(BuildContext ctx) {
+    if (widget.onOpenTasks != null) {
+      widget.onOpenTasks!();
+      return;
+    }
     DockedInfoNav.maybeOf(ctx)?.push(
         'Tasks',
         (c) => TasksPanel(
@@ -772,10 +780,11 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
           'bell',
           'How it reaches you',
           'Notifications and where each kind goes',
-          () => showAgentReachSettings(ctx,
-              client: widget.client,
-              agentId: widget.agentId,
-              name: widget.name)),
+          widget.onOpenReach ??
+              () => showAgentReachSettings(ctx,
+                  client: widget.client,
+                  agentId: widget.agentId,
+                  name: widget.name)),
       AgentSettingRow('sparkles', 'Appearance',
           'Avatar and colour across the app', () => _openAppearance(ctx)),
     ];

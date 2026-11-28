@@ -759,7 +759,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         contextUsed: mcState?.lastPromptTokens ?? 0,
         contextWindow: mcState?.contextWindow ?? 0,
         onCompact: mc ? () => _dispatchSessionAction('compact') : null,
-        onAutonomy: mc ? () => _dispatchSessionAction('autonomy') : null,
+        onAutonomy: mc ? () => _agentAction('autonomy') : null,
         sessionId: mc ? tab.sessionId : null,
         onModel: mc ? () => _dispatchSessionAction('model') : null,
         onOpenSession: (s) => _openSession(s.id, s.title, s.profile),

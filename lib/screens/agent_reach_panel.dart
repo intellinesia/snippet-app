@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
+import '../phosphor_icons.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
@@ -151,6 +152,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         ),
       );
     }
+    if (!kMobile) return _buildDesktop(context, reach);
     final push = reach.channel('push');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -207,6 +209,273 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           for (final ch in AgentReach.channelOrder) _channel(reach, ch),
         ]),
       ],
+    );
+  }
+
+  Widget _desktopChannelIcon(String ch) => switch (ch) {
+        'push' => Icon(PhIcons.bell, size: 12, color: AppColors.fg2),
+        'chat' => AppIcon('chat', size: 12, color: AppColors.fg2),
+        'voice' => Icon(PhIcons.microphone, size: 12, color: AppColors.fg2),
+        'task_room' => Icon(PhIcons.hash, size: 12, color: AppColors.fg2),
+        _ => Icon(PhIcons.bell, size: 12, color: AppColors.fg2),
+      };
+
+  Widget _buildDesktop(BuildContext context, AgentReach reach) {
+    final push = reach.channel('push');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+          ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Notifications',
+                        style: sans(13,
+                            weight: FontWeight.w500, color: AppColors.fg1)),
+                    const SizedBox(height: 2),
+                    Text(
+                      push.enabled
+                          ? 'Questions & blockers can ping your phone'
+                          : 'Nothing pings you; messages wait in chat',
+                      style: sans(11.5, color: AppColors.fg3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SettingsSwitch(
+                value: push.enabled,
+                onChanged: _saving
+                    ? null
+                    : (v) => _save(channels: {
+                          'push': {'enabled': v}
+                        }),
+              ),
+            ],
+          ),
+        ),
+        if (reach.inQuietHours || reach.onCall)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              reach.onCall
+                  ? 'You are on a call, so held channels wait.'
+                  : 'Quiet hours now, so held channels wait.',
+              style: sans(11.5, color: AppColors.run),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Where each kind goes',
+              style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.line)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final kind in AgentReach.kinds)
+                _desktopRouteRow(reach, kind),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('Channels',
+              style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.line)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final ch in AgentReach.channelOrder)
+                _desktopChannelRow(reach, ch),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _desktopRouteRow(AgentReach reach, String kind) {
+    final label = _routeLabel(reach.policy[kind] ?? const []);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(reachKindLabel(kind),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(12.5, color: AppColors.fg1)),
+          ),
+          const SizedBox(width: 8),
+          Builder(
+            builder: (anchor) => Material(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(6),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _saving ? null : () => _pickRoute(anchor, kind),
+                child: Container(
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 148),
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(12, color: AppColors.fg1)),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(PhIcons.caretDown, size: 11, color: AppColors.fg3),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopChannelRow(AgentReach reach, String ch) {
+    final state = reach.channel(ch);
+    final held = state.quietHours;
+    final quietLabel =
+        held ? 'Held in quiet hours' : 'Delivers in quiet hours';
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.border),
+                ),
+                alignment: Alignment.center,
+                child: _desktopChannelIcon(ch),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(reachChannelLabel(ch),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13,
+                        weight: FontWeight.w500, color: AppColors.fg1)),
+              ),
+              const SizedBox(width: 8),
+              if (AgentReach.alwaysOn(ch))
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface2,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text('Always on',
+                      style: sans(11, color: AppColors.fg3)),
+                )
+              else
+                SettingsSwitch(
+                  key: Key('channel-$ch'),
+                  value: state.enabled,
+                  onChanged: _saving
+                      ? null
+                      : (v) => _save(channels: {
+                            ch: {'enabled': v}
+                          }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 30),
+            child: Material(
+              key: Key('quiet-$ch'),
+              color: AppColors.surface1,
+              borderRadius: BorderRadius.circular(6),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _saving
+                    ? null
+                    : () => _save(channels: {
+                          ch: {'quiet_hours': !state.quietHours}
+                        }),
+                child: Container(
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        held ? PhIcons.bellSlash : PhIcons.bell,
+                        size: 11,
+                        color: held ? AppColors.fg3 : AppColors.fg2,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        quietLabel,
+                        style: sans(11,
+                            color: held ? AppColors.fg3 : AppColors.fg2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

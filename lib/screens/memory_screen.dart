@@ -143,6 +143,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               client: widget.client,
               scopeKey: open,
               scope: scope,
+              topPad: widget.hideBack && !kMobile ? 14 : 0,
             ),
     );
     final back = !widget.hideBack &&
@@ -476,12 +477,14 @@ class _ScopeView extends StatefulWidget {
   final String scopeKey;
   final MemoryScope? scope;
   final bool hideSubtitle;
+  final double topPad;
   const _ScopeView({
     super.key,
     required this.client,
     required this.scopeKey,
     required this.scope,
     this.hideSubtitle = false,
+    this.topPad = 0,
   });
 
   @override
@@ -582,12 +585,14 @@ class _ScopeViewState extends State<_ScopeView> {
         children: [
           if (s != null && !widget.hideSubtitle)
             Padding(
-              padding: EdgeInsets.fromLTRB(side + S.s4, 0, side, S.s8),
+              padding: EdgeInsets.fromLTRB(side + S.s4, widget.topPad, side, S.s8),
               child: Text(scopeStatus(s),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, color: AppColors.fg4)),
-            ),
+            )
+          else if (widget.topPad > 0)
+            SizedBox(height: widget.topPad),
           Padding(
             padding: EdgeInsets.fromLTRB(side, 0, side, S.of(10)),
             child: Row(children: [

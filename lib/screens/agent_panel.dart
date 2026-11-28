@@ -13,21 +13,35 @@ import 'agent_profile_panel.dart';
 import 'agent_reach_panel.dart';
 import 'agent_records.dart';
 import 'agent_wake_panel.dart';
+import 'lead/widgets/autonomy_panel.dart';
 import 'memory_screen.dart';
 import 'pane_add_menu.dart' show PaneAddEntry, PanePill, showPaneAddMenu;
 import 'shell_models.dart' show RightTab;
+import 'tasks/task_common.dart' show openTaskDetail;
+import 'tasks/tasks_panel.dart';
 import '../tap_detector.dart';
 
 /// The agent actions that open as right-panel tabs. `desk` opens a session tab
 /// and `delete` a confirm.
-const agentPanelPages = ['inbox', 'board', 'memory', 'wakes', 'reach', 'model'];
+const agentPanelPages = [
+  'inbox',
+  'board',
+  'memory',
+  'wakes',
+  'autonomy',
+  'reach',
+  'tasks',
+  'model',
+];
 
 String _pageTitle(String action) => switch (action) {
       'inbox' => 'Inbox',
       'board' => 'Board',
       'memory' => 'Memory',
       'wakes' => 'Wakes',
-      'reach' => 'How it reaches you',
+      'autonomy' => 'Automated wakes',
+      'reach' => 'Reach',
+      'tasks' => 'Tasks',
       'model' => 'Models and context',
       'nickname' => 'Nickname',
       _ => 'Appearance',
@@ -46,7 +60,7 @@ ShellPanelRequest agentPanelRequest(
       id: '$agentId:$action',
       client: client,
       title: _pageTitle(action),
-      builder: (_, close) => switch (action) {
+      builder: (ctx, close) => switch (action) {
         'inbox' => agentRecordsBody(client, agentId, agentName, board: false),
         'board' => agentRecordsBody(client, agentId, agentName, board: true),
         'memory' => MemoryScreen(
@@ -63,9 +77,19 @@ ShellPanelRequest agentPanelRequest(
                 child: AgentWakePanel(
                     client: client, owner: agentId, name: agentName)),
           ),
+        'autonomy' => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+            child: AutonomyPanel(client: client, embedded: true),
+          ),
         'reach' => SingleChildScrollView(
-            padding: EdgeInsets.all(S.s12),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: AgentReachPanel(client: client, agentId: agentId)),
+        'tasks' => TasksPanel(
+            client: client,
+            agentIds: {agentId},
+            phoneHeader: false,
+            onOpenTask: (t) => openTaskDetail(ctx, client, t.id),
+          ),
         'model' => _WithAgent(
             client: client,
             agentId: agentId,
@@ -385,8 +409,12 @@ class AgentSidePanel extends StatelessWidget {
         if (!lead) e('inbox', 'inbox', 'Inbox'),
         if (!lead) e('board', 'kanban', 'Board'),
         e('memory', 'book', 'Memory'),
-        e('wakes', 'clock', 'Wakes'),
-        if (!lead) e('reach', 'send', 'Reach'),
+        if (lead)
+          e('autonomy', 'activity', 'Automated wakes')
+        else
+          e('wakes', 'clock', 'Wakes'),
+        e('reach', 'bell', 'Reach'),
+        if (lead) e('tasks', 'task', 'Tasks'),
       ],
       crew: [
         if (!lead)
@@ -442,6 +470,8 @@ class AgentSidePanel extends StatelessWidget {
                           agentId == 'lead' ? null : () => onAction('board'),
                       onOpenDesk: () => onAction('desk'),
                       onOpenMemory: () => onAction('memory'),
+                      onOpenReach: () => onAction('reach'),
+                      onOpenTasks: () => onAction('tasks'),
                       onClose: onHide,
                       contextUsed: contextUsed,
                       contextWindow: contextWindow,
