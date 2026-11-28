@@ -1737,27 +1737,20 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     final title = _group.title.trim().isEmpty ? 'Group' : _group.title.trim();
     if (kMobile && !widget.docked) return _phoneGroupPage(title);
     if (!kMobile && !widget.docked && tabRoot) {
-      final n = _group.members.length;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DeskTabHeader(
-            title: title,
-            subtitle: '$n ${n == 1 ? 'member' : 'members'}',
-            actions: [
-              Btn('Rename',
-                  small: true,
-                  variant: BtnVariant.secondary,
-                  onTap: _busy ? null : _rename),
-            ],
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              child: _desktopInfo(),
+      // The hero is this page's head: the group's avatar, name and Rename.
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GroupPanelHero(
+              group: _group,
+              title: title,
+              trailing: _RenameButton(onTap: _busy ? null : _rename),
             ),
-          ),
-        ],
+            _desktopInfo(),
+          ],
+        ),
       );
     }
     final hide =

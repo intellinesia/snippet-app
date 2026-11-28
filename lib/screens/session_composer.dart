@@ -929,13 +929,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         : (agent.isEmpty ? 'Reply to Snippet' : 'Message $agent');
     final rcpt = _recipientChip();
     final ownModel = _inboxAgentId(widget.sessionId) == null;
-    if (!kMobile && _showsCold(running) && _resumeMode == 'ask') {
-      return DeskColdComposerStrip(
-        mode: _resumeMode,
-        resumeTokens: (_cold?['resume_tokens'] as num?)?.toInt(),
-        onPick: _onColdPick,
-      );
-    }
     return ChatComposer(
       input: _input,
       focus: _inputFocus,

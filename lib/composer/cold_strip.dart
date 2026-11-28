@@ -198,7 +198,6 @@ class ColdChip extends StatelessWidget {
   }
 }
 
-/// Desktop CMP-10 cold state. The composer card is replaced by words and one
 /// 28-high action; the action opens the same resume-depth choice as the chip.
 class DeskColdComposerStrip extends StatelessWidget {
   const DeskColdComposerStrip({

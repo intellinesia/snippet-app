@@ -131,24 +131,20 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('cold and offline desktop composer states read as words',
+  testWidgets('offline desktop composer state reads as words',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
         body: Column(children: [
-          DeskColdComposerStrip(mode: 'ask', onPick: (_) {}),
           DeskOfflineComposerNotice(
               message: 'Reconnecting', queued: 2, onRetry: () {}),
         ]),
       ),
     ));
-    expect(find.text('Session is cold'), findsOneWidget);
-    expect(find.text('Warm up'), findsOneWidget);
     expect(find.text('Reconnecting · 2 messages will send on reconnect'),
         findsOneWidget);
     expect(find.text('Retry now'), findsOneWidget);
-    expect(tester.getSize(find.byType(DeskColdComposerStrip)).height, 36);
     expect(tester.getSize(find.byType(DeskOfflineComposerNotice)).height, 34);
   });
 }
