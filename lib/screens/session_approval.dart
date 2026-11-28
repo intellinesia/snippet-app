@@ -1541,8 +1541,7 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
                     ? 'Nothing edited yet'
                     : '${widget.fileChangeCount} file${widget.fileChangeCount == 1 ? '' : 's'} changed in this session',
                 widget.onFileChanges),
-          _prow('git-branch', 'Git', 'Branch, commits and diffs', widget.onGit,
-              value: counts.changedFiles > 0 ? '${counts.changedFiles}' : null),
+          _prow('git-branch', 'Git', 'Branch, commits and diffs', widget.onGit),
           _prow('folder', 'Files', 'Browse the workspace', widget.onFiles),
           _prow('layers', 'Shared', 'Files the agent shared',
               widget.onDeliverables),

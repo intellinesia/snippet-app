@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../github_models.dart';
 import '../models.dart';
 import '../mobile_kit.dart';
 import '../motion_routes.dart';
@@ -11,6 +12,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../pull_refresh.dart';
 import 'compact_btn.dart';
+import 'pull_requests.dart' show openPullRequest, openPullRequests;
 
 /// Git for one session's workspace: status (staged / changed / untracked),
 /// per-file diff, stage/unstage/commit, branch switch, push/pull. All operations
@@ -61,6 +63,13 @@ class _GitScreenState extends State<GitScreen> {
   final Set<String> _expandedSections = {};
   int _loadGen = 0;
   static const _collapsedLimit = 8;
+
+  // Phone extras: recent commits and this branch's pull request.
+  List<GitCommit>? _log;
+  bool _logAll = false;
+  GithubStatus? _gh;
+  PrSummary? _branchPr;
+  bool get _phonePage => kMobile && !widget.embedded;
 
   @override
   void initState() {
@@ -119,6 +128,7 @@ class _GitScreenState extends State<GitScreen> {
         _refreshing = false;
         if (!st.ok) _error = st.error ?? 'not a git repository';
       });
+      if (_phonePage && st.ok) _loadExtras(st.branch);
     } catch (e) {
       if (mounted && gen == _loadGen) {
         setState(() {
@@ -128,6 +138,27 @@ class _GitScreenState extends State<GitScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadExtras(String branch) async {
+    try {
+      final log = await widget.client.gitLog(_repo, limit: 50);
+      if (mounted) setState(() => _log = log);
+    } catch (_) {
+      if (mounted) setState(() => _log = const []);
+    }
+    if (widget.sessionId.isEmpty || (widget.folder?.isNotEmpty ?? false)) {
+      return;
+    }
+    final gh = await widget.client.githubStatus(widget.sessionId);
+    if (!mounted || gh == null || !gh.available) return;
+    setState(() => _gh = gh);
+    try {
+      final prs = await widget.client.githubPrs(widget.sessionId, 'open');
+      if (!mounted) return;
+      setState(() =>
+          _branchPr = prs.where((p) => p.head == branch).firstOrNull);
+    } catch (_) {}
   }
 
   Future<void> _toggleStage(GitFile f, {required bool staged}) async {
@@ -423,7 +454,7 @@ class _GitScreenState extends State<GitScreen> {
               ].join(' · '))
         : 'Not published';
     return [
-      box(MkGroup(children: [
+      box(MkGroup(header: 'Branch', children: [
         PhoneListRow(
           leading: phoneRowIcon(AppIcon('git-branch',
               size: kAndroidLook ? 19 : 17, color: AppColors.fg2)),
@@ -464,16 +495,18 @@ class _GitScreenState extends State<GitScreen> {
                 : () =>
                     _op(() => widget.client.gitPush(_repo), okMsg: 'Published'),
           ),
+        if (_gh != null) _prRow(),
       ])),
       if (empty)
-        box(Padding(
-          padding: const EdgeInsets.only(top: 32),
-          child: EmptyState(
+        box(MkGroup(header: 'Changes', children: const [
+          MkGroupRow(
+            key: ValueKey('git-clean'),
             icon: 'check-check',
-            title: 'Working tree clean',
-            body: 'No changes to commit.',
+            label: 'Working tree clean',
+            subtitle: 'Nothing to commit',
+            chevron: false,
           ),
-        ))
+        ]))
       else ...[
         if (staged.isNotEmpty)
           ..._phoneSection('Staged', 'Unstage all',
@@ -492,8 +525,61 @@ class _GitScreenState extends State<GitScreen> {
               () => _op(() => widget.client.gitStage(_repo, all: true)),
               untracked,
               false),
+        box(_phoneCommit(st)),
       ],
-      box(_phoneCommit(st)),
+      ..._commitsSlivers(),
+    ];
+  }
+
+  Widget _prRow() {
+    final pr = _branchPr;
+    final gh = _gh!;
+    if (pr != null) {
+      return MkGroupRow(
+        key: const ValueKey('git-branch-pr'),
+        icon: 'git-pull-request-arrow',
+        label: 'Pull request #${pr.number}',
+        subtitle: pr.title,
+        onTap: () => openPullRequest(context,
+            client: widget.client,
+            session: widget.sessionId,
+            status: gh,
+            number: pr.number),
+      );
+    }
+    return MkGroupRow(
+      key: const ValueKey('git-branch-pr'),
+      icon: 'git-pull-request-arrow',
+      label: 'Pull requests',
+      subtitle: 'None open for this branch',
+      onTap: () => openPullRequests(context,
+          client: widget.client, session: widget.sessionId, status: gh),
+    );
+  }
+
+  List<Widget> _commitsSlivers() {
+    final log = _log;
+    if (log == null || log.isEmpty) return const [];
+    final shown = _logAll ? log : log.take(10).toList();
+    return [
+      SliverToBoxAdapter(
+        child: MkGroup(header: 'Recent commits', children: [
+          for (final c in shown)
+            MkGroupRow(
+              label: c.subject,
+              subtitle: '${c.short} · ${c.date}',
+              subtitleMono: true,
+              chevron: false,
+            ),
+          if (!_logAll && log.length > shown.length)
+            MkGroupRow(
+              icon: 'chevron-down',
+              label: 'Show ${log.length - shown.length} more',
+              chevron: false,
+              onTap: () => setState(() => _logAll = true),
+            ),
+        ]),
+      ),
     ];
   }
 

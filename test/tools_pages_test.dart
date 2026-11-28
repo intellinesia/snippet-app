@@ -231,8 +231,9 @@ void main() {
   testWidgets('git: untracked reads U and Commit stays live with no message', (tester) async {
     await _phone(tester, GitScreen(client: _Daemon(), sessionId: 's1', onClose: () {}));
     expect(find.text('U'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Commit 2'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Commit 2'), findsOneWidget);
-    await tester.ensureVisible(find.text('Commit 2'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Commit 2'));
     await tester.pump(const Duration(milliseconds: 300));

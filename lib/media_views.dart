@@ -359,9 +359,9 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
           sync || frame != null ? child : _loading(),
       errorBuilder: (_, __, ___) => _error(),
     );
-    final showAffordance = kMobile
-        ? widget.width >= 120 && widget.height >= 72
-        : _hover && widget.width >= 112 && widget.height >= 48;
+    // A phone thumbnail is plainly tappable; the hint only covers the image.
+    final showAffordance = !kMobile &&
+        _hover && widget.width >= 112 && widget.height >= 48;
     return Semantics(
       image: true,
       label: baseName(widget.path),
@@ -436,7 +436,11 @@ class ImageGallery extends StatelessWidget {
     }
     if (kMobile) {
       return LayoutBuilder(builder: (_, c) {
-        final w = (c.maxWidth.isFinite ? c.maxWidth : maxWidth)
+        // Sized to the content so a sent message's images sit flush with
+        // the bubble's edge rather than at the start of the full row.
+        final w = (c.maxWidth.isFinite && c.maxWidth < maxWidth
+                ? c.maxWidth
+                : maxWidth)
             .clamp(0.0, 361.0)
             .toDouble();
         Widget thumb(String path, double tw, double th, {int overflow = 0}) {
@@ -469,7 +473,7 @@ class ImageGallery extends StatelessWidget {
         const gap = 5.0;
         if (paths.length == 2) {
           final tw = ((w - gap) / 2).clamp(0.0, 178.5).toDouble();
-          return Row(children: [
+          return Row(mainAxisSize: MainAxisSize.min, children: [
             thumb(paths[0], tw, 150),
             const SizedBox(width: gap),
             thumb(paths[1], tw, 150),
@@ -478,10 +482,13 @@ class ImageGallery extends StatelessWidget {
         if (paths.length == 3) {
           final bigW = w * (214 / 361);
           final sideW = w - bigW - 4;
-          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          return Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
             thumb(paths[0], bigW, 150),
             const SizedBox(width: 4),
-            Column(children: [
+            Column(mainAxisSize: MainAxisSize.min, children: [
               thumb(paths[1], sideW, 73),
               const SizedBox(height: 4),
               thumb(paths[2], sideW, 73),
@@ -493,13 +500,13 @@ class ImageGallery extends StatelessWidget {
         Widget gridTile(int i) => thumb(shown[i], tw, 73,
             overflow: i == 3 && paths.length > 4 ? paths.length - 4 : 0);
         return Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
             gridTile(0),
             const SizedBox(width: gap),
             gridTile(1),
           ]),
           const SizedBox(height: 4),
-          Row(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
             gridTile(2),
             const SizedBox(width: gap),
             gridTile(3),

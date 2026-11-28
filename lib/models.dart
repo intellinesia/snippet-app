@@ -1182,6 +1182,20 @@ class GitFile {
         untracked = j['untracked'] as bool? ?? false;
 }
 
+class GitCommit {
+  final String hash;
+  final String short;
+  final String author;
+  final String date;
+  final String subject;
+  GitCommit.fromJson(Map<String, dynamic> j)
+      : hash = j['hash'] as String? ?? '',
+        short = j['short'] as String? ?? '',
+        author = j['author'] as String? ?? '',
+        date = j['date'] as String? ?? '',
+        subject = j['subject'] as String? ?? '';
+}
+
 class GitStatus {
   final bool ok;
   final String branch;

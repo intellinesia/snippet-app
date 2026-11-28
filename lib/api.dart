@@ -1064,6 +1064,15 @@ class DaemonClient {
     return d['patch'] as String? ?? '';
   }
 
+  /// Recent commits on the current branch, newest first.
+  Future<List<GitCommit>> gitLog(String session, {int limit = 30}) async {
+    final d = await _gitGet('log', {'session': session, 'limit': '$limit'});
+    return [
+      for (final c in (d['commits'] as List?) ?? const [])
+        GitCommit.fromJson(c as Map<String, dynamic>),
+    ];
+  }
+
   /// Current branch, local names, and remote-tracking names (`origin/foo`).
   Future<({String current, List<String> local, List<String> remotes})>
       gitBranches(String session) async {

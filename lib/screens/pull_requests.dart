@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../github_models.dart';
+import '../mobile_kit.dart';
 import '../panel.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'mobile_chrome.dart';
-import 'mobile_session_home.dart' show MobileSectionLabel;
 import 'pull_request_detail.dart';
 
 /// Open a session repository's pull requests: a side-pane tab on desktop, a
@@ -191,141 +190,77 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
 
   Widget _row(PrSummary pr) {
     final (icon, ink) = _stateIcon(pr);
+    final a = kAndroidLook;
     final pills = [
       for (final w in [_checksPill(pr), _reviewPill(pr)])
         if (w != null) w,
     ];
-    return InkWell(
-      onTap: () => _open(pr),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: M.minTarget),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
-          child: Row(children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: AppColors.surface3,
-                  borderRadius: BorderRadius.circular(R.of(10))),
-              child: AppIcon(icon, size: 16, color: ink),
-            ),
-            SizedBox(width: S.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(pr.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(14, weight: W.label, color: AppColors.fg1)),
-                  SizedBox(height: S.s2),
-                  Text(
-                      '#${pr.number} · ${pr.author == widget.status.viewer && pr.author.isNotEmpty ? 'you' : pr.author} · ${_ago(pr.updatedAt)}${pr.draft ? ' · draft' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TS.meta(AppColors.fg3)),
-                ],
-              ),
-            ),
-            if (pills.isNotEmpty) ...[
-              SizedBox(width: S.s8),
-              Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < pills.length; i++) ...[
-                      if (i > 0) SizedBox(height: S.s4),
-                      pills[i],
-                    ],
-                  ]),
-            ],
-          ]),
+    final who = pr.author == widget.status.viewer && pr.author.isNotEmpty
+        ? 'you'
+        : pr.author;
+    return MkGroupRow(
+      key: ValueKey('pr-${pr.number}'),
+      label: pr.title,
+      subtitle:
+          '#${pr.number} · $who · ${_ago(pr.updatedAt)}${pr.draft ? ' · draft' : ''}',
+      leading: Container(
+        width: a ? 40 : 30,
+        height: a ? 40 : 30,
+        decoration: BoxDecoration(
+          color: AppColors.surface3,
+          shape: a ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: a ? null : BorderRadius.circular(9),
         ),
+        child: Center(child: AppIcon(icon, size: a ? 19 : 17, color: ink)),
       ),
+      trailing: pills.isEmpty
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < pills.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 4),
+                  pills[i],
+                ],
+              ]),
+      chevron: false,
+      onTap: () => _open(pr),
     );
   }
 
-  Widget _group(List<PrSummary> list) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s16),
-        child: CardGroupScope(
-            child: ListGroup(children: [for (final p in list) _row(p)])),
-      );
-
-  Widget _filterBar() => Padding(
-        padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s6),
-        child: Container(
-          padding: EdgeInsets.all(S.of(3)),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(R.of(12)),
-            border: Border.all(color: AppColors.line),
-          ),
-          child: Row(children: [
-            for (final (key, label) in _filters)
-              Expanded(
-                child: InkWell(
-                  onTap: () => _pick(key),
-                  borderRadius: BorderRadius.circular(R.of(9)),
-                  child: Container(
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: key == _filter ? AppColors.surface3 : Colors.transparent,
-                      borderRadius: BorderRadius.circular(R.of(9)),
-                    ),
-                    child: Text(label,
-                        maxLines: 1,
-                        style: sans(13,
-                            weight: key == _filter ? W.label : W.body,
-                            color: key == _filter ? AppColors.fg1 : AppColors.fg3)),
-                  ),
-                ),
-              ),
-          ]),
-        ),
-      );
-
   List<Widget> _body(List<PrSummary> prs) {
-    if (_filter != 'open') return [_group(prs)];
+    MkGroup group(List<PrSummary> list, [String? header]) =>
+        MkGroup(header: header, children: [for (final p in list) _row(p)]);
+    if (_filter != 'open') return [group(prs)];
     final me = widget.status.viewer;
-    final review = prs.where((p) => p.author != me && p.reviewers.contains(me)).toList();
+    final review =
+        prs.where((p) => p.author != me && p.reviewers.contains(me)).toList();
     final mine = prs.where((p) => p.author == me).toList();
-    final others = prs.where((p) => !review.contains(p) && !mine.contains(p)).toList();
+    final others =
+        prs.where((p) => !review.contains(p) && !mine.contains(p)).toList();
     final groups = [
       ('Needs your review', review),
       ('Yours', mine),
       ('Others', others),
     ].where((g) => g.$2.isNotEmpty).toList();
-    if (groups.length == 1) return [_group(prs)];
-    return [
-      for (final (label, list) in groups) ...[
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: S.s12),
-          child: MobileSectionLabel(label, top: 14),
-        ),
-        _group(list),
-      ],
-    ];
+    if (groups.length == 1) return [group(prs)];
+    return [for (final (label, list) in groups) group(list, label)];
   }
 
-  Widget _empty() => Center(
-        child: Padding(
-          padding: EdgeInsets.all(S.s32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('git-branch', size: 22, color: AppColors.fg4),
-            SizedBox(height: S.of(10)),
-            Text(
-                switch (_filter) {
-                  'review' => 'Nothing waiting on your review.',
-                  'mine' => 'You have no open pull requests.',
-                  'closed' => 'No closed pull requests.',
-                  _ => 'No open pull requests.',
-                },
-                style: sans(13, color: AppColors.fg3)),
-          ]),
-        ),
+  Widget _empty() => EmptyState(
+        icon: 'git-pull-request-arrow',
+        title: switch (_filter) {
+          'review' => 'Nothing to review',
+          'mine' => 'No pull requests of yours',
+          'closed' => 'No closed pull requests',
+          _ => 'No open pull requests',
+        },
+        body: switch (_filter) {
+          'review' => 'Requests for your review will appear here.',
+          'mine' => 'Pull requests you open will appear here.',
+          _ => 'Pull requests on this repository will appear here.',
+        },
       );
 
   @override
@@ -339,57 +274,42 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
       );
     }
     final prs = _prs;
+    final Widget body;
+    if (_error != null || prs == null || prs.isEmpty) {
+      body = SliverFillRemaining(
+        hasScrollBody: false,
+        child: _error != null
+            ? EmptyState(
+                icon: 'alert-triangle',
+                title: 'Couldn\'t load pull requests',
+                body: _error!,
+              )
+            : prs == null
+                ? Center(child: DelayedSpinner(size: 22))
+                : _empty(),
+      );
+    } else {
+      body = SliverList.list(children: [
+        ..._body(prs),
+        if (_next != null) prLoadMore(_loadingMore, _loadMore),
+      ]);
+    }
     return Material(
-      color: kMobile ? AppColors.pageBg : Colors.transparent,
-      child: SafeArea(
-        bottom: false,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          MobileBackBar(title: 'Pull requests'),
-          _filterBar(),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _load,
-              child: _error != null || prs == null || prs.isEmpty
-                  ? LayoutBuilder(
-                      builder: (context, box) => ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          SizedBox(
-                            height: box.maxHeight,
-                            child: _error != null
-                                ? _message(_error!)
-                                : prs == null
-                                    ? Center(child: Spinner(size: 16, color: AppColors.fg3))
-                                    : _empty(),
-                          ),
-                        ],
-                      ),
-                    )
-                  : NotificationListener<ScrollNotification>(
-                      onNotification: (n) => prNearEnd(n, _loadMore),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.only(bottom: S.s24),
-                        children: [
-                          ..._body(prs),
-                          if (_next != null) prLoadMore(_loadingMore, _loadMore),
-                        ],
-                      ),
-                    ),
-            ),
+      color: AppColors.pageBg,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => prNearEnd(n, _loadMore),
+        child: MkPage(
+          title: 'Pull requests',
+          onBack: widget.onClose ?? () => Navigator.maybePop(context),
+          onRefresh: _load,
+          filters: MkFilterGroup<String>(
+            options: [for (final (k, l) in _filters) MkFilter(k, l)],
+            selected: _filter,
+            onSelect: _pick,
           ),
-        ]),
+          slivers: [body],
+        ),
       ),
     );
   }
 }
-
-Widget _message(String text) => Center(
-      child: Padding(
-        padding: EdgeInsets.all(S.s24),
-        child: Text(text,
-            textAlign: TextAlign.center,
-            style: sans(13, height: 1.5, color: AppColors.fg3)),
-      ),
-    );
-
