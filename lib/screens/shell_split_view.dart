@@ -10,6 +10,7 @@ import 'shell_nav.dart' show kPaneMinWidth, kPaneSplitHandleWidth;
 import 'shell_pane_view.dart';
 import 'shell_rail.dart' show kSidebarWidth;
 import '../motion.dart';
+import '../widgets.dart' show Reveal;
 import 'session_rail.dart'
     show sessionRailCollapsed, sessionRailGeometry;
 
@@ -376,51 +377,55 @@ class _ShellSplitViewState extends State<ShellSplitView>
         centreWidth - kPaneMinWidth - kPaneSplitHandleWidth);
 
     final body = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (!widget.sidebarHidden)
-          SizedBox(
-            width: widget.sidebarWidth,
-            child: Stack(children: [
-              DecoratedBox(
-                key: const ValueKey('shell-sidebar-column'),
-                // One hairline on the right edge separates it from the pane.
-                decoration: BoxDecoration(color: AppColors.windowChrome),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.sidebarTop != null) widget.sidebarTop!,
-                    if (widget.sidebarHeader != null) widget.sidebarHeader!,
-                    // The footer tools share the sidebar's icon row,
-                    // pinned to its right end.
-                    Expanded(
-                      child: widget.sidebarFooter == null
-                          ? widget.sidebar
-                          : Stack(children: [
-                              Positioned.fill(child: widget.sidebar),
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                height: 44,
-                                child: widget.sidebarFooter!,
-                              ),
-                            ]),
-                    ),
-                  ],
+        Reveal(
+          show: !widget.sidebarHidden,
+          axis: Axis.horizontal,
+          fade: false,
+          child: SizedBox(
+              width: widget.sidebarWidth,
+              child: Stack(children: [
+                DecoratedBox(
+                  key: const ValueKey('shell-sidebar-column'),
+                  // One hairline on the right edge separates it from the pane.
+                  decoration: BoxDecoration(color: AppColors.windowChrome),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.sidebarTop != null) widget.sidebarTop!,
+                      if (widget.sidebarHeader != null) widget.sidebarHeader!,
+                      // The footer tools share the sidebar's icon row,
+                      // pinned to its right end.
+                      Expanded(
+                        child: widget.sidebarFooter == null
+                            ? widget.sidebar
+                            : Stack(children: [
+                                Positioned.fill(child: widget.sidebar),
+                                Positioned(
+                                  right: 0,
+                                  bottom: 0,
+                                  height: 44,
+                                  child: widget.sidebarFooter!,
+                                ),
+                              ]),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                top: 0,
-                bottom: 0,
-                right: 0,
-                width: 6,
-                child: _SidebarResizeHandle(
-                  key: const ValueKey('sidebar-resize-handle'),
-                  onResize: widget.onSidebarResize,
-                  onResizeEnd: widget.onSidebarResizeEnd,
-                  onReset: widget.onSidebarReset,
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: 0,
+                  width: 6,
+                  child: _SidebarResizeHandle(
+                    key: const ValueKey('sidebar-resize-handle'),
+                    onResize: widget.onSidebarResize,
+                    onResizeEnd: widget.onSidebarResizeEnd,
+                    onReset: widget.onSidebarReset,
+                  ),
                 ),
-              ),
-            ]),
+              ]),
           ),
+        ),
         Expanded(
           // The centre column is the reading surface: strip and panes on bg.
           child: ColoredBox(

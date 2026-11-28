@@ -1160,68 +1160,126 @@ class _SpringExpandState extends State<SpringExpand>
       );
 }
 
-/// Grows and shrinks [child] with its content visible while the size eases.
-/// The child leaves the tree once the collapse has finished.
+/// The one expand and collapse: the size eases open on [Motion.enter] over
+/// [Motion.base] while the content fades in just behind it, and closes faster
+/// over [Motion.close]. The child leaves the tree once collapsed. Reduced
+/// motion keeps the fade and drops the size change.
 class Reveal extends StatefulWidget {
-  const Reveal({super.key, required this.show, required this.child});
+  const Reveal({
+    super.key,
+    required this.show,
+    required this.child,
+    this.axis = Axis.vertical,
+    this.fade = true,
+  });
 
   final bool show;
   final Widget child;
+
+  /// Horizontal slides a side column in from its leading edge.
+  final Axis axis;
+  final bool fade;
 
   @override
   State<Reveal> createState() => _RevealState();
 }
 
-const _revealSize = Duration(milliseconds: 340);
-
-class _RevealState extends State<Reveal> {
-  late bool _mounted = widget.show;
-  Timer? _unmount;
+class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    value: widget.show ? 1 : 0,
+    duration: Motion.base,
+    reverseDuration: Motion.close,
+  )..addStatusListener((s) {
+      if (s == AnimationStatus.dismissed && mounted) setState(() {});
+    });
+  late final CurvedAnimation _size = CurvedAnimation(
+      parent: _c, curve: Motion.enter, reverseCurve: Motion.enter.flipped);
+  // In behind the size on open, out in the first half on close.
+  late final CurvedAnimation _fade = CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0.25, 1, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.5, 1, curve: Curves.easeIn));
 
   @override
   void didUpdateWidget(Reveal old) {
     super.didUpdateWidget(old);
     if (widget.show == old.show) return;
-    _unmount?.cancel();
-    if (widget.show) {
-      _mounted = true;
-    } else {
-      _unmount = Timer(_revealSize + const Duration(milliseconds: 40), () {
-        if (mounted && !widget.show) setState(() => _mounted = false);
-      });
-    }
+    _c.duration = Motion.base;
+    _c.reverseDuration = Motion.close;
+    widget.show ? _c.forward() : _c.reverse();
   }
 
   @override
   void dispose() {
-    _unmount?.cancel();
+    _size.dispose();
+    _fade.dispose();
+    _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final dur = reduceMotion(context) ? Duration.zero : _revealSize;
-    return AnimatedSize(
-      duration: dur,
-      curve: Curves.easeInOutCubic,
-      alignment: Alignment.topCenter,
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: widget.show ? 1 : 0,
-        child: !_mounted
-            ? const SizedBox(width: double.infinity)
-            : IgnorePointer(
-                ignoring: !widget.show,
-                child: AnimatedOpacity(
-                  opacity: widget.show ? 1 : 0,
-                  duration: dur == Duration.zero ? dur : Motion.base,
-                  curve: Curves.easeOut,
-                  child: widget.child,
-                ),
-              ),
-      ),
+    if (!widget.show && _c.isDismissed) {
+      return widget.axis == Axis.vertical
+          ? const SizedBox(width: double.infinity)
+          : const SizedBox.shrink();
+    }
+    Widget child = IgnorePointer(ignoring: !widget.show, child: widget.child);
+    if (widget.fade) child = FadeTransition(opacity: _fade, child: child);
+    if (reduceMotion(context)) return child;
+    return SizeTransition(
+      sizeFactor: _size,
+      axis: widget.axis,
+      // A side column slides out past its leading edge.
+      alignment: widget.axis == Axis.vertical
+          ? AlignmentDirectional.topStart
+          : AlignmentDirectional.centerEnd,
+      child: child,
     );
   }
+}
+
+/// Eases a box to its child's new size: Show more and Show less on clamped
+/// text, a list that grows. Prefer [Reveal] for a part that appears.
+class SizeEase extends StatelessWidget {
+  const SizeEase({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+        duration: reduceMotion(context) ? Duration.zero : Motion.base,
+        reverseDuration: reduceMotion(context) ? Duration.zero : Motion.close,
+        curve: Motion.enter,
+        alignment: AlignmentDirectional.topStart,
+        child: child,
+      );
+}
+
+/// The disclosure arrow for anything that expands: a right chevron turning
+/// down, or with [down] a down chevron turning up. Never swap icons instead.
+class DisclosureChevron extends StatelessWidget {
+  const DisclosureChevron({
+    super.key,
+    required this.open,
+    this.down = false,
+    this.size = 14,
+    this.color,
+  });
+
+  final bool open;
+  final bool down;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => AnimatedRotation(
+        turns: open ? (down ? 0.5 : 0.25) : 0,
+        duration: reduceMotion(context) ? Duration.zero : Motion.fast,
+        curve: Motion.enter,
+        child: AppIcon(down ? 'chevron-down' : 'chevron-right',
+            size: size, color: color ?? AppColors.fg3),
+      );
 }
 
 /// A tappable row or tile whose fill eases between rest, hover and selected,
