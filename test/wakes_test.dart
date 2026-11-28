@@ -259,6 +259,30 @@ void main() {
     });
   });
 
+  group('desk wakes table', () {
+    testWidgets('the row menu deletes a wake', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      freezeWakeClock();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.reset);
+      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: WakesScreen(client: c, embedded: true)),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('wake-menu-wake-scout')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pause'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(c.deletedIds, ['wake-scout']);
+      expect(find.byKey(const ValueKey('wake-menu-wake-scout')), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
   group('session wakes action', () {
     testWidgets(
         'session actions list contains Wakes and keep warm for a non-Lead session and opens AgentWakePanel',

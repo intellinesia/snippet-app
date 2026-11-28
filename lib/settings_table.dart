@@ -20,6 +20,7 @@ class SettingsTableRowData {
     this.onTap,
     this.tag,
     this.trailing,
+    this.action,
     this.key,
     this.monoFirst = false,
   });
@@ -30,6 +31,9 @@ class SettingsTableRowData {
 
   /// A quiet row action at the right edge (for example "Remove").
   final Widget? trailing;
+
+  /// Takes the last column in place of the chevron (a row menu).
+  final Widget? action;
   final Key? key;
   final bool monoFirst;
 }
@@ -146,10 +150,12 @@ class SettingsTable extends StatelessWidget {
         if (r.trailing != null) r.trailing!,
         SizedBox(
           width: _trail,
-          child: r.onTap == null
-              ? null
-              : Center(
-                  child: AppIcon('chevron-right', size: 14, color: AppColors.fg3)),
+          child: r.action ??
+              (r.onTap == null
+                  ? null
+                  : Center(
+                      child: AppIcon('chevron-right',
+                          size: 14, color: AppColors.fg3))),
         ),
       ]),
     );

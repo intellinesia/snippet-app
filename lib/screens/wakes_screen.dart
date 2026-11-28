@@ -440,6 +440,50 @@ class _WakesScreenState extends State<WakesScreen> {
 
   String _cap(String t) => t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
 
+  /// Desktop row menu: pause or resume (repeating wakes and watches) and
+  /// delete. A one-off has no [enabled] and only offers Cancel.
+  Widget _rowMenu(String id, String label, {bool? enabled}) => Builder(
+        builder: (ctx) => Tooltip(
+          message: 'More',
+          child: TapDetector(
+            key: ValueKey('wake-menu-$id'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_openRowMenu(ctx, id, label, enabled)),
+            child: Center(
+                child: AppIcon('more-horizontal',
+                    size: 14, color: AppColors.fg3)),
+          ),
+        ),
+      );
+
+  Future<void> _openRowMenu(
+      BuildContext ctx, String id, String label, bool? enabled) async {
+    final picked = await showAppMenu<String>(ctx,
+        anchor: ctx,
+        alignEnd: true,
+        items: [
+          if (enabled != null)
+            appMenuItem(
+                value: 'toggle',
+                label: enabled ? 'Pause' : 'Resume',
+                icon: enabled ? 'pause' : 'play'),
+          appMenuItem(
+              value: 'delete',
+              label: enabled == null ? 'Cancel wake' : 'Delete',
+              icon: 'trash',
+              danger: true),
+        ]);
+    if (!mounted || picked == null) return;
+    if (picked == 'toggle') return _setEnabled(id, !enabled!);
+    try {
+      await widget.client.deleteWake(id);
+      if (mounted) toast(context, 'Deleted $label');
+    } catch (e) {
+      if (mounted) toast(context, '$e', danger: true);
+    }
+    if (mounted) _refresh();
+  }
+
   /// Desktop Wakes (sc-wakes-d): one table of every wake, opened per row.
   Widget _deskWakeTable(
       BuildContext context, WakeBook book, List<CoordinationAgent> agents) {
@@ -464,6 +508,10 @@ class _WakesScreenState extends State<WakesScreen> {
                     : (w.scheduleText.isEmpty ? w.schedule : w.scheduleText)),
           ],
           onTap: () => _open(context, w.owner, _name(w.owner, agents), agents),
+          action: w.id.isEmpty
+              ? null
+              : _rowMenu(w.id, w.name ?? _name(w.owner, agents),
+                  enabled: w.enabled),
         ),
       for (final w in book.once)
         SettingsTableRowData(
@@ -474,6 +522,7 @@ class _WakesScreenState extends State<WakesScreen> {
             w.title.isEmpty ? 'One-off wake' : w.title,
           ],
           onTap: () => _open(context, w.owner, _name(w.owner, agents), agents),
+          action: _rowMenu(w.id, w.title.isEmpty ? 'One-off wake' : w.title),
         ),
       for (final w in book.watches)
         SettingsTableRowData(
@@ -484,6 +533,7 @@ class _WakesScreenState extends State<WakesScreen> {
             w.lastError ?? w.name,
           ],
           onTap: () => _open(context, w.owner, _name(w.owner, agents), agents),
+          action: _rowMenu(w.id, w.name, enabled: w.enabled),
         ),
     ];
     return SettingsTable(
@@ -495,7 +545,7 @@ class _WakesScreenState extends State<WakesScreen> {
       rows: rows,
       empty: 'Nothing wakes on its own yet',
       footnote:
-          'A wake starts a short run with the note you gave. Open a row to change or pause it.',
+          'A wake starts a short run with the note you gave. Open a row to change it; the menu pauses or deletes it.',
     );
   }
 

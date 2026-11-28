@@ -188,6 +188,15 @@ class FakeWakeClient extends DaemonClient {
     }
   }
 
+  final deletedIds = <String>[];
+
+  @override
+  Future<void> deleteWake(String id) async {
+    deletedIds.add(id);
+    if (wakeState?.id == id) wakeState = null;
+    named.removeWhere((_, w) => w.id == id);
+  }
+
   @override
   Future<KeepWarmEntry> setKeepWarm(String owner,
       {required bool enabled, int? intervalMinutes, int? maxIdleHours}) async {
