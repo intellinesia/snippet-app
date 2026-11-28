@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
-import '../preview_canvas.dart' show showPreviewCanvas;
+import '../preview_canvas.dart'
+    show PreviewBar, PreviewBarSlot, PreviewCanvasScope, PreviewTool, showPreviewCanvas;
 import 'file_preview_parts.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -478,6 +479,7 @@ class _FileViewerState extends State<FileViewer> {
     final barActions = !widget.embedded || kMacOS ? actions : const <Widget>[];
     final merged = !kMobile;
     final chrome = widget.embedded && !kMobile && widget.header;
+    final onCanvas = !kMobile && PreviewCanvasScope.of(context) != null;
     final meta = f == null || f.binary || _isMedia
         ? null
         : '${_controller.lineCount} lines · ${formatBytes(f.size)}${f.truncated ? ' · truncated' : ''}';
@@ -510,7 +512,40 @@ class _FileViewerState extends State<FileViewer> {
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, color: AppColors.fg3, tabular: true)),
             ),
-          if (!widget.embedded && !kMobile)
+          if (!widget.embedded && onCanvas)
+            PreviewBarSlot(PreviewBar(
+              icon: _isImage ? 'image' : (_ext == 'pdf' ? 'pdf' : 'file-text'),
+              title: widget.name,
+              meta: meta == null
+                  ? _homeShort(widget.path)
+                  : '$meta · ${_homeShort(widget.path)}',
+              leading: [
+                if (f != null && !f.binary && !_isMedia && _isMarkdown) ...[
+                  SizedBox(width: S.s8),
+                  _modeTab('Preview', !_source,
+                      () => setState(() => _source = false)),
+                  SizedBox(width: S.s4),
+                  _modeTab('Source', _source,
+                      () => setState(() => _source = true)),
+                ],
+              ],
+              tools: [
+                if (_inline && (_dirty || _saving))
+                  Padding(
+                    padding: EdgeInsets.only(right: S.s6),
+                    child: Btn(_saving ? 'Saving…' : 'Save',
+                        small: true, disabled: _saving, onTap: _save),
+                  ),
+                PreviewTool('copy', tooltip: 'Copy path', onTap: () {
+                  Clipboard.setData(ClipboardData(text: widget.path));
+                  toast(context, 'Path copied');
+                }),
+                PreviewTool('download',
+                    tooltip: 'Download',
+                    onTap: _downloading ? () {} : _download),
+              ],
+            ))
+          else if (!widget.embedded && !kMobile)
             SnAppBar(
                 title: widget.name,
                 subtitle: meta == null
@@ -520,6 +555,7 @@ class _FileViewerState extends State<FileViewer> {
                 actions: merged ? const [] : actions),
           if (chrome) _desktopHeader(f),
           if (!chrome &&
+              !onCanvas &&
               merged &&
               (_isMedia || f == null || f.binary) &&
               barActions.isNotEmpty)
@@ -640,6 +676,7 @@ class _FileViewerState extends State<FileViewer> {
             )
           else ...[
             if (!chrome &&
+                !onCanvas &&
                 (widget.embedded || _isMarkdown || merged || _inline))
               _FileToolbar(
                 leading: [

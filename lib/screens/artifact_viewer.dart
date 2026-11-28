@@ -17,7 +17,8 @@ import '../markdown_preview.dart' show plainPreview;
 import '../gesture_physics.dart';
 import '../models.dart';
 import '../platform.dart';
-import '../preview_canvas.dart' show showPreviewCanvas;
+import '../preview_canvas.dart'
+    show PreviewBar, PreviewBarSlot, PreviewCanvasScope, PreviewTool, showPreviewCanvas;
 import 'artifact_viewer_controls.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -251,6 +252,15 @@ Future<void> openArtifact(
     ),
   );
 }
+
+String _artifactKindIcon(String kind) => switch (kind) {
+      'html' => 'globe',
+      'image' || 'svg' => 'image',
+      'pdf' => 'pdf',
+      'code' || 'csv' => 'code',
+      'markdown' => 'file-text',
+      _ => 'file',
+    };
 
 String _artifactKindLabel(String kind) => switch (kind) {
       'html' => 'Web page',
@@ -1283,6 +1293,28 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
   Widget _header() {
     if (kMobile) return _mobileHeader();
     final a = _artifact;
+    if (PreviewCanvasScope.of(context) != null) {
+      return PreviewBarSlot(PreviewBar(
+        icon: _artifactKindIcon(a?.kind ?? ''),
+        title: a?.title ?? 'Artifact',
+        meta: a == null ? null : _artifactKindLabel(a.kind),
+        leading: [
+          const SizedBox(width: 6),
+          _versionButton(),
+          if (_hasSource) ...[const SizedBox(width: 6), _sourceSeg()],
+        ],
+        tools: [
+          PreviewTool('external-link',
+              tooltip: 'Open in browser', onTap: _openInBrowser),
+          PreviewTool('download', tooltip: 'Download', onTap: _download),
+          Builder(
+            builder: (anchor) => PreviewTool('more-horizontal',
+                tooltip: 'More', onTap: () => _more(anchor)),
+          ),
+          ...widget.headerActions,
+        ],
+      ));
+    }
     final titleInk = Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)!;
     return Container(
       height: PaneRow.height,

@@ -47,6 +47,69 @@ Future<void> showPreviewCanvas(
   ));
 }
 
+/// What a sheet shows in the canvas bar, so files and artifacts get the same
+/// bar as images.
+class PreviewBar {
+  const PreviewBar({
+    required this.title,
+    this.icon = 'file',
+    this.meta,
+    this.leading = const [],
+    this.tools = const [],
+  });
+  final String title;
+  final String icon;
+  final String? meta;
+
+  /// Controls that belong with the title (version, preview/source).
+  final List<Widget> leading;
+
+  /// Actions before the close button; use [PreviewTool].
+  final List<Widget> tools;
+}
+
+class _BarNotifier extends ValueNotifier<PreviewBar?> {
+  _BarNotifier() : super(null);
+  bool dead = false;
+
+  @override
+  void dispose() {
+    dead = true;
+    super.dispose();
+  }
+}
+
+/// Tells a viewer it sits on the preview canvas, which draws its header.
+class PreviewCanvasScope extends InheritedWidget {
+  const PreviewCanvasScope({super.key, required this.bar, required super.child});
+  final ValueNotifier<PreviewBar?> bar;
+
+  static ValueNotifier<PreviewBar?>? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PreviewCanvasScope>()
+      ?.bar;
+
+  @override
+  bool updateShouldNotify(PreviewCanvasScope old) => old.bar != bar;
+}
+
+/// Hands [bar] to the enclosing canvas; draws nothing itself.
+class PreviewBarSlot extends StatelessWidget {
+  const PreviewBarSlot(this.bar, {super.key});
+  final PreviewBar bar;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = PreviewCanvasScope.of(context);
+    if (n != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (n is _BarNotifier && n.dead) return;
+        n.value = bar;
+      });
+    }
+    return const SizedBox.shrink();
+  }
+}
+
 class _PreviewCanvas extends StatefulWidget {
   const _PreviewCanvas({
     required this.client,
@@ -69,6 +132,7 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
   late int _index = widget.initial;
   final _zoom = TransformationController();
   final _focus = FocusNode();
+  final _bar = _BarNotifier();
   bool _chrome = true;
 
   bool get _isImage => widget.sheet == null && widget.images.isNotEmpty;
@@ -89,6 +153,7 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
     _zoom.removeListener(_onZoom);
     _zoom.dispose();
     _focus.dispose();
+    _bar.dispose();
     super.dispose();
   }
 
@@ -175,6 +240,16 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
             Positioned.fill(child: _ground()),
             Positioned.fill(child: _isImage ? _stage() : _sheet()),
             if (_isImage) ..._imageChrome(),
+            if (!_isImage)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: ValueListenableBuilder<PreviewBar?>(
+                  valueListenable: _bar,
+                  builder: (_, b, __) => _barView(b ?? const PreviewBar(title: '')),
+                ),
+              ),
           ]),
         ),
       ),
@@ -255,8 +330,8 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
           behavior: HitTestBehavior.opaque,
           onTap: _close,
           child: Padding(
-            padding: EdgeInsets.symmetric(
-                horizontal: box.maxWidth < 900 ? 24 : 56, vertical: 36),
+            padding: EdgeInsets.fromLTRB(box.maxWidth < 900 ? 24 : 56, 64,
+                box.maxWidth < 900 ? 24 : 56, 36),
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: widget.sheetWidth),
@@ -264,8 +339,11 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
                   onTap: () {},
                   child: _Frame(
                     fill: AppColors.bg,
-                    radius: 14,
-                    child: SizedBox.expand(child: widget.sheet!(context, _close)),
+                    child: PreviewCanvasScope(
+                      bar: _bar,
+                      child: SizedBox.expand(
+                          child: widget.sheet!(context, _close)),
+                    ),
                   ),
                 ),
               ),
@@ -274,40 +352,56 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
         ),
       );
 
+  /// The one bar on the ground: kind icon, title, meta, tools, close.
+  Widget _barView(PreviewBar b) => Container(
+        height: 44,
+        padding: EdgeInsets.fromLTRB(kMacOS ? 84 : 16, 0, 12, 0),
+        decoration: BoxDecoration(
+          color: AppColors.surface1.withValues(alpha: 0.94),
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: Row(children: [
+          AppIcon(b.icon, size: 14, color: AppColors.fg3),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Row(children: [
+              Flexible(
+                child: Text(b.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(12.5, weight: W.label, color: AppColors.fg1)),
+              ),
+              if (b.meta != null && b.meta!.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(b.meta!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(11.5, color: AppColors.fg3, tabular: true)),
+                ),
+              ],
+              ...b.leading,
+            ]),
+          ),
+          const SizedBox(width: 12),
+          ...b.tools,
+          if (b.tools.isNotEmpty) const PreviewRule(),
+          PreviewTool('x', tooltip: 'Close (Esc)', onTap: _close),
+        ]),
+      );
+
   List<Widget> _imageChrome() {
-    final name = baseName(_path);
     return [
       Positioned(
         left: 0,
         right: 0,
         top: 0,
-        child: Container(
-          height: 44,
-          padding: EdgeInsets.fromLTRB(kMacOS ? 84 : 16, 0, 12, 0),
-          decoration: BoxDecoration(
-            color: AppColors.surface1.withValues(alpha: 0.94),
-            border: Border(bottom: BorderSide(color: AppColors.border)),
-          ),
-          child: Row(children: [
-            AppIcon('image', size: 14, color: AppColors.fg3),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Row(children: [
-                Flexible(
-                  child: Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12.5, weight: W.label, color: AppColors.fg1)),
-                ),
-                if (_many) ...[
-                  const SizedBox(width: 10),
-                  Text('${_index + 1} of ${widget.images.length}',
-                      style: sans(11.5, color: AppColors.fg3, tabular: true)),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 12),
-            _Tool('minus',
+        child: _barView(PreviewBar(
+          icon: 'image',
+          title: baseName(_path),
+          meta: _many ? '${_index + 1} of ${widget.images.length}' : null,
+          tools: [
+            PreviewTool('minus',
                 tooltip: 'Zoom out', onTap: () => _zoomTo(_scale / 1.25)),
             SizedBox(
               width: 46,
@@ -319,16 +413,14 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
                     style: sans(11.5, color: AppColors.fg2, tabular: true)),
               ),
             ),
-            _Tool('plus',
+            PreviewTool('plus',
                 tooltip: 'Zoom in', onTap: () => _zoomTo(_scale * 1.25)),
-            _Tool('expand', tooltip: 'Fit (0)', onTap: _fit),
-            const _Rule(),
-            _Tool('copy', tooltip: 'Copy path', onTap: _copyPath),
-            _Tool('download', tooltip: 'Download', onTap: _download),
-            const _Rule(),
-            _Tool('x', tooltip: 'Close (Esc)', onTap: _close),
-          ]),
-        ),
+            PreviewTool('expand', tooltip: 'Fit (0)', onTap: _fit),
+            const PreviewRule(),
+            PreviewTool('copy', tooltip: 'Copy path', onTap: _copyPath),
+            PreviewTool('download', tooltip: 'Download', onTap: _download),
+          ],
+        )),
       ),
       if (_many) ...[
         Positioned(
@@ -354,10 +446,10 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
 
 /// The floating frame: hairline edge and a long soft shadow.
 class _Frame extends StatelessWidget {
-  const _Frame({super.key, required this.child, this.fill, this.radius = 10});
+  const _Frame({super.key, required this.child, this.fill});
   final Widget child;
   final Color? fill;
-  final double radius;
+  static const radius = 10.0;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -403,17 +495,17 @@ class _Pill extends StatelessWidget {
       );
 }
 
-class _Tool extends StatefulWidget {
-  const _Tool(this.icon, {required this.tooltip, required this.onTap});
+class PreviewTool extends StatefulWidget {
+  const PreviewTool(this.icon, {super.key, required this.tooltip, required this.onTap});
   final String icon;
   final String tooltip;
   final VoidCallback onTap;
 
   @override
-  State<_Tool> createState() => _ToolState();
+  State<PreviewTool> createState() => _PreviewToolState();
 }
 
-class _ToolState extends State<_Tool> {
+class _PreviewToolState extends State<PreviewTool> {
   bool _hover = false;
 
   @override
@@ -490,8 +582,8 @@ class _RoundState extends State<_Round> {
       );
 }
 
-class _Rule extends StatelessWidget {
-  const _Rule();
+class PreviewRule extends StatelessWidget {
+  const PreviewRule({super.key});
 
   @override
   Widget build(BuildContext context) => Container(
