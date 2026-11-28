@@ -135,10 +135,20 @@ class SettingsBreadcrumb {
 class SettingsBreadcrumbController extends ChangeNotifier {
   SettingsBreadcrumb? _current;
   Object? _owner;
+  // Pages clear a frame after they unmount, which can land after the dialog
+  // that owns this controller has closed.
+  bool _disposed = false;
 
   SettingsBreadcrumb? get current => _current;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   void set(Object owner, SettingsBreadcrumb crumb) {
+    if (_disposed) return;
     final prev = _current;
     _owner = owner;
     _current = crumb;
@@ -150,6 +160,7 @@ class SettingsBreadcrumbController extends ChangeNotifier {
   }
 
   void clear([Object? owner]) {
+    if (_disposed) return;
     if (owner != null && _owner != owner) return;
     if (_current == null) return;
     _owner = null;
