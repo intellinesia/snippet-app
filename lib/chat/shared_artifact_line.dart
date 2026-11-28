@@ -189,29 +189,32 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
     };
     final meta = _meta;
     if (!kMobile) {
+      // Desktop: one flat row card; the verb rides in the meta line rather
+      // than as a label beside it, and the action stays secondary.
+      final sub = [sharedArtifactVerb(widget.to), if (meta.isNotEmpty) meta]
+          .join(' · ');
       return TapDetector(
         onTap: _open,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           decoration: BoxDecoration(
             color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(children: [
             Container(
-              width: 36,
-              height: 36,
+              width: 32,
+              height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(7),
               ),
-              child: AppIcon(icon, size: 16, color: iconColor),
+              child: AppIcon(icon, size: 15, color: iconColor),
             ),
             const SizedBox(width: 10),
-            Flexible(
+            Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,26 +223,19 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(13,
-                          weight: FontWeight.w500,
-                          height: 18 / 13,
-                          color: PaneRow.labelOn)),
-                  if (meta.isNotEmpty)
-                    Text(meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12, height: 16 / 12, color: AppColors.fg4)),
+                          weight: W.label, height: 18 / 13, color: AppColors.fg1)),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12, height: 16 / 12, color: AppColors.fg3)),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 16),
             if (kind == SharedArtifactKind.apk)
-              DesktopRichButton(_android ? 'Install' : 'Download',
-                  variant: DesktopRichButtonVariant.primary, onTap: _download)
+              DesktopRichButton('Download', icon: 'download', onTap: _download)
             else if (kind != SharedArtifactKind.image)
-              DesktopRichButton('Open',
-                  variant: DesktopRichButtonVariant.ghost, onTap: _open)
-            else
-              AppIcon('chevron-down', size: 14, color: AppColors.fg3),
+              DesktopRichButton('Open', onTap: _open),
           ]),
         ),
       );
@@ -334,7 +330,10 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        LayoutBuilder(
+        if (!kMobile)
+          _chip()
+        else
+          LayoutBuilder(
           builder: (context, c) => Row(children: [
             // A long recipient gives way to the artifact's title.
             ConstrainedBox(
