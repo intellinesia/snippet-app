@@ -74,12 +74,12 @@ class GroupGlyph extends StatelessWidget {
   const GroupGlyph({super.key, required this.size, this.ids, this.count});
   final double size;
 
-  /// The group's agents: with them the glyph is the G1 face plus count.
+  /// The group's agents: with them the glyph is the G1 face (plus count).
   final List<String>? ids;
   final int? count;
 
   @override
-  Widget build(BuildContext context) => (ids?.length ?? 0) >= 2
+  Widget build(BuildContext context) => (ids?.isNotEmpty ?? false)
       ? AgentCluster(ids: ids!, size: size, count: count)
       : Container(
         width: size,

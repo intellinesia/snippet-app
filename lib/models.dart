@@ -1623,6 +1623,9 @@ class GroupSummary {
   /// The newest post, as "You: …" or "agent: …"; null when the group is empty.
   final String? preview;
 
+  /// The agent who wrote the newest post, if an agent did.
+  final String? lastAgent;
+
   /// Agents woken for this thread whose reply is still in flight.
   final List<String> replying;
 
@@ -1645,6 +1648,12 @@ class GroupSummary {
         unread = (j['unread'] as num?)?.toInt() ?? 0,
         createdAt = j['created_at'] as String? ?? '',
         preview = _groupPreview(j['last_message']),
+        lastAgent = switch (j['last_message']) {
+          final Map m when m['from_kind'] == 'agent' &&
+                  '${m['from_id'] ?? ''}'.isNotEmpty =>
+            '${m['from_id']}',
+          _ => null,
+        },
         replying =
             ((j['replying'] as List?) ?? const []).whereType<String>().toList(),
         turnAgent = switch (j['turn']) {
@@ -1668,6 +1677,12 @@ class GroupSummary {
         for (final m in members)
           if (m.isAgent) m.id
       ];
+
+  /// Faces for the group mark: its agents, or, once they have all left, the
+  /// last agent who spoke, so the row never loses its face.
+  List<String> get faceIds => agentIds.isNotEmpty
+      ? agentIds
+      : [if (lastAgent != null) lastAgent!];
 
   bool get hasUnread => unread > 0;
 }

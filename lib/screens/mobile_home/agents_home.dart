@@ -594,7 +594,7 @@ class _NeedsAvatar extends StatelessWidget {
 
 /// GroupGlyph re-export keeps callers off the chat import.
 Widget groupGlyphFor(GroupSummary g, double size) =>
-    GroupGlyph(size: size, ids: g.agentIds, count: g.members.length);
+    GroupGlyph(size: size, ids: g.faceIds, count: g.members.length);
 
 /// Pushed bar type B (SH-10): 48 x 48 back at x0, title 16/500 and optional
 /// subtitle at x56, trailing 48 x 48 icon targets, hairline at the bottom.

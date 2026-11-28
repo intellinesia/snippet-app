@@ -370,7 +370,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                   0;
           final preview = (g.preview ?? '').trim();
           body.add(MarkRow(
-            mark: GroupGlyph(size: 40, ids: g.agentIds, count: n),
+            mark: GroupGlyph(size: 40, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
             time: at == 0 ? null : relativeTime(at ~/ 1000),
             sub: preview.isNotEmpty

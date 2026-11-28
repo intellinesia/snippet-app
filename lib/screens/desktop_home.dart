@@ -350,7 +350,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     void open() => openGroupThread(context, client: widget.client, group: g);
     return _HomeRow(
       onTap: open,
-      leading: AgentCluster(ids: g.agentIds, size: 24),
+      leading: AgentCluster(ids: g.faceIds, size: 24),
       title: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
       line: waiting,
       mark: const _Dot(),

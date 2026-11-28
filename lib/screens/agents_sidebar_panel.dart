@@ -661,13 +661,13 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             onTap: () => _openGroup(g),
             onLongPress: () => _groupActions(g),
             onSecondaryTapUp: (d) => _groupActions(g, point: d.globalPosition),
-            avatar: g.agentIds.isEmpty
+            avatar: g.faceIds.isEmpty
                 ? Container(
                     decoration: BoxDecoration(
                         color: AppColors.surface2, shape: BoxShape.circle),
                     alignment: Alignment.center,
                     child: AppIcon('users', size: 14, color: AppColors.fg3))
-                : AgentCluster(ids: g.agentIds, size: 28, count: memberCount),
+                : AgentCluster(ids: g.faceIds, size: 28, count: memberCount),
             name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
             pinned: pinned,
             time: agentRowAgo(DateTime.tryParse(g.lastEventAt ?? g.createdAt)),

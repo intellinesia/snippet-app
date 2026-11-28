@@ -417,7 +417,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
                   subtitle: _memberLine(_groups[i]),
                   leading: GroupGlyph(
                       size: 32,
-                      ids: _groups[i].agentIds,
+                      ids: _groups[i].faceIds,
                       count: _groups[i].members.length),
                   divider: i < _groups.length - 1,
                   onTap: () => openGroupThread(context,
