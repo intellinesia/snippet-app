@@ -90,13 +90,14 @@ class _LanesScreenState extends State<LanesScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          // SnAppBar steps aside when a hosting panel already shows the title.
-          SnAppBar(
-            title: 'Lanes',
-            titleSize: 20,
-            compact: true,
-            onBack: back,
-          ),
+          if (ShellPanelRoot.isRoot(context))
+            const DeskTabHeader(title: 'Delegated lanes')
+          else
+            SnAppBar(
+              title: 'Lanes',
+              compact: true,
+              onBack: back,
+            ),
           Expanded(
             child: lanes.isEmpty
                 ? const EmptyState(
@@ -329,7 +330,7 @@ class _AgentLanesView extends StatelessWidget {
     }
     final foot = _footnote(groups);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(Grouped.gutter, 8, Grouped.gutter, 32),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
       children: [
         for (var i = 0; i < groups.length; i++)
           SettingsGroup(

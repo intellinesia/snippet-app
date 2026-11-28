@@ -50,6 +50,7 @@ class DockedInfoNav extends InheritedWidget {
     required this.push,
     required this.pop,
     this.close,
+    this.shellTab = false,
     required super.child,
   });
 
@@ -62,6 +63,8 @@ class DockedInfoNav extends InheritedWidget {
   /// Closes the whole panel, when it can be closed.
   final VoidCallback? close;
 
+  final bool shellTab;
+
   static DockedInfoNav? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DockedInfoNav>();
 
@@ -69,7 +72,8 @@ class DockedInfoNav extends InheritedWidget {
   bool updateShouldNotify(DockedInfoNav oldWidget) =>
       push != oldWidget.push ||
       pop != oldWidget.pop ||
-      close != oldWidget.close;
+      close != oldWidget.close ||
+      shellTab != oldWidget.shellTab;
 }
 
 Future<String?> dockedPromptText(BuildContext context,
@@ -1695,11 +1699,17 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   @override
   Widget build(BuildContext context) {
     if (kMobile) return _frame();
+    final tabRoot = ShellPanelRoot.isRoot(context);
     final nav = DockedInfoNav(
       push: _pushNested,
       pop: _popNested,
-      child: _DockedNavigator(navKey: _navKey, root: (_) => _frame()),
+      shellTab: tabRoot,
+      child: _DockedNavigator(
+          navKey: _navKey, root: (_) => _frame(tabRoot)),
     );
+    if (tabRoot) {
+      return Material(type: MaterialType.transparency, child: nav);
+    }
     return _DesktopPanelShell(flat: widget.docked, child: nav);
   }
 
@@ -1723,9 +1733,33 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
         ]),
       );
 
-  Widget _frame() {
+  Widget _frame([bool tabRoot = false]) {
     final title = _group.title.trim().isEmpty ? 'Group' : _group.title.trim();
     if (kMobile && !widget.docked) return _phoneGroupPage(title);
+    if (!kMobile && !widget.docked && tabRoot) {
+      final n = _group.members.length;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskTabHeader(
+            title: title,
+            subtitle: '$n ${n == 1 ? 'member' : 'members'}',
+            actions: [
+              Btn('Rename',
+                  small: true,
+                  variant: BtnVariant.secondary,
+                  onTap: _busy ? null : _rename),
+            ],
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              child: _desktopInfo(),
+            ),
+          ),
+        ],
+      );
+    }
     final hide =
         widget.docked ? ShellRequestScope.maybeOf(context)?.toggleSide : _close;
     final body = _AgentPageFrame(
@@ -2012,14 +2046,19 @@ class _NestedPageRoute extends PageRoute<void> {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation,
-          Animation<double> secondaryAnimation) =>
-      _fit(title == null
-          ? builder(context)
-          : _NestedPage(
-              title: title!,
-              builder: builder,
-              actions: actions,
-              scroll: scroll));
+      Animation<double> secondaryAnimation) {
+    final page = title == null
+        ? builder(context)
+        : _NestedPage(
+            title: title!,
+            builder: builder,
+            actions: actions,
+            scroll: scroll);
+    if (!kMobile && (DockedInfoNav.maybeOf(context)?.shellTab ?? false)) {
+      return page;
+    }
+    return _fit(page);
+  }
 
   // A covered page keeps its own height instead of overflowing the shorter one.
   static Widget _fit(Widget page) => kMobile

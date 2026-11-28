@@ -253,8 +253,9 @@ void main() {
         return LanesScreen(liveLanes: () => lanes);
       }));
       await tester.pumpAndSettle();
+      final title = mode == 'hosted desktop' ? 'Delegated lanes' : 'Lanes';
       // Exactly one title: the host's in a panel, the screen's own otherwise.
-      expect(find.text('Lanes'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
       expect(find.text('This session · 1 working'), findsOneWidget);
       expect(find.text('In progress · 1'), findsNothing);
       expect(find.text('Handoff'), findsNothing);
@@ -291,7 +292,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       // Exactly one title: the host's in a panel, the screen's own otherwise.
-      expect(find.text('Lanes'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
       expect(find.text('This session · 1 done'), findsOneWidget);
       expect(find.byType(LaneDetailScreen), findsNothing);
       expect(closed, isFalse);

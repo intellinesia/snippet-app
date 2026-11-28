@@ -275,6 +275,8 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final tabRoot =
+        !kMobile && !widget.embedded && ShellPanelRoot.isRoot(context);
     final on = _autonomy['on'] == true;
     final wakes = ((_autonomy['wakes'] ?? _autonomy['followups']) as List? ?? const [])
         .cast<Map>();
@@ -289,7 +291,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
         (quietKey, quietKey.replaceAll('-', '–')),
     ];
     final children = <Widget>[
-      if (!widget.embedded) ...[
+      if (!widget.embedded && !tabRoot) ...[
         Text('Automated wakes', style: TS.sectionTitle()),
         SizedBox(height: S.s6),
       ],
@@ -392,6 +394,23 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
         Text(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
       ],
     ];
+    if (tabRoot) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const DeskTabHeader(
+              title: 'Automated wakes',
+              subtitle: 'Lead checks in on running work while you are away'),
+          Expanded(
+            child: ListView(
+              padding:
+                  EdgeInsets.fromLTRB(S.s24, S.s4, S.s24, S.s40),
+              children: children,
+            ),
+          ),
+        ],
+      );
+    }
     if (widget.embedded && widget.onBack != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

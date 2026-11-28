@@ -205,11 +205,14 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     final shown = all == null
         ? const <ArtifactCard>[]
         : filterArtifactCards(all, query: _query, kind: _kind);
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
     final searchW = ToastAvoid(
         child: Padding(
       padding: kMobile
           ? EdgeInsets.symmetric(horizontal: S.s16)
-          : const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          : tabRoot
+              ? const EdgeInsets.fromLTRB(24, 4, 24, 8)
+              : const EdgeInsets.fromLTRB(8, 8, 8, 8),
       child: Container(
         height: kMobile ? 44 : 32,
         padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : 10),
@@ -290,7 +293,9 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
           ))
         : ToastAvoid(
             child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            padding: tabRoot
+                ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+                : const EdgeInsets.fromLTRB(10, 0, 10, 8),
             child: SizedBox(
               height: PaneRow.pill,
               child: ListView.separated(
@@ -303,55 +308,60 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
             ),
           ));
     if (kMobile) return _phone(shown, all ?? const []);
-    return _desktop(shown, searchW, chipsW);
+    return _desktop(shown, searchW, chipsW, tabRoot: tabRoot);
   }
 
   /// Desktop: the Tasks layout. A header strip and compact rows on the left,
   /// the selected artifact on the right; expand gives the preview the width.
-  Widget _desktop(List<ArtifactCard> shown, Widget searchW, Widget chipsW) {
+  Widget _desktop(List<ArtifactCard> shown, Widget searchW, Widget chipsW,
+      {required bool tabRoot}) {
     final total = _all?.length ?? 0;
     final master = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ToastAvoid(
+        if (!tabRoot)
+          ToastAvoid(
             child: Container(
-          height: PaneRow.height,
-          padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-          decoration: BoxDecoration(
-              border: Border(
-                  bottom: BorderSide(
-                      color: AppColors.paneLine, width: AppColors.hairline))),
-          child: Row(children: [
-            if (Navigator.of(context).canPop()) ...[
-              IconBtn('chevron-left',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Back',
-                  onTap: () => Navigator.of(context).maybePop()),
-              const SizedBox(width: 2),
-            ],
-            Text('Artifacts',
-                style: sans(13.5, weight: W.label, color: PaneRow.labelOn)),
-            if (total > 0) ...[
-              const SizedBox(width: 8),
-              Text('$total',
-                  style: sans(12.5, color: AppColors.fg3, tabular: true)),
-            ],
-            const Spacer(),
-            IconBtn('search',
-                size: 28,
-                iconSize: 13,
-                active: _searchOpen,
-                tooltip: 'Search artifacts',
-                onTap: () => setState(() {
-                      _searchOpen = !_searchOpen;
-                      if (!_searchOpen) _query = '';
-                    })),
-            const SizedBox(width: 4),
-            HeaderAction('New canvas', onTap: _creating ? null : _newCanvas),
-          ]),
-        )),
-        if (_searchOpen) searchW else const SizedBox(height: 8),
+              height: PaneRow.height,
+              padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
+              decoration: BoxDecoration(
+                  border: Border(
+                      bottom: BorderSide(
+                          color: AppColors.paneLine,
+                          width: AppColors.hairline))),
+              child: Row(children: [
+                if (Navigator.of(context).canPop()) ...[
+                  IconBtn('chevron-left',
+                      size: 28,
+                      iconSize: 13,
+                      tooltip: 'Back',
+                      onTap: () => Navigator.of(context).maybePop()),
+                  const SizedBox(width: 2),
+                ],
+                Text('Artifacts',
+                    style: sans(13.5, weight: W.label, color: PaneRow.labelOn)),
+                if (total > 0) ...[
+                  const SizedBox(width: 8),
+                  Text('$total',
+                      style: sans(12.5, color: AppColors.fg3, tabular: true)),
+                ],
+                const Spacer(),
+                IconBtn('search',
+                    size: 28,
+                    iconSize: 13,
+                    active: _searchOpen,
+                    tooltip: 'Search artifacts',
+                    onTap: () => setState(() {
+                          _searchOpen = !_searchOpen;
+                          if (!_searchOpen) _query = '';
+                        })),
+                const SizedBox(width: 4),
+                HeaderAction('New canvas',
+                    onTap: _creating ? null : _newCanvas),
+              ]),
+            ),
+          ),
+        if (_searchOpen) searchW else SizedBox(height: tabRoot ? 0 : 8),
         chipsW,
         Expanded(child: _body(shown)),
       ],
@@ -387,21 +397,47 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               headerActions: [expand, close],
             );
     }
+    final subtitle = _all == null
+        ? null
+        : '$total ${total == 1 ? 'artifact' : 'artifacts'}';
+    Widget panes(double width) {
+      final narrow = tabRoot && width < kShellCompact;
+      if (narrow) return sel == null ? master : detail;
+      final detailW = (width * 0.42).clamp(360.0, 560.0).toDouble();
+      final wide = _expanded && sel != null;
+      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!wide) Expanded(child: master),
+        if (!wide)
+          Container(width: AppColors.hairline, color: AppColors.paneLine),
+        if (wide)
+          Expanded(child: detail)
+        else
+          SizedBox(width: detailW, child: detail),
+      ]);
+    }
+
+    final body = LayoutBuilder(builder: (context, box) => panes(box.maxWidth));
     return ColoredBox(
       color: AppColors.bg,
-      child: LayoutBuilder(builder: (context, box) {
-        final detailW = (box.maxWidth * 0.42).clamp(360.0, 560.0).toDouble();
-        final wide = _expanded && sel != null;
-        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (!wide) Expanded(child: master),
-          if (!wide)
-            Container(width: AppColors.hairline, color: AppColors.paneLine),
-          if (wide)
-            Expanded(child: detail)
-          else
-            SizedBox(width: detailW, child: detail),
-        ]);
-      }),
+      child: tabRoot
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              DeskTabHeader(title: 'Artifacts', subtitle: subtitle, actions: [
+                IconBtn('search',
+                    size: 28,
+                    iconSize: 13,
+                    active: _searchOpen,
+                    tooltip: 'Search artifacts',
+                    onTap: () => setState(() {
+                          _searchOpen = !_searchOpen;
+                          if (!_searchOpen) _query = '';
+                        })),
+                const SizedBox(width: 4),
+                HeaderAction('New canvas',
+                    onTap: _creating ? null : _newCanvas),
+              ]),
+              Expanded(child: body),
+            ])
+          : body,
     );
   }
 
@@ -749,8 +785,10 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               title: 'No matches',
               body: 'Nothing matches your search.');
     }
+    final inset =
+        !kMobile && ShellPanelRoot.isRoot(context) ? 24.0 : S.s8;
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(S.s8, S.s4, S.s8, S.s24),
+      padding: EdgeInsets.fromLTRB(inset, S.s4, inset, S.s24),
       itemCount: shown.length,
       itemBuilder: (_, i) => kMobile ? _row(shown[i]) : _deskRow(shown[i]),
     );

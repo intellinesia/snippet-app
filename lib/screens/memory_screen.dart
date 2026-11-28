@@ -133,6 +133,11 @@ class _MemoryScreenState extends State<MemoryScreen> {
     final open = _open;
     final scope = _openScope;
     final title = open == null ? 'Memory' : scopeTitle(scope, open);
+    final initialScopeRoot =
+        widget.initialKey != null && open == widget.initialKey;
+    final tabRoot = !kMobile &&
+        (open == null || initialScopeRoot) &&
+        ShellPanelRoot.isRoot(context);
     final body = Swap(
       stateKey: open ?? 'list',
       fill: true,
@@ -143,7 +148,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               client: widget.client,
               scopeKey: open,
               scope: scope,
-              topPad: widget.hideBack && !kMobile ? 14 : 0,
+              topPad: widget.hideBack && !kMobile && !tabRoot ? 14 : 0,
             ),
     );
     final back = !widget.hideBack &&
@@ -151,7 +156,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (back)
+        if (tabRoot)
+          DeskTabHeader(
+              title: 'Memory', subtitle: initialScopeRoot ? title : null)
+        else if (back)
           if (kMobile)
             SettingsHeader(title: title, compact: true, onBack: _close)
           else
@@ -176,6 +184,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
   }
 
   Widget _list() {
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
     final scopes = _scopes;
     if (scopes == null) {
       return Center(
@@ -243,6 +252,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
     return PullToRefresh(
       onRefresh: _load,
       child: PageBody(
+        maxWidth: tabRoot ? double.infinity : 720,
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s16),

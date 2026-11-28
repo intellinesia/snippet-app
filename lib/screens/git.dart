@@ -301,6 +301,7 @@ class _GitScreenState extends State<GitScreen> {
     Theme.of(context); // Rebuild on theme change
     final st = _st;
     if (kMobile && !widget.embedded) return _phone(st);
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
     final content = Column(children: [
       if (widget.embedded)
         Container(
@@ -331,6 +332,9 @@ class _GitScreenState extends State<GitScreen> {
       else
         SnAppBar(
           title: 'Git',
+          subtitle: tabRoot && st != null && st.ok
+              ? (st.branch.isEmpty ? '(no branch)' : st.branch)
+              : null,
           onBack: widget.onClose ?? () => Navigator.pop(context),
         ),
       if (_busy || _refreshing)
@@ -724,6 +728,8 @@ class _GitScreenState extends State<GitScreen> {
       ...st.staged.where((f) => _optUnstaged.contains(f.path) && f.x == 'A'),
     ];
     final empty = st.files.isEmpty && moving.isEmpty;
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+    final side = tabRoot ? S.s24 : S.s12;
     return Column(children: [
       _header(st),
       Expanded(
@@ -733,7 +739,7 @@ class _GitScreenState extends State<GitScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: kMobile
                 ? EdgeInsets.fromLTRB(S.s16, S.of(10), S.s16, S.s24)
-                : EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.s16),
+                : EdgeInsets.fromLTRB(side, S.of(10), side, S.s16),
             children: [
               if (empty)
                 Padding(
@@ -790,10 +796,12 @@ class _GitScreenState extends State<GitScreen> {
 
   Widget _header(GitStatus st) {
     final hasUp = st.upstream != null;
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+    final side = tabRoot ? S.s24 : S.s12;
     return Padding(
       padding: kMobile
           ? EdgeInsets.fromLTRB(S.s16, S.s6, S.s16, S.s4)
-          : EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, S.s4),
+          : EdgeInsets.fromLTRB(side, S.s8, side, S.s4),
       child: Row(children: [
         Expanded(
           child: Align(

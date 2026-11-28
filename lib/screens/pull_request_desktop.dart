@@ -151,7 +151,7 @@ class _PrListPanelState extends State<PrListPanel> {
   }
 
   Widget _filterBar() => Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
         child: SizedBox(
           height: PaneRow.pill,
           child: ListView.separated(
@@ -212,7 +212,7 @@ class _PrListPanelState extends State<PrListPanel> {
     }
     final titleInk = Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)!;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 2),
       child: Material(
         color: selected ? PaneRow.plate : Colors.transparent,
         borderRadius: BorderRadius.circular(PaneRow.radius),
@@ -254,7 +254,7 @@ class _PrListPanelState extends State<PrListPanel> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 16, 6),
+        padding: const EdgeInsets.fromLTRB(24, 14, 24, 6),
         child: Text(text, style: sans(11.5, color: AppColors.fg4)),
       );
 
@@ -289,27 +289,12 @@ class _PrListPanelState extends State<PrListPanel> {
     final visible = _visible;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.showTitle)
-        Container(
-          height: PaneRow.height,
-          padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-          decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
-          child: Row(children: [
-            AppIcon('pull-request', size: PaneRow.icon, color: AppColors.fg3),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('Pull requests',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(PaneRow.label,
-                      weight: W.label, color: PaneRow.labelOn)),
-            ),
-            IconBtn('refresh',
-                size: 28, iconSize: 13, tooltip: 'Refresh', onTap: _load),
-          ]),
-        ),
+        DeskTabHeader(title: 'Pull requests', actions: [
+          IconBtn('refresh',
+              size: 28, iconSize: 14, tooltip: 'Refresh', onTap: _load),
+        ]),
       Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
         child: Container(
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -513,49 +498,62 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
         session: widget.session,
         status: widget.status,
         selected: selected,
+        showTitle: false,
         refreshTick: _tick,
         onSelect: (n) => setState(() => _selected = n),
       ),
     );
     return Material(
       color: AppColors.paneBg,
-      child: LayoutBuilder(builder: (context, box) {
-        final narrow = box.maxWidth < 760;
-        final showList = !_listHidden && (!narrow || selected == null);
-        final detail = selected == null
-            ? const TaskEmptyNote(
-                title: 'Select a pull request', art: EmptyArtKind.search)
-            : _DesktopPrDetail(
-                key: ValueKey('pr-$selected'),
-                client: widget.client,
-                session: widget.session,
-                number: selected,
-                status: widget.status,
-                listHidden: !showList,
-                onToggleList: () => setState(() {
-                  if (narrow) {
-                    _selected = null;
-                  } else {
-                    _listHidden = !_listHidden;
-                  }
-                }),
-                onChanged: () async => setState(() => _tick++),
-              );
-        if (narrow) return showList ? list : detail;
-        // The Tasks layout: the list takes the room, the selected pull
-        // request sits in a pane on the right; hiding the list widens it.
-        final paneW = (box.maxWidth * 0.5).clamp(480.0, 760.0).toDouble();
-        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (showList) ...[
-            Expanded(child: list),
-            Container(width: AppColors.hairline, color: AppColors.paneLine),
-            SizedBox(width: paneW, child: detail),
-          ] else
-            Expanded(child: detail),
-        ]);
-      }),
+      child: Column(children: [
+        DeskTabHeader(title: 'Pull requests', actions: [
+          IconBtn('refresh',
+              size: 28,
+              iconSize: 14,
+              tooltip: 'Refresh',
+              onTap: () => setState(() => _tick++)),
+        ]),
+        Expanded(
+          child: LayoutBuilder(builder: (context, box) {
+            final narrow = box.maxWidth < 760;
+            final showList = !_listHidden && (!narrow || selected == null);
+            final detail = selected == null
+                ? const TaskEmptyNote(
+                    title: 'Select a pull request', art: EmptyArtKind.search)
+                : _DesktopPrDetail(
+                    key: ValueKey('pr-$selected'),
+                    client: widget.client,
+                    session: widget.session,
+                    number: selected,
+                    status: widget.status,
+                    listHidden: !showList,
+                    onToggleList: () => setState(() {
+                      if (narrow) {
+                        _selected = null;
+                      } else {
+                        _listHidden = !_listHidden;
+                      }
+                    }),
+                    onChanged: () async => setState(() => _tick++),
+                  );
+            if (narrow) return showList ? list : detail;
+            // The Tasks layout: the list takes the room, the selected pull
+            // request sits in a pane on the right; hiding the list widens it.
+            final paneW = (box.maxWidth * 0.5).clamp(480.0, 760.0).toDouble();
+            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (showList) ...[
+                Expanded(child: list),
+                Container(width: AppColors.hairline, color: AppColors.paneLine),
+                SizedBox(width: paneW, child: detail),
+              ] else
+                Expanded(child: detail),
+            ]);
+          }),
+        ),
+      ]),
     );
   }
+
 }
 
 class _DesktopPrDetail extends StatefulWidget {
@@ -599,6 +597,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
   Set<String> get _viewed => _viewedByPr.putIfAbsent(_key, () => {});
   bool get _open => _pr?.summary.state == 'OPEN';
   bool get _isAuthor => _pr?.summary.author == widget.status.viewer;
+  bool get _standalone => widget.onToggleList == null;
 
   @override
   void initState() {
@@ -734,9 +733,103 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
         _scrollTo = path;
       });
 
+  List<Widget> _headerActions() {
+    final pending = _pending.length;
+    return [
+      if (_open) ...[
+        Btn(pending == 0 ? 'Review' : 'Finish review ($pending)',
+            small: true,
+            variant: BtnVariant.surface,
+            disabled: _busy,
+            onTap: _review),
+        const SizedBox(width: 4),
+      ],
+      Builder(
+        builder: (anchor) => IconBtn('more-horizontal',
+            size: 28,
+            iconSize: 13,
+            tooltip: 'More',
+            onTap: _busy ? null : () => _menu(anchor)),
+      ),
+      if (!widget.listHidden && widget.onToggleList != null)
+        IconBtn('sidebar',
+            size: 28,
+            iconSize: 13,
+            tooltip: 'Hide list',
+            onTap: widget.onToggleList),
+    ];
+  }
+
+  Widget _rootHead(PrDetail? pr) {
+    final s = pr?.summary;
+    var subtitle = widget.status.repo;
+    if (pr != null && s != null) {
+      final state = switch (s.state) {
+        'MERGED' => 'Merged',
+        'CLOSED' => 'Closed',
+        _ => s.draft ? 'Draft' : 'Open',
+      };
+      subtitle =
+          '#${s.number} · $state · ${s.author} · ${s.head} → ${s.base} · opened ${prAgo(pr.createdAt)}';
+    }
+    return DeskTabHeader(
+      title: s?.title ?? '#${widget.number}',
+      subtitle: subtitle.trim().isEmpty ? null : subtitle,
+      actions: pr == null ? const [] : _headerActions(),
+    );
+  }
+
+  Widget _tabStrip(PrDetail pr) {
+    final s = pr.summary;
+    return LayoutBuilder(builder: (context, box) {
+      final conversation =
+          pr.timeline.where((e) => e.kind != PrEventKind.commit).length;
+      String tabLabel(String label, int count) =>
+          count > 0 ? '$label $count' : label;
+      return Row(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              PanePill(
+                  icon: 'message',
+                  label: tabLabel('Conversation', conversation),
+                  active: _tab == 0,
+                  onTap: () => setState(() {
+                        _tab = 0;
+                        _scrollTo = null;
+                      })),
+              const SizedBox(width: 2),
+              PanePill(
+                  icon: 'git-commit',
+                  label: tabLabel('Commits', pr.commits.length),
+                  active: _tab == 1,
+                  onTap: () => setState(() {
+                        _tab = 1;
+                        _scrollTo = null;
+                      })),
+              const SizedBox(width: 2),
+              PanePill(
+                  icon: 'file-diff',
+                  label: tabLabel('Files changed', pr.files.length),
+                  active: _tab == 2,
+                  onTap: () => setState(() {
+                        _tab = 2;
+                        _scrollTo = null;
+                      })),
+            ]),
+          ),
+        ),
+        if (box.maxWidth >= 520) ...[
+          const SizedBox(width: 8),
+          prSize(s.additions, s.deletions, size: 12),
+        ],
+      ]);
+    });
+  }
+
   Widget _header(PrDetail pr) {
     final s = pr.summary;
-    final pending = _pending.length;
     final titleInk = Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)!;
     final (stateLabel, stateInk) = switch (s.state) {
       'MERGED' => ('Merged', AppColors.accent),
@@ -744,12 +837,13 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
       _ => s.draft ? ('Draft', AppColors.fg3) : ('Open', AppColors.ok),
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        height: PaneRow.height,
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-        decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
-        child: Row(children: [
+      if (!_standalone)
+        Container(
+          height: PaneRow.height,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+          child: Row(children: [
           if (widget.listHidden && widget.onToggleList != null) ...[
             IconBtn('sidebar',
                 size: 28,
@@ -791,122 +885,71 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
               ],
             ),
           ),
-          if (_open) ...[
-            Btn(pending == 0 ? 'Review' : 'Finish review ($pending)',
-                small: true,
-                variant: BtnVariant.surface,
-                disabled: _busy,
-                onTap: _review),
-            const SizedBox(width: 4),
-          ],
-          Builder(
-            builder: (anchor) => IconBtn('more-horizontal',
-                size: 28,
-                iconSize: 13,
-                tooltip: 'More',
-                onTap: _busy ? null : () => _menu(anchor)),
-          ),
-          if (!widget.listHidden && widget.onToggleList != null)
-            IconBtn('sidebar',
-                size: 28,
-                iconSize: 13,
-                tooltip: 'Hide list',
-                onTap: widget.onToggleList),
+          ..._headerActions(),
         ]),
       ),
-      Container(
-        height: PaneRow.height,
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-        decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
-        child: LayoutBuilder(builder: (context, box) {
-          final conversation = pr.timeline
-              .where((e) => e.kind != PrEventKind.commit)
-              .length;
-          String tabLabel(String label, int count) =>
-              count > 0 ? '$label $count' : label;
-          return Row(children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  PanePill(
-                      icon: 'message',
-                      label: tabLabel('Conversation', conversation),
-                      active: _tab == 0,
-                      onTap: () => setState(() {
-                            _tab = 0;
-                            _scrollTo = null;
-                          })),
-                  const SizedBox(width: 2),
-                  PanePill(
-                      icon: 'git-commit',
-                      label: tabLabel('Commits', pr.commits.length),
-                      active: _tab == 1,
-                      onTap: () => setState(() {
-                            _tab = 1;
-                            _scrollTo = null;
-                          })),
-                  const SizedBox(width: 2),
-                  PanePill(
-                      icon: 'file-diff',
-                      label: tabLabel('Files changed', pr.files.length),
-                      active: _tab == 2,
-                      onTap: () => setState(() {
-                            _tab = 2;
-                            _scrollTo = null;
-                          })),
-                ]),
-              ),
-            ),
-            if (box.maxWidth >= 520) ...[
-              const SizedBox(width: 8),
-              prSize(s.additions, s.deletions, size: 12),
-            ],
-          ]);
-        }),
-      ),
+      if (_standalone)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+          child: _tabStrip(pr),
+        )
+      else
+        Container(
+          height: PaneRow.height,
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+          child: _tabStrip(pr),
+        ),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final pr = _pr;
-    if (_error != null) return prMessage(_error!);
-    if (pr == null) {
-      return Center(child: Spinner(size: 16, color: AppColors.fg3));
+    final Widget body;
+    if (_error != null) {
+      body = prMessage(_error!);
+    } else if (pr == null) {
+      body = Center(child: Spinner(size: 16, color: AppColors.fg3));
+    } else {
+      body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _header(pr),
+        Expanded(
+          child: switch (_tab) {
+            1 => _DesktopCommits(
+                client: widget.client,
+                session: widget.session,
+                commits: pr.commits),
+            2 when _diffFailed && _diff == null =>
+              prMessage("Couldn't load the diff for this pull request."),
+            2 when _diff == null =>
+              Center(child: Spinner(size: 16, color: AppColors.fg3)),
+            2 => _DesktopFiles(
+                key: ValueKey('files-$_scrollTo'),
+                client: widget.client,
+                session: widget.session,
+                number: widget.number,
+                pr: pr,
+                diff: _diff!,
+                pending: _pending,
+                viewed: _viewed,
+                canComment: _open,
+                onChanged: () async {
+                  await _load();
+                },
+                onPendingChanged: () => setState(() {}),
+                scrollTo: _scrollTo,
+              ),
+            _ => _conversation(pr),
+          },
+        ),
+      ]);
     }
+    if (!_standalone) return body;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _header(pr),
-      Expanded(
-        child: switch (_tab) {
-          1 => _DesktopCommits(
-              client: widget.client,
-              session: widget.session,
-              commits: pr.commits),
-          2 when _diffFailed && _diff == null =>
-            prMessage("Couldn't load the diff for this pull request."),
-          2 when _diff == null =>
-            Center(child: Spinner(size: 16, color: AppColors.fg3)),
-          2 => _DesktopFiles(
-              key: ValueKey('files-$_scrollTo'),
-              client: widget.client,
-              session: widget.session,
-              number: widget.number,
-              pr: pr,
-              diff: _diff!,
-              pending: _pending,
-              viewed: _viewed,
-              canComment: _open,
-              onChanged: () async {
-                await _load();
-              },
-              onPendingChanged: () => setState(() {}),
-              scrollTo: _scrollTo,
-            ),
-          _ => _conversation(pr),
-        },
-      ),
+      _rootHead(pr),
+      Expanded(child: body),
     ]);
   }
 

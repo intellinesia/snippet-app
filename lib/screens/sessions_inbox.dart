@@ -8,10 +8,12 @@ import '../menu_widgets.dart' show relativeTime;
 import '../mochi.dart';
 import '../models.dart';
 import '../panel.dart' show presentScreen, PanelStyle;
+import '../platform.dart';
 import '../shell_panel.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../widgets.dart' show AppIcon, HeaderAction;
+import '../widgets.dart'
+    show AppIcon, DeskTabHeader, HeaderAction, ShellPanelRoot;
 import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
 import 'session_list_row.dart' show sessionNeedsYou, projectLabel;
 import 'shell_nav.dart' show sessionBusy;
@@ -92,6 +94,24 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
         SessionsFilter.mine => !s.agentManaged,
       };
 
+  List<Widget> get _filterChips {
+    const filters = [
+      (SessionsFilter.all, 'All'),
+      (SessionsFilter.needsYou, 'Needs you'),
+      (SessionsFilter.running, 'Running'),
+      (SessionsFilter.mine, 'Mine'),
+    ];
+    return [
+      for (var i = 0; i < filters.length; i++) ...[
+        if (i > 0) const SizedBox(width: 2),
+        _FilterChip(
+            label: filters[i].$2,
+            selected: _filter == filters[i].$1,
+            onTap: () => setState(() => _filter = filters[i].$1)),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -115,42 +135,49 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       if (running.isNotEmpty) (_Group.running, running),
       if (recent.isNotEmpty) (_Group.recent, recent),
     ];
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+    final inset = tabRoot ? 24.0 : 6.0;
+    final subtitle =
+        '${all.length} ${all.length == 1 ? 'session' : 'sessions'}';
     return ColoredBox(
       color: AppColors.bg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // The Tasks header strip: title and count, filters and the action.
-        Container(
-          height: PaneRow.height,
-          padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
-          decoration: BoxDecoration(
-              border: Border(
-                  bottom: BorderSide(
-                      color: AppColors.paneLine, width: AppColors.hairline))),
-          child: Row(children: [
-            Text('Sessions',
-                style: sans(13, weight: W.label, color: PaneRow.labelOn)),
-            const SizedBox(width: 8),
-            Text('${all.length}',
-                style: sans(12, color: AppColors.fg4, tabular: true)),
-            const Spacer(),
-            for (final (f, label) in const [
-              (SessionsFilter.all, 'All'),
-              (SessionsFilter.needsYou, 'Needs you'),
-              (SessionsFilter.running, 'Running'),
-              (SessionsFilter.mine, 'Mine'),
-            ]) ...[
-              const SizedBox(width: 2),
-              _FilterChip(
-                  label: label,
-                  selected: _filter == f,
-                  onTap: () => setState(() => _filter = f)),
-            ],
-            if (widget.onNewSession != null) ...[
-              const SizedBox(width: 10),
+        if (tabRoot) ...[
+          DeskTabHeader(title: 'Sessions', subtitle: subtitle, actions: [
+            if (widget.onNewSession != null)
               HeaderAction('New session', onTap: widget.onNewSession),
-            ],
           ]),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: SizedBox(
+              height: PaneRow.pill,
+              child: ListView(
+                  scrollDirection: Axis.horizontal, children: _filterChips),
+            ),
+          ),
+        ] else
+          // The Tasks header strip: title and count, filters and the action.
+          Container(
+            height: PaneRow.height,
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+            decoration: BoxDecoration(
+                border: Border(
+                    bottom: BorderSide(
+                        color: AppColors.paneLine, width: AppColors.hairline))),
+            child: Row(children: [
+              Text('Sessions',
+                  style: sans(13, weight: W.label, color: PaneRow.labelOn)),
+              const SizedBox(width: 8),
+              Text('${all.length}',
+                  style: sans(12, color: AppColors.fg4, tabular: true)),
+              const Spacer(),
+              ..._filterChips,
+              if (widget.onNewSession != null) ...[
+                const SizedBox(width: 10),
+                HeaderAction('New session', onTap: widget.onNewSession),
+              ],
+            ]),
+          ),
         Expanded(
           child: all.isEmpty
               ? _empty()
@@ -159,11 +186,11 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                       child: Text('Nothing here for this filter.',
                           style: sans(12, color: AppColors.fg3)))
                   : ListView(
-                      padding: const EdgeInsets.only(bottom: 24),
+                      padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
                       children: [
                         for (var g = 0; g < groups.length; g++)
                           ..._section(groups[g].$1, groups[g].$2,
-                              first: g == 0),
+                              first: g == 0, inset: tabRoot ? 24 : 14),
                       ],
                     ),
         ),
@@ -172,13 +199,13 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   }
 
   List<Widget> _section(_Group group, List<SessionInfo> all,
-      {required bool first}) {
+      {required bool first, required double inset}) {
     // Long histories stay cheap: the count is real, the rows stop at 60.
     final rows = all.take(60);
     return [
       Padding(
         // The same inset and 22pt mark column as the task group headings.
-        padding: EdgeInsets.fromLTRB(14, first ? 8 : 18, 14, 6),
+        padding: EdgeInsets.fromLTRB(inset, first ? 8 : 18, inset, 6),
         child: Row(children: [
           SizedBox(width: 22, child: Center(child: _groupMark(group))),
           const SizedBox(width: 4),
@@ -337,7 +364,6 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
           onTap: widget.onTap,
           child: Container(
             height: 32,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: _hover ? AppColors.hoverPlate : Colors.transparent,

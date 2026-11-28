@@ -398,7 +398,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: kMobile ? 40 : 28),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s20),
+            padding: EdgeInsets.symmetric(
+                horizontal: _tabRoot ? 24.0 : S.s20),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Flexible(
                 child: Text('To ${addressee ?? _defaultAddressee}',
@@ -743,6 +744,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         supersededBy: t.supersededBy,
         titleOf: (id) => titles[id],
       );
+
+  bool get _tabRoot => !kMobile && ShellPanelRoot.isRoot(context);
 
   Widget _body(TaskItem? t) {
     return loading
@@ -1633,14 +1636,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _tabScroll({required Widget child}) => Padding(
         padding: kMobile
             ? EdgeInsets.fromLTRB(S.s20, S.s8, S.s20, S.s16)
-            : EdgeInsets.fromLTRB(S.s16, S.s12, S.s16, S.s12),
+            : EdgeInsets.fromLTRB(
+                _tabRoot ? 24.0 : S.s16, S.s12, _tabRoot ? 24.0 : S.s16, S.s12),
         child: child,
       );
 
   Widget _summarySheet(TaskItem t) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (kMobile || !widget.pane) ...[
+          if (kMobile || (!widget.pane && !_tabRoot)) ...[
             Text(t.title, style: TS.sectionTitle()),
             SizedBox(height: S.s6),
             _byline(t),
@@ -2562,7 +2566,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         )
       : SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(S.of(10), S.s6, S.of(10), S.of(10)),
+            padding: EdgeInsets.fromLTRB(
+                _tabRoot ? 24.0 : S.of(10), S.s6, _tabRoot ? 24.0 : S.of(10), S.of(10)),
             child: Container(
               constraints: const BoxConstraints(minHeight: 36),
               padding: EdgeInsets.fromLTRB(S.s12, S.s4, S.s6, S.s4),

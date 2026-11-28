@@ -170,11 +170,13 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
       );
     }
     final body = e.file == null ? e.text : _detail;
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
     return SelectionArea(
       child: ListView(
         padding: wide
             ? EdgeInsets.fromLTRB(S.s40, S.of(28), S.s40, S.s40)
-            : EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s24),
+            : EdgeInsets.fromLTRB(
+                tabRoot ? S.s24 : S.s16, S.s4, tabRoot ? S.s24 : S.s16, S.s24),
         children: [
           Row(children: [
             Expanded(
@@ -260,8 +262,10 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
     final global = _globalKey;
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth > 640;
+      final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+      final side = tabRoot ? S.s24 : S.of(14);
       final list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (wide)
+        if (wide && !tabRoot)
           Padding(
             padding: EdgeInsets.fromLTRB(S.s16, S.s16, S.s16, S.of(10)),
             child: Row(children: [
@@ -274,14 +278,14 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
             ]),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(S.of(14), wide ? 0 : S.s2, S.of(14), S.s8),
+          padding: EdgeInsets.fromLTRB(side, wide ? 0 : S.s2, side, S.s8),
           child: MemorySearchField(controller: _search),
         ),
         SizedBox(
           height: 30,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: S.of(14)),
+            padding: EdgeInsets.symmetric(horizontal: side),
             children: [
               if (project != null)
                 _chip('Project', _scope == project && !_history,
@@ -314,7 +318,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
                                   height: 1.5, color: AppColors.fg4)),
                         )
                       : ListView(
-                          padding: EdgeInsets.fromLTRB(S.of(14), S.s2, S.of(14), S.s16),
+                          padding: EdgeInsets.fromLTRB(side, S.s2, side, S.s16),
                           children: [
                             for (final e in shown)
                               MemoryEntryCard(
@@ -328,17 +332,19 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
         ),
         if (!_history)
           Padding(
-            padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.of(10)),
+            padding: EdgeInsets.fromLTRB(
+                tabRoot ? S.s24 : S.s16, S.s4, tabRoot ? S.s24 : S.s16, S.of(10)),
             child: Text('Saved by agents while they work.',
                 style: sans(12, color: AppColors.fg4)),
           ),
       ]);
+      final Widget content;
       if (!wide) {
         final e = _selected;
         if (e != null) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, 0),
+              padding: EdgeInsets.fromLTRB(tabRoot ? S.s16 : S.s8, 0, S.s8, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -355,13 +361,24 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
             ),
             Expanded(child: _detailView(wide: false)),
           ]);
+        } else {
+          content = list;
         }
-        return list;
+      } else {
+        content = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: 380, child: list),
+          Container(width: 1, color: AppColors.line),
+          Expanded(child: _detailView()),
+        ]);
       }
-      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(width: 380, child: list),
-        Container(width: 1, color: AppColors.line),
-        Expanded(child: _detailView()),
+      if (!tabRoot) return content;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DeskTabHeader(
+            title: 'Memory',
+            subtitle: _loading
+                ? null
+                : '${all.length} ${all.length == 1 ? 'entry' : 'entries'}'),
+        Expanded(child: content),
       ]);
     });
   }

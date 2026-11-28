@@ -1028,13 +1028,19 @@ class RecurringScreenState extends State<RecurringScreen>
         body: SafeArea(
           bottom: false,
           child: Column(children: [
-            SnAppBar(
-                title: 'Scheduled jobs',
-                compact: true,
-                onBack: widget.onClose ?? () => Navigator.pop(context),
-                actions: [
-                  if (_canAdd && !_adding) HeaderAction('New job', onTap: _add),
-                ]),
+            if (!kMobile && ShellPanelRoot.isRoot(context))
+              DeskTabHeader(title: 'Scheduled jobs', actions: [
+                if (_canAdd && !_adding) HeaderAction('New job', onTap: _add),
+              ])
+            else
+              SnAppBar(
+                  title: 'Scheduled jobs',
+                  compact: true,
+                  onBack: widget.onClose ?? () => Navigator.pop(context),
+                  actions: [
+                    if (_canAdd && !_adding)
+                      HeaderAction('New job', onTap: _add),
+                  ]),
             Expanded(child: body),
           ]),
         ),

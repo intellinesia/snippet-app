@@ -1824,6 +1824,7 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
           artifacts: artifacts,
           files: files,
           onOpenFileTab: widget.onOpenFileTab,
+          showHeader: !ShellPanelRoot.isRoot(context),
           selectedId: open,
           onSelect: (a) => setState(() {
             _selected = a.id;
@@ -1903,24 +1904,24 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
       for (final f in widget.files.reversed)
         if (seen.add(f.path)) f,
     ];
-    if (!kMobile &&
+    final splitAt640 = !kMobile &&
         _error == null &&
         artifacts != null &&
-        (artifacts.isNotEmpty || files.isNotEmpty)) {
-      return Material(
-        color: Colors.transparent,
-        child: LayoutBuilder(
-          builder: (context, box) => box.maxWidth >= 640
-              ? _split(artifacts, files, box.maxWidth)
-              : _wrap(context, artifacts, files),
-        ),
-      );
-    }
-    return _wrap(context, artifacts, files);
+        (artifacts.isNotEmpty || files.isNotEmpty);
+    return _wrap(context, artifacts, files, splitAt640: splitAt640);
   }
 
   Widget _wrap(BuildContext context, List<ArtifactInfo>? artifacts,
-      List<({String path, String caption})> files) {
+      List<({String path, String caption})> files,
+      {bool splitAt640 = false}) {
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+    String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+    final subtitle = artifacts == null
+        ? null
+        : [
+            if (artifacts.isNotEmpty) plural(artifacts.length, 'artifact'),
+            if (files.isNotEmpty) plural(files.length, 'file'),
+          ].join(' · ');
     return Material(
       color: kMobile ? AppColors.pageBg : Colors.transparent,
       child: SafeArea(
@@ -1965,7 +1966,10 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
                       tooltip: 'Close',
                       onTap: widget.onClose),
               ]),
-            ),
+            )
+          else if (tabRoot)
+            DeskTabHeader(
+                title: 'Artifacts & files', subtitle: subtitle),
           Expanded(
             child: _error != null
                 ? EmptyState(
@@ -1985,18 +1989,24 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
                             : _quietEmpty())
                         : !kMobile
                             ? LayoutBuilder(
-                                builder: (context, box) =>
-                                    box.maxWidth >= 720 && artifacts.isNotEmpty
-                                        ? _split(artifacts, files, box.maxWidth)
-                                        : ArtifactGrid(
-                                            client: widget.client,
-                                            session: widget.session,
-                                            artifacts: artifacts,
-                                            files: files,
-                                            onOpenFileTab: widget.onOpenFileTab,
-                                            showHeader:
-                                                ShellPanelRoot.inPanel(context),
-                                          ),
+                                builder: (context, box) {
+                                  final split = splitAt640
+                                      ? box.maxWidth >= 640
+                                      : box.maxWidth >= 720 &&
+                                          artifacts.isNotEmpty;
+                                  return split
+                                      ? _split(artifacts, files, box.maxWidth)
+                                      : ArtifactGrid(
+                                          client: widget.client,
+                                          session: widget.session,
+                                          artifacts: artifacts,
+                                          files: files,
+                                          onOpenFileTab: widget.onOpenFileTab,
+                                          showHeader:
+                                              ShellPanelRoot.inPanel(context) &&
+                                                  !tabRoot,
+                                        );
+                                },
                               )
                             : ArtifactCollection(
                                 client: widget.client,

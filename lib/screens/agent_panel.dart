@@ -47,6 +47,20 @@ String _pageTitle(String action) => switch (action) {
       _ => 'Appearance',
     };
 
+Widget _agentTabPage(String title, Widget child, {bool headed = false}) =>
+    Builder(
+      builder: (context) {
+        if (headed || kMobile || !ShellPanelRoot.isRoot(context)) return child;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DeskTabHeader(title: title),
+            Expanded(child: child),
+          ],
+        );
+      },
+    );
+
 /// One agent action as a right-panel page. Each page loads the agent record
 /// itself, so it is never stale when reopened.
 ShellPanelRequest agentPanelRequest(
@@ -60,58 +74,81 @@ ShellPanelRequest agentPanelRequest(
       id: '$agentId:$action',
       client: client,
       title: _pageTitle(action),
-      builder: (ctx, close) => switch (action) {
-        'inbox' => agentRecordsBody(client, agentId, agentName, board: false),
-        'board' => agentRecordsBody(client, agentId, agentName, board: true),
-        'memory' => MemoryScreen(
-            client: client,
-            embedded: true,
-            onBack: close,
-            hideBack: true,
-            initialKey: 'agent:$agentId'),
-        'wakes' => _WithAgent(
-            client: client,
-            agentId: agentId,
-            builder: (a) => SingleChildScrollView(
-                padding: EdgeInsets.all(S.s12),
-                child: AgentWakePanel(
-                    client: client, owner: agentId, name: agentName)),
-          ),
-        'autonomy' => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-            child: AutonomyPanel(client: client, embedded: true),
-          ),
-        'reach' => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-            child: AgentReachPanel(client: client, agentId: agentId)),
-        'tasks' => TasksPanel(
-            client: client,
-            agentIds: {agentId},
-            phoneHeader: false,
-            onOpenTask: (t) => openTaskDetail(ctx, client, t.id),
-          ),
-        'model' => _WithAgent(
-            client: client,
-            agentId: agentId,
-            builder: (a) => SingleChildScrollView(
-                padding: EdgeInsets.all(S.s12),
-                child: AgentProfilePanel(
-                    client: client, agent: a, name: agentName)),
-          ),
-        'nickname' => _WithAgent(
-            client: client,
-            agentId: agentId,
-            builder: (a) =>
-                _NicknamePage(client: client, agent: a, onDone: close),
-          ),
-        _ => SingleChildScrollView(
-            padding: EdgeInsets.all(S.s8),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: AgentAppearancePicker(
-                  client: client, agentId: agentId, onDone: close),
-            ),
-          ),
+      builder: (ctx, close) {
+        final tabRoot = !kMobile && ShellPanelRoot.isRoot(ctx);
+        return _agentTabPage(
+          _pageTitle(action),
+          headed: action == 'memory' || action == 'tasks',
+          switch (action) {
+            'inbox' => Padding(
+                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
+                child:
+                    agentRecordsBody(client, agentId, agentName, board: false)),
+            'board' => Padding(
+                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
+                child:
+                    agentRecordsBody(client, agentId, agentName, board: true)),
+            'memory' => MemoryScreen(
+                client: client,
+                embedded: true,
+                onBack: close,
+                hideBack: true,
+                initialKey: 'agent:$agentId'),
+            'wakes' => _WithAgent(
+                client: client,
+                agentId: agentId,
+                builder: (a) => SingleChildScrollView(
+                    padding: tabRoot
+                        ? const EdgeInsets.fromLTRB(24, 8, 24, 24)
+                        : EdgeInsets.all(S.s12),
+                    child: AgentWakePanel(
+                        client: client, owner: agentId, name: agentName)),
+              ),
+            'autonomy' => SingleChildScrollView(
+                padding: tabRoot
+                    ? const EdgeInsets.fromLTRB(16, 8, 16, 24)
+                    : const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: AutonomyPanel(client: client, embedded: true),
+              ),
+            'reach' => SingleChildScrollView(
+                padding: tabRoot
+                    ? const EdgeInsets.fromLTRB(24, 8, 24, 24)
+                    : const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: AgentReachPanel(client: client, agentId: agentId)),
+            'tasks' => TasksPanel(
+                client: client,
+                agentIds: {agentId},
+                phoneHeader: false,
+                onOpenTask: (t) => openTaskDetail(ctx, client, t.id),
+              ),
+            'model' => _WithAgent(
+                client: client,
+                agentId: agentId,
+                builder: (a) => SingleChildScrollView(
+                    padding: tabRoot
+                        ? const EdgeInsets.fromLTRB(24, 8, 24, 24)
+                        : EdgeInsets.all(S.s12),
+                    child: AgentProfilePanel(
+                        client: client, agent: a, name: agentName)),
+              ),
+            'nickname' => _WithAgent(
+                client: client,
+                agentId: agentId,
+                builder: (a) =>
+                    _NicknamePage(client: client, agent: a, onDone: close),
+              ),
+            _ => SingleChildScrollView(
+                padding: tabRoot
+                    ? const EdgeInsets.fromLTRB(24, 8, 24, 24)
+                    : EdgeInsets.all(S.s8),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: AgentAppearancePicker(
+                      client: client, agentId: agentId, onDone: close),
+                ),
+              ),
+          },
+        );
       },
     );
 
@@ -203,10 +240,11 @@ class _NicknamePageState extends State<_NicknamePage> {
     final radius = BorderRadius.circular(R.of(phone ? 12 : 7));
     OutlineInputBorder edge(Color c) => OutlineInputBorder(
         borderRadius: radius, borderSide: BorderSide(color: c));
+    final gutter = !phone && ShellPanelRoot.isRoot(context) ? 24.0 : S.s12;
     return Padding(
       padding: phone
           ? EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s16)
-          : EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.s12),
+          : EdgeInsets.fromLTRB(gutter, S.of(10), gutter, S.s12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

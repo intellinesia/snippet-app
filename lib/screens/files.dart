@@ -280,6 +280,64 @@ class _FileExplorerState extends State<FileExplorer> {
     return entries;
   }
 
+  void _toggleFilter() => setState(() {
+        _searching = !_searching;
+        if (!_searching) {
+          _filterCtl.clear();
+          _filter = '';
+        }
+      });
+
+  List<Widget> _deskTabActions(FsListing? listing) {
+    if (_selecting) {
+      return [
+        IconBtn('trash',
+            size: 28,
+            iconSize: 15,
+            tooltip: 'Delete',
+            onTap: (_busy != null || listing == null || _selected.isEmpty)
+                ? null
+                : () => _deleteSelected(listing.path)),
+        IconBtn('x',
+            size: 28, iconSize: 15, tooltip: 'Cancel', onTap: _exitSelect),
+      ];
+    }
+    return [
+      if (listing != null)
+        IconBtn('search',
+            size: 28,
+            iconSize: 15,
+            tooltip: 'Filter files',
+            active: _searching || _filter.isNotEmpty,
+            onTap: _toggleFilter),
+      if (listing != null && widget.onNewChat != null)
+        IconBtn('plus',
+            size: 28,
+            iconSize: 15,
+            tooltip: 'New chat here',
+            onTap: () => widget.onNewChat!(listing.path)),
+      if (listing != null)
+        IconBtn('more-vertical',
+            size: 28,
+            iconSize: 15,
+            tooltip: 'Folder actions',
+            onTap: () => _showFolderActions(listing.path)),
+    ];
+  }
+
+  Widget _deskTabHeader(FsListing? listing) {
+    final path = _root ?? widget.start ?? listing?.path ?? '';
+    final meta = [
+      if (_selecting) '${_selected.length} selected',
+      if (path.isNotEmpty) path,
+    ].join(' · ');
+    return DeskTabHeader(
+      title: 'Files',
+      subtitle: meta.isEmpty ? null : meta,
+      actions: _deskTabActions(listing),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
@@ -326,7 +384,11 @@ class _FileExplorerState extends State<FileExplorer> {
               child: kMobile
                   ? _phonePage(listing)
                   : Column(children: [
-                      if (!kMobile &&
+                      if (ShellPanelRoot.isRoot(context)) ...[
+                        _deskTabHeader(listing),
+                        if (!_selecting && listing != null)
+                          _mobileSwitcherContext(listing),
+                      ] else if (!kMobile &&
                           !(ShellPanelRoot.inPanel(context) &&
                               segs.isEmpty &&
                               !_selecting))
@@ -544,7 +606,7 @@ class _FileExplorerState extends State<FileExplorer> {
                       if (_busy != null)
                         Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: S.s16, vertical: S.s6),
+                              horizontal: 24, vertical: S.s6),
                           decoration: BoxDecoration(
                               border: Border(
                                   bottom: BorderSide(color: AppColors.border))),
@@ -911,7 +973,7 @@ class _FileExplorerState extends State<FileExplorer> {
     final entries = _visibleEntries(listing);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-          kMobile ? S.s8 : M.gutter, S.s4, kMobile ? S.s8 : M.gutter, S.s24),
+          kMobile ? S.s8 : 24, S.s4, kMobile ? S.s8 : 24, S.s24),
       children: [
         if (!kMobile && listing.parent != null && !_selecting)
           _Row(
@@ -965,7 +1027,7 @@ class _FileExplorerState extends State<FileExplorer> {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(S.s8, S.s4, M.gutter, S.s4),
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(
@@ -995,7 +1057,7 @@ class _FileExplorerState extends State<FileExplorer> {
         ]),
         if (_searching || _filter.isNotEmpty)
           Padding(
-            padding: EdgeInsets.fromLTRB(S.s6, S.s4, 0, S.s4),
+            padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s4),
             child: Container(
               height: M.minTarget,
               padding: EdgeInsets.symmetric(horizontal: S.s12),

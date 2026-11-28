@@ -66,25 +66,30 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
+    final gutter = tabRoot ? 24.0 : S.s16;
     return ColoredBox(
       color: AppColors.surface1,
       child: SafeArea(
         bottom: false,
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
-            child: Row(children: [
-              Text('Activity',
-                  style:
-                      sans(kMobile ? 20 : 16, weight: FontWeight.w600, color: AppColors.fg1)),
-              const Spacer(),
-              IconBtn('x',
-                  size: 28,
-                  iconSize: 14,
-                  tooltip: 'Close',
-                  onTap: widget.onClose),
-            ]),
-          ),
+          if (tabRoot)
+            const DeskTabHeader(title: 'Activity')
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+              child: Row(children: [
+                Text('Activity',
+                    style:
+                        sans(kMobile ? 20 : 16, weight: FontWeight.w600, color: AppColors.fg1)),
+                const Spacer(),
+                IconBtn('x',
+                    size: 28,
+                    iconSize: 14,
+                    tooltip: 'Close',
+                    onTap: widget.onClose),
+              ]),
+            ),
           Expanded(
             child: ListenableBuilder(
               listenable: Listenable.merge([widget.runs, widget.live]),
@@ -95,7 +100,8 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
                     ? all
                     : all.sublist(all.length - _runCap);
                 return ListView(
-                  padding: EdgeInsets.all(S.s16),
+                  padding: EdgeInsets.fromLTRB(
+                      gutter, S.s16, gutter, S.s16),
                   children: [
                     if (live != null && live.running) ...[
                       _label('Now'),

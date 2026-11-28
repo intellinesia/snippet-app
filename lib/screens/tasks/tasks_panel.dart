@@ -536,30 +536,39 @@ class TasksPanelState extends State<TasksPanel> {
     } else {
       detail = const TaskEmptyNote(title: 'Select a task');
     }
+    final searchBtn = IconBtn('search',
+        size: 28,
+        iconSize: 13,
+        active: _searchOpen,
+        tooltip: 'Search tasks',
+        onTap: _toggleSearch);
     final master = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: PaneRow.height,
-          padding: EdgeInsets.fromLTRB(S.s16, 0, S.s12, 0),
-          decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
-          child: Row(children: [
-            Expanded(
-              child: Text('Tasks',
-                  style: sans(13.5, weight: W.label, color: taskTitleInk)),
-            ),
-            IconBtn('search',
-                size: 28,
-                iconSize: 13,
-                active: _searchOpen,
-                tooltip: 'Search tasks',
-                onTap: _toggleSearch),
+        if (ShellPanelRoot.isRoot(context))
+          DeskTabHeader(title: 'Tasks', actions: [
+            searchBtn,
             SizedBox(width: S.s4),
             HeaderAction('New task', onTap: create),
             ...widget.trailing,
-          ]),
-        ),
+          ])
+        else
+          Container(
+            height: PaneRow.height,
+            padding: EdgeInsets.fromLTRB(S.s16, 0, S.s12, 0),
+            decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+            child: Row(children: [
+              Expanded(
+                child: Text('Tasks',
+                    style: sans(13.5, weight: W.label, color: taskTitleInk)),
+              ),
+              searchBtn,
+              SizedBox(width: S.s4),
+              HeaderAction('New task', onTap: create),
+              ...widget.trailing,
+            ]),
+          ),
         if (_searchOpen || _tasks.isNotEmpty)
           Padding(
             padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, S.s8),
