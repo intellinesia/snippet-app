@@ -324,7 +324,10 @@ class _MobileShellState extends State<MobileShell>
                         child: StatusInset(
                           top: MediaQuery.paddingOf(context).top,
                           bottom: MediaQuery.paddingOf(context).bottom,
+                          // Lists scroll under the floating bar and FAB;
+                          // their own bottom padding clears the last row.
                           child: SafeArea(
+                            bottom: false,
                             child: sidebar,
                           ),
                         ),
