@@ -302,6 +302,18 @@ class _SessionActionPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // At a desktop tab root the tab closes it; the head is the tab page head.
+    if (!kMobile && ShellPanelRoot.isRoot(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DeskTabHeader(title: title),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+            child: child,
+          ),
+        ),
+      ]);
+    }
     return Scaffold(
       backgroundColor: AppColors.surface1,
       body: SafeArea(

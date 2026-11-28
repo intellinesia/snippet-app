@@ -1370,7 +1370,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
       if (_s('session_title').isNotEmpty) _s('session_title'),
     ].join(' \u00b7 ');
     final counter =
-        total != null && total > 1 && index != null ? '$index of $total' : null;
+        total != null && total > 1 && index != null
+            ? (kMobile ? '$index of $total' : '$total waiting')
+            : null;
     final asked = approvalTitle(widget.approval['title']);
     final reason = _s('reason');
     final ruleLabel = approvalRuleLabel(widget.approval['rule']);

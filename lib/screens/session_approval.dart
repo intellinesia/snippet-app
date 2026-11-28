@@ -331,7 +331,8 @@ class ApprovalBarState extends State<ApprovalBar> {
       final meta = [
         if (agent.isNotEmpty) agent,
         if (subtitle != null) subtitle,
-        if (total > 1) '$index of $total',
+        // No pager on desktop, so a position reads as noise; say how many wait.
+        if (total > 1) '$total waiting',
       ].join(' · ');
       return DesktopAskCard(
         kindLabel: isVault ? 'Vault approval' : 'Approval',

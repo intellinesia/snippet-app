@@ -49,15 +49,18 @@ class NeedsYouHeader extends StatelessWidget {
                   height: kMobile ? 18 / 13 : 16 / 11.5,
                   weight: FontWeight.w500,
                   color: AppColors.fg2)),
-          const Spacer(),
-          if (meta != null && meta!.isNotEmpty)
-            Flexible(
-              child: Text(meta!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: sans(11.5, height: 16 / 11.5, color: AppColors.fg3)),
-            ),
+          // Expanded, not Spacer plus Flexible: those split the row in half
+          // and left the meta floating mid-card.
+          const SizedBox(width: 12),
+          Expanded(
+            child: meta != null && meta!.isNotEmpty
+                ? Text(meta!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: sans(11.5, height: 16 / 11.5, color: AppColors.fg3))
+                : const SizedBox.shrink(),
+          ),
         ]),
       );
 }
@@ -308,6 +311,11 @@ class DesktopAskCard extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      // Drawn over the children so the header band and footer never paint
+      // across the outline at the corners.
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.border2),
       ),
