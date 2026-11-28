@@ -2504,6 +2504,48 @@ class ShellPanelRoot extends InheritedWidget {
   bool updateShouldNotify(ShellPanelRoot old) => false;
 }
 
+/// The page head at the root of a desktop tab: start-aligned title, optional
+/// meta line and actions on the right, matching the rail tab pages (Wakes).
+class DeskTabHeader extends StatelessWidget {
+  const DeskTabHeader(
+      {super.key, this.title = '', this.subtitle, this.actions = const []});
+  final String title;
+  final String? subtitle;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final sub = subtitle?.trim() ?? '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 16, 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (title.isNotEmpty)
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(16,
+                          weight: FontWeight.w600, color: AppColors.fg1)),
+                if (sub.isNotEmpty) ...[
+                  if (title.isNotEmpty) const SizedBox(height: 4),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12.5, color: AppColors.fg4)),
+                ],
+              ]),
+        ),
+        if (actions.isNotEmpty) ...[const SizedBox(width: 8), ...actions],
+      ]),
+    );
+  }
+}
+
 class SnAppBar extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -2557,7 +2599,13 @@ class SnAppBar extends StatelessWidget {
         onBack == null &&
         leading == null &&
         ShellPanelRoot.repeatsLabel(context, title);
-    if (repeats && actions.isEmpty) return const SizedBox.shrink();
+    // At a desktop tab's root the bar is the tab page head, not a window bar.
+    if (!kMobile &&
+        onBack == null &&
+        leading == null &&
+        ShellPanelRoot.isRoot(context)) {
+      return DeskTabHeader(title: title, subtitle: subtitle, actions: actions);
+    }
     if (kMobile && onBack != null && leading == null) {
       return MobileBackBar(
         title: title,

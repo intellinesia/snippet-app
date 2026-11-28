@@ -10,6 +10,7 @@ import '../mobile_kit.dart';
 import '../mochi.dart';
 import '../motion_routes.dart';
 import '../theme.dart';
+import '../platform.dart';
 import '../widgets.dart';
 import 'mobile_voice_page.dart';
 import 'tasks/tasks_panel.dart';
@@ -379,8 +380,14 @@ class MobileBackBar extends StatelessWidget {
   final List<Widget> trailing;
 
   @override
-  Widget build(BuildContext context) =>
-      ToastAvoid(child: Builder(builder: _bar));
+  Widget build(BuildContext context) {
+    // A phone bar never heads a desktop tab; the tab page head does.
+    if (!kMobile && ShellPanelRoot.isRoot(context)) {
+      return DeskTabHeader(
+          title: title, subtitle: subtitle, actions: trailing);
+    }
+    return ToastAvoid(child: Builder(builder: _bar));
+  }
 
   Widget _bar(BuildContext context) {
     final pill = onTitleTap != null || subtitle != null || subtitleView != null;
