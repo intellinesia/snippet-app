@@ -90,7 +90,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    // 4. A failed step arrives: inserts the failure banner BEFORE strip in Column.
+    // 4. A failed step arrives: inserts the failure line BEFORE strip in Column.
     steps = [
       ToolStep(
         tool: 'bash',
@@ -109,8 +109,9 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    // 5. Dismissing the failure banner removes widgets BEFORE strip in Column.
-    await tester.tap(find.byTooltip('Dismiss'));
+    // 5. Opening the failure line grows the widgets BEFORE strip in Column.
+    expect(find.text('Command failed · exit 1'), findsOneWidget);
+    await tester.tap(find.text('Command failed · exit 1'));
     await tester.pump();
     expect(tester.takeException(), isNull);
 

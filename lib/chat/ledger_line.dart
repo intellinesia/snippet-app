@@ -716,7 +716,6 @@ class _LedgerStripState extends State<LedgerStrip> {
   final _portal = OverlayPortalController();
   Timer? _tick;
   bool _pinned = false;
-  int? _dismissedFail;
   bool _keys = false;
 
   @override
@@ -902,9 +901,7 @@ class _LedgerStripState extends State<LedgerStrip> {
         break;
       }
     }
-    final fail = failAt >= 0 && failAt != _dismissedFail ? steps[failAt] : null;
-    // Quiet rule: a failure a later step got past is one muted line; only a
-    // failure nothing recovered from becomes the amber hand.
+    final fail = failAt >= 0 ? steps[failAt] : null;
     final recovered = fail != null &&
         steps.skip(failAt + 1).any((s) => !s.running && !_stepFailed(s));
     // No call in flight: the model is between steps.
@@ -983,75 +980,20 @@ class _LedgerStripState extends State<LedgerStrip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (fail != null && recovered)
+        // A failed step is routine: the agent reads it and carries on, so it
+        // stays one muted line whether or not a later step has got past it.
+        if (fail != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
             child: QuietRecoveredLine(
-              summary:
-                  '${_failLabel(fail)}, recovered${fail.exitCode != null ? ' (exit ${fail.exitCode})' : ''}',
+              summary: [
+                _failLabel(fail),
+                if (fail.exitCode != null) 'exit ${fail.exitCode}',
+                if (recovered) 'recovered',
+              ].join(' · '),
               detail: _tail(fail, n: 12).join('\n'),
             ),
-          )
-        else if (fail != null) ...[
-          Container(
-            height: 32,
-            padding: const EdgeInsets.only(left: 9, right: 3),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(children: [
-              AppIcon('x', size: 14, color: AppColors.fg1),
-              const SizedBox(width: 10),
-              Text(_failLabel(fail),
-                  style: sans(13, weight: W.label, color: AppColors.fg1)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                    [
-                      if (fail.exitCode != null) 'exit ${fail.exitCode}',
-                      stepTarget(fail),
-                    ].join(' · '),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: mono(12, color: AppColors.fg3)),
-              ),
-              if (fail.startMs != null && fail.endMs != null) ...[
-                const SizedBox(width: 10),
-                Text(
-                    _clock(Duration(milliseconds: fail.endMs! - fail.startMs!)),
-                    style: mono(12, color: AppColors.fg3)),
-              ],
-              const SizedBox(width: 6),
-              IconBtn('copy',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Copy output',
-                  onTap: () => Clipboard.setData(
-                      ClipboardData(text: _tail(fail, n: 400).join('\n')))),
-              IconBtn('x',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Dismiss',
-                  onTap: () => setState(() => _dismissedFail = failAt)),
-            ]),
           ),
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-                _tail(fail).isEmpty ? 'no output' : _tail(fail).join('\n'),
-                style: mono(12,
-                    color:
-                        _tail(fail).isEmpty ? AppColors.fg3 : AppColors.fg1)),
-          ),
-          const SizedBox(height: 6),
-        ],
         strip,
         SpringExpand(
           key: const ValueKey('ledger-gantt'),
