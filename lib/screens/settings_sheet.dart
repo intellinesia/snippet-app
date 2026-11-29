@@ -29,7 +29,35 @@ Future<void> showSettingsSheet(
 // The phone names and icons; the shared list keeps the desktop wording.
 const Map<SettingsPage, String> _phoneLabel = {
   SettingsPage.models: 'Profiles',
+  SettingsPage.appearance: 'Appearance',
 };
+
+// Phone groups stay short: tools split from agents so none runs past four.
+const List<(String, List<SettingsPage>)> _phoneGroups = [
+  (
+    'Models',
+    [
+      SettingsPage.models,
+      SettingsPage.routing,
+      SettingsPage.accounts,
+      SettingsPage.usage,
+    ]
+  ),
+  (
+    'Agents',
+    [
+      SettingsPage.memory,
+      SettingsPage.wakes,
+      SettingsPage.scheduled,
+      SettingsPage.keepWarm,
+    ]
+  ),
+  ('Tools', [SettingsPage.vault, SettingsPage.webSearch, SettingsPage.voice]),
+  ('This device', [SettingsPage.appearance]),
+];
+
+// Only these rows show a value on the index; the rest live on their pages.
+const Set<SettingsPage> _indexValues = {SettingsPage.routing};
 
 const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.models: 'bot',
@@ -62,8 +90,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
   final _query = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'Search settings');
   final Map<SettingsPage, String> _values = {};
-  // Android keeps the field behind the app bar's search action.
-  bool _searchOpen = !kAndroidLook;
+  // The field sits behind the bar's search action on both platforms.
+  bool _searchOpen = false;
 
   bool get _searching => _query.text.trim().isNotEmpty;
 
@@ -102,9 +130,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       final lead = cfg.routing['lead'] ?? const <String>[];
       put(
           SettingsPage.routing,
-          lead.isNotEmpty
-              ? 'Lead: ${lead.first}'
-              : _count(cfg.routing.length, 'rule'));
+          lead.isNotEmpty ? lead.first : _count(cfg.routing.length, 'rule'));
       put(SettingsPage.webSearch, cfg.webSearchKeySet ? 'On' : 'Off');
       put(SettingsPage.voice, cfg.voice.enabled ? 'On' : 'Off');
     }).catchError((_) {});
@@ -159,7 +185,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     if (_page == null && _query.text.isNotEmpty) {
       _query.clear();
       _searchFocus.unfocus();
-    } else if (_page == null && kAndroidLook && _searchOpen) {
+    } else if (_page == null && _searchOpen) {
       setState(() => _searchOpen = false);
     } else if (_page != null && !widget.host.deepLink) {
       setState(() => _page = null);
@@ -183,7 +209,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     Theme.of(context);
     final canPop = (_page == null &&
             _query.text.isEmpty &&
-            !(kAndroidLook && _searchOpen)) ||
+            !_searchOpen) ||
         (_page != null && widget.host.deepLink);
     return PopScope(
       canPop: canPop,
@@ -268,10 +294,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
 
   Widget _indexView() {
     final groups = <Widget>[];
-    for (final (group, rows) in kSettingsGroups) {
-      final list =
-          rows.where((r) => r.page != SettingsPage.general).toList();
-      if (list.isEmpty) continue;
+    for (final (group, pages) in _phoneGroups) {
       groups.add(Semantics(
         container: true,
         explicitChildNodes: true,
@@ -279,14 +302,23 @@ class _SettingsSheetState extends State<SettingsSheet> {
         child: MkGroup(
           header: group,
           children: [
-            for (final r in list)
-              MkGroupRow(
-                key: Key('settings-sheet-row-${r.page.name}'),
-                label: _label(r.page),
-                subtitle: settingsPageDescription(r.page),
-                icon: _phoneIcon[r.page] ?? r.icon ?? 'settings',
-                onTap: () => _open(r.page),
-              ),
+            for (final p in pages)
+              Builder(builder: (context) {
+                final v = _indexValues.contains(p) ? _values[p] : null;
+                return MkGroupRow(
+                  key: Key('settings-sheet-row-${p.name}'),
+                  label: _label(p),
+                  icon: _phoneIcon[p] ?? settingsPageIcon(p),
+                  // Android keeps rows to one line, so the value trails.
+                  value: kAndroidLook ? null : v,
+                  trailing: kAndroidLook && v != null
+                      ? Text(v,
+                          maxLines: 1,
+                          style: sans(14, color: AppColors.fg3))
+                      : null,
+                  onTap: () => _open(p),
+                );
+              }),
           ],
         ),
       ));
@@ -295,9 +327,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: 'Settings',
       onBack: _close,
       actions: [
-        if (kAndroidLook)
-          MkAction(_searchOpen ? 'x' : 'search',
-              _searchOpen ? 'Close search' : 'Search settings', _toggleSearch),
+        MkAction(_searchOpen ? 'x' : 'search',
+            _searchOpen ? 'Close search' : 'Search settings', _toggleSearch),
       ],
       filters: _searchOpen ? _searchField() : null,
       slivers: [
@@ -456,14 +487,8 @@ class _MachineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = active;
     final name = m == null ? 'No machine' : m.label;
-    var sub = 'Connect a machine';
-    if (m != null) {
-      final u = Uri.tryParse(m.url);
-      final where = u == null || u.host.isEmpty
-          ? m.url
-          : (u.hasPort ? '${u.host}:${u.port}' : u.host);
-      sub = 'Connected · $where';
-    }
+    // The address lives on the Machines page.
+    final sub = m == null ? 'Connect a machine' : 'Connected';
     return Semantics(
       button: true,
       label: 'Machines, $name, $sub',
