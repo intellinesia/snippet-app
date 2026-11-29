@@ -341,42 +341,23 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var notchHome: NotchHomeController?
   private var notchChannel: FlutterMethodChannel?
   private var aecEngine: MacosVoiceProcessingEngine?
-  private var blurView: NSVisualEffectView?
-  private var backdropTimer: Timer?
   private var menuMochiTimer: Timer?
   private var hotKeyRef: EventHotKeyRef?
   private var hotKeyHandlerRef: EventHandlerRef?
-  private var isBackdropOpaque = false
-  private var backgroundImageMode = false
   private var allowTerminate = false
+  /// Solid carbon behind Flutter, shown only while a resize outruns a frame.
+  private static let windowFill = NSColor(srgbRed: 0x0D / 255.0, green: 0x0C / 255.0, blue: 0x0B / 255.0, alpha: 1.0)
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    flutterViewController.backgroundColor = .clear
     self.contentViewController = flutterViewController
     // Floor for resizing: sidebar, a readable chat column and the session's
     // file tree side by side. Below this the desktop layout clips.
     self.minSize = NSSize(width: 1100, height: 700)
-    self.isOpaque = false
-    self.backgroundColor = .clear
+    self.isOpaque = true
+    self.backgroundColor = MainFlutterWindow.windowFill
     self.appearance = NSAppearance(named: .darkAqua)
     self.delegate = self
-
-    let wrapper = flutterViewController.view
-    let blur = NSVisualEffectView()
-    blur.translatesAutoresizingMaskIntoConstraints = false
-    blur.blendingMode = .behindWindow
-    blur.material = .hudWindow
-    blur.state = .active
-    blur.appearance = NSAppearance(named: .darkAqua)
-    wrapper.addSubview(blur, positioned: .below, relativeTo: nil)
-    NSLayoutConstraint.activate([
-      blur.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
-      blur.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
-      blur.topAnchor.constraint(equalTo: wrapper.topAnchor),
-      blur.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
-    ])
-    self.blurView = blur
 
     // Use the native traffic lights, but let Flutter paint a cohesive title
     // surface beneath them instead of leaving a separate blank title strip.
@@ -402,9 +383,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       switch call.method {
       case "isFullscreen":
         result(self?.styleMask.contains(.fullScreen) ?? false)
-      case "setBackgroundImageMode":
-        self?.setBackgroundImageMode((call.arguments as? Bool) ?? false)
-        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -554,9 +532,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     super.awakeFromNib()
 
-    self.isOpaque = false
-    self.backgroundColor = .clear
-    flutterViewController.backgroundColor = .clear
+    self.isOpaque = true
+    self.backgroundColor = MainFlutterWindow.windowFill
     self.appearance = NSAppearance(named: .darkAqua)
 
     centreTrafficLights()
@@ -596,10 +573,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       object: nil)
 
     SnippetTheme.ensureFontsRegistered()
-    updateBackdropTransparency()
-    backdropTimer = Timer.scheduledTimer(withTimeInterval: 0.75, repeats: true) { [weak self] _ in
-      self?.updateBackdropTransparency()
-    }
     setMenuMochiAnimating(false)
   }
 
@@ -634,7 +607,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     if let hh = hotKeyHandlerRef {
       RemoveEventHandler(hh)
     }
-    backdropTimer?.invalidate()
     menuMochiTimer?.invalidate()
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
@@ -810,79 +782,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   @objc private func onWindowLayoutChanged() {
     centreTrafficLights()
-    updateBackdropTransparency()
-  }
-
-  /// Checks whether any normal on-screen application window sits behind this
-  /// window's frame. When only the desktop wallpaper is behind Snippet, vibrancy
-  /// and transparency stay active; when another window is behind us, the window
-  /// switches to a solid opaque carbon backing so nothing bleeds through.
-  private func hasApplicationWindowBehind() -> Bool {
-    guard self.isVisible && !self.isMiniaturized && self.windowNumber > 0 else {
-      return false
-    }
-    guard let primaryScreen = NSScreen.screens.first else {
-      return false
-    }
-    let primaryH = primaryScreen.frame.height
-    let f = self.frame
-    // Convert AppKit bottom-left screen coordinates to CoreGraphics top-left screen coordinates.
-    let cgSelfRect = CGRect(
-      x: f.origin.x,
-      y: primaryH - f.maxY,
-      width: f.width,
-      height: f.height
-    ).insetBy(dx: 8, dy: 8)
-
-    let options: CGWindowListOption = [.optionOnScreenBelowWindow, .excludeDesktopElements]
-    guard let list = CGWindowListCopyWindowInfo(options, CGWindowID(self.windowNumber)) as? [[String: Any]] else {
-      return false
-    }
-    let myPid = ProcessInfo.processInfo.processIdentifier
-    for info in list {
-      guard let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue,
-            layer == 0 else {
-        continue
-      }
-      if let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
-         pid == myPid {
-        continue
-      }
-      if let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue,
-         alpha <= 0.05 {
-        continue
-      }
-      guard let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-            let winRect = CGRect(dictionaryRepresentation: boundsDict) else {
-        continue
-      }
-      if winRect.width < 48 || winRect.height < 48 {
-        continue
-      }
-      if cgSelfRect.intersects(winRect) {
-        return true
-      }
-    }
-    return false
-  }
-
-  private func setBackgroundImageMode(_ on: Bool) {
-    backgroundImageMode = on
-    isBackdropOpaque = !on
-    updateBackdropTransparency()
-  }
-
-  private func updateBackdropTransparency() {
-    let shouldBeOpaque = backgroundImageMode || hasApplicationWindowBehind()
-    guard shouldBeOpaque != isBackdropOpaque else { return }
-    isBackdropOpaque = shouldBeOpaque
-    if shouldBeOpaque {
-      blurView?.isHidden = true
-      self.backgroundColor = NSColor(srgbRed: 0x0D / 255.0, green: 0x0C / 255.0, blue: 0x0B / 255.0, alpha: 1.0)
-    } else {
-      blurView?.isHidden = false
-      self.backgroundColor = .clear
-    }
   }
 
   /// Left edge of the close button: the Flutter sidebar keeps its content on

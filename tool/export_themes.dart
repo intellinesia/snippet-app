@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
-import 'package:snippet/chat_scene.dart';
 import 'package:snippet/theme.dart';
 
 String _hex(Color c) {
@@ -167,7 +166,7 @@ Map<String, dynamic> _motionGroup() => {
     };
 
 Map<String, dynamic> _backdropGroup() => {
-      'scene': ChatScene.none,
+      'scene': 'none',
       'params': <String, dynamic>{},
     };
 

@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
-import 'chat_scene.dart' show ChatScene;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
 export 'theme_models.dart';
@@ -1052,11 +1051,9 @@ class AppColors {
   static Color get canvas => currentTheme.canvas.withValues(
       alpha: ThemeManager.instance.resolved.translucency.canvasAlpha.current);
 
-  /// Full-page background: clear while the scene paints behind the page.
-  static Color get pageBg =>
-      ChatScene.instance.ready ? const Color(0x00000000) : bg;
-  static Color get pageCanvas =>
-      ChatScene.instance.ready ? const Color(0x00000000) : canvas;
+  /// Full-page background.
+  static Color get pageBg => bg;
+  static Color get pageCanvas => canvas;
   static Color get floor => currentTheme.floor;
   static Color get surface1 => currentTheme.surface1;
   static Color get surface2 => currentTheme.surface2;
@@ -1110,11 +1107,6 @@ class AppColors {
   static Color get modalScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
-  /// Set while a chat wallpaper shows: side chrome goes opaque to frame it.
-  static bool solidChrome = false;
-
-  /// The user's chrome opacity; overrides [solidChrome] when set.
-  static double? chromeAlpha;
   // Desktop Pure Black takes the reference's window, card and outline greys.
   static bool get _deskBlack => false;
   static bool get _quietDesk =>
@@ -1133,8 +1125,7 @@ class AppColors {
                   ? (_quietDeskLight
                       ? currentTheme.surface2
                       : const Color(0xFF000000))
-                  : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!)
-          .withValues(alpha: chromeAlpha ?? 1);
+                  : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
   /// Sidebar selected plate, one tonal step from [windowBg] (s2 dark,
   /// E6E6E1 light).
@@ -1152,15 +1143,11 @@ class AppColors {
           : const Color(0xFF121212))
       : Color.lerp(currentTheme.surface1, currentTheme.surface2, 0.5)!;
 
-  /// Desktop window chrome; see-through while a scene plays behind the window.
-  static Color get windowChrome => !kMobile && ChatScene.instance.active
-      ? windowBg.withValues(alpha: 0.55)
-      : windowBg;
+  /// Desktop window chrome.
+  static Color get windowChrome => windowBg;
 
-  /// The inset desktop panel fill; see-through while a scene plays.
-  static Color get panelFill => !kMobile && ChatScene.instance.active
-      ? panelBg.withValues(alpha: 0.45)
-      : panelBg;
+  /// The inset desktop panel fill.
+  static Color get panelFill => panelBg;
 
   /// The inset desktop panel; phones keep the page background.
   static Color get panelBg => kMobile || _quietDesk
@@ -1168,9 +1155,7 @@ class AppColors {
       : (_deskBlack ? const Color(0xFF121213) : currentTheme.surface1);
   static Color get panelOutline =>
       _deskBlack ? const Color(0xFF252526) : currentTheme.border;
-  static Color get sidebarPanel => kMobile
-      ? currentTheme.surface1
-      : currentTheme.surface1.withValues(alpha: chromeAlpha ?? 1);
+  static Color get sidebarPanel => currentTheme.surface1;
   static Color get paneBg =>
       kMobile ? currentTheme.bg : const Color(0x00000000);
   static Color get tint1 => kMobile

@@ -16,7 +16,6 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_home/agents_home.dart' show PushedBar, BarIcon;
 import 'mobile_home/autonomy_phone.dart';
-import '../chat_scene.dart' show SceneBackdrop;
 import '../tap_detector.dart';
 
 final ValueNotifier<AmbientStateEvent?> _emptyVoiceState = ValueNotifier(null);
@@ -228,7 +227,7 @@ class _MobileVoicePageState extends State<MobileVoicePage>
     final reply = widget.replyText?.trim() ?? '';
     return Scaffold(
       backgroundColor: AppColors.bg,
-      body: SceneBackdrop(child: SafeArea(
+      body: SafeArea(
         child: _stateBuilder(context, (context, event) {
           final live = _m.liveOrRunning && !_m.elsewhere && !_m.status.displaced;
           final statusText = ambientStatusText(
@@ -354,7 +353,7 @@ class _MobileVoicePageState extends State<MobileVoicePage>
             ],
           );
         }),
-      )),
+      ),
     );
   }
 

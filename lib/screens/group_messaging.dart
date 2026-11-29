@@ -49,7 +49,6 @@ import 'agent_card.dart'
 import 'agent_questions_card.dart' show questionAnswerSystemLine;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
-import '../chat_scene.dart' show SceneBackdrop;
 import '../tap_detector.dart';
 
 /// An `@token` in a group message: the boundary keeps `mail@fable` from

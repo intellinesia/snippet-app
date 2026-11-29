@@ -55,7 +55,6 @@ import '../chat/group_post.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_transcript_head.dart';
 import 'agent_view_switcher.dart';
-import '../chat_scene.dart' show SceneBackdrop;
 import '../tap_detector.dart';
 
 /// Pick one agent from the directory, as an anchored DROPDOWN.

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 
-import 'chat_scene.dart';
 import 'gesture_physics.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'morph_sheet.dart' show AppSheetRoute;
@@ -178,18 +177,7 @@ class AppPageRoute<T> extends PageRoute<T> {
       Semantics(
         scopesRoute: true,
         explicitChildNodes: true,
-        child: ListenableBuilder(
-          listenable: ChatScene.instance,
-          builder: (context, _) {
-            final base = Theme.of(context);
-            return Theme(
-              data: ChatScene.instance.ready
-                  ? base.copyWith(scaffoldBackgroundColor: Colors.transparent)
-                  : base,
-              child: SceneBackdrop(child: builder(context)),
-            );
-          },
-        ),
+        child: Builder(builder: builder),
       );
 
   @override
