@@ -38,6 +38,7 @@ import 'shell_nav.dart' show sessionBusy;
 import '../chat/stage_header.dart';
 import '../chat/signal_row.dart';
 import 'session_list_row.dart' show sessionStepLabel;
+import '../desktop_look.dart';
 import '../approval_code.dart';
 import '../notification_text.dart';
 import '../api.dart';

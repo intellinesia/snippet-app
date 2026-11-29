@@ -28,6 +28,7 @@ import '../pull_refresh.dart';
 import '../motion.dart';
 import '../page_stack.dart';
 import '../mochi.dart';
+import '../chat_scene.dart' show ChatScene;
 import 'agent_view_mode.dart' show activeShellPlace;
 import 'all_agents_view.dart';
 import '../panel.dart' show presentScreen;
@@ -384,6 +385,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     if (!kMobile) _desktop = this;
     Drafts.instance.addListener(_onDrafts);
     Pins.instance.addListener(_onDrafts);
+    if (kMobile) ChatScene.instance.addListener(_onDrafts);
     _loadProviders();
     _mountedHomes.add(_slot(_currentHome));
     if (kMobile) _loadHeroAgents();
@@ -463,6 +465,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     sidebarAgentsFirst.removeListener(_onAgentsList);
     Drafts.instance.removeListener(_onDrafts);
     Pins.instance.removeListener(_onDrafts);
+    ChatScene.instance.removeListener(_onDrafts);
     _homeAnimC?.dispose();
     _renameCtl.dispose();
     _renameFocus.dispose();
@@ -483,7 +486,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     Theme.of(context); // Rebuild on theme change
     final hasClient = widget.client != null;
     return Container(
-      color: !kMobile ? Colors.transparent : AppColors.bg,
+      color: !kMobile || ChatScene.instance.active
+          ? Colors.transparent
+          : AppColors.bg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.topInset && kMacOS) SizedBox(height: kMacTitlebar + 6),
         if (kMobile) ...[

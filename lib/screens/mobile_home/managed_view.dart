@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../agent_character.dart' show AgentCharacterState;
 import '../../api.dart';
 import '../../chat/stage_bar.dart';
+import '../../chat_scene.dart' show SceneBackdrop;
 import '../../glass.dart' show StatusInset;
 import '../../chat/stage_header.dart' show StageMember;
 import '../../models.dart';
@@ -56,7 +57,8 @@ class ManagedView extends StatelessWidget {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Material(
       color: AppColors.bg,
-      child: StatusInset(
+      child: SceneBackdrop(
+        child: StatusInset(
           top: MediaQuery.paddingOf(context).top,
           child: SafeArea(
             bottom: false,
@@ -154,6 +156,7 @@ class ManagedView extends StatelessWidget {
             ]),
           ),
         ),
+      ),
     );
   }
 }

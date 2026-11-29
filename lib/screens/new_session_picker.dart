@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'lead/lead_state.dart' show isDedicatedLeadSession;
 import 'mobile_chrome.dart';
+import '../chat_scene.dart' show SceneBackdrop;
 import '../chat/signal_row.dart'
     show agentDisplayName, prettyModel, prettyProfile;
 import '../tap_detector.dart';
@@ -370,7 +371,8 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       resizeToAvoidBottomInset: true,
-      body: SafeArea(
+      body: SceneBackdrop(
+        child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -437,6 +439,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
             ],
           ),
         ),
+      ),
     );
   }
 

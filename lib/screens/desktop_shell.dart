@@ -2,6 +2,7 @@ import 'sidebar.dart' show SidebarBrand, SidebarState;
 import 'dart:async';
 
 import '../desk_attention.dart';
+import '../desktop_look.dart';
 import '../chat/chat_header_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -94,6 +95,7 @@ import 'desktop_home.dart';
 import 'shell_window_bar.dart';
 import 'usage.dart' show usageProviderTitle;
 import '../motion.dart';
+import '../window_background.dart';
 
 export 'inbound_share_picker.dart';
 export 'mobile_shell.dart';
@@ -545,6 +547,10 @@ class _DesktopShellState extends State<DesktopShell>
     if (!kMobile) HardwareKeyboard.instance.addHandler(_handleGlobalShortcuts);
     if (!kMobile) {
       loadSidebarAgentsFirst();
+      WindowBackgroundStore.instance.init();
+      DesktopLook.instance
+        ..addListener(_onLookChanged)
+        ..init();
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
     // Global shells mirror into tabs whenever the daemon reports a change: a
@@ -568,8 +574,13 @@ class _DesktopShellState extends State<DesktopShell>
     });
   }
 
+  void _onLookChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    DesktopLook.instance.removeListener(_onLookChanged);
     for (final tab in _rightTabs) {
       tab.request?.complete();
     }
@@ -1883,7 +1894,8 @@ class _DesktopShellState extends State<DesktopShell>
       );
     }
     if (kMobile) return _mobileShell();
-    return DeskAttentionScope(
+    return WindowBackground(
+        child: DeskAttentionScope(
             client: _client,
             asks: DeskAttentionScope.asksFrom(_sessions),
             onOpen: (s) => _openSession(s.id, s.title, s.profile),
@@ -1991,7 +2003,7 @@ class _DesktopShellState extends State<DesktopShell>
                       ]),
                     ),
                   );
-                })));
+                }))));
   }
 }
 
