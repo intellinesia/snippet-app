@@ -56,22 +56,30 @@ class MkAskCard extends StatelessWidget {
           Row(children: [
             SizedBox.square(dimension: inThread ? 22 : 28, child: avatar),
             const SizedBox(width: 8),
-            Flexible(
-              child: Text(who,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(13.5, color: AppColors.fg2)),
+            // A Flexible beside a Spacer splits the free space, so the time
+            // would float mid-card; the nested Row keeps it at the edge.
+            Expanded(
+              child: Row(children: [
+                Flexible(
+                  child: Text(who,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13.5, color: AppColors.fg2)),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                        color: MK.amber, shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+                Text('needs you', style: sans(13.5, color: AppColors.fg3)),
+              ]),
             ),
-            const SizedBox(width: 8),
-            Container(
-                width: 7,
-                height: 7,
-                decoration:
-                    BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text('needs you', style: sans(13.5, color: AppColors.fg3)),
-            const Spacer(),
-            if (time != null) Text(time!, style: mkTime()),
+            if (time != null) ...[
+              const SizedBox(width: 8),
+              Text(time!, style: mkTime()),
+            ],
           ]),
           const SizedBox(height: 10),
           Text(question, style: mkAskProse(size: inThread ? 16.5 : 18.5)),

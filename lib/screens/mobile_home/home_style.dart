@@ -76,18 +76,23 @@ class HomeLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(S.s4, top, S.s4, S.s6),
         child: Row(children: [
-          Flexible(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(13, weight: W.label, color: tone ?? AppColors.fg2)),
+          Expanded(
+            child: Row(children: [
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13,
+                        weight: W.label, color: tone ?? AppColors.fg2)),
+              ),
+              if (count != null) ...[
+                SizedBox(width: S.s6),
+                Text('$count', style: mono(12, color: AppColors.fg3)),
+              ],
+            ]),
           ),
-          if (count != null) ...[
-            SizedBox(width: S.s6),
-            Text('$count', style: mono(12, color: AppColors.fg3)),
-          ],
           if (trailing != null) ...[
-            const Spacer(),
+            SizedBox(width: S.s8),
             Text(trailing!, style: mono(12, color: AppColors.fg3)),
           ],
         ]),

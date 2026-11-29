@@ -57,24 +57,29 @@ class RunsDock extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Flexible(
-                child: Text('${working.length} working',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13, weight: W.label, color: AppColors.fg1)),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                height: 22,
-                width: 22.0 + (working.take(3).length - 1).clamp(0, 2) * 14,
-                child: Stack(children: [
-                  for (var i = 0; i < working.take(3).length; i++)
-                    Positioned(
-                        left: i * 14.0,
-                        child: AgentMochi(working[i].agentId, size: 22)),
+              Expanded(
+                child: Row(children: [
+                  Flexible(
+                    child: Text('${working.length} working',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13,
+                            weight: W.label, color: AppColors.fg1)),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    height: 22,
+                    width:
+                        22.0 + (working.take(3).length - 1).clamp(0, 2) * 14,
+                    child: Stack(children: [
+                      for (var i = 0; i < working.take(3).length; i++)
+                        Positioned(
+                            left: i * 14.0,
+                            child: AgentMochi(working[i].agentId, size: 22)),
+                    ]),
+                  ),
                 ]),
               ),
-              const Spacer(),
             ] else
               Expanded(
                 child: SingleChildScrollView(
