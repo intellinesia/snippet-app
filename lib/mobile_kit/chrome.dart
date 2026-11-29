@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -180,7 +181,7 @@ class MkTab {
 /// Floating tab bar. iPhone: a glass capsule with the compose button split
 /// out as its own glass-free primary circle. Android: a Material navigation
 /// bar with pill indicators and a 56 FAB above it on the right.
-class MkTabBar extends StatelessWidget {
+class MkTabBar extends StatefulWidget {
   const MkTabBar({
     super.key,
     required this.tabs,
@@ -213,75 +214,188 @@ class MkTabBar extends StatelessWidget {
   final bool androidFab;
 
   @override
+  State<MkTabBar> createState() => _MkTabBarState();
+}
+
+/// One selection indicator slides between tabs; dragging across the bar
+/// carries it under the finger and selects the tab it is released on.
+class _MkTabBarState extends State<MkTabBar> {
+  // Finger position along the tab row while dragging; null when idle.
+  double? _dragX;
+  int? _hover;
+
+  List<MkTab> get tabs => widget.tabs;
+  int? get _shown => _hover ?? widget.selected;
+
+  @override
   Widget build(BuildContext context) =>
       kAndroidLook ? _android(context) : _ios(context);
 
+  int _indexAt(double x, double width) =>
+      (x / (width / tabs.length)).floor().clamp(0, tabs.length - 1);
+
+  void _dragTo(double x, double width) {
+    final i = _indexAt(x, width);
+    if (i != _hover) HapticFeedback.selectionClick();
+    setState(() {
+      _dragX = x.clamp(0.0, width);
+      _hover = i;
+    });
+  }
+
+  void _release() {
+    final i = _hover;
+    setState(() {
+      _dragX = null;
+      _hover = null;
+    });
+    if (i != null && i != widget.selected) widget.onSelect(i);
+  }
+
+  /// The tab row with its sliding indicator. [pill] is the indicator's size
+  /// inside a cell; it centres on the cell, or on the finger while dragging.
+  Widget _track({
+    required Size pill,
+    required double radius,
+    required Color color,
+    required Widget Function(int i, bool on) cell,
+  }) =>
+      LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final cw = w / tabs.length;
+        final reduced = reduceMotion(context);
+        final shown = _shown;
+        final centre = _dragX != null
+            ? _dragX!.clamp(cw / 2, w - cw / 2)
+            : shown == null
+                ? null
+                : cw * shown + cw / 2;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
+          onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
+          onHorizontalDragEnd: (_) => _release(),
+          onHorizontalDragCancel: _release,
+          child: Stack(children: [
+            if (centre != null)
+              AnimatedPositioned(
+                key: const ValueKey('tab-indicator'),
+                top: 0,
+                duration: _dragX != null || reduced
+                    ? Duration.zero
+                    : (kAndroidLook ? Motion.base : Motion.open),
+                curve: kAndroidLook
+                    ? Easing.emphasizedDecelerate
+                    : Motion.enter,
+                left: centre - pill.width / 2,
+                width: pill.width,
+                height: pill.height,
+                child: AnimatedScale(
+                  // The indicator lifts a touch while it is being carried.
+                  scale: _dragX != null && !reduced ? 1.08 : 1,
+                  duration: Motion.fast,
+                  curve: Motion.enter,
+                  child: Container(
+                    decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(radius)),
+                  ),
+                ),
+              ),
+            Row(children: [
+              for (var i = 0; i < tabs.length; i++)
+                Expanded(child: _tabSemantics(i, cell(i, i == shown))),
+            ]),
+          ]),
+        );
+      });
+
   Widget _fab(double d, BorderRadius r, List<BoxShadow> shadow) => Semantics(
         button: true,
-        label: composeLabel,
+        label: widget.composeLabel,
         hint: 'Session, agent, group, shell or task',
         excludeSemantics: true,
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onCompose,
-          onLongPress: onComposeLong,
+          onTap: widget.onCompose,
+          onLongPress: widget.onComposeLong,
           child: Container(
             width: d,
             height: d,
             decoration: BoxDecoration(
                 color: AppColors.fg1, borderRadius: r, boxShadow: shadow),
             child: Center(
-                child: AppIcon(composeIcon, size: 24, color: MK.onPrimary)),
+                child: AppIcon(widget.composeIcon,
+                    size: 24, color: MK.onPrimary)),
           ),
         ),
       );
 
-  Widget _icon(int i, bool on, double size) => Stack(
-        clipBehavior: Clip.none,
-        children: [
-          AppIcon(tabs[i].icon,
+  Widget _icon(int i, bool on, double size) {
+    final badges = widget.badges;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedScale(
+          scale: on ? 1.0 : 0.94,
+          duration: Motion.fast,
+          curve: Motion.enter,
+          child: AppIcon(tabs[i].icon,
               size: size,
               color: on ? AppColors.fg1 : AppColors.fg2,
               filled: on),
-          if ((badges[i] ?? 0) > 0)
-            Positioned(
-              right: -10,
-              top: -5,
-              child: Container(
-                key: ValueKey('tab-badge-$i'),
-                constraints: const BoxConstraints(minWidth: 17),
-                height: 17,
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                    color: MK.amber, borderRadius: BorderRadius.circular(9)),
-                child: Text(badges[i]! > 99 ? '99+' : '${badges[i]}',
-                    style: sans(11, height: 1, color: MK.onPrimary)),
-              ),
-            )
-          else if (attention.contains(i))
-            Positioned(
-              right: -3,
-              top: -1,
-              child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration:
-                      BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
+        ),
+        if ((badges[i] ?? 0) > 0)
+          Positioned(
+            right: -10,
+            top: -5,
+            child: Container(
+              key: ValueKey('tab-badge-$i'),
+              constraints: const BoxConstraints(minWidth: 17),
+              height: 17,
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: MK.amber, borderRadius: BorderRadius.circular(9)),
+              child: Text(badges[i]! > 99 ? '99+' : '${badges[i]}',
+                  style: sans(11, height: 1, color: MK.onPrimary)),
             ),
-        ],
-      );
+          )
+        else if (widget.attention.contains(i))
+          Positioned(
+            right: -3,
+            top: -1,
+            child: Container(
+                width: 7,
+                height: 7,
+                decoration:
+                    BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
+          ),
+      ],
+    );
+  }
 
   Widget _tabSemantics(int i, Widget child) => Semantics(
         button: true,
-        selected: i == selected,
+        selected: i == widget.selected,
         label: '${tabs[i].label} tab, ${i + 1} of ${tabs.length}',
         excludeSemantics: true,
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => onSelect(i),
+          onTap: () => widget.onSelect(i),
           child: child,
         ),
+      );
+
+  Widget _label(int i, bool on, double size, TextScaler clamp) =>
+      AnimatedDefaultTextStyle(
+        duration: Motion.fast,
+        style: sans(size,
+            height: 1.2,
+            weight: W.label,
+            color: on ? AppColors.fg1 : AppColors.fg2),
+        child: Text(tabs[i].label,
+            maxLines: 1, overflow: TextOverflow.clip, textScaler: clamp),
       );
 
   Widget _ios(BuildContext context) {
@@ -297,41 +411,24 @@ class MkTabBar extends StatelessWidget {
               height: MK.tabBar,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: Row(children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    Expanded(
-                      child: _tabSemantics(
-                        i,
-                        AnimatedContainer(
-                          duration: Motion.fast,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: i == selected
-                                ? MK.selectedTab
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _icon(i, i == selected, 22),
-                              const SizedBox(height: 2),
-                              Text(tabs[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.clip,
-                                  textScaler: clamp,
-                                  style: sans(10.5,
-                                      height: 1.2,
-                                      weight: W.label,
-                                      color: i == selected
-                                          ? AppColors.fg1
-                                          : AppColors.fg2)),
-                            ],
-                          ),
-                        ),
+                child: LayoutBuilder(
+                  builder: (context, c) => _track(
+                    pill: Size(c.maxWidth / tabs.length, 52),
+                    radius: 26,
+                    color: MK.selectedTab,
+                    cell: (i, on) => SizedBox(
+                      height: 52,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _icon(i, on, 22),
+                          const SizedBox(height: 2),
+                          _label(i, on, 10.5, clamp),
+                        ],
                       ),
                     ),
-                ]),
+                  ),
+                ),
               ),
             ),
           ),
@@ -352,7 +449,7 @@ class MkTabBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (androidFab)
+        if (widget.androidFab)
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 0, 16, 16),
             child: _fab(MK.androidFab, BorderRadius.circular(16), const [
@@ -365,34 +462,17 @@ class MkTabBar extends StatelessWidget {
         Container(
           color: AppColors.surface1,
           padding: EdgeInsets.fromLTRB(8, 12, 8, bottom + 16),
-          child: Row(children: [
-            for (var i = 0; i < tabs.length; i++)
-              Expanded(
-                child: _tabSemantics(
-                  i,
-                  Column(mainAxisSize: MainAxisSize.min, children: [
-                    AnimatedContainer(
-                      duration: Motion.fast,
-                      width: 56,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: i == selected ? MK.tonal : Colors.transparent,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Center(child: _icon(i, i == selected, 22)),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(tabs[i].label,
-                        maxLines: 1,
-                        textScaler: clamp,
-                        style: sans(12,
-                            weight: W.label,
-                            color:
-                                i == selected ? AppColors.fg1 : AppColors.fg2)),
-                  ]),
-                ),
-              ),
-          ]),
+          // The indicator rides the icon band at the top of each cell.
+          child: _track(
+            pill: const Size(56, 32),
+            radius: 16,
+            color: MK.tonal,
+            cell: (i, on) => Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(height: 32, child: Center(child: _icon(i, on, 22))),
+              const SizedBox(height: 4),
+              _label(i, on, 12, clamp),
+            ]),
+          ),
         ),
       ],
     );

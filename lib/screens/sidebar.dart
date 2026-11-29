@@ -280,6 +280,15 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   late MobileHome _currentHome = widget.mobileHome;
   MobileHome? _prevHome;
+  // +1 when the new tab sits to the right of the old one.
+  int _homeDir = 1;
+
+  static int _tabOrder(MobileHome h) => switch (h) {
+        MobileHome.home || MobileHome.agents => 0,
+        MobileHome.chats => 1,
+        MobileHome.artifacts => 2,
+        MobileHome.tasks => 3,
+      };
   final Set<MobileHome> _mountedHomes = <MobileHome>{};
   AnimationController? _homeAnimC;
   AnimationController get _homeAnim => _homeAnimC ??= AnimationController(
@@ -406,12 +415,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _prevHome = _currentHome;
         _currentHome = widget.mobileHome;
         _mountedHomes.add(_slot(_currentHome));
-        // Tabs: Material fade-through on Android, an instant switch on iOS.
+        // Tabs: a shared-axis slide toward the tab that was picked.
+        _homeDir = _tabOrder(_currentHome) >= _tabOrder(_prevHome!) ? 1 : -1;
         _homeAnim.duration = reduceMotion(context)
             ? Motion.quick
-            : PlatformPageMotion.android
-                ? Motion.slow
-                : Duration.zero;
+            : Motion.slow;
         _homeAnim.forward(from: 0.0);
       }
     }
@@ -564,9 +572,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return homes;
   }
 
-  // Fade-through: 90 ms out, then 210 ms in with a 0.92 to 1 scale.
-  static const _fadeThroughOut = Interval(0.0, 0.3, curve: Easing.standard);
-  static const _fadeThroughIn = Interval(0.3, 1.0, curve: Easing.standard);
+  // Shared axis: the old page leaves in the first third while the new one
+  // slides in from the side of the picked tab and settles.
+  static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
+  static const _axisIn = Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisShift = 36.0;
 
   Widget _homeLayer(
     MobileHome h, {
@@ -577,17 +587,19 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     required bool reduced,
   }) {
     final active = h == curr || (prev != null && h == prev);
-    var scale = 1.0;
+    var dx = 0.0;
     var opacity = 1.0;
     if (active && prev != null) {
       if (reduced) {
         opacity = h == curr ? curved : 1.0 - curved;
       } else if (h == curr) {
-        final t = _fadeThroughIn.transform(curved);
+        final t = _axisIn.transform(curved);
         opacity = t;
-        scale = 0.92 + 0.08 * t;
+        dx = _homeDir * _axisShift * (1 - t);
       } else {
-        opacity = 1.0 - _fadeThroughOut.transform(curved);
+        final t = _axisOut.transform(curved);
+        opacity = 1.0 - t;
+        dx = -_homeDir * _axisShift * t;
       }
     }
     return KeyedSubtree(
@@ -596,8 +608,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         offstage: !active,
         child: IgnorePointer(
           ignoring: h != curr,
-          child: Transform.scale(
-            scale: scale,
+          child: Transform.translate(
+            offset: Offset(dx, 0),
             child: Opacity(
               opacity: opacity.clamp(0.0, 1.0),
               child: RepaintBoundary(child: body),
