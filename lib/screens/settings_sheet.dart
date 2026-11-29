@@ -56,8 +56,21 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
   ('This device', [SettingsPage.appearance]),
 ];
 
-// Only these rows show a value on the index; the rest live on their pages.
-const Set<SettingsPage> _indexValues = {SettingsPage.routing};
+// Android rows carry one short line; iPhone rows stay single-line.
+const Map<SettingsPage, String> _phoneSub = {
+  SettingsPage.models: 'Models and their keys',
+  SettingsPage.routing: 'Which model does which work',
+  SettingsPage.accounts: 'Subscriptions and rotation',
+  SettingsPage.usage: 'Tokens and limits',
+  SettingsPage.memory: 'What agents remember',
+  SettingsPage.wakes: 'When agents wake on their own',
+  SettingsPage.scheduled: 'Recurring jobs',
+  SettingsPage.keepWarm: 'Keep replies quick',
+  SettingsPage.vault: 'Secrets agents can use',
+  SettingsPage.webSearch: 'Let agents read the web',
+  SettingsPage.voice: 'Voice notes and transcription',
+  SettingsPage.appearance: 'Theme, accent and fonts',
+};
 
 const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.models: 'bot',
@@ -303,22 +316,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
           header: group,
           children: [
             for (final p in pages)
-              Builder(builder: (context) {
-                final v = _indexValues.contains(p) ? _values[p] : null;
-                return MkGroupRow(
-                  key: Key('settings-sheet-row-${p.name}'),
-                  label: _label(p),
-                  icon: _phoneIcon[p] ?? settingsPageIcon(p),
-                  // Android keeps rows to one line, so the value trails.
-                  value: kAndroidLook ? null : v,
-                  trailing: kAndroidLook && v != null
-                      ? Text(v,
-                          maxLines: 1,
-                          style: sans(14, color: AppColors.fg3))
-                      : null,
-                  onTap: () => _open(p),
-                );
-              }),
+              MkGroupRow(
+                key: Key('settings-sheet-row-${p.name}'),
+                label: _label(p),
+                subtitle: kAndroidLook ? _phoneSub[p] : null,
+                icon: _phoneIcon[p] ?? settingsPageIcon(p),
+                onTap: () => _open(p),
+              ),
           ],
         ),
       ));
