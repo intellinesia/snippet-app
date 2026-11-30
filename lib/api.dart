@@ -987,44 +987,89 @@ class DaemonClient {
 
   /// Stream a file to [output] without buffering the whole response in memory.
   /// [onProgress] receives bytes received and the optional content length.
+  /// A dropped connection resumes from the last byte with a Range request,
+  /// a few times with backoff, before the download fails.
   Future<File> downloadToFile(
     String path,
     File output, {
     void Function(int received, int? total)? onProgress,
     bool Function()? isCancelled,
   }) async {
-    try {
-      // Compression drops Content-Length, and without it there is no progress.
-      final request = http.Request('GET', _uri('/fs/download', {'path': path}))
-        ..headers['Accept-Encoding'] = 'identity';
-      final response = await _http.send(request).timeout(_long);
+    final uri = _uri('/fs/download', {'path': path});
+    await output.parent.create(recursive: true);
+    var sink = output.openWrite();
+    var received = 0;
+    int? total;
+    var failures = 0;
+    void checkCancel() {
       if (isCancelled?.call() ?? false) throw const DownloadCancelled();
-      if (response.statusCode != 200) {
-        final body = await response.stream.bytesToString();
-        throw Exception(
-            'Failed to download (HTTP ${response.statusCode})${body.isNotEmpty ? ': $body' : ''}');
-      }
-      await output.parent.create(recursive: true);
-      final sink = output.openWrite();
-      var received = 0;
-      try {
-        await for (final chunk in response.stream.timeout(_long)) {
-          if (isCancelled?.call() ?? false) throw const DownloadCancelled();
-          sink.add(chunk);
-          received += chunk.length;
-          onProgress?.call(received, response.contentLength);
+    }
+
+    try {
+      while (true) {
+        final before = received;
+        try {
+          // Compression drops Content-Length, and without it there is no progress.
+          final request = http.Request('GET', uri)
+            ..headers['Accept-Encoding'] = 'identity';
+          if (received > 0) request.headers['Range'] = 'bytes=$received-';
+          final response = await _http.send(request).timeout(_long);
+          checkCancel();
+          if (response.statusCode == 200 && received > 0) {
+            // The server ignored the range; start the file again.
+            await sink.close();
+            sink = output.openWrite();
+            received = 0;
+          } else if (response.statusCode != 200 && response.statusCode != 206) {
+            final body = await response.stream.bytesToString();
+            throw _DownloadRefused(
+                'Failed to download (HTTP ${response.statusCode})${body.isNotEmpty ? ': $body' : ''}');
+          }
+          total = response.statusCode == 206
+              ? _rangeTotal(response.headers['content-range']) ?? total
+              : response.contentLength;
+          await for (final chunk in response.stream.timeout(_long)) {
+            checkCancel();
+            sink.add(chunk);
+            received += chunk.length;
+            onProgress?.call(received, total);
+          }
+          await sink.flush();
+          final expected = total;
+          if (expected != null && received < expected) {
+            throw http.ClientException(
+                'Connection closed before the download finished', uri);
+          }
+          return output;
+        } on DownloadCancelled {
+          rethrow;
+        } on _DownloadRefused {
+          rethrow;
+        } catch (_) {
+          if (received > before) failures = 0;
+          if (++failures > 5) rethrow;
+          await Future<void>.delayed(Duration(seconds: 1 << (failures - 1)));
+          checkCancel();
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
       }
-      return output;
     } catch (_) {
+      try {
+        await sink.close();
+      } catch (_) {}
       try {
         if (await output.exists()) await output.delete();
       } catch (_) {}
       rethrow;
+    } finally {
+      try {
+        await sink.close();
+      } catch (_) {}
     }
+  }
+
+  static int? _rangeTotal(String? header) {
+    final slash = header?.lastIndexOf('/') ?? -1;
+    return slash < 0 ? null : int.tryParse(header!.substring(slash + 1));
   }
 
   Future<Uint8List> downloadFile(String path) async {
@@ -2922,4 +2967,13 @@ class TimedNetworkImage extends ImageProvider<TimedNetworkImage> {
 
   @override
   int get hashCode => url.hashCode;
+}
+
+/// The daemon answered a download with an error status; retrying won't help.
+class _DownloadRefused implements Exception {
+  const _DownloadRefused(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
 }

@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../api.dart';
+import '../background_work.dart';
 import '../desktop_pick.dart';
 import '../file_actions.dart';
 import '../highlight.dart';
@@ -1063,6 +1064,10 @@ Future<String?> downloadRemoteFile(
   final tempDir = await getTemporaryDirectory();
   final tempFile = File(
       '${tempDir.path}/snippet-download-${DateTime.now().microsecondsSinceEpoch}-$name');
+  // Without a foreground service Android freezes the app moments after it
+  // leaves the screen, and the connection dies mid-download.
+  final hold = 'transfer:${progressId ?? tempFile.path}';
+  await BackgroundWork.hold(hold, BackgroundKind.transfer);
   try {
     await client.downloadToFile(
       path,
@@ -1131,6 +1136,7 @@ Future<String?> downloadRemoteFile(
     await notifyDownloadFailure(progressId, name, e);
     rethrow;
   } finally {
+    unawaited(BackgroundWork.release(hold));
     unregisterDownloadCancel(progressId);
     try {
       if (await tempFile.exists()) await tempFile.delete();

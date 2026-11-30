@@ -6,6 +6,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../api.dart';
+import '../background_work.dart';
 import '../models.dart';
 import '../platform.dart';
 import 'capture.dart';
@@ -13,24 +14,23 @@ import 'voice.dart';
 import 'hold.dart';
 import 'uploader.dart';
 
-@pragma('vm:entry-point')
-void ambientServiceEntry() {
-  FlutterForegroundTask.setTaskHandler(_AmbientTaskHandler());
-}
-
-class _AmbientTaskHandler extends TaskHandler {
+/// Ambient listening inside the shared background service, so capture keeps
+/// running while the app is closed.
+class AmbientServiceModule extends ServiceModule {
+  AmbientServiceModule(this._stopSelf);
+  final VoidCallback _stopSelf;
   AmbientCapture? _capture;
   StreamSubscription<AmbientStatus>? _sub;
 
   @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+  Future<void> start() async {
     try {
       final url = await FlutterForegroundTask.getData<String>(key: 'ambient_url');
       final token = await FlutterForegroundTask.getData<String>(key: 'ambient_token');
       final device = await FlutterForegroundTask.getData<String>(key: 'ambient_device');
       final label = await FlutterForegroundTask.getData<String>(key: 'ambient_label');
       if (url == null || token == null) {
-        await FlutterForegroundTask.stopService();
+        _stopSelf();
         return;
       }
       final capture = AmbientCapture(
@@ -40,7 +40,7 @@ class _AmbientTaskHandler extends TaskHandler {
       _sub = capture.status.listen((status) {
         FlutterForegroundTask.sendDataToMain(status.toMap());
         if (status.displaced) {
-          unawaited(FlutterForegroundTask.stopService());
+          _stopSelf();
           return;
         }
         if (status.error != null) {
@@ -54,21 +54,17 @@ class _AmbientTaskHandler extends TaskHandler {
     } catch (e) {
       FlutterForegroundTask.sendDataToMain(
           AmbientStatus(error: 'Could not start listening: ${redactToken('$e')}').toMap());
-      await FlutterForegroundTask.stopService();
+      _stopSelf();
     }
   }
 
   @override
-  void onReceiveData(Object data) {
-    AmbientHold.receive(data);
-  }
+  bool receive(Object data) => AmbientHold.receive(data);
 
   @override
-  void onRepeatEvent(DateTime timestamp) {}
-
-  @override
-  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+  Future<void> stop() async {
     await _sub?.cancel();
+    _sub = null;
     await _capture?.dispose();
     _capture = null;
   }
@@ -139,25 +135,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
   void _init() {
     if (_initialised) return;
     _initialised = true;
-    if (_android) {
-      FlutterForegroundTask.init(
-        androidNotificationOptions: AndroidNotificationOptions(
-          channelId: 'ambient_listening',
-          channelName: 'Ambient listening',
-          channelDescription: 'Shown while Snippet listens in the background.',
-          onlyAlertOnce: true,
-        ),
-        iosNotificationOptions: const IOSNotificationOptions(),
-        foregroundTaskOptions: ForegroundTaskOptions(
-          eventAction: ForegroundTaskEventAction.nothing(),
-          autoRunOnBoot: false,
-          allowWakeLock: true,
-          allowWifiLock: true,
-          allowAutoRestart: false,
-        ),
-      );
-      FlutterForegroundTask.initCommunicationPort();
-    }
+    if (_android) BackgroundWork.prepare();
   }
 
   @override
@@ -167,7 +145,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
     _bound = true;
     if (_android) {
       FlutterForegroundTask.addTaskDataCallback(_onTaskData);
-      if (await FlutterForegroundTask.isRunningService) {
+      if (await BackgroundWork.isHeld(BackgroundKind.ambient)) {
         status = AmbientStatus(
             running: true,
             segments: status.segments,
@@ -178,7 +156,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
   }
 
   void _onTaskData(Object data) {
-    if (data is Map) {
+    if (data is Map && !data.containsKey('bg_kinds')) {
       status = AmbientStatus.fromMap(data.cast<Object?, Object?>());
       notifyListeners();
     }
@@ -207,17 +185,9 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
       await FlutterForegroundTask.saveData(key: 'ambient_token', value: client.token);
       await FlutterForegroundTask.saveData(key: 'ambient_device', value: deviceId);
       await FlutterForegroundTask.saveData(key: 'ambient_label', value: deviceLabel);
-      final result = await FlutterForegroundTask.startService(
-        serviceId: 4711,
-        serviceTypes: [ForegroundServiceTypes.microphone],
-        notificationTitle: 'Snippet is listening',
-        notificationText: 'Ambient listening is on',
-        callback: ambientServiceEntry,
-      );
-      // Already running after a relaunch is what was asked for, not a failure that should turn ambient off.
-      if (result is ServiceRequestFailure && !await FlutterForegroundTask.isRunningService) {
-        return '${result.error}';
-      }
+      final error = await BackgroundWork.hold(
+          BackgroundKind.ambient.name, BackgroundKind.ambient);
+      if (error != null) return error;
       if (AmbientHold.local) AmbientHold.publishCurrent();
       status = const AmbientStatus(running: true);
       notifyListeners();
@@ -250,7 +220,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
   @override
   Future<void> stop() async {
     if (_android) {
-      await FlutterForegroundTask.stopService();
+      await BackgroundWork.release(BackgroundKind.ambient.name);
     } else {
       await _localSub?.cancel();
       await _local?.dispose();
