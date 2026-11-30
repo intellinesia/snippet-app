@@ -94,7 +94,7 @@ class _AgentWorkPageState extends State<AgentWorkPage> {
 
   List<Widget> _inboxBody() {
     final l = _inbox;
-    if (l == null) return [const MkEmpty('Loading')];
+    if (l == null) return [const MkEmpty('Loading', mochi: false)];
     if (l.isEmpty) return [const MkEmpty('Nothing in the inbox')];
     return [
       MkGroup(children: [for (final e in l) _inboxRow(e, l)])
@@ -103,7 +103,7 @@ class _AgentWorkPageState extends State<AgentWorkPage> {
 
   List<Widget> _boardBody() {
     final l = _tasks;
-    if (l == null) return [const MkEmpty('Loading')];
+    if (l == null) return [const MkEmpty('Loading', mochi: false)];
     final cols = <(String, bool Function(TaskItem))>[
       ('Todo', (t) => t.status == TaskStatus.todo),
       (

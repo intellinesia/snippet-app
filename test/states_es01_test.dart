@@ -34,27 +34,30 @@ void main() {
               action: StateButton('New task', onTap: () {}),
             ));
         expect(t.takeException(), isNull);
-        expect(t.getSize(find.byType(AppIcon)), const Size(24, 24));
-        final body = t.getSize(find.text('Ask an agent to create one, or add your own.'));
-        expect(body.width, w - 72);
+        // A grey mochi stands in for the icon.
+        expect(find.byType(EmptyMochi), findsOneWidget);
+        final body = t.getRect(
+            find.text('Ask an agent to create one, or add your own.'));
+        expect(body.width, lessThanOrEqualTo(290));
+        expect(body.center.dx, closeTo(w / 2, 1));
         final btn = t.getSize(find.byType(StateButton));
-        expect(btn.height, greaterThanOrEqualTo(44));
+        expect(btn.height, greaterThanOrEqualTo(48));
         if (s == 1.0) {
-          expect(btn.height, 44);
-          // 13/500 label plus 32 padding hugs the label
-          expect(btn.width, lessThan(140));
+          expect(btn.height, 48);
+          expect(btn.width, lessThan(160));
         }
-        // 52 tile is gone: nothing 52 square
-        expect(find.byWidgetPredicate((x) =>
-            x is Container && x.constraints?.maxWidth == 52), findsNothing);
       });
     }
   }
 
-  testWidgets('empty block 321 wide at 393 and centred', (t) async {
+  testWidgets('empty block sits a little above centre', (t) async {
     await _pump(t, 393, 1, const EmptyState(icon: 'list', title: 'T', body: 'B'));
-    expect(t.getSize(find.text('B')).width, 321);
-    expect(t.getRect(find.text('B')).left, 36);
+    final block = t.getRect(find
+        .ancestor(of: find.text('T'), matching: find.byType(Column))
+        .first);
+    expect(block.center.dx, closeTo(393 / 2, 1));
+    expect(block.center.dy, lessThan(400));
+    expect(block.center.dy, greaterThan(300));
   });
 
   testWidgets('skeleton absent under 400 ms, geometry after', (t) async {

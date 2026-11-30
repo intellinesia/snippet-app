@@ -15,7 +15,6 @@ import 'pull_request_detail.dart' show PrSidebarList;
 import 'shell_nav.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
-import '../empty_art.dart';
 
 /// Git Diff sidebar panel.
 ///
@@ -840,23 +839,11 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             onTap: _initRepo),
       );
 
-  // A quiet centred note rather than the generic empty card.
-  Widget _cleanState() => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const EmptyArt(EmptyArtKind.clean, width: 76),
-            const SizedBox(height: 12),
-            Text('No local changes',
-                style: sans(12.5, weight: W.label, color: AppColors.fg3)),
-            const SizedBox(height: 4),
-            Text('The working tree is clean',
-                textAlign: TextAlign.center,
-                style: sans(12,
-                    color: Color.lerp(AppColors.fg4, AppColors.panelBg, 0.4))),
-          ]),
-        ),
-      );
+  Widget _cleanState() => const EmptyState(
+      title: 'No local changes',
+      body: 'The working tree is clean.',
+      mood: EmptyMood.done,
+      character: '02');
 
   Widget _errorState() => Padding(
         padding: EdgeInsets.fromLTRB(S.s20, S.of(14), S.s20, S.s8),

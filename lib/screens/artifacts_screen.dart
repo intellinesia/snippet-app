@@ -17,7 +17,6 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../mobile_kit.dart';
-import '../empty_art.dart' show EmptyArtKind;
 import 'artifact_viewer.dart' show ArtifactViewer;
 import 'tasks/task_common.dart' show TaskEmptyNote;
 
@@ -371,7 +370,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     final Widget detail;
     if (sel == null) {
       detail = const TaskEmptyNote(
-          title: 'Select an artifact', art: EmptyArtKind.search);
+          title: 'Select an artifact');
     } else {
       final expand = IconBtn(_expanded ? 'minimize' : 'expand',
           size: 28,

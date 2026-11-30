@@ -1195,6 +1195,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   static String _cap(String w) =>
       w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}';
 
+  // The role an agent's full name carries after " | ", if any.
+  String _role() {
+    final n = _agent?.fullName ?? widget.agentName;
+    final i = n.indexOf(' | ');
+    return i < 0 ? '' : n.substring(i + 3).trim();
+  }
+
   String _stageSubtitle(String subtitle) {
     final p = widget.client.presence.presenceForAgentId(widget.agentId);
     final prof = _agent?.deskProfile ?? _agent?.profile;
@@ -1420,9 +1427,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             child: ChatEmptyIntro(
               ids: [widget.agentId],
               name: widget.agentName,
-              purpose: caps.isNotEmpty
-                  ? caps.map((x) => x.replaceAll('-', ' ')).join(', ')
-                  : (widget.subtitle ?? '').trim(),
+              purpose: _role(),
+              skills: [for (final x in caps) _cap(x.replaceAll('-', ' '))],
               note: 'No messages yet',
               suggestions: kMobile
                   ? const [

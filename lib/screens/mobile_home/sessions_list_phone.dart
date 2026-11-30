@@ -503,8 +503,9 @@ class _Empty extends StatelessWidget {
         ? 'Start one from a folder on your Mac.'
         : 'No ${_filterLabel(filter).toLowerCase()} sessions.';
     return EmptyState(
-      icon: none ? 'chat' : 'layers',
       title: head,
+      mood: none ? EmptyMood.fresh : EmptyMood.resting,
+      character: none ? '01' : '14',
       body: sub,
       action: none && onNew != null
           ? StateButton('New session', onTap: onNew)

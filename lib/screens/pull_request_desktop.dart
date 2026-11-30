@@ -519,7 +519,7 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
             final showList = !_listHidden && (!narrow || selected == null);
             final detail = selected == null
                 ? const TaskEmptyNote(
-                    title: 'Select a pull request', art: EmptyArtKind.search)
+                    title: 'Select a pull request')
                 : _DesktopPrDetail(
                     key: ValueKey('pr-$selected'),
                     client: widget.client,

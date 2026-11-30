@@ -366,7 +366,15 @@ extension _RailPages on _SessionRailState {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (!hasLive) ...[
                 SizedBox(height: landingTop),
-                const Center(child: EmptyArt(EmptyArtKind.overview, width: 96)),
+                Center(
+                    child: Container(
+                  width: 96,
+                  height: 96,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: AppColors.surface1, shape: BoxShape.circle),
+                  child: const EmptyMochi(character: '05', size: 64),
+                )),
                 const SizedBox(height: 24),
               ] else
                 SizedBox(height: landingTop),

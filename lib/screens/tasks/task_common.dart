@@ -6,7 +6,6 @@ import '../../models.dart';
 import '../../panel.dart';
 import '../../platform.dart';
 import '../../swr.dart';
-import '../../empty_art.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import 'create_task_form.dart';
@@ -139,41 +138,19 @@ String taskAge(TaskItem task) {
 /// Desktop titles sit below white; weight and size carry the hierarchy.
 Color get taskTitleInk => Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)!;
 
-/// A quiet centred empty note, reused across the task surfaces.
+/// The task surfaces' empty note: the shared mochi block.
 class TaskEmptyNote extends StatelessWidget {
-  const TaskEmptyNote(
-      {super.key, required this.title, this.body, this.art = EmptyArtKind.tasks});
+  const TaskEmptyNote({super.key, required this.title, this.body, this.mood});
 
   final String title;
   final String? body;
-  final EmptyArtKind art;
+  final EmptyMood? mood;
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            EmptyArt(art, width: kMobile ? 96 : 76),
-            SizedBox(height: kMobile ? 16 : 12),
-            // Phones read at the kit's sizes: 16 title, 14 line.
-            Text(title,
-                textAlign: TextAlign.center,
-                style: kMobile
-                    ? sans(16, weight: W.label, color: AppColors.fg1)
-                    : sans(12.5, weight: W.label, color: AppColors.fg3)),
-            if ((body ?? '').isNotEmpty) ...[
-              SizedBox(height: kMobile ? 6 : 4),
-              Text(body!,
-                  textAlign: TextAlign.center,
-                  style: kMobile
-                      ? sans(14, height: 20 / 14, color: AppColors.fg3)
-                      : sans(12,
-                          color: Color.lerp(
-                              AppColors.fg4, AppColors.panelBg, 0.4))),
-            ],
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) => EmptyState(
+      title: title,
+      body: (body ?? '').isEmpty ? null : body,
+      mood: mood ?? (title.startsWith('Select') ? EmptyMood.resting : null));
 }
 
 /// Set by the desktop shell so a task opened from anywhere lands in its own

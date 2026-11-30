@@ -100,18 +100,8 @@ class EmptyPaneHint extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(S.s24),
-        child: Text(
-          message,
-          textAlign: TextAlign.center,
-          style: TS.meta(),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => EmptyState(
+      title: 'No tabs here', body: message, character: '07');
 }
 
 /// The single shared draggable divider between the two panes.

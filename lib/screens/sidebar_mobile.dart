@@ -14,8 +14,8 @@ class SidebarEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s24),
-        child: Text(message, style: TS.meta(), textAlign: TextAlign.center),
+        padding: EdgeInsets.symmetric(vertical: S.s16),
+        child: EmptyRow(message, size: kMobile ? 40 : 26),
       );
 }
 

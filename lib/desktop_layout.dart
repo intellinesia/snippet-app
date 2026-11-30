@@ -5,6 +5,7 @@ import 'mobile_kit.dart' show MkIconButton, kAndroidLook;
 import 'platform.dart';
 import 'settings_form.dart';
 import 'theme.dart';
+import 'widgets.dart' show EmptyState, EmptyMood;
 
 class MasterDetail extends StatelessWidget {
   const MasterDetail({
@@ -87,9 +88,7 @@ class DetailEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Text(message, style: sans(13, color: AppColors.fg3)),
-    );
+    return EmptyState(title: message, mood: EmptyMood.resting);
   }
 }
 

@@ -1144,12 +1144,9 @@ class _EmptySearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? 0 : S.s20,
-            kMobile ? S.s8 : S.s24, kMobile ? 0 : S.s20, S.s20),
-        child: Text(
-          'No agents match the search.',
-          style: sans(12, color: AppColors.fg3, height: 1.5),
-        ),
+        padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
+        child: const EmptyRow('No agents match the search.',
+            mood: EmptyMood.search, character: '04'),
       );
 }
 
@@ -1160,18 +1157,14 @@ class _EmptyTeam extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? 0 : S.s8, kMobile ? S.s8 : S.s20,
-            kMobile ? 0 : S.s8, S.s20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('No agents yet',
-              style: sans(13, weight: FontWeight.w400, color: AppColors.fg3)),
-          SizedBox(height: S.of(10)),
-          Btn('New agent',
-              small: true,
-              variant: BtnVariant.surface,
-              disabled: onTap == null,
-              onTap: onTap),
-        ]),
+        padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
+        child: EmptyRow('No agents yet',
+            character: '01',
+            action: Btn('New agent',
+                small: true,
+                variant: BtnVariant.surface,
+                disabled: onTap == null,
+                onTap: onTap)),
       );
 }
 

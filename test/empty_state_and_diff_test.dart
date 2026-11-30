@@ -57,11 +57,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    // The content block should sit in the middle of the pane it was given, not
-    // pinned to its top-left corner.
+    // Centred across the pane and a little above its middle, never pinned to
+    // the top-left corner.
     final content = tester.getRect(find.byType(Column).first);
     expect(content.center.dx, closeTo(300, 1));
-    expect(content.center.dy, closeTo(200, 1));
+    expect(content.center.dy, lessThan(200));
+    expect(content.center.dy, greaterThan(140));
   });
 
   testWidgets('a narrow diff still fills the pane width', (tester) async {

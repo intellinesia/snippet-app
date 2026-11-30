@@ -21,6 +21,7 @@ import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
 import 'media_views.dart';
 import 'theme.dart';
+import 'empty_mochi.dart';
 import 'components.dart';
 import 'dialog_widgets.dart';
 import 'markdown_widgets.dart';
@@ -34,6 +35,7 @@ import 'screens/mobile_chrome.dart';
 import 'tap_detector.dart';
 
 export 'components.dart';
+export 'empty_mochi.dart' show EmptyMood, EmptyMochi;
 export 'dialog_widgets.dart';
 export 'markdown_widgets.dart';
 export 'menu_widgets.dart';
@@ -2423,102 +2425,177 @@ class SectionLabel extends StatelessWidget {
       );
 }
 
+/// The one empty, filtered or failed block: a grey mochi on a disc, a title,
+/// an optional line and one action, placed a little above centre.
+///
+/// The mood comes from [icon] and [title] unless given, and the character is
+/// stable per title so each place keeps its own mochi. Short boxes shrink the
+/// disc, then drop it, so a narrow sidebar never clips the text.
 class EmptyState extends StatelessWidget {
   final String icon;
   final String title;
   final String? body;
   final Widget? action;
+  final EmptyMood? mood;
+  final String? character;
   const EmptyState(
       {super.key,
-      required this.icon,
+      this.icon = '',
       required this.title,
       this.body,
-      this.action});
+      this.action,
+      this.mood,
+      this.character});
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
-    // Fills the box it is handed and centres inside it: call sites give this a
-    // whole pane body, and a shrink-wrapping child there sits top-left. The
-    // block scrolls rather than clips when large text outgrows the body.
-    // A failure uses the neutral alert-circle in fg3, never amber: a failed
-    // load is not a request for the user's decision.
-    final glyph = icon == 'alert-triangle' ? 'alert-circle' : icon;
-    Widget block(bool bounded) {
+    final m = mood ?? emptyMoodFor(icon, title);
+    final cid = character ?? emptyCharacterFor(title);
+    final phone = kMobile;
+    final big = m == EmptyMood.fresh;
+    final full = phone ? (big ? 168.0 : 148.0) : (big ? 120.0 : 96.0);
+    Widget block(BoxConstraints c) {
+      final bounded = c.maxHeight.isFinite;
+      // Text and action need roughly this much; the disc takes what is left.
+      final textH = (phone ? 150.0 : 110.0) + (action != null ? 60 : 0);
+      var disc = full;
+      if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
+      if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
+      if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
       final inner = Padding(
-          padding: EdgeInsets.symmetric(vertical: S.of(44), horizontal: 36),
+          padding: EdgeInsets.symmetric(
+              vertical: phone ? 32 : 28, horizontal: phone ? 32 : 24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ExcludeSemantics(
-                child: AppIcon(glyph, size: 24, color: AppColors.fg3)),
-            const SizedBox(height: 14),
+            if (disc > 0) ...[
+              Container(
+                width: disc,
+                height: disc,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: AppColors.surface1, shape: BoxShape.circle),
+                child: EmptyMochi(
+                    character: cid, size: disc * 0.68, mood: m),
+              ),
+              SizedBox(height: phone ? 24 : 18),
+            ],
             Semantics(
               header: true,
               child: Text(title,
                   textAlign: TextAlign.center,
-                  style:
-                      sans(15, weight: FontWeight.w500, color: AppColors.fg1)),
+                  style: phone
+                      ? sans(big ? 22 : 19,
+                          height: 1.25, color: AppColors.fg1)
+                      : sans(15,
+                          weight: FontWeight.w500, color: AppColors.fg1)),
             ),
             if (body != null) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
+              SizedBox(height: phone ? 8 : 6),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
                 child: Text(body!,
                     textAlign: TextAlign.center,
-                    style: sans(13, height: 17.6 / 13, color: AppColors.fg2)),
+                    style: phone
+                        ? sans(15, height: 1.4, color: AppColors.fg3)
+                        : sans(13, height: 17.6 / 13, color: AppColors.fg3)),
               ),
             ],
-            if (action != null) ...[const SizedBox(height: 16), action!],
+            if (action != null) ...[
+              SizedBox(height: phone ? 24 : 16),
+              action!
+            ],
           ]));
-      return Center(
-          child: bounded ? SingleChildScrollView(child: inner) : inner);
+      if (!bounded) return Center(child: inner);
+      return Align(
+          alignment: const Alignment(0, -0.18),
+          child: SingleChildScrollView(child: inner));
     }
 
-    // Inside a list the height is unbounded and the page scrolls; a bounded
-    // body scrolls the block itself.
-    return LayoutBuilder(builder: (_, c) => block(c.maxHeight.isFinite));
+    return LayoutBuilder(builder: (_, c) => block(c));
   }
 }
 
-/// The one button an empty or error block offers: 44 high, surface2 with a
-/// hairline, label 13/500 that clamps the text scaler at 1.35 and grows in
-/// width rather than wrapping.
+/// A one-line empty note for a section inside a list: a small grey mochi
+/// beside the text, with an optional trailing action.
+class EmptyRow extends StatelessWidget {
+  const EmptyRow(this.text,
+      {super.key, this.character, this.mood, this.action, this.size});
+  final String text;
+  final String? character;
+  final EmptyMood? mood;
+  final Widget? action;
+  final double? size;
+  @override
+  Widget build(BuildContext context) {
+    final s = size ?? (kMobile ? 40.0 : 28.0);
+    return Padding(
+      padding: EdgeInsets.symmetric(
+          horizontal: kMobile ? 20 : 12, vertical: kMobile ? 10 : 6),
+      child: Row(children: [
+        EmptyMochi(
+            character: character ?? emptyCharacterFor(text),
+            size: s,
+            mood: mood ?? emptyMoodFor('', text)),
+        SizedBox(width: kMobile ? 14 : 10),
+        Expanded(
+          child: Text(text,
+              style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
+        ),
+        if (action != null) ...[const SizedBox(width: 8), action!],
+      ]),
+    );
+  }
+}
+
+/// The one button an empty or error block offers. Phones: a 48-high pill in
+/// surface3. Desktop: a 34-high surface2 button. The label clamps the text
+/// scaler at 1.35 and grows in width rather than wrapping.
 class StateButton extends StatelessWidget {
   const StateButton(this.label, {super.key, required this.onTap});
   final String label;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.35,
-        child: Semantics(
-          button: true,
-          enabled: onTap != null,
-          label: label,
-          excludeSemantics: true,
-          child: Material(
-            color: AppColors.surface2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: AppColors.line, width: 1),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(label,
-                        maxLines: 1,
-                        style: sans(13,
-                            weight: FontWeight.w500, color: AppColors.fg1)),
-                  ),
+  Widget build(BuildContext context) {
+    final phone = kMobile;
+    final r = BorderRadius.circular(phone ? 24 : 8);
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.35,
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          color: phone ? AppColors.surface3 : AppColors.surface2,
+          shape: RoundedRectangleBorder(
+            borderRadius: r,
+            side: phone
+                ? BorderSide.none
+                : BorderSide(color: AppColors.line, width: 1),
+          ),
+          child: InkWell(
+            borderRadius: r,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: phone ? 48 : 34),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: phone ? 24 : 14),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: phone
+                          ? sans(15.5, color: AppColors.fg1)
+                          : sans(13,
+                              weight: FontWeight.w500,
+                              color: AppColors.fg1)),
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Custom app bar matching the handoff (back + title/mono-subtitle + right + ⋯).

@@ -460,17 +460,20 @@ class MkGroupRow extends StatelessWidget {
   }
 }
 
-/// A quiet empty line where a list would be: centred, 15 in the third ink.
+/// A quiet empty line where a list would be: a small grey mochi beside the
+/// text, 15 in the third ink. [mochi] false keeps a bare line for loading.
 class MkEmpty extends StatelessWidget {
-  const MkEmpty(this.text, {super.key});
+  const MkEmpty(this.text, {super.key, this.mochi = true});
   final String text;
+  final bool mochi;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 32, 16, 16),
-        child: Center(
-            child: Text(text,
-                textAlign: TextAlign.center,
-                style: sans(15, height: 21 / 15, color: AppColors.fg3))),
-      );
+  Widget build(BuildContext context) => mochi
+      ? Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: EmptyRow(text))
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Text(text,
+              style: sans(15, height: 21 / 15, color: AppColors.fg3)));
 }

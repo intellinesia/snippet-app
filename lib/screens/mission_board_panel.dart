@@ -455,6 +455,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                     padding: EdgeInsets.fromLTRB(24, 72, 24, 0),
                     child: TaskEmptyNote(
                       title: 'All quiet',
+                      mood: EmptyMood.done,
                       body: 'Work your agents pick up, scheduled runs and what finished today land here.',
                     ),
                   ),
