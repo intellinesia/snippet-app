@@ -588,10 +588,12 @@ class _FileViewerState extends State<FileViewer> {
                             sync || frame != null
                                 ? child
                                 : Center(child: DelayedSpinner(size: 22)),
-                        errorBuilder: (ctx, e, st) => EmptyState(
-                            icon: 'alert-triangle',
-                            title: "Can't load image",
-                            body: '$e'),
+                        errorBuilder: (ctx, e, st) => const EmptyState(
+                            title: 'Couldn\u2019t load this image',
+                            body:
+                                'It may have moved, or your Mac is out of reach.',
+                            mood: EmptyMood.error,
+                            character: '36'),
                       ),
                     ),
                   ),
@@ -809,8 +811,10 @@ class _VideoViewState extends State<_VideoView> {
         aspectRatio: created.value.aspectRatio == 0
             ? 16 / 9
             : created.value.aspectRatio,
-        errorBuilder: (ctx, msg) => EmptyState(
-            icon: 'alert-triangle', title: "Can't play video", body: msg),
+        errorBuilder: (ctx, msg) => const EmptyState(
+            title: 'Couldn\u2019t play this video',
+            body: 'The format may not be supported on this device.',
+            mood: EmptyMood.error),
         materialProgressColors: ChewieProgressColors(
           playedColor: AppColors.accent,
           handleColor: AppColors.accent,

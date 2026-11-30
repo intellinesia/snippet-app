@@ -757,8 +757,7 @@ class _ArtifactImageState extends State<ArtifactImage> {
           },
           errorBuilder: (_, __, ___) =>
               widget.fallback ??
-              LoadFailed(
-                  message: 'Couldn’t load image', onRetry: () => _retry(image)),
+              ImageFailed(onRetry: () => _retry(image)),
         ),
       );
     });

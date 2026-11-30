@@ -71,11 +71,12 @@ void main() {
     expect(find.text('Desk is on argon, moving to claude after this turn'),
         findsOneWidget);
     expect(find.text('Routing default'), findsOneWidget);
-    expect(find.text('Your Routing settings for desks'), findsOneWidget);
+    expect(find.text('Follows your Routing settings'), findsOneWidget);
+    // Phone rows show the model alone; the provider's mark leads the row.
     expect(find.text('argon'), findsOneWidget);
-    expect(find.text('openai · gpt'), findsOneWidget);
+    expect(find.text('gpt'), findsOneWidget);
     expect(find.text('claude'), findsOneWidget);
-    expect(find.text('anthropic · opus'), findsOneWidget);
+    expect(find.text('opus'), findsOneWidget);
 
     await tester.tap(find.text('argon'));
     await tester.pumpAndSettle();

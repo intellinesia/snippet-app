@@ -284,63 +284,7 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
     if (mounted) setState(() => _retry++);
   }
 
-  Widget _error() {
-    if (kMobile) {
-      return ColoredBox(
-        color: AppColors.surface2,
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              AppIcon('image', size: 16, color: AppColors.fg3),
-              const SizedBox(width: 4),
-              AppIcon('x', size: 14, color: AppColors.fg2),
-            ]),
-            if (widget.height >= 72) ...[
-              const SizedBox(height: 6),
-              Text('Could not load',
-                  textAlign: TextAlign.center,
-                  style: sans(13, color: AppColors.fg2)),
-            ],
-            if (widget.height >= 116) ...[
-              const SizedBox(height: 6),
-              DesktopRichButton('Retry',
-                  variant: DesktopRichButtonVariant.secondary,
-                  parentSurface: 2,
-                  onTap: _retryLoad),
-            ],
-          ]),
-        ),
-      );
-    }
-    return ColoredBox(
-      color: AppColors.surface2,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              AppIcon('image', size: 14, color: AppColors.fg2),
-              const SizedBox(width: 4),
-              AppIcon('x', size: 12, color: AppColors.fg2),
-            ]),
-            if (widget.height >= 64) ...[
-              const SizedBox(height: 4),
-              Text('Could not load',
-                  textAlign: TextAlign.center,
-                  style: sans(11.5, color: AppColors.fg2)),
-            ],
-            if (widget.height >= 104) ...[
-              const SizedBox(height: 6),
-              DesktopRichButton('Retry',
-                  variant: DesktopRichButtonVariant.secondary,
-                  parentSurface: 2,
-                  onTap: _retryLoad),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
+  Widget _error() => ImageFailed(onRetry: _retryLoad);
 
   @override
   Widget build(BuildContext context) {
@@ -1364,8 +1308,13 @@ class _ImageViewerState extends State<_ImageViewer>
                   : Center(
                       child: Text('Loading image',
                           style: sans(13, color: _ink.withValues(alpha: 0.7)))),
-              errorBuilder: (_, __, ___) => Text("Can't load this image",
-                  style: sans(13, color: _ink.withValues(alpha: 0.7))),
+              errorBuilder: (_, __, ___) => SizedBox.fromSize(
+                  size: size,
+                  child: const EmptyState(
+                      title: 'Couldn\u2019t load this image',
+                      body: 'It may have moved, or your Mac is out of reach.',
+                      mood: EmptyMood.error,
+                      character: '36')),
             ),
           ),
         ),

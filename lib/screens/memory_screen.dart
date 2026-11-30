@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../mobile_kit.dart' show MkFilter, MkFilterGroup;
 import '../mochi.dart';
 import '../models.dart';
 import '../motion.dart';
@@ -423,6 +424,7 @@ String scopeTitle(MemoryScope? s, String key) {
   return switch (s.kind) {
     'global' => 'You',
     'session' => sessionScopeTitle(s.label),
+    'agent' => _capFirst(s.label),
     _ => s.label,
   };
 }
@@ -603,6 +605,24 @@ class _ScopeViewState extends State<_ScopeView> {
             )
           else if (widget.topPad > 0)
             SizedBox(height: widget.topPad),
+          if (kMobile)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: MkFilterGroup<_Tab>(
+                padding: EdgeInsets.fromLTRB(side, 0, side, 0),
+                options: const [
+                  MkFilter(_Tab.memory, 'Memory'),
+                  MkFilter(_Tab.files, 'Files'),
+                  MkFilter(_Tab.history, 'History'),
+                ],
+                selected: _tab,
+                onSelect: (t) {
+                  setState(() => _tab = t);
+                  if (t == _Tab.history && _history == null) _loadHistory();
+                },
+              ),
+            )
+          else
           Padding(
             padding: EdgeInsets.fromLTRB(side, 0, side, S.of(10)),
             child: Row(children: [
@@ -776,7 +796,18 @@ class _ScopeViewState extends State<_ScopeView> {
     _loadFile();
   }
 
-  /// Phone: the scope's index as entries with search; a topic or note opens in full.
+  void _openEntry(MemoryEntry e) {
+    final f = e.file;
+    if (f == null) {
+      setState(() => _note = e);
+    } else {
+      _topic = e;
+      _openFile(f);
+    }
+  }
+
+  /// Phone: the scope's index with search; topics first, then notes grouped
+  /// by the day they were saved. A topic or note opens in full.
   Widget _index(double side, String content) {
     final all = parseMemoryEntries(content);
     final shown = [
@@ -784,39 +815,42 @@ class _ScopeViewState extends State<_ScopeView> {
         if (memoryEntryMatches(e, _search.text)) e
     ];
     final q = _search.text.trim();
+    final topics = [for (final e in shown) if (e.file != null) e];
+    final days = <String, List<MemoryEntry>>{};
+    for (final e in shown) {
+      if (e.file != null) continue;
+      final d = memoryDay(e.added);
+      days.putIfAbsent(d.isEmpty ? 'Earlier' : _capFirst(d), () => []).add(e);
+    }
     return ListView(
       padding: EdgeInsets.fromLTRB(side, S.s2, side, S.s40),
       children: [
         Padding(
-          padding: EdgeInsets.only(bottom: S.s8),
+          padding: const EdgeInsets.only(bottom: 16),
           child: MemorySearchField(controller: _search),
         ),
         if (shown.isEmpty)
+          q.isEmpty
+              ? EmptyRow(_emptyBody(), mood: EmptyMood.fresh)
+              : EmptyRow('No entries match \u201c$q\u201d.',
+                  mood: EmptyMood.search),
+        if (topics.isNotEmpty)
+          SettingsGroup(header: 'Topics', children: [
+            for (final e in topics)
+              MemoryEntryRow(entry: e, onTap: () => _openEntry(e)),
+          ]),
+        for (final d in days.entries)
+          SettingsGroup(header: d.key, children: [
+            for (final e in d.value)
+              MemoryEntryRow(entry: e, onTap: () => _openEntry(e)),
+          ]),
+        if (shown.isNotEmpty)
           Padding(
-            padding: EdgeInsets.all(S.s24),
-            child: Text(q.isEmpty ? _emptyBody() : 'No entries match.',
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Saved by agents while they work.',
                 textAlign: TextAlign.center,
-                style: sans(13, height: 1.5, color: AppColors.fg4)),
-          )
-        else
-          for (final e in shown)
-            MemoryEntryCard(
-              entry: e,
-              onTap: () {
-                final f = e.file;
-                if (f == null) {
-                  setState(() => _note = e);
-                } else {
-                  _topic = e;
-                  _openFile(f);
-                }
-              },
-            ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s4, 0),
-          child: Text('Saved by agents while they work.',
-              style: sans(12, color: AppColors.fg4)),
-        ),
+                style: sans(13, color: AppColors.fg4)),
+          ),
       ],
     );
   }
@@ -942,3 +976,6 @@ String memoryMarkdown(String text) {
   });
   return out;
 }
+
+String _capFirst(String s) =>
+    s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';

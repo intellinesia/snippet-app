@@ -2546,6 +2546,101 @@ class EmptyRow extends StatelessWidget {
   }
 }
 
+/// An image that would not load, sized to the box it replaces: a grey mochi,
+/// a short line and Try again when there is room, a quiet glyph when not.
+class ImageFailed extends StatelessWidget {
+  const ImageFailed(
+      {super.key,
+      this.message = 'Couldn\u2019t load image',
+      this.onRetry,
+      this.fill});
+  final String message;
+  final VoidCallback? onRetry;
+
+  /// Background; defaults to surface1 so the box keeps its place quietly.
+  final Color? fill;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = kMobile;
+    return Semantics(
+        label: message,
+        child: ColoredBox(
+          color: fill ?? AppColors.surface1,
+          child: LayoutBuilder(builder: (_, c) {
+            final w = c.maxWidth, h = c.maxHeight;
+            if (h < 64 || w < 72) {
+              return Center(
+                  child: AppIcon('image',
+                      size: h < 36 ? 13 : 18, color: AppColors.fg4));
+            }
+            final roomy = h >= 150 && w >= 150;
+            final retry = onRetry != null && h >= (roomy ? 150 : 104);
+            final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
+            return Center(
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(8),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (mochi > 0)
+                    EmptyMochi(
+                        character: '36', size: mochi, mood: EmptyMood.error)
+                  else
+                    AppIcon('image', size: 20, color: AppColors.fg4),
+                  SizedBox(height: mochi > 0 ? 10 : 6),
+                  Text(roomy ? message : 'Couldn\u2019t load',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: sans(phone ? 14 : 12.5,
+                          height: 1.3, color: AppColors.fg3)),
+                  if (retry) ...[
+                    SizedBox(height: phone ? 10 : 8),
+                    _RetryPill(onTap: onRetry!),
+                  ],
+                ]),
+              ),
+            );
+          }),
+        ),
+    );
+  }
+}
+
+class _RetryPill extends StatelessWidget {
+  const _RetryPill({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final phone = kMobile;
+    final r = BorderRadius.circular(phone ? 18 : 7);
+    return Semantics(
+      button: true,
+      label: 'Try again',
+      excludeSemantics: true,
+      child: Material(
+        color: AppColors.surface3,
+        borderRadius: r,
+        child: InkWell(
+          borderRadius: r,
+          onTap: onTap,
+          child: Container(
+            height: phone ? 36 : 28,
+            padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 12),
+            child: Center(
+            widthFactor: 1,
+            child: Text('Try again',
+                maxLines: 1,
+                style: phone
+                    ? sans(14, color: AppColors.fg1)
+                    : sans(12.5, weight: FontWeight.w500, color: AppColors.fg1)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The one button an empty or error block offers. Phones: a 48-high pill in
 /// surface3. Desktop: a 34-high surface2 button. The label clamps the text
 /// scaler at 1.35 and grows in width rather than wrapping.

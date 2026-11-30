@@ -10,7 +10,7 @@ import '../chat/chat_info.dart'
         DockedInfoNav,
         dockedPick,
         dockedPromptText;
-import '../settings_form.dart' show SettingsGroup, SettingsSwitch;
+import '../settings_form.dart' show Grouped, SettingsGroup, SettingsSwitch;
 import '../models.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -52,12 +52,20 @@ Future<void> showAgentProfileSettings(
   if (kMobile) {
     return showAppSheet(
       context,
-      title: name,
+      title: 'Models and context',
+      subtitle: name,
       maxHeight: 640,
       child: Builder(
         builder: (ctx) => Padding(
           padding: EdgeInsets.fromLTRB(M.gutter, S.s4, M.gutter, S.s12),
-          child: buildPanel(ctx, closeOnPick: true),
+          child: AgentProfilePanel(
+            client: client,
+            agent: agent,
+            name: name,
+            showTitle: false,
+            onChanged: onChanged,
+            onPicked: () => Navigator.of(ctx).pop(),
+          ),
         ),
       ),
     );
@@ -203,19 +211,6 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                   style:
                       sans(13, weight: FontWeight.w600, color: AppColors.fg1))),
         ]),
-      );
-
-  Widget _profile(
-          String label, String detail, bool selected, VoidCallback onTap,
-          {String icon = 'cpu'}) =>
-      AgentPageRow(
-        label: label,
-        subtitle: detail,
-        icon: icon,
-        selected: selected,
-        checked: selected,
-        chevron: false,
-        onTap: onTap,
       );
 
   Widget _radioRow(String label, String? sub, bool on, VoidCallback onTap) =>
@@ -370,13 +365,20 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
         if (widget.showTitle) _head('Models and context', icon: 'cpu'),
         const AgentPageCaption('Tasks run on'),
         SettingsGroup(children: [
-          _profile('Routing default', 'Your Routing settings for desks',
-              _work == null, () => _pickWork(null),
-              icon: 'sparkles'),
+          _ModelRow(
+              label: 'Routing default',
+              detail: 'Follows your Routing settings',
+              selected: _work == null,
+              onTap: () => _pickWork(null)),
           for (final p in cfg.profiles)
-            _profile(p.name, '${p.provider} · ${p.model}', p.name == _work,
-                () => _pickWork(p.name)),
+            _ModelRow(
+                label: p.name,
+                detail: p.model,
+                provider: p.provider,
+                selected: p.name == _work,
+                onTap: () => _pickWork(p.name)),
         ]),
+        const AgentPageCaption('Desk'),
         SettingsGroup(children: [
           AgentPageRow(
             label: 'Separate desk model',
@@ -395,7 +397,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_separate)
-                  Text('Desk runs on', style: sans(12, color: AppColors.fg3)),
+                  Text('Desk runs on', style: Grouped.labelStyle()),
                 if (statusLine != null) ...[
                   if (_separate) SizedBox(height: S.s4),
                   Text(statusLine, style: sans(12, color: AppColors.fg3)),
@@ -406,14 +408,14 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
         if (_separate)
           SettingsGroup(children: [
             for (final p in cfg.profiles)
-              _profile(p.name, '${p.provider} · ${p.model}', p.name == _desk,
-                  () => _pickDesk(p.name)),
+              _ModelRow(
+                  label: p.name,
+                  detail: p.model,
+                  provider: p.provider,
+                  selected: p.name == _desk,
+                  onTap: () => _pickDesk(p.name)),
           ]),
-        Padding(
-          padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
-          child: Text('Context length',
-              style: sans(13, weight: W.strong, color: AppColors.fg1)),
-        ),
+        const AgentPageCaption('Context length'),
         SettingsGroup(children: [
           AgentPageRow(
             label: 'Compact above',
@@ -658,5 +660,94 @@ class _AgentModelRowsState extends State<AgentModelRows> {
               color: AppColors.border),
           _row('Desk runs on', _deskLabel, desk: true),
         ],
+      );
+}
+
+/// A phone model choice: the provider's mark, the profile name over its model
+/// in mono, and a radio at the edge.
+class _ModelRow extends StatelessWidget {
+  const _ModelRow({
+    required this.label,
+    required this.detail,
+    required this.selected,
+    required this.onTap,
+    this.provider,
+  });
+
+  final String label;
+  final String detail;
+  final String? provider;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: '$label, $detail',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: AppColors.surface2, shape: BoxShape.circle),
+                  child: provider == null
+                      ? AppIcon('sparkles', size: 18, color: AppColors.fg2)
+                      : ProviderLogo(provider, size: 18, color: AppColors.fg2),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(16, color: AppColors.fg1)),
+                      const SizedBox(height: 2),
+                      Text(detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: provider == null
+                              ? sans(13.5, color: AppColors.fg3)
+                              : mono(12.5, color: AppColors.fg3)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _Radio(on: selected),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Radio extends StatelessWidget {
+  const _Radio({required this.on});
+  final bool on;
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: Motion.quick,
+        width: 22,
+        height: 22,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: on ? AppColors.fg1 : Colors.transparent,
+          border: on ? null : Border.all(color: AppColors.fg4, width: 1.5),
+        ),
+        child: on
+            ? AppIcon('check', size: 13, color: AppColors.bg)
+            : null,
       );
 }

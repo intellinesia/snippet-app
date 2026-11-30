@@ -751,8 +751,10 @@ class _ZoomImageState extends State<_ZoomImage> {
           child: Image(
             image: p,
             fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) =>
-                AppIcon('image', size: 28, color: AppColors.fg4),
+            errorBuilder: (_, __, ___) => const EmptyState(
+                title: 'Couldn\u2019t load this image',
+                mood: EmptyMood.error,
+                character: '36'),
           ),
         ),
       ),

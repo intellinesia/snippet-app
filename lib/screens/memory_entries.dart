@@ -103,30 +103,83 @@ class MemorySearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final phone = kMobile;
     return Container(
-      height: kMobile ? 40 : 32,
+      height: phone ? 48 : 32,
       decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.md),
-        border: Border.all(color: AppColors.line),
+        color: phone ? AppColors.surface2 : AppColors.surface1,
+        borderRadius: BorderRadius.circular(phone ? 24 : R.md),
+        border: phone ? null : Border.all(color: AppColors.line),
       ),
-      padding: EdgeInsets.symmetric(horizontal: S.of(10)),
+      padding: EdgeInsets.symmetric(horizontal: phone ? 16 : S.of(10)),
       child: Row(children: [
-        AppIcon('search', size: 13, color: AppColors.fg4),
-        SizedBox(width: S.s8),
+        AppIcon('search',
+            size: phone ? 18 : 13, color: phone ? AppColors.fg3 : AppColors.fg4),
+        SizedBox(width: phone ? 10 : S.s8),
         Expanded(
           child: TextField(
             controller: controller,
-            style: sans(13, color: AppColors.fg1),
+            style: sans(phone ? 15 : 13, color: AppColors.fg1),
             decoration: InputDecoration(
               isCollapsed: true,
               border: InputBorder.none,
               hintText: 'Search memory',
-              hintStyle: sans(13, color: AppColors.fg4),
+              hintStyle:
+                  sans(phone ? 15 : 13, color: phone ? AppColors.fg3 : AppColors.fg4),
             ),
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// A phone memory row inside a grouped section: a note reads in full up to
+/// four lines; a topic leads with its file name in mono and a chevron.
+class MemoryEntryRow extends StatelessWidget {
+  const MemoryEntryRow({super.key, required this.entry, required this.onTap});
+  final MemoryEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final topic = e.file != null;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (topic) ...[
+                    Text('${e.file}.md',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono(14, color: AppColors.fg1)),
+                    const SizedBox(height: 3),
+                  ],
+                  Text(e.text,
+                      maxLines: topic ? 2 : 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(topic ? 14 : 15,
+                          height: 1.45,
+                          color: topic ? AppColors.fg3 : AppColors.fg2)),
+                ],
+              ),
+            ),
+            if (topic) ...[
+              const SizedBox(width: 8),
+              AppIcon('chevron-right', size: 16, color: AppColors.fg4),
+            ],
+          ]),
+        ),
+      ),
     );
   }
 }

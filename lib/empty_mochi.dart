@@ -76,16 +76,19 @@ class EmptyMochi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Dimmer on dark grounds so the figure never outshines the title.
-    final k = AppColors.bg.computeLuminance() > 0.4 ? 0.95 : 0.62;
-    final r = 0.2126 * k, g = 0.7152 * k, b = 0.0722 * k;
+    // Every character lands in the same grey band, so a navy one reads as
+    // clearly as a cream one and none outshines the title.
+    final light = AppColors.bg.computeLuminance() > 0.4;
+    const k = 0.5;
+    final o = (light ? 0.42 : 0.24) * 255;
+    const r = 0.2126 * k, g = 0.7152 * k, b = 0.0722 * k;
     return ExcludeSemantics(
       child: RepaintBoundary(
         child: ColorFiltered(
           colorFilter: ColorFilter.matrix(<double>[
-            r, g, b, 0, 0, //
-            r, g, b, 0, 0, //
-            r, g, b, 0, 0, //
+            r, g, b, 0, o, //
+            r, g, b, 0, o, //
+            r, g, b, 0, o, //
             0, 0, 0, 1, 0,
           ]),
           child: AgentCharacter(character,
