@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 
@@ -68,7 +68,7 @@ class ShellStatusBar extends StatelessWidget {
         if (usage.isNotEmpty) const SizedBox(width: 12),
         _StatusIconTarget(
           key: const ValueKey('shell-status-refresh-usage'),
-          icon: PhIcons.arrowClockwise,
+          icon: SolarIcons.arrowClockwise,
           tooltip: 'Refresh usage',
           semanticLabel: 'Refresh usage',
           color: AppColors.fg3,
@@ -108,7 +108,7 @@ class ShellStatusBar extends StatelessWidget {
     items.add(const SizedBox(width: 12));
     items.add(_StatusIconTarget(
       key: const ValueKey('shell-status-open-terminal'),
-      icon: PhIcons.terminal,
+      icon: SolarIcons.terminal,
       tooltip: 'Open terminal',
       semanticLabel: 'Open terminal',
       onTap: onOpenTerminal,
@@ -122,7 +122,7 @@ class ShellStatusBar extends StatelessWidget {
     items.add(const SizedBox(width: 12));
     items.add(_StatusIconTarget(
       key: const ValueKey('shell-status-toggle-right-panel'),
-      icon: PhIcons.sidebarSimple,
+      icon: SolarIcons.sidebarSimple,
       flipX: true,
       tooltip: 'Toggle right panel',
       semanticLabel: 'Toggle right panel',
@@ -165,7 +165,7 @@ class _UsageMeter extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (nearLimit) ...[
-            Icon(PhIcons.warning, size: 11, color: AppColors.fg1),
+            Icon(SolarIcons.warning, size: 11, color: AppColors.fg1),
             const SizedBox(width: 4),
           ],
           Text(
@@ -198,7 +198,7 @@ class _NearLimit extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(PhIcons.warning, size: 11, color: AppColors.fg1),
+          Icon(SolarIcons.warning, size: 11, color: AppColors.fg1),
           const SizedBox(width: 4),
           Text(
             text,
@@ -268,7 +268,7 @@ class _AgentConnection extends StatelessWidget {
                   BoxDecoration(color: AppColors.fg2, shape: BoxShape.circle),
             )
           else
-            Icon(PhIcons.wifiSlash, size: 11, color: AppColors.fg2),
+            Icon(SolarIcons.wifiSlash, size: 11, color: AppColors.fg2),
         ],
       ),
     );
@@ -302,7 +302,7 @@ class _HostsItem extends StatelessWidget {
           if (offline)
             const _UnplugGlyph(key: ValueKey('shell-status-unplug-glyph'))
           else
-            Icon(PhIcons.hardDrives, size: 12, color: AppColors.fg2),
+            Icon(SolarIcons.hardDrives, size: 12, color: AppColors.fg2),
           const SizedBox(width: 5),
           Text(
             text,

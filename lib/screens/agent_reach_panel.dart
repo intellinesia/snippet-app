@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
@@ -213,11 +213,11 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
   }
 
   Widget _desktopChannelIcon(String ch) => switch (ch) {
-        'push' => Icon(PhIcons.bell, size: 12, color: AppColors.fg2),
+        'push' => Icon(SolarIcons.bell, size: 12, color: AppColors.fg2),
         'chat' => AppIcon('chat', size: 12, color: AppColors.fg2),
-        'voice' => Icon(PhIcons.microphone, size: 12, color: AppColors.fg2),
-        'task_room' => Icon(PhIcons.hash, size: 12, color: AppColors.fg2),
-        _ => Icon(PhIcons.bell, size: 12, color: AppColors.fg2),
+        'voice' => Icon(SolarIcons.microphone, size: 12, color: AppColors.fg2),
+        'task_room' => Icon(SolarIcons.hash, size: 12, color: AppColors.fg2),
+        _ => Icon(SolarIcons.bell, size: 12, color: AppColors.fg2),
       };
 
   Widget _buildDesktop(BuildContext context, AgentReach reach) {
@@ -361,7 +361,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                             style: sans(12, color: AppColors.fg1)),
                       ),
                       const SizedBox(width: 6),
-                      Icon(PhIcons.caretDown, size: 11, color: AppColors.fg3),
+                      Icon(SolarIcons.caretDown, size: 11, color: AppColors.fg3),
                     ],
                   ),
                 ),
@@ -458,7 +458,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        held ? PhIcons.bellSlash : PhIcons.bell,
+                        held ? SolarIcons.bellSlash : SolarIcons.bell,
                         size: 11,
                         color: held ? AppColors.fg3 : AppColors.fg2,
                       ),

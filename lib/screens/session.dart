@@ -1,4 +1,4 @@
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart' show QuietRow, QuietNeedsYou, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'

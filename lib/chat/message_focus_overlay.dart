@@ -4,7 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../platform.dart';
 import 'package:flutter/services.dart';
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 
 import '../dialog_widgets.dart';
 import '../glass.dart';
@@ -502,7 +502,7 @@ class _ReactionBar extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 36,
                     child: Center(
-                      child: Icon(PhIcons.plus, size: 16, color: AppColors.fg2),
+                      child: Icon(SolarIcons.plus, size: 16, color: AppColors.fg2),
                     ),
                   ),
                 ),
@@ -550,13 +550,13 @@ class _ActionsCard extends StatelessWidget {
               if (showReply)
                 _ActionRow(
                     label: 'Reply',
-                    icon: PhIcons.arrowElbowUpLeft,
+                    icon: SolarIcons.arrowElbowUpLeft,
                     onTap: onReply),
               if (showCopy)
-                _ActionRow(label: 'Copy', icon: PhIcons.copy, onTap: onCopy),
+                _ActionRow(label: 'Copy', icon: SolarIcons.copy, onTap: onCopy),
               if (showMore && onMore != null)
                 _ActionRow(
-                    label: 'More', icon: PhIcons.dotsThree, onTap: onMore!),
+                    label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
             ],
           ),
         ),
@@ -581,7 +581,7 @@ class _ActionsCard extends StatelessWidget {
             if (showReply)
               _ActionRow(
                 label: 'Reply',
-                icon: PhIcons.arrowElbowUpLeft,
+                icon: SolarIcons.arrowElbowUpLeft,
                 onTap: onReply,
               ),
             if (showReply && showCopy)
@@ -589,7 +589,7 @@ class _ActionsCard extends StatelessWidget {
             if (showCopy)
               _ActionRow(
                 label: 'Copy',
-                icon: PhIcons.copy,
+                icon: SolarIcons.copy,
                 onTap: onCopy,
               ),
           ],

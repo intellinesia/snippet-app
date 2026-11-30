@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../motion_routes.dart';
-import '../../phosphor_icons.dart';
+import '../../solar_icons.dart';
 
 import '../../api.dart';
 import '../../markdown_preview.dart';
@@ -214,8 +214,8 @@ class _TaskSheetState extends State<TaskSheet> {
   Widget _icons() => Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          _iconBtn(PhIcons.arrowUUpLeft, 'Refresh', _refresh),
-          _iconBtn(PhIcons.x, 'Close', widget.onClose),
+          _iconBtn(SolarIcons.arrowUUpLeft, 'Refresh', _refresh),
+          _iconBtn(SolarIcons.x, 'Close', widget.onClose),
         ]),
       );
 
@@ -291,16 +291,16 @@ class _TaskSheetState extends State<TaskSheet> {
         for (final e in entries) _update(e),
       _h2('Resources', 30),
       if (sessionId != null)
-        _resource(PhIcons.terminalWindow, 'Session',
+        _resource(SolarIcons.terminalWindow, 'Session',
             [if (who.isNotEmpty) who, if (folder.isNotEmpty) folder].join(' · '),
             onTap: _openSession),
       if (commits > 0 || files > 0)
-        _resource(PhIcons.gitBranch, 'Changes',
+        _resource(SolarIcons.gitBranch, 'Changes',
             [
               if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
               if (files > 0) '$files ${files == 1 ? 'file' : 'files'}',
             ].join(' · ')),
-      _resource(PhIcons.fileText, 'Open full details',
+      _resource(SolarIcons.fileText, 'Open full details',
           'Chat, crew, links and history',
           onTap: _openFull),
       if (inReview)
@@ -356,7 +356,7 @@ class _TaskSheetState extends State<TaskSheet> {
           height: 23,
           child: Center(
             child: turn
-                ? Icon(PhIcons.arrowsLeftRight,
+                ? Icon(SolarIcons.arrowsLeftRight,
                     size: 16, color: AppColors.fg3)
                 : Text('•', style: sans(14, color: AppColors.fg3)),
           ),

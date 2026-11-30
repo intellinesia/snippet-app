@@ -1,0 +1,7 @@
+Solar Icon Set by 480 Design (https://www.figma.com/community/file/1166831539721848736)
+Licensed under the Creative Commons Attribution 4.0 International licence
+(CC BY 4.0, https://creativecommons.org/licenses/by/4.0/).
+
+Solar.ttf is built from the Linear style (outlined) and Solar-Fill.ttf from the
+Bold style. The glyphs were converted to font outlines and their winding
+normalised; the drawings are otherwise unchanged.

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 
 import '../api.dart';
 import '../models.dart';
@@ -822,7 +822,7 @@ class SettingsPanelState extends State<SettingsPanel> {
                       style: Grouped.subStyle(),
                     ),
               leading: _SettingsTile(null,
-                  iconData: PhIcons.monitor, ok: active != null),
+                  iconData: SolarIcons.monitor, ok: active != null),
               chevron: true,
               onTap: () => widget.onSection?.call(SettingsPage.general),
             ),
@@ -1241,7 +1241,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         builder: (anchor) => _V5SettingsRow(
           label: i.label,
           subtitle: hostOf(i.url),
-          leading: _SettingsTile(null, iconData: PhIcons.monitor, ok: isActive),
+          leading: _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive),
           value: isActive ? 'Active' : (canConnect ? 'Connect' : null),
           trailing: const SizedBox.shrink(),
           onTap: () => _showMachineMenu(
@@ -1268,7 +1268,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           child: Row(
             children: [
               if (compact)
-                _SettingsTile(null, iconData: PhIcons.monitor, ok: isActive)
+                _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive)
               else
                 IconTile('server', tone: isActive ? Tone.ok : Tone.neutral),
               SizedBox(width: S.s12),
@@ -1972,7 +1972,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   border: Border.all(color: AppColors.border),
                 ),
                 alignment: Alignment.center,
-                child: Icon(PhIcons.monitor, size: 16, color: AppColors.fg1),
+                child: Icon(SolarIcons.monitor, size: 16, color: AppColors.fg1),
               ),
               Positioned(
                 right: -2,
@@ -2185,7 +2185,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (_instances.isEmpty && !_connecting)
         const SettingsGroup(children: [
           SettingsRow(
-            iconData: PhIcons.monitor,
+            iconData: SolarIcons.monitor,
             label: 'No saved machines',
             sub: 'Run snippet serve on one and add its link.',
           ),

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../api.dart';
 import '../../models.dart';
-import '../../phosphor_icons.dart';
+import '../../solar_icons.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../tap_detector.dart';
@@ -354,18 +354,18 @@ class _TaskListViewState extends State<TaskListView> {
           Builder(
               builder: (a) => _BarBtn(
                   label: 'Filter',
-                  icon: PhIcons.slidersHorizontal,
+                  icon: SolarIcons.slidersHorizontal,
                   onTap: () => _filterMenu(a))),
           const SizedBox(width: 6),
           Builder(
               builder: (a) => _BarBtn(
                   label: _sort.label,
-                  icon: PhIcons.caretUpDown,
+                  icon: SolarIcons.caretUpDown,
                   onTap: () => _sortMenu(a))),
           const SizedBox(width: 6),
           _BarBtn(
               label: 'New task',
-              icon: PhIcons.plus,
+              icon: SolarIcons.plus,
               onTap: () => setState(() => _creating = true)),
         ]),
       );

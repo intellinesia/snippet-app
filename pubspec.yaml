@@ -102,12 +102,12 @@ flutter:
     - assets/avatars/35/
     - assets/avatars/36/
   fonts:
-    - family: Phosphor
+    - family: Solar
       fonts:
-        - asset: assets/fonts/Phosphor.ttf
-    - family: PhosphorFill
+        - asset: assets/fonts/Solar.ttf
+    - family: SolarFill
       fonts:
-        - asset: assets/fonts/Phosphor-Fill.ttf
+        - asset: assets/fonts/Solar-Fill.ttf
     - family: Cove
       fonts:
         - asset: assets/fonts/Cove-400.ttf

@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'phosphor_icons.dart';
+import 'solar_icons.dart';
 
 import 'chat/message_focus_overlay.dart';
 import 'media_views.dart';
@@ -163,7 +163,7 @@ class QuotedReplyLine extends StatelessWidget {
           Container(width: 2, color: AppColors.fg3),
           const SizedBox(width: 10),
           if (deleted) ...[
-            Icon(PhIcons.x, size: 12, color: AppColors.fg3),
+            Icon(SolarIcons.x, size: 12, color: AppColors.fg3),
             const SizedBox(width: 6),
             Flexible(
               child: Text('Original message deleted',
@@ -285,7 +285,7 @@ class PendingReplyBanner extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 28,
                     child: Center(
-                        child: Icon(PhIcons.x, size: 12, color: AppColors.fg3)),
+                        child: Icon(SolarIcons.x, size: 12, color: AppColors.fg3)),
                   ),
                 ),
               ),
@@ -1069,7 +1069,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                     ),
                     alignment: Alignment.center,
                     child: Icon(
-                      PhIcons.arrowElbowUpLeft,
+                      SolarIcons.arrowElbowUpLeft,
                       size: 16,
                       color: armed ? AppColors.accent : AppColors.fg3,
                     ),
@@ -1237,7 +1237,7 @@ class DeskReactionChip extends StatelessWidget {
           Positioned(
               right: 0,
               top: 0,
-              child: Icon(PhIcons.plus, size: 9, color: AppColors.fg2)),
+              child: Icon(SolarIcons.plus, size: 9, color: AppColors.fg2)),
         ]),
       );
     }

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/phosphor_icons.dart';
+import 'package:snippet/solar_icons.dart';
 import 'package:snippet/screens/agent_view_mode.dart';
 import 'package:snippet/screens/agents_sidebar_panel.dart';
 import 'package:snippet/theme.dart';
@@ -113,7 +113,7 @@ void main() {
     expect(find.text('Nested QA session'), findsOneWidget);
     final chatIcon = tester
         .widget<Icon>(find.byKey(const ValueKey('nested-session-chat-icon')));
-    expect(chatIcon.icon, PhIcons.chatText);
+    expect(chatIcon.icon, SolarIcons.chatText);
     expect(
         tester.getSize(find.byKey(const ValueKey('nested-session-chat-icon'))),
         const Size(12, 12));

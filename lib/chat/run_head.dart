@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'chat_style.dart';
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 
 import '../mochi.dart';
 import '../platform.dart';
@@ -278,7 +278,7 @@ class MutedPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(PhIcons.bellSlash, size: 13, color: AppColors.fg2),
+          Icon(SolarIcons.bellSlash, size: 13, color: AppColors.fg2),
           const SizedBox(width: 4),
           Text('Muted',
               style: sans(11, weight: FontWeight.w500, color: AppColors.fg2)),
@@ -432,10 +432,10 @@ class SentMeta extends StatelessWidget {
     final children = <Widget>[
       switch (s) {
         SendState.sending => Spinner(size: 11, color: AppColors.fg3),
-        SendState.sent => Icon(PhIcons.check, size: 13, color: AppColors.fg3),
+        SendState.sent => Icon(SolarIcons.check, size: 13, color: AppColors.fg3),
         SendState.read =>
-          Icon(PhIcons.checkCircle, size: 13, color: AppColors.fg2),
-        SendState.failed => Icon(PhIcons.x, size: 13, color: AppColors.fg2),
+          Icon(SolarIcons.checkCircle, size: 13, color: AppColors.fg2),
+        SendState.failed => Icon(SolarIcons.x, size: 13, color: AppColors.fg2),
       },
       const SizedBox(width: 4),
       switch (s) {

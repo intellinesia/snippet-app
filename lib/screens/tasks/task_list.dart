@@ -1,5 +1,5 @@
 import '../../task_reason.dart';
-import '../../phosphor_icons.dart';
+import '../../solar_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../models.dart';
@@ -637,7 +637,7 @@ class PhoneTaskRow extends StatelessWidget {
                       width: 1.5),
                 ),
                 child: finished
-                    ? Icon(PhIcons.check, size: 14, color: AppColors.bg)
+                    ? Icon(SolarIcons.check, size: 14, color: AppColors.bg)
                     : null,
               ),
             ),

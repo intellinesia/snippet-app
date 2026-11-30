@@ -506,9 +506,9 @@ MarkdownStyleSheet thinkingMarkdownStyle(BuildContext context) {
 
 /// Live thinking/reasoning stream — full markdown, dimmed.
 
-/// Phosphor glyphs use 224 of their 256 grid, so a small lift keeps the ink
-/// level with the text beside it at 16 to 24 pt.
-const double _iconOptical = 1.08;
+/// Solar glyphs leave about 2 of their 24 units clear on each side, so a lift
+/// keeps the ink level with the text beside it at 16 to 24 pt.
+const double _iconOptical = 1.16;
 
 /// One step down the size scale for the drawn glyph, so icons read lighter
 /// beside their labels. The layout box and tap area keep the requested size.
@@ -534,7 +534,7 @@ double iconStep(double size) {
   return steps[size.round()] ?? size * 0.88;
 }
 
-/// One icon set (Phosphor) drawn from the bundled Phosphor fonts, in an explicit
+/// One icon set (Solar) drawn from the bundled Solar fonts, in an explicit
 /// square so glyphs never push their neighbours around.
 class AppIcon extends StatelessWidget {
   final String name;

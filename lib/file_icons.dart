@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
-import 'phosphor_icons.dart';
+import 'solar_icons.dart';
 
 const _orange = Color(0xFFD97757);
 const _blue = Color(0xFF8AB4F8);
@@ -21,28 +21,28 @@ String _ext(String name) {
 
 (IconData, Color)? _byName(String lower) {
   if (lower == '.env' || lower.startsWith('.env.')) {
-    return (PhIcons.file, _amber);
+    return (SolarIcons.file, _amber);
   }
   if (lower.startsWith('license') ||
       lower.startsWith('licence') ||
       lower == 'copying') {
-    return (PhIcons.file, _amber);
+    return (SolarIcons.file, _amber);
   }
-  if (lower.startsWith('readme')) return (PhIcons.fileText, _blue);
-  if (lower.startsWith('changelog')) return (PhIcons.file, _blue);
+  if (lower.startsWith('readme')) return (SolarIcons.fileText, _blue);
+  if (lower.startsWith('changelog')) return (SolarIcons.file, _blue);
   if (lower == 'dockerfile' ||
       lower.startsWith('dockerfile.') ||
       lower.startsWith('docker-compose') ||
       lower.startsWith('compose.')) {
-    return (PhIcons.file, _blue);
+    return (SolarIcons.file, _blue);
   }
   if (lower == 'makefile' ||
       lower == 'justfile' ||
       lower == 'procfile' ||
       lower == 'rakefile') {
-    return (PhIcons.terminalWindow, _orange);
+    return (SolarIcons.terminalWindow, _orange);
   }
-  if (lower.startsWith('.git')) return (PhIcons.gitDiff, _orange);
+  if (lower.startsWith('.git')) return (SolarIcons.gitDiff, _orange);
   if (const {
     'package.json',
     'cargo.toml',
@@ -59,13 +59,13 @@ String _ext(String name) {
     'deno.json',
     'bun.lockb',
   }.contains(lower)) {
-    return (PhIcons.file, _green);
+    return (SolarIcons.file, _green);
   }
   if (lower.endsWith('.lock') ||
       lower.endsWith('-lock.json') ||
       lower.endsWith('-lock.yaml') ||
       lower == 'go.sum') {
-    return (PhIcons.file, _grey);
+    return (SolarIcons.file, _grey);
   }
   if (lower.startsWith('tsconfig') ||
       lower.startsWith('jsconfig') ||
@@ -77,7 +77,7 @@ String _ext(String name) {
       lower == 'analysis_options.yaml' ||
       lower.startsWith('.npmrc') ||
       lower.startsWith('.nvmrc')) {
-    return (PhIcons.file, _teal);
+    return (SolarIcons.file, _teal);
   }
   return null;
 }
@@ -87,38 +87,38 @@ String _ext(String name) {
   final named = _byName(lower);
   if (named != null) return named;
   return switch (_ext(lower)) {
-    'rs' => (PhIcons.fileCode, _orange),
+    'rs' => (SolarIcons.fileCode, _orange),
     'swift' || 'kt' || 'kts' || 'java' || 'scala' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _orange
       ),
-    'dart' || 'go' || 'py' || 'pyi' => (PhIcons.fileCode, _blue),
+    'dart' || 'go' || 'py' || 'pyi' => (SolarIcons.fileCode, _blue),
     'c' || 'h' || 'cc' || 'cpp' || 'hpp' || 'cs' || 'm' || 'mm' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _blue
       ),
-    'ts' || 'tsx' || 'mts' || 'cts' => (PhIcons.fileCode, _blue),
-    'js' || 'jsx' || 'mjs' || 'cjs' => (PhIcons.fileCode, _yellow),
+    'ts' || 'tsx' || 'mts' || 'cts' => (SolarIcons.fileCode, _blue),
+    'js' || 'jsx' || 'mjs' || 'cjs' => (SolarIcons.fileCode, _yellow),
     'rb' || 'erb' || 'ex' || 'exs' || 'erl' || 'clj' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _red
       ),
     'php' || 'lua' || 'zig' || 'nim' || 'jl' || 'r' || 'hs' || 'ml' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _purple
       ),
-    'vue' || 'svelte' || 'astro' => (PhIcons.fileCode, _green),
-    'html' || 'htm' || 'xml' || 'xhtml' => (PhIcons.fileCode, _orange),
+    'vue' || 'svelte' || 'astro' => (SolarIcons.fileCode, _green),
+    'html' || 'htm' || 'xml' || 'xhtml' => (SolarIcons.fileCode, _orange),
     'css' || 'scss' || 'sass' || 'less' || 'styl' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _purple
       ),
     'sql' || 'prisma' || 'graphql' || 'gql' || 'proto' => (
-        PhIcons.fileCode,
+        SolarIcons.fileCode,
         _teal
       ),
     'json' || 'jsonc' || 'json5' || 'jsonl' || 'ndjson' => (
-        PhIcons.code,
+        SolarIcons.code,
         _yellow
       ),
     'yaml' ||
@@ -130,21 +130,21 @@ String _ext(String name) {
     'properties' ||
     'plist' ||
     'env' =>
-      (PhIcons.file, _green),
+      (SolarIcons.file, _green),
     'md' || 'mdx' || 'markdown' || 'rst' || 'adoc' || 'org' || 'tex' => (
-        PhIcons.fileText,
+        SolarIcons.fileText,
         _blue
       ),
-    'txt' || 'rtf' => (PhIcons.fileText, _grey),
-    'log' => (PhIcons.file, _grey),
-    'pdf' => (PhIcons.fileText, _red),
-    'doc' || 'docx' || 'odt' || 'pages' => (PhIcons.fileText, _blue),
+    'txt' || 'rtf' => (SolarIcons.fileText, _grey),
+    'log' => (SolarIcons.file, _grey),
+    'pdf' => (SolarIcons.fileText, _red),
+    'doc' || 'docx' || 'odt' || 'pages' => (SolarIcons.fileText, _blue),
     'csv' || 'tsv' || 'xls' || 'xlsx' || 'ods' || 'numbers' || 'parquet' => (
-        PhIcons.table,
+        SolarIcons.table,
         _green
       ),
-    'ppt' || 'pptx' || 'odp' => (PhIcons.filmStrip, _orange),
-    'ipynb' => (PhIcons.chartLine, _orange),
+    'ppt' || 'pptx' || 'odp' => (SolarIcons.filmStrip, _orange),
+    'ipynb' => (SolarIcons.chartLine, _orange),
     'png' ||
     'jpg' ||
     'jpeg' ||
@@ -157,15 +157,15 @@ String _ext(String name) {
     'tif' ||
     'tiff' ||
     'psd' =>
-      (PhIcons.image, _purple),
-    'svg' => (PhIcons.image, _yellow),
-    'fig' || 'sketch' || 'xd' => (PhIcons.image, _red),
+      (SolarIcons.image, _purple),
+    'svg' => (SolarIcons.image, _yellow),
+    'fig' || 'sketch' || 'xd' => (SolarIcons.image, _red),
     'mp4' || 'mov' || 'webm' || 'mkv' || 'avi' || 'm4v' => (
-        PhIcons.filmStrip,
+        SolarIcons.filmStrip,
         _red
       ),
     'mp3' || 'wav' || 'm4a' || 'flac' || 'ogg' || 'aac' || 'aiff' => (
-        PhIcons.musicNote,
+        SolarIcons.musicNote,
         _purple
       ),
     'zip' ||
@@ -179,44 +179,44 @@ String _ext(String name) {
     'rar' ||
     'jar' ||
     'war' =>
-      (PhIcons.file, _amber),
+      (SolarIcons.file, _amber),
     'apk' || 'aab' || 'ipa' || 'dmg' || 'pkg' || 'deb' || 'rpm' || 'msi' => (
-        PhIcons.file,
+        SolarIcons.file,
         _amber
       ),
     'sh' || 'bash' || 'zsh' || 'fish' || 'ps1' || 'bat' || 'cmd' || 'nu' => (
-        PhIcons.terminalWindow,
+        SolarIcons.terminalWindow,
         _green
       ),
     'ttf' || 'otf' || 'woff' || 'woff2' || 'eot' => (
-        PhIcons.fileText,
+        SolarIcons.fileText,
         _red
       ),
     'pem' || 'crt' || 'cer' || 'p12' || 'pfx' || 'pub' || 'gpg' || 'asc' => (
-        PhIcons.file,
+        SolarIcons.file,
         _amber
       ),
-    'diff' || 'patch' => (PhIcons.gitDiff, _orange),
-    'db' || 'sqlite' || 'sqlite3' || 'wal' => (PhIcons.database, _teal),
+    'diff' || 'patch' => (SolarIcons.gitDiff, _orange),
+    'db' || 'sqlite' || 'sqlite3' || 'wal' => (SolarIcons.database, _teal),
     'glb' || 'gltf' || 'obj' || 'fbx' || 'stl' || 'blend' || 'usdz' => (
-        PhIcons.file,
+        SolarIcons.file,
         _purple
       ),
     'wasm' || 'so' || 'dylib' || 'dll' || 'exe' || 'bin' || 'o' || 'a' => (
-        PhIcons.file,
+        SolarIcons.file,
         _grey
       ),
-    'lock' => (PhIcons.file, _grey),
-    'csr' || 'sig' => (PhIcons.file, _amber),
-    _ => (PhIcons.file, _grey),
+    'lock' => (SolarIcons.file, _grey),
+    'csr' || 'sig' => (SolarIcons.file, _amber),
+    _ => (SolarIcons.file, _grey),
   };
 }
 
 (IconData, Color) folderIconFor(String name, {bool open = false}) {
   final l = name.toLowerCase();
   return switch (l) {
-    '.git' => (PhIcons.gitBranch, _orange),
-    '.github' || '.gitlab' || '.circleci' => (PhIcons.gitBranch, _grey),
+    '.git' => (SolarIcons.gitBranch, _orange),
+    '.github' || '.gitlab' || '.circleci' => (SolarIcons.gitBranch, _grey),
     'src' ||
     'lib' ||
     'app' ||
@@ -228,7 +228,7 @@ String _ext(String name) {
     'crates' ||
     'components' ||
     'modules' =>
-      (PhIcons.folder, _blue),
+      (SolarIcons.folder, _blue),
     'test' ||
     'tests' ||
     '__tests__' ||
@@ -238,9 +238,9 @@ String _ext(String name) {
     'integration_test' ||
     'testdata' ||
     'fixtures' =>
-      (PhIcons.folder, _green),
+      (SolarIcons.folder, _green),
     'docs' || 'doc' || 'documentation' || 'wiki' || 'notes' => (
-        PhIcons.folder,
+        SolarIcons.folder,
         _blue
       ),
     'node_modules' ||
@@ -250,7 +250,7 @@ String _ext(String name) {
     'venv' ||
     '.dart_tool' ||
     'pods' =>
-      (PhIcons.folder, _grey),
+      (SolarIcons.folder, _grey),
     'build' ||
     'dist' ||
     'out' ||
@@ -261,7 +261,7 @@ String _ext(String name) {
     'release' ||
     'bin' ||
     'obj' =>
-      (PhIcons.folder, _grey),
+      (SolarIcons.folder, _grey),
     'config' ||
     '.config' ||
     '.vscode' ||
@@ -269,9 +269,9 @@ String _ext(String name) {
     'settings' ||
     '.claude' ||
     '.cursor' =>
-      (PhIcons.folder, _teal),
+      (SolarIcons.folder, _teal),
     'scripts' || 'tools' || 'hack' || 'ci' || '.husky' => (
-        PhIcons.folder,
+        SolarIcons.folder,
         _green
       ),
     'assets' ||
@@ -284,25 +284,25 @@ String _ext(String name) {
     'fonts' ||
     'res' ||
     'resources' =>
-      (PhIcons.folderStar, _purple),
-    'secrets' || 'keys' || '.ssh' || 'certs' => (PhIcons.folder, _amber),
+      (SolarIcons.folderStar, _purple),
+    'secrets' || 'keys' || '.ssh' || 'certs' => (SolarIcons.folder, _amber),
     'tmp' || 'temp' || 'cache' || '.cache' || 'logs' => (
-        PhIcons.folder,
+        SolarIcons.folder,
         _grey
       ),
     'android' || 'ios' || 'macos' || 'linux' || 'windows' || 'web' => (
-        PhIcons.folder,
+        SolarIcons.folder,
         _green
       ),
     'migrations' || 'db' || 'data' || 'database' => (
-        PhIcons.folder,
+        SolarIcons.folder,
         _teal
       ),
     'examples' || 'samples' || 'demo' || 'templates' => (
-        PhIcons.kanban,
+        SolarIcons.kanban,
         _yellow
       ),
-    _ => (open ? PhIcons.folderOpen : PhIcons.folder, _grey),
+    _ => (open ? SolarIcons.folderOpen : SolarIcons.folder, _grey),
   };
 }
 
@@ -378,7 +378,7 @@ class FileGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppColors.fg3;
     if (isDir) {
-      return Icon(open ? PhIcons.folderOpen : PhIcons.folder,
+      return Icon(open ? SolarIcons.folderOpen : SolarIcons.folder,
           size: size, color: color);
     }
     return Icon(fileIconFor(name).$1, size: size, color: color);

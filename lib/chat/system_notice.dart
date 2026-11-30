@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../envelope.dart';
 import '../mochi.dart';
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -408,22 +408,22 @@ SystemNotice? parseSystemNotice(String raw) {
 /// Desktop icon per notice kind (MSG-12..18): stop, arrow right, member,
 /// clock or eye, rewind, compress; the phone keeps [SystemNotice.icon].
 IconData _deskIcon(SystemNotice n) => switch (n.kind) {
-      'session_stopped' => PhIcons.stop,
-      'routing' => PhIcons.arrowRight,
-      'group_added' || 'member_added' => PhIcons.userPlus,
-      'group_removed' || 'member_removed' => PhIcons.user,
-      'wake' || 'automated_wake' => PhIcons.clock,
-      'watch' || 'file_watch' => PhIcons.eye,
-      'rewind' => PhIcons.clockCounterClockwise,
-      'compaction' || 'compacted' || 'lean_continuation' => PhIcons.arrowsIn,
-      'reflection' || 'reflect' => PhIcons.sparkle,
-      'task_cancelled' => PhIcons.xCircle,
-      'session_question' => PhIcons.question,
-      'owed_reply' || 'lane_message' || 'reaction' => PhIcons.chatText,
-      'managed_by' || 'handoff' || 'lane_offer' => PhIcons.arrowsLeftRight,
-      'session_artifact' => PhIcons.file,
-      'review_due' || 'review_request' || 'review_findings' => PhIcons.eye,
-      _ => PhIcons.info,
+      'session_stopped' => SolarIcons.stop,
+      'routing' => SolarIcons.arrowRight,
+      'group_added' || 'member_added' => SolarIcons.userPlus,
+      'group_removed' || 'member_removed' => SolarIcons.user,
+      'wake' || 'automated_wake' => SolarIcons.clock,
+      'watch' || 'file_watch' => SolarIcons.eye,
+      'rewind' => SolarIcons.clockCounterClockwise,
+      'compaction' || 'compacted' || 'lean_continuation' => SolarIcons.arrowsIn,
+      'reflection' || 'reflect' => SolarIcons.sparkle,
+      'task_cancelled' => SolarIcons.xCircle,
+      'session_question' => SolarIcons.question,
+      'owed_reply' || 'lane_message' || 'reaction' => SolarIcons.chatText,
+      'managed_by' || 'handoff' || 'lane_offer' => SolarIcons.arrowsLeftRight,
+      'session_artifact' => SolarIcons.file,
+      'review_due' || 'review_request' || 'review_findings' => SolarIcons.eye,
+      _ => SolarIcons.info,
     };
 
 /// The notice in a transcript; tap opens the full note when there is one.

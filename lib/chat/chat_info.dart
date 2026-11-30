@@ -39,7 +39,7 @@ import '../screens/tasks/task_common.dart' show openTaskDetail;
 import 'agent_panel_body.dart';
 import '../settings_form.dart'
     show Grouped, SettingsGroup, SettingsHero, SettingsRow, SettingsSwitch;
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 
 /// Lets rows inside a docked [AgentInfoPanel] push a nested page instead of
 /// opening a popover or sheet. Absent everywhere else, so the same rows keep
@@ -534,7 +534,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
               AgentPageRow(
                   label: 'Appearance',
                   subtitle: 'Avatar and colour across the app',
-                  iconData: PhIcons.star,
+                  iconData: SolarIcons.star,
                   onTap: () => _openAppearance(ctx)),
             ]),
         const AgentPageCaption('Work'),
@@ -549,18 +549,18 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
             AgentPageRow(
                 label: 'Board',
                 subtitle: 'What it dispatched, reported and noted',
-                iconData: PhIcons.columns,
+                iconData: SolarIcons.columns,
                 onTap: () => _go(widget.onOpenBoard!)),
           if (widget.onOpenDesk != null && !mc)
             AgentPageRow(
                 label: 'Desk session',
                 subtitle: 'The conversation where its mail arrives',
-                iconData: PhIcons.chatCircle,
+                iconData: SolarIcons.chatCircle,
                 onTap: () => _go(widget.onOpenDesk!)),
           AgentPageRow(
               label: 'Memory',
               subtitle: 'What this agent remembers',
-              iconData: PhIcons.bookOpen,
+              iconData: SolarIcons.bookOpen,
               onTap: () => _openMemory(ctx)),
         ]),
         // Destructive last, in its own group, away from everyday rows.

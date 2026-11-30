@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../models.dart';
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../desktop_layout.dart';
@@ -390,7 +390,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               child: Row(children: [
                 const SizedBox(width: 8),
-                Icon(PhIcons.magnifyingGlass, size: 13, color: AppColors.fg2),
+                Icon(SolarIcons.magnifyingGlass, size: 13, color: AppColors.fg2),
                 const SizedBox(width: 6),
                 Expanded(
                   child: TextField(
@@ -420,7 +420,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 if (_query.text.isNotEmpty)
                   _ChromeButton(
                     key: const Key('settings-search-clear'),
-                    icon: PhIcons.x,
+                    icon: SolarIcons.x,
                     label: 'Clear search',
                     size: 28,
                     iconSize: 12,
@@ -580,7 +580,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 key: const Key('settings-picker'),
                 label: settingsPageGroup(_page),
                 semanticLabel: 'Settings pages, ${settingsPageLabel(_page)}',
-                trailing: PhIcons.caretDown,
+                trailing: SolarIcons.caretDown,
                 onTap: () => _showPicker(ctx),
               ),
             ),
@@ -713,7 +713,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   sortKey: const OrdinalSortKey(0),
                   child: _ChromeButton(
                     key: const Key('settings-close'),
-                    icon: PhIcons.x,
+                    icon: SolarIcons.x,
                     label: 'Close settings',
                     size: 28,
                     iconSize: 14,
@@ -762,7 +762,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               constraints: const BoxConstraints(minHeight: 28),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const SizedBox(width: 8),
-                Icon(PhIcons.arrowLeft, size: 13, color: AppColors.fg2),
+                Icon(SolarIcons.arrowLeft, size: 13, color: AppColors.fg2),
                 const SizedBox(width: 6),
                 Text('Back to ${widget.host.backLabel}',
                     style: sans(12, color: AppColors.fg2)),
@@ -816,7 +816,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(PhIcons.magnifyingGlass, size: 16, color: AppColors.fg3),
+            Icon(SolarIcons.magnifyingGlass, size: 16, color: AppColors.fg3),
             const SizedBox(height: 12),
             Semantics(
               liveRegion: true,
@@ -986,7 +986,7 @@ class _ResultRow extends StatelessWidget {
                 Text('$group / ${row.label}',
                     style: sans(12, color: AppColors.fg2)),
                 const SizedBox(width: 8),
-                Icon(PhIcons.caretRight, size: 12, color: AppColors.fg2),
+                Icon(SolarIcons.caretRight, size: 12, color: AppColors.fg2),
               ]),
             ),
           ]),
@@ -1205,7 +1205,7 @@ class _CrumbBackState extends State<_CrumbBack> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(PhIcons.arrowLeft, size: 13, color: color),
+              Icon(SolarIcons.arrowLeft, size: 13, color: color),
               const SizedBox(width: 6),
               Text(widget.label,
                   style: sans(13, weight: W.body, color: color)),

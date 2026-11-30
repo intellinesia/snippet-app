@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../phosphor_icons.dart';
+import '../solar_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
 /// One row in the settings page list shared by the dialog's list column and
@@ -23,7 +23,7 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
         page: SettingsPage.general,
         label: 'Machines',
         icon: null,
-        iconData: PhIcons.monitor,
+        iconData: SolarIcons.monitor,
       ),
     ],
   ),
