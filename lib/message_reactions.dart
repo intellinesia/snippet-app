@@ -307,7 +307,8 @@ class PendingReplyBanner extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 28,
                     child: Center(
-                        child: Icon(SolarIcons.x, size: 12, color: AppColors.fg3)),
+                        child:
+                            Icon(SolarIcons.x, size: 12, color: AppColors.fg3)),
                   ),
                 ),
               ),
@@ -555,6 +556,7 @@ Future<void> showMessageContextMenu(
   String selection = '',
   VoidCallback? onReply,
   ValueChanged<String>? onReact,
+  VoidCallback? onInfo,
 }) async {
   // One menu at a time: a second right-click while open must not stack another.
   if (_messageMenuOpen) return;
@@ -566,6 +568,7 @@ Future<void> showMessageContextMenu(
         react: onReact != null,
         actions: [
           if (onReply != null) ('reply', 'reply', 'Reply'),
+          if (onInfo != null) ('info', 'info', 'Message info'),
           if (selection.trim().isNotEmpty)
             ('copy-selection', 'copy', 'Copy selection'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy message'),
@@ -576,6 +579,8 @@ Future<void> showMessageContextMenu(
   if (picked == null) return;
   if (picked == 'reply') {
     onReply?.call();
+  } else if (picked == 'info') {
+    onInfo?.call();
   } else if (picked == 'copy' || picked == 'copy-selection') {
     await Clipboard.setData(
         ClipboardData(text: picked == 'copy' ? text : selection));
@@ -908,6 +913,7 @@ class MessageBubbleInteractive extends StatefulWidget {
     this.mine = false,
     this.onReply,
     this.onReact,
+    this.onInfo,
     this.focusBuilder,
     required this.builder,
   });
@@ -916,6 +922,7 @@ class MessageBubbleInteractive extends StatefulWidget {
   final bool mine;
   final VoidCallback? onReply;
   final ValueChanged<String>? onReact;
+  final VoidCallback? onInfo;
   final WidgetBuilder? focusBuilder;
   final Widget Function(
           BuildContext context, VoidCallback openActions, GlobalKey bubbleKey)
@@ -1005,6 +1012,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
         selection: _selection.value,
         onReply: widget.onReply,
         onReact: widget.onReact,
+        onInfo: widget.onInfo,
       );
     });
   }
@@ -1026,6 +1034,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       text: widget.text,
       onReply: widget.onReply,
       onReact: react,
+      onInfo: widget.onInfo,
       quickReactions: react != null ? kMessageReactions : const [],
       moreReactions: react != null ? kMoreReactions : const [],
     );

@@ -7,6 +7,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'ambient/live_caption.dart';
 import 'api.dart';
+import 'models.dart';
 
 typedef DeviceEventFrame = Map<String, dynamic>;
 typedef SwrTrigger = bool Function(DeviceEventFrame event);
@@ -241,21 +242,28 @@ class Swr<T> {
 
   static bool coordination(DeviceEventFrame e) =>
       e['kind'] == 'coordination_event' ||
-      e['kind'] == 'coordination_event_updated';
+      e['kind'] == 'coordination_event_updated' ||
+      GroupReceiptFrame.parse(e) != null;
+
+  static bool _sameThread(String a, String b) =>
+      a == b || a == 'group:$b' || b == 'group:$a';
 
   static bool coordinationForThread(DeviceEventFrame e, String? threadId) {
     if (e['kind'] == 'coordination_event') return true;
-    if (e['kind'] != 'coordination_event_updated') return false;
-    final updatedThread = '${e['thread_id'] ?? ''}'.trim();
+    final receipt = GroupReceiptFrame.parse(e);
+    if (e['kind'] != 'coordination_event_updated' && receipt == null) {
+      return false;
+    }
+    final updatedThread =
+        (receipt?.threadId ?? '${e['thread_id'] ?? ''}').trim();
     if (updatedThread.isEmpty || threadId == null || threadId.isEmpty) {
       return true;
     }
-    return updatedThread == threadId;
+    return _sameThread(updatedThread, threadId);
   }
 
   static bool sessionStatus(DeviceEventFrame e) =>
-      (e['status'] as String?)?.isNotEmpty == true ||
-      e['kind'] == 'session_pr';
+      (e['status'] as String?)?.isNotEmpty == true || e['kind'] == 'session_pr';
 
   final SwrEntry<T> entry;
   final Duration dedupe;

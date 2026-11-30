@@ -38,6 +38,8 @@ GroupSummary _group(
   String? lastEventAt,
   String? createdAt,
   int unread = 0,
+  String? status,
+  String? archivedAt,
   String? previewBody,
   String previewFrom = 'snippet',
   List<String> replying = const [],
@@ -52,6 +54,8 @@ GroupSummary _group(
       if (lastEventAt != null) 'last_event_at': lastEventAt,
       'created_at': createdAt ?? '2026-11-22T10:00:00Z',
       'unread': unread,
+      if (status != null) 'status': status,
+      if (archivedAt != null) 'archived_at': archivedAt,
       if (previewBody != null)
         'last_message': {
           'from_kind': previewFrom == 'human' ? 'human' : 'agent',
@@ -239,6 +243,16 @@ void main() {
         _group('d', 'Created only', createdAt: '2026-11-22T13:00:00Z'),
       ]);
       expect([for (final g in groups) g.id], ['c', 'd', 'a', 'b']);
+    });
+
+    test('sortedGroups hides archived groups returned by an older daemon', () {
+      final groups = sortedGroups([
+        _group('active', 'Active'),
+        _group('archived-status', 'Archived status', status: 'archived'),
+        _group('archived-at', 'Archived timestamp',
+            archivedAt: '2026-11-22T15:00:00Z'),
+      ]);
+      expect([for (final g in groups) g.id], ['active']);
     });
 
     test('groupMatchesQuery matches title, preview, and member names or ids',

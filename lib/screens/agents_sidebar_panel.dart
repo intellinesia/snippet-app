@@ -559,7 +559,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     final ordered = (q.isEmpty
         ? [...agents]
         : agents.where((a) => _agentMatchesMetadata(a, q)).toList());
-    final groups = (_groups.data ?? const <GroupSummary>[])
+    final groups = visibleGroups(_groups.data ?? const <GroupSummary>[])
         .where((g) => q.isEmpty || g.title.toLowerCase().contains(q))
         .toList();
     final groupTitles = {for (final g in groups) g.id: g.title};

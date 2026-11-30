@@ -118,14 +118,14 @@ void main() {
     expect(t.getSize(box.first).width, userBubbleCap(720));
   });
 
-  testWidgets('MSG-01 meta: sending, read and failed with a 28 Retry',
+  testWidgets('MSG-01 meta: sending, delivered and failed with a 28 Retry',
       (t) async {
     var retried = false;
     await pump(
       t,
       Column(children: [
         const SentMeta(time: '11:06', state: SendState.sending),
-        const SentMeta(time: '11:06', read: 'Read 11:06'),
+        const SentMeta(time: '11:06', delivered: true),
         SentMeta(
             time: '11:06',
             state: SendState.failed,
@@ -133,7 +133,8 @@ void main() {
       ]),
     );
     expect(find.text('Sending'), findsOneWidget);
-    expect(find.text('Read 11:06'), findsOneWidget);
+    expect(find.text('11:06'), findsOneWidget);
+    expect(find.text('Read 11:06'), findsNothing);
     expect(find.text('Not delivered'), findsOneWidget);
     final retry = find.widgetWithText(ChatButton, 'Retry');
     expect(t.getSize(retry).height, 28);

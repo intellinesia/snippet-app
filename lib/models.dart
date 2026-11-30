@@ -1694,6 +1694,13 @@ class GroupSummary {
   bool get hasUnread => unread > 0;
 }
 
+/// Groups that belong in normal chat/group lists. Archived rooms remain
+/// reachable only through explicit deep links or reopen paths.
+List<GroupSummary> visibleGroups(Iterable<GroupSummary> groups) => [
+      for (final g in groups)
+        if (!g.isArchived) g,
+    ];
+
 /// Per-recipient state for one group post. The receipt contract is optional:
 /// older daemons omit it entirely, and timestamps may arrive as ISO strings or
 /// unix seconds while the deployment rolls out.
@@ -1762,6 +1769,33 @@ DateTime? _receiptTime(Object? value) {
     return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
   }
   return null;
+}
+
+/// One live receipt frame from the daemon. All fields are optional in the
+/// client so older or partially rolled-out daemons cannot break parsing.
+class GroupReceiptFrame {
+  final String kind;
+  final String eventId;
+  final String threadId;
+  final String agentId;
+  final DateTime? at;
+
+  GroupReceiptFrame.fromJson(Map<String, dynamic> j)
+      : kind = j['kind'] as String? ?? '',
+        eventId = j['event_id'] as String? ?? '',
+        threadId = j['thread_id'] as String? ?? '',
+        agentId = j['agent_id'] as String? ?? '',
+        at = _receiptTime(j['at']);
+
+  static GroupReceiptFrame? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final frame = GroupReceiptFrame.fromJson(raw.cast<String, dynamic>());
+    if (frame.kind != 'group_message.delivered' &&
+        frame.kind != 'group_message.seen') {
+      return null;
+    }
+    return frame;
+  }
 }
 
 class CoordinationEvent {

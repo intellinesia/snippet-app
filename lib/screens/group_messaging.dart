@@ -17,6 +17,7 @@ import '../drafts.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
+import '../chat/message_info.dart';
 import '../chat/group_post.dart';
 import '../chat/signal_row.dart' show prettyModel, prettyProvider, profileMeta;
 import '../message_reactions.dart';
@@ -1285,7 +1286,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   Future<void> _reloadGroup() async {
     final List<GroupSummary> all;
     try {
-      all = await widget.client.groups();
+      all = await widget.client.groupsIncludingArchived();
     } catch (_) {
       return;
     }
@@ -1638,88 +1639,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     return null;
   }
 
-  String? _readByLine(CoordinationEvent e) {
-    String nameList(List<String> ids) {
-      final shown = [for (final id in ids) _agentName(id)];
-      if (shown.length == 1) return shown.first;
-      if (shown.length == 2) return '${shown[0]} and ${shown[1]}';
-      return '${shown.sublist(0, shown.length - 1).join(', ')} and ${shown.last}';
-    }
-
-    final receipts = e.receipts?.agents ?? const <GroupAgentReceipt>[];
-    if (receipts.isNotEmpty) {
-      final byState = <String, List<String>>{
-        'replied': [],
-        'seen': [],
-        'delivered': [],
-        'queued': [],
-        'skipped': [],
-      };
-      for (final r in receipts) {
-        if (r.agentId.trim().isEmpty) continue;
-        final state = byState.containsKey(r.bestState) ? r.bestState : 'queued';
-        byState[state]!.add(r.agentId);
-      }
-      final parts = <String>[
-        if (byState['replied']!.isNotEmpty)
-          'Replied by ${nameList(byState['replied']!)}',
-        if (byState['seen']!.isNotEmpty)
-          'Seen by ${nameList(byState['seen']!)}',
-        if (byState['delivered']!.isNotEmpty)
-          'Delivered to ${nameList(byState['delivered']!)}',
-        if (byState['queued']!.isNotEmpty)
-          'Queued for ${nameList(byState['queued']!)}',
-        if (byState['skipped']!.isNotEmpty)
-          'Skipped by ${nameList(byState['skipped']!)}',
-      ];
-      if (parts.isNotEmpty) return parts.join(' · ');
-    }
-    final ids = <String>[];
-    final readBy = e.payload['read_by'];
-    if (readBy is List) {
-      for (final item in readBy) {
-        final s = item?.toString().trim() ?? '';
-        if (s.isNotEmpty && s != 'human' && s != 'local' && !ids.contains(s)) {
-          ids.add(s);
-        }
-      }
-    }
-    final deliveries = e.payload['deliveries'];
-    if (deliveries is Map) {
-      for (final entry in deliveries.entries) {
-        final k = entry.key.toString().trim();
-        final v = entry.value;
-        if (k.isNotEmpty &&
-            k != 'human' &&
-            k != 'local' &&
-            v is Map &&
-            v['read_at'] != null &&
-            !ids.contains(k)) {
-          ids.add(k);
-        }
-      }
-    } else if (deliveries is List) {
-      for (final item in deliveries) {
-        if (item is Map && item['read_at'] != null) {
-          final k = (item['recipient_id'] ?? item['agent_id'] ?? '')
-              .toString()
-              .trim();
-          if (k.isNotEmpty &&
-              k != 'human' &&
-              k != 'local' &&
-              !ids.contains(k)) {
-            ids.add(k);
-          }
-        }
-      }
-    }
-    if (ids.isEmpty) return null;
-    final names = [for (final id in ids) _agentName(id)];
-    if (names.length == 1) return 'Read by ${names.first}';
-    if (names.length == 2) return 'Read by ${names[0]} and ${names[1]}';
-    return 'Read by ${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-  }
-
   Widget _body({required bool hideChrome}) {
     final topPad = hideChrome ? 12.0 : StageBar.height;
     if (_loading) {
@@ -1833,13 +1752,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           cards.containsKey(e) ||
           eventChoices(e).isNotEmpty,
     );
-    int? lastHumanIndex;
-    for (var i = visible.length - 1; i >= 0; i--) {
-      if (visible[i].actorKind == 'human' && _systemText(visible[i]) == null) {
-        lastHumanIndex = i;
-        break;
-      }
-    }
     final typing = _typingStatus() != null;
     if (!_rowsSeeded) {
       _rowsSeeded = true;
@@ -1962,7 +1874,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           final headerTime = at != null &&
               (prevAt == null ||
                   at.difference(prevAt).abs() >= const Duration(minutes: 10));
-          final readLine = i == lastHumanIndex ? _readByLine(e) : null;
           final unreadHere = kMobile &&
               _unreadDividerSequence != null &&
               _unreadDividerSequence! > 0 &&
@@ -1975,7 +1886,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               run: run,
               stamp: stamp,
               headerTime: headerTime,
-              readLine: readLine,
               reactions: reactionsByTarget[e.eventId] ?? const [],
             ),
           );
@@ -2147,7 +2057,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     required ({bool first, bool last}) run,
     required (String, String)? stamp,
     bool headerTime = true,
-    required String? readLine,
     List<ReactionGroup> reactions = const [],
   }) {
     final sys = _systemText(e);
@@ -2223,6 +2132,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           share: card != null ? 1 : 0.82,
           child: child,
         );
+    final receiptSending = mine && e.eventId.startsWith('local-');
+    final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
     final mineAt = !kMobile && mine && run.last ? _eventTime(e) : null;
     return Padding(
       padding: EdgeInsets.only(top: topGap),
@@ -2250,6 +2161,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     text: e.body,
                     mine: mine,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
+                    onInfo: () => showGroupMessageInfo(
+                      context,
+                      event: e,
+                      agentName: _agentName,
+                    ),
                     focusBuilder: (_) => buildContent(),
                     builder: (_, __, bubbleKey) => _rowFor(
                       lane: lane,
@@ -2276,12 +2192,20 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                             ),
                     ),
                   ))),
+          if (mine && kMobile)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ReceiptTicks(
+                delivered: receiptDelivered,
+                sending: receiptSending,
+              ),
+            ),
           if (mineAt != null)
             SentMeta(
-                time: _dayTimeStamp(mineAt).$2,
-                read: readLine,
-                state:
-                    e.eventId.startsWith('local-') ? SendState.sending : null),
+              time: _dayTimeStamp(mineAt).$2,
+              delivered: receiptDelivered,
+              state: receiptSending ? SendState.sending : null,
+            ),
           if (!kMobile) _deskReactions(e, reactions, mine: mine),
           if (choices.isNotEmpty)
             LayoutBuilder(
@@ -2304,8 +2228,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 );
               },
             ),
-          if (readLine != null && kMobile)
-            ChatSystemLine(readLine, align: Alignment.centerRight),
         ],
       ),
     );

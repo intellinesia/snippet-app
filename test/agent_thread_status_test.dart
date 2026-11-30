@@ -18,20 +18,21 @@ CoordinationEvent _ev(
   String actorKind,
   String body, {
   Map<String, dynamic> extra = const {},
-}) => CoordinationEvent.fromJson({
-  'event_id': id,
-  'thread_id': 'thread',
-  'sequence': seq,
-  'actor_kind': actorKind,
-  'actor_id': actorKind == 'human' ? 'local' : 'growth',
-  'idempotency_key': 'k-$id',
-  'created_at': DateTime(2026, 11, 12, 10, 0, seq).toIso8601String(),
-  'payload': {'body': body, ...extra},
-});
+}) =>
+    CoordinationEvent.fromJson({
+      'event_id': id,
+      'thread_id': 'thread',
+      'sequence': seq,
+      'actor_kind': actorKind,
+      'actor_id': actorKind == 'human' ? 'local' : 'growth',
+      'idempotency_key': 'k-$id',
+      'created_at': DateTime(2026, 11, 12, 10, 0, seq).toIso8601String(),
+      'payload': {'body': body, ...extra},
+    });
 
 class _Client extends DaemonClient {
   _Client(this.page, {this.agents = const []})
-    : super('https://daemon.invalid', 'test-token');
+      : super('https://daemon.invalid', 'test-token');
 
   DirectThreadPage page;
   final List<CoordinationAgent> agents;
@@ -49,7 +50,8 @@ class _Client extends DaemonClient {
     int? beforeSequence,
     bool latest = false,
     int limit = 100,
-  }) async => page;
+  }) async =>
+      page;
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => agents;
@@ -61,7 +63,8 @@ class _Client extends DaemonClient {
     String? kind,
     int? before,
     int limit = 50,
-  }) async => const [];
+  }) async =>
+      const [];
 
   @override
   Future<void> markAgentThreadRead({
@@ -175,17 +178,16 @@ void main() {
     expect(PresenceStore.chatWord(const Presence(state: 'thinking')), '');
   });
 
-  testWidgets('sent-only human bubble shows no ticks or delivery line',
-      (t) async {
+  testWidgets('sent-only human bubble shows one compact tick', (t) async {
     await _open(t, DirectThreadPage(events: [_ev('h1', 1, 'human', 'hi')]));
-    expect(find.byIcon(SolarIcons.checkCircle), findsNothing);
+    expect(find.byIcon(SolarIcons.check), findsOneWidget);
+    expect(find.byIcon(SolarIcons.checks), findsNothing);
     expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('delivered human bubble shows Delivered only on last human message',
-      (t) async {
+  testWidgets('delivered human bubbles show compact double ticks', (t) async {
     await _open(
       t,
       DirectThreadPage(
@@ -202,12 +204,13 @@ void main() {
         },
       ),
     );
-    expect(find.text('Delivered'), findsOneWidget);
+    expect(find.byIcon(SolarIcons.checks), findsNWidgets(2));
+    expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('read human bubble shows Read time under last human message',
+  testWidgets('read human bubble still shows only compact double ticks',
       (t) async {
     await _open(
       t,
@@ -221,12 +224,42 @@ void main() {
         },
       ),
     );
-    expect(find.text('Read 10:00 am'), findsOneWidget);
+    expect(find.byIcon(SolarIcons.checks), findsOneWidget);
+    expect(find.text('Read 10:00 am'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('flat agent prose groups runs with stamps',
-      (t) async {
+  testWidgets('message info shows direct delivered and seen detail', (t) async {
+    await _open(
+      t,
+      DirectThreadPage(
+        events: [_ev('h1', 1, 'human', 'hi')],
+        deliveries: {
+          'h1': MessageDelivery(
+            deliveredAt: DateTime(2026, 11, 12, 10, 0, 2),
+            readAt: DateTime(2026, 11, 12, 10, 0, 3),
+          ),
+        },
+      ),
+    );
+    await t.longPress(find.text('hi'));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.tap(find.text('Message info'));
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Message info'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('message-info-row-Growth')), findsOneWidget);
+    expect(find.text('Seen'), findsWidgets);
+    expect(find.textContaining('Delivered '), findsOneWidget);
+    expect(find.textContaining('Seen '), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('flat agent prose groups runs with stamps', (t) async {
     await _open(
       t,
       DirectThreadPage(events: [
@@ -237,8 +270,11 @@ void main() {
     expect(find.text('10:00'), findsNothing);
     expect(find.byType(ChatSystemLine), findsOneWidget);
     // The list is reversed, so build order runs newest first.
-    final rows =
-        t.widgetList<SoftLane>(find.byType(SoftLane)).toList().reversed.toList();
+    final rows = t
+        .widgetList<SoftLane>(find.byType(SoftLane))
+        .toList()
+        .reversed
+        .toList();
     expect(rows, hasLength(2));
     expect(rows[0].first, isTrue);
     expect(rows[0].last, isFalse);
@@ -370,5 +406,4 @@ void main() {
     expect(find.byType(ChatBubble), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
-
 }

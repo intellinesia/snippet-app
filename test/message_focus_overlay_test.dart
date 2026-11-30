@@ -199,6 +199,7 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null));
 
       var replied = 0;
+      var infos = 0;
       String? reacted;
 
       await t.pumpWidget(
@@ -212,6 +213,7 @@ void main() {
                   mine: true,
                   onReply: () => replied++,
                   onReact: (e) => reacted = e,
+                  onInfo: () => infos++,
                   focusBuilder: (_) => const ChatBubble(
                     mine: true,
                     child: Text('Copyable agent note'),
@@ -243,8 +245,10 @@ void main() {
       expect(find.bySemanticsLabel('More reactions'), findsOneWidget);
       expect(find.text('Reply'), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Message info'), findsOneWidget);
       expect(find.byIcon(SolarIcons.arrowElbowUpLeft), findsOneWidget);
       expect(find.byIcon(SolarIcons.copy), findsOneWidget);
+      expect(find.byIcon(SolarIcons.info), findsOneWidget);
 
       // Tap outside dismisses.
       await t.tapAt(const Offset(20, 40));
@@ -252,6 +256,14 @@ void main() {
       expect(find.byType(MessageFocusOverlay), findsNothing);
       expect(replied, 0);
       expect(reacted, isNull);
+
+      // Open again and tap Message info.
+      await t.longPress(find.text('Copyable agent note'));
+      await _pumpFrames(t);
+      await t.tap(find.text('Message info'));
+      await _pumpFrames(t);
+      expect(infos, 1);
+      expect(find.byType(MessageFocusOverlay), findsNothing);
 
       // Open again and tap Copy.
       await t.longPress(find.text('Copyable agent note'));

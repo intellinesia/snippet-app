@@ -16,7 +16,6 @@ const double _avatar = 24;
 /// Desktop post body width is the column minus this (MSG-02).
 const double kPostBodyInset = 40;
 
-
 /// Desktop chat body: 13/400 on a 19 line, a step below white.
 TextStyle deskBody({Color? color}) =>
     sans(13, height: 19 / 13, color: color ?? AppColors.fg2);
@@ -197,7 +196,9 @@ class SoftLane extends StatelessWidget {
         ],
       );
       if (selected) {
-        post = kMobile ? PhoneSelectedPlate(child: post) : SelectedPlate(child: post);
+        post = kMobile
+            ? PhoneSelectedPlate(child: post)
+            : SelectedPlate(child: post);
       }
       return post;
     });
@@ -396,17 +397,52 @@ class ChatButton extends StatelessWidget {
 }
 
 /// Where your message is on its way (MSG-01 meta line).
-enum SendState { sending, sent, read, failed }
+enum SendState { sending, sent, delivered, failed }
+
+/// Compact receipt ticks: nothing before the daemon accepts a post, one tick
+/// once accepted, and two when every active recipient is delivered.
+class ReceiptTicks extends StatelessWidget {
+  const ReceiptTicks({
+    super.key,
+    required this.delivered,
+    this.sending = false,
+  });
+
+  final bool delivered;
+  final bool sending;
+
+  @override
+  Widget build(BuildContext context) {
+    if (sending) {
+      return Semantics(
+        label: 'Sending',
+        child: SizedBox(
+          width: 14,
+          height: 14,
+          child: Center(child: Spinner(size: 11, color: AppColors.fg3)),
+        ),
+      );
+    }
+    return Semantics(
+      label: delivered ? 'Delivered to all recipients' : 'Sent',
+      excludeSemantics: true,
+      child: Icon(
+        delivered ? SolarIcons.checks : SolarIcons.check,
+        size: 13,
+        color: delivered ? AppColors.fg2 : AppColors.fg3,
+      ),
+    );
+  }
+}
 
 /// Desktop: the meta line under your last message, right-aligned, 11/400 fg3.
-/// Sending: spinner. Sent: check and time. Read: check_circle fg2 and the
-/// read line. Failed: x, "Not delivered" 11/500 fg2 and a Retry button.
+/// Sending: spinner. Accepted: one tick and time. Fully delivered: two ticks.
+/// Failed: x, "Not delivered" 11/500 fg2 and a Retry button.
 class SentMeta extends StatelessWidget {
   const SentMeta({
     super.key,
     required this.time,
     this.delivered = false,
-    this.read,
     this.state,
     this.onRetry,
     this.selected = false,
@@ -415,10 +451,7 @@ class SentMeta extends StatelessWidget {
   final String time;
   final bool delivered;
 
-  /// "Read 9:01 am" or "Read by Snippet 11:14"; null while unread.
-  final String? read;
-
-  /// Overrides the state read from [delivered] and [read].
+  /// Overrides the state read from [delivered].
   final SendState? state;
   final VoidCallback? onRetry;
 
@@ -428,20 +461,19 @@ class SentMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = sans(11, color: AppColors.fg3, tabular: true);
-    final s = state ?? (read != null ? SendState.read : SendState.sent);
+    final s = state ?? (delivered ? SendState.delivered : SendState.sent);
     final children = <Widget>[
       switch (s) {
-        SendState.sending => Spinner(size: 11, color: AppColors.fg3),
-        SendState.sent => Icon(SolarIcons.check, size: 13, color: AppColors.fg3),
-        SendState.read =>
-          Icon(SolarIcons.checkCircle, size: 13, color: AppColors.fg2),
+        SendState.sending =>
+          const ReceiptTicks(delivered: false, sending: true),
+        SendState.sent => const ReceiptTicks(delivered: false),
+        SendState.delivered => const ReceiptTicks(delivered: true),
         SendState.failed => Icon(SolarIcons.x, size: 13, color: AppColors.fg2),
       },
       const SizedBox(width: 4),
       switch (s) {
         SendState.sending => Text('Sending', style: meta),
-        SendState.sent => Text(time, style: meta),
-        SendState.read => Text(read ?? 'Read $time', style: meta),
+        SendState.sent || SendState.delivered => Text(time, style: meta),
         SendState.failed => Text('Not delivered',
             style: sans(kMobile ? 14 : 11,
                 weight: kMobile ? FontWeight.w400 : FontWeight.w500,

@@ -160,8 +160,10 @@ DateTime? groupActivityAt(GroupSummary g) =>
     DateTime.tryParse(g.lastEventAt ?? '') ?? DateTime.tryParse(g.createdAt);
 
 /// Groups ordered most recent activity first, title ascending as tiebreak.
+/// Normal home lists never include archived/left rooms, even when an older
+/// daemon or cached subclass still returns them.
 List<GroupSummary> sortedGroups(Iterable<GroupSummary> groups) {
-  final out = groups.toList();
+  final out = visibleGroups(groups);
   out.sort((a, b) {
     final at = groupActivityAt(a);
     final bt = groupActivityAt(b);

@@ -18,6 +18,8 @@ class FocusReply extends FocusOutcome {}
 
 class FocusCopy extends FocusOutcome {}
 
+class FocusInfo extends FocusOutcome {}
+
 class FocusReact extends FocusOutcome {
   FocusReact(this.emoji);
   final String emoji;
@@ -33,6 +35,7 @@ Future<void> showMessageFocusOverlay(
   required String text,
   VoidCallback? onReply,
   ValueChanged<String>? onReact,
+  VoidCallback? onInfo,
   List<String> quickReactions = const [],
   List<(String, String)> moreReactions = const [],
 }) async {
@@ -49,6 +52,7 @@ Future<void> showMessageFocusOverlay(
         mine: mine,
         showReply: onReply != null,
         showCopy: hasCopy,
+        showInfo: onInfo != null,
         quickReactions: showReactions ? quickReactions : const [],
         showMoreButton: showReactions && moreReactions.isNotEmpty,
         onDismiss: () => Navigator.of(routeContext).pop(),
@@ -62,6 +66,8 @@ Future<void> showMessageFocusOverlay(
     case FocusCopy():
       Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) toast(context, 'Copied');
+    case FocusInfo():
+      onInfo?.call();
     case FocusReact(:final emoji):
       onReact?.call(emoji);
     case FocusMore():
@@ -242,6 +248,7 @@ class MessageFocusOverlay extends StatelessWidget {
     required this.mine,
     required this.showReply,
     required this.showCopy,
+    required this.showInfo,
     required this.quickReactions,
     required this.showMoreButton,
     required this.onDismiss,
@@ -254,6 +261,7 @@ class MessageFocusOverlay extends StatelessWidget {
   final bool mine;
   final bool showReply;
   final bool showCopy;
+  final bool showInfo;
   final List<String> quickReactions;
   final bool showMoreButton;
   final VoidCallback onDismiss;
@@ -276,8 +284,10 @@ class MessageFocusOverlay extends StatelessWidget {
     final hasReactions = quickReactions.isNotEmpty;
     // Desktop moves More from the emoji bar into the action card.
     final deskMore = !kMobile && showMoreButton;
-    final actionCount =
-        (showReply ? 1 : 0) + (showCopy ? 1 : 0) + (deskMore ? 1 : 0);
+    final actionCount = (showReply ? 1 : 0) +
+        (showCopy ? 1 : 0) +
+        (showInfo ? 1 : 0) +
+        (deskMore ? 1 : 0);
     final hasActions = actionCount > 0;
     final actionsHeight = actionCount == 0
         ? 0.0
@@ -457,9 +467,11 @@ class MessageFocusOverlay extends StatelessWidget {
                       child: _ActionsCard(
                         showReply: showReply,
                         showCopy: showCopy,
+                        showInfo: showInfo,
                         showMore: deskMore,
                         onReply: () => onPick(FocusReply()),
                         onCopy: () => onPick(FocusCopy()),
+                        onInfo: () => onPick(FocusInfo()),
                         onMore: () => onPick(FocusMore()),
                       ),
                     ),
@@ -580,16 +592,20 @@ class _ActionsCard extends StatelessWidget {
   const _ActionsCard({
     required this.showReply,
     required this.showCopy,
+    required this.showInfo,
     required this.onReply,
     required this.onCopy,
+    required this.onInfo,
     this.showMore = false,
     this.onMore,
   });
 
   final bool showReply;
   final bool showCopy;
+  final bool showInfo;
   final VoidCallback onReply;
   final VoidCallback onCopy;
+  final VoidCallback onInfo;
   final bool showMore;
   final VoidCallback? onMore;
 
@@ -609,6 +625,11 @@ class _ActionsCard extends StatelessWidget {
                     onTap: onReply),
               if (showCopy)
                 _ActionRow(label: 'Copy', icon: SolarIcons.copy, onTap: onCopy),
+              if (showInfo)
+                _ActionRow(
+                    label: 'Message info',
+                    icon: SolarIcons.info,
+                    onTap: onInfo),
               if (showMore && onMore != null)
                 _ActionRow(
                     label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
@@ -621,6 +642,26 @@ class _ActionsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!kMobile) return _desk();
     final dividerColor = AppColors.surface1;
+    final rows = <Widget>[
+      if (showReply)
+        _ActionRow(
+          label: 'Reply',
+          icon: SolarIcons.arrowElbowUpLeft,
+          onTap: onReply,
+        ),
+      if (showCopy)
+        _ActionRow(
+          label: 'Copy',
+          icon: SolarIcons.copy,
+          onTap: onCopy,
+        ),
+      if (showInfo)
+        _ActionRow(
+          label: 'Message info',
+          icon: SolarIcons.info,
+          onTap: onInfo,
+        ),
+    ];
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface3,
@@ -633,20 +674,10 @@ class _ActionsCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showReply)
-              _ActionRow(
-                label: 'Reply',
-                icon: SolarIcons.arrowElbowUpLeft,
-                onTap: onReply,
-              ),
-            if (showReply && showCopy)
-              Container(height: 1, color: dividerColor),
-            if (showCopy)
-              _ActionRow(
-                label: 'Copy',
-                icon: SolarIcons.copy,
-                onTap: onCopy,
-              ),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) Container(height: 1, color: dividerColor),
+              rows[i],
+            ],
           ],
         ),
       ),

@@ -24,6 +24,7 @@ import '../chat/draft_sink.dart';
 import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
+import '../chat/message_info.dart';
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
 import '../composer/composer_card.dart';
@@ -1347,14 +1348,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         origin != widget.agentId;
   }
 
-  String? _deliveryLine(CoordinationEvent e) {
-    final delivery = _deliveries[e.eventId];
-    final readAt = delivery?.readAt;
-    if (readAt != null) return 'Read ${_clockLabel(readAt.toLocal())}';
-    if (delivery?.deliveredAt != null) return 'Delivered';
-    return null;
-  }
-
   /// Desktop agent tab: the head stays above the transcript instead of
   /// scrolling away, with the Profile button in reach.
   bool get _pinHead =>
@@ -1477,7 +1470,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final stamps = d.stamps;
     final origins = d.origins;
     final splitBefore = d.splitBefore;
-    final lastHumanIdx = d.lastHumanIdx;
     final reactionsByTarget = d.reactions;
     final n = visible.length;
     if (!_rowsSeeded) {
@@ -1541,7 +1533,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 tail: last,
                 showStamp: stamps[at],
                 showOrigin: origins[at],
-                showDelivery: at == lastHumanIdx,
                 head: first,
               ),
             );
@@ -1631,11 +1622,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final stamps = List<bool>.filled(visible.length, false);
     final origins = List<bool>.filled(visible.length, false);
     final splitBefore = List<bool>.filled(visible.length, false);
-    var lastHumanIdx = -1;
     DateTime? prevAt;
     for (var i = 0; i < visible.length; i++) {
       final ev = visible[i];
-      if (ev.actorKind == 'human') lastHumanIdx = i;
       final at = _eventTime(ev);
       final dayBreak =
           at != null && (i == 0 || prevAt == null || !_sameDay(prevAt, at));
@@ -1656,7 +1645,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       stamps: stamps,
       origins: origins,
       splitBefore: splitBefore,
-      lastHumanIdx: lastHumanIdx,
       reactions: groupMessageReactions(_events),
     );
   }
@@ -1736,7 +1724,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     required bool tail,
     required bool showStamp,
     required bool showOrigin,
-    required bool showDelivery,
     bool head = false,
   }) {
     // The local human is the only `human` actor, so everything else is the peer.
@@ -1798,7 +1785,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             onReact: (name) => unawaited(_sendReaction(e, name)),
           );
     final aboutTask = e.payload['about_task'];
-    final delivery = showDelivery ? _deliveryLine(e) : null;
+    final receiptDelivery = _deliveries[e.eventId];
+    final receiptSending = mine && _unechoed.any((p) => p.eventId == e.eventId);
+    final receiptDelivered =
+        receiptDelivery?.deliveredAt != null || receiptDelivery?.readAt != null;
     // The server's copy of a message sent here takes over the local bubble's
     // row (same idempotency key), so the send animation is not restarted.
     final flightId = _flightAlias[e.eventId] ??
@@ -1815,6 +1805,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       mine: mine,
       onReply: () => _startReply(e),
       onReact: (name) => unawaited(_sendReaction(e, name)),
+      onInfo: !mine
+          ? null
+          : () => showDirectMessageInfo(
+                context,
+                recipientName: widget.agentName,
+                delivery: receiptDelivery,
+                acceptedAt: at,
+              ),
       focusBuilder: (_) =>
           card ??
           _messageContent(
@@ -1919,20 +1917,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     mine: mine,
                   ),
                   if (mine && tail && at != null)
-                    Builder(builder: (_) {
-                      final d = showDelivery ? _deliveries[e.eventId] : null;
-                      final readAt = d?.readAt;
-                      return SentMeta(
-                        time: _clockLabel(at),
-                        delivered: d?.deliveredAt != null,
-                        read: readAt == null
-                            ? null
-                            : 'Read ${_clockLabel(readAt.toLocal())}',
-                        state: _unechoed.any((p) => p.eventId == e.eventId)
-                            ? SendState.sending
-                            : null,
-                      );
-                    }),
+                    SentMeta(
+                      time: _clockLabel(at),
+                      delivered: receiptDelivered,
+                      state: receiptSending ? SendState.sending : null,
+                    ),
                   if (deskReactions != null) deskReactions,
                 ],
               ));
@@ -1990,6 +1979,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 chips,
                 mine: mine,
               ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: ReceiptTicks(
+                  delivered: receiptDelivered,
+                  sending: receiptSending,
+                ),
+              ),
             ],
           ),
         );
@@ -2045,9 +2041,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 );
               },
             ),
-          // Desktop folds this into the tick beside the time.
-          if (delivery != null && kMobile)
-            ChatSystemLine(delivery, align: Alignment.centerRight),
         ],
       ),
     );
@@ -2355,7 +2348,6 @@ class _Derived {
     required this.stamps,
     required this.origins,
     required this.splitBefore,
-    required this.lastHumanIdx,
     required this.reactions,
   });
 
@@ -2365,7 +2357,6 @@ class _Derived {
   final List<bool> stamps;
   final List<bool> origins;
   final List<bool> splitBefore;
-  final int lastHumanIdx;
   final Map<String, List<ReactionGroup>> reactions;
 }
 

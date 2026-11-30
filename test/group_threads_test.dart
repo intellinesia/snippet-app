@@ -9,6 +9,7 @@ import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:snippet/chat/group_post.dart';
+import 'package:snippet/chat/message_info.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/models.dart';
@@ -55,6 +56,105 @@ void main() {
       expect(g.members, isEmpty);
       expect(g.lead, isNull);
       expect(g.unread, 0);
+    });
+  });
+
+  group('group receipts', () {
+    GroupSummary group() => GroupSummary.fromJson({
+          'id': 'g1',
+          'title': 'Launch',
+          'members': [
+            {'kind': 'agent', 'id': 'argon'},
+            {'kind': 'agent', 'id': 'fable'},
+            {'kind': 'agent', 'id': 'skipper'},
+            {'kind': 'human', 'id': 'local'},
+          ],
+        });
+
+    CoordinationEvent post(List<Map<String, Object>> receipts) =>
+        CoordinationEvent.fromJson({
+          'event_id': 'e1',
+          'thread_id': 'g1',
+          'sequence': 1,
+          'actor_kind': 'human',
+          'actor_id': 'local',
+          'created_at': '2026-11-22T12:00:00Z',
+          'payload': {
+            'body': 'hi',
+            'receipts': {'agents': receipts},
+          },
+        });
+
+    test('double tick ignores skipped recipients and counts seen or replied',
+        () {
+      final event = post([
+        {'agent_id': 'argon', 'state': 'replied'},
+        {'agent_id': 'fable', 'state': 'seen'},
+        {'agent_id': 'skipper', 'state': 'skipped'},
+      ]);
+      expect(groupPostFullyDelivered(event, group()), isTrue);
+    });
+
+    test('missing or queued recipients keep the post at one tick', () {
+      final queued = post([
+        {'agent_id': 'argon', 'state': 'replied'},
+        {'agent_id': 'fable', 'state': 'queued'},
+        {'agent_id': 'skipper', 'state': 'skipped'},
+      ]);
+      expect(groupPostFullyDelivered(queued, group()), isFalse);
+      final withoutReceipts = CoordinationEvent.fromJson({
+        'event_id': 'e1',
+        'thread_id': 'g1',
+        'sequence': 1,
+        'actor_kind': 'human',
+        'actor_id': 'local',
+        'created_at': '2026-11-22T12:00:00Z',
+        'payload': {'body': 'hi'},
+      });
+      expect(groupPostFullyDelivered(withoutReceipts, group()), isFalse);
+    });
+
+    test('human and agent receipt rows include skipped recipients', () {
+      final event = CoordinationEvent.fromJson({
+        'event_id': 'e1',
+        'thread_id': 'g1',
+        'sequence': 1,
+        'actor_kind': 'agent',
+        'actor_id': 'argon',
+        'created_at': '2026-11-22T12:00:00Z',
+        'payload': {
+          'body': 'hi',
+          'receipts': {
+            'agents': [
+              {'agent_id': 'fable', 'state': 'skipped'},
+            ],
+            'human': {
+              'delivered_at': '2026-11-22T12:01:00Z',
+              'read_at': '2026-11-22T12:02:00Z',
+            },
+          },
+        },
+      });
+      final rows = groupMessageInfoRows(event, agentName: (id) => id);
+      expect(rows.map((r) => r.name), ['fable', 'You']);
+      expect(rows.first.state, 'Skipped');
+      expect(rows.last.state, 'Seen');
+    });
+  });
+
+  group('receipt frames', () {
+    test('match both bare and group-prefixed thread ids', () {
+      final frame = {
+        'kind': 'group_message.delivered',
+        'event_id': 'e1',
+        'thread_id': 'g1',
+        'agent_id': 'argon',
+        'at': '2026-11-22T12:01:00Z',
+      };
+      expect(GroupReceiptFrame.parse(frame)?.agentId, 'argon');
+      expect(Swr.coordinationForThread(frame, 'g1'), isTrue);
+      expect(Swr.coordinationForThread(frame, 'group:g1'), isTrue);
+      expect(Swr.coordinationForThread(frame, 'g2'), isFalse);
     });
   });
 
@@ -213,7 +313,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('header typing status, runs, system lines and read receipts',
+    testWidgets('header typing status, runs, system lines and compact receipts',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -226,6 +326,7 @@ void main() {
         'members': [
           {'kind': 'agent', 'id': 'argon'},
           {'kind': 'agent', 'id': 'fable'},
+          {'kind': 'agent', 'id': 'skipper'},
           {'kind': 'human', 'id': 'local'},
         ],
         'lead': 'argon',
@@ -271,8 +372,25 @@ void main() {
             'read_by': ['argon', 'fable'],
             'receipts': {
               'agents': [
-                {'agent_id': 'argon', 'state': 'replied'},
-                {'agent_id': 'fable', 'state': 'seen'},
+                {
+                  'agent_id': 'argon',
+                  'state': 'replied',
+                  'delivered_at':
+                      t0.add(const Duration(minutes: 4)).toIso8601String(),
+                  'seen_at':
+                      t0.add(const Duration(minutes: 5)).toIso8601String(),
+                  'replied_at':
+                      t0.add(const Duration(minutes: 6)).toIso8601String(),
+                },
+                {
+                  'agent_id': 'fable',
+                  'state': 'seen',
+                  'delivered_at':
+                      t0.add(const Duration(minutes: 4)).toIso8601String(),
+                  'seen_at':
+                      t0.add(const Duration(minutes: 5)).toIso8601String(),
+                },
+                {'agent_id': 'skipper', 'state': 'skipped'},
               ],
             },
           },
@@ -296,7 +414,37 @@ void main() {
       expect(find.text('Show more'), findsNothing);
       expect(find.text('Thanks @argon'), findsOneWidget);
       expect(find.textContaining('Replied by Argon · Seen by Fable'),
+          findsNothing);
+      expect(
+        find.byWidgetPredicate((w) =>
+            w is Semantics &&
+            w.properties.label == 'Delivered to all recipients'),
+        findsOneWidget,
+      );
+
+      await tester.longPress(find.text('Thanks @argon'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text('Message info'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Message info'), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('message-info-row-Argon')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('message-info-row-Fable')), findsOneWidget);
+      expect(find.byKey(const ValueKey('message-info-row-Skipper')),
           findsOneWidget);
+      expect(find.text('Replied'), findsOneWidget);
+      expect(find.text('Seen'), findsOneWidget);
+      expect(find.text('Skipped'), findsOneWidget);
+      expect(find.textContaining('Delivered '), findsWidgets);
+      await tester.tapAt(const Offset(20, 20));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       client.presence.handle({
         'kind': 'agent_presence',
@@ -856,6 +1004,12 @@ class _GroupClient extends DaemonClient {
           'id': 'fable',
           'display_name': 'Fable',
           'handle': 'fable',
+          'status': 'active',
+        }),
+        CoordinationAgent.fromJson({
+          'id': 'skipper',
+          'display_name': 'Skipper',
+          'handle': 'skipper',
           'status': 'active',
         }),
       ];

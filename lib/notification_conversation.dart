@@ -9,7 +9,7 @@ Future<bool> openNotificationConversation(
   String threadId,
 ) async {
   if (threadId.startsWith('group:')) {
-    final groups = await client.groups();
+    final groups = await client.groupsIncludingArchived();
     if (!context.mounted) return false;
     final id = threadId.substring('group:'.length);
     for (final g in groups) {

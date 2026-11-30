@@ -2237,9 +2237,24 @@ class DaemonClient {
         jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  /// GET /groups — the group chats the local user belongs to.
+  /// GET /groups — the active group chats the local user belongs to.
+  /// Newer daemons omit archived rooms here; filter again because the deployed
+  /// older daemon can still return them.
   Future<List<GroupSummary>> groups() async {
     final r = await _get(_uri('/groups'));
+    if (r.statusCode != 200) throw _err('list groups', r);
+    final list = jsonDecode(r.body);
+    return visibleGroups([
+      if (list is List)
+        for (final e in list)
+          if (e is Map) GroupSummary.fromJson(Map<String, dynamic>.from(e))
+    ]);
+  }
+
+  /// GET /groups with archived rooms included for explicit deep-link/Rejoin
+  /// lookups. Normal lists must call [groups] instead.
+  Future<List<GroupSummary>> groupsIncludingArchived() async {
+    final r = await _get(_uri('/groups', {'include_archived': 'true'}));
     if (r.statusCode != 200) throw _err('list groups', r);
     final list = jsonDecode(r.body);
     return [
