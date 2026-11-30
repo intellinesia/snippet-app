@@ -5,3 +5,6 @@ Licensed under the Creative Commons Attribution 4.0 International licence
 Solar.ttf is built from the Linear style (outlined) and Solar-Fill.ttf from the
 Bold style. The glyphs were converted to font outlines and their winding
 normalised; the drawings are otherwise unchanged.
+
+The agent glyph (SolarIcons.agent) is drawn for Snippet in the same style and is
+not part of the Solar set.

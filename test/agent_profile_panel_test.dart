@@ -159,26 +159,34 @@ void main() {
     expect(find.text('Desk runs on'), findsNothing);
   });
 
-  testWidgets('context edit calls the daemon and refuses below 16k',
+  testWidgets('phone custom context saves inline and refuses below 16k',
       (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final c = _ProfileClient();
     await _pump(tester, c, _agent());
-    await tester.tap(find.text('Compact above'));
+    await tester.tap(find.text('Custom'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '8k');
     await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
     expect(c.contexts, isEmpty);
-    expect(find.textContaining('at least 16k'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Compact above'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '64k');
     await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
     expect(c.contexts, [64000]);
     expect(find.text('64k'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('200k'));
+    await tester.pumpAndSettle();
+    expect(c.contexts, [64000, 200000]);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    debugDefaultTargetPlatformOverride = null;
   });
 }

@@ -240,7 +240,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         bar,
         if (w.offline != null) w.offline!,
         EmptyState(
-            icon: 'users',
+            icon: 'agents',
             title: 'No agents yet',
             body: 'Create one to start delegating work.',
             action: StateButton('New agent',

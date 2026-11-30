@@ -130,16 +130,18 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
 
   Future<void> _save(
       Future<void> Function() call, VoidCallback apply, VoidCallback revert,
-      {bool notifyProfile = false}) async {
+      {bool notifyProfile = false, String? saved}) async {
     setState(apply);
     try {
       await call();
       if (!mounted) return;
+      // Picks save at once; the toast is the confirmation there is no Save.
       if (notifyProfile) {
-        toast(context, 'Model updated');
+        toast(context, saved ?? 'Model updated');
         widget.onChanged?.call();
         widget.onPicked?.call();
       } else {
+        if (saved != null && kMobile) toast(context, saved);
         widget.onChanged?.call();
       }
     } catch (e) {
@@ -157,14 +159,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
     final before = _work;
     _save(() => widget.client.setAgentProfile(widget.agent.id, name),
         () => _work = name, () => _work = before,
-        notifyProfile: true);
+        notifyProfile: true, saved: kMobile ? 'Task model saved' : null);
   }
 
   void _pickDesk(String name) {
     if (name == _desk) return;
     final before = _desk;
     _save(() => widget.client.setAgentDeskProfile(widget.agent.id, name),
-        () => _desk = name, () => _desk = before);
+        () => _desk = name, () => _desk = before,
+        saved: 'Desk model saved: $name');
   }
 
   void _toggleSeparate(bool on) {
@@ -177,7 +180,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
     }, () {
       _separate = true;
       _desk = before;
-    });
+    }, saved: 'Desk follows the task model');
   }
 
   Future<void> _editContext() async {
@@ -193,10 +196,107 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
           danger: true);
       return;
     }
+    _setContext(next);
+  }
+
+  void _setContext(int? next) {
     if (next == _context) return;
     final before = _context;
     _save(() => widget.client.setAgentContext(widget.agent.id, next),
-        () => _context = next, () => _context = before);
+        () => _context = next, () => _context = before,
+        saved: next == null
+            ? 'Compacts at the model window'
+            : 'Compacts above ${tokensLabel(next)}');
+  }
+
+  bool _customOpen = false;
+  final _custom = TextEditingController();
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  void _saveCustom() {
+    final text = _custom.text.trim();
+    final next = parseTokens(text);
+    if (next == null || next < kMinAgentContextTokens) {
+      toast(context, 'Enter at least 16k tokens, for example 160k',
+          danger: true);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _customOpen = false);
+    _setContext(next);
+  }
+
+  /// Phone context choices sit in the sheet; only Custom takes typing, inline.
+  Widget _phoneContext() {
+    final custom = _context != null && !_presets.contains(_context);
+    return SettingsGroup(children: [
+      for (final v in _presets)
+        _ChoiceRow(
+            label: v == null ? 'Model window' : tokensLabel(v),
+            detail: v == null ? 'Compact only when the model is full' : null,
+            selected: !_customOpen && v == _context,
+            onTap: () {
+              setState(() => _customOpen = false);
+              _setContext(v);
+            }),
+      _ChoiceRow(
+          label: 'Custom',
+          detail: custom ? tokensLabel(_context!) : 'At least 16k',
+          selected: _customOpen || custom,
+          onTap: () => setState(() {
+                _customOpen = !_customOpen;
+                if (_customOpen) {
+                  _custom.text = custom ? tokensLabel(_context!) : '';
+                }
+              })),
+      if (_customOpen)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 12),
+          child: Row(children: [
+            Expanded(
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                    color: AppColors.surface2,
+                    borderRadius: BorderRadius.circular(24)),
+                child: TextField(
+                  controller: _custom,
+                  autofocus: true,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _saveCustom(),
+                  style: mono(15, color: AppColors.fg1),
+                  cursorColor: AppColors.fg1,
+                  decoration: InputDecoration.collapsed(
+                      hintText: 'For example 160k',
+                      hintStyle: sans(15, color: AppColors.fg4)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: TextButton(
+                onPressed: _saveCustom,
+                style: TextButton.styleFrom(
+                  backgroundColor: AppColors.fg1,
+                  foregroundColor: AppColors.bg,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text('Save', style: sans(15, color: AppColors.bg)),
+              ),
+            ),
+          ]),
+        ),
+    ]);
   }
 
   Widget _head(String text, {String? icon}) => Padding(
@@ -415,17 +515,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                   selected: p.name == _desk,
                   onTap: () => _pickDesk(p.name)),
           ]),
-        const AgentPageCaption('Context length'),
-        SettingsGroup(children: [
-          AgentPageRow(
-            label: 'Compact above',
-            subtitle: 'Smaller ceilings compact sooner and cost less per turn',
-            icon: 'shrink',
-            value: _context == null ? 'Model window' : tokensLabel(_context!),
-            valueMono: true,
-            onTap: _editContext,
-          ),
-        ]),
+        const AgentPageCaption('Compact above'),
+        _phoneContext(),
+        Padding(
+          padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
+          child: Text(
+              'Smaller ceilings compact sooner and cost less per turn. '
+              'Every choice here saves as you pick it.',
+              style: sans(13, height: 1.4, color: AppColors.fg3)),
+        ),
       ],
     );
   }
@@ -720,6 +818,56 @@ class _ModelRow extends StatelessWidget {
                           style: provider == null
                               ? sans(13.5, color: AppColors.fg3)
                               : mono(12.5, color: AppColors.fg3)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _Radio(on: selected),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// A plain phone choice: label, optional muted line, radio at the edge.
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow(
+      {required this.label,
+      required this.selected,
+      required this.onTap,
+      this.detail});
+  final String label;
+  final String? detail;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: detail == null ? label : '$label, $detail',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: sans(16, color: AppColors.fg1)),
+                      if (detail != null) ...[
+                        const SizedBox(height: 2),
+                        Text(detail!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(13.5, color: AppColors.fg3)),
+                      ],
                     ],
                   ),
                 ),

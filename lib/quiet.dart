@@ -355,9 +355,9 @@ class _QuietOfflineBannerState extends State<QuietOfflineBanner> {
 enum QuietPlace {
   home('Home', 'home'),
   sessions('Sessions', 'sessions'),
-  artifacts('Artifacts', 'file-stack'),
+  artifacts('Artifacts', 'artifacts'),
   tasks('Tasks', 'list-checks'),
-  agents('Agents', 'users');
+  agents('Agents', 'agents');
 
   const QuietPlace(this.label, this.icon);
   final String label;

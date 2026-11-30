@@ -1260,7 +1260,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                 _openSessionsPage),
             b('list-checks', 'Tasks', place == 'tasks',
                 () => _selectPlace(QuietPlace.tasks)),
-            b('file-stack', 'Artifacts', place == 'artifacts',
+            b('artifacts', 'Artifacts', place == 'artifacts',
                 () => openArtifactsList(context)),
           ]);
         },

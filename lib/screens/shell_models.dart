@@ -23,8 +23,8 @@ enum MobileHome {
   home('Home', 'home'),
   chats('Sessions', 'sessions'),
   tasks('Tasks', 'task'),
-  agents('Agents', 'users'),
-  artifacts('Artifacts', 'file-stack');
+  agents('Agents', 'agents'),
+  artifacts('Artifacts', 'artifacts');
 
   const MobileHome(this.label, this.icon);
   final String label;
@@ -443,7 +443,7 @@ class RightTab {
       ? switch (request!.purpose) {
           ShellPanelPurpose.deliverables => 'image',
           ShellPanelPurpose.canvas => 'grid',
-          ShellPanelPurpose.artifacts => 'file-stack',
+          ShellPanelPurpose.artifacts => 'artifacts',
           ShellPanelPurpose.sessions => 'sessions',
           ShellPanelPurpose.memory => 'book-marked',
           ShellPanelPurpose.pullRequests => 'pull-request',

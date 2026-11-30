@@ -785,7 +785,7 @@ class _MobileMenu extends StatelessWidget {
                 SizedBox(height: S.s8),
                 if (client != null) ...[
                   _row('task', 'Tasks', MobileMenuPick.tasks),
-                  _row('file-stack', 'Artifacts', MobileMenuPick.artifacts),
+                  _row('artifacts', 'Artifacts', MobileMenuPick.artifacts),
                   _row('analytics', 'Usage', MobileMenuPick.usage),
                 ],
                 _row('server', 'Machines', MobileMenuPick.machines),

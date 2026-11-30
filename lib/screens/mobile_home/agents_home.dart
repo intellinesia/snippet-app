@@ -466,7 +466,7 @@ class HomeFooter extends StatelessWidget {
             child:
                 Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               _half('All agents', AppColors.fg1, onAll,
-                  icon: AppIcon('users', size: 20, color: AppColors.fg1)),
+                  icon: AppIcon('agents', size: 20, color: AppColors.fg1)),
               if (finished > 0) ...[
                 Container(width: 1, height: 30, color: AppColors.border),
                 _half('$finished finished today', AppColors.fg2, onFinished),
