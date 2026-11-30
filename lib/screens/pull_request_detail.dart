@@ -6,7 +6,7 @@ import '../api.dart';
 import '../github_models.dart';
 import '../highlight.dart';
 import '../platform.dart';
-import '../settings_form.dart' show Grouped;
+import '../settings_form.dart' show Grouped, GroupedTiles;
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';
@@ -920,7 +920,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
 
   Widget _section(String label) => kMobile
       ? Padding(
-          padding: EdgeInsets.fromLTRB(S.s20, S.s24, S.s16, S.s8),
+          padding: EdgeInsets.fromLTRB(S.s16, S.s24, S.s16, S.s8),
           child: Text(label, style: sans(13, weight: W.label, color: AppColors.fg3)),
         )
       : Container(
@@ -1335,13 +1335,13 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                 decoration: BoxDecoration(
                   color: AppColors.surface1,
                   borderRadius: BorderRadius.circular(R.of(14)),
-                  border: Border.all(color: AppColors.line),
                 ),
                 child: _body(pr),
               ),
             ]),
           ),
-          _timeline(pr),
+          // Centres the timeline rail under the opener's avatar.
+          Padding(padding: EdgeInsets.only(left: S.s8), child: _timeline(pr)),
         ] else ...[
           _section('Changes'),
           files,
@@ -1749,22 +1749,57 @@ class _PrMergeBoxState extends State<PrMergeBox> {
         ),
       );
 
+  // On a phone the notice is a card row drawn like the Status rows above it.
+  Widget _noticeHead(String icon, Color ink, String title, String detail) => kMobile
+      ? GroupedTiles(children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: ink == AppColors.fg2 || ink == AppColors.fg3
+                        ? AppColors.surface3
+                        : ink.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(R.of(10))),
+                child: AppIcon(icon, size: 16, color: ink),
+              ),
+              SizedBox(width: S.s12),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(top: S.s6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: sans(15, weight: W.label, color: AppColors.fg1)),
+                    if (detail.isNotEmpty) ...[
+                      SizedBox(height: S.s2),
+                      Text(detail, style: sans(13, height: 1.4, color: AppColors.fg3)),
+                    ],
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+        ])
+      : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AppIcon(icon, size: 17, color: ink),
+          SizedBox(width: S.of(10)),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: sans(14, weight: W.label, color: AppColors.fg1)),
+              if (detail.isNotEmpty) ...[
+                SizedBox(height: S.s2),
+                Text(detail, style: sans(13, height: 1.4, color: AppColors.fg3)),
+              ],
+            ]),
+          ),
+        ]);
+
   Widget _notice(String icon, Color ink, String title, String detail, {List<Widget> actions = const []}) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AppIcon(icon, size: 17, color: ink),
-            SizedBox(width: S.of(10)),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: sans(14, weight: W.label, color: AppColors.fg1)),
-                if (detail.isNotEmpty) ...[
-                  SizedBox(height: S.s2),
-                  Text(detail, style: sans(13, height: 1.4, color: AppColors.fg3)),
-                ],
-              ]),
-            ),
-          ]),
+          _noticeHead(icon, ink, title, detail),
           if (actions.isNotEmpty) ...[
             SizedBox(height: S.s12),
             for (var i = 0; i < actions.length; i++) ...[
@@ -1902,7 +1937,10 @@ class _PrMergeBoxState extends State<PrMergeBox> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: widget.padding?? EdgeInsets.fromLTRB(S.s16, S.s6, S.s16, S.of(10)),
+      padding: widget.padding ??
+          (kMobile
+              ? EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0)
+              : EdgeInsets.fromLTRB(S.s16, S.s6, S.s16, S.of(10))),
       child: SizeEase(child: _content()),
     );
   }

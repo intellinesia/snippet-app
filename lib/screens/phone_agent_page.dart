@@ -154,7 +154,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
               agent: a,
               sessions: widget.sessions,
               initialTab: tab,
-              onOpenSession: widget.onOpenSession))));
+              onOpenSession: _openOver))));
 
   void _openBoard() => unawaited(pushApp<void>(
       context,
@@ -164,11 +164,19 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           agentName: _name,
           onOpenSession: (id) => _openSessionId(id, _name))));
 
+  /// The shell opens sessions beneath this page, so pages pushed over it
+  /// (board, context) must close first or the session opens out of sight.
+  void _openOver(SessionInfo s) {
+    final own = ModalRoute.of(context);
+    if (own != null) Navigator.of(context).popUntil((r) => r == own);
+    widget.onOpenSession(s);
+  }
+
   /// Through the app's own session page when the list knows the session.
   void _openSessionId(String id, String title) {
     final known = widget.sessions.where((s) => s.id == id).firstOrNull;
     if (known != null) {
-      widget.onOpenSession(known);
+      _openOver(known);
     } else {
       openAgentDesk(context, widget.client, id.replaceFirst('inbox-', ''),
           _name, sessionId: id, title: title);
