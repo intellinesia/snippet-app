@@ -18,11 +18,20 @@ import '../gesture_physics.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../preview_canvas.dart'
-    show PreviewBar, PreviewBarSlot, PreviewCanvasScope, PreviewTool, showPreviewCanvas;
+    show
+        PreviewBar,
+        PreviewBarSlot,
+        PreviewCanvasScope,
+        PreviewTool,
+        showPreviewCanvas;
 import 'artifact_viewer_controls.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'artifact_grid.dart';
+import 'artifact_placeholder.dart';
+import '../media_views.dart' show MediaKind, mediaKindOf;
+import 'package:flutter_svg/flutter_svg.dart';
+import 'file_preview_parts.dart' show PdfPreview;
 import 'file_viewer.dart';
 import 'mobile_chrome.dart';
 import '../mobile_kit.dart' show MkIconButton, kAndroidLook;
@@ -1423,6 +1432,20 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
         ),
       );
 
+  /// PDFs render on the device on every platform, from the artifact's bytes.
+  Widget _pdf(ArtifactInfo a, ArtifactVersion v) {
+    final name = (v.source.isNotEmpty ? v.source : v.entry).split('/').last;
+    return PdfPreview(
+      key: ValueKey('pdf-${v.url}'),
+      client: widget.client,
+      path: name.isEmpty ? '${a.id}.pdf' : name,
+      name: name.isEmpty ? '${a.id}.pdf' : name,
+      load: () => widget.client.artifactBytes(v.url),
+      onOpen: _download,
+      openLabel: 'Download',
+    );
+  }
+
   Widget _fileCard(ArtifactInfo a, ArtifactVersion v) {
     final name = (v.source.isNotEmpty ? v.source : v.entry).split('/').last;
     final ext = _ext(name);
@@ -1430,23 +1453,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       child: Padding(
         padding: EdgeInsets.all(S.of(28)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.tint2,
-              borderRadius: BorderRadius.circular(R.of(20)),
-            ),
-            child: AppIcon(
-                ext == 'pdf'
-                    ? 'file-text'
-                    : ext == 'apk' || ext == 'zip' || ext == 'gz'
-                        ? 'file-archive'
-                        : 'file',
-                size: 28,
-                color: AppColors.fg2),
-          ),
+          ArtifactPlaceholder(kind: a.kind, name: name, width: 72),
           SizedBox(height: S.s16),
           Text(name,
               textAlign: TextAlign.center,
@@ -1493,63 +1500,112 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     final uri = widget.client.artifactUri(v.url);
     switch (a.kind) {
       case 'markdown':
-        return _textBody(
-          v,
-          (text) => SingleChildScrollView(
-            padding: kMobile
-                ? EdgeInsets.fromLTRB(S.s20, S.s16, S.s20, S.s32)
-                : const EdgeInsets.fromLTRB(28, 30, 28, 48),
-            child: Center(
-              child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(maxWidth: kMobile ? double.infinity : 720),
-                child: SelectionArea(
-                  child: MarkdownBody(
-                      data: text,
-                      styleSheet: kMobile
-                          ? markdownStyle(context)
-                          : documentMarkdownStyle(context),
-                      builders: {'pre': PreBlockBuilder()},
-                      onTapLink: (_, href, __) =>
-                          openMarkdownLink(href, context)),
-                ),
-              ),
-            ),
-          ),
-        );
+        return _markdown(v);
       case 'image':
-        return InteractiveViewer(
-          maxScale: 6,
-          child: Center(
-              child: ArtifactImage(
-                  client: widget.client,
-                  url: v.url,
-                  fit: BoxFit.contain,
-                  fullSize: true)),
-        );
+        return _image(v);
       case 'csv':
         return _textBody(v, (text) => _CsvTable(text: text));
       case 'code':
         return _sourceView(v);
-      case 'file':
-        if (_isText(v.entry)) return _sourceView(v);
-        return _fileCard(a, v);
+      case 'svg':
+        return _svg(uri);
+      case 'file' || 'audio' || 'video':
+        return _byExtension(a, v, uri);
       case 'pdf':
-        if (defaultTargetPlatform == TargetPlatform.android) {
-          return _fileCard(a, v);
-        }
-        continue web;
-      web:
+        return _pdf(a, v);
       default:
-        if (!_canEmbedWeb) {
-          return _centered('This page opens in your browser.',
-              action: ArtifactActionButton(
-                  label: 'Open in browser', onPressed: _openInBrowser));
-        }
-        final page = _WebPreview(key: ValueKey(v.url), uri: uri);
-        return page;
+        return _web(v, uri);
     }
   }
+
+  /// Files preview by what their name says they are; only what nothing here
+  /// can draw (archives, binaries) falls back to the download card.
+  Widget _byExtension(ArtifactInfo a, ArtifactVersion v, Uri uri) {
+    final name = v.entry.isNotEmpty ? v.entry : v.source;
+    final ext = _ext(name);
+    if (ext == 'md' || ext == 'markdown' || ext == 'mdx') return _markdown(v);
+    if (ext == 'csv') return _textBody(v, (text) => _CsvTable(text: text));
+    if (ext == 'svg') return _svg(uri);
+    if (ext == 'html' || ext == 'htm') return _web(v, uri);
+    switch (mediaKindOf(name)) {
+      case MediaKind.image:
+        return _image(v);
+      case MediaKind.pdf:
+        return _pdf(a, v);
+      case MediaKind.audio:
+        if (a.kind != 'video') {
+          return AudioPreview(
+              key: ValueKey(v.url),
+              url: uri.toString(),
+              name: name.split('/').last);
+        }
+        return VideoPreview(key: ValueKey(v.url), url: uri.toString());
+      case MediaKind.video:
+        return VideoPreview(key: ValueKey(v.url), url: uri.toString());
+      case MediaKind.code || MediaKind.text:
+        return _sourceView(v);
+      case MediaKind.archive || MediaKind.other:
+        if (_isText(name)) return _sourceView(v);
+        return _fileCard(a, v);
+    }
+  }
+
+  Widget _svg(Uri uri) => InteractiveViewer(
+        maxScale: 8,
+        child: Padding(
+          padding: EdgeInsets.all(S.s24),
+          child: Center(
+            child: SvgPicture.network(uri.toString(),
+                fit: BoxFit.contain,
+                placeholderBuilder: (_) =>
+                    Spinner(size: 16, color: AppColors.fg3)),
+          ),
+        ),
+      );
+
+  Widget _web(ArtifactVersion v, Uri uri) {
+    if (!_canEmbedWeb) {
+      return _centered('This page opens in your browser.',
+          action: ArtifactActionButton(
+              label: 'Open in browser', onPressed: _openInBrowser));
+    }
+    return _WebPreview(key: ValueKey(v.url), uri: uri);
+  }
+
+  Widget _image(ArtifactVersion v) => InteractiveViewer(
+        maxScale: 6,
+        child: Center(
+            child: ArtifactImage(
+                client: widget.client,
+                url: v.url,
+                fit: BoxFit.contain,
+                fullSize: true)),
+      );
+
+  Widget _markdown(ArtifactVersion v) => _textBody(
+        v,
+        (text) => SingleChildScrollView(
+          padding: kMobile
+              ? EdgeInsets.fromLTRB(S.s20, S.s16, S.s20, S.s32)
+              : const EdgeInsets.fromLTRB(28, 30, 28, 48),
+          child: Center(
+            child: ConstrainedBox(
+              constraints:
+                  BoxConstraints(maxWidth: kMobile ? double.infinity : 720),
+              child: SelectionArea(
+                child: MarkdownBody(
+                    data: text,
+                    styleSheet: kMobile
+                        ? markdownStyle(context)
+                        : documentMarkdownStyle(context),
+                    builders: {'pre': PreBlockBuilder()},
+                    onTapLink: (_, href, __) =>
+                        openMarkdownLink(href, context)),
+              ),
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {

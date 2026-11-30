@@ -1425,6 +1425,13 @@ class DaemonClient {
   Uri artifactUri(String signedPath) =>
       Uri.parse(baseUrl).replace(path: signedPath);
 
+  /// The bytes behind a signed artifact link, for on-device PDF pages.
+  Future<Uint8List> artifactBytes(String signedPath) async {
+    final r = await _get(artifactUri(signedPath), timeout: _long);
+    if (r.statusCode != 200) throw _err('read artifact', r);
+    return r.bodyBytes;
+  }
+
   /// The text behind a signed artifact link, for Source views and native
   /// renderers.
   Future<String> artifactText(String signedPath) async {

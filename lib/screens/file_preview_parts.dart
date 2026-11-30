@@ -237,11 +237,25 @@ class PreviewNotice extends StatelessWidget {
 /// 12 between, continuous scroll, pinch and double-tap zoom, a page pill.
 class PdfPreview extends StatefulWidget {
   const PdfPreview(
-      {super.key, required this.client, required this.path, required this.name});
+      {super.key,
+      required this.client,
+      required this.path,
+      required this.name,
+      this.load,
+      this.onOpen,
+      this.openLabel});
 
   final DaemonClient client;
   final String path;
   final String name;
+
+  /// Bytes from somewhere other than the machine's files, such as an
+  /// artifact link; [path] then only names the document.
+  final Future<Uint8List> Function()? load;
+
+  /// Replaces 'Open in…' when the bytes are not a file on the machine.
+  final VoidCallback? onOpen;
+  final String? openLabel;
 
   @override
   State<PdfPreview> createState() => _PdfPreviewState();
@@ -266,7 +280,8 @@ class _PdfPreviewState extends State<PdfPreview> {
       _bytes = null;
     });
     try {
-      final b = await widget.client.downloadFile(widget.path);
+      final b = await (widget.load?.call() ??
+          widget.client.downloadFile(widget.path));
       if (mounted) setState(() => _bytes = b);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -288,9 +303,13 @@ class _PdfPreviewState extends State<PdfPreview> {
         line: 'The connection to the machine dropped. Try again.',
         actions: [
           ('Try again', _load, true),
-          ('Open in…',
-              () => openPreviewFileIn(context, widget.client, widget.path, widget.name),
-              false),
+          (
+            widget.openLabel ?? 'Open in…',
+            widget.onOpen ??
+                () => openPreviewFileIn(
+                    context, widget.client, widget.path, widget.name),
+            false
+          ),
         ],
       );
     }

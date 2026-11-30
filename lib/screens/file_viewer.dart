@@ -601,7 +601,7 @@ class _FileViewerState extends State<FileViewer> {
               ),
             )
           else if (_isVideo && !kWindows)
-            Expanded(child: _VideoView(url: widget.client.fileUrl(widget.path)))
+            Expanded(child: VideoPreview(url: widget.client.fileUrl(widget.path)))
           else if (_isVideo)
             Expanded(
               child: EmptyState(
@@ -615,7 +615,7 @@ class _FileViewerState extends State<FileViewer> {
           // fetching the whole file first.
           else if (_isAudio)
             Expanded(
-              child: _AudioView(
+              child: AudioPreview(
                 url: widget.client.fileUrl(widget.path),
                 name: widget.name,
               ),
@@ -762,14 +762,15 @@ class _FileViewerState extends State<FileViewer> {
 /// Streaming video player (chewie over video_player). Points at the daemon's
 /// /fs/download URL, which serves a video content-type and Range requests — so
 /// playback streams and seeks instead of downloading the whole file first.
-class _VideoView extends StatefulWidget {
+/// A video at [url] with player controls; shared with the artifact viewer.
+class VideoPreview extends StatefulWidget {
   final String url;
-  const _VideoView({required this.url});
+  const VideoPreview({super.key, required this.url});
   @override
-  State<_VideoView> createState() => _VideoViewState();
+  State<VideoPreview> createState() => VideoPreviewState();
 }
 
-class _VideoViewState extends State<_VideoView> {
+class VideoPreviewState extends State<VideoPreview> {
   VideoPlayerController? _vc;
   ChewieController? _chewie;
   String? _error;
@@ -873,15 +874,16 @@ class _VideoViewState extends State<_VideoView> {
 /// no picture to letterbox, so the whole pane is a transport — title, scrubber,
 /// elapsed/total, play. Reuses `audioplayers`, which the composer already uses
 /// for voice notes, so no new dependency.
-class _AudioView extends StatefulWidget {
+/// An audio file at [url] with a player; shared with the artifact viewer.
+class AudioPreview extends StatefulWidget {
   final String url;
   final String name;
-  const _AudioView({required this.url, required this.name});
+  const AudioPreview({super.key, required this.url, required this.name});
   @override
-  State<_AudioView> createState() => _AudioViewState();
+  State<AudioPreview> createState() => AudioPreviewState();
 }
 
-class _AudioViewState extends State<_AudioView> {
+class AudioPreviewState extends State<AudioPreview> {
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<PlayerState>? _stateSub;
   StreamSubscription<Duration>? _posSub;

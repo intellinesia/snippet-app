@@ -17,6 +17,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../mobile_kit.dart';
+import 'artifact_placeholder.dart';
 import 'artifact_viewer.dart' show ArtifactViewer;
 import 'tasks/task_common.dart' show TaskEmptyNote;
 
@@ -680,14 +681,15 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       if (c.author != null) c.author == 'user' ? 'You' : c.author!,
       if (c.updatedAt != null) formatCanvasRelativeTime(c.updatedAt!),
     ].join(' · ');
+    final fallback =
+        c.kind == 'document' ? const _DocLines() : _placeholder(c);
     final thumb = (c.thumbUrl ?? '').isEmpty
-        ? (c.kind == 'document' ? const _DocLines() : _KindTile(c.kind))
+        ? fallback
         : Image(
             image: widget.client.canvasImage(c.thumbUrl!, rev: c.rev),
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
-            errorBuilder: (_, __, ___) =>
-                c.kind == 'document' ? const _DocLines() : _KindTile(c.kind),
+            errorBuilder: (_, __, ___) => fallback,
           );
     final pad = EdgeInsets.symmetric(horizontal: a ? 6 : 0);
     final body = Column(
@@ -990,21 +992,14 @@ class _DocLines extends StatelessWidget {
   }
 }
 
-/// A kind with no picture: its icon, centred.
-class _KindTile extends StatelessWidget {
-  const _KindTile(this.kind);
-  final String kind;
-  @override
-  Widget build(BuildContext context) => Center(
-        child: AppIcon(
-            switch (kind) {
-              'canvas' => 'grid',
-              'image' => 'image',
-              'pdf' => 'pdf',
-              'document' => 'file-text',
-              _ => 'file',
-            },
-            size: 24,
-            color: AppColors.fg4),
-      );
+/// A card with no picture: the folded-page placeholder carrying its type.
+/// Files record their path as the author, which names the extension.
+Widget _placeholder(ArtifactCard c) {
+  final author = c.author ?? '';
+  final name = author.contains('/') ? author : c.title;
+  return Center(
+      child: ArtifactPlaceholder(
+          kind: c.subkind.isNotEmpty ? c.subkind : c.kind,
+          name: name,
+          width: 60));
 }

@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../clock.dart';
 import 'agent_card.dart' show agentRowTime;
+import 'artifact_placeholder.dart';
 import 'artifact_viewer.dart';
 import 'file_viewer.dart';
 import '../file_icons.dart';
@@ -763,8 +764,12 @@ class _ArtifactTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = artifact;
     final v = a.latest;
-    final tile =
-        _TypeTile(kind: a.kind, label: _kindName(a.kind), caption: a.caption);
+    final name = v == null ? '' : (v.source.isNotEmpty ? v.source : v.entry);
+    final tile = _TypeTile(
+        kind: a.kind,
+        label: _kindName(a.kind),
+        caption: a.caption,
+        glyph: ArtifactPlaceholder(kind: a.kind, name: name, width: 40));
     if (v == null) return tile;
     final uri = client.artifactUri(v.url).toString();
     if (a.kind == 'image') {

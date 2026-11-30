@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+import '../widgets.dart';
+
+/// The file type an artifact shows on its placeholder: the extension of
+/// [name] when it has one, else a short word for [kind].
+String artifactTypeLabel(String kind, String name) {
+  final base = name.split('/').last;
+  final dot = base.lastIndexOf('.');
+  final ext = dot > 0 ? base.substring(dot + 1) : '';
+  if (RegExp(r'^[A-Za-z0-9]{1,5}$').hasMatch(ext)) return ext.toUpperCase();
+  return switch (kind) {
+    'pdf' => 'PDF',
+    'html' => 'HTML',
+    'markdown' || 'document' => 'DOC',
+    'csv' => 'CSV',
+    'svg' => 'SVG',
+    'audio' => 'AUDIO',
+    'collection' => '',
+    _ => 'FILE',
+  };
+}
+
+String? _glyphFor(String kind, String label) => switch (label) {
+      'APK' ||
+      'ZIP' ||
+      'GZ' ||
+      'TGZ' ||
+      'TAR' ||
+      '7Z' ||
+      'DMG' ||
+      'IPA' ||
+      'AAB' ||
+      'DEB' =>
+        'package',
+      'MP3' || 'WAV' || 'M4A' || 'OGG' || 'FLAC' || 'AAC' || 'AUDIO' => 'music',
+      'MP4' || 'MOV' || 'WEBM' || 'MKV' || 'AVI' || 'M4V' => 'play',
+      'CSV' || 'TSV' || 'XLS' || 'XLSX' => 'list',
+      'PNG' ||
+      'JPG' ||
+      'JPEG' ||
+      'GIF' ||
+      'WEBP' ||
+      'HEIC' ||
+      'SVG' ||
+      'BMP' ||
+      'ICO' ||
+      'AVIF' =>
+        'image',
+      'HTML' || 'HTM' => 'globe',
+      'PDF' ||
+      'DOC' ||
+      'DOCX' ||
+      'MD' ||
+      'TXT' ||
+      'RTF' ||
+      'PAGES' ||
+      'LOG' =>
+        'file-text',
+      'JSON' ||
+      'YAML' ||
+      'YML' ||
+      'TOML' ||
+      'DART' ||
+      'PY' ||
+      'JS' ||
+      'TS' ||
+      'RS' ||
+      'GO' ||
+      'SH' ||
+      'SWIFT' ||
+      'KT' =>
+        'code',
+      _ => switch (kind) {
+          'collection' => 'layers',
+          'audio' => 'music',
+          'code' => 'code',
+          _ => null,
+        },
+    };
+
+/// The default face of an artifact with no picture: a folded page carrying
+/// its file type, so an APK, a ZIP and a PDF read apart at a glance.
+/// Collections draw a second page behind. [width] is the page width; the
+/// page is 1.25 times as tall.
+class ArtifactPlaceholder extends StatelessWidget {
+  const ArtifactPlaceholder(
+      {super.key, required this.kind, this.name = '', this.width = 56});
+
+  final String kind;
+  final String name;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = artifactTypeLabel(kind, name);
+    final glyph = _glyphFor(kind, label);
+    final h = width * 1.25;
+    if (kind == 'collection') {
+      // Two pages inside the same footprint as one, so grids stay aligned.
+      final inner = width * 0.86;
+      return Semantics(
+        label: 'Collection',
+        excludeSemantics: true,
+        child: SizedBox(
+          width: width,
+          height: h,
+          child: Stack(children: [
+            Positioned(
+              right: 0,
+              top: 0,
+              child: CustomPaint(
+                painter: _PagePainter(
+                    fill: AppColors.surface2, fold: AppColors.surface3),
+                child: SizedBox(width: inner, height: inner * 1.25),
+              ),
+            ),
+            Positioned(
+                left: 0,
+                bottom: 0,
+                child: _page(inner, inner * 1.25, glyph, label)),
+          ]),
+        ),
+      );
+    }
+    return Semantics(
+      label: '$label file',
+      excludeSemantics: true,
+      child: _page(width, h, glyph, label),
+    );
+  }
+
+  Widget _page(double width, double h, String? glyph, String label) {
+    return CustomPaint(
+      painter: _PagePainter(
+          fill: AppColors.surface3,
+          fold: Color.lerp(AppColors.surface3, AppColors.fg4, 0.35)!),
+      child: SizedBox(
+        width: width,
+        height: h,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(4, h * 0.3, 4, h * 0.12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (glyph != null) ...[
+                AppIcon(glyph, size: width * 0.36, color: AppColors.fg2),
+                SizedBox(height: h * 0.06),
+              ],
+              if (label.isNotEmpty)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: mono(width * 0.2,
+                          color:
+                              glyph == null ? AppColors.fg1 : AppColors.fg2)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PagePainter extends CustomPainter {
+  const _PagePainter({required this.fill, required this.fold});
+  final Color fill;
+  final Color fold;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final r = w * 0.14;
+    final f = w * 0.3;
+    final page = Path()
+      ..moveTo(r, 0)
+      ..lineTo(w - f, 0)
+      ..lineTo(w, f)
+      ..lineTo(w, h - r)
+      ..quadraticBezierTo(w, h, w - r, h)
+      ..lineTo(r, h)
+      ..quadraticBezierTo(0, h, 0, h - r)
+      ..lineTo(0, r)
+      ..quadraticBezierTo(0, 0, r, 0)
+      ..close();
+    canvas.drawPath(page, Paint()..color = fill);
+    final corner = Path()
+      ..moveTo(w - f, 0)
+      ..lineTo(w - f, f - r * 0.6)
+      ..quadraticBezierTo(w - f, f, w - f + r * 0.6, f)
+      ..lineTo(w, f)
+      ..close();
+    canvas.drawPath(corner, Paint()..color = fold);
+  }
+
+  @override
+  bool shouldRepaint(_PagePainter old) => old.fill != fill || old.fold != fold;
+}

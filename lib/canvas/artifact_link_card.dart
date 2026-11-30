@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart' show DaemonClient;
 import '../media_views.dart' show DaemonScope;
 import '../platform.dart';
+import '../screens/artifact_placeholder.dart';
 import '../screens/artifact_viewer.dart' show openArtifact;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
@@ -271,27 +272,37 @@ class _ArtifactLinkCardState extends State<ArtifactLinkCard> {
     final url = card?.thumbUrl;
     final daemon = _daemon;
     final box = BorderRadius.circular(kMobile ? 10 : 7);
-    Widget fallback() => Container(
-          width: kMobile ? 72 : 36,
-          height: kMobile ? 72 : 36,
-          decoration: BoxDecoration(
-            color: kMobile ? AppColors.surface1 : AppColors.surface2,
-            borderRadius: box,
-            border: kMobile ? null : Border.all(color: AppColors.border),
-          ),
-          alignment: Alignment.center,
-          child: AppIcon(
-            switch (card?.kind) {
-              'canvas' => 'grid',
-              'image' => 'image',
-              'pdf' => 'pdf',
-              'document' => 'file-text',
-              _ => 'file',
-            },
-            size: kMobile ? 22 : 16,
-            color: kMobile ? AppColors.fg3 : AppColors.fg2,
-          ),
-        );
+    final kind = card?.subkind.isNotEmpty == true ? card!.subkind : card?.kind;
+    final author = card?.author ?? '';
+    final fileName = author.contains('/') ? author : (card?.title ?? '');
+    Widget fallback() => kMobile && kind != 'canvas' && kind != 'document'
+        ? SizedBox(
+            width: 72,
+            height: 72,
+            child: Center(
+                child: ArtifactPlaceholder(
+                    kind: kind ?? 'file', name: fileName, width: 52)))
+        : Container(
+            width: kMobile ? 72 : 36,
+            height: kMobile ? 72 : 36,
+            decoration: BoxDecoration(
+              color: kMobile ? AppColors.surface1 : AppColors.surface2,
+              borderRadius: box,
+              border: kMobile ? null : Border.all(color: AppColors.border),
+            ),
+            alignment: Alignment.center,
+            child: AppIcon(
+              switch (card?.kind) {
+                'canvas' => 'grid',
+                'image' => 'image',
+                'pdf' => 'pdf',
+                'document' => 'file-text',
+                _ => 'file',
+              },
+              size: kMobile ? 22 : 16,
+              color: kMobile ? AppColors.fg3 : AppColors.fg2,
+            ),
+          );
     if (url == null || daemon == null) return fallback();
     return ClipRRect(
       borderRadius: box,
