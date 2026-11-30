@@ -377,7 +377,6 @@ class SessionInfo {
             ? SessionPr.fromJson((j['pr'] as Map).cast<String, dynamic>())
             : null;
 
-
   SessionInfo _copy({String? title, String? status, int? seenAt}) =>
       SessionInfo._(
         id: id,
@@ -405,9 +404,8 @@ class SessionInfo {
         finishedAt: finishedAt,
         userSeenAt: seenAt ?? userSeenAt,
         resultSummary: resultSummary,
-        attention: status == null || status == 'waiting_for_input'
-            ? attention
-            : null,
+        attention:
+            status == null || status == 'waiting_for_input' ? attention : null,
         originFolder: originFolder,
         branch: branch,
         lanes: lanes,
@@ -932,10 +930,12 @@ class HarnessState {
   HarnessState replaceEvent(int index, Map<String, dynamic> event) =>
       _withEvents(List<Map<String, dynamic>>.of(events)..[index] = event);
 
-  HarnessState prependEvents(List<Map<String, dynamic>> older) =>
-      older.isEmpty
-          ? this
-          : _withEvents([...lowerToolEvents([...older]), ...events]);
+  HarnessState prependEvents(List<Map<String, dynamic>> older) => older.isEmpty
+      ? this
+      : _withEvents([
+          ...lowerToolEvents([...older]),
+          ...events
+        ]);
 
   HarnessState _withEvents(List<Map<String, dynamic>> next) => HarnessState(
         status: status,
@@ -1330,7 +1330,8 @@ class AgentPresence {
   /// Active and recent: a busy state unchanged for 10 minutes is a missed idle.
   bool get live {
     if (!active) return false;
-    final busy = const {'thinking', 'typing', 'working', 'tool'}.contains(state);
+    final busy =
+        const {'thinking', 'typing', 'working', 'tool'}.contains(state);
     final at = since;
     if (!busy || at == null) return true;
     return DateTime.now().difference(at) < const Duration(minutes: 10);
@@ -1619,6 +1620,8 @@ class GroupSummary {
   final String? lastEventAt;
   final int unread;
   final String createdAt;
+  final String status;
+  final String? archivedAt;
 
   /// The newest post, as "You: …" or "agent: …"; null when the group is empty.
   final String? preview;
@@ -1647,9 +1650,12 @@ class GroupSummary {
         lastEventAt = j['last_event_at'] as String?,
         unread = (j['unread'] as num?)?.toInt() ?? 0,
         createdAt = j['created_at'] as String? ?? '',
+        status = j['status'] as String? ?? 'active',
+        archivedAt = j['archived_at'] as String?,
         preview = _groupPreview(j['last_message']),
         lastAgent = switch (j['last_message']) {
-          final Map m when m['from_kind'] == 'agent' &&
+          final Map m
+              when m['from_kind'] == 'agent' &&
                   '${m['from_id'] ?? ''}'.isNotEmpty =>
             '${m['from_id']}',
           _ => null,
@@ -1673,6 +1679,8 @@ class GroupSummary {
     return from.isEmpty ? body : '$from: $body';
   }
 
+  bool get isArchived => status == 'archived' || archivedAt != null;
+
   List<String> get agentIds => [
         for (final m in members)
           if (m.isAgent) m.id
@@ -1680,11 +1688,80 @@ class GroupSummary {
 
   /// Faces for the group mark: its agents, or, once they have all left, the
   /// last agent who spoke, so the row never loses its face.
-  List<String> get faceIds => agentIds.isNotEmpty
-      ? agentIds
-      : [if (lastAgent != null) lastAgent!];
+  List<String> get faceIds =>
+      agentIds.isNotEmpty ? agentIds : [if (lastAgent != null) lastAgent!];
 
   bool get hasUnread => unread > 0;
+}
+
+/// Per-recipient state for one group post. The receipt contract is optional:
+/// older daemons omit it entirely, and timestamps may arrive as ISO strings or
+/// unix seconds while the deployment rolls out.
+class GroupAgentReceipt {
+  final String agentId;
+  final String state;
+  final DateTime? queuedAt;
+  final DateTime? deliveredAt;
+  final DateTime? seenAt;
+  final DateTime? repliedAt;
+
+  GroupAgentReceipt.fromJson(Map<String, dynamic> j)
+      : agentId = j['agent_id'] as String? ?? '',
+        state = j['state'] as String? ?? '',
+        queuedAt = _receiptTime(j['queued_at']),
+        deliveredAt = _receiptTime(j['delivered_at']),
+        seenAt = _receiptTime(j['seen_at']),
+        repliedAt = _receiptTime(j['replied_at']);
+
+  String get bestState {
+    if (repliedAt != null || state == 'replied') return 'replied';
+    if (seenAt != null || state == 'seen') return 'seen';
+    if (deliveredAt != null || state == 'delivered') return 'delivered';
+    if (state == 'skipped') return 'skipped';
+    if (queuedAt != null || state == 'queued') return 'queued';
+    return state;
+  }
+}
+
+class GroupHumanReceipt {
+  final DateTime? deliveredAt;
+  final DateTime? readAt;
+
+  GroupHumanReceipt.fromJson(Map<String, dynamic> j)
+      : deliveredAt = _receiptTime(j['delivered_at']),
+        readAt = _receiptTime(j['read_at']);
+}
+
+class GroupReceipts {
+  final List<GroupAgentReceipt> agents;
+  final GroupHumanReceipt? human;
+
+  GroupReceipts.fromJson(Map<String, dynamic> j)
+      : agents = [
+          for (final item in (j['agents'] as List?) ?? const [])
+            if (item is Map)
+              GroupAgentReceipt.fromJson(item.cast<String, dynamic>()),
+        ],
+        human = j['human'] is Map
+            ? GroupHumanReceipt.fromJson(
+                (j['human'] as Map).cast<String, dynamic>())
+            : null;
+
+  static GroupReceipts? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final parsed = GroupReceipts.fromJson(raw.cast<String, dynamic>());
+    if (parsed.agents.isEmpty && parsed.human == null) return null;
+    return parsed;
+  }
+}
+
+DateTime? _receiptTime(Object? value) {
+  if (value is String) return DateTime.tryParse(value);
+  if (value is num) {
+    final ms = value > 100000000000 ? value.toInt() : (value * 1000).round();
+    return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  }
+  return null;
 }
 
 class CoordinationEvent {
@@ -1701,6 +1778,7 @@ class CoordinationEvent {
   final String? correlationId;
   final String idempotencyKey;
   final String createdAt;
+  final GroupReceipts? receipts;
 
   CoordinationEvent.fromJson(Map<String, dynamic> j)
       : eventId = j['event_id'] as String? ?? '',
@@ -1715,7 +1793,9 @@ class CoordinationEvent {
         causationId = j['causation_id'] as String?,
         correlationId = j['correlation_id'] as String?,
         idempotencyKey = j['idempotency_key'] as String? ?? '',
-        createdAt = j['created_at'] as String? ?? '';
+        createdAt = j['created_at'] as String? ?? '',
+        receipts = GroupReceipts.parse(j['receipts'] ??
+            (j['payload'] is Map ? (j['payload'] as Map)['receipts'] : null));
 
   String get body {
     final own = payload['body'] is String ? payload['body'] as String : '';

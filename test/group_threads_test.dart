@@ -145,8 +145,8 @@ void main() {
       );
 
       final body = tester.widgetList<Text>(find.byType(Text)).firstWhere(
-        (t) => t.textSpan?.toPlainText().contains('@fable') ?? false,
-      );
+            (t) => t.textSpan?.toPlainText().contains('@fable') ?? false,
+          );
       final mention = _findSpan(body.textSpan!, '@fable');
       expect(mention, isNotNull);
       expect(mention!.style?.color, AppColors.fg1);
@@ -208,8 +208,8 @@ void main() {
 
       expect(find.text('shipped'), findsOneWidget);
       expect(find.byType(MessageReactionChips), findsOneWidget);
-      expect(find.byType(CappedProse), findsOneWidget,
-          reason: 'the reaction is a chip on the post, not its own post');
+      expect(find.text('Show more'), findsNothing,
+          reason: 'the reaction is a chip on the full inline post');
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -269,6 +269,12 @@ void main() {
           'payload': {
             'body': 'Thanks @argon',
             'read_by': ['argon', 'fable'],
+            'receipts': {
+              'agents': [
+                {'agent_id': 'argon', 'state': 'replied'},
+                {'agent_id': 'fable', 'state': 'seen'},
+              ],
+            },
           },
         }),
       ]);
@@ -287,9 +293,10 @@ void main() {
               w is Semantics && (w.properties.hint ?? '').contains(' and you')),
           findsOneWidget);
       expect(find.byType(GroupPostHeader), findsOneWidget);
-      expect(find.byType(CappedProse), findsNWidgets(2));
+      expect(find.text('Show more'), findsNothing);
       expect(find.text('Thanks @argon'), findsOneWidget);
-      expect(find.textContaining('Read by Argon and Fable'), findsOneWidget);
+      expect(find.textContaining('Replied by Argon · Seen by Fable'),
+          findsOneWidget);
 
       client.presence.handle({
         'kind': 'agent_presence',
@@ -494,7 +501,11 @@ void main() {
                   'answer_kind': {
                     'kind': 'single_choice',
                     'choices': [
-                      {'value': 'staging', 'label': 'Staging', 'recommended': true},
+                      {
+                        'value': 'staging',
+                        'label': 'Staging',
+                        'recommended': true
+                      },
                       {'value': 'prod', 'label': 'Production'},
                     ],
                   },
@@ -524,7 +535,7 @@ void main() {
       }
 
       expect(find.byType(AgentQuestionsCard), findsOneWidget);
-      expect(find.byType(CappedProse), findsOneWidget);
+      expect(find.text('Show more'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(GroupPostHeader),

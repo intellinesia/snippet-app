@@ -257,15 +257,12 @@ void main() {
             body: SingleChildScrollView(
               child: CanvasCardClientScope(
                 client: fake,
-                child: CappedProse(
+                child: ChatMessageBody(
                   key: ValueKey(body),
+                  client: daemon,
                   body: body,
-                  builder: (text) => ChatMessageBody(
-                    client: daemon,
-                    body: text,
-                    mine: false,
-                    markdown: (t) => groupMarkdownWithMentions(t, members),
-                  ),
+                  mine: false,
+                  markdown: (t) => groupMarkdownWithMentions(t, members),
                 ),
               ),
             ),

@@ -21,4 +21,23 @@ void main() {
     expect(find.textContaining('exact path'), findsNothing);
     expect(find.textContaining('Audio transcript for'), findsNothing);
   });
+
+  testWidgets('incoming sent attachments render instead of disappearing',
+      (tester) async {
+    final client = DaemonClient('https://daemon.invalid', 'test');
+    const body = 'Here is the file you asked for.\n\n'
+        '[attached image — open or download it: /tmp/incoming.png]\n'
+        '[attached file — open or download it: /tmp/notes.pdf]';
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: ChatMessageBody(client: client, body: body, mine: false),
+      ),
+    ));
+    expect(find.byType(ImageGallery), findsOneWidget);
+    expect(find.byType(FileChip), findsOneWidget);
+    expect(find.textContaining('attached image'), findsNothing);
+    expect(find.textContaining('attached file'), findsNothing);
+    expect(find.text('Here is the file you asked for.'), findsOneWidget);
+  });
 }

@@ -140,7 +140,8 @@ String groupMemberName(GroupMember m, Map<String, CoordinationAgent> agents) {
 }
 
 /// The one-line status a group header or sidebar row shows for live work:
-/// the turn holder on a task room, else who is still replying.
+/// the turn holder on a task room. Receipts carry delivery state; the removed
+/// `replying` field must not be presented as typing.
 String? groupActivityStatus(
     GroupSummary group, String Function(String id) nameOf) {
   final turn = group.turnAgent;
@@ -148,14 +149,7 @@ String? groupActivityStatus(
   if (turn != null && turn.isNotEmpty && group.agentIds.length > 1) {
     return '${nameOf(turn)} has the turn';
   }
-  final replying = group.replying;
-  if (replying.isEmpty) return null;
-  String names(int n) => replying.take(n).map(nameOf).join(', ');
-  if (replying.length == 1) return '${nameOf(replying.first)} is replying';
-  if (replying.length == 2) {
-    return '${nameOf(replying[0])} and ${nameOf(replying[1])} are replying';
-  }
-  return '${names(2)} and ${replying.length - 2} more are replying';
+  return null;
 }
 
 /// Open a group thread, the same way openAgentThread opens a direct one.
@@ -351,8 +345,8 @@ class GroupRow extends StatelessWidget {
                 Positioned(
                     left: 0,
                     top: 1,
-                    child: LitTile.agent(shown[0],
-                        size: rowAvatarSize(34) - 2)),
+                    child:
+                        LitTile.agent(shown[0], size: rowAvatarSize(34) - 2)),
                 Positioned(
                     left: 9,
                     top: 1,
@@ -459,7 +453,9 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
   String _metaLine(CoordinationAgent a) {
     final m = profileMeta(_profiles, a.deskProfile ?? a.profile);
     final prov = (m.provider ?? '').isEmpty ? '' : prettyProvider(m.provider!);
-    final model = (_profiles[(a.deskProfile ?? a.profile ?? '').trim()]?.model ?? '').trim();
+    final model =
+        (_profiles[(a.deskProfile ?? a.profile ?? '').trim()]?.model ?? '')
+            .trim();
     return [if (prov.isNotEmpty) prov, if (model.isNotEmpty) prettyModel(model)]
         .join(' \u00b7 ');
   }
@@ -469,9 +465,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
       final all = await widget.client.coordinationAgents();
       if (!mounted) return;
       setState(() {
-        _agents = all
-            .where((a) => !a.isLead && a.status != 'archived')
-            .toList()
+        _agents = all.where((a) => !a.isLead && a.status != 'archived').toList()
           ..sort((a, b) => a.displayName.compareTo(b.displayName));
         _loading = false;
       });
@@ -820,9 +814,7 @@ class _GroupMembersSheetState extends State<GroupMembersSheet> {
       final all = await widget.client.coordinationAgents();
       if (!mounted) return;
       setState(() {
-        _agents = all
-            .where((a) => !a.isLead && a.status != 'archived')
-            .toList()
+        _agents = all.where((a) => !a.isLead && a.status != 'archived').toList()
           ..sort((a, b) => a.displayName.compareTo(b.displayName));
         _byId = {for (final a in _agents) a.id: a};
       });
@@ -1332,7 +1324,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             RunLine(
                 id,
                 _agentName(id),
-                p.state == 'error' || p.state == 'failed' ? 'Failed' : 'Working',
+                p.state == 'error' || p.state == 'failed'
+                    ? 'Failed'
+                    : 'Working',
                 _group.title,
                 failed: p.state == 'error' || p.state == 'failed'),
     ];
@@ -1352,21 +1346,25 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               child: RunsSheet(
                 runs: runs,
                 onOpenChat: (id) => openAgentThread(context,
-                    client: widget.client, agentId: id, agentName: _agentName(id)),
+                    client: widget.client,
+                    agentId: id,
+                    agentName: _agentName(id)),
               ),
             ),
           );
         },
       );
 
-  /// The member a working line shows: typing first, then the first replying.
+  /// The member a working line shows, from the live presence store only.
   String? _typingAgentId() {
     final store = widget.client.presence;
     for (final id in _group.agentIds) {
       final p = store.presenceForAgentId(id);
-      if (p != null && (p.state == 'typing' || p.state == 'thinking')) return id;
+      if (p != null && (p.state == 'typing' || p.state == 'thinking')) {
+        return id;
+      }
     }
-    return _group.replying.firstOrNull;
+    return null;
   }
 
   String? _typingStatus() {
@@ -1387,8 +1385,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           enabled: !hideChrome,
           statusTop: StatusInset.page(context),
           child: StatusInset(
-              top: hideChrome ? 0 : StatusInset.page(context),
-              child: body),
+              top: hideChrome ? 0 : StatusInset.page(context), child: body),
         )
       : body;
 
@@ -1501,7 +1498,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   /// Desktop: the group's identity pinned over the conversation, like an
   /// agent page: stacked faces, name, one meta line, a dots menu.
 
-  /// Who is typing, replying or holding the turn stands first on the stage.
+  /// Who is typing or holding the turn stands first on the stage.
   List<String> _activeIds() {
     final store = widget.client.presence;
     final out = <String>[];
@@ -1513,7 +1510,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         out.add(id);
       }
     }
-    out.addAll(_group.replying);
     return out;
   }
 
@@ -1554,7 +1550,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final store = widget.client.presence;
     return _group.agentIds.any((id) {
       final p = store.presenceForAgentId(id);
-      return p != null && p.state == 'waiting' && (p.detail == 'user' || p.detail.isEmpty);
+      return p != null &&
+          p.state == 'waiting' &&
+          (p.detail == 'user' || p.detail.isEmpty);
     });
   }
 
@@ -1585,14 +1583,16 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final days = DateTime(now.year, now.month, now.day)
         .difference(DateTime(t.year, t.month, t.day))
         .inDays;
-    final day = !kMobile ? chatDayLabel(t) : switch (days) {
-      0 => 'Today',
-      1 => 'Yesterday',
-      > 1 && < 7 => _weekdays[t.weekday - 1],
-      _ => t.year == now.year
-          ? '${t.day} ${_months[t.month - 1]}'
-          : '${t.day} ${_months[t.month - 1]} ${t.year}',
-    };
+    final day = !kMobile
+        ? chatDayLabel(t)
+        : switch (days) {
+            0 => 'Today',
+            1 => 'Yesterday',
+            > 1 && < 7 => _weekdays[t.weekday - 1],
+            _ => t.year == now.year
+                ? '${t.day} ${_months[t.month - 1]}'
+                : '${t.day} ${_months[t.month - 1]} ${t.year}',
+          };
     final hour = t.hour.toString().padLeft(2, '0');
     final minute = t.minute.toString().padLeft(2, '0');
     return (day, '$hour:$minute');
@@ -1639,6 +1639,41 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   }
 
   String? _readByLine(CoordinationEvent e) {
+    String nameList(List<String> ids) {
+      final shown = [for (final id in ids) _agentName(id)];
+      if (shown.length == 1) return shown.first;
+      if (shown.length == 2) return '${shown[0]} and ${shown[1]}';
+      return '${shown.sublist(0, shown.length - 1).join(', ')} and ${shown.last}';
+    }
+
+    final receipts = e.receipts?.agents ?? const <GroupAgentReceipt>[];
+    if (receipts.isNotEmpty) {
+      final byState = <String, List<String>>{
+        'replied': [],
+        'seen': [],
+        'delivered': [],
+        'queued': [],
+        'skipped': [],
+      };
+      for (final r in receipts) {
+        if (r.agentId.trim().isEmpty) continue;
+        final state = byState.containsKey(r.bestState) ? r.bestState : 'queued';
+        byState[state]!.add(r.agentId);
+      }
+      final parts = <String>[
+        if (byState['replied']!.isNotEmpty)
+          'Replied by ${nameList(byState['replied']!)}',
+        if (byState['seen']!.isNotEmpty)
+          'Seen by ${nameList(byState['seen']!)}',
+        if (byState['delivered']!.isNotEmpty)
+          'Delivered to ${nameList(byState['delivered']!)}',
+        if (byState['queued']!.isNotEmpty)
+          'Queued for ${nameList(byState['queued']!)}',
+        if (byState['skipped']!.isNotEmpty)
+          'Skipped by ${nameList(byState['skipped']!)}',
+      ];
+      if (parts.isNotEmpty) return parts.join(' · ');
+    }
     final ids = <String>[];
     final readBy = e.payload['read_by'];
     if (readBy is List) {
@@ -1697,7 +1732,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon('warning-circle', size: 24, color: AppColors.fg2),
+              AppIcon('alert-circle', size: 24, color: AppColors.fg2),
               SizedBox(height: S.of(10)),
               Text(_error!,
                   textAlign: TextAlign.center,
@@ -1748,7 +1783,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               name: _title,
               purpose: [
                 if (who.isNotEmpty) '$who.',
-                if (lead != null && lead.isNotEmpty) '${_agentName(lead)} leads.',
+                if (lead != null && lead.isNotEmpty)
+                  '${_agentName(lead)} leads.',
               ].join(' '),
               note: 'Everyone in the group sees what you send',
               suggestions: kMobile
@@ -1804,7 +1840,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         break;
       }
     }
-    final typing = _typingStatus() != null || _group.replying.isNotEmpty;
+    final typing = _typingStatus() != null;
     if (!_rowsSeeded) {
       _rowsSeeded = true;
       for (final e in visible) {
@@ -1867,7 +1903,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             AgentMochi(id ?? '', size: 22),
                             const SizedBox(width: 8),
-                            Text(who.isEmpty ? 'Someone is typing' : '$who is typing',
+                            Text(
+                                who.isEmpty
+                                    ? 'Someone is typing'
+                                    : '$who is typing',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: sans(14, color: AppColors.fg2)),
@@ -1877,31 +1916,33 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                         ),
                       )
                     : SizedBox(
-                  height: 48,
-                  child: Row(children: [
-                    SizedBox.square(
-                      dimension: 16,
-                      child: Center(
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                              color: AppColors.fg2, shape: BoxShape.circle),
-                        ),
+                        height: 48,
+                        child: Row(children: [
+                          SizedBox.square(
+                            dimension: 16,
+                            child: Center(
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                    color: AppColors.fg2,
+                                    shape: BoxShape.circle),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text('Working',
+                              style: sans(14,
+                                  weight: W.label, color: AppColors.fg1)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(who,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: sans(14, color: AppColors.fg2)),
+                          ),
+                        ]),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('Working',
-                        style: sans(14, weight: W.label, color: AppColors.fg1)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(who,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(14, color: AppColors.fg2)),
-                    ),
-                  ]),
-                ),
               ),
             ));
           }
@@ -2058,7 +2099,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     }
   }
 
-
   // Desktop runs sit flush under their head, as in the agent chat.
   Widget _indented({required bool mine, required Widget child}) => child;
 
@@ -2153,38 +2193,25 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final mine = e.actorKind == 'human';
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
-    final body = ChatMessageBody(
-      client: widget.client,
-      body: e.body,
-      mine: mine,
-      markdown: (text) => groupMarkdownWithMentions(text, _mentionIds),
-    );
-    // Agents speak in prose, no bubble; the human side keeps the agent chat's
-    // bubbles.
-    Widget prose() => CappedProse(
-          body: e.body,
-          builder: (text) => ChatMessageBody(
-            client: widget.client,
-            body: text,
-            mine: false,
-            markdown: (t) => groupMarkdownWithMentions(t, _mentionIds),
-          ),
-        );
+    // Agents speak in full prose, no bubble and no collapse; the human side
+    // keeps the agent chat's bubbles with attachments on the canvas above them.
+    Widget wrapMine(Widget child) => kMobile
+        ? _yourBubble(child)
+        : ConstrainedBox(
+            constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+            child: SoftBubble(
+                mine: true, first: run.first, last: run.last, child: child),
+          );
     Widget buildContent() =>
         card ??
-        (!mine
-            ? prose()
-            : kMobile
-                ? _yourBubble(body)
-                : ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width * 0.5),
-                    child: SoftBubble(
-                        mine: true,
-                        first: run.first,
-                        last: run.last,
-                        child: body),
-                  ));
+        ChatMessageWithAttachments(
+          client: widget.client,
+          body: e.body,
+          mine: mine,
+          markdown: (text) => groupMarkdownWithMentions(text, _mentionIds),
+          wrapText: mine ? wrapMine : null,
+        );
     final at = _eventTime(e);
     Widget lane(Widget child) => SoftLane(
           agentId: e.actorId,
@@ -2212,9 +2239,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 agentId: e.actorId,
                 name: _agentFullName(e.actorId),
                 mascot: _agentName(e.actorId),
-                time: at == null || !headerTime
-                    ? null
-                    : _dayTimeStamp(at).$2,
+                time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
           _indented(
@@ -2255,16 +2280,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             SentMeta(
                 time: _dayTimeStamp(mineAt).$2,
                 read: readLine,
-                state: e.eventId.startsWith('local-')
-                    ? SendState.sending
-                    : null),
+                state:
+                    e.eventId.startsWith('local-') ? SendState.sending : null),
           if (!kMobile) _deskReactions(e, reactions, mine: mine),
           if (choices.isNotEmpty)
             LayoutBuilder(
               builder: (_, box) {
-                final max = box.maxWidth.isFinite
-                    ? box.maxWidth
-                    : 520.0;
+                final max = box.maxWidth.isFinite ? box.maxWidth : 520.0;
                 return Padding(
                   padding: EdgeInsets.only(
                     top: S.s6,
@@ -2346,10 +2368,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           ? SendFlightTarget(child: child)
           : child;
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) =>
-      _attachments.ingest([
-        (name: name, localPath: null, readBytes: () async => bytes)
-      ], upload: _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments
+      .ingest([(name: name, localPath: null, readBytes: () async => bytes)],
+          upload: _voice.uploadTake);
 
   bool _canSend() =>
       (_input.text.trim().isNotEmpty ||
@@ -2367,38 +2388,76 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     }
   }
 
-  Widget _composer() => ValueListenableBuilder<bool>(
-      valueListenable: _kit.dragging,
-      builder: (context, dragging, _) => ChatComposer(
-        input: _input,
-        focus: _inputFocus,
-        fieldKey: _inputFieldKey,
-        hint: kMobile
-            ? 'Reply to $_title'
-            : 'Message $_title, @ to address one',
-        highlight: dragging,
-        shortcuts: _kit.shortcuts(
-            canSend: _canSend,
-            onSend: () => unawaited(_send()),
-            extra: {const SingleActivator(LogicalKeyboardKey.enter): _enter}),
-        contentInsertion: _kit.keyboardContent,
-        voice: _voice,
-        listen: _attachments,
-        above: [
-          if (kMobile) _runsDock(),
-          if (_mention != null && _mentionCandidates.isNotEmpty) _mentionList(),
-        ],
-        attachments: () =>
-            _attachments.isNotEmpty ? _attachments.buildBar(context,
-                onInsertText: (t) => appendToInput(_input, t)) : null,
-        onAttach: () => unawaited(_attachments.pickFromSheet(context)),
-        onRecordMore: () => unawaited(_voice.recordMore(_attachVoiceBytes)),
-        sending: _sending,
-        hasDraft: () =>
-            _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
-        canSend: _canSend,
-        onSend: () => unawaited(_send()),
-      ));
+  Future<void> _rejoinGroup() async {
+    try {
+      final updated = await widget.client
+          .updateGroup(_group.id, addMembers: const ['human']);
+      if (!mounted) return;
+      setState(() => _group = updated);
+    } catch (e) {
+      if (mounted) toast(context, '$e', danger: true);
+    }
+  }
+
+  Widget _archivedComposer() => Container(
+        padding: EdgeInsets.fromLTRB(S.s16, S.of(10), S.s16,
+            S.of(10) + MediaQuery.paddingOf(context).bottom),
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          border: Border(
+              top: BorderSide(
+                  color: AppColors.border, width: AppColors.hairline)),
+        ),
+        child: Row(children: [
+          Expanded(
+            child: Text('This group is archived. Rejoin it to post again.',
+                style: sans(13, color: AppColors.fg2)),
+          ),
+          SizedBox(width: S.s12),
+          Btn('Rejoin', small: true, onTap: () => unawaited(_rejoinGroup())),
+        ]),
+      );
+
+  Widget _composer() {
+    if (_group.isArchived) return _archivedComposer();
+    return ValueListenableBuilder<bool>(
+        valueListenable: _kit.dragging,
+        builder: (context, dragging, _) => ChatComposer(
+              input: _input,
+              focus: _inputFocus,
+              fieldKey: _inputFieldKey,
+              hint: kMobile
+                  ? 'Reply to $_title'
+                  : 'Message $_title, @ to address one',
+              highlight: dragging,
+              shortcuts: _kit.shortcuts(
+                  canSend: _canSend,
+                  onSend: () => unawaited(_send()),
+                  extra: {
+                    const SingleActivator(LogicalKeyboardKey.enter): _enter
+                  }),
+              contentInsertion: _kit.keyboardContent,
+              voice: _voice,
+              listen: _attachments,
+              above: [
+                if (kMobile) _runsDock(),
+                if (_mention != null && _mentionCandidates.isNotEmpty)
+                  _mentionList(),
+              ],
+              attachments: () => _attachments.isNotEmpty
+                  ? _attachments.buildBar(context,
+                      onInsertText: (t) => appendToInput(_input, t))
+                  : null,
+              onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+              onRecordMore: () =>
+                  unawaited(_voice.recordMore(_attachVoiceBytes)),
+              sending: _sending,
+              hasDraft: () =>
+                  _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
+              canSend: _canSend,
+              onSend: () => unawaited(_send()),
+            ));
+  }
 
   Widget _mentionList() {
     final candidates = _mentionCandidates;
@@ -2407,7 +2466,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       decoration: BoxDecoration(
         color: kMobile ? AppColors.surface2 : AppColors.surface1,
         borderRadius: BorderRadius.circular(kMobile ? 10 : R.of(8)),
-        border: kMobile ? null : Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+        border: kMobile
+            ? null
+            : Border.all(color: AppColors.paneLine, width: AppColors.hairline),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2417,8 +2478,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               onTap: () => _applyMention(c.id),
               child: Container(
                 height: kMobile ? 48 : 32,
-                padding:
-                    EdgeInsets.symmetric(horizontal: S.s12, vertical: kMobile ? 0 : 0),
+                padding: EdgeInsets.symmetric(
+                    horizontal: S.s12, vertical: kMobile ? 0 : 0),
                 child: Row(children: [
                   if (kMobile)
                     Container(width: 2, height: 36, color: Colors.transparent)
@@ -2426,7 +2487,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     const SizedBox.shrink(),
                   if (kMobile) const SizedBox(width: 8),
                   if (c.id == 'everyone')
-                    AppIcon('users', size: kMobile ? 20 : 16, color: AppColors.fg3)
+                    AppIcon('users',
+                        size: kMobile ? 20 : 16, color: AppColors.fg3)
                   else if (kMobile)
                     AgentMochi(c.id, size: 28)
                   else

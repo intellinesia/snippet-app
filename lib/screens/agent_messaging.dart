@@ -1,6 +1,7 @@
 import 'agent_profile_popover.dart';
 import 'dart:async';
-import '../chat/signal_row.dart' show prettyModel, prettyProfile, prettyProvider, profileMeta;
+import '../chat/signal_row.dart'
+    show prettyModel, prettyProfile, prettyProvider, profileMeta;
 import '../quiet.dart' show QuietHand;
 import 'session_list_row.dart' show sessionNeedsYou;
 import 'shell_nav.dart' show sessionBusy;
@@ -51,7 +52,6 @@ import 'agent_records.dart';
 import 'agent_thread_cards.dart';
 import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
-import '../chat/group_post.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_transcript_head.dart';
 import 'agent_view_switcher.dart';
@@ -747,7 +747,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _unreadDividerSequence = _events[at].sequence;
   }
 
-
   /// The newest page. Daemons before newest-first paging answer `latest` with
   /// the oldest page, so walk forward to the tail when that happens.
   Future<DirectThreadPage> _fetchLatest() async {
@@ -920,10 +919,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     });
   }
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) =>
-      _attachments.ingest([
-        (name: name, localPath: null, readBytes: () async => bytes)
-      ], upload: _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments
+      .ingest([(name: name, localPath: null, readBytes: () async => bytes)],
+          upload: _voice.uploadTake);
 
   Future<void> _send() async {
     if (_sending) return;
@@ -1134,8 +1132,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           enabled: !hideChrome,
           statusTop: StatusInset.page(context),
           child: StatusInset(
-              top: hideChrome ? 0 : StatusInset.page(context),
-              child: body),
+              top: hideChrome ? 0 : StatusInset.page(context), child: body),
         )
       : body;
 
@@ -1207,13 +1204,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final prof = _agent?.deskProfile ?? _agent?.profile;
     // v8 phone frame: provider, then state.
     final meta = profileMeta(_profiles, prof);
-    final prov = (meta.provider ?? '').isEmpty ? '' : prettyProvider(meta.provider!);
+    final prov =
+        (meta.provider ?? '').isEmpty ? '' : prettyProvider(meta.provider!);
     final named = prov.isNotEmpty ? prov : meta.label;
     final status = p == null
         ? ''
         : (_typing ? 'Typing\u2026' : _cap(PresenceStore.chatWord(p)));
     final cut = subtitle.indexOf(' \u00b7 ');
-    final head = named.isNotEmpty ? named : (cut < 0 ? '' : subtitle.substring(0, cut));
+    final head =
+        named.isNotEmpty ? named : (cut < 0 ? '' : subtitle.substring(0, cut));
     if (status.isEmpty) return head.isEmpty ? subtitle : head;
     return head.isEmpty ? status : '$head \u00b7 $status';
   }
@@ -1400,7 +1399,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon('warning-circle', size: 24, color: AppColors.fg2),
+                AppIcon('alert-circle', size: 24, color: AppColors.fg2),
                 SizedBox(height: S.of(10)),
                 Text(_error!,
                     textAlign: TextAlign.center,
@@ -1698,8 +1697,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           ),
         );
 
-  Widget _bubbleBody(CoordinationEvent e, {required bool mine}) =>
-      ChatMessageBody(client: widget.client, body: e.body, mine: mine);
+  Widget _messageContent(
+    CoordinationEvent e, {
+    required bool mine,
+    Widget Function(Widget child)? wrapText,
+  }) =>
+      ChatMessageWithAttachments(
+        client: widget.client,
+        body: e.body,
+        mine: mine,
+        wrapText: wrapText,
+      );
 
   /// iMessage tapback: the reactions ride the bubble's top corner, on the
   /// right of a received bubble and the left of a sent one.
@@ -1809,10 +1817,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       onReact: (name) => unawaited(_sendReaction(e, name)),
       focusBuilder: (_) =>
           card ??
-          ChatBubble(
+          _messageContent(
+            e,
             mine: mine,
-            tail: tail,
-            child: _bubbleBody(e, mine: mine),
+            wrapText: (child) =>
+                ChatBubble(mine: mine, tail: tail, child: child),
           ),
       builder: (_, __, bubbleKey) {
         if (card != null) {
@@ -1863,7 +1872,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         if (!kMobile) {
           // Desktop soft bubbles: grey for the agent beside its character,
           // accent-tinted for the user with the time under the run.
-          final body = _bubbleBody(e, mine: mine);
           return Align(
               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
               child: Column(
@@ -1884,11 +1892,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                               constraints: BoxConstraints(
                                   maxWidth:
                                       MediaQuery.sizeOf(context).width * 0.5),
-                              child: SoftBubble(
-                                  mine: true,
-                                  first: head,
-                                  last: tail,
-                                  child: body),
+                              child: _messageContent(
+                                e,
+                                mine: true,
+                                wrapText: (child) => SoftBubble(
+                                    mine: true,
+                                    first: head,
+                                    last: tail,
+                                    child: child),
+                              ),
                             )
                           : SoftLane(
                               agentId: widget.agentId,
@@ -1896,8 +1908,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                               time: at == null ? null : _clockLabel(at),
                               first: head,
                               last: tail,
-                              child: SoftBubble(
-                                  first: head, last: tail, child: body)),
+                              child: _messageContent(
+                                e,
+                                mine: false,
+                                wrapText: (child) => SoftBubble(
+                                    first: head, last: tail, child: child),
+                              )),
                     ),
                     chips,
                     mine: mine,
@@ -1923,14 +1939,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         }
         final reading = false;
         if (!mine) {
-          final prose = CappedProse(
-            body: e.body,
-            builder: (text) => ChatMessageBody(
-              client: widget.client,
-              body: text,
-              mine: false,
-            ),
-          );
+          final prose = _messageContent(e, mine: false);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1971,10 +1980,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               _withTapback(
                 KeyedSubtree(
                   key: bubbleKey,
-                  child: ChatBubble(
+                  child: _messageContent(
+                    e,
                     mine: mine,
-                    tail: tail,
-                    child: _bubbleBody(e, mine: mine),
+                    wrapText: (child) =>
+                        ChatBubble(mine: mine, tail: tail, child: child),
                   ),
                 ),
                 chips,
@@ -2009,9 +2019,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           if (choices.isNotEmpty)
             LayoutBuilder(
               builder: (_, box) {
-                final max = box.maxWidth.isFinite
-                    ? box.maxWidth
-                    : 520.0;
+                final max = box.maxWidth.isFinite ? box.maxWidth : 520.0;
                 return Align(
                   alignment:
                       mine ? Alignment.centerRight : Alignment.centerLeft,
@@ -2132,8 +2140,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           : 'Needs you \u00b7 asked $rel ago';
     } else if (working) {
       final n = live.isNotEmpty ? live.length : _agentSessions.length;
-      stateText =
-          n > 0 ? 'Working \u00b7 $n ${n == 1 ? 'session' : 'sessions'}' : 'Working';
+      stateText = n > 0
+          ? 'Working \u00b7 $n ${n == 1 ? 'session' : 'sessions'}'
+          : 'Working';
     } else if (asleep) {
       stateText = 'Asleep';
     } else {
@@ -2147,7 +2156,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final modelLabel = prof != null && prof.model.trim().isNotEmpty
         ? prettyModel(prof.model)
         : (profileKey.isNotEmpty ? prettyProfile(profileKey) : '');
-    final providerKey = prof?.provider ?? (profileKey.isEmpty ? null : profileKey);
+    final providerKey =
+        prof?.provider ?? (profileKey.isEmpty ? null : profileKey);
     final rawFolder = _agentSessions
             .map((s) => s.projectFolder.trim())
             .where((f) => f.isNotEmpty)
@@ -2232,32 +2242,35 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([presence, _kit.dragging]),
       builder: (context, _) => ChatComposer(
-      input: _input,
-      focus: _inputFocus,
-      fieldKey: _inputFieldKey,
-      hint: 'Message ${widget.agentName}',
-      highlight: _kit.dragging.value,
-      shortcuts: _kit.shortcuts(canSend: canSend, onSend: () => unawaited(_send())),
-      contentInsertion: _kit.keyboardContent,
-      // The desk answers this thread; its work sessions have their own stop.
-      running: (presence.forSession('inbox-${widget.agentId}')?.state ??
-              'waiting') !=
-          'waiting',
-      onStop: _stopAgent,
-      voice: _voice,
-      listen: _attachments,
-      recipient: widget.agentName,
-      attentionExclude: 'inbox-${widget.agentId}',
-      banner: reply,
-      attachments: () =>
-          _attachments.isNotEmpty ? _attachments.buildBar(context,
-                onInsertText: (t) => appendToInput(_input, t)) : null,
-      onAttach: () => unawaited(_attachments.pickFromSheet(context)),
-      sending: _sending,
-      hasDraft: () => _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
-      canSend: canSend,
-      onSend: () => unawaited(_send()),
-    ),
+        input: _input,
+        focus: _inputFocus,
+        fieldKey: _inputFieldKey,
+        hint: 'Message ${widget.agentName}',
+        highlight: _kit.dragging.value,
+        shortcuts:
+            _kit.shortcuts(canSend: canSend, onSend: () => unawaited(_send())),
+        contentInsertion: _kit.keyboardContent,
+        // The desk answers this thread; its work sessions have their own stop.
+        running: (presence.forSession('inbox-${widget.agentId}')?.state ??
+                'waiting') !=
+            'waiting',
+        onStop: _stopAgent,
+        voice: _voice,
+        listen: _attachments,
+        recipient: widget.agentName,
+        attentionExclude: 'inbox-${widget.agentId}',
+        banner: reply,
+        attachments: () => _attachments.isNotEmpty
+            ? _attachments.buildBar(context,
+                onInsertText: (t) => appendToInput(_input, t))
+            : null,
+        onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+        sending: _sending,
+        hasDraft: () =>
+            _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
+        canSend: canSend,
+        onSend: () => unawaited(_send()),
+      ),
     );
   }
 

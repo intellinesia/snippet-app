@@ -2164,66 +2164,13 @@ extension on Bubble {
   /// voice notes; empty when the message has none.
   List<Widget> _sentMedia(BuildContext context, DaemonClient client,
       List<AudioTranscriptItem> transcripts) {
-    final attachments = parseSentAttachments(text);
-    if (attachments.isEmpty) return const [];
-    final images = [
-      for (final a in attachments)
-        if (a.kind == MediaKind.image) a.path
+    if (!SentAttachmentMedia.hasAttachments(text)) return const [];
+    return [
+      SentAttachmentMedia(
+          client: client,
+          text: text,
+          crossAxisAlignment: CrossAxisAlignment.end)
     ];
-    final audio = [
-      for (final a in attachments)
-        if (a.kind == MediaKind.audio) a.path
-    ];
-    final files = [
-      for (final a in attachments)
-        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a.path
-    ];
-    final maxWidth =
-        (MediaQuery.sizeOf(context).width - 32).clamp(160.0, 280.0);
-    Widget card(Widget child) => Container(
-          constraints: BoxConstraints(maxWidth: kMobile ? 272 : 340),
-          padding: kMobile
-              ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.of(10))
-              : EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.of(10)),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(kMobile ? 16 : R.card),
-          ),
-          child: child,
-        );
-    final out = <Widget>[];
-    void add(Widget w) {
-      if (out.isNotEmpty) out.add(SizedBox(height: S.s6));
-      out.add(w);
-    }
-
-    if (images.isNotEmpty) {
-      add(ImageGallery(client: client, paths: images, maxWidth: maxWidth));
-    }
-    if (files.isNotEmpty) {
-      add(SizedBox(
-        width: maxWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < files.length; i++) ...[
-              if (i > 0) SizedBox(height: S.s6),
-              FileChip(client: client, path: files[i]),
-            ],
-          ],
-        ),
-      ));
-    }
-    for (var i = 0; i < audio.length; i++) {
-      final transcript = i < transcripts.length
-          ? AudioTranscriptCard(items: [transcripts[i]])
-          : (transcripts.isEmpty
-              ? Text('Transcribing…', style: TS.meta())
-              : null);
-      add(card(
-          VoiceNote(client: client, path: audio[i], transcript: transcript)));
-    }
-    return out;
   }
 }
 
@@ -2473,8 +2420,7 @@ class EmptyState extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                     color: AppColors.surface1, shape: BoxShape.circle),
-                child: EmptyMochi(
-                    character: cid, size: disc * 0.68, mood: m),
+                child: EmptyMochi(character: cid, size: disc * 0.68, mood: m),
               ),
               SizedBox(height: phone ? 24 : 18),
             ],
@@ -2483,8 +2429,7 @@ class EmptyState extends StatelessWidget {
               child: Text(title,
                   textAlign: TextAlign.center,
                   style: phone
-                      ? sans(big ? 22 : 19,
-                          height: 1.25, color: AppColors.fg1)
+                      ? sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1)
                       : sans(15,
                           weight: FontWeight.w500, color: AppColors.fg1)),
             ),
@@ -2499,10 +2444,7 @@ class EmptyState extends StatelessWidget {
                         : sans(13, height: 17.6 / 13, color: AppColors.fg3)),
               ),
             ],
-            if (action != null) ...[
-              SizedBox(height: phone ? 24 : 16),
-              action!
-            ],
+            if (action != null) ...[SizedBox(height: phone ? 24 : 16), action!],
           ]));
       if (!bounded) return Center(child: inner);
       return Align(
@@ -2537,8 +2479,8 @@ class EmptyRow extends StatelessWidget {
             mood: mood ?? emptyMoodFor('', text)),
         SizedBox(width: kMobile ? 14 : 10),
         Expanded(
-          child: Text(text,
-              style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
+          child:
+              Text(text, style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
         ),
         if (action != null) ...[const SizedBox(width: 8), action!],
       ]),
@@ -2564,44 +2506,44 @@ class ImageFailed extends StatelessWidget {
   Widget build(BuildContext context) {
     final phone = kMobile;
     return Semantics(
-        label: message,
-        child: ColoredBox(
-          color: fill ?? AppColors.surface1,
-          child: LayoutBuilder(builder: (_, c) {
-            final w = c.maxWidth, h = c.maxHeight;
-            if (h < 64 || w < 72) {
-              return Center(
-                  child: AppIcon('image',
-                      size: h < 36 ? 13 : 18, color: AppColors.fg4));
-            }
-            final roomy = h >= 150 && w >= 150;
-            final retry = onRetry != null && h >= (roomy ? 150 : 104);
-            final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
+      label: message,
+      child: ColoredBox(
+        color: fill ?? AppColors.surface1,
+        child: LayoutBuilder(builder: (_, c) {
+          final w = c.maxWidth, h = c.maxHeight;
+          if (h < 64 || w < 72) {
             return Center(
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(8),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (mochi > 0)
-                    EmptyMochi(
-                        character: '36', size: mochi, mood: EmptyMood.error)
-                  else
-                    AppIcon('image', size: 20, color: AppColors.fg4),
-                  SizedBox(height: mochi > 0 ? 10 : 6),
-                  Text(roomy ? message : 'Couldn\u2019t load',
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: sans(phone ? 14 : 12.5,
-                          height: 1.3, color: AppColors.fg3)),
-                  if (retry) ...[
-                    SizedBox(height: phone ? 10 : 8),
-                    _RetryPill(onTap: onRetry!),
-                  ],
-                ]),
-              ),
-            );
-          }),
-        ),
+                child: AppIcon('image',
+                    size: h < 36 ? 13 : 18, color: AppColors.fg4));
+          }
+          final roomy = h >= 150 && w >= 150;
+          final retry = onRetry != null && h >= (roomy ? 150 : 104);
+          final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
+          return Center(
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (mochi > 0)
+                  EmptyMochi(
+                      character: '36', size: mochi, mood: EmptyMood.error)
+                else
+                  AppIcon('image', size: 20, color: AppColors.fg4),
+                SizedBox(height: mochi > 0 ? 10 : 6),
+                Text(roomy ? message : 'Couldn\u2019t load',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: sans(phone ? 14 : 12.5,
+                        height: 1.3, color: AppColors.fg3)),
+                if (retry) ...[
+                  SizedBox(height: phone ? 10 : 8),
+                  _RetryPill(onTap: onRetry!),
+                ],
+              ]),
+            ),
+          );
+        }),
+      ),
     );
   }
 }
@@ -2627,12 +2569,13 @@ class _RetryPill extends StatelessWidget {
             height: phone ? 36 : 28,
             padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 12),
             child: Center(
-            widthFactor: 1,
-            child: Text('Try again',
-                maxLines: 1,
-                style: phone
-                    ? sans(14, color: AppColors.fg1)
-                    : sans(12.5, weight: FontWeight.w500, color: AppColors.fg1)),
+              widthFactor: 1,
+              child: Text('Try again',
+                  maxLines: 1,
+                  style: phone
+                      ? sans(14, color: AppColors.fg1)
+                      : sans(12.5,
+                          weight: FontWeight.w500, color: AppColors.fg1)),
             ),
           ),
         ),
@@ -2681,8 +2624,7 @@ class StateButton extends StatelessWidget {
                       style: phone
                           ? sans(15.5, color: AppColors.fg1)
                           : sans(13,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg1)),
+                              weight: FontWeight.w500, color: AppColors.fg1)),
                 ),
               ),
             ),

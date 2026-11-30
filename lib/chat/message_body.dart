@@ -522,16 +522,11 @@ class _LinkCardState extends State<_LinkCard> {
   }
 }
 
-String _sentIconFor(String path) {
-  final ext = path.split('.').last.toLowerCase();
-  return switch (ext) {
-    'md' || 'txt' || 'log' => 'file-text',
-    'jpg' || 'jpeg' || 'png' || 'gif' || 'webp' => 'image',
-    'zip' || 'tar' || 'gz' => 'archive',
-    'mp3' || 'wav' || 'm4a' || 'ogg' => 'file-audio',
-    'mp4' || 'mov' || 'webm' => 'file-video',
-    _ => 'file',
-  };
+/// Whether a message still has visible text or pasted content after its
+/// attachment markers are hidden.
+bool chatMessageHasTextContent(String body) {
+  final (pasted, text) = splitPastedBlocks(body);
+  return pasted.isNotEmpty || hideAttachmentMarkers(text).trim().isNotEmpty;
 }
 
 /// A chat bubble's content: text as markdown plus sent images, files, voice
@@ -543,6 +538,7 @@ class ChatMessageBody extends StatelessWidget {
     required this.body,
     required this.mine,
     this.markdown,
+    this.showAttachments = true,
   });
 
   final DaemonClient client;
@@ -552,25 +548,16 @@ class ChatMessageBody extends StatelessWidget {
   /// Rewrites the visible text before it is rendered, e.g. to bold mentions.
   final String Function(String text)? markdown;
 
+  /// Rows that place media outside the text bubble turn this off and render
+  /// [SentAttachmentMedia] themselves.
+  final bool showAttachments;
+
   @override
   Widget build(BuildContext context) {
     final (pasted, text) = splitPastedBlocks(body);
-    final transcripts = audioTranscriptItems(text);
     final shown = hideAttachmentMarkers(text);
     final attachments =
-        mine ? parseSentAttachments(body) : const <SentAttachment>[];
-    final images = [
-      for (final a in attachments)
-        if (a.kind == MediaKind.image) a.path
-    ];
-    final audio = [
-      for (final a in attachments)
-        if (a.kind == MediaKind.audio) a.path
-    ];
-    final files = [
-      for (final a in attachments)
-        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a.path
-    ];
+        showAttachments ? parseSentAttachments(body) : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
     final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
@@ -631,66 +618,82 @@ class ChatMessageBody extends StatelessWidget {
     final styledText = textWidget == null
         ? null
         : (kMobile ? textWidget : MessageSelectionArea(child: textWidget));
-    final hasExtras = images.isNotEmpty ||
-        files.isNotEmpty ||
-        audio.isNotEmpty ||
-        pasted.isNotEmpty;
+    final hasExtras = attachments.isNotEmpty || pasted.isNotEmpty;
     if (!hasExtras) return styledText ?? const SizedBox.shrink();
-    final maxWidth = kMobile
-        ? (MediaQuery.sizeOf(context).width - 32).clamp(160.0, 361.0)
-        : (MediaQuery.sizeOf(context).width - 40).clamp(220.0, 420.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (images.isNotEmpty) ...[
-          ImageGallery(client: client, paths: images, maxWidth: maxWidth),
-          if (styledText != null ||
-              files.isNotEmpty ||
-              audio.isNotEmpty ||
-              pasted.isNotEmpty)
-            SizedBox(height: S.s6),
-        ],
-        if (files.isNotEmpty) ...[
-          for (var i = 0; i < files.length; i++) ...[
-            if (i > 0) SizedBox(height: S.s6),
-            kMobile
-                ? DesktopSentAttachmentRow(
-                    icon: _sentIconFor(files[i]),
-                    name: baseName(files[i]),
-                    onOpen: () => openMedia(context, client, files[i]),
-                  )
-                : FileChip(client: client, path: files[i]),
-          ],
-          if (styledText != null || audio.isNotEmpty || pasted.isNotEmpty)
-            SizedBox(height: S.s6),
-        ],
-        for (var i = 0; i < audio.length; i++) ...[
-          VoiceNote(
+        if (attachments.isNotEmpty) ...[
+          SentAttachmentMedia(
             client: client,
-            path: audio[i],
-            ink: mine ? ChatColors.sentTextIn(context) : AppColors.fg1,
-            transcript: kMobile
-                ? null
-                : (i < transcripts.length
-                    ? AudioTranscriptCard(items: [transcripts[i]])
-                    : (transcripts.isEmpty
-                        ? Text('Transcribing…',
-                            style: chatText(mine: mine, context: context))
-                        : null)),
+            text: body,
+            crossAxisAlignment:
+                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           ),
-          if (kMobile && i < transcripts.length) ...[
-            SizedBox(height: S.s6),
-            AudioTranscriptCard(items: [transcripts[i]]),
-          ],
-          if (styledText != null || pasted.isNotEmpty || i < audio.length - 1)
-            SizedBox(height: S.s6),
+          if (styledText != null || pasted.isNotEmpty) SizedBox(height: S.s6),
         ],
         if (styledText != null) styledText,
         for (final block in pasted) ...[
           SizedBox(height: S.s6),
           PastedTextCard(text: block),
         ],
+      ],
+    );
+  }
+}
+
+/// Message content with attachments in the session treatment: media sits on
+/// the canvas above the text, while only the text portion is wrapped in the
+/// chat bubble supplied by the host thread.
+class ChatMessageWithAttachments extends StatelessWidget {
+  const ChatMessageWithAttachments({
+    super.key,
+    required this.client,
+    required this.body,
+    required this.mine,
+    this.markdown,
+    this.wrapText,
+  });
+
+  final DaemonClient client;
+  final String body;
+  final bool mine;
+  final String Function(String text)? markdown;
+
+  /// Wraps only the text part, typically in the host screen's chat bubble.
+  final Widget Function(Widget child)? wrapText;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget textPart() => ChatMessageBody(
+          client: client,
+          body: body,
+          mine: mine,
+          markdown: markdown,
+          showAttachments: false,
+        );
+    Widget wrappedText() {
+      final child = textPart();
+      return wrapText?.call(child) ?? child;
+    }
+
+    if (!SentAttachmentMedia.hasAttachments(body)) return wrappedText();
+    final media = SentAttachmentMedia(
+      client: client,
+      text: body,
+      crossAxisAlignment:
+          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+    );
+    if (!chatMessageHasTextContent(body)) return media;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        media,
+        SizedBox(height: S.s6),
+        wrappedText(),
       ],
     );
   }

@@ -42,8 +42,8 @@ Future<bool?> showCreateAgentDialog(
   String? initialCharacter,
 }) =>
     kMobile
-        ? Navigator.of(context).push<bool>(AppPageRoute(
-            builder: (_) => PhoneCreateAgentPage(client: client)))
+        ? Navigator.of(context).push<bool>(
+            AppPageRoute(builder: (_) => PhoneCreateAgentPage(client: client)))
         : showSidePopover<bool>(context,
             anchorContext: anchorContext,
             title: 'New agent',
@@ -643,14 +643,11 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           for (final a in agents)
             if (g.agentIds.contains(a.id)) a.needsYou
         ].fold<int>(0, (sum, n) => sum + n);
-        final running = g.replying.isNotEmpty;
         final kind = offlineHost != null
             ? AgentRowStatusKind.offline
             : needsCount > 0
                 ? AgentRowStatusKind.needsYou
-                : running
-                    ? AgentRowStatusKind.running
-                    : AgentRowStatusKind.idle;
+                : AgentRowStatusKind.idle;
         final memberCount =
             g.members.length + (g.members.any((m) => m.isHuman) ? 0 : 1);
         return ValueListenableBuilder<String?>(

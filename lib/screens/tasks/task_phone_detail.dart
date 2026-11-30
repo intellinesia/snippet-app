@@ -170,7 +170,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           if (closed)
             appMenuItem(
                 value: 'reopen',
-                icon: 'arrow-counter-clockwise',
+                icon: 'rotate',
                 label: 'Reopen'),
         ]);
     if (picked == null || !mounted) return;

@@ -705,7 +705,7 @@ void main() {
       expect(find.text('release crew'), findsOneWidget);
       expect(
           find.textContaining('Mobile Design is replying', findRichText: true),
-          findsOneWidget);
+          findsNothing);
 
       final asleepY =
           tester.getTopLeft(find.byKey(const ValueKey('asleep-fold'))).dy;

@@ -1587,16 +1587,18 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   Future<void> _leave() async {
     final ok = await confirmAction(context,
         title: 'Leave this group?',
-        body: 'You will stop seeing its messages. The agents stay.',
+        body:
+            'You will stop seeing its messages. The group is archived and agents stop working in it until you rejoin.',
         confirmLabel: 'Leave group');
     if (!ok || !mounted) return;
-    final me = [
-      for (final m in _group.members)
-        if (m.isHuman) m.id
-    ];
-    await _update(
-        () => widget.client.updateGroup(_group.id, removeMembers: me));
+    await _update(() =>
+        widget.client.updateGroup(_group.id, removeMembers: const ['human']));
     if (mounted) _close();
+  }
+
+  Future<void> _rejoin() async {
+    await _update(() =>
+        widget.client.updateGroup(_group.id, addMembers: const ['human']));
   }
 
   /// Phone group info (HM-07): mark, member rows, add, mute, leave.
@@ -1625,7 +1627,8 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                child: Text('$n ${n == 1 ? 'member' : 'members'}${_created()}',
+                child: Text(
+                    '${_group.isArchived ? 'Archived · ' : ''}$n ${n == 1 ? 'member' : 'members'}${_created()}',
                     textAlign: TextAlign.center,
                     style: sans(13, color: AppColors.fg3)),
               ),
@@ -1665,11 +1668,12 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 builder: (_, muted, __) {
                   final on = muted.contains(_group.id);
                   return MkGroup(children: [
-                    MkGroupRow(
-                        icon: 'user-plus',
-                        label: 'Add member',
-                        chevron: false,
-                        onTap: _busy ? null : _pickAdd),
+                    if (!_group.isArchived)
+                      MkGroupRow(
+                          icon: 'user-plus',
+                          label: 'Add member',
+                          chevron: false,
+                          onTap: _busy ? null : _pickAdd),
                     MkGroupRow(
                         icon: on ? 'bell-off' : 'bell',
                         label: 'Mute notifications',
@@ -1679,12 +1683,19 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                             value: on,
                             label: 'Mute notifications',
                             onChanged: (v) => setGroupMuted(_group.id, v))),
-                    MkGroupRow(
-                        icon: 'log-out',
-                        label: 'Leave group',
-                        chevron: false,
-                        destructive: true,
-                        onTap: _busy ? null : _leave),
+                    if (_group.isArchived)
+                      MkGroupRow(
+                          icon: 'user-plus',
+                          label: 'Rejoin group',
+                          chevron: false,
+                          onTap: _busy ? null : _rejoin)
+                    else
+                      MkGroupRow(
+                          icon: 'log-out',
+                          label: 'Leave group',
+                          chevron: false,
+                          destructive: true,
+                          onTap: _busy ? null : _leave),
                   ]);
                 },
               ),
@@ -1704,8 +1715,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       push: _pushNested,
       pop: _popNested,
       shellTab: tabRoot,
-      child: _DockedNavigator(
-          navKey: _navKey, root: (_) => _frame(tabRoot)),
+      child: _DockedNavigator(navKey: _navKey, root: (_) => _frame(tabRoot)),
     );
     if (tabRoot) {
       return Material(type: MaterialType.transparency, child: nav);
@@ -2043,10 +2053,7 @@ class _NestedPageRoute extends PageRoute<void> {
     final page = title == null
         ? builder(context)
         : _NestedPage(
-            title: title!,
-            builder: builder,
-            actions: actions,
-            scroll: scroll);
+            title: title!, builder: builder, actions: actions, scroll: scroll);
     if (!kMobile && (DockedInfoNav.maybeOf(context)?.shellTab ?? false)) {
       return page;
     }

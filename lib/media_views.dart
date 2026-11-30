@@ -163,6 +163,94 @@ List<SentAttachment> parseSentAttachments(String text) => [
         ),
     ];
 
+/// Sent attachments in the session/journal treatment: real image thumbnails,
+/// compact file chips and playable voice notes on the canvas, rather than
+/// marker text or count pills. Agent and group chats use the same widget so
+/// their messages match session messages.
+class SentAttachmentMedia extends StatelessWidget {
+  const SentAttachmentMedia({
+    super.key,
+    required this.client,
+    required this.text,
+    this.crossAxisAlignment = CrossAxisAlignment.end,
+    this.maxWidth,
+  });
+
+  final DaemonClient client;
+  final String text;
+  final CrossAxisAlignment crossAxisAlignment;
+  final double? maxWidth;
+
+  static bool hasAttachments(String text) =>
+      parseSentAttachments(text).isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final attachments = parseSentAttachments(text);
+    if (attachments.isEmpty) return const SizedBox.shrink();
+    final images = [
+      for (final a in attachments)
+        if (a.kind == MediaKind.image) a.path
+    ];
+    final audio = [
+      for (final a in attachments)
+        if (a.kind == MediaKind.audio) a.path
+    ];
+    final files = [
+      for (final a in attachments)
+        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a.path
+    ];
+    final width = maxWidth ??
+        (MediaQuery.sizeOf(context).width - 32).clamp(160.0, 280.0).toDouble();
+    final transcripts = audioTranscriptItems(text);
+    final children = <Widget>[];
+    void add(Widget child) {
+      if (children.isNotEmpty) children.add(SizedBox(height: S.s6));
+      children.add(child);
+    }
+
+    if (images.isNotEmpty) {
+      add(ImageGallery(client: client, paths: images, maxWidth: width));
+    }
+    if (files.isNotEmpty) {
+      add(SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < files.length; i++) ...[
+              if (i > 0) SizedBox(height: S.s6),
+              FileChip(client: client, path: files[i]),
+            ],
+          ],
+        ),
+      ));
+    }
+    for (var i = 0; i < audio.length; i++) {
+      final transcript = i < transcripts.length
+          ? AudioTranscriptCard(items: [transcripts[i]])
+          : (transcripts.isEmpty
+              ? Text('Transcribing…', style: TS.meta())
+              : null);
+      add(Container(
+        constraints: BoxConstraints(maxWidth: kMobile ? 272 : 340),
+        padding: EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.of(10)),
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(kMobile ? 16 : R.card),
+        ),
+        child:
+            VoiceNote(client: client, path: audio[i], transcript: transcript),
+      ));
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: crossAxisAlignment,
+      children: children,
+    );
+  }
+}
+
 /// Open a file the way the platform wants: on desktop on the preview canvas,
 /// on phones images in the full-screen viewer and everything else in the file
 /// viewer.
@@ -304,8 +392,8 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
       errorBuilder: (_, __, ___) => _error(),
     );
     // A phone thumbnail is plainly tappable; the hint only covers the image.
-    final showAffordance = !kMobile &&
-        _hover && widget.width >= 112 && widget.height >= 48;
+    final showAffordance =
+        !kMobile && _hover && widget.width >= 112 && widget.height >= 48;
     return Semantics(
       image: true,
       label: baseName(widget.path),
@@ -341,7 +429,8 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
                         borderRadius: BorderRadius.circular(kMobile ? 22 : 14),
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        AppIcon('eye', size: kMobile ? 14 : 13, color: AppColors.fg1),
+                        AppIcon('eye',
+                            size: kMobile ? 14 : 13, color: AppColors.fg1),
                         const SizedBox(width: 5),
                         Text(kMobile ? 'Tap to view' : 'Click to view',
                             style: sans(kMobile ? 13 : 12,
@@ -389,7 +478,11 @@ class ImageGallery extends StatelessWidget {
             .toDouble();
         Widget thumb(String path, double tw, double th, {int overflow = 0}) {
           final tile = ImageThumb(
-              client: client, path: path, width: tw, height: th, gallery: paths);
+              client: client,
+              path: path,
+              width: tw,
+              height: th,
+              gallery: paths);
           if (overflow <= 0) return tile;
           return TapDetector(
             onTap: () => openMedia(context, client, path, gallery: paths),
@@ -430,14 +523,14 @@ class ImageGallery extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-            thumb(paths[0], bigW, 150),
-            const SizedBox(width: 4),
-            Column(mainAxisSize: MainAxisSize.min, children: [
-              thumb(paths[1], sideW, 73),
-              const SizedBox(height: 4),
-              thumb(paths[2], sideW, 73),
-            ]),
-          ]);
+                thumb(paths[0], bigW, 150),
+                const SizedBox(width: 4),
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  thumb(paths[1], sideW, 73),
+                  const SizedBox(height: 4),
+                  thumb(paths[2], sideW, 73),
+                ]),
+              ]);
         }
         final tw = ((w - gap) / 2).clamp(0.0, 178.5).toDouble();
         final shown = paths.take(4).toList();
@@ -917,7 +1010,6 @@ class _VoiceNoteState extends State<VoiceNote> {
       ]),
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1648,10 +1740,7 @@ class _PastedTextCardState extends State<PastedTextCard> {
                         style: sans(13, color: AppColors.fg3)),
                   ),
                   DisclosureChevron(
-                      open: _open,
-                      down: true,
-                      size: 14,
-                      color: AppColors.fg2),
+                      open: _open, down: true, size: 14, color: AppColors.fg2),
                 ]),
               ),
             ),

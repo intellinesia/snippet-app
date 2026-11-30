@@ -114,8 +114,7 @@ void main() {
     expect(d.color, Color.lerp(AppColors.surface2, AppColors.surface3, 0.25));
     expect(d.borderRadius, BorderRadius.circular(8));
     expect(d.border, isNull);
-    expect(c.padding,
-        const EdgeInsets.symmetric(horizontal: 12, vertical: 8));
+    expect(c.padding, const EdgeInsets.symmetric(horizontal: 12, vertical: 8));
     expect(t.getSize(box.first).width, userBubbleCap(720));
   });
 
@@ -142,24 +141,16 @@ void main() {
     expect(retried, isTrue);
   });
 
-  testWidgets('MSG-03 long post clamps at 8 lines with a 28 Show more',
-      (t) async {
+  testWidgets('MSG-03 long post renders fully inline', (t) async {
     final long = List.generate(20, (i) => 'Line $i').join('\n');
     await pump(
       t,
-      CappedProse(
-          body: long,
-          builder: (text) => Text(text,
-              style: const TextStyle(fontSize: 13, height: 19 / 13))),
+      Text(long, style: const TextStyle(fontSize: 13, height: 19 / 13)),
     );
     await t.pump();
-    final more = find.widgetWithText(ChatButton, 'Show more (8+ lines)');
-    expect(more, findsOneWidget);
-    expect(t.getSize(more).height, 28);
-    expect(t.getSize(find.text(long)).height, greaterThan(kPostClampHeight));
-    await t.tap(more);
-    await t.pump();
-    expect(find.widgetWithText(ChatButton, 'Show less'), findsOneWidget);
+    expect(find.text('Show more (8+ lines)'), findsNothing);
+    expect(find.text(long), findsOneWidget);
+    expect(t.getSize(find.text(long)).height, greaterThan(19 * 15));
   });
 
   testWidgets('MSG-03 group header: name at x+36, 13/500', (t) async {

@@ -1365,7 +1365,7 @@ class DesktopCommitCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      AppIcon('commit', size: 14, color: AppColors.fg2),
+                      AppIcon('git-commit', size: 14, color: AppColors.fg2),
                       const SizedBox(width: 8),
                       Text(hash.length > 7 ? hash.substring(0, 7) : hash,
                           style: codeMono(12.5, color: AppColors.fg2)),
