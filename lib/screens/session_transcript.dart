@@ -506,8 +506,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                       ? QuietAside(text: reply)
                       : kMobile && isDedicatedLeadSession(widget.sessionId)
                           ? Padding(
-                              padding:
-                                  EdgeInsets.symmetric(horizontal: M.gutter),
+                              // Same left edge as every other transcript row.
+                              padding: EdgeInsets.zero,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

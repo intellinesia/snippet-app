@@ -313,7 +313,7 @@ void main() {
         expect(doneChip.height, 44);
       });
 
-      _phoneTest('DL-01 confirm Cancel button visible edge w=$w s=$s',
+      _phoneTest('DL-01 confirm actions are end-aligned text buttons w=$w s=$s',
           (t) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = Size(w, 852);
@@ -348,9 +348,6 @@ void main() {
         final cancelMat = t.widget<Material>(find
             .ancestor(of: find.text('Cancel'), matching: find.byType(Material))
             .first);
-        final cancelContainer = t.widget<Container>(find
-            .ancestor(of: find.text('Cancel'), matching: find.byType(Container))
-            .first);
         final cancelRect = t.getRect(find
             .ancestor(of: find.text('Cancel'), matching: find.byType(InkWell))
             .first);
@@ -359,20 +356,24 @@ void main() {
                 of: find.text('Leave group'), matching: find.byType(InkWell))
             .first);
 
-        final dec = cancelContainer.decoration as BoxDecoration?;
-        final border = dec?.border as Border?;
-
         debugPrint(
             'MEASURE DL-01 w=${w.toInt()} s=${s}x: card=${cardRect.width.toStringAsFixed(1)}x${cardRect.height.toStringAsFixed(1)} '
-            'cardBg=${cardMat.color} cancelBg=${cancelMat.color} border=${border?.top.color} '
             'cancel=${cancelRect.width.toStringAsFixed(1)}x${cancelRect.height.toStringAsFixed(1)} '
             'confirm=${confirmRect.width.toStringAsFixed(1)}x${confirmRect.height.toStringAsFixed(1)}');
 
         expect(cardRect.width, w - 48);
-        expect(cardMat.color, AppColors.surface1);
-        expect(cancelMat.color, AppColors.surface2);
-        expect(cardMat.color, isNot(cancelMat.color));
-        expect(border?.top.color, AppColors.line);
+        expect(cardMat.color, AppColors.surface2);
+        // Material dialog actions: no fill, no outline, at the card's end.
+        expect(cancelMat.type, MaterialType.transparency);
+        expect(confirmRect.right, closeTo(cardRect.right - 16, 0.5));
+        // Side by side, Cancel first; stacked under the confirm when large text
+        // would not fit both.
+        if (cancelRect.top == confirmRect.top) {
+          expect(cancelRect.right, lessThanOrEqualTo(confirmRect.left + 0.5));
+        } else {
+          expect(cancelRect.top, greaterThanOrEqualTo(confirmRect.bottom));
+          expect(cancelRect.right, closeTo(confirmRect.right, 0.5));
+        }
         expect(cancelRect.height, greaterThanOrEqualTo(48));
         expect(confirmRect.height, greaterThanOrEqualTo(48));
       });

@@ -217,6 +217,7 @@ Future<bool> confirmAction(
       title: title,
       body: body,
       confirmLabel: confirmLabel,
+      danger: danger,
       typedName: typedName,
     );
   }

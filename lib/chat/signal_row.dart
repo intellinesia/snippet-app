@@ -146,7 +146,14 @@ class SignalRow extends StatelessWidget {
       ],
     );
     final padded = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
+      // Only a row you can tap needs the 48 target; a plain notice keeps
+      // the transcript's rhythm so one-line and two-line rows space evenly.
+      constraints: BoxConstraints(
+          minHeight: !kMobile
+              ? 28
+              : onTap != null || action != null
+                  ? 48
+                  : 32),
       child: Align(
           alignment: center ? Alignment.center : Alignment.centerLeft,
           child: row),

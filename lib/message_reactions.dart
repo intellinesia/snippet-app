@@ -19,26 +19,48 @@ import 'widgets.dart';
 /// Quick reactions offered on a message; any single emoji is accepted.
 const kMessageReactions = <String>['👍', '❤️', '😂', '👀', '✅'];
 
-/// The "+" grid: specific signals for working with agents, with what each means.
-const kMoreReactions = <(String, String)>[
-  ('🚀', 'Ship it'),
-  ('🐛', 'Bug'),
-  ('🧪', 'Needs tests'),
-  ('🔍', 'Look closer'),
-  ('🛑', 'Stop'),
-  ('⏳', 'Waiting'),
-  ('🫡', 'On it'),
-  ('🤝', 'Agreed'),
-  ('💡', 'Idea'),
-  ('⚠️', 'Careful'),
-  ('📌', 'Remember this'),
-  ('🎯', 'Spot on'),
-  ('🧹', 'Clean up'),
-  ('🧠', 'Smart'),
-  ('🙏', 'Thanks'),
-  ('💯', 'Fully'),
-  ('🔥', 'Great'),
-  ('🤯', 'Wow'),
+/// The "+" sheet: signals for working with agents, grouped by what they do,
+/// with what each means. Five to a row on the phone sheet.
+const kMoreReactionGroups = <(String, List<(String, String)>)>[
+  (
+    'Steer',
+    [
+      ('🚀', 'Ship it'),
+      ('🫡', 'On it'),
+      ('⏳', 'Waiting'),
+      ('🛑', 'Stop'),
+      ('⚠️', 'Careful'),
+    ]
+  ),
+  (
+    'Review',
+    [
+      ('🔍', 'Look closer'),
+      ('🐛', 'Bug'),
+      ('🧪', 'Test it'),
+      ('🧹', 'Clean up'),
+      ('📌', 'Remember'),
+    ]
+  ),
+  (
+    'Respond',
+    [
+      ('🤝', 'Agreed'),
+      ('🎯', 'Spot on'),
+      ('💡', 'Idea'),
+      ('🧠', 'Smart'),
+      ('🙏', 'Thanks'),
+      ('💯', 'Fully'),
+      ('🔥', 'Great'),
+      ('🤯', 'Wow'),
+      ('👏', 'Nice work'),
+      ('✨', 'Polished'),
+    ]
+  ),
+];
+
+final kMoreReactions = <(String, String)>[
+  for (final (_, items) in kMoreReactionGroups) ...items,
 ];
 
 /// Agents react with names; show them as emoji so both merge into one chip.

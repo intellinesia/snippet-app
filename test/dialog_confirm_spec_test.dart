@@ -69,7 +69,7 @@ void main() {
               .ancestor(of: find.text(b), matching: find.byType(InkWell))
               .first);
           expect(r.height, greaterThanOrEqualTo(48));
-          if (s == 1.0) expect(r.width, greaterThanOrEqualTo(130));
+          expect(r.width, greaterThanOrEqualTo(64));
         }
         await t.tap(find.text('Cancel'));
         await t.pumpAndSettle();

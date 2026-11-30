@@ -9,6 +9,7 @@ import '../solar_icons.dart';
 import '../dialog_widgets.dart';
 import '../glass.dart';
 import '../menu_widgets.dart';
+import '../message_reactions.dart' show kMoreReactionGroups;
 import '../theme.dart';
 
 sealed class FocusOutcome {}
@@ -80,57 +81,111 @@ Future<String?> showMoreReactionsSheet(
 }) =>
     showAppSheet<String>(
       context,
-      title: 'Reactions',
-      maxWidth: 400,
-      maxHeight: 520,
+      title: 'Add a reaction',
+      maxWidth: 420,
+      maxHeight: 640,
       child: MessageReactionGrid(reactions: reactions),
     );
 
+/// The reaction picker: titled groups of five-across tiles, each an emoji on
+/// a quiet disc over what it means.
 class MessageReactionGrid extends StatelessWidget {
   const MessageReactionGrid({super.key, required this.reactions});
 
   final List<(String, String)> reactions;
 
+  List<(String?, List<(String, String)>)> get _groups {
+    final offered = reactions.toSet();
+    final seen = <(String, String)>{};
+    final out = <(String?, List<(String, String)>)>[];
+    for (final (title, items) in kMoreReactionGroups) {
+      final kept = [for (final r in items) if (offered.contains(r)) r];
+      seen.addAll(kept);
+      if (kept.isNotEmpty) out.add((title, kept));
+    }
+    final rest = [for (final r in reactions) if (!seen.contains(r)) r];
+    if (rest.isNotEmpty) out.add((null, rest));
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final groups = _groups;
     return LayoutBuilder(
       builder: (context, c) {
-        final w = c.maxWidth / 4;
-        return Wrap(
-          children: [
-            for (final (emoji, meaning) in reactions)
-              Semantics(
-                button: true,
-                label: 'React $emoji, $meaning',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(R.card),
-                  onTap: () => Navigator.of(context).pop(emoji),
-                  child: SizedBox(
-                    width: w,
-                    height: 68,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(emoji,
-                            style: const TextStyle(fontSize: 24, height: 1.1)),
-                        SizedBox(height: S.s4),
-                        Text(
-                          meaning,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: sans(11, color: AppColors.fg3),
-                        ),
-                      ],
-                    ),
+        final w = c.maxWidth / 5;
+        return Padding(
+          padding: EdgeInsets.only(bottom: S.s8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, (title, items)) in groups.indexed) ...[
+                if (title != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        0, i == 0 ? 0 : S.s16, S.s4, S.s4),
+                    child: Text(title, style: sans(13, color: AppColors.fg3)),
                   ),
-                ),
-              ),
-          ],
+                Wrap(children: [
+                  for (final (emoji, meaning) in items)
+                    _ReactionTile(emoji: emoji, meaning: meaning, width: w),
+                ]),
+              ],
+            ],
+          ),
         );
       },
     );
   }
+}
+
+class _ReactionTile extends StatelessWidget {
+  const _ReactionTile(
+      {required this.emoji, required this.meaning, required this.width});
+  final String emoji;
+  final String meaning;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'React $emoji, $meaning',
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.of(context).pop(emoji),
+          child: SizedBox(
+            width: width,
+            height: 80,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: AppColors.surface2, shape: BoxShape.circle),
+                  child: Text(emoji,
+                      style: const TextStyle(fontSize: 24, height: 1.1)),
+                ),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    meaning,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: sans(12, color: AppColors.fg2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _FocusOverlayRoute<T> extends PageRoute<T> {
