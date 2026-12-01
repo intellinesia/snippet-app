@@ -53,7 +53,8 @@ class SoftBubble extends StatelessWidget {
         ? AppColors.surface3
         : Color.lerp(AppColors.surface2, AppColors.surface3, 0.25)!;
     return LayoutBuilder(builder: (_, box) {
-      final cap = userBubbleCap(box.maxWidth);
+      final cap =
+          box.hasTightWidth ? box.maxWidth : userBubbleCap(box.maxWidth);
       return ConstrainedBox(
         constraints: BoxConstraints(maxWidth: cap),
         child: Container(
