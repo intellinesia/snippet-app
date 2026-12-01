@@ -464,20 +464,20 @@ class SentMeta extends StatelessWidget {
     final s = state ?? (delivered ? SendState.delivered : SendState.sent);
     final children = <Widget>[
       switch (s) {
-        SendState.sending =>
-          const ReceiptTicks(delivered: false, sending: true),
-        SendState.sent => const ReceiptTicks(delivered: false),
-        SendState.delivered => const ReceiptTicks(delivered: true),
-        SendState.failed => Icon(SolarIcons.x, size: 13, color: AppColors.fg2),
-      },
-      const SizedBox(width: 4),
-      switch (s) {
         SendState.sending => Text('Sending', style: meta),
         SendState.sent || SendState.delivered => Text(time, style: meta),
         SendState.failed => Text('Not delivered',
             style: sans(kMobile ? 14 : 11,
                 weight: kMobile ? FontWeight.w400 : FontWeight.w500,
                 color: AppColors.fg2)),
+      },
+      const SizedBox(width: 4),
+      switch (s) {
+        SendState.sending =>
+          const ReceiptTicks(delivered: false, sending: true),
+        SendState.sent => const ReceiptTicks(delivered: false),
+        SendState.delivered => const ReceiptTicks(delivered: true),
+        SendState.failed => Icon(SolarIcons.x, size: 13, color: AppColors.fg2),
       },
       if (s == SendState.failed && onRetry != null) ...[
         const SizedBox(width: 8),

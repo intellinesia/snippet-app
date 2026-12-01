@@ -136,6 +136,12 @@ void main() {
     expect(find.text('11:06'), findsOneWidget);
     expect(find.text('Read 11:06'), findsNothing);
     expect(find.text('Not delivered'), findsOneWidget);
+    final deliveredMeta = find.byType(SentMeta).at(1);
+    final time = t.getRect(
+        find.descendant(of: deliveredMeta, matching: find.text('11:06')));
+    final tick = t.getRect(find.descendant(
+        of: deliveredMeta, matching: find.byType(ReceiptTicks)));
+    expect(time.right, lessThan(tick.left));
     final retry = find.widgetWithText(ChatButton, 'Retry');
     expect(t.getSize(retry).height, 28);
     await t.tap(retry);

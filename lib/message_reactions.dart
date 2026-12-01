@@ -569,9 +569,7 @@ Future<void> showMessageContextMenu(
         actions: [
           if (onReply != null) ('reply', 'reply', 'Reply'),
           if (onInfo != null) ('info', 'info', 'Message info'),
-          if (selection.trim().isNotEmpty)
-            ('copy-selection', 'copy', 'Copy selection'),
-          if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy message'),
+          if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
         ]);
   } finally {
     _messageMenuOpen = false;
@@ -581,9 +579,8 @@ Future<void> showMessageContextMenu(
     onReply?.call();
   } else if (picked == 'info') {
     onInfo?.call();
-  } else if (picked == 'copy' || picked == 'copy-selection') {
-    await Clipboard.setData(
-        ClipboardData(text: picked == 'copy' ? text : selection));
+  } else if (picked == 'copy') {
+    await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) toast(context, 'Copied');
   } else if (picked == 'more') {
     if (!context.mounted) return;
@@ -623,7 +620,13 @@ class _SplitMenuEntry extends PopupMenuEntry<String> {
   final List<(String, String, String)> actions;
 
   @override
-  double get height => 120;
+  double get height {
+    if (grid) return 148;
+    final reaction = react ? 36.0 : 0.0;
+    final gap = react && actions.isNotEmpty ? 6.0 : 0.0;
+    final card = actions.isEmpty ? 0.0 : 8.0 + actions.length * 28.0;
+    return reaction + gap + card;
+  }
 
   @override
   bool represents(String? value) => false;

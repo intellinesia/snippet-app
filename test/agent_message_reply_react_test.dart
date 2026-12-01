@@ -389,13 +389,15 @@ void main() {
 
       expect(find.text('Select All'), findsNothing);
       expect(find.text('Reply'), findsOneWidget);
-      expect(find.text('Copy message'), findsOneWidget);
+      expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Copy selection'), findsNothing);
+      expect(find.text('Copy message'), findsNothing);
 
       await t.tap(find.text('✅'));
       await _pumpFrames(t);
       expect(client.sent.single['reaction'], '✅');
       expect(client.sent.single['reply_to'], 'm1');
-      expect(find.text('Copy message'), findsNothing);
+      expect(find.text('Copy'), findsNothing);
 
       await t.pumpWidget(const SizedBox());
     } finally {
