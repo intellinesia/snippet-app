@@ -200,7 +200,7 @@ class MkStateMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = size;
-    return switch (state) {
+    final mark = switch (state) {
       MkState.working => MkMorph(size: s * 0.82),
       MkState.needsYou => Container(
           width: 9,
@@ -230,8 +230,9 @@ class MkStateMark extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.fg3, width: 1.5)),
         ),
-      MkState.idle => SizedBox.square(dimension: s),
+      MkState.idle => const SizedBox.shrink(),
     };
+    return SizedBox.square(dimension: s, child: Center(child: mark));
   }
 }
 

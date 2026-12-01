@@ -4,7 +4,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import 'app_popover.dart';
-import 'dialog_widgets.dart' show trackMenuTrigger;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
 import 'theme.dart';
@@ -37,7 +36,7 @@ PopupMenuItem<T> appMenuItem<T>({
       height: M.minTarget + 8,
       padding: EdgeInsets.zero,
       child: _SheetRowBody(
-          icon: icon ?? _verbIcon(label),
+          icon: icon,
           leading: leading,
           label: label,
           trailing: detail,
@@ -60,27 +59,6 @@ PopupMenuItem<T> appMenuItem<T>({
         selected: selected,
         disabled: !enabled),
   );
-}
-
-/// Phone sheet rows always lead with an icon; common verbs get theirs when the
-/// caller gave none.
-String? _verbIcon(String label) {
-  final w = label.toLowerCase().split(' ').first;
-  return const {
-    'rename': 'edit',
-    'edit': 'edit',
-    'remove': 'trash',
-    'delete': 'trash',
-    'connect': 'link',
-    'disconnect': 'x',
-    'copy': 'copy',
-    'open': 'external-link',
-    'share': 'share',
-    'download': 'download',
-    'pin': 'pin',
-    'unpin': 'pin',
-    'archive': 'archive',
-  }[w];
 }
 
 /// A richer popover row: icon, title, optional one-line description, and a
@@ -204,8 +182,8 @@ class _SheetRowBody extends StatelessWidget {
               SizedBox(width: 28, child: Center(child: leading)),
               const SizedBox(width: 10),
             ] else if (lead != null) ...[
-              SizedBox(width: 20, child: lead),
-              const SizedBox(width: 18),
+              SizedBox(width: 28, child: Center(child: lead)),
+              const SizedBox(width: 10),
             ],
             Expanded(
               child: Text(label,
