@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'chat_scene.dart';
 import 'platform.dart';
 import 'theme.dart';
 
@@ -789,7 +790,7 @@ class ThemeBackdropTokens {
   final Map<String, dynamic> params;
 
   const ThemeBackdropTokens({
-    this.scene = 'none',
+    this.scene = ChatScene.none,
     this.params = const {},
   });
 

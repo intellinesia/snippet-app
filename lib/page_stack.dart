@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat_scene.dart' show ScenePageFill;
 import 'gesture_physics.dart';
 import 'glass.dart' show GlassTopFrame;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
@@ -173,7 +174,7 @@ class _PhonePageStackState extends State<PhonePageStack>
                 _opening,
                 w,
                 RepaintBoundary(
-                  child: ColoredBox(color: widget.pageColor ?? AppColors.bg, child: shown),
+                  child: ScenePageFill(color: widget.pageColor, child: shown),
                 )),
           ),
       ]);
@@ -228,8 +229,8 @@ class _PhonePageStackState extends State<PhonePageStack>
                       onUpdate: _dragUpdate,
                       onEnd: _dragEnd,
                       child: RepaintBoundary(
-                        child: ColoredBox(
-                          color: widget.pageColor ?? AppColors.bg,
+                        child: ScenePageFill(
+                          color: widget.pageColor,
                           child: shown,
                         ),
                       ),

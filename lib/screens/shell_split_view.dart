@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../chat_scene.dart' show ChatScene;
 import '../platform.dart';
 import '../theme.dart';
 import 'shell_models.dart';
@@ -136,7 +137,18 @@ class _ShellSplitViewState extends State<ShellSplitView>
   Widget? _lastRight;
 
   @override
+  void initState() {
+    super.initState();
+    ChatScene.instance.addListener(_onScene);
+  }
+
+  void _onScene() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    ChatScene.instance.removeListener(_onScene);
     _revealCurve.dispose();
     _reveal.dispose();
     super.dispose();

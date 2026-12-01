@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../solar_icons.dart';
 
+import 'package:snippet_render/snippet_render.dart';
+
 import '../api.dart';
 import '../models.dart';
 import '../notifications.dart';
@@ -15,9 +17,11 @@ import '../settings_form.dart';
 import '../settings_target.dart';
 import '../inline_flow.dart';
 import '../store.dart';
+import '../chat_scene.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'add_instance.dart';
+import 'compact_btn.dart';
 import 'inference_profiles.dart';
 import 'recurring.dart';
 import 'routing_screen.dart';
@@ -31,6 +35,10 @@ import 'web_search_screen.dart';
 import 'accounts_screen.dart';
 import '../mochi.dart';
 import '../motion.dart';
+import '../desktop_look.dart';
+import '../window_background.dart';
+import 'dart:io' show File;
+import '../desktop_pick.dart';
 import '../desktop_layout.dart';
 import 'memory_screen.dart';
 import 'wakes_screen.dart';
@@ -2872,6 +2880,10 @@ class AppearanceScreen extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s40),
                   children: [
                     _AppearancePreviewCard(),
+                    if (shaderSurfaceSupported) ...[
+                      const SettingsGroupLabel('Background'),
+                      const ListGroup(children: [_ChatSceneRow()]),
+                    ],
                     const SettingsGroupLabel('Palette'),
                     ListGroup(children: paletteChildren),
                     Padding(
@@ -2975,6 +2987,17 @@ class AppearanceScreen extends StatelessWidget {
                 ),
               ],
             ),
+            SettingsGroup(
+              header: 'Background',
+              footer:
+                  'Wallpaper sits behind the chat and fades into the theme so text stays readable.',
+              children: [
+                const _ChatWallpaperPicker(),
+                const _WindowBackgroundRow(),
+                if (shaderSurfaceSupported) const _ChatSceneRow(),
+                const _ChromeOpacityRow(),
+              ],
+            ),
           ],
         );
       },
@@ -3060,6 +3083,211 @@ class _ThemeTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ChromeOpacityRow extends StatelessWidget {
+  const _ChromeOpacityRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final look = DesktopLook.instance;
+    return ListenableBuilder(
+      listenable: look,
+      builder: (context, _) {
+        final v = look.chromeOpacity;
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsRow(
+                label: 'Sidebar opacity',
+                sub: v == null
+                    ? 'Default. Lower it to let a scene or the desktop show through the sidebar and panes.'
+                    : '${(v * 100).round()}%',
+                trailing: v == null
+                    ? null
+                    : CompactBtn('Reset',
+                        onTap: () => look.setChromeOpacity(null)),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(S.of(14), 0, S.of(14), S.s8),
+                child: SliderTheme(
+                  data: SliderThemeData(
+                    trackHeight: 3,
+                    activeTrackColor: AppColors.accent,
+                    inactiveTrackColor: AppColors.surface3,
+                    thumbColor: AppColors.accent,
+                    overlayColor: AppColors.accentBg,
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 14),
+                  ),
+                  child: Slider(
+                    key: const Key('chrome-opacity'),
+                    value: v ?? 0.92,
+                    onChanged: (x) => look.setChromeOpacity(x, persist: false),
+                    onChangeEnd: look.setChromeOpacity,
+                  ),
+                ),
+              ),
+            ]);
+      },
+    );
+  }
+}
+
+class _ChatSceneRow extends StatelessWidget {
+  const _ChatSceneRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final scene = ChatScene.instance;
+    return ListenableBuilder(
+      listenable: scene,
+      builder: (context, _) => SettingsRow(
+        label: 'Animated background',
+        sub: scene.error ?? 'Moves behind every screen',
+        trailing: Pills<String>(
+          key: const Key('chat-scene'),
+          items: [
+            (ChatScene.none, 'Off'),
+            for (final e in ChatScene.presets.entries) (e.key, e.value),
+          ],
+          selected: scene.active ? scene.scene : ChatScene.none,
+          onSelect: scene.set,
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatWallpaperPicker extends StatelessWidget {
+  const _ChatWallpaperPicker();
+
+  Future<void> _chooseImage() async {
+    try {
+      final p = await pickLocalImage();
+      if (p != null) {
+        await DesktopLook.instance.setImageFromFile(p);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = DesktopLook.instance;
+    return ListenableBuilder(
+      listenable: look,
+      builder: (context, _) {
+        final img = look.hasWallpaper ? look.imagePath : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsRow(
+              label: 'Chat wallpaper',
+              sub: img == null ? 'None' : img.split(RegExp(r'[\\/]')).last,
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(R.sm),
+                child: SizedBox(
+                  width: 40,
+                  height: 28,
+                  child: img == null
+                      ? ColoredBox(color: AppColors.surface2)
+                      : Image.file(File(img),
+                          fit: BoxFit.cover,
+                          cacheWidth: 120,
+                          errorBuilder: (_, __, ___) =>
+                              ColoredBox(color: AppColors.surface2)),
+                ),
+              ),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (img != null)
+                  CompactBtn('Remove', onTap: look.clearWallpaper),
+                  SizedBox(width: S.s8),
+                CompactBtn(img == null ? 'Choose image' : 'Change',
+                    onTap: _chooseImage),
+              ]),
+            ),
+            if (img != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(S.of(14), 0, S.of(14), S.s8),
+                child: Row(children: [
+                  Text('Strength', style: sans(12, color: AppColors.fg3)),
+                  Expanded(
+                    child: SliderTheme(
+                      data: SliderThemeData(
+                        trackHeight: 3,
+                        activeTrackColor: AppColors.accent,
+                        inactiveTrackColor: AppColors.surface3,
+                        thumbColor: AppColors.accent,
+                        overlayColor: AppColors.accentBg,
+                        thumbShape:
+                            const RoundSliderThumbShape(enabledThumbRadius: 6),
+                        overlayShape:
+                            const RoundSliderOverlayShape(overlayRadius: 14),
+                      ),
+                      child: Slider(
+                        value: look.strength,
+                        onChanged: (v) => look.setStrength(v, persist: false),
+                        onChangeEnd: look.setStrength,
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _WindowBackgroundRow extends StatelessWidget {
+  const _WindowBackgroundRow();
+
+  Future<void> _choose() async {
+    try {
+      final p = await pickLocalImage();
+      if (p != null) {
+        await WindowBackgroundStore.instance.setFromFile(p);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = WindowBackgroundStore.instance;
+    return ValueListenableBuilder<String?>(
+      valueListenable: store.path,
+      builder: (context, p, _) {
+        final name = p == null ? 'Transparent' : p.split(RegExp(r'[\\/]')).last;
+        return SettingsRow(
+          label: 'Window background',
+          sub: name,
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(R.sm),
+            child: SizedBox(
+              width: 40,
+              height: 28,
+              child: p == null
+                  ? ColoredBox(color: AppColors.surface2)
+                  : Image.file(File(p),
+                      fit: BoxFit.cover,
+                      cacheWidth: 120,
+                      errorBuilder: (_, __, ___) =>
+                          ColoredBox(color: AppColors.surface2)),
+            ),
+          ),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (p != null)
+              CompactBtn('Use transparency', onTap: store.clear),
+              SizedBox(width: S.s8),
+            CompactBtn('Choose image', onTap: _choose),
+          ]),
+        );
+      },
     );
   }
 }

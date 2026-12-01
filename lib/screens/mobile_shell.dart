@@ -11,6 +11,7 @@ import '../quiet.dart';
 import '../theme.dart';
 import 'shell_models.dart';
 import 'sidebar_mode.dart' show homeFirstTab;
+import '../chat_scene.dart' show SceneBackdrop;
 
 /// Full-screen mobile shell layout with sliding sidebar and platform back handling.
 class MobileShell extends StatefulWidget {
@@ -254,13 +255,15 @@ class _MobileShellState extends State<MobileShell>
                         color: AppColors.bg,
                         child: TickerMode(
                           enabled: _v.value > 0,
-                          child: StatusInset(
+                          child: SceneBackdrop(
+                            child: StatusInset(
                               top: MediaQuery.paddingOf(context).top,
                               child: SafeArea(
                                 bottom: false,
                                 child: activeTabBody,
                               ),
                             ),
+                          ),
                         ),
                       ),
                     ),
@@ -316,15 +319,17 @@ class _MobileShellState extends State<MobileShell>
                     color: AppColors.bg,
                     child: TickerMode(
                       enabled: chatsVisible || _v.value < 1.0,
-                      // Pages opened over home float their header frost up here.
-                      child: StatusInset(
-                        top: MediaQuery.paddingOf(context).top,
-                        bottom: MediaQuery.paddingOf(context).bottom,
-                        // Lists scroll under the floating bar and FAB;
-                        // their own bottom padding clears the last row.
-                        child: SafeArea(
-                          bottom: false,
-                          child: sidebar,
+                      child: SceneBackdrop(
+                        // Pages opened over home float their header frost up here.
+                        child: StatusInset(
+                          top: MediaQuery.paddingOf(context).top,
+                          bottom: MediaQuery.paddingOf(context).bottom,
+                          // Lists scroll under the floating bar and FAB;
+                          // their own bottom padding clears the last row.
+                          child: SafeArea(
+                            bottom: false,
+                            child: sidebar,
+                          ),
                         ),
                       ),
                     ),
