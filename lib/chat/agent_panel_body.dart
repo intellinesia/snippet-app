@@ -185,8 +185,12 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
         widget.onNickname != null ||
         widget.onDelete != null;
     if (!kMobile) return _statusLine(hasMenu);
+    // Mobile has no status line, so a quiet agent says so in the subtitle.
+    final quiet = !(widget.agent?.presence?.active ?? false);
+    final sub =
+        [if (quiet) 'Quiet', if (widget.sub.isNotEmpty) widget.sub].join(' · ');
     return Semantics(
-      label: '${widget.name}, ${widget.sub}',
+      label: '${widget.name}, $sub',
       container: true,
       child: GestureDetector(
         onLongPress: widget.onHeroLongPress,
@@ -205,7 +209,17 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
                         style:
                             sans(15, weight: W.strong, color: AppColors.fg1)),
                     const SizedBox(height: 2),
-                    Text(widget.sub,
+                    Text.rich(
+                        TextSpan(children: [
+                          if (quiet)
+                            TextSpan(
+                                text: 'Quiet',
+                                style: sans(12,
+                                    weight: W.label, color: AppColors.fg2)),
+                          if (quiet && widget.sub.isNotEmpty)
+                            const TextSpan(text: ' · '),
+                          TextSpan(text: widget.sub),
+                        ]),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12, color: AppColors.fg3)),

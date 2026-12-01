@@ -21,8 +21,7 @@ class _Client extends FakeWakeClient {
 const _prose = 'Hi boss, the consolidated desktop pass is provisional.';
 const _detail = 'Reviewing the settings dialog spec';
 
-CoordinationAgent _agent({required bool active}) =>
-    CoordinationAgent.fromJson({
+CoordinationAgent _agent({required bool active}) => CoordinationAgent.fromJson({
       'id': 'mobile-ui-design',
       'display_name': 'Mobile UI Design',
       'last_message': {
@@ -81,8 +80,12 @@ void main() {
       expect(find.text('Last message'), findsNothing);
       expect(find.textContaining('consolidated desktop'), findsNothing);
       expect(find.text('Nothing on its desk.'), findsNothing);
-      // Desktop's status line still says Quiet; mobile has no quiet card.
-      if (!mobile) expect(find.text('Quiet'), findsOneWidget);
+      // Desktop says Quiet in its status line; mobile in the subtitle.
+      expect(
+          find.text(mobile
+              ? 'Quiet \u00b7 mobile-ui-design \u00b7 swe-2.1'
+              : 'Quiet'),
+          findsOneWidget);
       expect(t.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -92,6 +95,7 @@ void main() {
           mobile ? TargetPlatform.android : TargetPlatform.macOS;
       await _pump(t, active: true);
       expect(find.text(_detail), findsOneWidget);
+      expect(find.textContaining('Quiet'), findsNothing);
       expect(find.textContaining('consolidated desktop'), findsNothing);
       if (mobile) {
         expect(find.text('Working'), findsOneWidget);
