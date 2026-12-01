@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../markdown_preview.dart' show plainPreview;
 import '../chat/ask_kit.dart';
 import '../platform.dart';
 import '../transcript_card.dart';
@@ -29,30 +28,15 @@ import 'lead/lead_state.dart'
         WatchEnvelope,
         parseTaskOffer;
 
-class CardMarkdownBody extends StatefulWidget {
+class CardMarkdownBody extends StatelessWidget {
   final String body;
-  final String? preview;
-  final bool collapsible;
   final bool selectable;
   const CardMarkdownBody(
-      {super.key,
-      required this.body,
-      this.preview,
-      this.collapsible = true,
-      this.selectable = true});
-
-  @override
-  State<CardMarkdownBody> createState() => _CardMarkdownBodyState();
-}
-
-class _CardMarkdownBodyState extends State<CardMarkdownBody> {
-  bool _open = false;
+      {super.key, required this.body, this.selectable = true});
 
   @override
   Widget build(BuildContext context) {
-    final body = widget.body.trim();
-    final long = widget.collapsible &&
-        (body.length > 160 || '\n'.allMatches(body).length > 1);
+    final body = this.body.trim();
     final text = TranscriptCard.bodyStyle;
     final sheet = markdownStyle(context).copyWith(
       p: text,
@@ -79,72 +63,15 @@ class _CardMarkdownBodyState extends State<CardMarkdownBody> {
       blockquoteDecoration: BoxDecoration(
           border: Border(left: BorderSide(color: AppColors.border2, width: 2))),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizeEase(
-          child: SizedBox(
-            width: double.infinity,
-            child: !_open && long && widget.preview != null
-                ? Text(widget.preview!,
-                    maxLines: 2, overflow: TextOverflow.ellipsis, style: text)
-                : ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxHeight: _open || !long
-                            ? double.infinity
-                            : text.fontSize! * 1.4 * 2 + 2),
-                    child: ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (r) => LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: _open || !long
-                            ? const [Colors.white, Colors.white]
-                            : const [
-                                Colors.white,
-                                Colors.white,
-                                Colors.transparent
-                              ],
-                        stops: _open || !long ? null : const [0, 0.55, 1],
-                      ).createShader(r),
-                      child: ClipRect(
-                        child: SingleChildScrollView(
-                          physics: const NeverScrollableScrollPhysics(),
-                          child: MarkdownBody(
-                            data: unwrapCodedLinks(body),
-                            selectable: widget.selectable && (_open || !long),
-                            styleSheet: sheet,
-                            builders: {'pre': PreBlockBuilder()},
-                            onTapLink: (_, href, __) =>
-                                openMarkdownLink(href, context),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-        ),
-        if (long)
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: kMobile
-                ? HitArea(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: S.s2),
-                      child: Text(_open ? 'Show less' : 'Show more',
-                          style: sans(TranscriptCard.metaSize,
-                              weight: W.label, color: AppColors.fg3)),
-                    ),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Text(_open ? 'Show less' : 'Show more',
-                        style: sans(11.5,
-                            weight: FontWeight.w500, color: AppColors.fg3)),
-                  ),
-          ),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: MarkdownBody(
+        data: unwrapCodedLinks(body),
+        selectable: selectable,
+        styleSheet: sheet,
+        builders: {'pre': PreBlockBuilder()},
+        onTapLink: (_, href, __) => openMarkdownLink(href, context),
+      ),
     );
   }
 }
@@ -299,13 +226,10 @@ class _ThreadCard extends StatelessWidget {
         ),
       );
     }
-    // The Show more row's 44 target supplies the bottom inset itself.
-    final tail =
-        body.trim().isNotEmpty && _previewIsLong(body.trim()) && foot.isEmpty;
     return Container(
       width: double.infinity,
       padding: kMobile
-          ? EdgeInsets.fromLTRB(14, 14, 14, tail ? 0 : 14)
+          ? const EdgeInsets.all(14)
           : EdgeInsets.symmetric(vertical: S.s8),
       // The phone chat sheet is surface1, so cards sit one step up.
       decoration: kMobile
@@ -357,59 +281,13 @@ class _ThreadCard extends StatelessWidget {
   }
 }
 
-bool _previewIsLong(String body) =>
-    body.length > 110 || '\n'.allMatches(body).length > 1;
-
-/// Two plain lines; Show more swaps in the full markdown (blockquotes kept).
-class _PreviewBody extends StatefulWidget {
+/// Conversational markdown is shown in full in chat.
+class _PreviewBody extends StatelessWidget {
   const _PreviewBody({required this.body});
   final String body;
 
   @override
-  State<_PreviewBody> createState() => _PreviewBodyState();
-}
-
-class _PreviewBodyState extends State<_PreviewBody> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final body = widget.body.trim();
-    final plain = plainPreview(body);
-    final long = _previewIsLong(body);
-    final style = sans(kMobile ? 13.5 : 12.5,
-        height: kMobile ? 20 / 13.5 : 1.4,
-        color: kMobile ? AppColors.fg2 : AppColors.fg1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizeEase(
-          child: SizedBox(
-            width: double.infinity,
-            child: _open || !long
-                ? CardMarkdownBody(body: body, collapsible: false)
-                : Text(plain,
-                    maxLines: kMobile ? 3 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: style),
-          ),
-        ),
-        if (long)
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: HitArea(
-              child: Padding(
-                padding: EdgeInsets.only(top: kMobile ? 0 : S.s2),
-                child: Text(_open ? 'Show less' : 'Show more',
-                    style: sans(kMobile ? 13 : 11.5,
-                        weight: W.label, color: AppColors.fg2)),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => CardMarkdownBody(body: body);
 }
 
 /// The agent id behind a sender label, or null for sessions, you and unknowns.
@@ -1167,7 +1045,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
         height: kMobile ? 20 / 13 : 18 / 12.5,
         color: kMobile ? AppColors.fg3 : AppColors.fg2);
     Widget noteBody(LaneNote n, {required bool open}) => open
-        ? CardMarkdownBody(body: n.body.trim(), collapsible: false)
+        ? CardMarkdownBody(body: n.body.trim())
         : Text(_plain(n.body),
             maxLines: 3, overflow: TextOverflow.ellipsis, style: text);
 
@@ -1235,7 +1113,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
           final small = sans(12, height: 17 / 12, color: AppColors.fg2);
           final body = told
               ? (_open
-                  ? CardMarkdownBody(body: reply, collapsible: false)
+                  ? CardMarkdownBody(body: reply)
                   : Text(_plain(reply),
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
@@ -1250,7 +1128,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
                                   fontWeight: weightFor(FontWeight.w500),
                                   color: AppColors.fg1)),
                           const SizedBox(height: 2),
-                          CardMarkdownBody(body: reply, collapsible: false),
+                          CardMarkdownBody(body: reply),
                         ])
                   : Text.rich(
                       TextSpan(style: small, children: [
@@ -1491,7 +1369,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
         final small = sans(13, height: 19 / 13, color: AppColors.fg2);
         final body = told
             ? (_open
-                ? CardMarkdownBody(body: reply, collapsible: false)
+                ? CardMarkdownBody(body: reply)
                 : Text(_plain(reply),
                     maxLines: 3, overflow: TextOverflow.ellipsis, style: text))
             : (_open
@@ -1503,7 +1381,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
                             style: small.copyWith(
                                 fontWeight: weightFor(FontWeight.w500),
                                 color: AppColors.fg1)),
-                        CardMarkdownBody(body: reply, collapsible: false),
+                        CardMarkdownBody(body: reply),
                       ])
                 : Text.rich(
                     TextSpan(style: small, children: [
@@ -1669,7 +1547,7 @@ class _AgentBubble extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-              child: CardMarkdownBody(body: body, collapsible: true),
+              child: CardMarkdownBody(body: body),
             ),
           ],
         ),
@@ -1687,7 +1565,7 @@ class _AgentBubble extends StatelessWidget {
         color: outbound ? AppColors.accentBg : AppColors.surface2,
         borderRadius: radius,
       ),
-      child: CardMarkdownBody(body: body, collapsible: true),
+      child: CardMarkdownBody(body: body),
     );
     final col = Column(
       crossAxisAlignment:

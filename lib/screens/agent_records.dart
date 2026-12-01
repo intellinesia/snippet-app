@@ -1539,8 +1539,7 @@ Widget _recordBody({
                   weight: W.label, color: AppColors.fg1, height: 1.35)),
           SizedBox(height: S.s8),
         ],
-        if (text.trim().isNotEmpty)
-          CardMarkdownBody(body: text, collapsible: false),
+        if (text.trim().isNotEmpty) CardMarkdownBody(body: text),
         ...extra,
         if (actions.isNotEmpty)
           Padding(
@@ -1893,7 +1892,7 @@ class _AgentBoardViewState extends State<AgentBoardView> {
           Text('Reported back, ${_fullTime(report.createdAt)}',
               style: sans(_meta, weight: W.label, color: AppColors.fg2)),
           SizedBox(height: S.s4),
-          CardMarkdownBody(body: report.summary, collapsible: false),
+          CardMarkdownBody(body: report.summary),
         ],
         if (_waiting(e)) ...[
           SizedBox(height: S.s12),
@@ -2088,7 +2087,7 @@ class BoardLog extends StatelessWidget {
                     ].join(' · '),
                     style: sans(_meta, color: AppColors.fg3)),
                 SizedBox(height: S.s2),
-                CardMarkdownBody(body: _text(e), collapsible: false),
+                CardMarkdownBody(body: _text(e)),
               ],
             ),
           ),

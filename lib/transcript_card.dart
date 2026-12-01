@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 import 'components.dart';
 import 'platform.dart';
 import 'theme.dart';
-import 'widgets.dart' show AppIcon, PressKind, Pressable, SizeEase;
-import 'tap_detector.dart';
+import 'widgets.dart' show AppIcon, PressKind, Pressable;
 
-class TranscriptCard extends StatefulWidget {
+class TranscriptCard extends StatelessWidget {
   const TranscriptCard({
     super.key,
     required this.kind,
@@ -19,7 +18,6 @@ class TranscriptCard extends StatefulWidget {
     this.child,
     this.footer,
     this.onTap,
-    this.maxLines = 2,
   });
 
   final String kind;
@@ -32,7 +30,6 @@ class TranscriptCard extends StatefulWidget {
   final Widget? child;
   final Widget? footer;
   final VoidCallback? onTap;
-  final int maxLines;
 
   static double get titleSize => kMobile ? 14 : 13;
   static double get bodySize => kMobile ? 13.5 : 12.5;
@@ -41,50 +38,10 @@ class TranscriptCard extends StatefulWidget {
       sans(bodySize, height: 1.4, color: AppColors.fg2);
 
   @override
-  State<TranscriptCard> createState() => _TranscriptCardState();
-}
-
-class _TranscriptCardState extends State<TranscriptCard> {
-  bool _open = false;
-
-  Widget _body(String text) => LayoutBuilder(builder: (context, c) {
-        final style = TranscriptCard.bodyStyle;
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: style),
-          maxLines: widget.maxLines,
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(maxWidth: c.maxWidth);
-        final long = painter.didExceedMaxLines;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizeEase(
-              child: Text(text,
-                  style: style,
-                  maxLines: _open ? null : widget.maxLines,
-                  overflow: _open ? null : TextOverflow.ellipsis),
-            ),
-            if (long)
-              TapDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _open = !_open),
-                child: Padding(
-                  padding: EdgeInsets.only(top: S.s2),
-                  child: Text(_open ? 'Show less' : 'Show more',
-                      style: sans(TranscriptCard.metaSize,
-                          weight: W.label, color: AppColors.fg3)),
-                ),
-              ),
-          ],
-        );
-      });
-
-  @override
   Widget build(BuildContext context) {
-    final (fg, _) = toneColors(widget.tone);
-    final title = widget.title?.trim() ?? '';
-    final body = widget.body?.trim() ?? '';
+    final (fg, _) = toneColors(tone);
+    final title = this.title?.trim() ?? '';
+    final body = this.body?.trim() ?? '';
     final pad = kMobile
         ? EdgeInsets.fromLTRB(S.s12, S.of(9), S.s12, S.of(10))
         : const EdgeInsets.fromLTRB(12, 9, 12, 10);
@@ -95,24 +52,23 @@ class _TranscriptCardState extends State<TranscriptCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(children: [
-            if (widget.leading != null) ...[
-              widget.leading!,
+            if (leading != null) ...[
+              leading!,
               SizedBox(width: S.s8),
-            ] else if (widget.icon != null) ...[
-              AppIcon(widget.icon!,
-                  size: 12,
-                  color: widget.tone == Tone.neutral ? AppColors.fg3 : fg),
+            ] else if (icon != null) ...[
+              AppIcon(icon!,
+                  size: 12, color: tone == Tone.neutral ? AppColors.fg3 : fg),
               SizedBox(width: S.s6),
             ],
             Expanded(
-              child: Text(widget.kind,
+              child: Text(kind,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: sans(TranscriptCard.metaSize, color: AppColors.fg3)),
             ),
-            if (widget.status != null && widget.status!.isNotEmpty) ...[
+            if (status != null && status!.isNotEmpty) ...[
               SizedBox(width: S.s8),
-              CardStatus(widget.status!, tone: widget.tone),
+              CardStatus(status!, tone: tone),
             ],
           ]),
           if (title.isNotEmpty) ...[
@@ -125,15 +81,15 @@ class _TranscriptCardState extends State<TranscriptCard> {
           ],
           if (body.isNotEmpty) ...[
             SizedBox(height: title.isEmpty ? S.s4 : S.s6),
-            _body(body),
+            Text(body, style: TranscriptCard.bodyStyle),
           ],
-          if (widget.child != null) ...[
+          if (child != null) ...[
             SizedBox(height: S.s8),
-            widget.child!,
+            child!,
           ],
-          if (widget.footer != null) ...[
+          if (footer != null) ...[
             SizedBox(height: S.s8),
-            widget.footer!,
+            footer!,
           ],
         ],
       ),
@@ -148,12 +104,12 @@ class _TranscriptCardState extends State<TranscriptCard> {
           side: kMobile ? BorderSide.none : BorderSide(color: AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
-        child: widget.onTap == null
+        child: onTap == null
             ? content
             : Pressable(
                 kind: PressKind.card,
                 radius: kMobile ? 10 : 8,
-                child: InkWell(onTap: widget.onTap, child: content)),
+                child: InkWell(onTap: onTap, child: content)),
       ),
     );
   }
