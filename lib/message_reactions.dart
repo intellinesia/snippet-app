@@ -439,7 +439,7 @@ class _ReactionChip extends StatelessWidget {
         .cast<String?>()
         .firstWhere((_) => true, orElse: () => null);
     return Semantics(
-      label: '${group.name} ${group.count}',
+      label: '${messageReactionEmoji(group.name)} ${group.count}',
       button: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(kMobile ? 16 : R.of(6)),

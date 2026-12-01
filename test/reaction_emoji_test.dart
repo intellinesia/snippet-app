@@ -156,6 +156,13 @@ void main() {
         matching: find.byType(InkWell),
       );
       expect(t.getSize(chip).height, 32);
+      expect(
+        find.byWidgetPredicate((w) =>
+            w is Semantics &&
+            w.properties.label == '👍 2' &&
+            w.properties.button == true),
+        findsOneWidget,
+      );
     },
   );
 
