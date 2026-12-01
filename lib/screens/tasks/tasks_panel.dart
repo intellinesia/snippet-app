@@ -21,9 +21,15 @@ import 'task_view.dart';
 import 'package:flutter/services.dart';
 import '../../tap_detector.dart';
 
-/// A pushed Tasks page, optionally limited to the tasks [agentIds] are on.
+/// Tasks, optionally limited to the tasks [agentIds] are on: a pushed page on
+/// a phone; on desktop the shell's top-level Tasks tab, which lists every task.
 Future<void> openTasksPage(BuildContext context, DaemonClient client,
     {Set<String>? agentIds}) {
+  final tab = openTasksInTab;
+  if (!kMobile && tab != null) {
+    tab();
+    return Future.value();
+  }
   final panel = GlobalKey<TasksPanelState>();
   return Navigator.of(context).push<void>(AppPageRoute<void>(
     builder: (page) => Material(

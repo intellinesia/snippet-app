@@ -157,6 +157,10 @@ class TaskEmptyNote extends StatelessWidget {
 /// tab beside the session, rather than a panel over it.
 void Function(DaemonClient client, String taskId)? openTaskInTab;
 
+/// Set by the desktop shell: focus its top-level Tasks tab, creating it if
+/// absent, so Tasks never nests inside a conversation's panel.
+VoidCallback? openTasksInTab;
+
 /// Open a task's detail: a sheet on a phone, a tab on desktop.
 Future<void> openTaskDetail(
     BuildContext context, DaemonClient client, String taskId) {

@@ -539,6 +539,7 @@ class _DesktopShellState extends State<DesktopShell>
     onNotifTap = _onNotif;
     if (!kMobile) {
       openTaskInTab = _openTaskTabById;
+      openTasksInTab = _openTasksTab;
       openSessionInTab = (_, id, title) => _openSession(id, title, null);
     }
     _startSessionsTicker();
@@ -593,6 +594,7 @@ class _DesktopShellState extends State<DesktopShell>
     _shells.dispose();
     if (onNotifTap == _onNotif) onNotifTap = null;
     openTaskInTab = null;
+    openTasksInTab = null;
     openSessionInTab = null;
     if (kMobile) ShareInbound.dispose();
     super.dispose();
