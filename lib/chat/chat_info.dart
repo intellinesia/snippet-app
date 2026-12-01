@@ -1410,12 +1410,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     return n.isEmpty ? id : n;
   }
 
-  String? _leadName() {
-    final lead = _group.lead;
-    if (lead == null || lead.isEmpty) return null;
-    return _name(lead, 'agent');
-  }
-
   Future<void> _rename() async {
     final text = await dockedPromptText(_navKey.currentContext ?? context,
         title: 'Rename group', initial: _group.title);
@@ -1423,24 +1417,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     final title = text.trim();
     if (title.isEmpty || title == _group.title) return;
     await _update(() => widget.client.updateGroup(_group.id, title: title));
-  }
-
-  Future<void> _pickLead() async {
-    final members = [
-      for (final m in _group.members)
-        if (m.isAgent) m,
-    ];
-    if (members.isEmpty) return;
-    final picked = await _pickFrom(
-      'Group lead',
-      [
-        for (final m in members)
-          _PickItem(m.id, _name(m.id, m.kind), null, m.id == _group.lead),
-      ],
-      true,
-    );
-    if (picked == null || picked == _group.lead || !mounted) return;
-    await _update(() => widget.client.updateGroup(_group.id, lead: picked));
   }
 
   List<CoordinationAgent> get _addable => [
@@ -1475,7 +1451,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
-  /// Desktop: tasks, then members with Lead and Add member, then Delete.
+  /// Desktop: tasks, then members with Add member, then Delete.
   Widget _desktopInfo() {
     final tasks = widget.onOpenTasks;
     return Column(
@@ -1496,17 +1472,9 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
           ]),
         GroupPanelSection(
           header: 'Members',
-          footer:
-              'A lead answers first. Remove a member with the cross on its row.',
+          footer: 'Remove a member with the cross on its row.',
           children: [
             for (final m in _group.members) _memberRow(m),
-            GroupPanelRow(
-              label: 'Lead',
-              icon: 'crown',
-              value: _leadName() ?? 'None',
-              chevron: true,
-              onTap: _busy ? null : _pickLead,
-            ),
             GroupPanelRow(
               label: 'Add member',
               icon: 'user-plus',
@@ -1565,7 +1533,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
               child: AppIcon('user', size: 13, color: AppColors.fg2),
             ),
       name: _name(m.id, m.kind),
-      role: m.isHuman ? 'Owner' : (lead ? 'Lead' : 'Member'),
+      isLead: lead,
       status: GroupMemberStatus(client: widget.client, member: m),
       onRemove: _busy || m.isHuman
           ? null
@@ -1656,14 +1624,11 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                                   size: 20, color: AppColors.fg3)),
                     ),
                     title: _name(members[i].id, members[i].kind),
-                    subtitle: members[i].isHuman
-                        ? 'You'
-                        : (members[i].id == _group.lead
-                            ? 'Leads the group'
-                            : 'Agent'),
-                    time: members[i].isHuman
-                        ? 'Owner'
-                        : (members[i].id == _group.lead ? 'Admin' : 'Member'),
+                    titleWidget: GroupPanelMemberName(
+                      name: _name(members[i].id, members[i].kind),
+                      isLead: members[i].id == _group.lead,
+                      style: mkRowTitle(),
+                    ),
                     divider: i != members.length - 1,
                     onTap: _busy || members[i].isHuman
                         ? null
