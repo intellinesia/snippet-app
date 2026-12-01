@@ -1820,14 +1820,42 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 delivery: receiptDelivery,
                 acceptedAt: at,
               ),
-      focusBuilder: (_) =>
-          card ??
-          _messageContent(
+      focusBuilder: (_) {
+        if (card != null) return card;
+        if (kMobile) {
+          return _messageContent(
             e,
             mine: mine,
             wrapText: (child) =>
                 ChatBubble(mine: mine, tail: tail, child: child),
+          );
+        }
+        if (!mine) {
+          return SoftLane(
+            agentId: widget.agentId,
+            name: widget.agentName,
+            time: at == null ? null : _clockLabel(at),
+            first: head,
+            last: tail,
+            child: _messageContent(
+              e,
+              mine: false,
+              wrapText: (child) =>
+                  SoftBubble(first: head, last: tail, child: child),
+            ),
+          );
+        }
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+          child: _messageContent(
+            e,
+            mine: true,
+            wrapText: (child) =>
+                SoftBubble(mine: true, first: head, last: tail, child: child),
           ),
+        );
+      },
       builder: (_, __, bubbleKey) {
         if (card != null) {
           final keyedCard = KeyedSubtree(key: bubbleKey, child: card);
