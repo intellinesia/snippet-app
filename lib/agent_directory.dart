@@ -22,14 +22,17 @@ const coordinationAgentsSwrKey = 'coordination-agents';
 Swr<List<CoordinationAgent>> watchCoordinationAgents(
   DaemonClient client, {
   VoidCallback? onChange,
-}) => Swr<List<CoordinationAgent>>(
-  client: client,
-  key: coordinationAgentsSwrKey,
-  fetch: client.coordinationAgents,
-  revalidateOn: (_) => false,
-  dedupe: const Duration(seconds: 5),
-  onChange: onChange,
-);
+}) =>
+    Swr<List<CoordinationAgent>>(
+      client: client,
+      key: coordinationAgentsSwrKey,
+      fetch: client.coordinationAgents,
+      revalidateOn: (_) => false,
+      // Resume must never be skipped: closing and reopening the app is the
+      // recovery path for an agent that finished building while it was away.
+      dedupe: Duration.zero,
+      onChange: onChange,
+    );
 
 /// Force the shared directory to revalidate now.
 Future<void> refreshCoordinationAgents(DaemonClient client) => client.swr
@@ -46,8 +49,8 @@ Future<void> refreshCoordinationAgents(DaemonClient client) => client.swr
 Future<bool> awaitAgentBuild(
   DaemonClient client,
   String buildId, {
-  Duration interval = const Duration(seconds: 2),
-  Duration timeout = const Duration(minutes: 4),
+  Duration interval = const Duration(seconds: 3),
+  Duration timeout = const Duration(minutes: 10),
   Future<void> Function(Duration delay)? pause,
 }) async {
   if (buildId.trim().isEmpty) return false;

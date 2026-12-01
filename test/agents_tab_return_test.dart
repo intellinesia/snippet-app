@@ -9,8 +9,8 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
 import 'package:snippet/screens/agents_sidebar_panel.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/mobile_home/mobile_home_screen.dart';
-import 'package:snippet/screens/lead/coordination_agent_detail.dart';
+import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
+import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -67,7 +67,7 @@ Widget _sidebar(_Client client, {CoordinationAgent? agent}) => MaterialApp(
           health: {client.baseUrl: true},
           onRefreshHealth: () {},
           topInset: false,
-          mobileHome: agent == null ? MobileHome.chats : MobileHome.agents,
+          mobileHome: MobileHome.agents,
           onMobileHome: (_) {},
           agent: agent,
           onAgent: (_) {},
@@ -89,28 +89,23 @@ void main() {
     final client = _Client('https://return-a.invalid');
     await tester.pumpWidget(_sidebar(client));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('everyone-handle')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('asleep-fold')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('agent-row-ada')), findsOneWidget);
-    expect(find.byKey(const ValueKey('agent-row-bo')), findsOneWidget);
-    final before = tester.state(find.byType(MobileHomeScreen));
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Bo'), findsOneWidget);
+    final before = tester.state(find.byType(QuietAgentsScreen));
 
     await tester.pumpWidget(_sidebar(client,
         agent: CoordinationAgent.fromJson(
             {'id': 'ada', 'display_name': 'Ada', 'handle': 'ada'})));
     await tester.pump();
-    expect(find.byType(CoordinationAgentDetail), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('agent-row-ada')).hitTestable(), findsNothing);
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
 
     client.hold = Completer();
     await tester.pumpWidget(_sidebar(client));
     await tester.pump();
-    expect(find.byKey(const ValueKey('agent-row-ada')), findsOneWidget);
-    expect(find.byKey(const ValueKey('agent-row-bo')), findsOneWidget);
-    expect(identical(tester.state(find.byType(MobileHomeScreen)), before),
+    expect(find.byType(PhoneAgentPage), findsNothing);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Bo'), findsOneWidget);
+    expect(identical(tester.state(find.byType(QuietAgentsScreen)), before),
         isTrue);
     client.hold!.complete([]);
     await tester.pumpWidget(const SizedBox.shrink());

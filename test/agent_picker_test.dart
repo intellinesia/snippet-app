@@ -18,11 +18,8 @@ class _Client extends DaemonClient {
   bool failSave = false;
 
   @override
-  Future<String?> buildCoordinationAgent(
-    String prompt, {
-    String? nickname,
-    String? character,
-  }) async {
+  Future<String?> buildCoordinationAgent(String prompt,
+      {String? nickname, String? character}) async {
     this.prompt = prompt;
     nick = nickname;
     built = character;
@@ -62,19 +59,14 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await CharacterRoster.load();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
           body: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: CreateAgentForm(client: c),
-            ),
-          ),
-        ),
-      ),
-    );
+              child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: CreateAgentForm(client: c)))),
+    ));
     await tester.pump(const Duration(milliseconds: 100));
   }
 
@@ -90,9 +82,8 @@ void main() {
     expect(stageId(tester), '03');
   });
 
-  desktopTest('button label follows the name and create sends character', (
-    tester,
-  ) async {
+  desktopTest('button label follows the name and create sends character',
+      (tester) async {
     final c = _Client();
     await pumpForm(tester, c);
     expect(find.text('Build agent'), findsOneWidget);
@@ -102,10 +93,8 @@ void main() {
     expect(find.text('Build agent'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('character-04')));
-    await tester.enterText(
-      find.byType(TextField).first,
-      'A code reviewer that reads pull requests.',
-    );
+    await tester.enterText(find.byType(TextField).first,
+        'A code reviewer that reads pull requests.');
     await tester.tap(find.text('Build Juno'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(c.built, '04');
@@ -113,29 +102,21 @@ void main() {
     expect(c.prompt, 'A code reviewer that reads pull requests.');
   });
 
-  desktopTest('the Appearance grid saves the character and updates it', (
-    tester,
-  ) async {
+  desktopTest('the Appearance grid saves the character and updates it',
+      (tester) async {
     final c = _Client();
     tester.view.physicalSize = const Size(600, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await CharacterRoster.load();
     rememberAgentCharacters(const [('rook', '02')]);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
           body: SingleChildScrollView(
-            child: AgentAppearancePicker(
-              client: c,
-              agentId: 'rook',
-              onDone: () {},
-            ),
-          ),
-        ),
-      ),
-    );
+              child: AgentAppearancePicker(
+                  client: c, agentId: 'rook', onDone: () {}))),
+    ));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byTooltip('Character 07'));
     await tester.pump();

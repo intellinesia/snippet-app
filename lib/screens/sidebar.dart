@@ -51,11 +51,11 @@ enum _AgentListStateFilter { all, needsYou, working, idle }
 
 extension on _AgentListStateFilter {
   String get label => switch (this) {
-    _AgentListStateFilter.all => 'All',
-    _AgentListStateFilter.needsYou => 'Needs you',
-    _AgentListStateFilter.working => 'Working',
-    _AgentListStateFilter.idle => 'Idle',
-  };
+        _AgentListStateFilter.all => 'All',
+        _AgentListStateFilter.needsYou => 'Needs you',
+        _AgentListStateFilter.working => 'Working',
+        _AgentListStateFilter.idle => 'Idle',
+      };
 }
 
 class _FilteredAgentsSidebarPanel extends AgentsSidebarPanel {
@@ -97,11 +97,8 @@ class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
             if (!s.settled) s,
         ];
         final crew = {
-          for (final e in deriveCrew(
-            unfiltered,
-            sessions,
-            presence: widget.client.presence,
-          ))
+          for (final e in deriveCrew(unfiltered, sessions,
+              presence: widget.client.presence))
             e.agent.id: e,
         };
         bool needsYou(CoordinationAgent a) =>
@@ -115,14 +112,14 @@ class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
         }
 
         bool matches(CoordinationAgent a) => switch (filter) {
-          _AgentListStateFilter.all => true,
-          _AgentListStateFilter.needsYou => needsYou(a),
-          _AgentListStateFilter.working => working(a),
-          _AgentListStateFilter.idle => !needsYou(a) && !working(a),
-        };
+              _AgentListStateFilter.all => true,
+              _AgentListStateFilter.needsYou => needsYou(a),
+              _AgentListStateFilter.working => working(a),
+              _AgentListStateFilter.idle => !needsYou(a) && !working(a),
+            };
         agents = [
           for (final a in unfiltered)
-            if (matches(a)) a,
+            if (matches(a)) a
         ];
         try {
           return super.build(context);
@@ -288,16 +285,18 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   int _homeDir = 1;
 
   static int _tabOrder(MobileHome h) => switch (h) {
-    MobileHome.home || MobileHome.agents => 0,
-    MobileHome.chats => 1,
-    MobileHome.artifacts => 2,
-    MobileHome.tasks => 3,
-  };
+        MobileHome.home || MobileHome.agents => 0,
+        MobileHome.chats => 1,
+        MobileHome.artifacts => 2,
+        MobileHome.tasks => 3,
+      };
   final Set<MobileHome> _mountedHomes = <MobileHome>{};
   AnimationController? _homeAnimC;
-  AnimationController get _homeAnim => _homeAnimC ??=
-      AnimationController(vsync: this, duration: Motion.fast, value: 1.0)
-        ..addStatusListener((status) {
+  AnimationController get _homeAnim => _homeAnimC ??= AnimationController(
+        vsync: this,
+        duration: Motion.fast,
+        value: 1.0,
+      )..addStatusListener((status) {
           if (status == AnimationStatus.completed &&
               mounted &&
               _prevHome != null) {
@@ -322,11 +321,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     try {
       final cfg = await client.getConfig();
       if (!mounted) return;
-      setState(
-        () => _profileProviders = {
-          for (final p in cfg.profiles) p.name: p.provider,
-        },
-      );
+      setState(() => _profileProviders = {
+            for (final p in cfg.profiles) p.name: p.provider,
+          });
     } catch (_) {}
   }
 
@@ -345,12 +342,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     _heroAgentClient = client;
     _heroAgentFeed = client == null
         ? null
-        : watchCoordinationAgents(
-            client,
-            onChange: () {
-              if (mounted) setState(() {});
-            },
-          );
+        : watchCoordinationAgents(client, onChange: () {
+            if (mounted) setState(() {});
+          });
   }
 
   Future<void> _loadHeroAgents() async {
@@ -383,11 +377,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return true;
   }
 
-  Widget _phoneHero(
-    List<SessionInfo> sessions, {
-    bool idleCast = true,
-    bool wholeTeam = false,
-  }) {
+  Widget _phoneHero(List<SessionInfo> sessions,
+      {bool idleCast = true, bool wholeTeam = false}) {
     final c = widget.client;
     return PhoneHero(
       sessions: sessions,
@@ -425,11 +416,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
     if (oldWidget.client != widget.client ||
-        (widget.sessions ?? const <SessionInfo>[]).any(
-          (s) =>
-              (s.profile ?? '').isNotEmpty &&
-              !_profileProviders.containsKey(s.profile),
-        )) {
+        (widget.sessions ?? const <SessionInfo>[]).any((s) =>
+            (s.profile ?? '').isNotEmpty &&
+            !_profileProviders.containsKey(s.profile))) {
       _loadProviders();
     }
     if (oldWidget.mobileHome != widget.mobileHome) {
@@ -446,7 +435,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _mountedHomes.add(_slot(_currentHome));
         // Tabs: a shared-axis slide toward the tab that was picked.
         _homeDir = _tabOrder(_currentHome) >= _tabOrder(_prevHome!) ? 1 : -1;
-        _homeAnim.duration = reduceMotion(context) ? Motion.quick : Motion.slow;
+        _homeAnim.duration = reduceMotion(context)
+            ? Motion.quick
+            : Motion.slow;
         _homeAnim.forward(from: 0.0);
       }
     }
@@ -473,9 +464,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       for (final s in sessions)
         if (_isPinnedSession(s)) s,
     ];
-    pinned.sort(
-      (a, b) => (_sessionPinnedAt(b) ?? 0).compareTo(_sessionPinnedAt(a) ?? 0),
-    );
+    pinned.sort((a, b) =>
+        (_sessionPinnedAt(b) ?? 0).compareTo(_sessionPinnedAt(a) ?? 0));
     return pinned;
   }
 
@@ -515,33 +505,29 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final hasClient = widget.client != null;
     return Container(
       color: !kMobile ? Colors.transparent : AppColors.bg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.topInset && kMacOS) SizedBox(height: kMacTitlebar + 6),
-          if (kMobile) ...[
-            // The bar is a SIBLING of the content, not an overlay: the content
-            // gets the remaining height, so nothing hides behind the bar and no
-            // scroll-padding hack is needed. It still reads as floating (inset,
-            // rounded, raised).
-            Expanded(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [_buildMobileHomeStack(hasClient)],
-              ),
-            ),
-          ],
-          if (!kMobile) ...[
-            if (hasClient && (_sessions?.isNotEmpty ?? false) && _selecting)
-              Padding(
-                padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s8, S.s4),
-                child: _selectionBar(mobile: false),
-              ),
-            // Sectioned, collapsible sidebar — the reference's left column.
-            Expanded(child: _sectionedSidebar()),
-          ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.topInset && kMacOS) SizedBox(height: kMacTitlebar + 6),
+        if (kMobile) ...[
+          // The bar is a SIBLING of the content, not an overlay: the content
+          // gets the remaining height, so nothing hides behind the bar and no
+          // scroll-padding hack is needed. It still reads as floating (inset,
+          // rounded, raised).
+          Expanded(
+            child: Stack(clipBehavior: Clip.none, children: [
+              _buildMobileHomeStack(hasClient),
+            ]),
+          ),
         ],
-      ),
+        if (!kMobile) ...[
+          if (hasClient && (_sessions?.isNotEmpty ?? false) && _selecting)
+            Padding(
+              padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s8, S.s4),
+              child: _selectionBar(mobile: false),
+            ),
+          // Sectioned, collapsible sidebar — the reference's left column.
+          Expanded(child: _sectionedSidebar()),
+        ],
+      ]),
     );
   }
 
@@ -550,16 +536,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// Local to the sidebar rather than reusing the shell's `_sidebarUnavailable`:
   /// that one is a `_DesktopShellState` method and is not in scope here.
   Widget _mobileUnavailable(String message) => EmptyState(
-    icon: 'server',
-    title: 'No machine yet',
-    body: message,
-    action: Btn(
-      'Add machine',
-      icon: 'plus',
-      small: true,
-      onTap: widget.onAddInstance,
-    ),
-  );
+        icon: 'server',
+        title: 'No machine yet',
+        body: message,
+        action: Btn('Add machine',
+            icon: 'plus', small: true, onTap: widget.onAddInstance),
+      );
 
   /// Sessions and Agents share one pager layer; everything else is its own.
   static MobileHome _slot(MobileHome h) =>
@@ -593,14 +575,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           fit: StackFit.expand,
           children: [
             for (final h in ordered)
-              _homeLayer(
-                h,
-                body: bodies[h]!,
-                prev: prev,
-                curr: curr,
-                curved: curved,
-                reduced: reduced,
-              ),
+              _homeLayer(h,
+                  body: bodies[h]!,
+                  prev: prev,
+                  curr: curr,
+                  curved: curved,
+                  reduced: reduced),
           ],
         );
       },
@@ -611,11 +591,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // Shared axis: the old page leaves in the first third while the new one
   // slides in from the side of the picked tab and settles.
   static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
-  static const _axisIn = Interval(
-    0.25,
-    1.0,
-    curve: Easing.emphasizedDecelerate,
-  );
+  static const _axisIn = Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
   static const _axisShift = 36.0;
 
   Widget _homeLayer(
@@ -695,13 +671,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               ],
             )
           : !hasClient
-          ? _mobileUnavailable('Add a machine to begin.')
-          : _mobileHome(
-              client!,
-              widget.mobileHome == MobileHome.agents
-                  ? MobileHome.agents
-                  : MobileHome.chats,
-            ),
+              ? _mobileUnavailable('Add a machine to begin.')
+              : _mobileHome(
+                  client!,
+                  widget.mobileHome == MobileHome.agents
+                      ? MobileHome.agents
+                      : MobileHome.chats),
       page: inDetail && client != null
           ? KeyedSubtree(
               key: ValueKey('agent-page-${agent.id}'),
@@ -757,23 +732,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           onOpenAgent: widget.onAgent,
           onOpenLead: widget.onOpenLead,
           onAllAgents: () => widget.onMobileHome(MobileHome.agents),
-          onArtifacts: widget.client == null
-              ? null
-              : () => openArtifactsList(context),
-          onProfile: (a) => showAgentProfileSettings(
-            context,
-            client: client,
-            agent: a,
-            name: a.displayName,
-          ),
+          onArtifacts:
+              widget.client == null ? null : () => openArtifactsList(context),
+          onProfile: (a) => showAgentProfileSettings(context,
+              client: client, agent: a, name: a.displayName),
           onDecide: _decideHero,
           offline: widget.sessionsError == null
               ? null
               : QuietOfflineBanner(
                   machine: widget.active?.name ?? 'this machine',
                   since: _lastSeen,
-                  onRetry: widget.onRefreshSessions,
-                ),
+                  onRetry: widget.onRefreshSessions),
         );
       case MobileHome.chats:
         return QuietSessionsScreen(
@@ -790,7 +759,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           onSelectAll: (shown) => setState(() {
             _selected.addAll([
               for (final s in shown)
-                if (!isDedicatedLeadSession(s.id)) s.id,
+                if (!isDedicatedLeadSession(s.id)) s.id
             ]);
           }),
         );
@@ -800,18 +769,18 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   Widget _agentsHome(DaemonClient client) => QuietAgentsScreen(
-    key: const ValueKey('quiet-agents'),
-    client: client,
-    agents: _heroAgents,
-    sessions: [
-      for (final s in _sessions ?? const <SessionInfo>[])
-        if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
-    ],
-    onOpenAgent: widget.onAgent,
-    onOpenLead: widget.onOpenLead,
-    onBack: () => widget.onMobileHome(MobileHome.home),
-    onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-  );
+        key: const ValueKey('quiet-agents'),
+        client: client,
+        agents: _heroAgents,
+        sessions: [
+          for (final s in _sessions ?? const <SessionInfo>[])
+            if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
+        ],
+        onOpenAgent: widget.onAgent,
+        onOpenLead: widget.onOpenLead,
+        onBack: () => widget.onMobileHome(MobileHome.home),
+        onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+      );
 
   /// The phone home body for the destination the bar currently selects.
   ///
@@ -841,9 +810,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         }
         // A tab root on the board: the bar stays, no back.
         return ArtifactsScreen(
-          key: const ValueKey('phone-artifacts'),
-          client: client,
-        );
+            key: const ValueKey('phone-artifacts'), client: client);
 
       case MobileHome.agents:
         final client = widget.client;
@@ -853,34 +820,31 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         // The agent list lives on the home list; this is one agent's detail.
         final agent = widget.agent;
         // The list stays mounted under the detail so coming back is instant.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            Offstage(
-              offstage: agent != null,
-              child: TickerMode(
-                enabled: agent == null,
-                child: hasClient
-                    ? _mobileHome(client, MobileHome.agents)
-                    : _mobileUnavailable('Add a machine to begin.'),
+        return Stack(fit: StackFit.expand, children: [
+          Offstage(
+            offstage: agent != null,
+            child: TickerMode(
+              enabled: agent == null,
+              child: hasClient
+                  ? _mobileHome(client, MobileHome.agents)
+                  : _mobileUnavailable('Add a machine to begin.'),
+            ),
+          ),
+          if (agent != null)
+            Padding(
+              padding: EdgeInsets.only(bottom: _scrollBottomPad),
+              child: PhoneAgentPage(
+                agent: agent,
+                client: client,
+                sessions: _sessions ?? const <SessionInfo>[],
+                onClose: () => widget.onAgent(null),
+                onOpenSession: (s) =>
+                    widget.onOpenSession(s.id, s.title, s.profile),
+                onAllSessions: () => widget.onMobileHome(MobileHome.chats),
+                onDecide: _decideHero,
               ),
             ),
-            if (agent != null)
-              Padding(
-                padding: EdgeInsets.only(bottom: _scrollBottomPad),
-                child: PhoneAgentPage(
-                  agent: agent,
-                  client: client,
-                  sessions: _sessions ?? const <SessionInfo>[],
-                  onClose: () => widget.onAgent(null),
-                  onOpenSession: (s) =>
-                      widget.onOpenSession(s.id, s.title, s.profile),
-                  onAllSessions: () => widget.onMobileHome(MobileHome.chats),
-                  onDecide: _decideHero,
-                ),
-              ),
-          ],
-        );
+        ]);
     }
   }
 
@@ -888,61 +852,55 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
-  Widget _agentList(
-    DaemonClient client, {
-    SessionInfo? lead,
-    VoidCallback? onOpenLead,
-    bool mirror = false,
-    bool embedded = false,
-  }) => _FilteredAgentsSidebarPanel(
-    embedded: embedded,
-    key: mirror ? _agentsMirrorKey : _agentsPanelKey,
-    client: client,
-    stateFilter: _agentStateFilter,
-    lead: lead,
-    onOpenLead: onOpenLead,
-    searchQuery: _agentFilterQuery,
-    bottomPadding: _scrollBottomPad,
-    groupsKey: mirror ? 'groups-mirror' : null,
-    heroBuilder: kMobile
-        ? (count, needs, working) => _phoneHero(
-            widget.sessions ?? const <SessionInfo>[],
-            idleCast: false,
-            wholeTeam: true,
-          )
-        : null,
-    sessions: widget.sessions,
-    onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-    onSearchChanged: (v) => setState(() => _agentFilterQuery = v),
-    onAgentCountChanged: (count) {
-      final next = count == 0 ? null : count;
-      if (mounted && _agentsCount != next) {
-        setState(() => _agentsCount = next);
-      }
-    },
-    onOpenAgent: (a) =>
-        kMobile ? widget.onAgent(a) : widget.onOpenAgent?.call(a),
-  );
+  Widget _agentList(DaemonClient client,
+          {SessionInfo? lead,
+          VoidCallback? onOpenLead,
+          bool mirror = false,
+          bool embedded = false}) =>
+      _FilteredAgentsSidebarPanel(
+        embedded: embedded,
+        key: mirror ? _agentsMirrorKey : _agentsPanelKey,
+        client: client,
+        stateFilter: _agentStateFilter,
+        lead: lead,
+        onOpenLead: onOpenLead,
+        searchQuery: _agentFilterQuery,
+        bottomPadding: _scrollBottomPad,
+        groupsKey: mirror ? 'groups-mirror' : null,
+        heroBuilder: kMobile
+            ? (count, needs, working) => _phoneHero(
+                widget.sessions ?? const <SessionInfo>[],
+                idleCast: false,
+                wholeTeam: true)
+            : null,
+        sessions: widget.sessions,
+        onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onSearchChanged: (v) => setState(() => _agentFilterQuery = v),
+        onAgentCountChanged: (count) {
+          final next = count == 0 ? null : count;
+          if (mounted && _agentsCount != next) {
+            setState(() => _agentsCount = next);
+          }
+        },
+        onOpenAgent: (a) =>
+            kMobile ? widget.onAgent(a) : widget.onOpenAgent?.call(a),
+      );
 
   Widget _emptySessions({bool searching = false}) => Padding(
-    padding: EdgeInsets.only(top: kMobile ? 72 : S.s32),
-    child: EmptyState(
-      icon: searching ? 'search' : 'chat',
-      title: searching ? 'No matching sessions' : 'No sessions yet',
-      body: searching
-          ? 'Nothing matches "${_filterQuery.trim()}". Try a title, project or branch.'
-          : 'Start one and it shows up here with its project, status and changes.',
-      // On phone the bottom bar's pill is the one new-session action.
-      action: searching || widget.client == null || kMobile
-          ? null
-          : Btn(
-              'New session',
-              icon: 'plus',
-              small: !kMobile,
-              onTap: widget.onNewSession,
-            ),
-    ),
-  );
+        padding: EdgeInsets.only(top: kMobile ? 72 : S.s32),
+        child: EmptyState(
+          icon: searching ? 'search' : 'chat',
+          title: searching ? 'No matching sessions' : 'No sessions yet',
+          body: searching
+              ? 'Nothing matches "${_filterQuery.trim()}". Try a title, project or branch.'
+              : 'Start one and it shows up here with its project, status and changes.',
+          // On phone the bottom bar's pill is the one new-session action.
+          action: searching || widget.client == null || kMobile
+              ? null
+              : Btn('New session',
+                  icon: 'plus', small: !kMobile, onTap: widget.onNewSession),
+        ),
+      );
 
   bool _matchesQuery(SessionInfo s) {
     final q = _filterQuery.trim().toLowerCase();
@@ -966,11 +924,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       widget.onRefreshSessions();
     } catch (e) {
       if (mounted) {
-        toast(
-          context,
-          "Couldn't ${settle ? 'settle' : 'wake'}: $e",
-          danger: true,
-        );
+        toast(context, "Couldn't ${settle ? 'settle' : 'wake'}: $e",
+            danger: true);
       }
     }
   }
@@ -983,10 +938,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   /// Rows under their project's header, with cross-project Needs you first on
   /// phone when not filtering.
-  List<Widget> _groupedRows(
-    List<SessionInfo> sorted, {
-    required bool attentionFirst,
-  }) {
+  List<Widget> _groupedRows(List<SessionInfo> sorted,
+      {required bool attentionFirst}) {
     if (sorted.isEmpty) return const [];
     final pin = attentionFirst && _filterQuery.trim().isEmpty;
     final out = <Widget>[];
@@ -996,22 +949,23 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final pinnedRows = _pinnedSessions(sorted);
     final pinnedIds = {for (final s in pinnedRows) s.id};
     if (pinnedRows.isNotEmpty) {
-      out.add(SessionGroupHeader('Pinned', count: pinnedRows.length));
+      out.add(SessionGroupHeader(
+        'Pinned',
+        count: pinnedRows.length,
+      ));
       for (var i = 0; i < pinnedRows.length; i++) {
-        out.add(
-          Appear(
-            key: ValueKey('chat-${pinnedRows[i].id}'),
-            index: n++,
-            since: _chatsShownAt,
-            child: _listRow(
-              pinnedRows[i],
-              above: i > 0 ? pinnedRows[i - 1] : null,
-              below: i + 1 < pinnedRows.length ? pinnedRows[i + 1] : null,
-              divider: kMobile && i + 1 < pinnedRows.length,
-              showProject: true,
-            ),
+        out.add(Appear(
+          key: ValueKey('chat-${pinnedRows[i].id}'),
+          index: n++,
+          since: _chatsShownAt,
+          child: _listRow(
+            pinnedRows[i],
+            above: i > 0 ? pinnedRows[i - 1] : null,
+            below: i + 1 < pinnedRows.length ? pinnedRows[i + 1] : null,
+            divider: kMobile && i + 1 < pinnedRows.length,
+            showProject: true,
           ),
-        );
+        ));
       }
     }
     final unpinned = [
@@ -1022,18 +976,14 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     if (!kMobile) {
       // Desktop: one flat newest-first list; no state or project groups.
       for (var i = 0; i < unpinned.length; i++) {
-        out.add(
-          Appear(
-            key: ValueKey('chat-${unpinned[i].id}'),
-            index: n++,
-            since: _chatsShownAt,
-            child: _listRow(
-              unpinned[i],
+        out.add(Appear(
+          key: ValueKey('chat-${unpinned[i].id}'),
+          index: n++,
+          since: _chatsShownAt,
+          child: _listRow(unpinned[i],
               above: i > 0 ? unpinned[i - 1] : null,
-              below: i + 1 < unpinned.length ? unpinned[i + 1] : null,
-            ),
-          ),
-        );
+              below: i + 1 < unpinned.length ? unpinned[i + 1] : null),
+        ));
       }
       return out;
     }
@@ -1065,30 +1015,24 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               !runningIds.contains(s.id))
             s,
       ];
-      void group(
-        String label,
-        List<SessionInfo> rows, {
-        bool needsYou = false,
-      }) {
+      void group(String label, List<SessionInfo> rows,
+          {bool needsYou = false}) {
         if (rows.isEmpty) return;
         out.add(
-          SessionGroupHeader(label, count: rows.length, needsYou: needsYou),
-        );
+            SessionGroupHeader(label, count: rows.length, needsYou: needsYou));
         for (var i = 0; i < rows.length; i++) {
-          out.add(
-            Appear(
-              key: ValueKey('chat-${rows[i].id}'),
-              index: n++,
-              since: _chatsShownAt,
-              child: _listRow(
-                rows[i],
-                above: i > 0 ? rows[i - 1] : null,
-                below: i + 1 < rows.length ? rows[i + 1] : null,
-                divider: kMobile && i + 1 < rows.length,
-                showProject: true,
-              ),
+          out.add(Appear(
+            key: ValueKey('chat-${rows[i].id}'),
+            index: n++,
+            since: _chatsShownAt,
+            child: _listRow(
+              rows[i],
+              above: i > 0 ? rows[i - 1] : null,
+              below: i + 1 < rows.length ? rows[i + 1] : null,
+              divider: kMobile && i + 1 < rows.length,
+              showProject: true,
             ),
-          );
+          ));
         }
       }
 
@@ -1107,10 +1051,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     int rank(SessionInfo s) => !pin
         ? 0
         : s.status == 'waiting_for_input'
-        ? 0
-        : sessionBusy(s)
-        ? 1
-        : 2;
+            ? 0
+            : sessionBusy(s)
+                ? 1
+                : 2;
     final keys = byFolder.keys.toList();
     final labelCount = <String, int>{};
     for (final k in keys) {
@@ -1126,23 +1070,21 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       var label = projectLabel(first);
       if ((labelCount[label] ?? 0) > 1) label = _projectPath(first);
       final needsYou = rows.any(sessionNeedsYou);
-      out.add(
-        SessionGroupHeader(label, count: rows.length, needsYou: needsYou),
-      );
+      out.add(SessionGroupHeader(
+        label,
+        count: rows.length,
+        needsYou: needsYou,
+      ));
       for (var i = 0; i < rows.length; i++) {
-        out.add(
-          Appear(
-            key: ValueKey('chat-${rows[i].id}'),
-            index: n++,
-            since: _chatsShownAt,
-            child: _listRow(
-              rows[i],
+        out.add(Appear(
+          key: ValueKey('chat-${rows[i].id}'),
+          index: n++,
+          since: _chatsShownAt,
+          child: _listRow(rows[i],
               above: i > 0 ? rows[i - 1] : null,
               below: i + 1 < rows.length ? rows[i + 1] : null,
-              divider: kMobile && i + 1 < rows.length,
-            ),
-          ),
-        );
+              divider: kMobile && i + 1 < rows.length),
+        ));
       }
     }
     return out;
@@ -1159,10 +1101,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final lead = parts.length > 3
         ? '…/'
         : home != null
-        ? '~/'
-        : f.startsWith('/')
-        ? '/'
-        : '';
+            ? '~/'
+            : f.startsWith('/')
+                ? '/'
+                : '';
     return '$lead${tail.join('/')}';
   }
 
@@ -1179,14 +1121,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       final state = sessionNeedsYou(s)
           ? AgentCharacterState.needs
           : sessionBusy(s)
-          ? AgentCharacterState.working
-          : AgentCharacterState.idle;
+              ? AgentCharacterState.working
+              : AgentCharacterState.idle;
       if (!kMobile) {
         // Desktop: the same 28 px rounded square as agent rows.
         return ClipRRect(
-          borderRadius: BorderRadius.circular(7),
-          child: AgentMochi(agent, size: 28, state: state),
-        );
+            borderRadius: BorderRadius.circular(7),
+            child: AgentMochi(agent, size: 28, state: state));
       }
       return AgentMochi(agent, size: 20.0, state: state);
     }
@@ -1198,17 +1139,18 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return Container(
       width: 6,
       height: 6,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.fg4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.fg4,
+      ),
     );
   }
 
-  Widget _listRow(
-    SessionInfo s, {
-    bool divider = false,
-    bool showProject = false,
-    SessionInfo? above,
-    SessionInfo? below,
-  }) {
+  Widget _listRow(SessionInfo s,
+      {bool divider = false,
+      bool showProject = false,
+      SessionInfo? above,
+      SessionInfo? below}) {
     final renaming = _renamingId == s.id;
     final checked = _selected.contains(s.id);
     return SessionListRow(
@@ -1237,8 +1179,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           : (ok) => quickSend(
               client: widget.client!,
               session: s.id,
-              action: ok ? const QuickApprove() : const QuickDeny(),
-            ),
+              action: ok ? const QuickApprove() : const QuickDeny()),
       onReviewPr: s.pr?.state == 'open' && widget.client != null
           ? () => _reviewSessionPr(s)
           : null,
@@ -1248,8 +1189,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       onTap: renaming
           ? null
           : () => _selecting
-                ? _toggleSelected(s.id)
-                : widget.onOpenSession(s.id, s.title, s.profile),
+              ? _toggleSelected(s.id)
+              : widget.onOpenSession(s.id, s.title, s.profile),
       onLongPress: renaming || !kMobile
           ? null
           : () => _selecting ? _toggleSelected(s.id) : _sessionActions(s),
@@ -1308,62 +1249,43 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   void _openSessionsPage() {
     final c = widget.client;
     if (c == null) return;
-    openSessionsInbox(
-      context,
-      client: c,
-      initial: widget.sessions ?? const <SessionInfo>[],
-      onOpen: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-      onNewSession: widget.onOpenHome,
-    );
+    openSessionsInbox(context,
+        client: c,
+        initial: widget.sessions ?? const <SessionInfo>[],
+        onOpen: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onNewSession: widget.onOpenHome);
   }
 
   /// Settings anchors the footer's left end.
-  Widget _accountFooterButton() => IconBtn(
-    'settings',
-    size: 28,
-    iconSize: 15,
-    tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
-    onTap: widget.onOpenSettings,
-  );
+  Widget _accountFooterButton() => IconBtn('settings',
+      size: 28,
+      iconSize: 15,
+      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
+      onTap: widget.onOpenSettings);
 
   /// Home sits above the agents.
   Widget _desktopNav() => ValueListenableBuilder<String>(
-    valueListenable: activeShellPlace,
-    builder: (_, place, __) {
-      Widget b(String icon, String tip, bool on, VoidCallback tap) => IconBtn(
-        icon,
-        size: 28,
-        iconSize: 15,
-        active: on,
-        tooltip: tip,
-        onTap: tap,
+        valueListenable: activeShellPlace,
+        builder: (_, place, __) {
+          Widget b(String icon, String tip, bool on, VoidCallback tap) =>
+              IconBtn(icon,
+                  size: 28,
+                  iconSize: 15,
+                  active: on,
+                  tooltip: tip,
+                  onTap: tap);
+          return Row(mainAxisSize: MainAxisSize.min, children: [
+            b('home', 'Home', place == 'home',
+                () => _selectPlace(QuietPlace.home)),
+            b('sessions', 'Sessions', place == 'sessions',
+                _openSessionsPage),
+            b('list-checks', 'Tasks', place == 'tasks',
+                () => _selectPlace(QuietPlace.tasks)),
+            b('artifacts', 'Artifacts', place == 'artifacts',
+                () => openArtifactsList(context)),
+          ]);
+        },
       );
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          b(
-            'home',
-            'Home',
-            place == 'home',
-            () => _selectPlace(QuietPlace.home),
-          ),
-          b('sessions', 'Sessions', place == 'sessions', _openSessionsPage),
-          b(
-            'list-checks',
-            'Tasks',
-            place == 'tasks',
-            () => _selectPlace(QuietPlace.tasks),
-          ),
-          b(
-            'artifacts',
-            'Artifacts',
-            place == 'artifacts',
-            () => openArtifactsList(context),
-          ),
-        ],
-      );
-    },
-  );
 
   void _toggleAgentSearch() {
     setState(() {
@@ -1409,52 +1331,43 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   Widget _agentInlineSearch() => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-    child: Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.of(8)),
-      ),
-      child: Row(
-        children: [
-          AppIcon('search', size: 13, color: AppColors.fg3),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _desktopAgentsSearchCtl,
-              focusNode: _desktopAgentsSearchFocus,
-              onChanged: (v) => setState(() => _agentFilterQuery = v),
-              style: sans(12, color: AppColors.fg1),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Search agents',
-                hintStyle: sans(12, color: AppColors.fg3),
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.of(8)),
+          ),
+          child: Row(children: [
+            AppIcon('search', size: 13, color: AppColors.fg3),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _desktopAgentsSearchCtl,
+                focusNode: _desktopAgentsSearchFocus,
+                onChanged: (v) => setState(() => _agentFilterQuery = v),
+                style: sans(12, color: AppColors.fg1),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Search agents',
+                  hintStyle: sans(12, color: AppColors.fg3),
+                ),
               ),
             ),
-          ),
-          if (_desktopAgentsSearchCtl.text.isNotEmpty)
-            IconBtn(
-              'x',
-              size: 24,
-              iconSize: 10,
-              tooltip: 'Clear',
-              onTap: () {
+            if (_desktopAgentsSearchCtl.text.isNotEmpty)
+              IconBtn('x', size: 24, iconSize: 10, tooltip: 'Clear', onTap: () {
                 _desktopAgentsSearchCtl.clear();
                 setState(() => _agentFilterQuery = '');
-              },
-            ),
-        ],
-      ),
-    ),
-  );
+              }),
+          ]),
+        ),
+      );
 
   void _toggleAgentsCollapsed() {
     if (!_agentsCollapsed) {
-      _collapsedAgentsCount =
-          _agentsCount ??
+      _collapsedAgentsCount = _agentsCount ??
           _agentsPanelKey.currentState?.agents.length ??
           widget.client
               ?.cachedCoordinationAgents()
@@ -1482,22 +1395,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       // Plus and more; search and filter live under more.
       moreTooltip: 'Search and filter',
       moreBuilder: (ctx) async {
-        final pick = await showAppMenu<String>(
-          context,
-          anchor: ctx,
-          items: [
-            appMenuItem(
-              value: 'search',
-              icon: 'search',
-              label: 'Search agents',
-            ),
-            appMenuItem(
+        final pick = await showAppMenu<String>(context, anchor: ctx, items: [
+          appMenuItem(value: 'search', icon: 'search', label: 'Search agents'),
+          appMenuItem(
               value: 'filter',
               icon: 'sliders-horizontal',
-              label: 'Filter agents',
-            ),
-          ],
-        );
+              label: 'Filter agents'),
+        ]);
         if (!mounted || !ctx.mounted) return;
         if (pick == 'search') _toggleAgentSearch();
         if (pick == 'filter') _openAgentStateFilter(ctx);
@@ -1545,49 +1449,39 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   Widget _withSidebarKeyboard(Widget child) => Actions(
-    actions: {
-      _SidebarExpandIntent: CallbackAction<_SidebarExpandIntent>(
-        onInvoke: (intent) {
-          _setFocusedExpansion(intent.expand);
-          return null;
+        actions: {
+          _SidebarExpandIntent:
+              CallbackAction<_SidebarExpandIntent>(onInvoke: (intent) {
+            _setFocusedExpansion(intent.expand);
+            return null;
+          }),
         },
-      ),
-    },
-    child: Shortcuts(
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
-          TraversalDirection.up,
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.arrowUp):
+                DirectionalFocusIntent(TraversalDirection.up),
+            SingleActivator(LogicalKeyboardKey.arrowDown):
+                DirectionalFocusIntent(TraversalDirection.down),
+            SingleActivator(LogicalKeyboardKey.arrowRight):
+                _SidebarExpandIntent(true),
+            SingleActivator(LogicalKeyboardKey.arrowLeft):
+                _SidebarExpandIntent(false),
+            SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.enter, control: true):
+                ActivateIntent(),
+          },
+          child: FocusTraversalGroup(child: child),
         ),
-        SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(
-          TraversalDirection.down,
-        ),
-        SingleActivator(LogicalKeyboardKey.arrowRight): _SidebarExpandIntent(
-          true,
-        ),
-        SingleActivator(LogicalKeyboardKey.arrowLeft): _SidebarExpandIntent(
-          false,
-        ),
-        SingleActivator(LogicalKeyboardKey.enter, meta: true): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.enter, control: true):
-            ActivateIntent(),
-      },
-      child: FocusTraversalGroup(child: child),
-    ),
-  );
+      );
 
   Widget _sectionedSidebar() {
     final hasClient = widget.client != null;
     final all = _sessions ?? const <SessionInfo>[];
-    final split = splitSettled(
-      _sortSessionsByRecency(
-        all.where(
-          (s) =>
-              !isDedicatedLeadSession(s.id) &&
-              !isInboxSessionRow(s) &&
-              _matchesQuery(s),
-        ),
-      ),
-    );
+    final split = splitSettled(_sortSessionsByRecency(all.where((s) =>
+        !isDedicatedLeadSession(s.id) &&
+        !isInboxSessionRow(s) &&
+        _matchesQuery(s))));
     final list = split.main;
     final mc = all.where((s) => isDedicatedLeadSession(s.id)).firstOrNull;
     _chatsShownAt ??= DateTime.now();
@@ -1616,96 +1510,84 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               ],
             ),
           )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // New agents and sessions come from the top + menu.
-              _agentsHeader(),
-              Reveal(show: _agentSearchOpen, child: _agentInlineSearch()),
-              Expanded(
-                child: PullToRefresh(
-                  onRefresh: () async => widget.onRefreshSessions(),
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                    children: [
-                      Reveal(
-                        show: !_agentsCollapsed,
-                        child: _agentList(
-                          widget.client!,
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // New agents and sessions come from the top + menu.
+            _agentsHeader(),
+            Reveal(show: _agentSearchOpen, child: _agentInlineSearch()),
+            Expanded(
+              child: PullToRefresh(
+                onRefresh: () async => widget.onRefreshSessions(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
+                  children: [
+                    Reveal(
+                      show: !_agentsCollapsed,
+                      child: _agentList(widget.client!,
                           lead: mc,
                           onOpenLead: widget.onOpenLead,
-                          embedded: true,
-                        ),
-                      ),
-                    ],
+                          embedded: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (hasClient) _brandRow(),
+      Expanded(
+        child: SidebarHoverScope(
+          child: _withSidebarKeyboard(body),
+        ),
+      ),
+      // Footer: settings, then places and tools in one row.
+      SizedBox(
+        height: 44,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 0, 0),
+          child: Row(children: [
+            if (hasClient) _accountFooterButton(),
+            if (hasClient)
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  // At the narrowest sidebar the places scroll rather than overflow.
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: _desktopNav(),
                   ),
                 ),
               ),
-            ],
-          );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hasClient) _brandRow(),
-        Expanded(child: SidebarHoverScope(child: _withSidebarKeyboard(body))),
-        // Footer: settings, then places and tools in one row.
-        SizedBox(
-          height: 44,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 0, 0),
-            child: Row(
-              children: [
-                if (hasClient) _accountFooterButton(),
-                if (hasClient)
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      // At the narrowest sidebar the places scroll rather than overflow.
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        reverse: true,
-                        child: _desktopNav(),
-                      ),
-                    ),
-                  ),
-                if (widget.desktopFooter != null) widget.desktopFooter!,
-              ],
-            ),
-          ),
+            if (widget.desktopFooter != null) widget.desktopFooter!,
+          ]),
         ),
-      ],
-    );
+      ),
+    ]);
   }
 
   /// The brand row: the mark, then search and a new session at the right.
   Widget _brandRow() => SizedBox(
-    height: PaneRow.height,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(15, 0, 6, 0),
-      child: Row(
-        children: [
-          const AgentMochi('snippet', size: 20),
-          const Spacer(),
-          if (widget.onOpenPalette != null)
-            IconBtn(
-              'search',
-              size: 28,
-              iconSize: 15,
-              tooltip: kMacOS ? 'Search  Cmd K' : 'Search  Ctrl K',
-              onTap: widget.onOpenPalette,
-            ),
-          IconBtn(
-            'square-pen',
-            size: 28,
-            iconSize: 15,
-            tooltip: 'New session',
-            onTap: widget.onNewSession,
-          ),
-        ],
-      ),
-    ),
-  );
+        height: PaneRow.height,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(15, 0, 6, 0),
+          child: Row(children: [
+            const AgentMochi('snippet', size: 20),
+            const Spacer(),
+            if (widget.onOpenPalette != null)
+              IconBtn('search',
+                  size: 28,
+                  iconSize: 15,
+                  tooltip: kMacOS ? 'Search  Cmd K' : 'Search  Ctrl K',
+                  onTap: widget.onOpenPalette),
+            IconBtn('square-pen',
+                size: 28,
+                iconSize: 15,
+                tooltip: 'New session',
+                onTap: widget.onNewSession),
+          ]),
+        ),
+      );
 
   Future<void> _sessionsMenu(BuildContext anchor) async {
     final pick = await showAppMenu<String>(
@@ -1731,10 +1613,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         point: point,
         items: [
           appMenuItem(
-            value: 'pin',
-            icon: pinned ? 'pin-off' : 'pin',
-            label: pinned ? 'Unpin' : 'Pin',
-          ),
+              value: 'pin',
+              icon: pinned ? 'pin-off' : 'pin',
+              label: pinned ? 'Unpin' : 'Pin'),
           appMenuItem(value: 'rename', icon: 'edit', label: 'Rename'),
           appMenuItem(value: 'select', icon: 'check', label: 'Select'),
           if (s.settled)
@@ -1743,11 +1624,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             appMenuItem(value: 'settle', icon: 'archive', label: 'Settle now'),
           const PopupMenuDivider(height: 9),
           appMenuItem(
-            value: 'delete',
-            icon: 'trash',
-            label: 'Delete',
-            danger: true,
-          ),
+              value: 'delete', icon: 'trash', label: 'Delete', danger: true),
         ],
       );
       if (selected == 'pin') {
@@ -1764,52 +1641,40 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       return;
     }
     final project = lastPathSegment(s.folder);
-    showAppSheet(
-      context,
-      title: s.title.isEmpty ? '(untitled)' : s.title,
-      subtitle: project.isEmpty ? 'Chat' : project,
-      child: SheetActions([
-        SheetAction(
-          pinned ? 'pin-off' : 'pin',
-          pinned ? 'Unpin' : 'Pin',
-          () {
+    showAppSheet(context,
+        title: s.title.isEmpty ? '(untitled)' : s.title,
+        subtitle: project.isEmpty ? 'Chat' : project,
+        child: SheetActions([
+          SheetAction(pinned ? 'pin-off' : 'pin', pinned ? 'Unpin' : 'Pin', () {
             Navigator.pop(context);
             Pins.instance.toggle(Pins.session, s.id, host: _pinHost);
           },
-          detail: pinned
-              ? 'Remove from the Pinned section'
-              : 'Keep at the top of the list',
-        ),
-        SheetAction('edit', 'Rename', () {
-          Navigator.pop(context);
-          _beginRename(s);
-        }, detail: 'Change the title'),
-        SheetAction('check', 'Select', () {
-          Navigator.pop(context);
-          _enterSelect(seed: s.id);
-        }, detail: 'Pick several to settle or delete'),
-        if (s.settled)
-          SheetAction('play', 'Wake', () {
+              detail: pinned
+                  ? 'Remove from the Pinned section'
+                  : 'Keep at the top of the list'),
+          SheetAction('edit', 'Rename', () {
             Navigator.pop(context);
-            _setSettled(s, false);
-          }, detail: 'Bring it back to the list')
-        else if (!sessionIsActive(s.status))
-          SheetAction('archive', 'Settle', () {
+            _beginRename(s);
+          }, detail: 'Change the title'),
+          SheetAction('check', 'Select', () {
             Navigator.pop(context);
-            _setSettled(s, true);
-          }, detail: 'Save its memory and park it'),
-        SheetAction(
-          'trash',
-          'Delete',
-          () {
+            _enterSelect(seed: s.id);
+          }, detail: 'Pick several to settle or delete'),
+          if (s.settled)
+            SheetAction('play', 'Wake', () {
+              Navigator.pop(context);
+              _setSettled(s, false);
+            }, detail: 'Bring it back to the list')
+          else if (!sessionIsActive(s.status))
+            SheetAction('archive', 'Settle', () {
+              Navigator.pop(context);
+              _setSettled(s, true);
+            }, detail: 'Save its memory and park it'),
+          SheetAction('trash', 'Delete', () {
             Navigator.pop(context);
             _confirmDeleteSessions([s]);
-          },
-          danger: true,
-          detail: 'Remove this chat and its history',
-        ),
-      ]),
-    );
+          }, danger: true, detail: 'Remove this chat and its history'),
+        ]));
   }
 
   void _enterSelect({String? seed}) {
@@ -1841,12 +1706,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// cannot see (a filtered-out chat) would let a bulk delete remove something
   /// that was never on screen.
   List<SessionInfo> get _visibleSessions => [
-    for (final s in _sessions ?? const <SessionInfo>[])
-      if (!isDedicatedLeadSession(s.id) &&
-          !isInboxSessionRow(s) &&
-          _matchesQuery(s))
-        s,
-  ];
+        for (final s in _sessions ?? const <SessionInfo>[])
+          if (!isDedicatedLeadSession(s.id) &&
+              !isInboxSessionRow(s) &&
+              _matchesQuery(s))
+            s,
+      ];
 
   bool get _allVisibleSelected {
     final ids = _visibleSessions.map((s) => s.id).toList();
@@ -1874,10 +1739,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// next tap goes.
   Widget _selectAllToggle() {
     final all = _allVisibleSelected;
-    return TextAction(
-      all ? 'Clear' : 'Select all',
-      onTap: _toggleSelectAllVisible,
-    );
+    return TextAction(all ? 'Clear' : 'Select all',
+        onTap: _toggleSelectAllVisible);
   }
 
   /// Desktop: count and Select all on one line, Cancel and Delete below at
@@ -1885,81 +1748,59 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   Widget _selectionBar({required bool mobile}) {
     final n = _selected.length;
     if (mobile) {
-      return Row(
-        children: [
-          IconBtn(
-            'x',
+      return Row(children: [
+        IconBtn('x',
             size: M.minTarget,
             iconSize: 18,
             tooltip: 'Cancel',
-            onTap: _exitSelect,
-          ),
-          SizedBox(width: S.s4),
-          Text(
-            n == 0 ? 'Select chats' : '$n selected',
-            style: TS.sectionTitle(),
-          ),
-          const Spacer(),
-          _selectAllToggle(),
-          SizedBox(width: S.s4),
-          Btn(
-            n == 0 ? 'Delete' : 'Delete $n',
+            onTap: _exitSelect),
+        SizedBox(width: S.s4),
+        Text(n == 0 ? 'Select chats' : '$n selected', style: TS.sectionTitle()),
+        const Spacer(),
+        _selectAllToggle(),
+        SizedBox(width: S.s4),
+        Btn(n == 0 ? 'Delete' : 'Delete $n',
             small: true,
             icon: 'trash',
             variant: BtnVariant.danger,
             disabled: n == 0,
-            onTap: _confirmDeleteSelected,
-          ),
-        ],
-      );
+            onTap: _confirmDeleteSelected),
+      ]);
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: S.s4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  n == 0 ? 'Select chats' : '$n selected',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TS.label(AppColors.fg1),
-                ),
-              ),
-              _selectAllToggle(),
-            ],
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: S.s4),
+        child: Row(children: [
+          Expanded(
+            child: Text(n == 0 ? 'Select chats' : '$n selected',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TS.label(AppColors.fg1)),
           ),
+          _selectAllToggle(),
+        ]),
+      ),
+      SizedBox(height: S.s8),
+      Row(children: [
+        Expanded(
+          child: Btn('Cancel',
+              small: true,
+              full: true,
+              variant: BtnVariant.secondary,
+              onTap: _exitSelect),
         ),
-        SizedBox(height: S.s8),
-        Row(
-          children: [
-            Expanded(
-              child: Btn(
-                'Cancel',
-                small: true,
-                full: true,
-                variant: BtnVariant.secondary,
-                onTap: _exitSelect,
-              ),
-            ),
-            SizedBox(width: S.s8),
-            Expanded(
-              child: Btn(
-                n == 0 ? 'Delete' : 'Delete $n',
-                small: true,
-                full: true,
-                icon: 'trash',
-                variant: BtnVariant.danger,
-                disabled: n == 0,
-                onTap: _confirmDeleteSelected,
-              ),
-            ),
-          ],
+        SizedBox(width: S.s8),
+        Expanded(
+          child: Btn(n == 0 ? 'Delete' : 'Delete $n',
+              small: true,
+              full: true,
+              icon: 'trash',
+              variant: BtnVariant.danger,
+              disabled: n == 0,
+              onTap: _confirmDeleteSelected),
         ),
-      ],
-    );
+      ]),
+    ]);
   }
 
   /// Phone selection's action bar, pinned under the list where the thumb is.
@@ -1971,24 +1812,20 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       padding: EdgeInsets.fromLTRB(M.gutter, S.s12, M.gutter, S.s12),
-      child: Btn(
-        n == 0 ? 'Delete' : 'Delete $n',
-        full: true,
-        icon: 'trash',
-        variant: BtnVariant.danger,
-        disabled: n == 0,
-        onTap: _confirmDeleteSelected,
-      ),
+      child: Btn(n == 0 ? 'Delete' : 'Delete $n',
+          full: true,
+          icon: 'trash',
+          variant: BtnVariant.danger,
+          disabled: n == 0,
+          onTap: _confirmDeleteSelected),
     );
   }
 
   void _beginRename(SessionInfo s) {
     if (isDedicatedLeadSession(s.id)) return;
     _renameCtl.text = s.title;
-    _renameCtl.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: _renameCtl.text.length,
-    );
+    _renameCtl.selection =
+        TextSelection(baseOffset: 0, extentOffset: _renameCtl.text.length);
     setState(() {
       _selecting = false;
       _selected.clear();
@@ -2055,27 +1892,19 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     _exitSelect();
     final failed = <String>[];
     Object? lastError;
-    await Future.wait(
-      ids.map(
-        (id) => c
-            .deleteSession(id)
-            .then(
-              (_) => widget.onSessionDeleted(id),
-              onError: (Object e) {
-                failed.add(id);
-                lastError = e;
-              },
-            ),
-      ),
-    );
+    await Future.wait(ids.map((id) => c.deleteSession(id).then(
+          (_) => widget.onSessionDeleted(id),
+          onError: (Object e) {
+            failed.add(id);
+            lastError = e;
+          },
+        )));
     if (!mounted) return;
     setState(() => _deleting.removeAll(failed));
     if (failed.isNotEmpty) {
-      toast(
-        context,
-        "Couldn't delete ${failed.length == 1 ? 'a session' : '${failed.length} sessions'}: $lastError",
-        danger: true,
-      );
+      toast(context,
+          "Couldn't delete ${failed.length == 1 ? 'a session' : '${failed.length} sessions'}: $lastError",
+          danger: true);
     }
     widget.onRefreshSessions();
   }
