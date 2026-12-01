@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'platform.dart';
+import 'chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 /// Tools whose result is only an acknowledgement: the row's sentence already
 /// says everything, so there is nothing to open.
@@ -679,7 +680,8 @@ class _Markdown extends StatelessWidget {
         em: text.copyWith(fontStyle: FontStyle.italic),
         a: text.copyWith(color: AppColors.accent),
       ),
-      builders: {'pre': PreBlockBuilder()},
+      inlineSyntaxes: refInlineSyntaxes,
+      builders: {'pre': PreBlockBuilder(), ...refBuilders},
       onTapLink: (_, href, __) => openMarkdownLink(href, context),
     );
   }
