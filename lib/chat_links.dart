@@ -52,6 +52,11 @@ Future<void> openChatLink(BuildContext context, DaemonClient client,
         if (!context.mounted) return;
         openAgentThread(context,
             client: client, agentId: a.id, agentName: a.displayName);
+      case ChatLinkKind.thread when link.id.startsWith('task:'):
+        final id = link.id.substring(5);
+        await client.getTask(id);
+        if (!context.mounted) return;
+        await openTaskDetail(context, client, id);
       case ChatLinkKind.thread:
         final opened =
             await openNotificationConversation(context, client, link.id);

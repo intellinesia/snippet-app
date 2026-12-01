@@ -24,6 +24,7 @@ import 'task_common.dart'
 import 'task_view.dart' show showWorktreeFacts;
 import 'task_rows.dart' show taskHairline, TaskStatusIcon;
 import '../../tap_detector.dart';
+import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 /// One task: its state, its roster, its links, and its own message room.
 ///
@@ -2418,7 +2419,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 selectable: true,
                 styleSheet:
                     mine ? markdownStyle(context) : agentMarkdownStyle(context),
-                builders: {'pre': PreBlockBuilder()},
+                inlineSyntaxes: refInlineSyntaxes,
+                builders: {'pre': PreBlockBuilder(), ...refBuilders},
                 onTapLink: (txt, href, title) =>
                     openMarkdownLink(href, context),
               );
@@ -2482,7 +2484,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         data: body,
                         selectable: true,
                         styleSheet: markdownStyle(context),
-                        builders: {'pre': PreBlockBuilder()},
+                        inlineSyntaxes: refInlineSyntaxes,
+                        builders: {'pre': PreBlockBuilder(), ...refBuilders},
                         onTapLink: (txt, href, title) =>
                             openMarkdownLink(href, context),
                       ),
@@ -2506,7 +2509,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     data: body,
                     selectable: true,
                     styleSheet: markdownStyle(context),
-                    builders: {'pre': PreBlockBuilder()},
+                    inlineSyntaxes: refInlineSyntaxes,
+                    builders: {'pre': PreBlockBuilder(), ...refBuilders},
                     onTapLink: (txt, href, title) =>
                         openMarkdownLink(href, context),
                   ),
@@ -2649,7 +2653,8 @@ class _DescriptionState extends State<_Description> {
           ? markdownStyle(context)
           : markdownStyle(context).copyWith(
               p: sans(widget.size!, height: 1.5, color: AppColors.fg1)),
-      builders: {'pre': PreBlockBuilder()},
+      inlineSyntaxes: refInlineSyntaxes,
+      builders: {'pre': PreBlockBuilder(), ...refBuilders},
       onTapLink: (txt, href, title) => openMarkdownLink(href, context),
     );
     if (!_long) return body;

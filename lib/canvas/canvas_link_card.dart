@@ -10,6 +10,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../chat/desktop_rich_cards.dart';
 import '../widgets.dart' show AppIcon;
+import '../chat/inline_refs.dart';
 import 'canvas_card_client.dart';
 import 'canvas_client.dart' show DaemonCanvasClient;
 import 'canvas_link.dart';
@@ -28,17 +29,12 @@ class CanvasLinkCard extends StatefulWidget {
     required this.canvasRef,
     this.client,
     this.daemonClient,
-    this.inline = false,
   });
 
   final String title;
   final CanvasRef canvasRef;
   final CanvasCardClient? client;
   final DaemonClient? daemonClient;
-
-  /// When true, the surrounding paragraph already shows the markdown link text,
-  /// so an unreachable-backend fallback collapses cleanly instead of repeating.
-  final bool inline;
 
   @override
   State<CanvasLinkCard> createState() => _CanvasLinkCardState();
@@ -104,6 +100,11 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
         oldWidget.client != widget.client ||
         oldWidget.daemonClient != widget.daemonClient) {
       _client = _resolveClient(context);
+      if (oldWidget.canvasRef != widget.canvasRef) {
+        _meta = null;
+        _layout = null;
+        _activity = null;
+      }
       _liveRev = null;
       _decodedImageSize = null;
       _imageFailed = false;
@@ -283,39 +284,21 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    if (kMobile) return _buildPhone(context);
-    if (_phase == _CardPhase.unreachable) {
-      if (widget.inline) return const SizedBox.shrink();
-      if (!kMobile) {
-        return Container(
-          constraints: const BoxConstraints(maxWidth: 400),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(children: [
-            AppIcon('x', size: 13, color: AppColors.fg1),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text('Canvas unreachable',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(13, height: 18 / 13, color: AppColors.fg1)),
-            ),
-            DesktopRichButton('Retry',
-                variant: DesktopRichButtonVariant.secondary,
-                parentSurface: 1,
-                onTap: _load),
-          ]),
-        );
-      }
-      return _PlainLinkFallback(
-        title:
-            widget.title.isNotEmpty ? widget.title : widget.canvasRef.format(),
-        onTap: () => _handleTap(context),
+    // A missing or unreachable canvas stays a one-line chip, never a big card.
+    if (_phase == _CardPhase.unavailable || _phase == _CardPhase.unreachable) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: InlineRefChip(
+          ref: InlineRef(InlineRefKind.canvas, widget.canvasRef.canvasId,
+              widget.canvasRef.format()),
+          label: _displayTitle,
+          info: _phase == _CardPhase.unavailable
+              ? const RefInfo.missing()
+              : const RefInfo(),
+        ),
       );
     }
+    if (kMobile) return _buildPhone(context);
 
     final maxWidth = kMobile ? double.infinity : 400.0;
     final revLabel = _effectiveRev != null ? ', revision $_effectiveRev' : '';
@@ -391,13 +374,9 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
   }
 
   Widget _buildPhone(BuildContext context) {
-    if (_phase == _CardPhase.unreachable && widget.inline) {
-      return const SizedBox.shrink();
-    }
     final title = _displayTitle;
     final isReady = _phase == _CardPhase.ready && !_imageFailed;
     final isLoading = _phase == _CardPhase.loading;
-    final isUnreachable = _phase == _CardPhase.unreachable;
     final meta = _meta;
 
     Widget thumbIcon(Widget child) => Container(
@@ -437,8 +416,6 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
       );
     } else if (isLoading) {
       thumb = thumbIcon(Spinner(size: 16, color: AppColors.fg3));
-    } else if (isUnreachable) {
-      thumb = thumbIcon(AppIcon('wifi-off', size: 16, color: AppColors.fg2));
     } else {
       thumb = thumbIcon(AppIcon('grid', size: 16, color: AppColors.fg3));
     }
@@ -447,20 +424,6 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
       _CardPhase.loading => (
           title,
           'Loading canvas metadata...',
-          '',
-          AppColors.fg2,
-          AppColors.fg3,
-        ),
-      _CardPhase.unreachable => (
-          'Canvas unreachable',
-          'Server timed out${_effectiveRev != null ? ' - v$_effectiveRev' : ''}',
-          '',
-          AppColors.fg1,
-          AppColors.fg3,
-        ),
-      _CardPhase.unavailable => (
-          '$title (unavailable)',
-          'Canvas was archived or deleted',
           '',
           AppColors.fg2,
           AppColors.fg3,
@@ -489,7 +452,7 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: isUnreachable ? null : () => _handleTap(context),
+          onTap: () => _handleTap(context),
           child: SizedBox(
             width: double.infinity,
             height: 82,
@@ -539,19 +502,8 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
                     ],
                   ),
                 ),
-                if (isUnreachable) ...[
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 68,
-                    child: DesktopRichButton('Retry',
-                        variant: DesktopRichButtonVariant.secondary,
-                        parentSurface: 1,
-                        onTap: _load),
-                  ),
-                ] else ...[
-                  const SizedBox(width: 8),
-                  AppIcon('chevron-right', size: 13, color: AppColors.fg3),
-                ],
+                const SizedBox(width: 8),
+                AppIcon('chevron-right', size: 13, color: AppColors.fg3),
               ]),
             ),
           ),
@@ -884,38 +836,4 @@ class _SelectionRectPainter extends CustomPainter {
       old.frameWidth != frameWidth ||
       old.frameHeight != frameHeight ||
       old.color != color;
-}
-
-class _PlainLinkFallback extends StatelessWidget {
-  const _PlainLinkFallback({required this.title, required this.onTap});
-
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Open canvas link $title',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 44 : 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              title,
-              style: TS.body(AppColors.accent).copyWith(
-                    decoration: TextDecoration.underline,
-                    decorationColor: AppColors.accent.withValues(alpha: 0.5),
-                  ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
