@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -336,6 +337,59 @@ void main() {
   });
 
   group('Group chat interactions', () {
+    testWidgets('desktop hold on a long human group bubble does not overflow',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      t.view.physicalSize = const Size(890, 889);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      try {
+        final body = List.generate(
+          7,
+          (i) =>
+              'group canvas passage $i with enough desktop prose to wrap the user bubble and reflow if the copy width changes',
+        ).join(' ');
+        final group = GroupSummary.fromJson({
+          'id': 'g1',
+          'title': 'Launch',
+          'members': [
+            {'kind': 'agent', 'id': 'argon'},
+            {'kind': 'human', 'id': 'local'},
+          ],
+          'lead': 'argon',
+        });
+        final client = _FakeGroupClient([
+          CoordinationEvent.fromJson({
+            'event_id': 'e1',
+            'sequence': 1,
+            'actor_kind': 'human',
+            'actor_id': 'local',
+            'idempotency_key': 'k1',
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'payload': {'body': body},
+          }),
+        ]);
+
+        await t.pumpWidget(
+          MaterialApp(
+            home: GroupThreadScreen(client: client, group: group),
+          ),
+        );
+        for (var i = 0; i < 12; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+
+        await t.longPress(find.byType(MessageBubbleInteractive),
+            kind: PointerDeviceKind.mouse);
+        await _pumpFrames(t);
+
+        expect(find.byType(MessageFocusOverlay), findsOneWidget);
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('long-press shows Copy and quick reactions, no Reply', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       t.view.physicalSize = const Size(390, 844) * 3;

@@ -366,33 +366,31 @@ class MessageFocusOverlay extends StatelessWidget {
             type: MaterialType.transparency,
             child: SizedBox(
               width: bubbleW,
-              child: Align(
-                alignment: mine ? Alignment.topRight : Alignment.topLeft,
-                child: bubbleBuilder(context),
-              ),
+              child: bubbleBuilder(context),
             ),
           );
-          if (clipped) {
-            bubble = ClipRect(
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.0, 0.78, 1.0],
-                  colors: [Colors.white, Colors.white, Colors.transparent],
-                ).createShader(bounds),
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  minWidth: bubbleW,
-                  maxWidth: bubbleW,
-                  minHeight: 0,
-                  maxHeight: double.infinity,
-                  child: bubble,
-                ),
-              ),
-            );
-          }
+          final unboundedBubble = OverflowBox(
+            alignment: Alignment.topCenter,
+            minWidth: bubbleW,
+            maxWidth: bubbleW,
+            minHeight: 0,
+            maxHeight: double.infinity,
+            child: bubble,
+          );
+          bubble = ClipRect(
+            child: clipped
+                ? ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.0, 0.78, 1.0],
+                      colors: [Colors.white, Colors.white, Colors.transparent],
+                    ).createShader(bounds),
+                    child: unboundedBubble,
+                  )
+                : unboundedBubble,
+          );
 
           // Spec CH-10: the dark scrim 0.58, the light one warm at 0.36.
           final base = kMobile ? Colors.black : AppColors.glassScrim;

@@ -1830,30 +1830,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 ChatBubble(mine: mine, tail: tail, child: child),
           );
         }
-        if (!mine) {
-          return SoftLane(
-            agentId: widget.agentId,
-            name: widget.agentName,
-            time: at == null ? null : _clockLabel(at),
-            first: head,
-            last: tail,
-            child: _messageContent(
-              e,
-              mine: false,
-              wrapText: (child) =>
-                  SoftBubble(first: head, last: tail, child: child),
-            ),
-          );
-        }
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.5),
-          child: _messageContent(
-            e,
-            mine: true,
-            wrapText: (child) =>
-                SoftBubble(mine: true, first: head, last: tail, child: child),
-          ),
+        return _messageContent(
+          e,
+          mine: mine,
+          wrapText: (child) =>
+              SoftBubble(mine: mine, first: head, last: tail, child: child),
         );
       },
       builder: (_, __, bubbleKey) {
@@ -1918,13 +1899,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             bottom: S.s2, left: mine ? 0 : kSoftIndent),
                         child: quotedLine),
                   _withTapback(
-                    KeyedSubtree(
-                      key: bubbleKey,
-                      child: mine
-                          ? ConstrainedBox(
-                              constraints: BoxConstraints(
-                                  maxWidth:
-                                      MediaQuery.sizeOf(context).width * 0.5),
+                    mine
+                        ? ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.5),
+                            child: KeyedSubtree(
+                              key: bubbleKey,
                               child: _messageContent(
                                 e,
                                 mine: true,
@@ -1934,20 +1915,24 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                                     last: tail,
                                     child: child),
                               ),
-                            )
-                          : SoftLane(
-                              agentId: widget.agentId,
-                              name: widget.agentName,
-                              time: at == null ? null : _clockLabel(at),
-                              first: head,
-                              last: tail,
+                            ),
+                          )
+                        : SoftLane(
+                            agentId: widget.agentId,
+                            name: widget.agentName,
+                            time: at == null ? null : _clockLabel(at),
+                            first: head,
+                            last: tail,
+                            child: KeyedSubtree(
+                              key: bubbleKey,
                               child: _messageContent(
                                 e,
                                 mine: false,
                                 wrapText: (child) => SoftBubble(
                                     first: head, last: tail, child: child),
-                              )),
-                    ),
+                              ),
+                            ),
+                          ),
                     chips,
                     mine: mine,
                   ),
@@ -1973,16 +1958,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                   child: quotedLine,
                 ),
               _withTapback(
-                KeyedSubtree(
-                  key: bubbleKey,
-                  child: SoftLane(
-                    agentId: widget.agentId,
-                    name: widget.agentName,
-                    time: at == null ? null : _clockLabel(at),
-                    first: head,
-                    last: tail,
-                    child: prose,
-                  ),
+                SoftLane(
+                  agentId: widget.agentId,
+                  name: widget.agentName,
+                  time: at == null ? null : _clockLabel(at),
+                  first: head,
+                  last: tail,
+                  child: KeyedSubtree(key: bubbleKey, child: prose),
                 ),
                 chips,
                 mine: false,

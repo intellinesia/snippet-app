@@ -53,12 +53,8 @@ class SoftBubble extends StatelessWidget {
         ? AppColors.surface3
         : Color.lerp(AppColors.surface2, AppColors.surface3, 0.25)!;
     return LayoutBuilder(builder: (_, box) {
-      // A tight width is already the final allocation (notably when the focus
-      // overlay re-lays a measured bubble); applying the proportional cap again
-      // would narrow the copy, reflow it taller and overflow the overlay.
-      final cap = box.minWidth == box.maxWidth
-          ? box.maxWidth
-          : userBubbleCap(box.maxWidth);
+      final cap =
+          box.hasTightWidth ? box.maxWidth : userBubbleCap(box.maxWidth);
       return ConstrainedBox(
         constraints: BoxConstraints(maxWidth: cap),
         child: Container(

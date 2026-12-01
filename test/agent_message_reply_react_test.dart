@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
@@ -148,6 +149,19 @@ Future<void> _pumpFrames(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
     await t.pump(const Duration(milliseconds: 60));
   }
+}
+
+void _expectOverlayCopyMatchesOriginal(WidgetTester t) {
+  final original = find.descendant(
+      of: find.byType(MessageBubbleInteractive),
+      matching: find.byType(MarkdownBody));
+  final copy = find.descendant(
+      of: find.byType(MessageFocusOverlay),
+      matching: find.byType(MarkdownBody));
+  expect(original, findsOneWidget);
+  expect(copy, findsOneWidget);
+  expect(t.getSize(copy), t.getSize(original));
+  expect(t.getTopLeft(copy).dx, closeTo(t.getTopLeft(original).dx, 0.01));
 }
 
 void main() {
@@ -398,6 +412,58 @@ void main() {
       expect(client.sent.single['reaction'], '✅');
       expect(client.sent.single['reply_to'], 'm1');
       expect(find.text('Copy'), findsNothing);
+
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop hold on a long human bubble does not reflow or overflow',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final body = List.generate(
+        7,
+        (i) =>
+            'canvas planning passage $i with enough desktop prose to wrap the user bubble and reflow if the copy width changes',
+      ).join(' ');
+      final client = _FakeClient([_ev('m1', 1, 'human', body)]);
+      await _open(t, client, size: const Size(890, 889));
+
+      await t.longPress(find.byType(MessageBubbleInteractive),
+          kind: PointerDeviceKind.mouse);
+      await _pumpFrames(t);
+
+      expect(find.byType(MessageFocusOverlay), findsOneWidget);
+      expect(t.takeException(), isNull);
+      _expectOverlayCopyMatchesOriginal(t);
+
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop hold on a long agent post keeps the copy aligned',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final body = List.generate(
+        7,
+        (i) =>
+            'agent transcript passage $i with enough desktop prose to fill the measure and expose any width mismatch in the focused copy',
+      ).join(' ');
+      final client = _FakeClient([_ev('m1', 1, 'agent', body)]);
+      await _open(t, client, size: const Size(890, 889));
+
+      await t.longPress(find.byType(MessageBubbleInteractive),
+          kind: PointerDeviceKind.mouse);
+      await _pumpFrames(t);
+
+      expect(find.byType(MessageFocusOverlay), findsOneWidget);
+      expect(t.takeException(), isNull);
+      _expectOverlayCopyMatchesOriginal(t);
 
       await t.pumpWidget(const SizedBox());
     } finally {
