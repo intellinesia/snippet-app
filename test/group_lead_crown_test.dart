@@ -57,8 +57,7 @@ GroupSummary _group() => GroupSummary.fromJson({
       'created_at': '2026-11-12T00:00:00Z',
     });
 
-Finder _leadTooltip() => find.byWidgetPredicate(
-    (widget) => widget is Tooltip && widget.message == 'Group lead');
+Finder _leadTooltip() => find.byTooltip('Group lead');
 
 Finder _crownBox() => find
     .descendant(

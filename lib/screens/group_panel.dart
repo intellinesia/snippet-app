@@ -27,6 +27,7 @@ class GroupLeadCrown extends StatelessWidget {
       label: 'Group lead',
       child: Tooltip(
         message: 'Group lead',
+        excludeFromSemantics: true,
         child:
             AppIcon('crown', size: size, color: AppColors.accent, filled: true),
       ),
