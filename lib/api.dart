@@ -40,6 +40,57 @@ class QuestionAnswerConflict implements Exception {
   String toString() => message;
 }
 
+/// The daemon predates `/references/resolve`.
+class ReferenceResolverUnsupported implements Exception {
+  const ReferenceResolverUnsupported();
+
+  @override
+  String toString() => 'Reference resolver unsupported by this daemon.';
+}
+
+/// One result of `/references/resolve`. [status] is `ok`, `unavailable`
+/// (missing or not visible, deliberately indistinguishable) or `invalid`.
+class ResolvedRef {
+  const ResolvedRef({
+    required this.ref,
+    required this.status,
+    this.kind,
+    this.canonical,
+    this.title,
+    this.archived = false,
+    this.target,
+    this.errorCode,
+  });
+
+  factory ResolvedRef.fromJson(Map<String, dynamic> j) {
+    String? str(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
+    final target = j['target'], error = j['error'];
+    return ResolvedRef(
+      ref: '${j['ref'] ?? ''}',
+      status: str(j['status']) ?? 'invalid',
+      kind: str(j['kind']),
+      canonical: str(j['canonical']),
+      title: str(j['title'])?.trim(),
+      archived: j['archived'] == true,
+      target: target is Map ? target.cast<String, dynamic>() : null,
+      errorCode: error is Map ? str(error['code']) : null,
+    );
+  }
+
+  final String ref;
+  final String status;
+  final String? kind;
+  final String? canonical;
+  final String? title;
+  final bool archived;
+  final Map<String, dynamic>? target;
+
+  /// `malformed_ref`, `unsupported_scheme`, `not_found` or `internal`.
+  final String? errorCode;
+
+  bool get ok => status == 'ok';
+}
+
 class TaskVerdictConflict implements Exception {
   const TaskVerdictConflict(this.message);
 
@@ -1440,6 +1491,47 @@ class DaemonClient {
         for (final e in list)
           if (e is Map) e.cast<String, dynamic>(),
     ];
+  }
+
+  /// Most refs one `POST /references/resolve` accepts.
+  static const maxResolveBatch = 100;
+
+  /// POST /references/resolve — one result per ref, in input order. Throws
+  /// [ReferenceResolverUnsupported] on daemons without the route.
+  Future<List<ResolvedRef>> resolveReferences(List<String> refs) async {
+    if (refs.isEmpty) return const [];
+    if (refs.length > maxResolveBatch) {
+      throw ArgumentError('at most $maxResolveBatch refs per batch');
+    }
+    final r = await _post(_uri('/references/resolve'),
+        headers: _json, body: jsonEncode({'refs': refs}));
+    if (r.statusCode == 404 || r.statusCode == 405) {
+      throw const ReferenceResolverUnsupported();
+    }
+    if (r.statusCode != 200) throw _err('resolve references', r);
+    final d = jsonDecode(r.body);
+    final list = d is Map ? d['results'] : null;
+    if (list is! List || list.length != refs.length) {
+      throw const FormatException('references/resolve: result count mismatch');
+    }
+    return [
+      for (final e in list)
+        e is Map
+            ? ResolvedRef.fromJson(e.cast<String, dynamic>())
+            : throw const FormatException('references/resolve: bad result'),
+    ];
+  }
+
+  /// GET /references/resolve?ref= — one ref.
+  Future<ResolvedRef> resolveReference(String ref) async {
+    final r = await _get(_uri('/references/resolve', {'ref': ref}));
+    if (r.statusCode == 404 || r.statusCode == 405) {
+      throw const ReferenceResolverUnsupported();
+    }
+    if (r.statusCode != 200) throw _err('resolve reference', r);
+    final d = jsonDecode(r.body);
+    if (d is! Map) throw const FormatException('references/resolve: bad body');
+    return ResolvedRef.fromJson(d.cast<String, dynamic>());
   }
 
   /// GET /artifacts/resolve?id= — the card for an `artifact:` link; null when

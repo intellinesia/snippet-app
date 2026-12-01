@@ -215,13 +215,48 @@ class InlineRefBuilder extends MarkdownElementBuilder {
 
 /// What the client knows about a reference target.
 class RefInfo {
-  const RefInfo({this.title, this.missing = false});
+  const RefInfo({
+    this.title,
+    this.missing = false,
+    this.archived = false,
+    this.canonical,
+    this.target,
+  });
   const RefInfo.missing() : this(missing: true);
+
+  /// Maps a resolver result; null when the outcome is unknown (internal
+  /// error or a result for another kind).
+  static RefInfo? fromResolved(InlineRef ref, ResolvedRef r) {
+    if (r.kind != null && r.kind != ref.kind.name) return null;
+    if (r.ok) {
+      return RefInfo(
+        title: r.title,
+        archived: r.archived,
+        canonical: r.canonical,
+        target: r.target,
+      );
+    }
+    if (r.errorCode == 'internal') return null;
+    // The resolver never resolves lane and inbox sessions, yet they still open.
+    if (ref.kind == InlineRefKind.session && r.errorCode == 'not_found') {
+      return null;
+    }
+    return const RefInfo.missing();
+  }
 
   final String? title;
 
-  /// The target was looked up and no longer exists.
+  /// Gone, invisible to this user or malformed; the daemon does not say which.
   final bool missing;
+
+  /// Still openable, but archived (or a settled session).
+  final bool archived;
+
+  /// The daemon's normalised ref, keeping revision pins and anchors.
+  final String? canonical;
+
+  /// Kind-specific navigation metadata from the resolver.
+  final Map<String, dynamic>? target;
 }
 
 /// Looks up reference titles and availability; null means unknown.
@@ -260,8 +295,10 @@ bool _is404(Object e) =>
     (e is CanvasHttpException && e.statusCode == 404) ||
     e.toString().contains('(HTTP 404)');
 
-/// Resolves references from existing daemon endpoints, cached per client so a
-/// long thread costs one lookup per distinct target.
+/// Resolves references through `/references/resolve`, batching every chip
+/// that asks in the same frame. Cached per [DaemonClient] (one daemon and
+/// token), so nothing crosses users or machines. Daemons without the route,
+/// or a failed batch, fall back to the older per-kind lookups.
 class DaemonRefResolver implements InlineRefResolver {
   DaemonRefResolver._(this.client);
 
@@ -275,6 +312,9 @@ class DaemonRefResolver implements InlineRefResolver {
 
   final _cache = <String, (DateTime, Future<RefInfo?>)>{};
   final _lists = <String, (DateTime, Future<List<Object>>)>{};
+  final _pending = <String, (InlineRef, Completer<RefInfo?>)>{};
+  bool _flushQueued = false;
+  DateTime? _unsupportedAt;
 
   bool _fresh(DateTime at) => DateTime.now().difference(at) < _ttl;
 
@@ -289,13 +329,67 @@ class DaemonRefResolver implements InlineRefResolver {
 
   @override
   Future<RefInfo?> resolve(InlineRef ref) {
-    final hit = _cache[ref.cacheKey];
+    // The full href, so canvas frames and revisions each get their own title.
+    final key = ref.href;
+    final hit = _cache[key];
     if (hit != null && _fresh(hit.$1)) return hit.$2;
-    final f = _lookup(ref)
-        .catchError((Object e) => _is404(e) ? const RefInfo.missing() : null);
-    _cache[ref.cacheKey] = (DateTime.now(), f);
+    final unsupported = _unsupportedAt;
+    final Future<RefInfo?> f;
+    if (unsupported != null && _fresh(unsupported)) {
+      f = _legacy(ref);
+    } else {
+      final c = Completer<RefInfo?>();
+      _pending[key] = (ref, c);
+      if (!_flushQueued) {
+        _flushQueued = true;
+        scheduleMicrotask(_flush);
+      }
+      f = c.future;
+    }
+    _cache[key] = (DateTime.now(), f);
+    // Unknown outcomes are not cached, so a later chip retries.
+    f.then((info) {
+      if (info == null && identical(_cache[key]?.$2, f)) _cache.remove(key);
+    }, onError: (_) {});
     return f;
   }
+
+  Future<void> _flush() async {
+    _flushQueued = false;
+    final batch = _pending.values.toList();
+    _pending.clear();
+    const max = DaemonClient.maxResolveBatch;
+    await Future.wait([
+      for (var i = 0; i < batch.length; i += max)
+        _resolveChunk(
+            batch.sublist(i, i + max > batch.length ? batch.length : i + max)),
+    ]);
+  }
+
+  Future<void> _resolveChunk(
+      List<(InlineRef, Completer<RefInfo?>)> chunk) async {
+    List<ResolvedRef> results;
+    try {
+      results =
+          await client.resolveReferences([for (final e in chunk) e.$1.href]);
+    } catch (e) {
+      if (e is ReferenceResolverUnsupported) _unsupportedAt = DateTime.now();
+      for (final (ref, c) in chunk) {
+        c.complete(_legacy(ref));
+      }
+      return;
+    }
+    for (var i = 0; i < chunk.length; i++) {
+      final (ref, c) = chunk[i];
+      final info = RefInfo.fromResolved(ref, results[i]);
+      c.complete(info == null && ref.kind == InlineRefKind.session
+          ? _legacy(ref)
+          : info);
+    }
+  }
+
+  Future<RefInfo?> _legacy(InlineRef ref) => _lookup(ref)
+      .catchError((Object e) => _is404(e) ? const RefInfo.missing() : null);
 
   Future<RefInfo?> _lookup(InlineRef ref) async {
     switch (ref.kind) {
@@ -406,6 +500,9 @@ class _InlineRefChipState extends State<InlineRefChip> {
     return t.isNotEmpty ? t : widget.ref.fallbackLabel;
   }
 
+  String get _archivedWord =>
+      widget.ref.kind == InlineRefKind.session ? 'ended' : 'archived';
+
   void _open() {
     if (_info?.missing ?? false) {
       toast(context, 'That ${widget.ref.noun} is no longer available.');
@@ -418,17 +515,27 @@ class _InlineRefChipState extends State<InlineRefChip> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final missing = _info?.missing ?? false;
+    final archived = !missing && (_info?.archived ?? false);
+    final state = missing ? 'unavailable' : (archived ? _archivedWord : null);
     final base = widget.textStyle ?? DefaultTextStyle.of(context).style;
     final size = (base.fontSize ?? 14) * 0.93;
     final ink = base.color ?? AppColors.fg1;
-    final fg = missing ? ink.withValues(alpha: 0.5) : ink;
+    final fg = missing
+        ? ink.withValues(alpha: 0.5)
+        : archived
+            ? ink.withValues(alpha: 0.7)
+            : ink;
     final label = _label;
     final tip = missing
         ? '${widget.ref.noun[0].toUpperCase()}${widget.ref.noun.substring(1)} unavailable: archived, deleted or no access'
-        : 'Open ${widget.ref.noun}';
+        : archived
+            ? 'Open ${widget.ref.noun} ($state)'
+            : 'Open ${widget.ref.noun}';
     return Semantics(
       button: true,
-      label: missing ? '$label, unavailable' : 'Open ${widget.ref.noun} $label',
+      label: missing
+          ? '$label, unavailable'
+          : 'Open ${widget.ref.noun} $label${archived ? ', $state' : ''}',
       excludeSemantics: true,
       child: Tooltip(
         message: tip,
@@ -459,8 +566,8 @@ class _InlineRefChipState extends State<InlineRefChip> {
                         weight: FontWeight.w500, height: 1.3, color: fg),
                   ),
                 ),
-                if (missing)
-                  Text(' · unavailable',
+                if (state != null)
+                  Text(' · $state',
                       maxLines: 1,
                       style: sans(size * 0.92, height: 1.3, color: fg)),
               ]),

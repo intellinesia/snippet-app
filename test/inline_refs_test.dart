@@ -185,6 +185,84 @@ void main() {
       resetToastsForTest();
     });
 
+    testWidgets('archived targets show their state', (tester) async {
+      resetToastsForTest();
+      final resolver = _FakeResolver({
+        'thread:group:g1': const RefInfo(title: 'Old group', archived: true),
+        'session:8b9248d5': const RefInfo(title: 'Wire chips', archived: true),
+      });
+      await tester.pumpWidget(_host(
+        ChatMessageBody(
+            client: daemon,
+            mine: false,
+            body: 'See thread:group:g1 and session:8b9248d5.'),
+        resolver: resolver,
+        width: 600,
+      ));
+      await tester.pump();
+      expect(find.text('Old group'), findsOneWidget);
+      expect(find.text(' · archived'), findsOneWidget);
+      expect(find.text('Wire chips'), findsOneWidget);
+      expect(find.text(' · ended'), findsOneWidget);
+      expect(find.text(' · unavailable'), findsNothing);
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is Tooltip && w.message == 'Open group (archived)'),
+          findsOneWidget);
+    });
+
+    testWidgets('resolver results drive chip titles and unavailability',
+        (tester) async {
+      ResolvedRef ok(String ref, String kind, String title) =>
+          ResolvedRef(ref: ref, kind: kind, status: 'ok', title: title);
+      const hidden = 'thread:direct:human:local|agent:x1';
+      final refs = {
+        'session:8b9248d5': ok('session:8b9248d5', 'session', 'Real title'),
+        hidden: const ResolvedRef(
+            ref: hidden,
+            kind: 'thread',
+            status: 'unavailable',
+            errorCode: 'not_found'),
+      };
+      final resolver = _FakeResolver({
+        for (final e in refs.entries)
+          parseInlineRef(e.key)!.cacheKey:
+              RefInfo.fromResolved(parseInlineRef(e.key)!, e.value),
+      });
+      await tester.pumpWidget(_host(
+        ChatMessageBody(
+            client: daemon,
+            mine: false,
+            body: 'Resume session:8b9248d5 from $hidden'),
+        resolver: resolver,
+        width: 600,
+      ));
+      await tester.pump();
+      expect(find.text('Real title'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text(' · unavailable'), findsOneWidget);
+      expect(find.textContaining('agent:x1'), findsNothing);
+    });
+
+    testWidgets('unknown session chips stay tappable', (tester) async {
+      resetToastsForTest();
+      await tester.pumpWidget(_host(
+        ChatMessageBody(
+            client: daemon,
+            mine: false,
+            body:
+                'See [the lane](session:x1/conversations/c1/lanes/lane-ab12)'),
+        width: 600,
+      ));
+      await tester.pump();
+      expect(find.text(' · unavailable'), findsNothing);
+      await tester.tap(find.byType(InlineRefChip));
+      await tester.pump();
+      expect(find.textContaining('no longer available'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+      resetToastsForTest();
+    });
+
     testWidgets('unresolved bare refs keep a short readable label',
         (tester) async {
       await tester.pumpWidget(_host(
