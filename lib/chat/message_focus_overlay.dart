@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../solar_icons.dart';
 
 import '../dialog_widgets.dart';
+import '../emoji_text.dart';
 import '../glass.dart';
 import '../menu_widgets.dart';
 import '../message_reactions.dart' show kMoreReactionGroups;
@@ -174,7 +175,7 @@ class _ReactionTile extends StatelessWidget {
                   decoration: BoxDecoration(
                       color: AppColors.surface2, shape: BoxShape.circle),
                   child: Text(emoji,
-                      style: const TextStyle(fontSize: 24, height: 1.1)),
+                      style: emojiTextStyle(24)),
                 ),
                 const SizedBox(height: 6),
                 Padding(
@@ -517,7 +518,7 @@ class _ReactionBar extends StatelessWidget {
                     dimension: 28,
                     child: Center(
                       child: Text(emoji,
-                          style: const TextStyle(fontSize: 16, height: 1.1)),
+                          style: emojiTextStyle(16)),
                     ),
                   ),
                 ),
@@ -552,7 +553,7 @@ class _ReactionBar extends StatelessWidget {
                     dimension: 36,
                     child: Center(
                       child: Text(emoji,
-                          style: const TextStyle(fontSize: 20, height: 1.1)),
+                          style: emojiTextStyle(20)),
                     ),
                   ),
                 ),
