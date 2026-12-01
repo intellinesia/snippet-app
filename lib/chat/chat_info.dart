@@ -1451,7 +1451,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
-  /// Desktop: tasks, then members with Lead and Add member, then Delete.
+  /// Desktop: tasks, then members with Add member, then Delete.
   Widget _desktopInfo() {
     final tasks = widget.onOpenTasks;
     return Column(
