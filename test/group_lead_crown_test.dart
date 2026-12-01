@@ -291,6 +291,7 @@ void main() {
     final crownSize = tester.getSize(_crownBox());
     expect(crownSize.width, closeTo(31, 0.2));
     expect(crownSize.height, closeTo(31, 0.2));
+    _expectInlineWithName(tester, _normalLeadName);
     expect(tester.takeException(), isNull);
   });
 
