@@ -244,6 +244,25 @@ void main() {
       expect(find.textContaining('agent:x1'), findsNothing);
     });
 
+    testWidgets('unknown session chips stay tappable', (tester) async {
+      resetToastsForTest();
+      await tester.pumpWidget(_host(
+        ChatMessageBody(
+            client: daemon,
+            mine: false,
+            body:
+                'See [the lane](session:x1/conversations/c1/lanes/lane-ab12)'),
+        width: 600,
+      ));
+      await tester.pump();
+      expect(find.text(' · unavailable'), findsNothing);
+      await tester.tap(find.byType(InlineRefChip));
+      await tester.pump();
+      expect(find.textContaining('no longer available'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+      resetToastsForTest();
+    });
+
     testWidgets('unresolved bare refs keep a short readable label',
         (tester) async {
       await tester.pumpWidget(_host(

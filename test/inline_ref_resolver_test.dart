@@ -186,6 +186,20 @@ void main() {
       }
     });
 
+    test('lane and inbox sessions the resolver skips stay openable', () async {
+      const lane = 'session:x1/conversations/c1/lanes/lane-ab12';
+      knownSessions['inbox-acra'] =
+          SessionInfo.fromJson({'id': 'inbox-acra', 'title': 'Acra desk'});
+      final r = DaemonRefResolver.forClient(client());
+      final [laneInfo, inbox] = await Future.wait(
+          [r.resolve(ref(lane)), r.resolve(ref('session:inbox-acra'))]);
+      expect(laneInfo, isNull);
+      expect((inbox!.missing, inbox.title), (false, 'Acra desk'));
+      expect(posts, [
+        [lane, 'session:inbox-acra']
+      ]);
+    });
+
     test('archived targets stay openable with their title', () async {
       answers['thread:group:g1'] =
           _ok('thread:group:g1', 'thread', 'Old group', archived: true);

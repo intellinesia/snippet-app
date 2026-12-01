@@ -237,6 +237,10 @@ class RefInfo {
       );
     }
     if (r.errorCode == 'internal') return null;
+    // The resolver never resolves lane and inbox sessions, yet they still open.
+    if (ref.kind == InlineRefKind.session && r.errorCode == 'not_found') {
+      return null;
+    }
     return const RefInfo.missing();
   }
 
@@ -377,7 +381,10 @@ class DaemonRefResolver implements InlineRefResolver {
     }
     for (var i = 0; i < chunk.length; i++) {
       final (ref, c) = chunk[i];
-      c.complete(RefInfo.fromResolved(ref, results[i]));
+      final info = RefInfo.fromResolved(ref, results[i]);
+      c.complete(info == null && ref.kind == InlineRefKind.session
+          ? _legacy(ref)
+          : info);
     }
   }
 
