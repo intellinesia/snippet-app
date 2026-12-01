@@ -115,11 +115,17 @@ Future<void> _shot(WidgetTester t, String name) async {
   });
 }
 
+Widget _modalApp(Widget child) => _app(Container(
+      color: Colors.black.withValues(alpha: 0.28),
+      child: child,
+    ));
+
 Widget _app(Widget child) => RepaintBoundary(
       key: const ValueKey('shot'),
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
-        home: Scaffold(backgroundColor: AppColors.paneBg, body: child),
+        home: Scaffold(backgroundColor: AppColors.bg, body: child),
       ),
     );
 
@@ -184,10 +190,21 @@ void main() {
     for (final light in [true, false]) {
       await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
       final c = _Client();
-      await t.pumpWidget(_app(Center(
-        child: SizedBox(
+      await t.pumpWidget(_modalApp(Center(
+        child: Container(
           width: 880,
           height: 690,
+          decoration: BoxDecoration(
+            color: AppColors.panelBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.line),
+            boxShadow: [
+              BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.24),
+                  blurRadius: 32,
+                  offset: const Offset(0, 12)),
+            ],
+          ),
           child: SettingsChromeScope(
             breadcrumb: SettingsBreadcrumbController(),
             child: Column(children: [
