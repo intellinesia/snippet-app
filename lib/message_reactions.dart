@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'solar_icons.dart';
 
 import 'chat/message_focus_overlay.dart';
+import 'emoji_text.dart';
 import 'media_views.dart';
 import 'mochi.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
@@ -72,8 +73,6 @@ String messageReactionEmoji(String name) => switch (name) {
       'thinking' => '🤔',
       _ => name,
     };
-
-TextStyle _emojiStyle(double size) => TextStyle(fontSize: size, height: 1.1);
 
 class ReactionGroup {
   const ReactionGroup({
@@ -440,7 +439,7 @@ class _ReactionChip extends StatelessWidget {
         .cast<String?>()
         .firstWhere((_) => true, orElse: () => null);
     return Semantics(
-      label: '${group.name} ${group.count}',
+      label: '${messageReactionEmoji(group.name)} ${group.count}',
       button: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(kMobile ? 16 : R.of(6)),
@@ -460,7 +459,7 @@ class _ReactionChip extends StatelessWidget {
               AgentMochi(agent, size: 24),
               const SizedBox(width: 4),
             ],
-            Text(messageReactionEmoji(group.name), style: _emojiStyle(16)),
+            Text(messageReactionEmoji(group.name), style: emojiTextStyle(16)),
             if (group.count > 1) ...[
               const SizedBox(width: 4),
               Text('${group.count}',
@@ -653,7 +652,7 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
       child: SizedBox(
           width: 28,
           height: 28,
-          child: Center(child: Text(emoji, style: _emojiStyle(15)))),
+          child: Center(child: Text(emoji, style: emojiTextStyle(15)))),
     );
     return Semantics(
         label: 'React ${tip ?? emoji}',
@@ -823,7 +822,7 @@ class MessageActionsView extends StatelessWidget {
                       child: SizedBox.square(
                         dimension: 48,
                         child: Center(
-                          child: Text(emoji, style: _emojiStyle(26)),
+                          child: Text(emoji, style: emojiTextStyle(26)),
                         ),
                       ),
                     ),
@@ -852,7 +851,7 @@ class MessageActionsView extends StatelessWidget {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(emoji, style: _emojiStyle(24)),
+                              Text(emoji, style: emojiTextStyle(24)),
                               SizedBox(height: S.s4),
                               Text(
                                 meaning,
@@ -1217,7 +1216,10 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions) {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: 32, child: Text(r.name, style: _emojiStyle(18))),
+              SizedBox(
+                width: 32,
+                child: Text(messageReactionEmoji(r.name),
+                    style: emojiTextStyle(18))),
               Expanded(
                 child: Text(
                   r.actors.map(reactionActorLabel).join(', '),
@@ -1252,13 +1254,6 @@ class DeskReactionChip extends StatelessWidget {
   final bool _add;
   final int more;
 
-  static const _icons = {
-    '\u2705': 'check',
-    '\u{1F44D}': 'thumbs-up',
-    '\u{1F440}': 'eye',
-    '\u2753': 'help-circle',
-  };
-
   Widget _face() {
     final g = group;
     if (_add) {
@@ -1279,12 +1274,8 @@ class DeskReactionChip extends StatelessWidget {
       return Text('+$more',
           style: sans(12, tabular: true, color: AppColors.fg2));
     }
-    final icon = _icons[g.name];
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      if (icon != null)
-        AppIcon(icon, size: 14, color: AppColors.fg2)
-      else
-        Text(g.name, style: _emojiStyle(13)),
+      Text(messageReactionEmoji(g.name), style: emojiTextStyle(13)),
       const SizedBox(width: 4),
       Text('${g.count}', style: sans(12, tabular: true, color: AppColors.fg2)),
     ]);
@@ -1299,7 +1290,7 @@ class DeskReactionChip extends StatelessWidget {
         ? 'Add reaction'
         : g == null
             ? '$more more reactions'
-            : '${g.name} ${g.count}';
+            : '${messageReactionEmoji(g.name)} ${g.count}';
     Widget chip = Semantics(
       button: true,
       selected: mine,
