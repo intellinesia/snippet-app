@@ -24,14 +24,7 @@ import '../desktop_layout.dart' show SettingsHeader;
 import '../screens/memory_screen.dart' show MemoryScreen;
 import '../screens/pane_add_menu.dart' show PanePill;
 import '../screens/agent_panel.dart'
-    show
-        PanelBar,
-        PanelBarButton,
-        PanelCard,
-        PanelFootnote,
-        PanelGroup,
-        PanelRadio,
-        PanelRow;
+    show PanelBar, PanelBarButton, PanelCard, PanelGroup, PanelRadio, PanelRow;
 import '../crew_widgets.dart' show showCrewAgentMenu;
 import '../shell_panel.dart' show ShellRequestScope;
 import '../screens/tasks/tasks_panel.dart' show TasksPanel, openTaskCountFor;
@@ -947,6 +940,7 @@ class _AgentPageFrame extends StatelessWidget {
     this.closeIcon = 'x',
     this.closeTooltip = 'Close',
     this.bare = false,
+    this.reservedHeight,
   });
 
   /// Desktop only: no bar, the shell owns the panel toggle.
@@ -959,6 +953,9 @@ class _AgentPageFrame extends StatelessWidget {
   final String closeTooltip;
   final List<Widget> actions;
   final bool scroll;
+
+  /// Desktop-only vertical space already used by chrome outside this frame.
+  final double? reservedHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -997,7 +994,8 @@ class _AgentPageFrame extends StatelessWidget {
   /// The docked card page: a 44px bar, then content that sizes to itself up to
   /// the panel's height.
   Widget _desktop(BuildContext context) {
-    final room = (_PanelMax.of(context) - (bare ? 0 : 44)).clamp(120.0, 4000.0);
+    final reserved = reservedHeight ?? (bare ? 0.0 : 44.0);
+    final room = (_PanelMax.of(context) - reserved).clamp(120.0, 4000.0);
     final bar = bare
         ? const SizedBox.shrink()
         : PanelBar(
@@ -1311,21 +1309,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     loadMutedGroups();
   }
 
-  Widget _muteSwitch() => ValueListenableBuilder<Set<String>>(
-        valueListenable: mutedGroups,
-        builder: (_, muted, __) => SettingsSwitch(
-            value: muted.contains(_group.id),
-            onChanged: (on) => setGroupMuted(_group.id, on)),
-      );
-
-  Widget _label(String t, {String? meta}) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 14, 8, 6),
-        child: Row(children: [
-          Expanded(child: Text(t, style: sans(11.5, color: AppColors.fg4))),
-          if (meta != null) Text(meta, style: mono(11.5, color: AppColors.fg4)),
-        ]),
-      );
-
   /// Desktop: a nested page in the panel. Phone: a sheet.
   Future<String?> _pickFrom(String title, List<_PickItem> items, bool radios) {
     if (!kMobile && _navKey.currentState != null) {
@@ -1499,8 +1482,8 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (tasks != null)
-          PanelGroup(children: [
-            PanelRow(
+          GroupPanelSection(children: [
+            GroupPanelRow(
               label: 'Tasks',
               icon: 'task',
               value: _openTasks == null ? null : '$_openTasks open',
@@ -1511,49 +1494,76 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
               },
             ),
           ]),
-        PanelGroup(children: [
-          for (final m in _group.members) _memberRow(m),
-          PanelRow(
-            label: 'Lead',
-            icon: 'crown',
-            value: _leadName() ?? 'None',
-            chevron: true,
-            onTap: _busy ? null : _pickLead,
-          ),
-          PanelRow(
-            label: 'Add member',
-            icon: 'user-plus',
-            chevron: true,
-            onTap: _busy ? null : _pickAdd,
-          ),
-        ]),
-        const PanelFootnote(
-            'A lead answers first. Remove a member with the cross on its row.'),
-        _label('This group'),
-        PanelGroup(children: [
-          PanelRow(
-            minHeight: 44,
-            label: 'Mute',
-            icon: 'bell-off',
-            sub: 'No notifications for mentions; still shows in the sidebar',
-            trailing: _muteSwitch(),
-          ),
-          PanelRow(
-              label: 'Delete group',
-              icon: 'trash',
-              danger: true,
-              onTap: _deleteGroup),
-        ]),
+        GroupPanelSection(
+          header: 'Members',
+          footer:
+              'A lead answers first. Remove a member with the cross on its row.',
+          children: [
+            for (final m in _group.members) _memberRow(m),
+            GroupPanelRow(
+              label: 'Lead',
+              icon: 'crown',
+              value: _leadName() ?? 'None',
+              chevron: true,
+              onTap: _busy ? null : _pickLead,
+            ),
+            GroupPanelRow(
+              label: 'Add member',
+              icon: 'user-plus',
+              chevron: true,
+              onTap: _busy ? null : _pickAdd,
+            ),
+          ],
+        ),
+        GroupPanelSection(
+          header: 'This group',
+          bottom: 24,
+          children: [
+            ValueListenableBuilder<Set<String>>(
+              valueListenable: mutedGroups,
+              builder: (_, muted, __) {
+                final on = muted.contains(_group.id);
+                return GroupPanelRow(
+                  label: 'Mute',
+                  icon: on ? 'bell-off' : 'bell',
+                  sub:
+                      'No notifications for mentions; still shows in the sidebar',
+                  trailing: SettingsSwitch(
+                      value: on, onChanged: (v) => setGroupMuted(_group.id, v)),
+                );
+              },
+            ),
+          ],
+        ),
+        GroupPanelSection(
+          bottom: 0,
+          children: [
+            GroupPanelRow(
+                label: 'Delete group',
+                icon: 'trash',
+                danger: true,
+                onTap: _deleteGroup),
+          ],
+        ),
       ],
     );
   }
 
   Widget _memberRow(GroupMember m) {
     final lead = m.id == _group.lead;
-    return _MemberRow(
+    return GroupPanelMemberRow(
       avatar: m.isAgent
           ? AgentMochi(m.id, size: 24)
-          : AppIcon('user', size: 16, color: AppColors.fg3),
+          : Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.fg1.withValues(alpha: 0.06),
+                shape: BoxShape.circle,
+              ),
+              child: AppIcon('user', size: 13, color: AppColors.fg2),
+            ),
       name: _name(m.id, m.kind),
       role: m.isHuman ? 'Owner' : (lead ? 'Lead' : 'Member'),
       status: GroupMemberStatus(client: widget.client, member: m),
@@ -1771,6 +1781,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       closeIcon: 'panel-right',
       closeTooltip: 'Hide panel',
       bare: widget.docked,
+      reservedHeight: widget.docked ? PaneRow.height : null,
       children: [
         GroupPanelHero(
           group: _group,
@@ -1781,18 +1792,15 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       ],
     );
     if (!kMobile && widget.docked) {
-      final room = (_PanelMax.of(context) - PaneRow.height)
-          .clamp(120.0, 4000.0)
-          .toDouble();
+      // The page frame below owns the same height cap. Measuring it again here
+      // uses the State context above _DesktopPanelShell's _PanelMax and makes
+      // the cap 56px too small.
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _groupPanelBar(hide),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: room),
-            child: body,
-          ),
+          body,
         ],
       );
     }
@@ -1817,63 +1825,6 @@ class _RenameButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           alignment: Alignment.center,
           child: Text('Rename', style: sans(12, color: AppColors.fg3)),
-        ),
-      );
-}
-
-/// A member row: 24px avatar, name over its role, and a cross on hover.
-class _MemberRow extends StatefulWidget {
-  const _MemberRow(
-      {required this.avatar,
-      required this.name,
-      this.role,
-      this.status,
-      this.onRemove});
-  final Widget avatar;
-  final String name;
-  final String? role;
-  final Widget? status;
-  final VoidCallback? onRemove;
-
-  @override
-  State<_MemberRow> createState() => _MemberRowState();
-}
-
-class _MemberRowState extends State<_MemberRow> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: SizedBox(
-          height: 28,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s8),
-            child: Row(children: [
-              SizedBox.square(
-                  dimension: 24, child: Center(child: widget.avatar)),
-              SizedBox(width: S.s8),
-              Expanded(
-                child: Text(widget.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        weight: FontWeight.w500, color: AppColors.fg1)),
-              ),
-              if ((widget.role ?? '').isNotEmpty) ...[
-                SizedBox(width: S.s8),
-                Text(widget.role!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(11, color: AppColors.fg3)),
-              ],
-              SizedBox(width: S.s8),
-              _hover && widget.onRemove != null
-                  ? PanelBarButton('x', 'Remove from group', widget.onRemove)
-                  : (widget.status ?? const SizedBox.shrink()),
-            ]),
-          ),
         ),
       );
 }

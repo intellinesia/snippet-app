@@ -97,13 +97,21 @@ class ArtifactPlaceholder extends StatelessWidget {
     final label = artifactTypeLabel(kind, name);
     final glyph = _glyphFor(kind, label);
     final h = width * 1.25;
+    // Cards sometimes clamp the tile height below its natural 1.25 aspect.
+    // Scale the whole page down in that case instead of squeezing its contents
+    // into a fractional-height column.
+    Widget fit(Widget child) => SizedBox(
+          width: width,
+          height: h,
+          child: FittedBox(fit: BoxFit.scaleDown, child: child),
+        );
     if (kind == 'collection') {
       // Two pages inside the same footprint as one, so grids stay aligned.
       final inner = width * 0.86;
       return Semantics(
         label: 'Collection',
         excludeSemantics: true,
-        child: SizedBox(
+        child: fit(SizedBox(
           width: width,
           height: h,
           child: Stack(children: [
@@ -121,13 +129,13 @@ class ArtifactPlaceholder extends StatelessWidget {
                 bottom: 0,
                 child: _page(inner, inner * 1.25, glyph, label)),
           ]),
-        ),
+        )),
       );
     }
     return Semantics(
       label: '$label file',
       excludeSemantics: true,
-      child: _page(width, h, glyph, label),
+      child: fit(_page(width, h, glyph, label)),
     );
   }
 
@@ -154,6 +162,7 @@ class ArtifactPlaceholder extends StatelessWidget {
                   child: Text(label,
                       maxLines: 1,
                       style: mono(width * 0.2,
+                          height: 1.05,
                           color:
                               glyph == null ? AppColors.fg1 : AppColors.fg2)),
                 ),

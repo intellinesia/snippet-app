@@ -1,0 +1,8 @@
+dark: member separators y=[270, 327, 384]; heights=[56, 56, 56] px
+dark: member title x=[56, 56, 57]; trailing ink right x=[273, 273, 273]; outer gutters=(8, 8) px
+dark: muted small-text contrast 6.37:1 on row surface, 7.16:1 on panel background
+dark: primary row-text contrast 12.82:1 on row surface
+light: member separators y=[270, 327, 384]; heights=[56, 56, 56] px
+light: member title x=[57, 57, 57]; trailing ink right x=[273, 273, 273]; outer gutters=(8, 8) px
+light: muted small-text contrast 5.98:1 on row surface, 6.54:1 on panel background
+light: primary row-text contrast 14.94:1 on row surface
