@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../agent_character.dart';
+import '../agent_directory.dart';
 import '../api.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -113,8 +114,9 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
       _error = null;
     });
     try {
-      await widget.client.buildCoordinationAgent(prompt,
+      final buildId = await widget.client.buildCoordinationAgent(prompt,
           nickname: _nickname.text.trim(), character: _character);
+      watchAgentBuild(widget.client, buildId);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {

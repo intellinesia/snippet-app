@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../motion_routes.dart';
+import '../agent_directory.dart';
 import '../api.dart';
 import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
@@ -139,6 +140,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   bool loading = true;
   bool busy = false;
   late final Swr<List<GroupSummary>> _groups;
+  late final Swr<List<CoordinationAgent>> _agentFeed;
+  List<CoordinationAgent>? _appliedAgents;
   final Set<String> _expandedAgentRows = <String>{};
   final Set<String> _expandedGroupRows = <String>{};
 
@@ -179,6 +182,36 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     if (mounted) setState(() {});
   }
 
+  void _applyAgentList(List<CoordinationAgent> all) {
+    _appliedAgents = all;
+    // Lead is excluded: it has its own pinned chat, so it is not
+    // one of the workers this panel lists.
+    agents = [
+      for (final a in all)
+        if (!a.isLead)
+          _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
+    ];
+    _mc = all.where((a) => a.isLead).firstOrNull;
+    _mcLast = _mc?.lastMessage;
+  }
+
+  void _onAgentFeed() {
+    if (!mounted) return;
+    final all = _agentFeed.data;
+    final fresh = all != null && !identical(all, _appliedAgents);
+    if (fresh) _applyAgentList(all);
+    final feedError = _agentFeed.error;
+    setState(() {
+      error = feedError == null ? null : '$feedError';
+      loading = all == null && feedError == null;
+    });
+    if (fresh) {
+      _remember();
+      _notifyAgentCount();
+      unawaited(_loadDmLast());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -191,6 +224,14 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         if (mounted) setState(() {});
       },
     );
+    final warmDirectory = widget.client.swr
+            .entry<List<CoordinationAgent>>(coordinationAgentsSwrKey)
+        .data != null;
+    // Start a warm-remount refresh before subscribing below; its first
+    // notification must not reach setState while initState is still running.
+    if (warmDirectory) unawaited(refreshCoordinationAgents(widget.client));
+    _agentFeed =
+        watchCoordinationAgents(widget.client, onChange: _onAgentFeed);
     final memo = _memo[widget.client.baseUrl];
     final cached =
         memo == null ? widget.client.cachedCoordinationAgents() : null;
@@ -204,10 +245,14 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _mc = cached.where((a) => a.isLead).firstOrNull;
       _mcLast = _mc?.lastMessage;
     }
+    final live = _agentFeed.data;
+    if (live != null) {
+      _applyAgentList(live);
+      unawaited(_loadDmLast());
+    }
     // Seeded rows were already seen; don't replay the entrance.
     if (agents.isNotEmpty) _shownAt = DateTime.fromMillisecondsSinceEpoch(0);
     _notifyAgentCount();
-    refresh();
   }
 
   Future<void> _deleteAgent(CoordinationAgent agent) async {
@@ -236,6 +281,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   void dispose() {
     Pins.instance.removeListener(_onPinsChanged);
     _groups.dispose();
+    _agentFeed.dispose();
     super.dispose();
   }
 
@@ -348,29 +394,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         error = null;
       });
     }
-    try {
-      final all = await widget.client.coordinationAgents();
-      if (!mounted) return;
-      setState(() {
-        // Lead is excluded: it has its own pinned chat, so it is not
-        // one of the workers this panel lists.
-        agents = [
-          for (final a in all)
-            if (!a.isLead)
-              _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
-        ];
-        _mc = all.where((a) => a.isLead).firstOrNull;
-        _mcLast = _mc?.lastMessage;
-        error = null;
-      });
-      _remember();
-      _notifyAgentCount();
-      unawaited(_loadDmLast());
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
+    await _agentFeed.refresh();
   }
 
   void _remember() => _memo[widget.client.baseUrl] =
@@ -471,17 +495,12 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         await Future<void>.delayed(const Duration(seconds: 3));
         if (!mounted) return;
         try {
-          final latest = (await widget.client.coordinationAgents())
-              .where((a) => !a.isLead)
-              .toList();
+          await _agentFeed.refresh();
           if (!mounted) return;
-          if (latest.any((a) => !before.contains(a.id))) {
-            await refresh();
+          if (agents.any((a) => !before.contains(a.id))) {
             if (mounted) toast(context, 'New agent is ready');
             return;
           }
-          setState(() => agents = latest);
-          _notifyAgentCount();
         } catch (_) {}
       }
       if (mounted) {

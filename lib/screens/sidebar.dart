@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../agent_directory.dart';
 import '../api.dart';
 import '../crew_status.dart';
 import '../drafts.dart';
@@ -32,6 +33,7 @@ import 'agent_view_mode.dart' show activeShellPlace;
 import 'all_agents_view.dart';
 import '../panel.dart' show presentScreen;
 import '../shell_panel.dart' show ShellPanelPurpose;
+import '../swr.dart';
 import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
 import 'mobile_home/quiet_home.dart';
 import 'mobile_home/quiet_lists.dart';
@@ -325,21 +327,33 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     } catch (_) {}
   }
 
-  List<CoordinationAgent> _heroAgents = const [];
   List<GroupSummary> _heroGroups = const [];
-  DateTime? _heroAgentsAt;
+  DateTime? _heroGroupsAt;
+  Swr<List<CoordinationAgent>>? _heroAgentFeed;
+  DaemonClient? _heroAgentClient;
+
+  List<CoordinationAgent> get _heroAgents =>
+      _heroAgentFeed?.data ?? const <CoordinationAgent>[];
+
+  void _syncHeroAgentFeed() {
+    final client = kMobile ? widget.client : null;
+    if (identical(client, _heroAgentClient)) return;
+    _heroAgentFeed?.dispose();
+    _heroAgentClient = client;
+    _heroAgentFeed = client == null
+        ? null
+        : watchCoordinationAgents(client, onChange: () {
+            if (mounted) setState(() {});
+          });
+  }
 
   Future<void> _loadHeroAgents() async {
     final client = widget.client;
-    final at = _heroAgentsAt;
+    final at = _heroGroupsAt;
     final now = DateTime.now();
     if (client == null) return;
     if (at != null && now.difference(at) < const Duration(minutes: 1)) return;
-    _heroAgentsAt = now;
-    try {
-      final all = await client.coordinationAgents();
-      if (mounted) setState(() => _heroAgents = all);
-    } catch (_) {}
+    _heroGroupsAt = now;
     try {
       final g = await client.groups();
       if (mounted) setState(() => _heroGroups = g);
@@ -386,6 +400,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     Pins.instance.addListener(_onDrafts);
     _loadProviders();
     _mountedHomes.add(_slot(_currentHome));
+    _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
     if (!kMobile) sidebarAgentsFirst.addListener(_onAgentsList);
   }
@@ -398,6 +413,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       _lastSeen =
           '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
     }
+    _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
     if (oldWidget.client != widget.client ||
         (widget.sessions ?? const <SessionInfo>[]).any((s) =>
@@ -406,7 +422,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       _loadProviders();
     }
     if (oldWidget.mobileHome != widget.mobileHome) {
-      if (kMobile) _loadHeroAgents();
+      if (kMobile) {
+        _loadHeroAgents();
+        final feed = _heroAgentFeed;
+        if (feed != null) unawaited(feed.revalidate().then((_) {}));
+      }
       if (_slot(widget.mobileHome) == _slot(_currentHome)) {
         _currentHome = widget.mobileHome;
       } else if (widget.mobileHome != _currentHome) {
@@ -463,6 +483,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     sidebarAgentsFirst.removeListener(_onAgentsList);
     Drafts.instance.removeListener(_onDrafts);
     Pins.instance.removeListener(_onDrafts);
+    _heroAgentFeed?.dispose();
     _homeAnimC?.dispose();
     _renameCtl.dispose();
     _renameFocus.dispose();

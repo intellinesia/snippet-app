@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../agent_character.dart';
+import '../../agent_directory.dart';
 import '../../api.dart';
 import '../../chat/signal_row.dart' show prettyModel, prettyProfile;
 import '../../mobile_kit.dart';
@@ -67,8 +68,9 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
         ? role
         : '$name: ${role.isEmpty ? 'a general purpose agent' : role}, working as a named member of the crew.';
     try {
-      await widget.client.buildCoordinationAgent(prompt,
+      final buildId = await widget.client.buildCoordinationAgent(prompt,
           nickname: name, character: _character);
+      watchAgentBuild(widget.client, buildId);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {

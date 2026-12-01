@@ -55,6 +55,20 @@ class TaskVerdictConflict implements Exception {
 /// Last-seen session rows, so a session opens with its real header at once.
 final Map<String, SessionInfo> knownSessions = {};
 
+/// The asynchronous task id in a `POST /agents/build` 202 response.
+String? agentBuildTaskId(String responseBody) {
+  try {
+    final body = jsonDecode(responseBody);
+    if (body is Map) {
+      final task = body['task_id'], build = body['build_id'];
+      final id = task is String ? task : (build is String ? build : null);
+      final trimmed = id?.trim() ?? '';
+      return trimmed.isEmpty ? null : trimmed;
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Decodes a canvas snapshot; bodies over 512 KB go to a background isolate.
 Future<Map<String, dynamic>> decodeCanvasBody(String body) async {
   final d = body.length > 512 * 1024
@@ -2018,7 +2032,10 @@ class DaemonClient {
   }
 
   /// POST /agents/build — ask the runtime to research and build an agent from one prompt.
-  Future<void> buildCoordinationAgent(String prompt,
+  ///
+  /// The build runs asynchronously. Returns its coordination task id so the UI
+  /// can refresh the agent directory when registration actually completes.
+  Future<String?> buildCoordinationAgent(String prompt,
       {String? nickname, String? character}) async {
     final r = await _post(
       _uri('/agents/build'),
@@ -2030,6 +2047,7 @@ class DaemonClient {
       }),
     );
     if (r.statusCode != 202) throw _err('build coordination agent', r);
+    return agentBuildTaskId(r.body);
   }
 
   /// POST /coordination/direct/messages — send a direct message to an agent.

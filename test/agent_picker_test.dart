@@ -18,11 +18,12 @@ class _Client extends DaemonClient {
   bool failSave = false;
 
   @override
-  Future<void> buildCoordinationAgent(String prompt,
+  Future<String?> buildCoordinationAgent(String prompt,
       {String? nickname, String? character}) async {
     this.prompt = prompt;
     nick = nickname;
     built = character;
+    return null;
   }
 
   @override
