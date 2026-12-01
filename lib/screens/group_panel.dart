@@ -12,6 +12,60 @@ import '../widgets.dart';
 /// too faint there, so the panel uses a step between fg2 and fg3.
 Color get _muted => Color.lerp(AppColors.fg2, AppColors.fg3, 0.25)!;
 
+/// The small lead mark shown inline after a group member's name. Its layout
+/// size follows the surrounding text scaler, so system text scaling keeps the
+/// same proportions on desktop and phone widths.
+class GroupLeadCrown extends StatelessWidget {
+  const GroupLeadCrown({super.key, required this.textSize});
+
+  final double textSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(textSize);
+    return Semantics(
+      label: 'Group lead',
+      child: Tooltip(
+        message: 'Group lead',
+        child:
+            AppIcon('crown', size: size, color: AppColors.accent, filled: true),
+      ),
+    );
+  }
+}
+
+/// A member name with the lead crown immediately after the visible text. The
+/// loose flexible text ellipsizes before the crown, keeping the mark visible
+/// for long names without pushing it to the far edge for short names.
+class GroupPanelMemberName extends StatelessWidget {
+  const GroupPanelMemberName({
+    super.key,
+    required this.name,
+    required this.style,
+    this.isLead = false,
+  });
+
+  final String name;
+  final TextStyle style;
+  final bool isLead;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            fit: FlexFit.loose,
+            child: Text(name,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ),
+          if (isLead) ...[
+            SizedBox(width: S.s6),
+            GroupLeadCrown(textSize: style.fontSize ?? 14),
+          ],
+        ],
+      );
+}
+
 /// Desktop group panel hero: a compact group mark, title, and count line.
 class GroupPanelHero extends StatelessWidget {
   const GroupPanelHero({
@@ -310,22 +364,23 @@ class _GroupPanelRowState extends State<GroupPanelRow> {
   }
 }
 
-/// A member row: a 28px leading slot, name over role, and presence trailing.
-/// Removal appears only on hover, row focus, keyboard focus, or long press;
-/// an ordinary row tap is never destructive.
+/// A member row: a 28px leading slot, the member name (with a crown for the
+/// group lead), and presence trailing. Removal appears only on hover, row
+/// focus, keyboard focus, or long press; an ordinary row tap is never
+/// destructive.
 class GroupPanelMemberRow extends StatefulWidget {
   const GroupPanelMemberRow({
     super.key,
     required this.avatar,
     required this.name,
-    required this.role,
+    this.isLead = false,
     this.status,
     this.onRemove,
   });
 
   final Widget avatar;
   final String name;
-  final String role;
+  final bool isLead;
   final Widget? status;
   final VoidCallback? onRemove;
 
@@ -360,10 +415,10 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow> {
             curve: Motion.enter,
             color: active ? AppColors.surface3 : Colors.transparent,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
+              constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
                 padding:
-                    EdgeInsets.symmetric(horizontal: S.of(10), vertical: 9),
+                    EdgeInsets.symmetric(horizontal: S.of(10), vertical: 6),
                 child: Row(children: [
                   SizedBox(
                     width: 28,
@@ -378,23 +433,13 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow> {
                   ),
                   SizedBox(width: S.of(10)),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(widget.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(13,
-                                weight: FontWeight.w500,
-                                height: 18 / 13,
-                                color: AppColors.fg1)),
-                        const SizedBox(height: 2),
-                        Text(widget.role,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(12, height: 16 / 12, color: _muted)),
-                      ],
+                    child: GroupPanelMemberName(
+                      name: widget.name,
+                      isLead: widget.isLead,
+                      style: sans(13,
+                          weight: FontWeight.w500,
+                          height: 18 / 13,
+                          color: AppColors.fg1),
                     ),
                   ),
                   SizedBox(width: S.s8),

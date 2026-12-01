@@ -147,6 +147,9 @@ void _phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+Finder _groupLeadTooltip() => find.byWidgetPredicate(
+    (widget) => widget is Tooltip && widget.message == 'Group lead');
+
 void main() {
   testWidgets('group sheet lists members and Add member calls updateGroup',
       (tester) async {
@@ -168,7 +171,11 @@ void main() {
     expect(find.textContaining('2 members'), findsOneWidget);
     expect(find.text('You'), findsWidgets);
     expect(find.text('Revenue Scout'), findsWidgets);
-    expect(find.text('Leads the group'), findsOneWidget);
+    expect(_groupLeadTooltip(), findsOneWidget);
+    expect(find.text('Leads the group'), findsNothing);
+    expect(find.text('Owner'), findsNothing);
+    expect(find.text('Admin'), findsNothing);
+    expect(find.text('Member'), findsNothing);
 
     await tester.tap(find.text('Add member'));
     await tester.pumpAndSettle();
@@ -179,7 +186,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('docked group panel opens Add member and Lead as nested pages',
+  testWidgets('docked group panel opens Add member as a nested page',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -200,6 +207,8 @@ void main() {
       ),
     )));
     await tester.pumpAndSettle();
+    expect(_groupLeadTooltip(), findsOneWidget);
+
     await tester.tap(find.text('Add member'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
@@ -211,13 +220,8 @@ void main() {
     expect(find.textContaining("3 members"), findsOneWidget);
 
     await _shot(tester, 'group_members');
-    await tester.tap(find.text('Lead').last);
-    await tester.pumpAndSettle();
-    expect(find.text('Group lead'), findsWidgets);
-    await _shot(tester, 'group_lead_page');
-    await tester.tap(find.text('Snippet').last);
-    await tester.pumpAndSettle();
-    expect(client.leads, ['snippet']);
+    expect(find.text('Lead'), findsNothing);
+    expect(_groupLeadTooltip(), findsOneWidget);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -15,7 +15,7 @@ Widget _rowHarness({required VoidCallback onRemove}) => MaterialApp(
                 GroupPanelMemberRow(
                   avatar: const SizedBox.square(dimension: 24),
                   name: 'Acra | Harness Architect',
-                  role: 'Lead',
+                  isLead: true,
                   status: const Text('Idle'),
                   onRemove: onRemove,
                 ),
@@ -33,7 +33,7 @@ void main() {
     await tester.pumpWidget(_rowHarness(onRemove: () => removed = true));
     await tester.pumpAndSettle();
 
-    expect(tester.getSize(find.byType(GroupPanelMemberRow)).height, 56);
+    expect(tester.getSize(find.byType(GroupPanelMemberRow)).height, 44);
     expect(tester.getSize(find.byType(InkResponse)).width,
         greaterThanOrEqualTo(32));
 

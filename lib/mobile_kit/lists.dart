@@ -52,6 +52,7 @@ class MkRow extends StatelessWidget {
     this.subtitleWidget,
     this.time,
     this.trailing,
+    this.titleWidget,
     this.onTap,
     this.onLongPress,
     this.mono = false,
@@ -67,6 +68,9 @@ class MkRow extends StatelessWidget {
   final Widget? subtitleWidget;
   final String? time;
   final Widget? trailing;
+
+  /// Replaces the standard title text when a row needs inline accessories.
+  final Widget? titleWidget;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -94,10 +98,11 @@ class MkRow extends StatelessWidget {
       children: [
         Row(children: [
           Expanded(
-            child: Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mkRowTitle(color: titleColor)),
+            child: titleWidget ??
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mkRowTitle(color: titleColor)),
           ),
           if (time != null) ...[
             const SizedBox(width: 8),
