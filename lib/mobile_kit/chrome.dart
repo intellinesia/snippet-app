@@ -104,6 +104,14 @@ class _MkPageState extends State<MkPage> {
         child: scroll,
       );
     }
+    // MkPage already reserves the status-bar height in its first spacer. Keep
+    // that inset out of embedded screens so a host-level page and a pushed
+    // page measure their content from the same large-title baseline.
+    scroll = MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: scroll,
+    );
     final bar = SizedBox(
       height: top + barH,
       child: Stack(children: [
@@ -284,9 +292,8 @@ class _MkTabBarState extends State<MkTabBar> {
                 duration: _dragX != null || reduced
                     ? Duration.zero
                     : (kAndroidLook ? Motion.base : Motion.open),
-                curve: kAndroidLook
-                    ? Easing.emphasizedDecelerate
-                    : Motion.enter,
+                curve:
+                    kAndroidLook ? Easing.emphasizedDecelerate : Motion.enter,
                 left: centre - pill.width / 2,
                 width: pill.width,
                 height: pill.height,
@@ -325,8 +332,8 @@ class _MkTabBarState extends State<MkTabBar> {
             decoration: BoxDecoration(
                 color: AppColors.fg1, borderRadius: r, boxShadow: shadow),
             child: Center(
-                child: AppIcon(widget.composeIcon,
-                    size: 24, color: MK.onPrimary)),
+                child:
+                    AppIcon(widget.composeIcon, size: 24, color: MK.onPrimary)),
           ),
         ),
       );

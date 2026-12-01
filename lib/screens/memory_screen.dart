@@ -298,6 +298,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
         scopeKey: open,
         scope: scope,
         hideSubtitle: true,
+        topPad: S.s12,
       );
       if (SettingsChromeScope.of(context)) {
         return SettingsBreadcrumbHost(
@@ -597,7 +598,8 @@ class _ScopeViewState extends State<_ScopeView> {
         children: [
           if (s != null && !widget.hideSubtitle)
             Padding(
-              padding: EdgeInsets.fromLTRB(side + S.s4, widget.topPad, side, S.s8),
+              padding:
+                  EdgeInsets.fromLTRB(side + S.s4, widget.topPad, side, S.s8),
               child: Text(scopeStatus(s),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -623,23 +625,24 @@ class _ScopeViewState extends State<_ScopeView> {
               ),
             )
           else
-          Padding(
-            padding: EdgeInsets.fromLTRB(side, 0, side, S.of(10)),
-            child: Row(children: [
-              Pills<_Tab>(
-                items: const [
-                  (_Tab.memory, 'Memory'),
-                  (_Tab.files, 'Files'),
-                  (_Tab.history, 'History'),
-                ],
-                selected: _tab,
-                onSelect: (t) {
-                  setState(() => _tab = t);
-                  if (t == _Tab.history && _history == null) _loadHistory();
-                },
-              ),
-            ]),
-          ),
+            Padding(
+              key: const ValueKey('memory-scope-tabs'),
+              padding: EdgeInsets.fromLTRB(side, 0, side, S.of(10)),
+              child: Row(children: [
+                Pills<_Tab>(
+                  items: const [
+                    (_Tab.memory, 'Memory'),
+                    (_Tab.files, 'Files'),
+                    (_Tab.history, 'History'),
+                  ],
+                  selected: _tab,
+                  onSelect: (t) {
+                    setState(() => _tab = t);
+                    if (t == _Tab.history && _history == null) _loadHistory();
+                  },
+                ),
+              ]),
+            ),
           Expanded(
             child: Swap(
               stateKey: '$_tab:$_path:${_content != null}',
@@ -815,7 +818,10 @@ class _ScopeViewState extends State<_ScopeView> {
         if (memoryEntryMatches(e, _search.text)) e
     ];
     final q = _search.text.trim();
-    final topics = [for (final e in shown) if (e.file != null) e];
+    final topics = [
+      for (final e in shown)
+        if (e.file != null) e
+    ];
     final days = <String, List<MemoryEntry>>{};
     for (final e in shown) {
       if (e.file != null) continue;

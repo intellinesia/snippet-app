@@ -78,6 +78,24 @@ enum SnippetTheme {
       .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: weight))
   }
 
+  static func flutterAssetURL(_ relative: String) -> URL? {
+    let roots: [URL?] = [
+      Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks/App.framework/Resources/flutter_assets"),
+      Bundle.main.resourceURL?.appendingPathComponent("flutter_assets"),
+    ]
+    for root in roots {
+      guard let root else { continue }
+      let url = root.appendingPathComponent(relative)
+      if FileManager.default.fileExists(atPath: url.path) { return url }
+    }
+    return nil
+  }
+
+  static func flutterAssetImage(_ relative: String) -> NSImage? {
+    guard let url = flutterAssetURL(relative) else { return nil }
+    return NSImage(contentsOf: url)
+  }
+
   static func sans(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
     NSFont.systemFont(ofSize: size, weight: weight)
   }
@@ -133,7 +151,54 @@ extension NSBezierPath {
   }
 }
 
-// MARK: - Shared Mochi Vector Renderer (ported 1:1 from lib/mochi.dart)
+// MARK: - Current Agent Character Renderer
+
+/// Snippet's app UI composites characters from the roster assets. The native
+/// menu bar and notch reuse the same plates instead of the retired vector
+/// Mochi. Character 01 is Snippet's own mark; eyes are the roster's glossy
+/// black open state. If WebP decoding is unavailable the callers fall back to
+/// the vector renderer rather than showing a blank control.
+enum AgentCharacterRenderer {
+  private static let body = SnippetTheme.flutterAssetImage("assets/avatars/01/body-256.webp")
+  private static let eye = SnippetTheme.flutterAssetImage("assets/avatars/eyes/glossy-black-open.webp")
+
+  // Roster geometry for character 01, mirrored from assets/avatars/roster.json.
+  private static let eyeXs: [CGFloat] = [0.3807, 0.6193]
+  private static let eyeY: CGFloat = 0.6297
+  private static let eyeHalf: CGFloat = 0.132 / 0.72
+
+  static func draw(in rect: NSRect) -> Bool {
+    guard let body, let eye else { return false }
+    body.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+    let box = 2 * eyeHalf * min(rect.width, rect.height)
+    for xFrac in eyeXs {
+      let x = rect.minX + (xFrac - eyeHalf) * rect.width
+      let top = (eyeY - eyeHalf) * rect.height
+      let y = rect.minY + rect.height - top - box
+      eye.draw(
+        in: NSRect(x: x, y: y, width: box, height: box),
+        from: .zero,
+        operation: .sourceOver,
+        fraction: 1)
+    }
+    return true
+  }
+
+  static func image(size: NSSize) -> NSImage? {
+    guard body != nil, eye != nil else { return nil }
+    let image = NSImage(size: size)
+    image.lockFocus()
+    let drawn = draw(in: NSRect(origin: .zero, size: size))
+    image.unlockFocus()
+    if !drawn { return nil }
+    image.isTemplate = false
+    return image
+  }
+
+  static let menuBarStill: NSImage? = image(size: NSSize(width: 20, height: 20))
+}
+
+// MARK: - Legacy Vector Mochi Fallback
 
 enum MochiRenderer {
   /// Draws Snippet's Mochi mascot inside `rect` (in unflipped or flipped coordinates).
@@ -315,6 +380,9 @@ enum MochiRenderer {
   }()
 
   static func makeMenuBarFrame(playTime: Double) -> (Int, NSImage) {
+    if let image = AgentCharacterRenderer.menuBarStill {
+      return (0, image)
+    }
     let period = 1.4
     let norm = (playTime.truncatingRemainder(dividingBy: period)) / period
     let idx = max(0, min(menuBarFrames.count - 1, Int(norm * Double(menuBarFrames.count))))
@@ -3113,12 +3181,15 @@ final class NotchHomeMochi: NSView {
       tile.stroke()
     }
     let inset = onDisc ? bounds.width * 0.21 : 0
-    MochiRenderer.drawMochi(
-      in: bounds.insetBy(dx: inset, dy: inset),
-      bodyColor: onDisc ? NSColor(srgbRed: 0.98, green: 0.80, blue: 0.65, alpha: 1) : fill,
-      leafColor: NSColor(srgbRed: 0.50, green: 0.82, blue: 0.65, alpha: 1),
-      eyeColor: NSColor(srgbRed: 0.08, green: 0.09, blue: 0.11, alpha: 1),
-      blushColor: nil)
+    let rect = bounds.insetBy(dx: inset, dy: inset)
+    if !AgentCharacterRenderer.draw(in: rect) {
+      MochiRenderer.drawMochi(
+        in: rect,
+        bodyColor: onDisc ? NSColor(srgbRed: 0.98, green: 0.80, blue: 0.65, alpha: 1) : fill,
+        leafColor: NSColor(srgbRed: 0.50, green: 0.82, blue: 0.65, alpha: 1),
+        eyeColor: NSColor(srgbRed: 0.08, green: 0.09, blue: 0.11, alpha: 1),
+        blushColor: nil)
+    }
   }
 }
 
