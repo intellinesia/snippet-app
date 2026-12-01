@@ -86,3 +86,6 @@ test/**/goldens*/
 
 # Throwaway screen renders; never commit them.
 /previews_*/
+
+# Local visual-QA captures; evidence, not source.
+/out/
