@@ -315,8 +315,11 @@ class MkGroupRow extends StatelessWidget {
             ? null
             : bareIcon
                 ? SizedBox(
-                    width: 24,
-                    child: AppIcon(icon!, size: 21, color: AppColors.fg2))
+                    width: a ? 40 : 30,
+                    height: a ? 40 : 30,
+                    child: Center(
+                        child: AppIcon(icon!,
+                            size: 21, color: AppColors.fg2)))
                 : Container(
                     width: a ? 40 : 30,
                     height: a ? 40 : 30,

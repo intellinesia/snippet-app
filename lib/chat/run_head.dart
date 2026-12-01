@@ -427,10 +427,16 @@ class ReceiptTicks extends StatelessWidget {
     return Semantics(
       label: delivered ? 'Delivered to all recipients' : 'Sent',
       excludeSemantics: true,
-      child: Icon(
-        delivered ? SolarIcons.checks : SolarIcons.check,
-        size: 13,
-        color: delivered ? AppColors.fg2 : AppColors.fg3,
+      child: SizedBox(
+        width: 14,
+        height: 14,
+        child: Center(
+          child: Icon(
+            delivered ? SolarIcons.checks : SolarIcons.check,
+            size: 13,
+            color: delivered ? AppColors.fg2 : AppColors.fg3,
+          ),
+        ),
       ),
     );
   }
@@ -478,7 +484,11 @@ class SentMeta extends StatelessWidget {
           const ReceiptTicks(delivered: false, sending: true),
         SendState.sent => const ReceiptTicks(delivered: false),
         SendState.delivered => const ReceiptTicks(delivered: true),
-        SendState.failed => Icon(SolarIcons.x, size: 13, color: AppColors.fg2),
+        SendState.failed => SizedBox(
+            width: 14,
+            height: 14,
+            child: Center(
+                child: Icon(SolarIcons.x, size: 13, color: AppColors.fg2))),
       },
       if (s == SendState.failed && onRetry != null) ...[
         const SizedBox(width: 8),
