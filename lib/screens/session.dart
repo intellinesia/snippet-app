@@ -5,6 +5,7 @@ import '../composer/composer_attachments.dart'
     show ComposerAttachmentController;
 import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';
+import '../envelope.dart';
 import '../diagnostics.dart';
 import 'session_header.dart';
 import 'package:snippet/ambient/controller.dart';

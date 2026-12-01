@@ -740,7 +740,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     var at = _events.length - 1;
     for (; at >= 0; at--) {
       final e = _events[at];
-      if (e.actorKind == 'human' || isReactionEvent(e)) continue;
+      if (e.actorKind == 'human' || isReactionEvent(e) || _isProtocolOnly(e)) {
+        continue;
+      }
       left--;
       if (left <= 0) break;
     }
@@ -842,13 +844,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static bool _isAck(CoordinationEvent e) => e.payload['auto'] == 'ack';
 
+  static bool _isProtocolOnly(CoordinationEvent e) {
+    final raw = e.payload['body'];
+    return raw is String && raw.trim().isNotEmpty && e.body.trim().isEmpty;
+  }
+
   static bool _busyPresence(Presence? p) =>
       p?.state == 'running' || p?.state == 'tool';
 
   bool get _awaitingReply {
     CoordinationEvent? last;
     for (final e in _events.reversed) {
-      if (!_isAck(e) && !isReactionEvent(e)) {
+      if (!_isAck(e) && !isReactionEvent(e) && !_isProtocolOnly(e)) {
         last = e;
         break;
       }
@@ -1101,7 +1108,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void _scrollToMessage(String eventId) {
     final visible = [
       for (final e in _events)
-        if (!isReactionEvent(e)) e
+        if (!isReactionEvent(e) && !_isProtocolOnly(e)) e
     ];
     final ctx = _messageKeys[eventId]?.currentContext;
     if (ctx != null) {
@@ -1407,7 +1414,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final visible = [
       for (final e in _events)
-        if (!isReactionEvent(e) && !_isAck(e)) e
+        if (!isReactionEvent(e) && !_isAck(e) && !_isProtocolOnly(e)) e
     ];
     if (visible.isEmpty && (kMobile || !_showHead)) {
       final caps = _agent?.capabilities ?? const <String>[];

@@ -2,6 +2,7 @@
 // omits when empty/None are treated as optional here.
 
 import 'package:flutter/foundation.dart';
+import 'envelope.dart';
 import 'markdown_preview.dart';
 import 'tool_surface.dart';
 
@@ -222,11 +223,20 @@ class SessionPr {
 /// restored before the session list knows the desk at all; the id is still
 /// authoritative enough to choose the right agent avatar.
 String? agentIdFromInboxSessionId(String? sessionId) {
-  const prefix = 'inbox-';
-  final id = sessionId ?? '';
-  if (!id.startsWith(prefix)) return null;
-  final agent = id.substring(prefix.length).trim();
-  return agent.isEmpty ? null : agent;
+  final normalized = (sessionId ?? '').replaceAll(r'\', '/').trim();
+  if (normalized.isEmpty) return null;
+  var rest = '';
+  if (normalized.startsWith('inbox-')) {
+    rest = normalized.substring('inbox-'.length);
+  } else if (normalized.startsWith('inbox/')) {
+    rest = normalized.substring('inbox/'.length);
+  } else {
+    final slash = normalized.lastIndexOf('/');
+    final leaf = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+    if (leaf.startsWith('inbox-')) rest = leaf.substring('inbox-'.length);
+  }
+  rest = rest.trim();
+  return rest.isEmpty ? null : rest;
 }
 
 /// Resolve a session id against the session list, falling back to the
@@ -1859,9 +1869,12 @@ class CoordinationEvent {
             (j['payload'] is Map ? (j['payload'] as Map)['receipts'] : null));
 
   String get body {
-    final own = payload['body'] is String ? payload['body'] as String : '';
+    final own = stripHarnessEnvelopes(
+        payload['body'] is String ? payload['body'] as String : '');
     final f = payload['forwarded_from'];
-    final text = f is Map ? (f['text'] as String? ?? '').trim() : '';
+    final text = f is Map
+        ? stripHarnessEnvelopes(f['text'] as String? ?? '').trim()
+        : '';
     if (text.isEmpty) return own;
     final kind = (f as Map)['actor_kind'] as String? ?? '';
     final from = kind == 'human' ? 'you' : (f['actor_id'] as String? ?? '');

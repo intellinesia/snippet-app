@@ -119,9 +119,14 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       for (final s in _sessions)
         if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s
     ];
-    final list = [for (final s in all) if (_keep(s)) s]
-      ..sort((a, b) => b.lastActive.compareTo(a.lastActive));
-    final needs = [for (final s in list) if (sessionNeedsYou(s)) s];
+    final list = [
+      for (final s in all)
+        if (_keep(s)) s
+    ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
+    final needs = [
+      for (final s in list)
+        if (sessionNeedsYou(s)) s
+    ];
     final running = [
       for (final s in list)
         if (!sessionNeedsYou(s) && sessionBusy(s)) s
@@ -190,7 +195,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                       children: [
                         for (var g = 0; g < groups.length; g++)
                           ..._section(groups[g].$1, groups[g].$2,
-                              first: g == 0, inset: tabRoot ? 24 : 14),
+                              first: g == 0),
                       ],
                     ),
         ),
@@ -199,13 +204,14 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   }
 
   List<Widget> _section(_Group group, List<SessionInfo> all,
-      {required bool first, required double inset}) {
+      {required bool first}) {
     // Long histories stay cheap: the count is real, the rows stop at 60.
     final rows = all.take(60);
     return [
       Padding(
-        // The same inset and 22pt mark column as the task group headings.
-        padding: EdgeInsets.fromLTRB(inset, first ? 8 : 18, inset, 6),
+        // Rows pad their content by 8; headers use the same inset so the
+        // 22pt mark columns and the labels/titles line up down the list.
+        padding: EdgeInsets.fromLTRB(8, first ? 8 : 18, 8, 6),
         child: Row(children: [
           SizedBox(width: 22, child: Center(child: _groupMark(group))),
           const SizedBox(width: 4),
@@ -312,7 +318,9 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
       final a = s.attention;
       final t = '${a?['label'] ?? a?['text'] ?? ''}'.trim();
       if (t.isNotEmpty) return _plain(t);
-      return s.status == 'in_review' ? 'Ready for review' : 'Waiting for your answer';
+      return s.status == 'in_review'
+          ? 'Ready for review'
+          : 'Waiting for your answer';
     }
     final r = (s.resultSummary ?? '').trim();
     if (r.isNotEmpty) return _plain(r);
@@ -336,7 +344,8 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
         key: const ValueKey('session-needs-dot'),
         width: 7,
         height: 7,
-        decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+        decoration:
+            BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
       );
     }
     if (sessionBusy(s)) return Spinner(size: 11, color: AppColors.fg3);
@@ -376,9 +385,9 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
                       child: ClipOval(
                           child: AgentMochi(s.displayAgentId ?? 'snippet',
                               size: rowAvatarSize(32))))),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               Expanded(
-                flex: 5,
+                flex: 4,
                 child: Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -387,27 +396,26 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
               if (summary.isNotEmpty) ...[
                 const SizedBox(width: 12),
                 Expanded(
-                  flex: 4,
+                  flex: 5,
                   child: Text(summary,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(12.5, color: AppColors.fg4)),
                 ),
               ] else
-                const Spacer(flex: 4),
+                const Spacer(flex: 5),
               const SizedBox(width: 12),
               SizedBox(
-                width: 150,
+                width: 96,
                 child: Text(who,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: sans(12, color: AppColors.fg3)),
               ),
               SizedBox(
-                  width: 22,
-                  child: mark == null ? null : Center(child: mark)),
+                  width: 18, child: mark == null ? null : Center(child: mark)),
               SizedBox(
-                width: 34,
+                width: 42,
                 child: Text(relativeTime(s.lastActive),
                     maxLines: 1,
                     textAlign: TextAlign.right,

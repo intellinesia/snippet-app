@@ -339,13 +339,20 @@ void main() {
       expect(find.byType(MessageFocusOverlay), findsOneWidget);
       final eyes = find.descendant(
           of: find.byType(MessageFocusOverlay), matching: find.text('👀'));
-      expect(t.getSize(find.ancestor(of: eyes, matching: find.byType(SizedBox)).first),
+      expect(
+          t.getSize(
+              find.ancestor(of: eyes, matching: find.byType(SizedBox)).first),
           const Size(28, 28));
-      expect(t.getSize(find.ancestor(
-              of: find.descendant(
-                  of: find.byType(MessageFocusOverlay),
-                  matching: find.text('Reply')),
-              matching: find.byType(SizedBox)).first).height,
+      expect(
+          t
+              .getSize(find
+                  .ancestor(
+                      of: find.descendant(
+                          of: find.byType(MessageFocusOverlay),
+                          matching: find.text('Reply')),
+                      matching: find.byType(SizedBox))
+                  .first)
+              .height,
           28);
 
       await t.tap(eyes);
@@ -462,6 +469,37 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('swiping right quotes agent and human messages for reply',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final client = _FakeClient([
+        _ev('a1', 1, 'agent', 'Can you review this plan?'),
+        _ev('h1', 2, 'human', 'Yes, I will look now.'),
+      ]);
+      await _open(t, client);
+
+      await t.drag(
+          find.text('Can you review this plan?'), const Offset(100, 0));
+      await _pumpFrames(t);
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      expect(find.text('Replying to Growth'), findsOneWidget);
+
+      await t.tap(find.byTooltip('Clear reply'));
+      await _pumpFrames(t);
+      expect(find.byType(PendingReplyBanner), findsNothing);
+
+      await t.drag(find.text('Yes, I will look now.'), const Offset(100, 0));
+      await _pumpFrames(t);
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      expect(find.text('Replying to yourself'), findsOneWidget);
 
       await t.pumpWidget(const SizedBox());
     } finally {

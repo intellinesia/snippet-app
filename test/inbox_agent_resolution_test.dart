@@ -28,15 +28,23 @@ void main() {
       });
 
       expect(session.displayAgentId, 'writer');
-      expect(displayAgentIdForSessionId('project-session', [session]), 'writer');
+      expect(
+          displayAgentIdForSessionId('project-session', [session]), 'writer');
       expect(worked.displayAgentId, 'runner');
       expect(displayAgentIdForSessionId('worked-session', [worked]), 'runner');
     });
 
-    test('non-desk sessions do not invent an agent when metadata is absent', () {
+    test('non-desk sessions do not invent an agent when metadata is absent',
+        () {
       expect(agentIdFromInboxSessionId('project-session'), isNull);
       expect(displayAgentIdForSessionId('project-session', const []), isNull);
       expect(agentIdFromInboxSessionId('inbox-'), isNull);
+    });
+
+    test('resolves normalized and path-shaped inbox ids', () {
+      expect(agentIdFromInboxSessionId('inbox/acra'), 'acra');
+      expect(agentIdFromInboxSessionId('/tmp/work/inbox-acra'), 'acra');
+      expect(agentIdFromInboxSessionId(r'C:\work\inbox-acra'), 'acra');
     });
   });
 }

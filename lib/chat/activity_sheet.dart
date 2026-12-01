@@ -397,10 +397,8 @@ Widget _well({required Widget child, bool clip = false}) {
 /// The command without its setup (cd, export, ulimit), first line only.
 String _coreCommand(String raw) {
   final line = raw.trim().split('\n').first.trim();
-  final parts = line
-      .split(RegExp(r'\s*(?:;|&&)\s*'))
-      .where((p) => p.isNotEmpty)
-      .toList();
+  final parts =
+      line.split(RegExp(r'\s*(?:;|&&)\s*')).where((p) => p.isNotEmpty).toList();
   final setup = RegExp(r'^(?:(?:cd|export|ulimit|source|set)\s|[A-Za-z_]\w*=)');
   final core = parts.where((p) => !setup.hasMatch(p)).toList();
   return (core.isEmpty ? parts : core).join('; ');
@@ -417,6 +415,9 @@ String? _stepSub(ToolStep s, String title) {
     final c = _coreCommand((a['command'] ?? '').toString());
     return c.isEmpty ? null : c;
   }
+  final savedPath = outputSavedPath(s);
+  if (savedPath != null) return 'Output saved to $savedPath';
+  if (isOutputSavedNotice(s)) return 'Output saved';
   final t = stepTarget(s);
   if (t.isEmpty || title.contains(t.split('/').last)) return null;
   return t;

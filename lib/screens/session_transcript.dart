@@ -451,7 +451,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             addEvent(key, SystemNoticeLine(notice: notice));
             break;
           }
-          if (_skipNextUserEnter.remove(_normEchoText(text))) {
+          final visibleText = stripHarnessEnvelopes(text);
+          if (visibleText.isEmpty) break;
+          if (_skipNextUserEnter.remove(_normEchoText(visibleText))) {
             _shownRows.add(ValueKey(key));
           }
           final when = kMobile ? _eventTime(e) : null;
@@ -461,8 +463,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           }
           final leadPhone = kMobile && isDedicatedLeadSession(widget.sessionId);
           final userBubble = leadPhone
-              ? LeadUserBubble(text)
-              : Bubble(mine: true, text: text, client: widget.client);
+              ? LeadUserBubble(visibleText)
+              : Bubble(mine: true, text: visibleText, client: widget.client);
           addEvent(
               key,
               KeyedSubtree(

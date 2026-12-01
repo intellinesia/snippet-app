@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/mobile_kit.dart' show MkMorph;
 import 'package:snippet/chat/activity_dock.dart';
+import 'package:snippet/chat/activity_sheet.dart';
 import 'package:snippet/chat/tool_call_row.dart';
 import 'package:snippet/chat/tool_output_sheet.dart';
 import 'package:snippet/theme.dart';
@@ -31,11 +32,7 @@ ToolStep bashStep({bool running = false}) => ToolStep(
           ? null
           : const {
               'status': 'ok',
-              'data': {
-                'exit_code': 0,
-                'duration_ms': 8200,
-                'stdout': 'ok\n'
-              }
+              'data': {'exit_code': 0, 'duration_ms': 8200, 'stdout': 'ok\n'}
             },
       startMs: running
           ? DateTime.now().millisecondsSinceEpoch - 2000
@@ -44,7 +41,8 @@ ToolStep bashStep({bool running = false}) => ToolStep(
     );
 
 void main() {
-  testWidgets('phone collapsed tool row is a 48-high filled card', (tester) async {
+  testWidgets('phone collapsed tool row is a 48-high filled card',
+      (tester) async {
     usePhone();
     await tester.pumpWidget(wrap(ToolCallRow(step: bashStep())));
     await tester.pump();
@@ -73,7 +71,8 @@ void main() {
     resetPlatform();
   });
 
-  testWidgets('phone turn changes collapse has no review CTA; expanded uses 36-high actions',
+  testWidgets(
+      'phone turn changes collapse has no review CTA; expanded uses 36-high actions',
       (tester) async {
     usePhone();
     await tester.pumpWidget(wrap(TurnChangesCard(
@@ -98,24 +97,36 @@ void main() {
     expect(find.text('a.dart'), findsOneWidget);
     expect(find.text('lib'), findsNWidgets(2));
     expect(find.text('Revert all'), findsOneWidget);
-    expect(tester.getSize(find.ancestor(
-            of: find.text('Revert all'), matching: find.byType(Container)).first).height,
+    expect(
+        tester
+            .getSize(find
+                .ancestor(
+                    of: find.text('Revert all'),
+                    matching: find.byType(Container))
+                .first)
+            .height,
         closeTo(36, 1));
     resetPlatform();
   });
 
-  testWidgets('tool output sheet uses input output error tabs and a 36-high copy button',
+  testWidgets(
+      'tool output sheet uses input output error tabs and a 36-high copy button',
       (tester) async {
     usePhone();
-    await tester.pumpWidget(wrap(const ToolOutputSheet(
-        input: 'cmd', output: 'out', error: 'err')));
+    await tester.pumpWidget(
+        wrap(const ToolOutputSheet(input: 'cmd', output: 'out', error: 'err')));
     await tester.pump();
 
     expect(find.text('Input'), findsOneWidget);
     expect(find.text('Output'), findsOneWidget);
     expect(find.text('Error'), findsOneWidget);
-    expect(tester.getSize(find.ancestor(
-            of: find.text('Copy'), matching: find.byType(Container)).first).height,
+    expect(
+        tester
+            .getSize(find
+                .ancestor(
+                    of: find.text('Copy'), matching: find.byType(Container))
+                .first)
+            .height,
         closeTo(36, 1));
     resetPlatform();
   });
@@ -127,7 +138,8 @@ void main() {
     await tester.pumpWidget(wrap(Align(
       alignment: Alignment.topCenter,
       child: ActivityDock(
-          run: DockRun(batch, DateTime.now().subtract(const Duration(seconds: 4))),
+          run: DockRun(
+              batch, DateTime.now().subtract(const Duration(seconds: 4))),
           agentId: 'Sashy',
           onOpen: (_) {}),
     )));
@@ -138,6 +150,38 @@ void main() {
     expect(size.height, 44);
     expect(find.textContaining('Working · '), findsOneWidget);
     expect(find.byType(MkMorph), findsOneWidget);
+    resetPlatform();
+  });
+
+  testWidgets('oversized output notice is informational, not failed',
+      (tester) async {
+    usePhone();
+    const path = '/tmp/devin-overflows-1001/67ea4084/content.txt';
+    final step = ToolStep(
+      tool: 'context_limit',
+      result: const {
+        'status': 'error',
+        'data': {
+          'stdout':
+              'Output exceeded display limit.\nFull output written to: $path',
+        },
+      },
+    );
+    expect(step.failed, isFalse);
+    expect(stepChip(step)?.text, 'output saved');
+
+    final batch = ValueNotifier(ToolBatch([step]));
+    addTearDown(batch.dispose);
+    await tester.pumpWidget(wrap(SizedBox(
+      height: 420,
+      child: ActivitySheet(batch: batch, scroll: ScrollController()),
+    )));
+    await tester.pump();
+
+    expect(find.text('Failed'), findsNothing);
+    expect(find.text('output saved'), findsOneWidget);
+    expect(find.textContaining('Output saved to /tmp/devin-overflows'),
+        findsOneWidget);
     resetPlatform();
   });
 }

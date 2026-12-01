@@ -94,13 +94,46 @@ class ToolStep {
 
   bool get failed {
     final r = result;
-    if (r is Map && (r['status'] ?? '').toString() == 'error') return true;
     final code = exitCode;
-    return toolBaseName(tool) == 'bash' && code != null && code != 0;
+    if (toolBaseName(tool) == 'bash' && code != null && code != 0) return true;
+    if (isOutputSavedNotice(this)) return false;
+    return r is Map && (r['status'] ?? '').toString() == 'error';
   }
 
   List<Map> get changes => normalizeChanges(args);
 }
+
+final _outputSavedNotice = RegExp(
+    r'<truncation_notice>|\bFull output written to:|\bsaved_output_path\b|\boutput saved to\b',
+    caseSensitive: false);
+final _outputSavedPath =
+    RegExp(r'(?:Full output written to:|saved_output_path:)\s*(\S+)');
+
+String _outputNoticeText(ToolStep step) {
+  final r = step.result;
+  return [
+    for (final k in const [
+      'stdout',
+      'output',
+      'output_so_far',
+      'stderr',
+      'preview'
+    ])
+      (step.data?[k] ?? '').toString(),
+    if (r is Map) (r['message'] ?? '').toString(),
+    if (r is Map && r['error'] is Map)
+      ((r['error'] as Map)['message'] ?? '').toString(),
+  ].join('\n');
+}
+
+/// Long-output truncation is informational: the call completed and the daemon
+/// saved the remainder, even when the transport marks the oversized envelope
+/// as an error.
+bool isOutputSavedNotice(ToolStep step) =>
+    !step.running && _outputSavedNotice.hasMatch(_outputNoticeText(step));
+
+String? outputSavedPath(ToolStep step) =>
+    _outputSavedPath.firstMatch(_outputNoticeText(step))?.group(1);
 
 String toolBaseName(String tool) => tool.startsWith('mcp__')
     ? tool.substring(tool.lastIndexOf('__') + 2)
@@ -189,7 +222,10 @@ String toolObject(ToolStep step) {
     return switch (a['action']) {
       'kill' => (isRunning ? 'Stopping a process' : 'Stopped a process', ''),
       'log' => (isRunning ? 'Reading a process log' : 'Read a process log', ''),
-      'wait' => (isRunning ? 'Waiting for a process' : 'Waited for a process', ''),
+      'wait' => (
+          isRunning ? 'Waiting for a process' : 'Waited for a process',
+          ''
+        ),
       _ => (isRunning ? 'Listing processes' : 'Listed processes', ''),
     };
   }
@@ -1109,8 +1145,7 @@ WorkSummary describeWork(List<ToolStep> steps) {
   // Quiet rule: a failure the run got past is not worth a red word; only a
   // run that ends on a failed step reports it.
   final rawFailures = done.where(_stepFailed).length;
-  final failures =
-      done.isNotEmpty && !_stepFailed(done.last) ? 0 : rawFailures;
+  final failures = done.isNotEmpty && !_stepFailed(done.last) ? 0 : rawFailures;
   var outcome =
       failures == 0 ? null : (failures == 1 ? 'failed' : '$failures failed');
   final emphasis = <String>[];
@@ -1384,7 +1419,13 @@ StepResultChip? stepChip(ToolStep step) {
           ? StepResultChip('${total.toInt()} lines', StepChipTone.neutral)
           : null;
     case 'bash':
-      return _verifyChip(step);
+      return _verifyChip(step) ??
+          (isOutputSavedNotice(step)
+              ? const StepResultChip('output saved', StepChipTone.neutral)
+              : null);
+  }
+  if (isOutputSavedNotice(step)) {
+    return const StepResultChip('output saved', StepChipTone.neutral);
   }
   return null;
 }
