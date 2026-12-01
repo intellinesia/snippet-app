@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
+import 'inline_refs.dart';
 
 final _standaloneUrlRe =
     RegExp(r'^(?:<(https?://[^\s<>]+)>|(https?://[^\s<>]+))$');
@@ -567,6 +568,7 @@ class ChatMessageBody extends StatelessWidget {
     final builders = <String, MarkdownElementBuilder>{
       'pre': PreBlockBuilder(),
       'blockquote': DraftBlockBuilder(mine: mine),
+      ...refBuilders,
     };
     Widget? textWidget;
     if (segments.length == 1 && segments.first is _MarkdownSegment) {
@@ -575,6 +577,7 @@ class ChatMessageBody extends StatelessWidget {
         data: unwrapCodedLinks(markdown?.call(seg.text) ?? seg.text),
         selectable: false,
         extensionSet: md.ExtensionSet.gitHubFlavored,
+        inlineSyntaxes: refInlineSyntaxes,
         styleSheet: styleSheet,
         builders: builders,
         bulletBuilder: _phoneListBullet,
@@ -602,6 +605,7 @@ class ChatMessageBody extends StatelessWidget {
                   data: unwrapCodedLinks(markdown?.call(text) ?? text),
                   selectable: false,
                   extensionSet: md.ExtensionSet.gitHubFlavored,
+                  inlineSyntaxes: refInlineSyntaxes,
                   styleSheet: styleSheet,
                   builders: builders,
                   onTapLink: (txt, href, title) =>
@@ -614,6 +618,9 @@ class ChatMessageBody extends StatelessWidget {
           ],
         ],
       );
+    }
+    if (textWidget != null) {
+      textWidget = withRefResolver(context, client, textWidget);
     }
     final styledText = textWidget == null
         ? null

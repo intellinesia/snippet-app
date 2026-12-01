@@ -19,6 +19,8 @@ import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
 import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
+import 'chat/inline_refs.dart'
+    show refBuilders, refInlineSyntaxes, withRefResolver;
 import 'media_views.dart';
 import 'theme.dart';
 import 'empty_mochi.dart';
@@ -1958,8 +1960,9 @@ class Bubble extends StatelessWidget {
           data: (segments.first as CanvasTextSegment).text,
           selectable: false,
           extensionSet: extensionSet,
+          inlineSyntaxes: refInlineSyntaxes,
           styleSheet: styleSheet,
-          builders: {'pre': PreBlockBuilder()},
+          builders: {'pre': PreBlockBuilder(), ...refBuilders},
           onTapLink: (txt, href, title) => openMarkdownLink(href, context, txt),
         );
       }
@@ -1984,8 +1987,9 @@ class Bubble extends StatelessWidget {
                   data: text,
                   selectable: false,
                   extensionSet: extensionSet,
+                  inlineSyntaxes: refInlineSyntaxes,
                   styleSheet: styleSheet,
-                  builders: {'pre': PreBlockBuilder()},
+                  builders: {'pre': PreBlockBuilder(), ...refBuilders},
                   onTapLink: (txt, href, title) =>
                       openMarkdownLink(href, context, txt),
                 ),
@@ -1999,12 +2003,15 @@ class Bubble extends StatelessWidget {
     }
 
     final textBody = shown.isNotEmpty
-        ? buildMarkdown(
-            shown,
-            // Your message reads in the primary ink, not the body grey.
-            styleSheet: markdownStyle(context).copyWith(
-                p: markdownStyle(context).p?.copyWith(color: AppColors.fg1)),
-          )
+        ? withRefResolver(
+            context,
+            client,
+            buildMarkdown(
+              shown,
+              // Your message reads in the primary ink, not the body grey.
+              styleSheet: markdownStyle(context).copyWith(
+                  p: markdownStyle(context).p?.copyWith(color: AppColors.fg1)),
+            ))
         : null;
     final voice = <Widget>[
       if (audio > 0) AttachmentPill(audio: audio, images: 0, files: 0),

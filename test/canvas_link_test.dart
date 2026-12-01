@@ -14,7 +14,7 @@ import 'package:snippet/canvas/canvas_screen.dart'
     show canvasBarTitle, canvasLoadMessage;
 import 'package:snippet/canvas/canvas_link.dart';
 import 'package:snippet/canvas/canvas_link_card.dart';
-import 'package:snippet/chat/group_post.dart';
+import 'package:snippet/chat/inline_refs.dart' show InlineRefChip;
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/screens/group_messaging.dart'
     show groupMarkdownWithMentions;
@@ -203,19 +203,18 @@ void main() {
   });
 
   group('bare canvas: links', () {
-    test('standalone line and inline sentence become cards', () {
+    test('standalone line becomes a card; inline stays in the text', () {
       final lone = splitCanvasMarkdown('Look:\ncanvas:app/home@3\nthanks');
       expect(lone.whereType<CanvasCardSegment>().single.ref.rev, 3);
       final inline =
           splitCanvasMarkdown('See canvas:app/home/cta, then reply.');
-      final card = inline.whereType<CanvasCardSegment>().single;
-      expect(card.ref.elId, 'cta');
-      expect(card.inline, isTrue);
+      expect(inline.whereType<CanvasCardSegment>(), isEmpty);
+      expect(inline.single, isA<CanvasTextSegment>());
     });
 
     test('markdown link is not duplicated and code is skipped', () {
       expect(
-        splitCanvasMarkdown('[a](canvas:app/home) here')
+        splitCanvasMarkdown('[a](canvas:app/home)')
             .whereType<CanvasCardSegment>()
             .length,
         1,
@@ -274,8 +273,9 @@ void main() {
         '@sashy look:\ncanvas:app/home\nAlso canvas:app/pricing/cta, thanks.\n[Phone](canvas:app/phone@2)'));
     await tester.pump();
     await tester.pump();
-    // v19 canvas links are structural cards, not lines hidden by the prose cap.
-    expect(find.byType(CanvasLinkCard), findsNWidgets(3));
+    // Whole-line links are cards; the one inside a sentence is an inline chip.
+    expect(find.byType(CanvasLinkCard), findsNWidgets(2));
+    expect(find.byType(InlineRefChip), findsOneWidget);
 
     // A link at the prose cut must stay a card for the right frame, not swallow
     // the ellipsis.
@@ -284,7 +284,7 @@ void main() {
     await tester.pump();
     expect(find.byType(CanvasLinkCard), findsOneWidget);
     expect(
-        splitCanvasMarkdown('see canvas:app/home…')
+        splitCanvasMarkdown('canvas:app/home…')
             .whereType<CanvasCardSegment>()
             .single
             .ref
@@ -304,13 +304,12 @@ void main() {
       expect(parseArtifactRef('artifact:a@x'), isNull);
     });
 
-    test('markdown, bare line and inline forms split into cards', () {
+    test('whole-line markdown and bare forms split into cards', () {
       final segs = splitCanvasMarkdown(
-          'See [Report](artifact:s1/report)\nartifact:q4-board-1a\nand artifact:s2/x@2, ok\n`artifact:s/no`');
+          '[Report](artifact:s1/report)\nartifact:q4-board-1a@2\nand artifact:s2/x@2, ok\n`artifact:s/no`');
       final cards = segs.whereType<ArtifactCardSegment>().toList();
-      expect(cards.map((c) => c.ref.id), ['s1/report', 'q4-board-1a', 's2/x']);
+      expect(cards.map((c) => c.ref.id), ['s1/report', 'q4-board-1a']);
       expect(cards.first.title, 'Report');
-      expect(cards[1].inline, isFalse);
       expect(cards.last.ref.rev, 2);
     });
   });
@@ -337,7 +336,7 @@ void main() {
           ),
           ChatMessageBody(
             client: daemon,
-            body: '@sashy see [Report](artifact:s1/report)',
+            body: '@sashy see:\n[Report](artifact:s1/report)',
             mine: false,
             markdown: (t) => groupMarkdownWithMentions(t, const {'sashy'}),
           ),
@@ -498,8 +497,10 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Canvas unreachable'), findsOneWidget);
-    expect(find.text('Canvas · rev 1'), findsNothing);
+    // Unreachable keeps a small tappable chip with the author's title.
+    expect(find.byType(InlineRefChip), findsOneWidget);
+    expect(find.text('Fallback frame'), findsOneWidget);
+    expect(find.text('Canvas - v1'), findsNothing);
 
     final missingClient = _TestCanvasCardClient(unavailable: true);
     addTearDown(missingClient.dispose);
@@ -518,12 +519,16 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Canvas was archived or deleted'), findsOneWidget);
+    // Missing degrades to the compact unavailable chip, not a large card.
+    expect(find.byType(InlineRefChip), findsOneWidget);
+    expect(find.text('Deleted frame'), findsOneWidget);
+    expect(find.text(' · unavailable'), findsOneWidget);
+    expect(tester.getSize(find.byType(InlineRefChip)).height, lessThan(30));
   });
 
   testWidgets('canvas-only links split and render preview cards',
       (tester) async {
-    final bare = splitCanvasMarkdown('See canvas:x@3 now');
+    final bare = splitCanvasMarkdown('canvas:x@3');
     final bareCard = bare.whereType<CanvasCardSegment>().single;
     expect(bareCard.ref.canvasId, 'x');
     expect(bareCard.ref.frameId, isNull);

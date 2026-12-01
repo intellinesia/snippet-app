@@ -27,6 +27,7 @@ import 'lead/lead_state.dart'
         WorkerQuestion,
         WatchEnvelope,
         parseTaskOffer;
+import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 class CardMarkdownBody extends StatelessWidget {
   final String body;
@@ -69,7 +70,8 @@ class CardMarkdownBody extends StatelessWidget {
         data: unwrapCodedLinks(body),
         selectable: selectable,
         styleSheet: sheet,
-        builders: {'pre': PreBlockBuilder()},
+        inlineSyntaxes: refInlineSyntaxes,
+        builders: {'pre': PreBlockBuilder(), ...refBuilders},
         onTapLink: (_, href, __) => openMarkdownLink(href, context),
       ),
     );

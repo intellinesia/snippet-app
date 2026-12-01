@@ -8,6 +8,7 @@ import '../screens/artifact_viewer.dart' show openArtifact;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
 import '../chat/desktop_rich_cards.dart';
+import '../chat/inline_refs.dart';
 import 'artifact_cards.dart';
 import 'canvas_link.dart';
 import 'canvas_link_card.dart';
@@ -37,19 +38,15 @@ void openArtifactCard(
 /// card, `artifact:` links show the one shared card.
 Widget linkCardFor(CanvasMarkdownSegment seg, DaemonClient? client) =>
     switch (seg) {
-      CanvasCardSegment(:final title, :final ref, :final inline) =>
-        CanvasLinkCard(
+      CanvasCardSegment(:final title, :final ref) => CanvasLinkCard(
           title: title,
           canvasRef: ref,
           daemonClient: client,
-          inline: inline,
         ),
-      ArtifactCardSegment(:final title, :final ref, :final inline) =>
-        ArtifactLinkCard(
+      ArtifactCardSegment(:final title, :final ref) => ArtifactLinkCard(
           title: title,
           artifactRef: ref,
           daemonClient: client,
-          inline: inline,
         ),
       CanvasTextSegment() => const SizedBox.shrink(),
     };
@@ -64,7 +61,6 @@ class ArtifactLinkCard extends StatefulWidget {
     required this.artifactRef,
     this.daemonClient,
     this.resolver,
-    this.inline = false,
   });
 
   final String title;
@@ -73,7 +69,6 @@ class ArtifactLinkCard extends StatefulWidget {
 
   /// Replaces the daemon lookup (tests).
   final ArtifactResolver? resolver;
-  final bool inline;
 
   @override
   State<ArtifactLinkCard> createState() => _ArtifactLinkCardState();
@@ -135,9 +130,19 @@ class _ArtifactLinkCardState extends State<ArtifactLinkCard> {
   @override
   Widget build(BuildContext context) {
     final card = _card;
-    if (_missing && widget.inline) return const SizedBox.shrink();
     final title = card?.displayTitle ??
         (widget.title.isNotEmpty ? widget.title : widget.artifactRef.id);
+    if (_missing) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: InlineRefChip(
+          ref: InlineRef(InlineRefKind.artifact, widget.artifactRef.id,
+              widget.artifactRef.format()),
+          label: title,
+          info: const RefInfo.missing(),
+        ),
+      );
+    }
     final label = card == null ? '' : card.kindLabel;
     final rev = widget.artifactRef.rev ?? card?.rev;
     final meta = [
@@ -154,8 +159,6 @@ class _ArtifactLinkCardState extends State<ArtifactLinkCard> {
     final subline = [
       if (_loading)
         'Loading'
-      else if (_missing)
-        'No longer available'
       else ...[
         if (meta.isNotEmpty) meta,
         if (!kMobile && by.isNotEmpty) by,
@@ -185,8 +188,7 @@ class _ArtifactLinkCardState extends State<ArtifactLinkCard> {
                 child: Padding(
                   padding: kMobile
                       ? EdgeInsets.all(S.s8)
-                      : const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
+                      : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   child: LayoutBuilder(builder: (context, box) {
                     final compact = box.maxWidth < 300;
                     return Row(

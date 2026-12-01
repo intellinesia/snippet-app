@@ -27,6 +27,7 @@ import 'artifact_viewer.dart';
 import 'presented_file_card.dart';
 import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
+import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -912,7 +913,8 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
               data: unwrapCodedLinks(body),
               selectable: false,
               styleSheet: chatMarkdownStyle(context, mine: false),
-              builders: {'pre': PreBlockBuilder()},
+              inlineSyntaxes: refInlineSyntaxes,
+              builders: {'pre': PreBlockBuilder(), ...refBuilders},
               onTapLink: (txt, href, _) => openMarkdownLink(href, context, txt),
             ),
     );
