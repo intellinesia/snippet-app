@@ -45,7 +45,7 @@ class _Client extends FakeWakeClient {
       ];
 }
 
-GroupSummary _group() => GroupSummary.fromJson({
+GroupSummary _group({String lead = 'scout'}) => GroupSummary.fromJson({
       'id': 'group:crown',
       'title': 'Launch room',
       'members': [
@@ -53,7 +53,7 @@ GroupSummary _group() => GroupSummary.fromJson({
         {'kind': 'agent', 'id': 'scout'},
         {'kind': 'agent', 'id': 'miner'},
       ],
-      'lead': 'scout',
+      'lead': lead,
       'created_at': '2026-11-12T00:00:00Z',
     });
 
@@ -75,6 +75,7 @@ Future<void> _pumpDesktop(
   double height = 720,
   bool light = false,
   double textScale = 1,
+  String lead = 'scout',
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -99,7 +100,7 @@ Future<void> _pumpDesktop(
           child: GroupInfoPanel(
             key: ValueKey('desktop-group-${client.leadName}'),
             client: client,
-            group: _group(),
+            group: _group(lead: lead),
             docked: true,
             onOpenTasks: () {},
             onClose: () {},
@@ -119,6 +120,7 @@ Future<void> _pumpMobile(
   double height = 844,
   bool light = false,
   double textScale = 1,
+  String lead = 'scout',
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -140,7 +142,7 @@ Future<void> _pumpMobile(
           child: GroupInfoPanel(
               key: ValueKey('mobile-group-${client.leadName}'),
               client: client,
-              group: _group()),
+              group: _group(lead: lead)),
         ),
       ),
     ),
@@ -279,6 +281,21 @@ void main() {
     _expectCrownSemantics();
     _expectInlineWithName(tester, _normalLeadName);
     _expectOwnerNotCrowned(MkRow);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the human owner is crowned when actually marked as lead',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    await _pumpDesktop(tester, client: _Client(), width: 292, lead: 'human');
+
+    expect(_leadTooltip(), findsOneWidget);
+    final ownerRow = find
+        .ancestor(
+            of: find.text('You'), matching: find.byType(GroupPanelMemberRow))
+        .first;
+    expect(find.descendant(of: ownerRow, matching: find.byType(GroupLeadCrown)),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
