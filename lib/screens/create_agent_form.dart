@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../agent_character.dart';
+import '../agent_directory.dart';
 import '../api.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -19,44 +20,44 @@ import '../tap_detector.dart';
 /// `{prompt}` and derives name, handle and capabilities itself, so
 /// exposing those as inputs would offer controls it ignores.
 /// Starter agents offered by the form and the phone Agents tab.
-const agentStarters =
-    <({String title, String summary, String prompt, String character})>[
+const agentStarters = <({String title, String summary, String prompt, String character})>[
   (
     title: 'Code reviewer',
     summary: 'Reads pull requests and flags risks',
     prompt:
         'A code reviewer that reads pull requests, flags risks and suggests fixes without pushing.',
-    character: '05'
+    character: '05',
   ),
   (
     title: 'Release manager',
     summary: 'Builds, tests and ships releases',
     prompt:
         'A release manager that builds, tests and ships releases, and writes the notes.',
-    character: '09'
+    character: '09',
   ),
   (
     title: 'Research scout',
     summary: 'Searches the web and summarises, with sources',
     prompt:
         'A research scout that searches the web and summarises what matters, with sources.',
-    character: '03'
+    character: '03',
   ),
   (
     title: 'Docs writer',
     summary: 'Keeps the README and guides in step with the code',
     prompt:
         'A docs writer that keeps the README and guides in step with the code, in British English.',
-    character: '07'
+    character: '07',
   ),
 ];
 
 class CreateAgentForm extends StatefulWidget {
-  const CreateAgentForm(
-      {super.key,
-      required this.client,
-      this.initialPrompt,
-      this.initialCharacter});
+  const CreateAgentForm({
+    super.key,
+    required this.client,
+    this.initialPrompt,
+    this.initialCharacter,
+  });
 
   final DaemonClient client;
   final String? initialPrompt;
@@ -86,9 +87,11 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
     }
     _nickname.addListener(() => setState(() {}));
     _prompt.addListener(_promptChanged);
-    CharacterRoster.load().then((r) {
-      if (mounted) setState(() => _characters = r.characters.keys.toList());
-    }).catchError((_) {});
+    CharacterRoster.load()
+        .then((r) {
+          if (mounted) setState(() => _characters = r.characters.keys.toList());
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -113,8 +116,12 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
       _error = null;
     });
     try {
-      await widget.client.buildCoordinationAgent(prompt,
-          nickname: _nickname.text.trim(), character: _character);
+      final buildId = await widget.client.buildCoordinationAgent(
+        prompt,
+        nickname: _nickname.text.trim(),
+        character: _character,
+      );
+      watchAgentBuild(widget.client, buildId);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -149,48 +156,58 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
     final h = kMobile ? 50.0 : 30.0;
     return SizedBox(
       height: h,
-      child: LayoutBuilder(builder: (context, box) {
-        // Six cells fill the row; the rest scroll.
-        final gap = kMobile ? S.s8 : 6.0;
-        final cell = (box.maxWidth - 5 * gap) / 6;
-        return ListView.separated(
-          key: const ValueKey('character-picker'),
-          scrollDirection: Axis.horizontal,
-          itemCount: _characters.length,
-          separatorBuilder: (_, __) => SizedBox(width: gap),
-          itemBuilder: (_, i) {
-            final id = _characters[i];
-            final sel = id == _character;
-            final tint = CharacterRoster.current?.character(id)?.color ??
-                AppColors.accent;
-            return Semantics(
-              button: true,
-              selected: sel,
-              label: 'Character $id',
-              child: TapDetector(
-                key: ValueKey('character-$id'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _busy ? null : () => setState(() => _character = id),
-                child: Container(
-                  width: cell,
-                  decoration: BoxDecoration(
-                    color:
-                        sel ? tint.withValues(alpha: 0.13) : AppColors.surface2,
-                    borderRadius: BorderRadius.circular(R.of(kMobile ? 12 : 8)),
-                    border: Border.all(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Six cells fill the row; the rest scroll.
+          final gap = kMobile ? S.s8 : 6.0;
+          final cell = (box.maxWidth - 5 * gap) / 6;
+          return ListView.separated(
+            key: const ValueKey('character-picker'),
+            scrollDirection: Axis.horizontal,
+            itemCount: _characters.length,
+            separatorBuilder: (_, __) => SizedBox(width: gap),
+            itemBuilder: (_, i) {
+              final id = _characters[i];
+              final sel = id == _character;
+              final tint =
+                  CharacterRoster.current?.character(id)?.color ??
+                  AppColors.accent;
+              return Semantics(
+                button: true,
+                selected: sel,
+                label: 'Character $id',
+                child: TapDetector(
+                  key: ValueKey('character-$id'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _busy ? null : () => setState(() => _character = id),
+                  child: Container(
+                    width: cell,
+                    decoration: BoxDecoration(
+                      color: sel
+                          ? tint.withValues(alpha: 0.13)
+                          : AppColors.surface2,
+                      borderRadius: BorderRadius.circular(
+                        R.of(kMobile ? 12 : 8),
+                      ),
+                      border: Border.all(
                         color: sel ? tint : AppColors.lineStrong,
-                        width: sel ? 1.5 : 1),
-                  ),
-                  child: Center(
-                    child: AgentCharacter(id,
-                        size: kMobile ? h - 14 : 26, staggerKey: id),
+                        width: sel ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Center(
+                      child: AgentCharacter(
+                        id,
+                        size: kMobile ? h - 14 : 26,
+                        staggerKey: id,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        );
-      }),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -201,9 +218,9 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
     final name = _nickname.text.trim();
     final stage = roomy ? (kMobile ? 120.0 : 84.0) : 48.0;
     Widget label(String t) => Padding(
-          padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s4),
-          child: Text(t, style: sans(13, color: AppColors.fg3)),
-        );
+      padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s4),
+      child: Text(t, style: sans(13, color: AppColors.fg3)),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -211,11 +228,13 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
         Center(
           child: SizedBox.square(
             dimension: stage,
-            child: AgentCharacter(_character,
-                key: const ValueKey('agent-stage'),
-                size: stage,
-                state: AgentCharacterState.waiting,
-                staggerKey: 'new-agent'),
+            child: AgentCharacter(
+              _character,
+              key: const ValueKey('agent-stage'),
+              size: stage,
+              state: AgentCharacterState.waiting,
+              staggerKey: 'new-agent',
+            ),
           ),
         ),
         SizedBox(height: S.s8),
@@ -245,8 +264,10 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
         label('Name'),
         FieldWell(
           child: Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.of(10)),
+            padding: EdgeInsets.symmetric(
+              horizontal: S.of(14),
+              vertical: S.of(10),
+            ),
             child: TextField(
               controller: _nickname,
               cursorColor: AppColors.accent,
@@ -262,39 +283,48 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
           SizedBox(height: S.s16),
           Text('Start from', style: sans(13, color: AppColors.fg3)),
           SizedBox(height: S.s8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (label, text) in _starters)
-              Pressable(
-                kind: PressKind.button,
-                radius: 16,
-                child: TapDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _busy ? null : () => _start(text),
-                  child: Container(
-                    constraints: BoxConstraints(minHeight: kMobile ? 34 : 28),
-                    padding: EdgeInsets.symmetric(horizontal: S.s12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(R.of(16)),
-                      border: Border.all(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (label, text) in _starters)
+                Pressable(
+                  kind: PressKind.button,
+                  radius: 16,
+                  child: TapDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _busy ? null : () => _start(text),
+                    child: Container(
+                      constraints: BoxConstraints(minHeight: kMobile ? 34 : 28),
+                      padding: EdgeInsets.symmetric(horizontal: S.s12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(R.of(16)),
+                        border: Border.all(
                           color: _prompt.text == text
                               ? AppColors.accent
-                              : AppColors.lineStrong),
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Text(label,
+                              : AppColors.lineStrong,
+                        ),
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(
+                          label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(13,
-                              color: _prompt.text == text
-                                  ? AppColors.fg1
-                                  : AppColors.fg2)),
+                          style: sans(
+                            13,
+                            color: _prompt.text == text
+                                ? AppColors.fg1
+                                : AppColors.fg2,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ],
         if (_error != null) ...[
           SizedBox(height: S.s12),

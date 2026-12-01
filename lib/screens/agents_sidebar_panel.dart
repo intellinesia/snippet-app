@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../motion_routes.dart';
+import '../agent_directory.dart';
 import '../api.dart';
 import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
@@ -40,18 +41,21 @@ Future<bool?> showCreateAgentDialog(
   BuildContext? anchorContext,
   String? initialPrompt,
   String? initialCharacter,
-}) =>
-    kMobile
-        ? Navigator.of(context).push<bool>(
-            AppPageRoute(builder: (_) => PhoneCreateAgentPage(client: client)))
-        : showSidePopover<bool>(context,
-            anchorContext: anchorContext,
-            title: 'New agent',
-            popoverKey: const ValueKey('create-agent-popover'),
-            child: CreateAgentForm(
-                client: client,
-                initialPrompt: initialPrompt,
-                initialCharacter: initialCharacter));
+}) => kMobile
+    ? Navigator.of(context).push<bool>(
+        AppPageRoute(builder: (_) => PhoneCreateAgentPage(client: client)),
+      )
+    : showSidePopover<bool>(
+        context,
+        anchorContext: anchorContext,
+        title: 'New agent',
+        popoverKey: const ValueKey('create-agent-popover'),
+        child: CreateAgentForm(
+          client: client,
+          initialPrompt: initialPrompt,
+          initialCharacter: initialCharacter,
+        ),
+      );
 
 class AgentsSidebarPanel extends StatefulWidget {
   const AgentsSidebarPanel({
@@ -121,13 +125,16 @@ class AgentsSidebarPanel extends StatefulWidget {
 
 /// Last list per daemon, so a remounted panel paints at once and refreshes
 /// quietly.
-final _memo = <String,
-    ({
-  List<CoordinationAgent> agents,
-  Map<String, AgentLastMessage?>? dmLast,
-  AgentLastMessage? mcLast,
-  CoordinationAgent? mc,
-})>{};
+final _memo =
+    <
+      String,
+      ({
+        List<CoordinationAgent> agents,
+        Map<String, AgentLastMessage?>? dmLast,
+        AgentLastMessage? mcLast,
+        CoordinationAgent? mc,
+      })
+    >{};
 
 class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   List<CoordinationAgent> agents = const [];
@@ -139,6 +146,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   bool loading = true;
   bool busy = false;
   late final Swr<List<GroupSummary>> _groups;
+  late final Swr<List<CoordinationAgent>> _agentFeed;
+  List<CoordinationAgent>? _appliedAgents;
   final Set<String> _expandedAgentRows = <String>{};
   final Set<String> _expandedGroupRows = <String>{};
 
@@ -179,6 +188,35 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     if (mounted) setState(() {});
   }
 
+  void _applyAgentList(List<CoordinationAgent> all) {
+    _appliedAgents = all;
+    // Lead is excluded: it has its own pinned chat, so it is not one of the
+    // workers this panel lists.
+    agents = [
+      for (final a in all)
+        if (!a.isLead) _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
+    ];
+    _mc = all.where((a) => a.isLead).firstOrNull;
+    _mcLast = _mc?.lastMessage;
+  }
+
+  void _onAgentFeed() {
+    if (!mounted) return;
+    final all = _agentFeed.data;
+    final fresh = all != null && !identical(all, _appliedAgents);
+    if (fresh) _applyAgentList(all);
+    final feedError = _agentFeed.error;
+    setState(() {
+      error = feedError == null ? null : '$feedError';
+      loading = all == null && feedError == null;
+    });
+    if (fresh) {
+      _remember();
+      _notifyAgentCount();
+      unawaited(_loadDmLast());
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -191,9 +229,11 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         if (mounted) setState(() {});
       },
     );
+    _agentFeed = watchCoordinationAgents(widget.client, onChange: _onAgentFeed);
     final memo = _memo[widget.client.baseUrl];
-    final cached =
-        memo == null ? widget.client.cachedCoordinationAgents() : null;
+    final cached = memo == null
+        ? widget.client.cachedCoordinationAgents()
+        : null;
     if (memo != null) {
       agents = memo.agents;
       _dmLast = memo.dmLast;
@@ -204,21 +244,28 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _mc = cached.where((a) => a.isLead).firstOrNull;
       _mcLast = _mc?.lastMessage;
     }
+    final live = _agentFeed.data;
+    if (live != null) {
+      _applyAgentList(live);
+      unawaited(_loadDmLast());
+    }
     // Seeded rows were already seen; don't replay the entrance.
     if (agents.isNotEmpty) _shownAt = DateTime.fromMillisecondsSinceEpoch(0);
     _notifyAgentCount();
-    refresh();
   }
 
   Future<void> _deleteAgent(CoordinationAgent agent) async {
-    final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
-    final ok = await confirmAction(context,
-        title: 'Delete $name?',
-        body:
-            'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
-        confirmLabel: 'Delete agent',
-        typedName: name);
+    final name = agent.displayName.trim().isEmpty
+        ? agent.id
+        : agent.displayName.trim();
+    final ok = await confirmAction(
+      context,
+      title: 'Delete $name?',
+      body:
+          'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
+      confirmLabel: 'Delete agent',
+      typedName: name,
+    );
     if (!ok || !mounted) return;
     try {
       await widget.client.deleteAgent(agent.id);
@@ -236,6 +283,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   void dispose() {
     Pins.instance.removeListener(_onPinsChanged);
     _groups.dispose();
+    _agentFeed.dispose();
     super.dispose();
   }
 
@@ -252,8 +300,11 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     if (!mounted || pick == null) return;
     if (pick == 'agent') {
       await _openCreateAgent(anchor.mounted ? anchor : context);
-    } else if (await createAndOpenGroup(context, widget.client,
-            anchorContext: anchor.mounted ? anchor : null) !=
+    } else if (await createAndOpenGroup(
+          context,
+          widget.client,
+          anchorContext: anchor.mounted ? anchor : null,
+        ) !=
         null) {
       _groups.refresh();
     }
@@ -274,8 +325,11 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
   int? _entryPinnedAt(Object item) => item is CoordinationAgent
       ? Pins.instance.pinnedAt(Pins.agent, item.id, host: _pinHost)
-      : Pins.instance
-          .pinnedAt(Pins.group, (item as GroupSummary).id, host: _pinHost);
+      : Pins.instance.pinnedAt(
+          Pins.group,
+          (item as GroupSummary).id,
+          host: _pinHost,
+        );
 
   Future<void> _groupActions(GroupSummary g, {Offset? point}) async {
     final name = g.title.trim().isEmpty ? 'Group' : g.title.trim();
@@ -320,15 +374,17 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       point: pos,
       items: [
         appMenuItem(
-            value: 'pin',
-            icon: pinned ? 'pin-off' : 'pin',
-            label: pinned ? 'Unpin' : 'Pin'),
+          value: 'pin',
+          icon: pinned ? 'pin-off' : 'pin',
+          label: pinned ? 'Unpin' : 'Pin',
+        ),
         const PopupMenuDivider(height: 9),
         appMenuItem(
-            value: 'delete',
-            icon: 'trash',
-            label: 'Delete group',
-            danger: true),
+          value: 'delete',
+          icon: 'trash',
+          label: 'Delete group',
+          danger: true,
+        ),
       ],
     );
     if (picked == 'pin') {
@@ -348,33 +404,15 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         error = null;
       });
     }
-    try {
-      final all = await widget.client.coordinationAgents();
-      if (!mounted) return;
-      setState(() {
-        // Lead is excluded: it has its own pinned chat, so it is not
-        // one of the workers this panel lists.
-        agents = [
-          for (final a in all)
-            if (!a.isLead)
-              _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
-        ];
-        _mc = all.where((a) => a.isLead).firstOrNull;
-        _mcLast = _mc?.lastMessage;
-        error = null;
-      });
-      _remember();
-      _notifyAgentCount();
-      unawaited(_loadDmLast());
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
+    await _agentFeed.refresh();
   }
 
-  void _remember() => _memo[widget.client.baseUrl] =
-      (agents: agents, dmLast: _dmLast, mcLast: _mcLast, mc: _mc);
+  void _remember() => _memo[widget.client.baseUrl] = (
+    agents: agents,
+    dmLast: _dmLast,
+    mcLast: _mcLast,
+    mc: _mc,
+  );
 
   /// Agent id to the newest message in your direct thread with it. The
   /// daemon's own preview also counts session turns ("Posted."), which is not
@@ -386,24 +424,27 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       final threads = await widget.client.directThreads();
       final unread = {
         for (final t in threads)
-          if (t.peerKind == 'agent' && t.hasUnread) t.peerId
+          if (t.peerKind == 'agent' && t.hasUnread) t.peerId,
       };
       final pages = await Future.wait([
         for (final t in threads)
           if (t.peerKind == 'agent')
             widget.client
                 .agentThreadPage(
-                    peerId: t.peerId,
-                    afterSequence: t.lastSequence > 8 ? t.lastSequence - 8 : 0,
-                    limit: 8)
-                .then((p) => (t.peerId, p.events),
-                    onError: (_) => (t.peerId, const <CoordinationEvent>[])),
+                  peerId: t.peerId,
+                  afterSequence: t.lastSequence > 8 ? t.lastSequence - 8 : 0,
+                  limit: 8,
+                )
+                .then(
+                  (p) => (t.peerId, p.events),
+                  onError: (_) => (t.peerId, const <CoordinationEvent>[]),
+                ),
       ]);
       final next = <String, AgentLastMessage?>{};
       for (final (id, events) in pages) {
         final shown = [
           for (final e in events)
-            if (!isReactionEvent(e) && e.body.trim().isNotEmpty) e
+            if (!isReactionEvent(e) && e.body.trim().isNotEmpty) e,
         ];
         final e = shown.lastOrNull;
         next[id] = e == null
@@ -437,8 +478,10 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     return false;
   }
 
-  String _lastMessagePreview(AgentLastMessage? last,
-      {Map<String, String> groupTitles = const {}}) {
+  String _lastMessagePreview(
+    AgentLastMessage? last, {
+    Map<String, String> groupTitles = const {},
+  }) {
     if (last == null || last.text.trim().startsWith('Snippet restarted')) {
       return 'No messages yet';
     }
@@ -450,12 +493,18 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   Future<void> openCreateAgent([BuildContext? btnCtx]) =>
       _openCreateAgent(btnCtx ?? context);
 
-  Future<void> _openCreateAgent(BuildContext btnCtx,
-      {String? prompt, String? character}) async {
-    final submitted = await showCreateAgentDialog(context, widget.client,
-        anchorContext: btnCtx,
-        initialPrompt: prompt,
-        initialCharacter: character);
+  Future<void> _openCreateAgent(
+    BuildContext btnCtx, {
+    String? prompt,
+    String? character,
+  }) async {
+    final submitted = await showCreateAgentDialog(
+      context,
+      widget.client,
+      anchorContext: btnCtx,
+      initialPrompt: prompt,
+      initialCharacter: character,
+    );
     if (!mounted || submitted != true) return;
     toast(context, 'Building agent — researching your description…');
     await _awaitNewAgent();
@@ -471,22 +520,20 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
         await Future<void>.delayed(const Duration(seconds: 3));
         if (!mounted) return;
         try {
-          final latest = (await widget.client.coordinationAgents())
-              .where((a) => !a.isLead)
-              .toList();
+          await _agentFeed.refresh();
           if (!mounted) return;
-          if (latest.any((a) => !before.contains(a.id))) {
-            await refresh();
+          if (agents.any((a) => !before.contains(a.id))) {
             if (mounted) toast(context, 'New agent is ready');
             return;
           }
-          setState(() => agents = latest);
-          _notifyAgentCount();
         } catch (_) {}
       }
       if (mounted) {
-        toast(context, 'Still building; check Lead for progress.',
-            danger: true);
+        toast(
+          context,
+          'Still building; check Lead for progress.',
+          danger: true,
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -530,8 +577,10 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(M.gutter, S.s24, M.gutter, S.s32),
               children: [
-                Text('Could not load agents',
-                    style: sans(13, color: AppColors.fg2)),
+                Text(
+                  'Could not load agents',
+                  style: sans(13, color: AppColors.fg2),
+                ),
                 SizedBox(height: S.of(10)),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -545,13 +594,18 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       return Container(
         color: kMobile ? AppColors.pageBg : Colors.transparent,
         padding: EdgeInsets.fromLTRB(S.s16, S.of(28), S.s16, S.s16),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Could not load agents',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Could not load agents',
               textAlign: TextAlign.center,
-              style: sans(13, color: AppColors.fg2)),
-          SizedBox(height: S.of(10)),
-          Btn('Retry', small: true, onTap: refresh),
-        ]),
+              style: sans(13, color: AppColors.fg2),
+            ),
+            SizedBox(height: S.of(10)),
+            Btn('Retry', small: true, onTap: refresh),
+          ],
+        ),
       );
     }
 
@@ -559,69 +613,72 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     final ordered = (q.isEmpty
         ? [...agents]
         : agents.where((a) => _agentMatchesMetadata(a, q)).toList());
-    final groups = visibleGroups(_groups.data ?? const <GroupSummary>[])
-        .where((g) => q.isEmpty || g.title.toLowerCase().contains(q))
-        .toList();
+    final groups = visibleGroups(
+      _groups.data ?? const <GroupSummary>[],
+    ).where((g) => q.isEmpty || g.title.toLowerCase().contains(q)).toList();
     final groupTitles = {for (final g in groups) g.id: g.title};
-    final entries = <({Object item, DateTime? at, String name, int? pinnedAt})>[
-      for (final a in ordered)
-        (
-          item: a,
-          at: a.lastMessage?.at,
-          name: a.displayName.toLowerCase(),
-          pinnedAt: _entryPinnedAt(a),
-        ),
-      for (final g in groups)
-        (
-          item: g,
-          at: DateTime.tryParse(g.lastEventAt ?? g.createdAt),
-          name: g.title.toLowerCase(),
-          pinnedAt: _entryPinnedAt(g),
-        ),
-    ]..sort((a, b) {
-        final ap = a.pinnedAt;
-        final bp = b.pinnedAt;
-        if (ap != bp) {
-          if (ap == null) return 1;
-          if (bp == null) return -1;
-          return bp.compareTo(ap);
-        }
-        // Desktop keeps a stable order so a row never moves under the pointer.
-        if (kMobile && a.at != b.at) {
-          if (a.at == null) return 1;
-          if (b.at == null) return -1;
-          return b.at!.compareTo(a.at!);
-        }
-        return a.name.compareTo(b.name);
-      });
+    final entries =
+        <({Object item, DateTime? at, String name, int? pinnedAt})>[
+          for (final a in ordered)
+            (
+              item: a,
+              at: a.lastMessage?.at,
+              name: a.displayName.toLowerCase(),
+              pinnedAt: _entryPinnedAt(a),
+            ),
+          for (final g in groups)
+            (
+              item: g,
+              at: DateTime.tryParse(g.lastEventAt ?? g.createdAt),
+              name: g.title.toLowerCase(),
+              pinnedAt: _entryPinnedAt(g),
+            ),
+        ]..sort((a, b) {
+          final ap = a.pinnedAt;
+          final bp = b.pinnedAt;
+          if (ap != bp) {
+            if (ap == null) return 1;
+            if (bp == null) return -1;
+            return bp.compareTo(ap);
+          }
+          // Desktop keeps a stable order so a row never moves under the pointer.
+          if (kMobile && a.at != b.at) {
+            if (a.at == null) return 1;
+            if (b.at == null) return -1;
+            return b.at!.compareTo(a.at!);
+          }
+          return a.name.compareTo(b.name);
+        });
     final offlineHost = error == null ? null : hostOf(widget.client.baseUrl);
-    Widget agentTile(CoordinationAgent a,
-            {CrewEntry? crew,
-            AgentGroup? group,
-            bool expandable = false,
-            bool expanded = false,
-            VoidCallback? onToggleExpansion}) =>
-        ValueListenableBuilder<String?>(
-            key: ValueKey('agent-card-${a.id}'),
-            valueListenable: openAgentTab,
-            builder: (_, open, __) => AgentCard(
-                  selected: !kMobile && open == a.id,
-                  crew: crew,
-                  group: group,
-                  client: widget.client,
-                  agent: a,
-                  pinned: _isPinnedAgent(a),
-                  onTogglePin: () =>
-                      Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
-                  groupTitles: groupTitles,
-                  onOpen: () => widget.onOpenAgent?.call(a),
-                  onDelete: () => _deleteAgent(a),
-                  onChanged: refresh,
-                  offlineHost: offlineHost,
-                  expandable: expandable,
-                  expanded: expanded,
-                  onToggleExpansion: onToggleExpansion,
-                ));
+    Widget agentTile(
+      CoordinationAgent a, {
+      CrewEntry? crew,
+      AgentGroup? group,
+      bool expandable = false,
+      bool expanded = false,
+      VoidCallback? onToggleExpansion,
+    }) => ValueListenableBuilder<String?>(
+      key: ValueKey('agent-card-${a.id}'),
+      valueListenable: openAgentTab,
+      builder: (_, open, __) => AgentCard(
+        selected: !kMobile && open == a.id,
+        crew: crew,
+        group: group,
+        client: widget.client,
+        agent: a,
+        pinned: _isPinnedAgent(a),
+        onTogglePin: () =>
+            Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
+        groupTitles: groupTitles,
+        onOpen: () => widget.onOpenAgent?.call(a),
+        onDelete: () => _deleteAgent(a),
+        onChanged: refresh,
+        offlineHost: offlineHost,
+        expandable: expandable,
+        expanded: expanded,
+        onToggleExpansion: onToggleExpansion,
+      ),
+    );
 
     String agentName(String id) {
       for (final a in agents) {
@@ -633,21 +690,23 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       return id;
     }
 
-    Widget groupTile(GroupSummary g,
-        {bool expandable = false,
-        bool expanded = false,
-        VoidCallback? onToggleExpansion}) {
+    Widget groupTile(
+      GroupSummary g, {
+      bool expandable = false,
+      bool expanded = false,
+      VoidCallback? onToggleExpansion,
+    }) {
       final pinned = _isPinnedGroup(g);
       if (!kMobile) {
         final needsCount = [
           for (final a in agents)
-            if (g.agentIds.contains(a.id)) a.needsYou
+            if (g.agentIds.contains(a.id)) a.needsYou,
         ].fold<int>(0, (sum, n) => sum + n);
         final kind = offlineHost != null
             ? AgentRowStatusKind.offline
             : needsCount > 0
-                ? AgentRowStatusKind.needsYou
-                : AgentRowStatusKind.idle;
+            ? AgentRowStatusKind.needsYou
+            : AgentRowStatusKind.idle;
         final memberCount =
             g.members.length + (g.members.any((m) => m.isHuman) ? 0 : 1);
         return ValueListenableBuilder<String?>(
@@ -661,9 +720,12 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             avatar: g.faceIds.isEmpty
                 ? Container(
                     decoration: BoxDecoration(
-                        color: AppColors.surface2, shape: BoxShape.circle),
+                      color: AppColors.surface2,
+                      shape: BoxShape.circle,
+                    ),
                     alignment: Alignment.center,
-                    child: AppIcon('users', size: 14, color: AppColors.fg3))
+                    child: AppIcon('users', size: 14, color: AppColors.fg3),
+                  )
                 : AgentCluster(ids: g.faceIds, size: 28, count: memberCount),
             name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
             pinned: pinned,
@@ -690,7 +752,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           nameOf: agentName,
           needsYou: [
             for (final a in agents)
-              if (g.agentIds.contains(a.id) && a.needsYou > 0) a
+              if (g.agentIds.contains(a.id) && a.needsYou > 0) a,
           ].isNotEmpty,
         ),
       );
@@ -699,22 +761,24 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     final Widget? emptyState = entries.isNotEmpty || (loading && agents.isEmpty)
         ? null
         : error != null && agents.isEmpty
-            ? Padding(
-                padding: EdgeInsets.symmetric(vertical: S.s20),
-                child: Column(children: [
-                  Text('Could not load agents',
-                      style: sans(13, color: AppColors.fg2)),
-                  SizedBox(height: S.of(10)),
-                  Btn('Retry', small: true, onTap: refresh),
-                ]),
-              )
-            : q.isNotEmpty
-                ? const _EmptySearch()
-                : kMobile
-                    ? null
-                    : _EmptyTeam(
-                        onTap: busy ? null : () => _openCreateAgent(context),
-                      );
+        ? Padding(
+            padding: EdgeInsets.symmetric(vertical: S.s20),
+            child: Column(
+              children: [
+                Text(
+                  'Could not load agents',
+                  style: sans(13, color: AppColors.fg2),
+                ),
+                SizedBox(height: S.of(10)),
+                Btn('Retry', small: true, onTap: refresh),
+              ],
+            ),
+          )
+        : q.isNotEmpty
+        ? const _EmptySearch()
+        : kMobile
+        ? null
+        : _EmptyTeam(onTap: busy ? null : () => _openCreateAgent(context));
 
     if (widget.embedded && !kMobile) {
       return ListenableBuilder(
@@ -725,21 +789,20 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           final crew = sessions == null
               ? const <String, CrewEntry>{}
               : {
-                  for (final e in deriveCrew(
-                      agents,
-                      [
-                        for (final s in sessions)
-                          if (!s.settled) s
-                      ],
-                      presence: presence))
+                  for (final e in deriveCrew(agents, [
+                    for (final s in sessions)
+                      if (!s.settled) s,
+                  ], presence: presence))
                     e.agent.id: e,
                 };
           AgentGroup bucketOf(CoordinationAgent a) {
             final g = switch (crew[a.id]?.state) {
               CrewState.needsYou => AgentGroup.needsYou,
               CrewState.working => AgentGroup.working,
-              _ =>
-                agentGroupFor(a, presence: presence.presenceForAgentId(a.id)),
+              _ => agentGroupFor(
+                a,
+                presence: presence.presenceForAgentId(a.id),
+              ),
             };
             return g == AgentGroup.recent && a.available && a.needsYou > 0
                 ? AgentGroup.needsYou
@@ -754,16 +817,17 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           // Sorted by the time each row shows: last message, or the live
           // session's activity while it works. Lead sorts too.
           Widget nested(List<SessionInfo> list) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final s in list)
-                    _NestedSession(
-                        key: ValueKey('nested-${s.id}'),
-                        session: s,
-                        onTap: () => widget.onOpenSession?.call(s),
-                        active: s.running),
-                ],
-              );
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final s in list)
+                _NestedSession(
+                  key: ValueKey('nested-${s.id}'),
+                  session: s,
+                  onTap: () => widget.onOpenSession?.call(s),
+                  active: s.running,
+                ),
+            ],
+          );
           List<SessionInfo> liveOf(Iterable<String> ids) {
             final seenIds = <String>{};
             final out = <SessionInfo>[];
@@ -780,13 +844,10 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
           Widget? nestFor(bool expanded, List<SessionInfo> list) =>
               expanded && list.isNotEmpty ? nested(list) : null;
-          final ranked = <({
-            Widget row,
-            DateTime? at,
-            int? pinnedAt,
-            int i,
-            Widget? nest
-          })>[];
+          final ranked =
+              <
+                ({Widget row, DateTime? at, int? pinnedAt, int i, Widget? nest})
+              >[];
           for (final e in entries) {
             final item = e.item;
             if (item is CoordinationAgent) {
@@ -797,12 +858,14 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               final liveSessions = liveOf([item.id]);
               final expanded = agentRowExpanded(item.id);
               ranked.add((
-                row: agentTile(item,
-                    crew: c,
-                    group: bucketOf(item),
-                    expandable: liveSessions.isNotEmpty || expanded,
-                    expanded: expanded,
-                    onToggleExpansion: () => toggleAgentRowExpanded(item.id)),
+                row: agentTile(
+                  item,
+                  crew: c,
+                  group: bucketOf(item),
+                  expandable: liveSessions.isNotEmpty || expanded,
+                  expanded: expanded,
+                  onToggleExpansion: () => toggleAgentRowExpanded(item.id),
+                ),
                 at: latest(e.at, live),
                 pinnedAt: e.pinnedAt,
                 i: ranked.length,
@@ -814,10 +877,12 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               final liveSessions = liveOf(group.agentIds);
               final expanded = groupRowExpanded(group.id);
               ranked.add((
-                row: groupTile(group,
-                    expandable: liveSessions.isNotEmpty || expanded,
-                    expanded: expanded,
-                    onToggleExpansion: () => toggleGroupRowExpanded(group.id)),
+                row: groupTile(
+                  group,
+                  expandable: liveSessions.isNotEmpty || expanded,
+                  expanded: expanded,
+                  onToggleExpansion: () => toggleGroupRowExpanded(group.id),
+                ),
                 at: e.at,
                 pinnedAt: e.pinnedAt,
                 i: ranked.length,
@@ -852,20 +917,20 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           final leadKind = offlineHost != null
               ? AgentRowStatusKind.offline
               : leadNeeds
-                  ? AgentRowStatusKind.needsYou
-                  : leadRunning
-                      ? AgentRowStatusKind.running
-                      : AgentRowStatusKind.idle;
-          final leadRow = !kMobile &&
-                  mc != null &&
-                  onOpenMc != null &&
-                  q.isEmpty
+              ? AgentRowStatusKind.needsYou
+              : leadRunning
+              ? AgentRowStatusKind.running
+              : AgentRowStatusKind.idle;
+          final leadRow =
+              !kMobile && mc != null && onOpenMc != null && q.isEmpty
               ? AgentRowShell(
                   key: const ValueKey('agents-lead-row'),
                   avatar: const AgentMochi('lead', size: 28),
                   name: 'Lead',
-                  preview:
-                      _lastMessagePreview(_mcLast, groupTitles: groupTitles),
+                  preview: _lastMessagePreview(
+                    _mcLast,
+                    groupTitles: groupTitles,
+                  ),
                   time: _mcLast?.at == null ? '' : agentRowAgo(_mcLast!.at),
                   onTap: onOpenMc,
                   needs: leadNeeds,
@@ -876,10 +941,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               : null;
           final agentRows = [
             if (leadRow != null) leadRow,
-            for (final r in ranked) ...[
-              r.row,
-              if (r.nest != null) r.nest!,
-            ]
+            for (final r in ranked) ...[r.row, if (r.nest != null) r.nest!],
           ];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -901,57 +963,71 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           builder: (context, _) {
             final presence = widget.client.presence;
             final crew = {
-              for (final e in deriveCrew(
-                  agents,
-                  [
-                    for (final s in widget.sessions ?? const <SessionInfo>[])
-                      if (!s.settled) s
-                  ],
-                  presence: presence))
+              for (final e in deriveCrew(agents, [
+                for (final s in widget.sessions ?? const <SessionInfo>[])
+                  if (!s.settled) s,
+              ], presence: presence))
                 e.agent.id: e,
             };
             AgentGroup bucketOf(CoordinationAgent a) =>
                 switch (crew[a.id]?.state) {
                   CrewState.needsYou => AgentGroup.needsYou,
                   CrewState.working => AgentGroup.working,
-                  _ => agentGroupFor(a,
-                      presence: presence.presenceForAgentId(a.id)),
+                  _ => agentGroupFor(
+                    a,
+                    presence: presence.presenceForAgentId(a.id),
+                  ),
                 };
             Widget tileOf(Object item, AgentGroup bucket) =>
                 item is CoordinationAgent
-                    ? agentTile(item, crew: crew[item.id], group: bucket)
-                    : groupTile(item as GroupSummary);
+                ? agentTile(item, crew: crew[item.id], group: bucket)
+                : groupTile(item as GroupSummary);
             final children = <Widget>[];
             var n = 0;
-            void label(String text) => children.add(Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      0, children.isEmpty ? S.s8 : S.s20, 0, S.s8),
-                  child: Text(text, style: TeamRow.subtitleStyle()),
-                ));
+            void label(String text) => children.add(
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  children.isEmpty ? S.s8 : S.s20,
+                  0,
+                  S.s8,
+                ),
+                child: Text(text, style: TeamRow.subtitleStyle()),
+              ),
+            );
             void section(String? text, List<Widget> rows) {
               if (rows.isEmpty) return;
               if (text != null) label(text);
-              children.add(Appear(
-                key: ValueKey('agents-section-${text ?? 'all'}'),
-                index: n++,
-                since: _shownAt,
-                child: TeamRows(children: rows),
-              ));
+              children.add(
+                Appear(
+                  key: ValueKey('agents-section-${text ?? 'all'}'),
+                  index: n++,
+                  since: _shownAt,
+                  child: TeamRows(children: rows),
+                ),
+              );
             }
 
-            Widget addRow(String key, String title, String sub,
-                    {String? prompt, String? character}) =>
-                Builder(
-                  builder: (ctx) => _AddAgentRow(
-                    key: ValueKey('agents-add-$key'),
-                    title: title,
-                    subtitle: sub,
-                    onTap: busy
-                        ? null
-                        : () => _openCreateAgent(ctx,
-                            prompt: prompt, character: character),
-                  ),
-                );
+            Widget addRow(
+              String key,
+              String title,
+              String sub, {
+              String? prompt,
+              String? character,
+            }) => Builder(
+              builder: (ctx) => _AddAgentRow(
+                key: ValueKey('agents-add-$key'),
+                title: title,
+                subtitle: sub,
+                onTap: busy
+                    ? null
+                    : () => _openCreateAgent(
+                        ctx,
+                        prompt: prompt,
+                        character: character,
+                      ),
+              ),
+            );
 
             if (q.isEmpty) {
               final pinnedRows = <Widget>[];
@@ -964,8 +1040,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                 final bucket = item is CoordinationAgent
                     ? bucketOf(item)
                     : (item as GroupSummary).hasUnread
-                        ? AgentGroup.needsYou
-                        : AgentGroup.recent;
+                    ? AgentGroup.needsYou
+                    : AgentGroup.recent;
                 final tile = tileOf(item, bucket);
                 (e.pinnedAt != null ? pinnedRows : buckets[bucket]!).add(tile);
               }
@@ -973,31 +1049,48 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               final starter = agents.length <= 1 && groups.isEmpty;
               if (starter && (agents.isNotEmpty || !loading)) {
                 final only = agents.firstOrNull;
-                children.add(only == null
-                    ? const _NoAgentsHero()
-                    : _TeamHero(
-                        agent: only,
-                        group: bucketOf(only),
-                        onOpen: () => widget.onOpenAgent?.call(only),
-                      ));
+                children.add(
+                  only == null
+                      ? const _NoAgentsHero()
+                      : _TeamHero(
+                          agent: only,
+                          group: bucketOf(only),
+                          onOpen: () => widget.onOpenAgent?.call(only),
+                        ),
+                );
                 section('Your team', [
                   ...pinnedRows,
                   for (final b in AgentGroup.values) ...buckets[b]!,
                 ]);
                 label('Add an agent');
-                children.add(TeamRows(children: [
-                  for (final st in agentStarters.take(2))
-                    addRow(st.title, st.title, st.summary,
-                        prompt: st.prompt, character: st.character),
-                  addRow('own', 'Describe your own',
-                      'Or pick from ${agentStarters.length} starters'),
-                ]));
-                children.add(Padding(
-                  padding: EdgeInsets.fromLTRB(0, S.s8, S.s16, 0),
-                  child: Text(
+                children.add(
+                  TeamRows(
+                    children: [
+                      for (final st in agentStarters.take(2))
+                        addRow(
+                          st.title,
+                          st.title,
+                          st.summary,
+                          prompt: st.prompt,
+                          character: st.character,
+                        ),
+                      addRow(
+                        'own',
+                        'Describe your own',
+                        'Or pick from ${agentStarters.length} starters',
+                      ),
+                    ],
+                  ),
+                );
+                children.add(
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(0, S.s8, S.s16, 0),
+                    child: Text(
                       'Each agent keeps its own memory, character and sessions.',
-                      style: sans(14, height: 19 / 14, color: AppColors.fg3)),
-                ));
+                      style: sans(14, height: 19 / 14, color: AppColors.fg3),
+                    ),
+                  ),
+                );
               } else {
                 section('Pinned', pinnedRows);
                 section('Needs you', buckets[AgentGroup.needsYou]!);
@@ -1009,17 +1102,22 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               section(null, [
                 for (final e in entries)
                   tileOf(
-                      e.item,
-                      e.item is CoordinationAgent
-                          ? bucketOf(e.item as CoordinationAgent)
-                          : AgentGroup.recent),
+                    e.item,
+                    e.item is CoordinationAgent
+                        ? bucketOf(e.item as CoordinationAgent)
+                        : AgentGroup.recent,
+                  ),
               ]);
             }
             if (emptyState != null) children.add(emptyState);
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
-                  M.gutter, S.s8, M.gutter, widget.bottomPadding ?? 88),
+                M.gutter,
+                S.s8,
+                M.gutter,
+                widget.bottomPadding ?? 88,
+              ),
               children: children,
             );
           },
@@ -1039,21 +1137,20 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             final crew = sessions == null
                 ? const <String, CrewEntry>{}
                 : {
-                    for (final e in deriveCrew(
-                        agents,
-                        [
-                          for (final s in sessions)
-                            if (!s.settled) s
-                        ],
-                        presence: presence))
+                    for (final e in deriveCrew(agents, [
+                      for (final s in sessions)
+                        if (!s.settled) s,
+                    ], presence: presence))
                       e.agent.id: e,
                   };
             AgentGroup bucketOf(CoordinationAgent a) {
               final g = switch (crew[a.id]?.state) {
                 CrewState.needsYou => AgentGroup.needsYou,
                 CrewState.working => AgentGroup.working,
-                _ =>
-                  agentGroupFor(a, presence: presence.presenceForAgentId(a.id)),
+                _ => agentGroupFor(
+                  a,
+                  presence: presence.presenceForAgentId(a.id),
+                ),
               };
               return g == AgentGroup.recent && a.available && a.needsYou > 0
                   ? AgentGroup.needsYou
@@ -1077,16 +1174,22 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             void section(String? title, List<Widget> rows) {
               if (rows.isEmpty) return;
               if (title != null) {
-                children.add(Padding(
-                  key: ValueKey('agents-section-$title'),
-                  padding: const EdgeInsets.fromLTRB(8, 14, 8, 4),
-                  child: Row(children: [
-                    Text(title, style: sans(11, color: AppColors.fg3)),
-                    const SizedBox(width: 6),
-                    Text('${rows.length}',
-                        style: sans(11, color: AppColors.fg3, tabular: true)),
-                  ]),
-                ));
+                children.add(
+                  Padding(
+                    key: ValueKey('agents-section-$title'),
+                    padding: const EdgeInsets.fromLTRB(8, 14, 8, 4),
+                    child: Row(
+                      children: [
+                        Text(title, style: sans(11, color: AppColors.fg3)),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${rows.length}',
+                          style: sans(11, color: AppColors.fg3, tabular: true),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
               }
               children.addAll(rows);
             }
@@ -1095,10 +1198,11 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               section(null, [
                 for (var i = 0; i < entries.length; i++)
                   tile(
-                      i,
-                      entries[i].item is CoordinationAgent
-                          ? bucketOf(entries[i].item as CoordinationAgent)
-                          : AgentGroup.recent),
+                    i,
+                    entries[i].item is CoordinationAgent
+                        ? bucketOf(entries[i].item as CoordinationAgent)
+                        : AgentGroup.recent,
+                  ),
               ]);
             } else {
               final pinned = <Widget>[];
@@ -1109,13 +1213,15 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               for (var i = 0; i < entries.length; i++) {
                 final item = entries[i].item;
                 if (item is! CoordinationAgent) {
-                  (entries[i].pinnedAt != null ? pinned : chatGroups)
-                      .add(tile(i, AgentGroup.recent));
+                  (entries[i].pinnedAt != null ? pinned : chatGroups).add(
+                    tile(i, AgentGroup.recent),
+                  );
                   continue;
                 }
                 final bucket = bucketOf(item);
-                (entries[i].pinnedAt != null ? pinned : buckets[bucket]!)
-                    .add(tile(i, bucket));
+                (entries[i].pinnedAt != null ? pinned : buckets[bucket]!).add(
+                  tile(i, bucket),
+                );
               }
               section('Pinned', pinned);
               section('Needs you', buckets[AgentGroup.needsYou]!);
@@ -1141,10 +1247,13 @@ class _EmptySearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
-        child: const EmptyRow('No agents match the search.',
-            mood: EmptyMood.search, character: '04'),
-      );
+    padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
+    child: const EmptyRow(
+      'No agents match the search.',
+      mood: EmptyMood.search,
+      character: '04',
+    ),
+  );
 }
 
 class _EmptyTeam extends StatelessWidget {
@@ -1154,15 +1263,19 @@ class _EmptyTeam extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
-        child: EmptyRow('No agents yet',
-            character: '01',
-            action: Btn('New agent',
-                small: true,
-                variant: BtnVariant.surface,
-                disabled: onTap == null,
-                onTap: onTap)),
-      );
+    padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s16, bottom: S.s16),
+    child: EmptyRow(
+      'No agents yet',
+      character: '01',
+      action: Btn(
+        'New agent',
+        small: true,
+        variant: BtnVariant.surface,
+        disabled: onTap == null,
+        onTap: onTap,
+      ),
+    ),
+  );
 }
 
 class _CreateMenu extends StatelessWidget {
@@ -1176,93 +1289,121 @@ class _CreateMenu extends StatelessWidget {
     Color iconColor,
     String title,
     String subtitle,
-  ) =>
-      InkWell(
-        key: ValueKey('create-$value'),
-        onTap: () => Navigator.of(context).pop(value),
-        splashFactory: NoSplash.splashFactory,
-        hoverColor: AppColors.hover,
-        highlightColor: AppColors.hover,
-        borderRadius: BorderRadius.circular(R.lg),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 60),
-          padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s8),
-          child: Row(children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: tileBg,
-                borderRadius: BorderRadius.circular(R.card),
-              ),
-              alignment: Alignment.center,
-              child: AppIcon(icon, size: 18, color: iconColor),
+  ) => InkWell(
+    key: ValueKey('create-$value'),
+    onTap: () => Navigator.of(context).pop(value),
+    splashFactory: NoSplash.splashFactory,
+    hoverColor: AppColors.hover,
+    highlightColor: AppColors.hover,
+    borderRadius: BorderRadius.circular(R.lg),
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 60),
+      padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s8),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: tileBg,
+              borderRadius: BorderRadius.circular(R.card),
             ),
-            SizedBox(width: S.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title,
-                      style: sans(15, weight: W.label, color: AppColors.fg1)),
-                  SizedBox(height: S.of(1)),
-                  Text(subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(13, color: AppColors.fg3)),
-                ],
-              ),
+            alignment: Alignment.center,
+            child: AppIcon(icon, size: 18, color: iconColor),
+          ),
+          SizedBox(width: S.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: sans(15, weight: W.label, color: AppColors.fg1),
+                ),
+                SizedBox(height: S.of(1)),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13, color: AppColors.fg3),
+                ),
+              ],
             ),
-          ]),
-        ),
-      );
+          ),
+        ],
+      ),
+    ),
+  );
 
   // Desktop: the same row as appMenuRow, so it reads like every other menu.
-  Widget _row(BuildContext context, String value, String icon, String title,
-          String subtitle) =>
-      InkWell(
-        key: ValueKey('create-$value'),
-        onTap: () => Navigator.of(context).pop(value),
-        splashFactory: NoSplash.splashFactory,
-        hoverColor: AppColors.hover,
-        highlightColor: AppColors.hover,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(5)),
-          child: Row(children: [
-            AppIcon(icon, size: 15, color: AppColors.fg3),
-            SizedBox(width: S.of(10)),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TS.ui(AppColors.fg1)),
-                  SizedBox(height: S.of(1)),
-                  Text(subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TS.caption()),
-                ],
-              ),
+  Widget _row(
+    BuildContext context,
+    String value,
+    String icon,
+    String title,
+    String subtitle,
+  ) => InkWell(
+    key: ValueKey('create-$value'),
+    onTap: () => Navigator.of(context).pop(value),
+    splashFactory: NoSplash.splashFactory,
+    hoverColor: AppColors.hover,
+    highlightColor: AppColors.hover,
+    borderRadius: BorderRadius.circular(R.sm),
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(5)),
+      child: Row(
+        children: [
+          AppIcon(icon, size: 15, color: AppColors.fg3),
+          SizedBox(width: S.of(10)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TS.ui(AppColors.fg1),
+                ),
+                SizedBox(height: S.of(1)),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TS.caption(),
+                ),
+              ],
             ),
-          ]),
-        ),
-      );
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => !kMobile
-      ? Column(mainAxisSize: MainAxisSize.min, children: [
-          _row(context, 'agent', 'bot', 'New agent',
-              'A specialist with its own model and memory'),
-          _row(context, 'group', 'users', 'New group',
-              'Several agents in one conversation'),
-        ])
+      ? Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _row(
+              context,
+              'agent',
+              'bot',
+              'New agent',
+              'A specialist with its own model and memory',
+            ),
+            _row(
+              context,
+              'group',
+              'users',
+              'New group',
+              'Several agents in one conversation',
+            ),
+          ],
+        )
       : Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1299,8 +1440,9 @@ class _TeamHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
+    final name = agent.displayName.trim().isEmpty
+        ? agent.id
+        : agent.displayName.trim();
     final (state, word) = !agent.available
         ? (AgentCharacterState.sleeping, 'paused')
         : switch (group) {
@@ -1317,21 +1459,27 @@ class _TeamHero extends StatelessWidget {
         onTap: onOpen,
         child: Padding(
           padding: EdgeInsets.fromLTRB(0, S.s12, 0, S.s4),
-          child: Column(children: [
-            SizedBox.square(
-              dimension: 80,
-              child: AgentMochi(agent.id, size: 80, state: state),
-            ),
-            SizedBox(height: S.s8),
-            Text(name,
+          child: Column(
+            children: [
+              SizedBox.square(
+                dimension: 80,
+                child: AgentMochi(agent.id, size: 80, state: state),
+              ),
+              SizedBox(height: S.s8),
+              Text(
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(kMobile ? 20 : 16,
-                    weight: FontWeight.w600,
-                    height: 26 / 20,
-                    color: AppColors.fg1)),
-            Text('Your agent · $word', style: TeamRow.subtitleStyle()),
-          ]),
+                style: sans(
+                  kMobile ? 20 : 16,
+                  weight: FontWeight.w600,
+                  height: 26 / 20,
+                  color: AppColors.fg1,
+                ),
+              ),
+              Text('Your agent · $word', style: TeamRow.subtitleStyle()),
+            ],
+          ),
         ),
       ),
     );
@@ -1344,27 +1492,37 @@ class _NoAgentsHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        key: const ValueKey('agents-empty-hero'),
-        padding: EdgeInsets.fromLTRB(0, S.s24, 0, S.s4),
-        child: Column(children: [
-          SizedBox.square(
-            dimension: 80,
-            child: CustomPaint(
-              painter: _DashedCircle(AppColors.border2),
-              child: Center(
-                  child: AppIcon('plus', size: 22, color: AppColors.fg3)),
+    key: const ValueKey('agents-empty-hero'),
+    padding: EdgeInsets.fromLTRB(0, S.s24, 0, S.s4),
+    child: Column(
+      children: [
+        SizedBox.square(
+          dimension: 80,
+          child: CustomPaint(
+            painter: _DashedCircle(AppColors.border2),
+            child: Center(
+              child: AppIcon('plus', size: 22, color: AppColors.fg3),
             ),
           ),
-          SizedBox(height: S.s8),
-          Text('No agents yet',
-              style: sans(kMobile ? 20 : 16,
-                  weight: FontWeight.w600,
-                  height: 26 / 20,
-                  color: AppColors.fg1)),
-          Text('Start from one below, or describe your own.',
-              textAlign: TextAlign.center, style: TeamRow.subtitleStyle()),
-        ]),
-      );
+        ),
+        SizedBox(height: S.s8),
+        Text(
+          'No agents yet',
+          style: sans(
+            kMobile ? 20 : 16,
+            weight: FontWeight.w600,
+            height: 26 / 20,
+            color: AppColors.fg1,
+          ),
+        ),
+        Text(
+          'Start from one below, or describe your own.',
+          textAlign: TextAlign.center,
+          style: TeamRow.subtitleStyle(),
+        ),
+      ],
+    ),
+  );
 }
 
 /// An "Add an agent" row: title, line, and a dashed plus on the right.
@@ -1382,37 +1540,43 @@ class _AddAgentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TeamRow(
-        onTap: onTap,
-        child: Row(children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TeamRow.titleStyle()),
-                SizedBox(height: S.of(1)),
-                Text(subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TeamRow.subtitleStyle()),
-              ],
-            ),
+    onTap: onTap,
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TeamRow.titleStyle(),
+              ),
+              SizedBox(height: S.of(1)),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TeamRow.subtitleStyle(),
+              ),
+            ],
           ),
-          SizedBox(width: S.of(14)),
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.fg1.withValues(alpha: 0.06)),
-            child:
-                Center(child: AppIcon('plus', size: 18, color: AppColors.fg2)),
+        ),
+        SizedBox(width: S.of(14)),
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.fg1.withValues(alpha: 0.06),
           ),
-        ]),
-      );
+          child: Center(child: AppIcon('plus', size: 18, color: AppColors.fg2)),
+        ),
+      ],
+    ),
+  );
 }
 
 class _DashedCircle extends CustomPainter {
@@ -1431,8 +1595,13 @@ class _DashedCircle extends CustomPainter {
     final dashes = (2 * math.pi * r / 6).floor();
     final step = 2 * math.pi / dashes;
     for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(Rect.fromCircle(center: c, radius: r), i * step,
-          step * 0.55, false, paint);
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        i * step,
+        step * 0.55,
+        false,
+        paint,
+      );
     }
   }
 
@@ -1442,11 +1611,12 @@ class _DashedCircle extends CustomPainter {
 
 /// A live session nested under its selected agent or group: 26 tall, indented.
 class _NestedSession extends StatefulWidget {
-  const _NestedSession(
-      {super.key,
-      required this.session,
-      required this.onTap,
-      this.active = false});
+  const _NestedSession({
+    super.key,
+    required this.session,
+    required this.onTap,
+    this.active = false,
+  });
 
   final SessionInfo session;
   final VoidCallback onTap;
@@ -1462,12 +1632,14 @@ class _NestedSessionState extends State<_NestedSession> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final title =
-        session.title.trim().isEmpty ? 'Session' : session.title.trim();
+    final title = session.title.trim().isEmpty
+        ? 'Session'
+        : session.title.trim();
     final time = session.lastActive <= 0
         ? ''
         : agentRowAgo(
-            DateTime.fromMillisecondsSinceEpoch(session.lastActive * 1000));
+            DateTime.fromMillisecondsSinceEpoch(session.lastActive * 1000),
+          );
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -1483,32 +1655,44 @@ class _NestedSessionState extends State<_NestedSession> {
             borderRadius: BorderRadius.circular(8),
           ),
           padding: const EdgeInsets.only(left: 36, right: 10),
-          child: Row(children: [
-            Icon(SolarIcons.chatText,
+          child: Row(
+            children: [
+              Icon(
+                SolarIcons.chatText,
                 key: const ValueKey('nested-session-chat-icon'),
                 size: 12,
-                color: AppColors.fg3),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(title,
+                color: AppColors.fg3,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(12,
-                      weight: widget.active ? FontWeight.w500 : FontWeight.w400,
-                      height: 16 / 12,
-                      color: widget.active ? AppColors.fg1 : AppColors.fg2)),
-            ),
-            if (time.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(time,
+                  style: sans(
+                    12,
+                    weight: widget.active ? FontWeight.w500 : FontWeight.w400,
+                    height: 16 / 12,
+                    color: widget.active ? AppColors.fg1 : AppColors.fg2,
+                  ),
+                ),
+              ),
+              if (time.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  time,
                   maxLines: 1,
-                  style: sans(11,
-                      weight: FontWeight.w400,
-                      height: 16 / 11,
-                      color: AppColors.fg3,
-                      tabular: true)),
+                  style: sans(
+                    11,
+                    weight: FontWeight.w400,
+                    height: 16 / 11,
+                    color: AppColors.fg3,
+                    tabular: true,
+                  ),
+                ),
+              ],
             ],
-          ]),
+          ),
         ),
       ),
     );
