@@ -307,14 +307,19 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             title: name,
             // State, model and sessions live in the panel's Overview; the row
             // keeps only quiet controls at its right end.
+            // Lead has no Chat/Desk views and its sessions are this chat, so
+            // its "+" would offer only the panel toggle; the rail does the same.
             leading: [
-              Builder(
-                builder: (ctx) => IconBtn('plus',
-                    size: 28,
-                    iconSize: 12,
-                    tooltip: 'Open a tab',
-                    onTap: () => _showAgentAddMenu(ctx, agent.id, sessions)),
-              ),
+              if (agent.id != 'lead')
+                Builder(
+                  builder: (ctx) => IconBtn('plus',
+                      key: const ValueKey('chat-header-add'),
+                      size: 28,
+                      iconSize: 12,
+                      tooltip: 'Open a tab',
+                      onTap: () =>
+                          _showAgentAddMenu(ctx, agent.id, sessions)),
+                ),
             ],
             actions: [
               // Open, the panel's own row carries the hide button.
