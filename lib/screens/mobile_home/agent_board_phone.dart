@@ -129,16 +129,16 @@ class _PhoneAgentBoardPageState extends State<PhoneAgentBoardPage> {
               Text(meta, style: sans(13, color: AppColors.fg3)),
             const SizedBox(height: 12),
             CardMarkdownBody(
-                body: e.summary.startsWith(_automatic)
-                    ? e.summary.substring(_automatic.length)
-                    : e.summary,
-                collapsible: false),
+              body: e.summary.startsWith(_automatic)
+                  ? e.summary.substring(_automatic.length)
+                  : e.summary,
+            ),
             if (report != null) ...[
               const SizedBox(height: 20),
               Text('Reported back ${_ago(report.createdAt)}',
                   style: sans(13, weight: W.label, color: AppColors.fg2)),
               const SizedBox(height: 6),
-              CardMarkdownBody(body: report.summary, collapsible: false),
+              CardMarkdownBody(body: report.summary),
             ] else if (_waiting(e)) ...[
               const SizedBox(height: 16),
               Text('No report has come back yet.',
