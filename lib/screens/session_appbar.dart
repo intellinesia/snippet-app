@@ -496,7 +496,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     return StageBar(
       framed: false,
       members: [
-        StageMember(_me?.displayAgentId ?? 'snippet',
+        StageMember(_sessionAgentId ?? 'snippet',
             state: s?.status == 'running'
                 ? AgentCharacterState.working
                 : AgentCharacterState.idle),
@@ -745,7 +745,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       context,
       client: widget.client,
       sessionId: widget.sessionId,
-      ownerId: _me?.ownerAgentId ?? _me?.displayAgentId,
+      ownerId: _me?.ownerAgentId ?? _sessionAgentId,
       sessionTitle: _title.isEmpty ? 'Session' : _title,
       onHandedOff: (name, pending) => _toast(
           pending ? 'Hands to $name after this turn' : 'Handed to $name'),
@@ -1283,7 +1283,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       isLead: mc,
       floating: floating,
       columnWidth: column,
-      agentId: _me?.displayAgentId,
+      agentId: _sessionAgentId,
       managerName: _meAgentName,
       profileLabel: profile.isEmpty ? 'Default model' : profile,
       resumeMode: _resumeMode,
@@ -1353,7 +1353,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
               : () => _deleteNow((f) => f()),
       providers: _profileProviders,
       ownProfile: profile.isEmpty ? null : profile,
-      ownAgent: _me?.displayAgentId ?? 'snippet',
+      ownAgent: _sessionAgentId ?? 'snippet',
       headerActions: mc ? _mcHeaderActions(s) : null,
       headerChips: mc ? null : _workspaceChips(s),
     );

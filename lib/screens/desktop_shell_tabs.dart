@@ -1031,11 +1031,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
 
   String? _agentForTab(_ShellTab t) {
     if (t.isReadout && t.readout?.isAgent == true) return t.readout!.agent!.id;
-    if (t.sessionId == null) return null;
-    for (final s in _sessions ?? const <SessionInfo>[]) {
-      if (s.id == t.sessionId) return s.displayAgentId;
-    }
-    return null;
+    final id = t.sessionId;
+    if (id == null) return null;
+    return displayAgentIdForSessionId(id, _sessions ?? const <SessionInfo>[]);
   }
 
   /// Waiting sessions plus daemon-reported agent asks, deduplicated by agent,

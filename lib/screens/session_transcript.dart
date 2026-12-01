@@ -125,7 +125,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             out.add(KeyedSubtree(
               key: ValueKey(toolKey),
               child: spaced(ActivityPill(
-                agentId: _me?.displayAgentId ?? 'snippet',
+                agentId: _sessionAgentId ?? 'snippet',
                 steps: steps,
                 took: took,
                 onOpen: (i) => showActivitySheet(context,
@@ -591,7 +591,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   notes: notes,
                   reply: reply == null ? null : _s(reply['body']),
                   replyAt: reply?['at'] ?? reply?['created_at'],
-                  meId: _me?.displayAgentId,
+                  meId: _sessionAgentId,
                   meName: _meAgentName,
                   waiting: waiting,
                   onOpenLane: open == null
@@ -610,7 +610,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 body: _s(e['body']),
                 outbound: e['outbound'] == true,
                 laneTitle: laneTitleFor(_s(e['agent_id'])),
-                meId: _me?.displayAgentId,
+                meId: _sessionAgentId,
                 meName: _meAgentName,
                 time: formatEventTime(e['at'] ?? e['created_at']),
               ));
@@ -1117,7 +1117,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         client: widget.client,
         sessionId: widget.sessionId,
         sessionTitle: _title,
-        sessionAgentId: _me?.displayAgentId,
+        sessionAgentId: _sessionAgentId,
         sessionAgentName: _meAgentName,
       ),
     );

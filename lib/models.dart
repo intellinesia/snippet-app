@@ -217,6 +217,29 @@ class SessionPr {
       );
 }
 
+/// Agent desk sessions are named deterministically (`inbox-<agent>`). Older
+/// daemons may omit the owner fields from the session payload, or a tab may be
+/// restored before the session list knows the desk at all; the id is still
+/// authoritative enough to choose the right agent avatar.
+String? agentIdFromInboxSessionId(String? sessionId) {
+  const prefix = 'inbox-';
+  final id = sessionId ?? '';
+  if (!id.startsWith(prefix)) return null;
+  final agent = id.substring(prefix.length).trim();
+  return agent.isEmpty ? null : agent;
+}
+
+/// Resolve a session id against the session list, falling back to the
+/// deterministic owner encoded by an `inbox-<agent>` desk id when that row is
+/// absent. List metadata stays authoritative for normal sessions.
+String? displayAgentIdForSessionId(
+    String sessionId, Iterable<SessionInfo> sessions) {
+  for (final s in sessions) {
+    if (s.id == sessionId) return s.displayAgentId;
+  }
+  return agentIdFromInboxSessionId(sessionId);
+}
+
 class SessionInfo {
   final String id;
   final String folder;
@@ -293,7 +316,11 @@ class SessionInfo {
   /// here so every row agrees, and so the rule is stated once rather than
   /// repeated at each call site.
   String? get displayAgentId =>
-      workerAgentId ?? agentId ?? ownerAgentId ?? 'snippet';
+      workerAgentId ??
+      agentId ??
+      ownerAgentId ??
+      agentIdFromInboxSessionId(id) ??
+      'snippet';
 
   /// For a session in a git worktree: the folder in the main checkout it was
   /// made from, and the worktree's branch.

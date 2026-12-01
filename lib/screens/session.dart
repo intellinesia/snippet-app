@@ -344,14 +344,7 @@ int _userEchoCount(List<Map<String, dynamic>> events) => events
 
 String _normEchoText(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-String? _inboxAgentId(String sessionId) {
-  const prefix = 'inbox-';
-  if (!sessionId.startsWith(prefix)) {
-    return null;
-  }
-  final id = sessionId.substring(prefix.length);
-  return id.isEmpty ? null : id;
-}
+String? _inboxAgentId(String sessionId) => agentIdFromInboxSessionId(sessionId);
 
 class _SessionScreenState extends State<SessionScreen>
     with WidgetsBindingObserver {
@@ -452,6 +445,12 @@ class _SessionScreenState extends State<SessionScreen>
   HarnessState? _state;
   // The list row for this session: plan and the agent standing on the header.
   SessionInfo? _me;
+
+  /// Who this session belongs to for identity and avatar chrome. Desk sessions
+  /// encode their owner in `inbox-<agent>`, so they keep the right identity
+  /// even when the session-list row has not loaded or lacks owner metadata.
+  String? get _sessionAgentId =>
+      _me?.displayAgentId ?? agentIdFromInboxSessionId(widget.sessionId);
   String? _meAgentName;
   static final Map<String, String> _knownAgentNames = {};
   String? _meAgentFetched;
@@ -1059,10 +1058,11 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   void _loadHeaderAgent(SessionInfo? me) {
-    if (me == null) return;
-    if (mounted) setState(() => _me = me);
-    final id = me.displayAgentId ?? '';
-    if (id == _meAgentFetched) return;
+    if (me != null && mounted) setState(() => _me = me);
+    final id = me?.displayAgentId ??
+        agentIdFromInboxSessionId(widget.sessionId) ??
+        '';
+    if (id.isEmpty || id == _meAgentFetched) return;
     _meAgentFetched = id;
     widget.client.coordinationAgents().then((agents) {
       if (!mounted) return;
@@ -1147,7 +1147,7 @@ class _SessionScreenState extends State<SessionScreen>
       });
     }
     _me = knownSessions[widget.sessionId];
-    _meAgentName = _knownAgentNames[_me?.displayAgentId ?? ''];
+    _meAgentName = _knownAgentNames[_sessionAgentId ?? ''];
     final cached = _sessionStateCache[_cacheKey];
     if (cached != null) {
       _state = cached.$1;
@@ -1690,7 +1690,7 @@ class _SessionScreenState extends State<SessionScreen>
           : AppColors.pageCanvas,
       resizeToAvoidBottomInset: false,
       body: LedgerLiveScope(
-          agentId: _me?.displayAgentId,
+          agentId: _sessionAgentId,
           startedAt: s?.turnStartedAt,
           onStop: running ? () => _send({'kind': 'interrupt'}) : null,
           child: _chatBackdrop(SafeArea(
@@ -1744,13 +1744,13 @@ class _SessionScreenState extends State<SessionScreen>
                                                   0),
                                               child: ChatCardAccent(
                                                 color: agentTintFor(
-                                                    _me?.displayAgentId ??
+                                                    _sessionAgentId ??
                                                         'snippet'),
                                                 child: ApprovalBar(
                                                     events: events,
                                                     onSend: _sendDecision,
                                                     agentId:
-                                                        _me?.displayAgentId,
+                                                        _sessionAgentId,
                                                     agentName: _meAgentName,
                                                     active: widget
                                                             .acceptDrops &&
@@ -1787,7 +1787,7 @@ class _SessionScreenState extends State<SessionScreen>
                                               // starts fresh (selection, step, review).
                                               child: ChatCardAccent(
                                                 color: agentTintFor(
-                                                    _me?.displayAgentId ??
+                                                    _sessionAgentId ??
                                                         'snippet'),
                                                 child: QuestionBar(
                                                     key: ValueKey(jsonEncode(
@@ -1796,7 +1796,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                         s.pendingQuestion!,
                                                     agentName: _meAgentName,
                                                     agentId:
-                                                        _me?.displayAgentId,
+                                                        _sessionAgentId,
                                                     active: widget
                                                             .acceptDrops &&
                                                         _live &&
@@ -1879,7 +1879,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                     child: Column(
                                                                         children: [
                                                                           AgentMochi(
-                                                                              _me?.displayAgentId ?? 'snippet',
+                                                                              _sessionAgentId ?? 'snippet',
                                                                               size: kMobile ? 96 : 120),
                                                                           SizedBox(
                                                                               height: S.of(14)),
