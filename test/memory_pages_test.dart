@@ -5,9 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/memory_entries.dart';
+import 'package:snippet/desktop_layout.dart';
+import 'package:snippet/mobile_kit/chrome.dart';
 import 'package:snippet/screens/memory_screen.dart';
 import 'package:snippet/theme.dart';
 
@@ -33,20 +36,43 @@ class _Client extends FakeWakeClient {
 
   List<MemoryScope> get _all => [
         for (final j in [
-          {'key': 'global', 'kind': 'global', 'label': 'You', 'entries': 11,
-            'last_consolidated': nowS - 2 * 86400},
-          {'key': 'project:snippet-mobile', 'kind': 'project',
-            'label': 'snippet-mobile', 'entries': 12, 'files': 9,
-            'consolidating': true},
-          {'key': 'project:snippet-service', 'kind': 'project',
-            'label': 'snippet-service', 'entries': 18,
-            'last_consolidated': nowS - 18 * 3600},
-          {'key': 'agent:rook', 'kind': 'agent', 'label': 'Rook', 'entries': 6,
-            'last_consolidated': nowS - 86400},
+          {
+            'key': 'global',
+            'kind': 'global',
+            'label': 'You',
+            'entries': 11,
+            'last_consolidated': nowS - 2 * 86400
+          },
+          {
+            'key': 'project:snippet-mobile',
+            'kind': 'project',
+            'label': 'snippet-mobile',
+            'entries': 12,
+            'files': 9,
+            'consolidating': true
+          },
+          {
+            'key': 'project:snippet-service',
+            'kind': 'project',
+            'label': 'snippet-service',
+            'entries': 18,
+            'last_consolidated': nowS - 18 * 3600
+          },
+          {
+            'key': 'agent:rook',
+            'kind': 'agent',
+            'label': 'Rook',
+            'entries': 6,
+            'last_consolidated': nowS - 86400
+          },
           {'key': 'agent:moss', 'kind': 'agent', 'label': 'Moss', 'entries': 3},
-          {'key': 'session:a/conversations/b', 'kind': 'session',
+          {
+            'key': 'session:a/conversations/b',
+            'kind': 'session',
             'label': 'snippet-mobile-0123456789ab/conversations/b',
-            'entries': 4, 'last_commit': {'date': nowS - 7200, 'subject': 'x'}},
+            'entries': 4,
+            'last_commit': {'date': nowS - 7200, 'subject': 'x'}
+          },
         ])
           MemoryScope.fromJson(j)
       ];
@@ -66,7 +92,8 @@ class _Client extends FakeWakeClient {
       );
 
   @override
-  Future<List<MemoryCommit>> memoryHistory(String key, {int limit = 50}) async =>
+  Future<List<MemoryCommit>> memoryHistory(String key,
+          {int limit = 50}) async =>
       const [];
 
   @override
@@ -104,6 +131,8 @@ void _view(WidgetTester t, TargetPlatform p, Size size) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   test('parseMemoryEntries reads topics and notes', () {
     final e = parseMemoryEntries(_index);
     expect(e.length, 4);
@@ -114,11 +143,11 @@ void main() {
     expect(memoryEntryMatches(e[1], 'zzz'), isFalse);
   });
 
-  testWidgets('phone: scopes page, scope search, topic and forget',
-      (t) async {
+  testWidgets('phone: scopes page, scope search, topic and forget', (t) async {
     _view(t, TargetPlatform.android, const Size(390, 844));
     final c = _Client();
-    await t.pumpWidget(_app(MemoryScreen(client: c, embedded: true, onBack: () {})));
+    await t.pumpWidget(
+        _app(MemoryScreen(client: c, embedded: true, onBack: () {})));
     await t.pumpAndSettle();
     expect(find.text('11 entries · consolidated 2 days ago'), findsOneWidget);
     expect(find.text('12 entries · consolidating now'), findsOneWidget);
@@ -148,4 +177,85 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('desktop memory dialog keeps tabs clear of the chrome hairline',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    _view(t, TargetPlatform.linux, const Size(1000, 780));
+    for (final light in [true, false]) {
+      await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+      final c = _Client();
+      await t.pumpWidget(_app(Center(
+        child: SizedBox(
+          width: 880,
+          height: 690,
+          child: SettingsChromeScope(
+            breadcrumb: SettingsBreadcrumbController(),
+            child: Column(children: [
+              SizedBox(
+                height: 48,
+                child: Row(children: [
+                  const SizedBox(width: 24),
+                  Text('Memory / snippet-mobile',
+                      style: sans(14,
+                          weight: FontWeight.w600, color: AppColors.fg1)),
+                ]),
+              ),
+              Container(
+                  key: const ValueKey('dialog-hairline'),
+                  height: 1,
+                  color: AppColors.line),
+              Expanded(
+                  child: MemoryScreen(
+                      key: ValueKey('desktop-memory-$light'),
+                      client: c,
+                      embedded: true)),
+            ]),
+          ),
+        ),
+      )));
+      await t.pumpAndSettle();
+      await _shot(t, 'memory-desktop-index-${light ? 'light' : 'dark'}');
+      await t.tap(find.text('snippet-mobile').first);
+      await t.pumpAndSettle();
+
+      final tabs = find.byKey(const ValueKey('memory-scope-tabs'));
+      expect(tabs, findsOneWidget);
+      final gap = t.getRect(tabs).top -
+          t.getRect(find.byKey(const ValueKey('dialog-hairline'))).bottom;
+      expect(gap, closeTo(12, 0.6));
+      await _shot(t, 'memory-desktop-modal-${light ? 'light' : 'dark'}');
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('phone settings memory page consumes the status inset once',
+      (t) async {
+    _view(t, TargetPlatform.android, const Size(390, 844));
+    t.view.padding = const FakeViewPadding(top: 44, bottom: 20);
+    for (final light in [true, false]) {
+      await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+      final c = _Client();
+      await t.pumpWidget(_app(MkPage(
+        title: 'Memory',
+        slivers: [
+          SliverFillRemaining(
+            child: MemoryScreen(
+                key: ValueKey('phone-memory-$light'),
+                client: c,
+                embedded: true,
+                initialKey: 'project:snippet-mobile'),
+          ),
+        ],
+      )));
+      await t.pumpAndSettle();
+      await _shot(t, 'memory-phone-settings-${light ? 'light' : 'dark'}');
+      expect(find.byType(TextField), findsOneWidget);
+      final titleBottom = t.getRect(find.text('Memory').first).bottom;
+      final scopeTop = t.getRect(find.text('snippet-mobile').first).top;
+      final headerGap = scopeTop - titleBottom;
+      expect(headerGap, greaterThanOrEqualTo(8));
+      expect(headerGap, lessThan(48));
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

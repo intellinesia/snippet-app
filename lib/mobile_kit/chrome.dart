@@ -80,7 +80,7 @@ class _MkPageState extends State<MkPage> {
           child: Semantics(
             header: true,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(a ? 16 : 20, 0, 20, 0),
+              padding: EdgeInsets.fromLTRB(a ? 16 : 20, 0, 20, 8),
               child: Text(widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
