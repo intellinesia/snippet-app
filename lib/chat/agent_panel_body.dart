@@ -309,31 +309,18 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
 
   // ---- presence -------------------------------------------------------
 
+  /// Active presence only: a quiet agent's top status already says Quiet,
+  /// so the panel shows no last-message card.
   Widget? _presence() {
     final a = widget.agent;
     final p = a?.presence;
-    String state;
-    String? since;
-    String line;
-    Color color;
-    if (p != null && p.active) {
-      final waiting = const {'waiting', 'blocked'}.contains(p.state) ||
-          (a?.needsYou ?? 0) > 0;
-      color = waiting ? AppColors.run : AppColors.accent;
-      state = p.state[0].toUpperCase() + p.state.substring(1);
-      since = p.since == null ? null : _elapsed(p.since!);
-      line = p.detail;
-      if (line.isEmpty) return null;
-    } else {
-      final m = a?.lastMessage?.text.trim() ?? '';
-      // Restart notices say nothing about the agent; show its idle state.
-      final noise = m.isEmpty || m.startsWith('Snippet restarted while');
-      color = AppColors.fg4;
-      state = 'Quiet';
-      final at = a?.lastMessage?.at;
-      since = noise || at == null ? null : _elapsed(at);
-      line = noise ? 'Nothing on its desk.' : m;
-    }
+    if (p == null || !p.active || p.detail.isEmpty) return null;
+    final waiting = const {'waiting', 'blocked'}.contains(p.state) ||
+        (a?.needsYou ?? 0) > 0;
+    final color = waiting ? AppColors.run : AppColors.accent;
+    final state = p.state[0].toUpperCase() + p.state.substring(1);
+    final since = p.since == null ? null : _elapsed(p.since!);
+    final line = p.detail;
     if (!kMobile) {
       return Padding(
         padding: const EdgeInsets.only(top: 10),
@@ -347,17 +334,12 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(p != null && p.active ? 'Now' : 'Last message',
-                    style: sans(11, color: AppColors.fg3)),
+                Text('Now', style: sans(11, color: AppColors.fg3)),
                 const SizedBox(height: 4),
                 Text(line,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(12.5,
-                        height: 1.4,
-                        color: p != null && p.active
-                            ? AppColors.fg1
-                            : AppColors.fg2)),
+                    style: sans(12.5, height: 1.4, color: AppColors.fg1)),
               ]),
         ),
       );
@@ -382,9 +364,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           Text(line,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: sans(13,
-                  color:
-                      p != null && p.active ? AppColors.fg1 : AppColors.fg3)),
+              style: sans(13, color: AppColors.fg1)),
         ]),
       ),
     );
