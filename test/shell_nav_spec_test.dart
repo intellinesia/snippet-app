@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/quiet.dart';
 import 'package:snippet/screens/new_menu.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
+
+const _keys = ['session', 'agent', 'group', 'task'];
 
 Widget _wrap(double scale, Widget child) => MaterialApp(
       theme: buildAppTheme(),
@@ -25,9 +28,7 @@ void main() {
             scale,
             Scaffold(
               bottomNavigationBar: QuietTabBar(
-                  selected: QuietPlace.agents,
-                  onSelect: (_) {},
-                  onNew: () {}),
+                  selected: QuietPlace.agents, onSelect: (_) {}, onNew: () {}),
             )));
         expect(tester.takeException(), isNull);
         final bar = tester.getRect(find.byType(QuietTabBar));
@@ -43,8 +44,7 @@ void main() {
         ];
         final plus = tester.getRect(find
             .ancestor(
-                of: find.byType(AppIcon).last,
-                matching: find.byType(Container))
+                of: find.byType(AppIcon).last, matching: find.byType(Container))
             .first);
         // ignore: avoid_print
         print('w=$w s=$scale bar=$bar capsule=$capsule tab=${tabs.first.size} '
@@ -54,7 +54,8 @@ void main() {
         expect(plus.size, const Size(48, 48));
         for (final t in tabs) {
           expect(t.height, 48);
-          expect(t.width, greaterThanOrEqualTo((w - 24 - 16 - 48 - 8) / 4 - 0.1));
+          expect(
+              t.width, greaterThanOrEqualTo((w - 24 - 16 - 48 - 8) / 4 - 0.1));
         }
         for (var i = 1; i < tabs.length; i++) {
           expect(tabs[i].left, greaterThanOrEqualTo(tabs[i - 1].right - 0.01));
@@ -65,12 +66,11 @@ void main() {
         tester.view.physicalSize = Size(w, 852);
         addTearDown(tester.view.reset);
         late BuildContext ctx;
-        await tester.pumpWidget(_wrap(
-            scale,
-            Scaffold(body: Builder(builder: (c) {
-              ctx = c;
-              return const SizedBox();
-            }))));
+        await tester
+            .pumpWidget(_wrap(scale, Scaffold(body: Builder(builder: (c) {
+          ctx = c;
+          return const SizedBox();
+        }))));
         var picked = '';
         showNewSheet(ctx,
             onNewSession: () => picked = 'session',
@@ -89,9 +89,36 @@ void main() {
         print('sheet w=$w s=$scale rows=${rects.map((r) => r.size).toList()}');
         for (final r in rects) {
           expect(r.height, greaterThanOrEqualTo(48));
-          expect(r.size, rects.first.size);
+          expect(r.width, rects.first.width);
           expect(r.left, greaterThanOrEqualTo(0));
           expect(r.right, lessThanOrEqualTo(w));
+        }
+        expect(rects[0].height, rects[1].height);
+        expect(rects[2].height, rects[3].height);
+        // Every name shows in full: no ellipsis, no word split across lines,
+        // and the painted text sits inside its tile.
+        for (final (i, l) in labels.indexed) {
+          final p = tester.renderObject<RenderParagraph>(find.descendant(
+              of: find.byKey(ValueKey('new-sheet-${_keys[i]}')),
+              matching: find.text(l)));
+          expect(p.didExceedMaxLines, isFalse, reason: '$l ellipsized');
+          final words = l.split(' ');
+          var at = 0;
+          for (final word in words) {
+            final boxes = p.getBoxesForSelection(
+                TextSelection(baseOffset: at, extentOffset: at + word.length));
+            expect(boxes.map((b) => b.top).toSet().length, 1,
+                reason: '"$word" in $l split across lines');
+            at += word.length + 1;
+          }
+          final tr = tester.getRect(find.descendant(
+              of: find.byKey(ValueKey('new-sheet-${_keys[i]}')),
+              matching: find.text(l)));
+          expect(
+              rects[i].contains(tr.topLeft) &&
+                  rects[i].contains(tr.bottomRight - const Offset(0.01, 0.01)),
+              isTrue,
+              reason: '$l clipped: $tr outside ${rects[i]}');
         }
         expect(rects[0].top, rects[1].top);
         expect(rects[2].top, rects[3].top);

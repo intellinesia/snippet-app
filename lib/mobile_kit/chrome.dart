@@ -802,39 +802,75 @@ class MkTileGrid extends StatelessWidget {
 /// A grid pill inside a sheet (Photos, Files, Camera): 56 high, 28 corners.
 class MkSheetTile extends StatelessWidget {
   const MkSheetTile(
-      {super.key, required this.icon, required this.label, this.onTap});
+      {super.key,
+      required this.icon,
+      required this.label,
+      this.onTap,
+      this.wrap = false,
+      this.stacked = false});
   final String icon;
   final String label;
   final VoidCallback? onTap;
 
+  /// Grows past 56 and wraps the label instead of cutting it short.
+  final bool wrap;
+
+  /// Icon above a centred label, for large text in a narrow tile.
+  final bool stacked;
+
+  /// Horizontal chrome around an inline label: padding, icon and gap.
+  static const double inlineChrome = 18 * 2 + 21 + 12;
+
+  /// Horizontal chrome around a stacked label.
+  static const double stackedChrome = 12 * 2;
+
+  static TextStyle get labelStyle =>
+      sans(15, weight: W.label, color: AppColors.fg1);
+
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: BoxDecoration(
-              color: kAndroidLook
-                  ? AppColors.surface3
-                  : Colors.white.withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(28),
-            ),
-            child: Row(children: [
-              AppIcon(icon, size: 21, color: AppColors.fg2),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(15, weight: W.label, color: AppColors.fg1)),
-              ),
-            ]),
+  Widget build(BuildContext context) {
+    final text = Text(label,
+        maxLines: wrap ? null : 1,
+        softWrap: wrap,
+        overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
+        textAlign: stacked ? TextAlign.center : TextAlign.start,
+        style: labelStyle);
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: wrap ? null : 56,
+          constraints: wrap ? const BoxConstraints(minHeight: 56) : null,
+          padding: stacked
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 12)
+              : EdgeInsets.symmetric(horizontal: 18, vertical: wrap ? 10 : 0),
+          decoration: BoxDecoration(
+            color: kAndroidLook
+                ? AppColors.surface3
+                : Colors.white.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(28),
           ),
+          child: stacked
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(icon, size: 21, color: AppColors.fg2),
+                    const SizedBox(height: 6),
+                    text,
+                  ],
+                )
+              : Row(children: [
+                  AppIcon(icon, size: 21, color: AppColors.fg2),
+                  const SizedBox(width: 12),
+                  Expanded(child: text),
+                ]),
         ),
-      );
+      ),
+    );
+  }
 }

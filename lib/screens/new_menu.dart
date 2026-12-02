@@ -134,30 +134,52 @@ class _NewSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void pick(_NewAction v) => Navigator.of(context).pop(v);
-    Widget tile((_NewAction, String, String) r) => MkSheetTile(
-        key: ValueKey('new-sheet-${r.$1.name}'),
-        icon: r.$2,
-        label: r.$3,
-        onTap: () => pick(r.$1));
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < rows.length; i += 2)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-              child: Row(children: [
-                Expanded(child: tile(rows[i])),
-                const SizedBox(width: 8),
-                Expanded(
-                    child: i + 1 < rows.length
-                        ? tile(rows[i + 1])
-                        : const SizedBox()),
-              ]),
-            ),
-        ],
-      ),
-    );
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(builder: (context, c) {
+      // Large text stacks every tile's icon above its label, so no action name
+      // is cut short; one tile deciding alone would make a ragged grid.
+      final tileW = (c.maxWidth - 8) / 2;
+      double widest(String l) => (TextPainter(
+            text: TextSpan(text: l, style: MkSheetTile.labelStyle),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout())
+              .width;
+      final stacked =
+          rows.any((r) => widest(r.$3) > tileW - MkSheetTile.inlineChrome);
+      Widget tile((_NewAction, String, String) r) => MkSheetTile(
+          key: ValueKey('new-sheet-${r.$1.name}'),
+          icon: r.$2,
+          label: r.$3,
+          wrap: true,
+          stacked: stacked,
+          onTap: () => pick(r.$1));
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i += 2)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                // Both tiles in a row take the taller one's height.
+                child: IntrinsicHeight(
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: tile(rows[i])),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: i + 1 < rows.length
+                                ? tile(rows[i + 1])
+                                : const SizedBox()),
+                      ]),
+                ),
+              ),
+          ],
+        ),
+      );
+    });
   }
 }
