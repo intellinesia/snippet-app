@@ -118,7 +118,7 @@ extension _DesktopShellMobileExt on _DesktopShellState {
   Widget _mobileMissionBar({VoidCallback? onActions}) => MobileMissionBar(
       onActions: onActions, onBack: _showMobileChats, client: _client);
 
-  /// The one create button: Session, Agent or Group.
+  /// The one create button: Session, Agent, Group or Task.
   void _openNewSheet() {
     final c = _client;
     if (c == null) {
@@ -130,7 +130,6 @@ extension _DesktopShellMobileExt on _DesktopShellState {
       onNewSession: _newSessionFlow,
       onNewAgent: () => showCreateAgentDialog(context, c),
       onNewGroup: () => createAndOpenGroup(context, c),
-      onNewShell: _newGlobalShell,
       onNewTask: () => showCreateTask(context, c),
     );
   }

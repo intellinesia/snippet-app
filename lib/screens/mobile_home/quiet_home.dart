@@ -181,14 +181,23 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           activity(lead),
           busy ? nowS : null));
     }
+    // Lead leads its section, so the four-tile and three-row cuts never hide it.
+    int leadFirst(_HomeAgent a, _HomeAgent b) =>
+        (a.agent.isLead ? 0 : 1).compareTo(b.agent.isLead ? 0 : 1);
     final working = [
       for (final a in all)
         if (a.state == CrewState.working) a
-    ]..sort((a, b) => (a.since ?? nowS).compareTo(b.since ?? nowS));
+    ]..sort((a, b) {
+        final l = leadFirst(a, b);
+        return l != 0 ? l : (a.since ?? nowS).compareTo(b.since ?? nowS);
+      });
     final recent = [
       for (final a in all)
         if (a.state == CrewState.standingBy) a
-    ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
+    ]..sort((a, b) {
+        final l = leadFirst(a, b);
+        return l != 0 ? l : b.activityMs.compareTo(a.activityMs);
+      });
     final pinned = [
       for (final a in all)
         if (_pinned(a.agent)) a
@@ -321,20 +330,22 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         for (final a in all)
           if (a.state == CrewState.working) a.agent.id
       };
-      final rows = <(int, Widget)>[
-        for (final a in recent.take(3))
-          (
-            a.activityMs,
-            MarkRow(
-              mark: agentFace(a.agent.id, 40),
-              title: a.agent.shortName,
-              time:
-                  a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
-              sub: a.line,
-              onTap: () => open(a.agent),
-            )
+      // Lead, when standing by, sits above the three most recent workers.
+      final shownRecent = [
+        ...recent.where((a) => a.agent.isLead),
+        ...recent.where((a) => !a.agent.isLead).take(3),
+      ];
+      final rows = [
+        for (final a in shownRecent)
+          MarkRow(
+            key: ValueKey('home-recent-${a.agent.id}'),
+            mark: agentFace(a.agent.id, 40),
+            title: a.agent.shortName,
+            time: a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
+            sub: a.line,
+            onTap: () => open(a.agent),
           ),
-      ]..sort((x, y) => y.$1.compareTo(x.$1));
+      ];
       if (rows.isNotEmpty) {
         body.add(HomeLabel('Recent',
             trailing: finished > 0
@@ -354,9 +365,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                     ),
                   )
                 : null));
-        for (final r in rows) {
-          body.add(r.$2);
-        }
+        body.addAll(rows);
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {

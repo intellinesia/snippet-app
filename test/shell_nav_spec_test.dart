@@ -71,33 +71,42 @@ void main() {
               ctx = c;
               return const SizedBox();
             }))));
+        var picked = '';
         showNewSheet(ctx,
-            onNewSession: () {},
+            onNewSession: () => picked = 'session',
             onNewAgent: () {},
             onNewGroup: () {},
-            onNewShell: () {},
             onNewTask: () {});
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final labels = ['New session', 'New agent', 'New group', 'New shell', 'New task'];
+        // Phone has no shell entry; four equal tiles in a 2x2 grid.
+        expect(find.text('New shell'), findsNothing);
+        final labels = ['New session', 'New agent', 'New group', 'New task'];
         final rects = [
           for (final l in labels) tester.getRect(find.bySemanticsLabel(l))
         ];
         // ignore: avoid_print
         print('sheet w=$w s=$scale rows=${rects.map((r) => r.size).toList()}');
-        // New session spans the sheet; the rest are pills in a two-up grid.
-        expect(rects.first.width, greaterThan(w - 40));
-        for (var i = 0; i < rects.length; i++) {
-          expect(rects[i].height, greaterThanOrEqualTo(48));
-          expect(rects[i].left, greaterThanOrEqualTo(0));
-          expect(rects[i].right, lessThanOrEqualTo(w));
-          if (i > 0) expect(rects[i].top, greaterThan(rects.first.top));
+        for (final r in rects) {
+          expect(r.height, greaterThanOrEqualTo(48));
+          expect(r.size, rects.first.size);
+          expect(r.left, greaterThanOrEqualTo(0));
+          expect(r.right, lessThanOrEqualTo(w));
         }
+        expect(rects[0].top, rects[1].top);
+        expect(rects[2].top, rects[3].top);
+        expect(rects[2].top, greaterThan(rects[0].bottom));
+        expect(rects[0].left, rects[2].left);
+        expect(rects[1].left, rects[3].left);
+        expect(rects[1].left, greaterThan(rects[0].right));
         final sheet = tester.getRect(find.byType(BottomSheet));
         // ignore: avoid_print
         print('sheet rect=$sheet');
         expect(sheet.width, w);
         expect(sheet.height, lessThanOrEqualTo(852 * 0.85 + 0.1));
+        await tester.tap(find.bySemanticsLabel('New session'));
+        await tester.pumpAndSettle();
+        expect(picked, 'session');
       });
     }
   }

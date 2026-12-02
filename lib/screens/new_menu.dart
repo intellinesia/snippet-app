@@ -94,21 +94,20 @@ String _parentOf(String path) {
   return parent.isEmpty ? '~' : parent;
 }
 
-/// The phone New sheet behind the one create button: New session across
-/// the top, the other kinds as a grid of pills.
+/// The phone New sheet behind the one create button: session, agent, group
+/// and task as one even two-up grid. No shell: a phone has no use for one.
 Future<void> showNewSheet(
   BuildContext context, {
   required VoidCallback onNewSession,
   required VoidCallback onNewAgent,
   required VoidCallback onNewGroup,
-  VoidCallback? onNewShell,
   VoidCallback? onNewTask,
 }) async {
   final rows = <(_NewAction, String, String)>[
+    (_NewAction.session, 'chat', 'New session'),
     (_NewAction.agent, 'bot', 'New agent'),
     (_NewAction.group, 'users', 'New group'),
     if (onNewTask != null) (_NewAction.task, 'kanban', 'New task'),
-    if (onNewShell != null) (_NewAction.shell, 'terminal', 'New shell'),
   ];
   final picked = await showMkSheet<_NewAction>(
     context,
@@ -122,8 +121,6 @@ Future<void> showNewSheet(
       onNewAgent();
     case _NewAction.group:
       onNewGroup();
-    case _NewAction.shell:
-      onNewShell?.call();
     case _NewAction.task:
       onNewTask?.call();
     default:
@@ -137,31 +134,28 @@ class _NewSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void pick(_NewAction v) => Navigator.of(context).pop(v);
-    Widget tile((_NewAction, String, String) r) =>
-        MkSheetTile(icon: r.$2, label: r.$3, onTap: () => pick(r.$1));
-    final pairs = <Widget>[];
-    for (var i = 0; i < rows.length; i += 2) {
-      pairs.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(children: [
-          Expanded(child: tile(rows[i])),
-          const SizedBox(width: 8),
-          Expanded(
-              child: i + 1 < rows.length
-                  ? tile(rows[i + 1])
-                  : const SizedBox()),
-        ]),
-      ));
-    }
+    Widget tile((_NewAction, String, String) r) => MkSheetTile(
+        key: ValueKey('new-sheet-${r.$1.name}'),
+        icon: r.$2,
+        label: r.$3,
+        onTap: () => pick(r.$1));
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MkBigButton('New session',
-              icon: 'chat', onTap: () => pick(_NewAction.session)),
-          const SizedBox(height: 4),
-          ...pairs,
+          for (var i = 0; i < rows.length; i += 2)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: Row(children: [
+                Expanded(child: tile(rows[i])),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: i + 1 < rows.length
+                        ? tile(rows[i + 1])
+                        : const SizedBox()),
+              ]),
+            ),
         ],
       ),
     );
