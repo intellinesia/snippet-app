@@ -287,7 +287,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             sessionBusy(s))
           s
     ];
-    if (f == HomeFilter.all && delegating.isNotEmpty && w.onOpenLead != null) {
+    final hero =
+        f == HomeFilter.all && delegating.isNotEmpty && w.onOpenLead != null;
+    // The hero card is Lead's one surface on All; no second row or tile.
+    bool listed(_HomeAgent a) => !(hero && a.agent.isLead);
+    if (hero) {
       body.add(LeadHomeCard(
           running: delegating.length, onTap: () => w.onOpenLead!()));
     }
@@ -300,15 +304,16 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
     }
     if (f == HomeFilter.all || f == HomeFilter.working) {
-      if (working.isNotEmpty) {
+      final tiles = working.where(listed).toList();
+      if (tiles.isNotEmpty) {
         body.add(HomeLabel('Working'));
         final shown = _showAllWorking || f == HomeFilter.working
-            ? working
-            : working.take(4).toList();
+            ? tiles
+            : tiles.take(4).toList();
         body.add(
             AgentGrid(cards: [for (final a in shown) card(a)], onOpen: open));
-        if (shown.length < working.length) {
-          body.add(TextLink('Show ${working.length - shown.length} more',
+        if (shown.length < tiles.length) {
+          body.add(TextLink('Show ${tiles.length - shown.length} more',
               () => setState(() => _showAllWorking = true)));
         }
       } else if (f == HomeFilter.working) {
@@ -332,7 +337,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       };
       // Lead, when standing by, sits above the three most recent workers.
       final shownRecent = [
-        ...recent.where((a) => a.agent.isLead),
+        ...recent.where((a) => a.agent.isLead && listed(a)),
         ...recent.where((a) => !a.agent.isLead).take(3),
       ];
       final rows = [
