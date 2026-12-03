@@ -29,6 +29,7 @@ import '../crew_widgets.dart' show showCrewAgentMenu;
 import '../shell_panel.dart' show ShellRequestScope;
 import '../screens/tasks/tasks_panel.dart' show TasksPanel, openTaskCountFor;
 import '../screens/tasks/task_common.dart' show openTaskDetail;
+import 'agent_cluster.dart' show AgentCluster;
 import 'agent_panel_body.dart';
 import '../settings_form.dart'
     show Grouped, SettingsGroup, SettingsHero, SettingsRow, SettingsSwitch;
@@ -1593,7 +1594,14 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
           SliverList(
             delegate: SliverChildListDelegate([
               const SizedBox(height: 8),
-              Center(child: groupMark(64, radius: 17.9)),
+              // The group's own face and head count; the bare glyph only
+              // when no agent is known.
+              Center(
+                key: const ValueKey('group-info-hero'),
+                child: _group.faceIds.isEmpty
+                    ? groupMark(64, radius: 17.9)
+                    : AgentCluster(ids: _group.faceIds, size: 64, count: n),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: Text(title,

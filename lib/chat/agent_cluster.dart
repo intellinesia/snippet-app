@@ -62,9 +62,16 @@ class _CountBadge extends StatelessWidget {
         border: Border.all(color: AppColors.bg, width: 2),
       ),
       alignment: Alignment.center,
-      child: Text('$count',
-          maxLines: 1,
-          style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)),
+      // Large text shrinks to the fixed disc rather than spilling out of it.
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('$count',
+              maxLines: 1,
+              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)),
+        ),
+      ),
     );
   }
 }
