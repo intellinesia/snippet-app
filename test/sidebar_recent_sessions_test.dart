@@ -1,5 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/mochi.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/pins.dart';
 import 'package:snippet/recent_sessions.dart';
@@ -165,6 +168,12 @@ void main() {
           of: find.text('Pinned draft'),
           matching: find.byType(SessionListRow)));
       expect(pinned.pinned, isTrue);
+      // Each row carries its agent face.
+      expect(
+          find.descendant(
+              of: find.byType(SessionListRow),
+              matching: find.byType(AgentMochi)),
+          findsNWidgets(3));
       // Agents stay above the strip.
       expect(tester.getTopLeft(find.text('Agents').first).dy,
           lessThan(tester.getTopLeft(_strip()).dy));
@@ -178,6 +187,16 @@ void main() {
           .tap(find.descendant(of: _strip(), matching: find.text('Sessions')));
       await settle(tester);
       expect(find.text('Working now').hitTestable(), findsOneWidget);
+
+      // Right-click opens the same session menu as the full list.
+      await tester.tap(find.text('Working now'), buttons: kSecondaryButton);
+      await settle(tester);
+      expect(find.text('Unpin'), findsNothing);
+      expect(find.text('Pin'), findsOneWidget);
+      expect(find.text('Rename'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.text('Rename'), findsNothing);
 
       await tester.tap(find.text('Needs an answer'));
       await settle(tester);
@@ -218,5 +237,36 @@ void main() {
       await settle(tester);
       await closeShell(tester);
     });
+    for (final scale in [1.35, 2.0]) {
+      testWidgets('rows fit without overflow at ${scale}x text',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final daemon = (await tester.runAsync(() => FakeDaemon.start(
+            extra: (p) => p == '/sessions'
+                ? [
+                    {
+                      ..._json('busy',
+                          title: 'A long session title that must ellipsize',
+                          running: true),
+                      'branch': 'feature/very-long-branch-name',
+                      'last_active': _liveSecs(1)
+                    },
+                    {
+                      ..._json('ask',
+                          title: 'Needs an answer',
+                          status: 'waiting_for_input'),
+                      'last_active': _liveSecs(20)
+                    },
+                  ]
+                : null)))!;
+        addTearDown(() => daemon.server.close(force: true));
+        await mountShell(tester, daemon);
+        expect(find.byType(SessionListRow), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+        await settle(tester);
+        await closeShell(tester);
+      });
+    }
   });
 }

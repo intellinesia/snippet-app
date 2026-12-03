@@ -378,6 +378,7 @@ class SessionListRow extends StatelessWidget {
     this.pinned = false,
     this.renameField,
     this.leading,
+    this.faceOnDesktop = false,
     this.provider,
     this.machine,
     this.onReviewPr,
@@ -409,6 +410,10 @@ class SessionListRow extends StatelessWidget {
 
   /// Leading agent, provider or neutral mark aligned with the title line.
   final Widget? leading;
+
+  /// Desktop rows omit [leading] unless this is set, as in the Agents
+  /// sidebar's recent Sessions strip.
+  final bool faceOnDesktop;
 
   /// Desktop meta line: the profile's provider and the machine it runs on.
   final String? provider;
@@ -638,6 +643,8 @@ class SessionListRow extends StatelessWidget {
       final folder =
           s.projectFolder.trim().isEmpty ? '' : projectLabel(s);
       final metaStyle = sans(12, color: sidebarMetaInk());
+      // Measure and size at the user's text scale so meta fields never overflow.
+      final scaler = MediaQuery.textScalerOf(context);
       Widget metaField(String icon, String text, {bool flexible = true}) {
         if (text.isEmpty) return const SizedBox.shrink();
         final label = Text(text,
@@ -658,6 +665,7 @@ class SessionListRow extends StatelessWidget {
               (TextPainter(
                       text: TextSpan(text: text, style: metaStyle),
                       maxLines: 1,
+                      textScaler: scaler,
                       textDirection: TextDirection.ltr)
                     ..layout())
                   .width
@@ -710,7 +718,7 @@ class SessionListRow extends StatelessWidget {
         if (renameField == null)
           SizedBox(
             width: 52,
-            height: 18,
+            height: scaler.scale(18),
             child: Stack(alignment: Alignment.centerRight, children: [
               Visibility.maintain(
                 visible: !(hover && !selecting),
@@ -741,7 +749,7 @@ class SessionListRow extends StatelessWidget {
       final meta = !showMeta
           ? null
           : SizedBox(
-              height: 16,
+              height: scaler.scale(16),
               child: LayoutBuilder(builder: (_, box) {
                 // Machine never truncates; folder gives way before branch.
                 final machineW =
@@ -914,8 +922,18 @@ class SessionListRow extends StatelessWidget {
                           horizontal: 8, vertical: 4),
                       child: Align(
                           alignment: Alignment.centerLeft,
-                          child: withSelectBox(
-                              !compact ? content : compactContent(hover))),
+                          child: withSelectBox(!compact
+                              ? content
+                              : faceOnDesktop && leading != null
+                                  ? Row(children: [
+                                      SizedBox(
+                                          width: 28,
+                                          height: 28,
+                                          child: Center(child: leading)),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: compactContent(hover)),
+                                    ])
+                                  : compactContent(hover))),
                     ),
                   ),
                 ));

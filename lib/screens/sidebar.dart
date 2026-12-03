@@ -1151,6 +1151,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   Widget _listRow(SessionInfo s,
       {bool divider = false,
       bool showProject = false,
+      bool face = false,
       SessionInfo? above,
       SessionInfo? below}) {
     final renaming = _renamingId == s.id;
@@ -1168,6 +1169,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       showProject: showProject,
       renameField: renaming ? _inlineRenameField(s, compact: !kMobile) : null,
       leading: _agentBadge(s),
+      faceOnDesktop: face,
       provider: kMobile ? null : _providerOf(s),
       machine: kMobile ? null : widget.active?.label,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)
@@ -1402,6 +1404,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             children: [
               for (var i = 0; i < recent.length; i++)
                 _listRow(recent[i],
+                    face: true,
                     above: i > 0 ? recent[i - 1] : null,
                     below: i + 1 < recent.length ? recent[i + 1] : null),
             ],
