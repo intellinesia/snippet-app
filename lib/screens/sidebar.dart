@@ -12,6 +12,7 @@ import '../crew_status.dart';
 import '../drafts.dart';
 import '../models.dart';
 import '../pins.dart';
+import '../recent_sessions.dart';
 import '../settled_sessions.dart';
 import 'sidebar_mode.dart';
 import '../platform.dart';
@@ -276,6 +277,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   bool _agentSearchOpen = false;
   _AgentListStateFilter _agentStateFilter = _AgentListStateFilter.all;
   bool _agentsCollapsed = false;
+  bool _recentCollapsed = false;
   int? _collapsedAgentsCount;
   int? _agentsCount;
 
@@ -1377,6 +1379,38 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     setState(() => _agentsCollapsed = !_agentsCollapsed);
   }
 
+  /// Resume-work strip under Agents; older or overflow rows live in View all.
+  List<Widget> _recentStrip(List<SessionInfo> all) {
+    final recent = recentSidebarSessions(all);
+    if (recent.isEmpty) return const <Widget>[];
+    return [
+      SidebarSectionHeader(
+        'Sessions',
+        key: const ValueKey('sidebar-recent-sessions'),
+        collapsed: _recentCollapsed,
+        count: recent.length,
+        onToggle: () => setState(() => _recentCollapsed = !_recentCollapsed),
+        link: 'View all',
+        onLink: _openSessionsPage,
+      ),
+      Reveal(
+        show: !_recentCollapsed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < recent.length; i++)
+                _listRow(recent[i],
+                    above: i > 0 ? recent[i - 1] : null,
+                    below: i + 1 < recent.length ? recent[i + 1] : null),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
   Widget _agentsHeader() {
     final panelCount = _agentsPanelKey.currentState?.agents.length;
     final cachedCount = widget.client
@@ -1528,6 +1562,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                           onOpenLead: widget.onOpenLead,
                           embedded: true),
                     ),
+                    ..._recentStrip(all),
                   ],
                 ),
               ),

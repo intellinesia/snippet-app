@@ -85,6 +85,8 @@ class SidebarSectionHeader extends StatelessWidget {
     this.count,
     this.collapsed = false,
     this.onToggle,
+    this.link,
+    this.onLink,
   });
 
   final String title;
@@ -100,6 +102,10 @@ class SidebarSectionHeader extends StatelessWidget {
   final int? count;
   final bool collapsed;
   final VoidCallback? onToggle;
+
+  /// Desktop only: a quiet trailing text link such as "View all".
+  final String? link;
+  final VoidCallback? onLink;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +155,8 @@ class SidebarSectionHeader extends StatelessWidget {
               ),
             ),
             Row(mainAxisSize: MainAxisSize.min, children: [
+              if (link != null && onLink != null)
+                _SectionLink(label: link!, onTap: onLink!),
               for (final action in actions)
                 Builder(
                   builder: (ctx) => _SectionBtn(
@@ -219,6 +227,43 @@ class SidebarSectionHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SectionLink extends StatefulWidget {
+  const _SectionLink({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_SectionLink> createState() => _SectionLinkState();
+}
+
+class _SectionLinkState extends State<_SectionLink> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: widget.label,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(widget.label,
+                  maxLines: 1,
+                  style: sans(11.5,
+                      color: _hover ? sidebarTitleInk() : sidebarMetaInk())),
+            ),
+          ),
+        ),
+      );
 }
 
 class _SectionBtn extends StatefulWidget {
