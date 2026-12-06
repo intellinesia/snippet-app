@@ -10,6 +10,13 @@ import 'package:snippet/theme.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('http://127.0.0.1:9090', 'tok');
+  final handoffs = <String>[];
+  @override
+  Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
+      {String? note}) async {
+    handoffs.add(toAgent);
+    return {'pending': false};
+  }
   @override
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
   @override
@@ -105,17 +112,22 @@ void main() {
 
   testWidgets('handoff button disabled until a pick', (tester) async {
     final ctx = await _pump(tester);
-    showHandOffSheet(ctx, client: _Client(), sessionId: 's', ownerId: 'rook');
+    final client = _Client();
+    showHandOffSheet(ctx, client: client, sessionId: 's', ownerId: 'rook');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Hand off session'), findsOneWidget);
     expect(find.text('Hand off'), findsOneWidget);
     await tester.tap(find.text('Hand off'));
     await tester.pump();
-    expect(find.text('Hand to Moss'), findsNothing);
+    expect(client.handoffs, isEmpty);
     await tester.tap(find.text('Moss'));
     await tester.pump();
-    expect(find.text('Hand to Moss'), findsOneWidget);
-    expect(find.text('Note for Moss (optional)'), findsOneWidget);
+    expect(find.text('Hand off'), findsOneWidget);
+    expect(find.text('Note for Lead'), findsOneWidget);
+    await tester.tap(find.text('Hand off'));
+    await tester.pump();
+    expect(client.handoffs, ['moss']);
     debugDefaultTargetPlatformOverride = null;
   });
 }
