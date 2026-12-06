@@ -52,7 +52,8 @@ void main() {
           : find.widgetWithText(Btn, 'New canvas'));
       // ignore: avoid_print
       print('ARTIFACTS $tag chip=$chip newCanvas=$fresh');
-      expect(chip.height, want);
+      // The board's connected filter group is 44 on phones (9f26e4ac).
+      expect(chip.height, phone ? 44 : want);
       expect(fresh.height, want);
       debugDefaultTargetPlatformOverride = null;
     });
