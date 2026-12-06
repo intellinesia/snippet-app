@@ -128,8 +128,8 @@ void main() {
       expect(find.text('Duke'), findsWidgets);
       final first = tester.getRect(find.text('You').first);
       final second = tester.getRect(find.text('Sashy').first);
-      expect(second.top - first.top, 34,
-          reason: '28-high member rows plus the bounded-card gap');
+      expect(second.top - first.top, 45,
+          reason: '44-high member rows plus the section hairline');
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
