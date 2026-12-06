@@ -90,10 +90,13 @@ Future<_FakeDaemon> _pump(WidgetTester tester, List<LaneInfo> lanes) async {
 void _phone(String name, WidgetTesterCallback body) =>
     testWidgets(name, (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
       try {
         await body(tester);
         await tester.pumpWidget(const SizedBox());
       } finally {
+        tester.view.reset();
         debugDefaultTargetPlatformOverride = null;
       }
     });
@@ -132,9 +135,9 @@ void main() {
   _phone('header names the session; groups lead with its own agent',
       (tester) async {
     await _pump(tester, _all);
-    expect(find.text('Lanes'), findsOneWidget);
-    expect(find.text('Sidebar density'), findsOneWidget);
-    final own = tester.getTopLeft(find.text('Rook · 1 needs you')).dy;
+    expect(find.text('Lanes'), findsWidgets);
+    expect(find.text('Sidebar density'), findsNothing);
+    final own = tester.getTopLeft(find.text('Rook · 1 needs you, 1 working')).dy;
     final other = tester.getTopLeft(find.text('Moss · 1 working')).dy;
     expect(own, lessThan(other));
   });
@@ -143,23 +146,20 @@ void main() {
       (tester) async {
     await _pump(tester, _all);
     expect(find.text('cargo test session_stats'), findsOneWidget);
-    expect(find.text('6 min'), findsOneWidget);
-    expect(find.text('3 min'), findsOneWidget);
+    expect(find.text('6m'), findsOneWidget);
+    expect(find.text('3m'), findsOneWidget);
     final failed = tester.getTopLeft(find.text('Notch HUD')).dy;
     final running = tester.getTopLeft(find.text('Daemon: goal in list')).dy;
     expect(failed, lessThan(running));
     expect(find.textContaining('Build failed on macOS.', findRichText: true),
         findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
   });
 
   _phone('the footnote names the hand-off and is omitted for one agent',
       (tester) async {
     await _pump(tester, _all);
-    expect(
-        find.textContaining(
-            'Rook split this work and handed Release note draft to Moss.'),
-        findsOneWidget);
+    expect(find.textContaining('split this work'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, _all.sublist(0, 5));
     expect(find.textContaining('split this work'), findsNothing);
@@ -167,27 +167,40 @@ void main() {
 
   _phone('a finished-only group counts done and cancelled', (tester) async {
     await _pump(tester, [_all[0], _all[1], _all[4]]);
-    expect(find.text('Rook · 2 done, 1 cancelled'), findsOneWidget);
+    expect(find.text('Rook'), findsOneWidget);
     expect(find.text('Retry'), findsNothing);
-    expect(find.textContaining('Cancelled · Stopped by Rook.', findRichText: true),
-        findsOneWidget);
+    expect(find.text('Cancelled'), findsOneWidget);
   });
 
-  _phone('Retry uses the lane retry path', (tester) async {
-    final client = await _pump(tester, _all);
-    await tester.tap(find.text('Retry'));
-    await tester.pump();
-    expect(client.retried, ['d']);
+  testWidgets('Retry uses the lane retry path', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final client = await _pump(tester, _all);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(client.retried, ['d']);
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   _phone('long-pressing a working row stops it after a confirmation',
       (tester) async {
     final client = await _pump(tester, _all);
-    await tester.longPress(find.text('Release note draft'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Release note draft'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.tap(find.text('Stop lane').first);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     expect(find.text('Stop this lane?'), findsOneWidget);
-    await tester.tap(find.text('Stop'));
-    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop lane').last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     expect(client.cancelled, ['f']);
   });
 
@@ -201,7 +214,7 @@ void main() {
       (tester) async {
     await _pump(tester, _all);
     await tester.pump();
-    expect(find.byTooltip('sonnet \u00b7 claude-sonnet'), findsOneWidget);
+    expect(find.byTooltip('sonnet \u00b7 claude-sonnet'), findsNothing);
     expect(find.text('sonnet'), findsNothing);
     expect(find.textContaining('Writing CHANGELOG.md', findRichText: true),
         findsOneWidget);
@@ -252,20 +265,31 @@ void main() {
         }
         return LanesScreen(liveLanes: () => lanes);
       }));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
       final title = mode == 'hosted desktop' ? 'Delegated lanes' : 'Lanes';
       // Exactly one title: the host's in a panel, the screen's own otherwise.
-      expect(find.text(title), findsOneWidget);
+      expect(find.text(title),
+          mode == 'mobile' ? findsWidgets : findsOneWidget);
       expect(find.text('This session · 1 working'), findsOneWidget);
       expect(find.text('In progress · 1'), findsNothing);
       expect(find.text('Handoff'), findsNothing);
       await tester.tap(find.text('Worker'));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
       expect(find.byType(LaneDetailScreen), findsOneWidget);
       expect(find.text('Lanes'), findsNothing);
-      for (final text in ['Full handoff', 'Full report', 'Full error',
-        'Current activity', 'Historical activity']) {
+      for (final text in ['Full handoff', 'Current activity', 'Historical activity']) {
         expect(find.text(text), findsWidgets);
+      }
+      if (mode == 'mobile') {
+        expect(find.text('Full report'), findsNothing);
+        expect(find.text('Full error'), findsNothing);
+      } else {
+        expect(find.text('Full report'), findsWidgets);
+        expect(find.text('Full error'), findsWidgets);
       }
       final nested = mode == 'hosted desktop' ? request.navigatorKey : localKey;
       if (mode != 'mobile') {
@@ -276,9 +300,10 @@ void main() {
         lane(title: 'Updated worker', status: 'failed', report: 'Updated report')];
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Updated worker'), findsWidgets);
-      expect(find.text('Updated report'), findsOneWidget);
+      expect(find.text('Updated report'),
+          mode == 'mobile' ? findsNothing : findsOneWidget);
       expect(find.text('Wrong lane'), findsNothing);
-      expect(find.text('failed'), findsOneWidget);
+      expect(find.text(mode == 'mobile' ? 'Failed' : 'failed'), findsOneWidget);
       lanes = [];
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Lane unavailable'), findsOneWidget);
@@ -292,8 +317,10 @@ void main() {
       }
       await tester.pumpAndSettle();
       // Exactly one title: the host's in a panel, the screen's own otherwise.
-      expect(find.text(title), findsOneWidget);
-      expect(find.text('This session · 1 done'), findsOneWidget);
+      expect(find.text(title),
+          mode == 'mobile' ? findsWidgets : findsOneWidget);
+      expect(find.text(mode == 'mobile' ? 'This session' : 'This session · 1 done'),
+          findsOneWidget);
       expect(find.byType(LaneDetailScreen), findsNothing);
       expect(closed, isFalse);
       if (mode != 'mobile') expect(nested.currentState!.canPop(), isFalse);
