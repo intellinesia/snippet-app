@@ -195,7 +195,7 @@ class MkFilterGroup<T> extends StatelessWidget {
         onTap: () => onSelect(o.value),
         // 36 face inside a 44 target.
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: EdgeInsets.symmetric(vertical: kAndroidLook ? 6 : 4),
           child: AnimatedContainer(
             duration: Motion.fast,
             curve: Motion.enter,

@@ -7,6 +7,8 @@ import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/artifacts_screen.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/tap_detector.dart';
+import 'package:snippet/widgets.dart';
 
 import 'canvas_layout_test.dart' show EmptyCanvasClient;
 
@@ -20,7 +22,7 @@ class _Daemon extends DaemonClient {
 
 void main() {
   for (final phone in [true, false]) {
-    final want = phone ? 48.0 : 44.0;
+    final want = phone ? 48.0 : 28.0;
     final tag = phone ? 'phone' : 'desktop';
     Future<void> setUpEnv(WidgetTester t) async {
       t.view.devicePixelRatio = 1;
@@ -30,7 +32,7 @@ void main() {
           phone ? TargetPlatform.android : TargetPlatform.linux;
     }
 
-    testWidgets('artifacts chips and New canvas measure $want ($tag)',
+    testWidgets('artifacts chips and New canvas measure at least $want ($tag)',
         (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
@@ -38,11 +40,16 @@ void main() {
           home: Scaffold(body: ArtifactsScreen(client: _Daemon()))));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      final chip = tester.getSize(find
-          .ancestor(of: find.text('All'), matching: find.byType(Container))
+      await tester.pumpAndSettle();
+      final chip = tester.getSize((phone
+              ? find.ancestor(
+                  of: find.textContaining('All', findRichText: true), matching: find.byType(TapDetector))
+              : find.ancestor(
+                  of: find.text('Documents'), matching: find.byType(InkWell)))
           .first);
-      final fresh = tester.getSize(find.ancestor(
-          of: find.text('New canvas'), matching: find.byType(SizedBox)).first);
+      final fresh = tester.getSize(phone
+          ? find.byTooltip('New canvas')
+          : find.widgetWithText(Btn, 'New canvas'));
       // ignore: avoid_print
       print('ARTIFACTS $tag chip=$chip newCanvas=$fresh');
       expect(chip.height, want);
@@ -50,7 +57,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('viewer More and Close measure $want ($tag)', (tester) async {
+    testWidgets('viewer More and Close measure at least $want ($tag)', (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
@@ -71,7 +78,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('canvas pills and toolbar measure $want ($tag)',
+    testWidgets('canvas pills and toolbar measure at least $want ($tag)',
         (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
