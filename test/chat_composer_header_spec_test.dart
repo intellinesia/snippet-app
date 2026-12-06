@@ -87,6 +87,7 @@ void main() {
         expect(typed, isFalse);
         // Three lines: the controls drop to a footer row, the pill grows.
         input.text = 'one\ntwo\nthree';
+        await t.pump();
         await t.pump(const Duration(milliseconds: 400));
         final tall = t.getRect(find.byType(ComposerPillSurface));
         // ignore: avoid_print
