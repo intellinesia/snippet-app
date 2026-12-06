@@ -99,7 +99,7 @@ void main() {
       ),
     ));
     await tester.pump();
-    await tester.tap(find.text('Write your own answer'));
+    await tester.tap(find.text('Write your own answer…'));
     await tester.pump();
     await tester.tap(find.byType(TextField));
     await tester.pump();
@@ -107,7 +107,7 @@ void main() {
     await tester.pump();
 
     final beta = tester
-        .widgetList<AskChoicePill>(find.byType(AskChoicePill))
+        .widgetList<AskChoiceRow>(find.byType(AskChoiceRow))
         .firstWhere((p) => p.label == 'Beta');
     expect(beta.selected, isFalse);
     debugDefaultTargetPlatformOverride = null;
