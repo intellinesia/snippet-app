@@ -14,6 +14,9 @@ class SessionDiskCache {
   static const _maxEntries = 24;
   static const _maxBytes = 8 * 1024 * 1024;
   static const _debounce = Duration(seconds: 2);
+
+  /// How long a session waits for its cached window before connecting.
+  static const loadBudget = Duration(milliseconds: 400);
   static final Map<String, Timer> _timers = {};
   static final Map<String, (HarnessState, int)> _pending = {};
   static Future<Directory>? _dirFuture;
@@ -52,6 +55,15 @@ class SessionDiskCache {
     _pending[key] = (state, start);
     _timers[key]?.cancel();
     _timers[key] = Timer(_debounce, () => unawaited(_flush(key)));
+  }
+
+  /// Writes [key]'s pending window now rather than after the debounce, as
+  /// its screen closes.
+  static void flush(String key) {
+    final timer = _timers.remove(key);
+    if (timer == null) return;
+    timer.cancel();
+    unawaited(_flush(key));
   }
 
   static Future<void> _flush(String key) async {

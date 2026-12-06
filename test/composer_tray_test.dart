@@ -14,6 +14,7 @@ import 'package:snippet/composer/composer_tray.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/session_disk_cache.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -72,6 +73,8 @@ Future<void> _pumpSession(WidgetTester tester, Map<String, dynamic> snap) async 
       onMenu: () {},
     ),
   ));
+  // SessionScreen tries its disk cache before it connects.
+  await tester.pump(SessionDiskCache.loadBudget);
   await tester.pump(const Duration(milliseconds: 200));
   final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
   attach.controller.add(jsonEncode({

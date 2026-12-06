@@ -12,6 +12,7 @@ import 'package:snippet/screens/agent_thread_cards.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/session_quick_send.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/session_disk_cache.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -62,6 +63,8 @@ Future<_Socket> _pumpSession(WidgetTester tester,
       embedded: true,
     ),
   ));
+  // SessionScreen tries its disk cache before it connects.
+  await tester.pump(SessionDiskCache.loadBudget);
   await tester.pump(const Duration(milliseconds: 200));
   final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
   attach.controller.add(jsonEncode({

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/session_disk_cache.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -41,6 +42,8 @@ void main() {
         embedded: true,
       ),
     ));
+    // SessionScreen tries its disk cache before it connects.
+    await tester.pump(SessionDiskCache.loadBudget);
     await tester.pump(const Duration(milliseconds: 200));
 
     final ts = DateTime(2026, 11, 16, 9, 52).millisecondsSinceEpoch ~/ 1000;

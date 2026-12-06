@@ -10,6 +10,7 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/session_disk_cache.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -71,6 +72,8 @@ Future<void> _mount(WidgetTester t, List<Map<String, dynamic>> events,
       theme: buildAppTheme(),
       home: SessionScreen(
           client: _Client(), sessionId: 's1', title: 'Parity', onMenu: () {})));
+  // SessionScreen tries its disk cache before it connects.
+  await t.pump(SessionDiskCache.loadBudget);
   await t.pump(const Duration(milliseconds: 200));
   final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
   attach.controller.add(jsonEncode({

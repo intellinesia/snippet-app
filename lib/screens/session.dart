@@ -1282,7 +1282,7 @@ class _SessionScreenState extends State<SessionScreen>
     if (_state == null) {
       final key = _cacheKey;
       final disk = await SessionDiskCache.load(key)
-          .timeout(const Duration(milliseconds: 400), onTimeout: () => null);
+          .timeout(SessionDiskCache.loadBudget, onTimeout: () => null);
       if (!mounted || key != _cacheKey) return;
       if (disk != null && _state == null) {
         _sessionStateCache[key] = disk;
@@ -1595,6 +1595,7 @@ class _SessionScreenState extends State<SessionScreen>
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
+    SessionDiskCache.flush(_cacheKey);
     // Tool batches are not disposed: the desktop side pane can still be
     // showing one after this screen goes, and they hold no resources.
     _inputFocus.unfocus();
