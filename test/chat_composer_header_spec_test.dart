@@ -11,7 +11,7 @@ import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
 // v19 D3: composer rest 56 high, radius 28, visual send circle 28 in a 48
-// target, bottom 8 above the safe area. v19 XO-03 supersedes the old plain
+// target, bottom 26 off the bottom edge. v19 XO-03 supersedes the old plain
 // chat bar: header card x16 w=W-32 h58 r10, 30 avatar, one trailing icon.
 void main() {
   for (final vw in [360.0, 393.0, 430.0]) {
@@ -76,7 +76,7 @@ void main() {
         expect(send.right, vw - 12);
         expect(pill.right, send.left - 8);
         if (scale == 1.0) expect(pill.height, 52);
-        expect(pill.bottom, 852 - 28);
+        expect(pill.bottom, 852 - 26);
         expect(send.size, const Size(52, 52));
         expect(find.bySemanticsLabel('Send, unavailable'), findsOneWidget);
         expect(headerBox.width, vw);
