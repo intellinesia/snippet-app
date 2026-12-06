@@ -70,7 +70,7 @@ Future<void> _pump(WidgetTester t, _Client c) async {
 }
 
 void main() {
-  testWidgets('sections run Needs you, Now, Go to, then the context meter',
+  testWidgets('sections run Needs you, Now, Go to, then Settings',
       (t) async {
     final c = _Client(
         taskList: [_task('a', 'in_review'), _task('b', 'todo')],
@@ -84,7 +84,7 @@ void main() {
     expect(y('Needs you'), lessThan(y('Now')));
     expect(y('Now'), lessThan(y('Go to')));
     expect(y('Go to'), lessThan(y('Settings')));
-    expect(y('Settings'), lessThan(y('Context 98k / 556k')));
+    expect(find.text('Context 98k / 556k'), findsNothing);
     expect(find.text('2 open'), findsOneWidget);
   });
 
