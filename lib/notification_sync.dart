@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'call_tracking.dart';
 import 'device_events.dart';
+import 'direct_notifications.dart';
 import 'macos_notch.dart';
 import 'models.dart';
 import 'notification_inbox.dart';
@@ -165,6 +166,7 @@ Future<void> syncSavedNotifications({bool background = false}) async {
   for (final instance in await InstanceStore().load()) {
     try {
       await syncNotificationInstance(instance, background: background);
+      await syncDirectMessages(instance, background: background);
     } catch (error, stack) {
       failure ??= error;
       trace ??= stack;

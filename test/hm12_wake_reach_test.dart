@@ -80,7 +80,9 @@ void main() {
         await t.pump(const Duration(milliseconds: 200));
         hmExpectTargets(t);
         expect(find.text('Channels'), findsOneWidget);
-        expect(find.byType(MkToggle), findsNWidgets(3));
+        // Chat and Push only: Voice has no delivery path, so it is not offered.
+        expect(find.byType(MkToggle), findsNWidgets(2));
+        expect(find.text('Voice call prompt'), findsNothing);
         expect(
             t.widget<MkToggle>(find.byType(MkToggle).first).onChanged, isNull);
       });

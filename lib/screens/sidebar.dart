@@ -3,6 +3,8 @@ import 'phone_agent_page.dart';
 import 'agent_profile_panel.dart' show showAgentProfileSettings;
 import 'dart:async';
 
+import '../direct_notifications.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -437,9 +439,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _mountedHomes.add(_slot(_currentHome));
         // Tabs: a shared-axis slide toward the tab that was picked.
         _homeDir = _tabOrder(_currentHome) >= _tabOrder(_prevHome!) ? 1 : -1;
-        _homeAnim.duration = reduceMotion(context)
-            ? Motion.quick
-            : Motion.slow;
+        _homeAnim.duration = reduceMotion(context) ? Motion.quick : Motion.slow;
         _homeAnim.forward(from: 0.0);
       }
     }
@@ -593,7 +593,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // Shared axis: the old page leaves in the first third while the new one
   // slides in from the side of the picked tab and settles.
   static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
-  static const _axisIn = Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisIn =
+      Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
   static const _axisShift = 36.0;
 
   Widget _homeLayer(
@@ -700,6 +701,47 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     );
   }
 
+  Widget _quietHome(DaemonClient client, List<SessionInfo> list,
+          Map<String, int> unread) =>
+      QuietHomeScreen(
+        key: const ValueKey('quiet-home'),
+        unread: unread,
+        sessions: list,
+        agents: _heroAgents,
+        groups: _heroGroups,
+        onOpenGroup: (g) => openGroupThread(context, client: client, group: g),
+        onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
+        onSettings: _openSettings,
+        onSearch: () => showEveryoneSwitcher(
+          context,
+          agents: _heroAgents,
+          groups: _heroGroups,
+          sessions: list,
+          onOpenAgent: (a) => widget.onAgent(a),
+          onOpenGroup: (g) =>
+              openGroupThread(context, client: client, group: g),
+          onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        ),
+        onNew: widget.onNewSession,
+        onNewAgent: () => showCreateAgentDialog(context, client),
+        pinHost: client.baseUrl,
+        onOpenAgent: widget.onAgent,
+        onOpenLead: widget.onOpenLead,
+        onAllAgents: () => widget.onMobileHome(MobileHome.agents),
+        onArtifacts:
+            widget.client == null ? null : () => openArtifactsList(context),
+        onProfile: (a) => showAgentProfileSettings(context,
+            client: client, agent: a, name: a.displayName),
+        onDecide: _decideHero,
+        offline: widget.sessionsError == null
+            ? null
+            : QuietOfflineBanner(
+                machine: widget.active?.name ?? 'this machine',
+                since: _lastSeen,
+                onRetry: widget.onRefreshSessions),
+      );
+
   Widget _mobileHome(DaemonClient client, [MobileHome? place]) {
     final list = [
       for (final s in _sessions ?? const <SessionInfo>[])
@@ -707,44 +749,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     ];
     switch (place ?? widget.mobileHome) {
       case MobileHome.home:
-        return QuietHomeScreen(
-          key: const ValueKey('quiet-home'),
-          sessions: list,
-          agents: _heroAgents,
-          groups: _heroGroups,
-          onOpenGroup: (g) =>
-              openGroupThread(context, client: client, group: g),
-          onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-          onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
-          onSettings: _openSettings,
-          onSearch: () => showEveryoneSwitcher(
-            context,
-            agents: _heroAgents,
-            groups: _heroGroups,
-            sessions: list,
-            onOpenAgent: (a) => widget.onAgent(a),
-            onOpenGroup: (g) =>
-                openGroupThread(context, client: client, group: g),
-            onOpenSession: (s) =>
-                widget.onOpenSession(s.id, s.title, s.profile),
-          ),
-          onNew: widget.onNewSession,
-          onNewAgent: () => showCreateAgentDialog(context, client),
-          pinHost: client.baseUrl,
-          onOpenAgent: widget.onAgent,
-          onOpenLead: widget.onOpenLead,
-          onAllAgents: () => widget.onMobileHome(MobileHome.agents),
-          onArtifacts:
-              widget.client == null ? null : () => openArtifactsList(context),
-          onProfile: (a) => showAgentProfileSettings(context,
-              client: client, agent: a, name: a.displayName),
-          onDecide: _decideHero,
-          offline: widget.sessionsError == null
-              ? null
-              : QuietOfflineBanner(
-                  machine: widget.active?.name ?? 'this machine',
-                  since: _lastSeen,
-                  onRetry: widget.onRefreshSessions),
+        return ValueListenableBuilder<Map<String, int>>(
+          valueListenable: directUnread,
+          builder: (context, unread, _) => _quietHome(client, list, unread),
         );
       case MobileHome.chats:
         return QuietSessionsScreen(
@@ -1273,16 +1280,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         builder: (_, place, __) {
           Widget b(String icon, String tip, bool on, VoidCallback tap) =>
               IconBtn(icon,
-                  size: 28,
-                  iconSize: 15,
-                  active: on,
-                  tooltip: tip,
-                  onTap: tap);
+                  size: 28, iconSize: 15, active: on, tooltip: tip, onTap: tap);
           return Row(mainAxisSize: MainAxisSize.min, children: [
             b('home', 'Home', place == 'home',
                 () => _selectPlace(QuietPlace.home)),
-            b('sessions', 'Sessions', place == 'sessions',
-                _openSessionsPage),
+            b('sessions', 'Sessions', place == 'sessions', _openSessionsPage),
             b('list-checks', 'Tasks', place == 'tasks',
                 () => _selectPlace(QuietPlace.tasks)),
             b('artifacts', 'Artifacts', place == 'artifacts',

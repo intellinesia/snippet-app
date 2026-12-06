@@ -200,8 +200,11 @@ class TextLink extends StatelessWidget {
 /// One agent as the Home grid shows it.
 class AgentCardData {
   const AgentCardData(this.agent, this.status, this.line,
-      {this.working = false});
+      {this.working = false, this.unread = 0});
   final CoordinationAgent agent;
+
+  /// Unread messages in your chat with this agent.
+  final int unread;
 
   /// "Working · 5m", "Idle".
   final String status;
@@ -287,6 +290,7 @@ class AgentGrid extends StatelessWidget {
                     cards[i].line.isNotEmpty ? cards[i].line : cards[i].status,
                 working: cards[i].working,
                 needsYou: cards[i].status == 'Needs you',
+                unread: cards[i].unread,
                 onTap: () => onOpen(cards[i].agent),
               ),
             ],
@@ -312,8 +316,14 @@ class MarkRow extends StatelessWidget {
     this.subColor,
     this.minHeight = 60,
     this.gap = 12,
+    this.unread = 0,
+    this.unreadKey,
   });
   final Widget mark;
+
+  /// Unread messages in this conversation; a count sits under the time.
+  final int unread;
+  final Key? unreadKey;
   final double gap;
   final double markSize;
   final String title;
@@ -334,7 +344,8 @@ class MarkRow extends StatelessWidget {
         title,
         if (sub != null) sub!,
         if (sub2 != null) sub2!,
-        if (time != null) time!
+        if (time != null) time!,
+        if (unread > 0) '$unread unread',
       ].join(', '),
       excludeSemantics: true,
       child: TapDetector(
@@ -365,12 +376,23 @@ class MarkRow extends StatelessWidget {
                         ]),
                         if (time != null && !inline)
                           Text(time!, style: mkTime()),
-                        if (sub != null && sub!.isNotEmpty)
-                          Text(sub!,
-                              maxLines: inline ? 1 : 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(subStyleSize,
-                                  color: subColor ?? AppColors.fg3)),
+                        if (sub != null && sub!.isNotEmpty || unread > 0)
+                          Row(children: [
+                            Expanded(
+                              child: Text(sub ?? '',
+                                  maxLines: inline ? 1 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(subStyleSize,
+                                      color: subColor ??
+                                          (unread > 0
+                                              ? AppColors.fg2
+                                              : AppColors.fg3))),
+                            ),
+                            if (unread > 0) ...[
+                              const SizedBox(width: 8),
+                              MkUnreadBadge(count: unread, badgeKey: unreadKey),
+                            ],
+                          ]),
                         if (sub2 != null && sub2!.isNotEmpty)
                           Text(sub2!,
                               maxLines: inline ? 1 : 2,

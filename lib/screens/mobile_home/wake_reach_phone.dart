@@ -298,8 +298,8 @@ class _PhoneReachPageState extends State<PhoneReachPage> {
     final r = _reach;
     const rows = [
       ('chat', 'Chat with you', 'message-circle', 'Messages in the app'),
-      ('push', 'Push notification', 'bell', 'Alerts when the app is closed'),
-      ('voice', 'Voice call prompt', 'phone', 'Asks to talk by voice'),
+      ('push', 'Push notification', 'bell', 'Alerts on your phone'),
+      // Voice has no delivery path yet; its saved setting is left untouched.
     ];
     return Material(
       color: AppColors.bg,

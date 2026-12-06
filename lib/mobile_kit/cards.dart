@@ -70,8 +70,8 @@ class MkAskCard extends StatelessWidget {
                 Container(
                     width: 7,
                     height: 7,
-                    decoration: BoxDecoration(
-                        color: MK.amber, shape: BoxShape.circle)),
+                    decoration:
+                        BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
                 const SizedBox(width: 6),
                 Text('needs you', style: sans(13.5, color: AppColors.fg3)),
               ]),
@@ -120,11 +120,16 @@ class MkWorkingTile extends StatelessWidget {
     this.subtitle,
     this.working = true,
     this.needsYou = false,
+    this.unread = 0,
     this.onTap,
     this.onLongPress,
   });
   final Widget avatar;
   final String name;
+
+  /// Unread chat messages; the count sits on the avatar's corner so the
+  /// name keeps its width at large text sizes.
+  final int unread;
   final String? subtitle;
   final bool working;
   final bool needsYou;
@@ -135,8 +140,12 @@ class MkWorkingTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: [name, if (subtitle != null) subtitle!, if (working) 'working']
-          .join(', '),
+      label: [
+        name,
+        if (subtitle != null) subtitle!,
+        if (working) 'working',
+        if (unread > 0) '$unread unread',
+      ].join(', '),
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
@@ -153,7 +162,22 @@ class MkWorkingTile extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox.square(dimension: 44, child: avatar),
+                Stack(clipBehavior: Clip.none, children: [
+                  SizedBox.square(dimension: 44, child: avatar),
+                  if (unread > 0)
+                    Positioned(
+                      left: 28,
+                      top: -6,
+                      // A ring in the tile colour lifts the count off the face.
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                            color: AppColors.surface1,
+                            borderRadius: BorderRadius.circular(R.pill)),
+                        child: MkUnreadBadge(count: unread),
+                      ),
+                    ),
+                ]),
                 const SizedBox(height: 8),
                 Text(name,
                     maxLines: 1,
@@ -185,6 +209,31 @@ class MkWorkingTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The accent unread count a conversation row or tile carries.
+class MkUnreadBadge extends StatelessWidget {
+  const MkUnreadBadge({super.key, required this.count, this.badgeKey});
+
+  final int count;
+  final Key? badgeKey;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: badgeKey,
+        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppColors.accent,
+          borderRadius: BorderRadius.circular(R.pill),
+        ),
+        child: Text(
+          count > 99 ? '99+' : '$count',
+          maxLines: 1,
+          style: mono(11, weight: FontWeight.w600, color: AppColors.accentFg),
+        ),
+      );
 }
 
 /// Leading state mark for session and task rows: morph while working, a

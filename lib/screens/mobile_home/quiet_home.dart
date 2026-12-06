@@ -64,6 +64,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onOpenAgent,
     this.onOpenLead,
     this.onAllAgents,
+    this.unread = const {},
     this.onArtifacts,
     this.onProfile,
     this.onDecide,
@@ -86,6 +87,9 @@ class QuietHomeScreen extends StatefulWidget {
   final void Function(CoordinationAgent a)? onOpenAgent;
   final VoidCallback? onOpenLead;
   final VoidCallback? onAllAgents;
+
+  /// Agent id to unread messages in your chat with it.
+  final Map<String, int> unread;
   final VoidCallback? onArtifacts;
   final void Function(CoordinationAgent a)? onProfile;
   final List<GroupSummary> groups;
@@ -239,6 +243,16 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                 : null),
     ];
 
+    // Agents waiting on you with no session ask of their own: the pager has
+    // no card for them, so they take a row in Needs you. An agent with a
+    // card is not listed twice.
+    final carded = {for (final a in asks) a.agentId};
+    final needsAgents = [
+      for (final a in all)
+        if (a.state == CrewState.needsYou && !carded.contains(a.agent.id)) a
+    ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
+    final needsCount = pager.length + needsAgents.length;
+
     final dayStart = DateTime.now()
             .copyWith(hour: 0, minute: 0, second: 0, millisecond: 0)
             .millisecondsSinceEpoch ~/
@@ -278,9 +292,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       return a.state == CrewState.needsYou ? 'Needs you' : 'Idle';
     }
 
+    int unreadOf(CoordinationAgent a) => w.unread[a.id] ?? 0;
     AgentCardData card(_HomeAgent a) =>
         AgentCardData(a.agent, status(a), a.line,
-            working: a.state == CrewState.working);
+            working: a.state == CrewState.working, unread: unreadOf(a.agent));
     void open(CoordinationAgent a) {
       if (a.isLead && w.onOpenLead != null) {
         w.onOpenLead!();
@@ -311,7 +326,24 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       if (pager.isNotEmpty) {
         body.add(const SizedBox(height: 14));
         body.add(AskPager(items: pager));
-      } else if (f == HomeFilter.needs) {
+      }
+      if (needsAgents.isNotEmpty) {
+        body.add(const HomeLabel('Needs you'));
+        for (final a in needsAgents) {
+          body.add(MarkRow(
+            key: ValueKey('home-needs-${a.agent.id}'),
+            mark: agentFace(a.agent.id, 40),
+            title: a.agent.shortName,
+            time: a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
+            sub: a.line,
+            subColor: AppColors.fg2,
+            unread: unreadOf(a.agent),
+            unreadKey: ValueKey('home-unread-${a.agent.id}'),
+            onTap: () => open(a.agent),
+          ));
+        }
+      }
+      if (f == HomeFilter.needs && needsCount == 0) {
         body.add(const MkEmpty('Nothing needs you'));
       }
     }
@@ -364,6 +396,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             title: a.agent.shortName,
             time: a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
             sub: a.line,
+            unread: a.agent.isLead ? 0 : unreadOf(a.agent),
+            unreadKey: ValueKey('home-unread-${a.agent.id}'),
             onTap: () => open(a.agent),
           ),
       ];
@@ -412,6 +446,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             sub: preview.isNotEmpty
                 ? preview
                 : '$n ${n == 1 ? 'member' : 'members'} · $active active',
+            unread: g.unread,
+            unreadKey: ValueKey('group-unread-${g.id}'),
             onTap: w.onOpenGroup == null ? null : () => w.onOpenGroup!(g),
           ));
         }
@@ -431,7 +467,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               MkFilter(HomeFilter.working, 'Working',
                   count: working.isEmpty ? null : working.length),
               MkFilter(HomeFilter.needs, 'Needs you',
-                  count: pager.isEmpty ? null : pager.length),
+                  count: needsCount == 0 ? null : needsCount),
               const MkFilter(HomeFilter.pinned, 'Pinned'),
             ],
             selected: f,

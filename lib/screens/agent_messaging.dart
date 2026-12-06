@@ -52,6 +52,7 @@ import 'agent_questions_card.dart';
 import 'agent_records.dart';
 import 'agent_thread_cards.dart';
 import '../chat/run_head.dart';
+import '../direct_notifications.dart';
 import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_transcript_head.dart';
@@ -700,6 +701,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   @override
   void initState() {
     super.initState();
+    visibleNotificationThread.value = directThreadIdFor(widget.agentId);
     DraftSink.register(this, (t) {
       _input.text = t;
       _input.selection = TextSelection.collapsed(offset: t.length);
@@ -781,6 +783,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   @override
   void dispose() {
+    if (visibleNotificationThread.value == directThreadIdFor(widget.agentId)) {
+      visibleNotificationThread.value = null;
+    }
     DraftSink.unregister(this);
     _thread.dispose();
     _kit.dispose();
@@ -916,6 +921,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void unawaitedMarkRead() {
     widget.client
         .markAgentThreadRead(peerId: widget.agentId)
+        .then((_) => clearDirectUnread(widget.client.baseUrl, widget.agentId))
         .catchError((_) {});
   }
 

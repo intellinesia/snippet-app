@@ -844,6 +844,14 @@ void reportVisibleNotificationSession(String? instance, String? session) {
   }
 }
 
+/// Removes one posted notification, if it is still showing.
+Future<void> cancelNotificationById(int id) async {
+  if (!kCanNotify) return;
+  try {
+    await _mainNotif.cancel(id: id);
+  } catch (_) {}
+}
+
 Future<void> _cancelSessionNotification(
     String? instance, String session) async {
   try {

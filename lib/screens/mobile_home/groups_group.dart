@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../chat/agent_cluster.dart';
 import '../../markdown_preview.dart' show markdownPreviewSpan, plainPreview;
 import '../../models.dart';
+import '../../mobile_kit.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../group_messaging.dart' show groupActivityStatus;
@@ -105,8 +106,8 @@ class GroupTile extends StatelessWidget {
                   dimension: 40,
                   child: agents.isEmpty
                       ? Center(
-                          child: AppIcon('users',
-                              size: 20, color: AppColors.fg3))
+                          child:
+                              AppIcon('users', size: 20, color: AppColors.fg3))
                       : AgentCluster(ids: agents, size: 40),
                 ),
                 SizedBox(width: S.s12),
@@ -189,19 +190,6 @@ class GroupUnreadBadge extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: ValueKey('group-unread-$id'),
-        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.accent,
-          borderRadius: BorderRadius.circular(R.pill),
-        ),
-        child: Text(
-          count > 99 ? '99+' : '$count',
-          maxLines: 1,
-          style: mono(11, weight: FontWeight.w600, color: AppColors.accentFg),
-        ),
-      );
+  Widget build(BuildContext context) =>
+      MkUnreadBadge(count: count, badgeKey: ValueKey('group-unread-$id'));
 }

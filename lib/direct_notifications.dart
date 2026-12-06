@@ -1,0 +1,164 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'models.dart';
+import 'notification_sync.dart';
+import 'notifications.dart';
+import 'platform.dart';
+
+/// Agent chats with you, as notifications and unread counts.
+///
+/// The daemon persists no notification for a message an agent sends you, so
+/// these derive from its own read cursor: `/coordination/direct/threads`
+/// reports each chat's unread count and last sequence. One notification per
+/// chat is replaced as messages arrive and cleared once the chat is read.
+
+/// Agent id to unread messages in your chat with it. Lead is left out: its
+/// conversation lives in the Lead session, which does not clear this cursor.
+final directUnread = ValueNotifier<Map<String, int>>(const {});
+
+/// Thread id of the agent chat on screen, so its messages never notify.
+final visibleNotificationThread = ValueNotifier<String?>(null);
+
+String directThreadIdFor(String agentId) {
+  final a = 'agent:$agentId', h = 'human:local';
+  return a.compareTo(h) < 0 ? 'direct:$a|$h' : 'direct:$h|$a';
+}
+
+/// True for a live frame carrying a chat message between you and an agent.
+bool isDirectMessageFrame(Object? frame) {
+  if (frame is! Map || frame['kind'] != 'coordination_event') return false;
+  final e = frame['event'];
+  if (e is! Map || e['event_type'] != 'direct_message.sent') return false;
+  final thread = '${e['thread_id'] ?? ''}';
+  return thread.startsWith('direct:') && thread.contains('human:local');
+}
+
+const _prefPrefix = 'direct_notified:';
+const _leadId = 'lead';
+
+int directNotificationId(String url, String threadId) =>
+    // Kept clear of session ids, which hash into the positive 31-bit range.
+    -(Object.hash('direct', url, threadId) & 0x3fffffff) - 1;
+
+final Map<String, Future<void>> _runs = {};
+
+/// Test seams standing in for the platform notification plugin.
+@visibleForTesting
+Future<void> Function(int id, String title, String body, String payload)?
+    debugDirectNotify;
+@visibleForTesting
+Future<void> Function(int id)? debugDirectCancel;
+
+Future<void> _cancel(int id) =>
+    debugDirectCancel?.call(id) ?? cancelNotificationById(id);
+
+/// Refreshes unread counts and posts or clears chat notifications for one
+/// machine. Runs one at a time per machine; [background] is the WorkManager
+/// isolate, where nothing is on screen.
+Future<void> syncDirectMessages(Instance instance,
+    {bool background = false, DaemonClient? client}) {
+  final key = instance.url;
+  final next = (_runs[key] ?? Future<void>.value())
+      .catchError((Object _) {})
+      .then((_) => _sync(instance,
+          client ?? DaemonClient(instance.url, instance.token), background));
+  _runs[key] = next;
+  return next;
+}
+
+Future<void> _sync(
+    Instance instance, DaemonClient client, bool background) async {
+  final threads = [
+    for (final t in await client.directThreads())
+      if (t.peerKind == 'agent' && t.peerId != _leadId) t
+  ];
+  if (!background) {
+    directUnread.value = {for (final t in threads) t.peerId: t.unread};
+  }
+  if (!kMobile) return;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final enabled = prefs.getBool('notif_enabled') ?? false;
+  final prefKey = '$_prefPrefix${instance.url}';
+  final raw = prefs.getString(prefKey);
+  final seen = _decode(raw);
+  if (raw == null) {
+    // First run on this machine: what is already unread stays a badge, not
+    // a burst of notifications for old messages.
+    for (final t in threads) {
+      seen[t.threadId] = t.lastSequence;
+    }
+  }
+  final foreground = !background && notificationAppForeground;
+  for (final t in threads) {
+    final id = directNotificationId(instance.url, t.threadId);
+    if (t.unread == 0) {
+      if (seen.remove(t.threadId) != null) await _cancel(id);
+      continue;
+    }
+    if ((seen[t.threadId] ?? 0) >= t.lastSequence) continue;
+    seen[t.threadId] = t.lastSequence;
+    if (!enabled) continue;
+    if (foreground && visibleNotificationThread.value == t.threadId) continue;
+    try {
+      // The agent's Reach decides whether it may alert you.
+      final reach = await client.agentReach(t.peerId);
+      if (!reach.channel('push').enabled) continue;
+    } catch (_) {}
+    final page =
+        await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 1);
+    final last = page.events.lastOrNull;
+    if (last == null || last.actorKind == 'human') continue;
+    final text = '${last.payload['body'] ?? ''}'.trim();
+    if (text.isEmpty) continue;
+    final name = t.title.trim().isEmpty ? t.peerId : t.title.trim();
+    final payload = {
+      'url': instance.url,
+      'kind': 'direct_message',
+      'title': name,
+      'body': text,
+      'thread_id': t.threadId,
+      'destination': {'type': 'conversation', 'id': t.threadId},
+    };
+    if (foreground) {
+      foregroundNotifications.add(payload);
+      continue;
+    }
+    final title = t.unread > 1 ? '$name · ${t.unread} new' : name;
+    final notify = debugDirectNotify;
+    if (notify != null) {
+      await notify(id, title, text, jsonEncode(payload));
+    } else {
+      await notifySessionEvent(
+          notificationId: id,
+          title: title,
+          body: text,
+          payload: jsonEncode(payload),
+          kind: 'direct_message');
+    }
+  }
+  await prefs.setString(prefKey, jsonEncode(seen));
+}
+
+/// The chat was read on this device: drop its count and notification now
+/// rather than waiting for the next sync.
+Future<void> clearDirectUnread(String url, String agentId) async {
+  final m = directUnread.value;
+  if ((m[agentId] ?? 0) != 0) directUnread.value = {...m, agentId: 0};
+  await _cancel(directNotificationId(url, directThreadIdFor(agentId)));
+}
+
+Map<String, int> _decode(String? raw) {
+  if (raw == null) return {};
+  try {
+    return (jsonDecode(raw) as Map)
+        .map((k, v) => MapEntry('$k', (v as num).toInt()));
+  } catch (_) {
+    return {};
+  }
+}
