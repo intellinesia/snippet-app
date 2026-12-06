@@ -13,12 +13,15 @@ import 'notification_sync.dart';
 import 'notification_inbox.dart';
 import 'notification_text.dart';
 import 'file_actions.dart';
+import 'markdown_preview.dart';
 import 'models.dart';
 import 'platform.dart';
 import 'session_quick_send.dart';
 
 const _alertChannel = 'snippet_updates';
 const _needsInputChannel = 'snippet_needs_input';
+const _messagesChannel = 'snippet_messages';
+const _directKind = 'direct_message';
 const _summaryId = 2147483600;
 const _actionApprove = 'approve';
 const _actionDeny = 'deny';
@@ -28,6 +31,7 @@ const _actionCallTrack = 'call_track';
 const _actionCallIgnore = 'call_ignore';
 const _callChannel = 'snippet_call';
 const _androidGroupPrefix = 'snippet_machine_';
+const _messagesGroupPrefix = 'snippet_messages_';
 final Map<String, int> _machineSummaryIds = {};
 const _downloadChannel = 'snippet_downloads';
 const _prefEnabled = 'notif_enabled';
@@ -241,16 +245,22 @@ Future<void> notifySessionEvent({
   FlutterLocalNotificationsPlugin? plugin,
 }) async {
   if ((!kMobile && !kMacOS) || (!kCanNotify && !kMacOS)) return;
-  final plain = html == null ? plainNotificationText(body) : body;
+  final direct = kind == _directKind;
+  final plain = html != null
+      ? body
+      : direct
+          ? plainOneLineMarkdown(body)
+          : plainNotificationText(body);
   if (kind != 'waiting' && plain.isEmpty) return;
   final data = jsonDecode(payload) as Map<String, dynamic>;
   final notifier = plugin ?? _mainNotif;
-  final session = _sessionOf(data);
+  // A chat keeps the id its sync clears it by; its thread is not a session.
+  final session = direct ? '' : _sessionOf(data);
   if (session.isNotEmpty) {
     notificationId = sessionNotificationId(_machineOf(data), session);
   }
   MessagingStyleInformation? priorStyle;
-  if (kMobile && _sessionOf(data).isNotEmpty) {
+  if (kMobile && (direct || session.isNotEmpty)) {
     try {
       priorStyle = await notifier
           .resolvePlatformSpecificImplementation<
@@ -285,11 +295,15 @@ Future<void> notifySessionEvent({
     await notifier.show(
         id: summaryId,
         title: data['name']?.toString() ?? 'Snippet',
-        body: 'Session updates',
+        body: direct ? 'Messages' : 'Session updates',
         notificationDetails: NotificationDetails(
-            android: AndroidNotificationDetails(_alertChannel, 'Updates',
+            android: AndroidNotificationDetails(
+                details.android!.channelId, details.android!.channelName,
+                channelDescription: details.android!.channelDescription,
                 groupKey: group,
                 setAsGroupSummary: true,
+                // The child already alerted; the summary stays silent.
+                groupAlertBehavior: GroupAlertBehavior.children,
                 onlyAlertOnce: true)));
   }
 }
@@ -364,11 +378,19 @@ NotificationDetails sessionNotificationDetails(
           inputs: [AndroidNotificationActionInput(label: 'Reply')]));
     }
   }
-  final group = '$_androidGroupPrefix${_machineOf(payload)}';
+  final direct = kind == _directKind;
+  final prefix = direct ? _messagesGroupPrefix : _androidGroupPrefix;
+  final group = '$prefix${_machineOf(payload)}';
   final session = _sessionOf(payload);
-  final lines = plainNotificationText(body).split('\n');
-  final preview = lines.take(2).join(' ');
-  final channel = waiting ? _needsInputChannel : _alertChannel;
+  final preview = direct
+      ? plainMultilineMarkdown(body)
+      : plainNotificationText(body).split('\n').take(2).join(' ');
+  final sender = direct ? directSender(payload, title) : _snippetPerson;
+  final channel = waiting
+      ? _needsInputChannel
+      : direct
+          ? _messagesChannel
+          : _alertChannel;
   final category = waiting && type == 'approval'
       ? 'approval'
       : waiting && type == 'question'
@@ -376,9 +398,17 @@ NotificationDetails sessionNotificationDetails(
           : 'message';
   return NotificationDetails(
     android: AndroidNotificationDetails(
-        channel, waiting ? 'Needs input' : 'Updates',
-        channelDescription:
-            waiting ? 'Sessions waiting for your input' : 'Session activity',
+        channel,
+        waiting
+            ? 'Needs input'
+            : direct
+                ? 'Messages'
+                : 'Updates',
+        channelDescription: waiting
+            ? 'Sessions waiting for your input'
+            : direct
+                ? 'Messages agents send you'
+                : 'Session activity',
         importance: waiting ? Importance.high : Importance.defaultImportance,
         priority: waiting ? Priority.high : Priority.defaultPriority,
         category: AndroidNotificationCategory.message,
@@ -388,13 +418,14 @@ NotificationDetails sessionNotificationDetails(
         // MessagingStyle drops markup, so only BigTextStyle can render it.
         styleInformation: html != null
             ? BigTextStyleInformation(html, htmlFormatBigText: true)
-            : MessagingStyleInformation(_snippetPerson,
-                conversationTitle: title,
+            : MessagingStyleInformation(sender,
+                // A one-to-one chat is titled by its sender, the agent.
+                conversationTitle: direct ? null : title,
                 groupConversation: false,
                 messages: [
                   ...?previous?.messages?.where(
                       (m) => !_isStatusLine(m.text) && m.text != preview),
-                  Message(preview, DateTime.now(), _snippetPerson)
+                  Message(preview, DateTime.now(), sender)
                 ].take(10).toList())),
     macOS: DarwinNotificationDetails(
         threadIdentifier: session.isEmpty ? null : session,
@@ -405,6 +436,16 @@ NotificationDetails sessionNotificationDetails(
                 ? InterruptionLevel.passive
                 : InterruptionLevel.active)),
   );
+}
+
+/// The agent behind a chat notification. With no icon Android draws its
+/// initial, so each agent reads as itself rather than as Snippet.
+Person directSender(Map<String, dynamic> payload, String fallback) {
+  final name = '${payload['title'] ?? ''}'.trim();
+  return Person(
+      name: name.isEmpty ? fallback : name,
+      key: 'agent:${payload['agent_id'] ?? payload['thread_id'] ?? name}',
+      bot: true);
 }
 
 const _snippetPerson = Person(
@@ -793,6 +834,10 @@ Future<String?> startWatching() async {
         _callChannel, 'Conversations',
         description: 'Asks before Snippet takes notes on a call',
         importance: Importance.high));
+    await android?.createNotificationChannel(const AndroidNotificationChannel(
+        _messagesChannel, 'Messages',
+        description: 'Messages agents send you',
+        importance: Importance.defaultImportance));
     await android?.createNotificationChannel(const AndroidNotificationChannel(
         _alertChannel, 'Updates',
         description: 'Session activity',

@@ -120,6 +120,7 @@ Future<void> _sync(
     final payload = {
       'url': instance.url,
       'kind': 'direct_message',
+      'agent_id': t.peerId,
       'title': name,
       'body': text,
       'thread_id': t.threadId,
@@ -129,14 +130,14 @@ Future<void> _sync(
       foregroundNotifications.add(payload);
       continue;
     }
-    final title = t.unread > 1 ? '$name · ${t.unread} new' : name;
     final notify = debugDirectNotify;
     if (notify != null) {
-      await notify(id, title, text, jsonEncode(payload));
+      await notify(id, name, text, jsonEncode(payload));
     } else {
+      // Messages stack in the notification, so the title stays the agent.
       await notifySessionEvent(
           notificationId: id,
-          title: title,
+          title: name,
           body: text,
           payload: jsonEncode(payload),
           kind: 'direct_message');
