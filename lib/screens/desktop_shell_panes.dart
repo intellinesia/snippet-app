@@ -154,6 +154,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     final info = _sessions?.where((x) => x.id == t.sessionId).firstOrNull;
     // The line under the composer: machine, project and branch.
     return DeskComposerMeta(
+        key: ValueKey('body-${t.key}'),
         machine: _active?.label ?? '',
         project: lastPathSegment(info?.folder ?? t.workspacePath),
         branch: (info?.branch ?? '').trim(),
