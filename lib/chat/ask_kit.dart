@@ -295,9 +295,17 @@ class DesktopAskCard extends StatelessWidget {
                 if (actions.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (final a in actions)
-                        if (a is! AskActionWideGap) a,
+                    child: Row(children: [
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0 &&
+                            actions[i] is! AskActionWideGap &&
+                            actions[i - 1] is! AskActionWideGap)
+                          const SizedBox(width: 8),
+                        if (actions[i] is AskActionWideGap)
+                          const SizedBox(width: 16)
+                        else
+                          actions[i],
+                      ],
                     ]),
                   ),
               ],
