@@ -66,7 +66,7 @@ void main() {
   });
 
   testWidgets(
-      'desktop nested sessions stay collapsed until the user expands the row',
+      'desktop sessions stay out of the flat agent rows',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     openAgentTab.value = 'a1';
@@ -104,35 +104,10 @@ void main() {
     expect(reportedCount, 1);
     expect(find.text('Builder'), findsOneWidget);
     expect(find.text('Nested QA session'), findsNothing);
+    expect(find.byKey(const ValueKey('agent-expansion-toggle')), findsNothing);
+    expect(find.byKey(const ValueKey('nested-nested-1')), findsNothing);
     expect(
-        find.byKey(const ValueKey('agent-expansion-toggle')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('agent-expansion-toggle')));
-    await tester.pump();
-
-    expect(find.text('Nested QA session'), findsOneWidget);
-    final chatIcon = tester
-        .widget<Icon>(find.byKey(const ValueKey('nested-session-chat-icon')));
-    expect(chatIcon.icon, SolarIcons.chatText);
-    expect(
-        tester.getSize(find.byKey(const ValueKey('nested-session-chat-icon'))),
-        const Size(12, 12));
-
-    final nestedRow = find.descendant(
-        of: find.byKey(const ValueKey('nested-nested-1')),
-        matching: find.byType(AnimatedContainer));
-    expect(nestedRow, findsOneWidget);
-    expect(tester.getSize(nestedRow).height, 26);
-    final nestedContainer = tester.widget<AnimatedContainer>(nestedRow);
-    expect(nestedContainer.padding, const EdgeInsets.only(left: 36, right: 10));
-    final nestedTitle = tester.widget<Text>(find.text('Nested QA session'));
-    expect(nestedTitle.style?.fontSize, 12);
-    expect(nestedTitle.style?.fontWeight, FontWeight.w400);
-    expect(nestedTitle.style?.color, AppColors.fg2);
-    final nestedTime = tester.widget<Text>(find.text('now'));
-    expect(nestedTime.style?.fontSize, 11);
-    expect(nestedTime.style?.fontWeight, FontWeight.w400);
-    expect(nestedTime.style?.color, AppColors.fg3);
+        find.byKey(const ValueKey('nested-session-chat-icon')), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 }
