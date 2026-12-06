@@ -124,7 +124,7 @@ AndroidNotificationDetails _downloadAndroid(
         // Same sender and avatar as session notifications.
         styleInformation: progress != null
             ? null
-            : MessagingStyleInformation(_snippetPerson,
+            : MessagingStyleInformation(_devicePerson,
                 conversationTitle: 'Downloads',
                 groupConversation: false,
                 messages: [Message(line, DateTime.now(), _snippetPerson)]),
@@ -418,7 +418,8 @@ NotificationDetails sessionNotificationDetails(
         // MessagingStyle drops markup, so only BigTextStyle can render it.
         styleInformation: html != null
             ? BigTextStyleInformation(html, htmlFormatBigText: true)
-            : MessagingStyleInformation(sender,
+            // The style's person is the device user; senders sit on messages.
+            : MessagingStyleInformation(_devicePerson,
                 // A one-to-one chat is titled by its sender, the agent.
                 conversationTitle: direct ? null : title,
                 groupConversation: false,
@@ -447,6 +448,10 @@ Person directSender(Map<String, dynamic> payload, String fallback) {
       key: 'agent:${payload['agent_id'] ?? payload['thread_id'] ?? name}',
       bot: true);
 }
+
+/// You, the device user: replies are drawn as yours, and Android tells
+/// incoming senders apart from you by key.
+const _devicePerson = Person(name: 'You', key: 'human:local');
 
 const _snippetPerson = Person(
     name: 'Snippet',

@@ -9,7 +9,8 @@ import 'package:snippet/markdown_preview.dart';
 import 'package:snippet/notifications.dart';
 
 class _Plugin implements FlutterLocalNotificationsPlugin {
-  final shown = <({int id, String? title, String? body, NotificationDetails d})>[];
+  final shown =
+      <({int id, String? title, String? body, NotificationDetails d})>[];
   final cancelled = <int>[];
 
   @override
@@ -47,7 +48,8 @@ Map<String, dynamic> _payload(String body) => {
       'destination': {'type': 'conversation', 'id': _thread},
     };
 
-const _reply = '## Build\n\n**All green** on `main`, see [the run](https://ci.test/r/1_a_b).\n\n- lint\n- tests\n\n---\n_Shipped._';
+const _reply =
+    '## Build\n\n**All green** on `main`, see [the run](https://ci.test/r/1_a_b).\n\n- lint\n- tests\n\n---\n_Shipped._';
 
 void main() {
   test('agent chat: own channel and group, agent sender, no raw markdown', () {
@@ -68,13 +70,20 @@ void main() {
     // Reply needs a direct-message send path; none is wired, so no button.
     expect(a.actions, isEmpty);
     final style = a.styleInformation! as MessagingStyleInformation;
-    expect(style.person.name, 'Ana');
-    expect(style.person.key, 'agent:ana');
-    expect(style.person.icon, isNull);
+    // The style's person is the device user, never the agent: Android
+    // tells incoming messages from your own by this key.
+    expect(style.person.name, 'You');
+    expect(style.person.key, 'human:local');
+    expect(style.person.bot, isNot(isTrue));
     expect(style.conversationTitle, isNull);
     expect(style.groupConversation, isFalse);
     final m = style.messages!.single;
+    expect(m.person, isNotNull, reason: 'null would mean sent by the user');
     expect(m.person!.name, 'Ana');
+    expect(m.person!.key, 'agent:ana');
+    expect(m.person!.key, isNot(style.person.key));
+    expect(m.person!.bot, isTrue);
+    expect(m.person!.icon, isNull);
     expect(m.text,
         'Build\n\nAll green on main, see the run.\n\n• lint\n• tests\n\nShipped.');
   });
@@ -90,9 +99,32 @@ void main() {
     expect(a.channelName, 'Updates');
     expect(a.groupKey, 'snippet_machine_$_url');
     final style = a.styleInformation! as MessagingStyleInformation;
-    expect(style.person.name, 'Snippet');
+    expect(style.person.key, 'human:local');
+    expect(style.messages!.single.person!.name, 'Snippet');
+    expect(style.messages!.single.person!.key, isNot(style.person.key));
     expect(style.conversationTitle, 'Fix login');
     expect(style.messages!.single.text, 'Finished ok');
+  });
+
+  test('earlier agent messages stay incoming when a chat updates', () {
+    final first = sessionNotificationDetails(
+        payload: _payload('One'),
+        title: 'Ana',
+        body: 'One',
+        kind: 'direct_message');
+    final prior = first.android!.styleInformation! as MessagingStyleInformation;
+    final next = sessionNotificationDetails(
+        payload: _payload('Two'),
+        title: 'Ana',
+        body: 'Two',
+        kind: 'direct_message',
+        previous: prior);
+    final style = next.android!.styleInformation! as MessagingStyleInformation;
+    expect(style.messages!.map((m) => m.text), ['One', 'Two']);
+    for (final m in style.messages!) {
+      expect(m.person!.key, 'agent:ana');
+    }
+    expect(style.person.key, 'human:local');
   });
 
   group('posting', () {
@@ -144,9 +176,10 @@ void main() {
         'See https://x.test/a_b_c and this');
     expect(plainMultilineMarkdown('1. one\n2. two\n\n\n> quoted'),
         '1. one\n2. two\n\nquoted');
-    expect(plainOneLineMarkdown('Steps:\n- one\n- two'), 'Steps: one \u00b7 two');
-    expect(plainMultilineMarkdown('```dart\nfinal x = 1;\n```'),
-        'final x = 1;');
+    expect(
+        plainOneLineMarkdown('Steps:\n- one\n- two'), 'Steps: one \u00b7 two');
+    expect(
+        plainMultilineMarkdown('```dart\nfinal x = 1;\n```'), 'final x = 1;');
   });
 
   test('the small icon ships in every density', () {
