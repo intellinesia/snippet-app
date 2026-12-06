@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/dialog_widgets.dart';
@@ -5,6 +6,7 @@ import 'package:snippet/dialog_widgets.dart';
 void main() {
   testWidgets('anchored prompt is a popover, returns the typed value',
       (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     String? out;
     await t.pumpWidget(MaterialApp(
       home: Builder(
@@ -22,5 +24,6 @@ void main() {
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(out, 'Zed');
+    debugDefaultTargetPlatformOverride = null;
   });
 }
