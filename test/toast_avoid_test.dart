@@ -16,6 +16,7 @@ import 'package:snippet/screens/mobile_chrome.dart';
 import 'package:snippet/screens/mobile_home/agents_home.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart';
 
 import 'canvas_layout_test.dart' show EmptyCanvasClient;
 
@@ -115,9 +116,7 @@ void main() {
             onNew: () {},
           ),
       () => {
-            'NewSessionPill': find.ancestor(
-                of: find.text('New session'),
-                matching: find.byType(TapDetector)),
+            'NewSessionPill': find.byType(StateButton),
           },
     ),
     'artifacts': (
