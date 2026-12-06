@@ -88,6 +88,46 @@ String flattenMarkdown(String raw) => describeAttachments(raw)
 
 String plainPreview(String raw) => flattenMarkdown(raw).replaceAll(_emph, '');
 
+// [ \t] not \s: these keep the blank lines between paragraphs.
+final _unordered = RegExp(r'^[ \t]*[-*+][ \t]+', multiLine: true);
+final _rule =
+    RegExp(r'^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$', multiLine: true);
+final _lineHeading = RegExp(r'^[ \t]{0,3}#{1,6}[ \t]+', multiLine: true);
+final _lineQuote = RegExp(r'^[ \t]*>[ \t]?', multiLine: true);
+
+/// Markdown as plain text that keeps its line breaks, for an expanded
+/// notification: list items become bullets and every mark goes.
+String plainMultilineMarkdown(String raw) {
+  final text = describeAttachments(raw)
+      .replaceAll(_fence, '')
+      .replaceAll(_rule, '')
+      .replaceAllMapped(_link, (m) => m[1] ?? '')
+      .replaceAllMapped(_cutLink, (m) => m[1] ?? '')
+      .replaceAll(_lineHeading, '')
+      .replaceAll(_unordered, '• ')
+      .replaceAll(_lineQuote, '')
+      .replaceAllMapped(_inline,
+          (m) => [for (var i = 1; i <= 6; i++) m[i]].nonNulls.first);
+  final lines = <String>[];
+  for (final l in text.split('\n')) {
+    final line = l.replaceAll(_ws, ' ').trim();
+    if (line.isEmpty && (lines.isEmpty || lines.last.isEmpty)) continue;
+    lines.add(line);
+  }
+  while (lines.isNotEmpty && lines.last.isEmpty) {
+    lines.removeLast();
+  }
+  return lines.join('\n');
+}
+
+/// [plainMultilineMarkdown] on one line, for a collapsed notification.
+String plainOneLineMarkdown(String raw) => plainMultilineMarkdown(raw)
+    .split('\n')
+    .map((l) => l.startsWith('\u2022 ') ? l.substring(2) : l)
+    .where((l) => l.isNotEmpty)
+    .join(' \u00b7 ')
+    .replaceAll(': \u00b7 ', ': ');
+
 final _inline = RegExp(
   r'`([^`]+)`'
   r'|\*\*(.+?)\*\*'

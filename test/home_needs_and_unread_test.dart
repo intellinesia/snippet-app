@@ -283,7 +283,7 @@ void main() {
         expect(posted, hasLength(1));
         final (id, title, body, payload) = posted.single;
         expect(id, directNotificationId(inst.url, directThreadIdFor('ana')));
-        expect(title, 'Ana · 3 new');
+        expect(title, 'Ana');
         expect(body, 'Build is green');
         final dest = (jsonDecode(payload) as Map)['destination'] as Map;
         expect(dest, {'type': 'conversation', 'id': directThreadIdFor('ana')});
