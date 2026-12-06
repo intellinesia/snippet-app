@@ -171,6 +171,9 @@ jobs:
   release:
     name: Publish combined release
     needs: [android, macos, windows, linux]
+    # Only main pushes publish: a manual run on a branch must not replace
+    # the rolling latest release.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
