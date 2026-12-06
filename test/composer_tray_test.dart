@@ -204,7 +204,7 @@ void main() {
     await _done(tester);
   });
 
-  testWidgets('Fork swaps to the two choices; tapping outside closes',
+  testWidgets('Fork from latest offers one action; tapping outside closes',
       (tester) async {
     await _pumpSession(tester, {'status': 'idle', 'events': []});
     await tester.tap(_plus);
@@ -212,8 +212,9 @@ void main() {
     await tester.tap(find.text('Fork from here'));
     await _settle(tester);
     expect(find.text('Fork this conversation'), findsOneWidget);
-    expect(find.text('Fork'), findsWidgets);
-    expect(find.text('Fork from the start instead'), findsOneWidget);
+    expect(find.text('the latest message'), findsOneWidget);
+    expect(find.text('Fork'), findsOneWidget);
+    expect(find.text('Fork from the start instead'), findsNothing);
 
     await tester.tapAt(const Offset(195, 300));
     await _settle(tester);
