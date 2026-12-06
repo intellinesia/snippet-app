@@ -299,6 +299,7 @@ void main() {
       );
       expect(find.text('Paste the Devin code'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'mobile-code-7');
+      await tester.pump();
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
 

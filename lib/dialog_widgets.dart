@@ -283,6 +283,7 @@ Future<String?> promptText(
   int maxLines = 1,
   bool anchored = false,
   Offset? point,
+  bool allowEmpty = false,
 }) {
   final at = point ?? (anchored ? null : lastPointerDown);
   if (!kMobile) {
@@ -305,6 +306,7 @@ Future<String?> promptText(
     verb: saveLabel,
     minLines: minLines,
     maxLines: maxLines,
+    allowEmpty: allowEmpty,
   );
 }
 

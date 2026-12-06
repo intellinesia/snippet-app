@@ -331,7 +331,10 @@ class _AccountsScreenState extends State<AccountsScreen> {
       if (token == null || token.isEmpty || !mounted) return;
     }
     final label = await promptText(context,
-        title: 'Name this account', hint: 'Optional', saveLabel: 'Add');
+        title: 'Name this account',
+        hint: 'Optional',
+        saveLabel: 'Add',
+        allowEmpty: true);
     if (label == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -799,7 +802,6 @@ class _AccountsScreenState extends State<AccountsScreen> {
       SettingsHeader(
         back: _backTo('Accounts', _cancelAdd),
         title: 'Add ${kind.title} account',
-        subtitle: kind.footer,
         actions: [
           Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
         ],

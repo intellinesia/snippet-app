@@ -500,6 +500,7 @@ Future<String?> showPromptDialog(
   required String verb,
   int minLines = 1,
   int maxLines = 1,
+  bool allowEmpty = false,
 }) {
   return showAppDialog<String>(
     context,
@@ -511,6 +512,7 @@ Future<String?> showPromptDialog(
       verb: verb,
       minLines: minLines,
       maxLines: maxLines,
+      allowEmpty: allowEmpty,
     ),
   );
 }
@@ -523,6 +525,7 @@ class _PromptCard extends StatefulWidget {
     required this.verb,
     required this.minLines,
     required this.maxLines,
+    this.allowEmpty = false,
   });
   final String title;
   final String initial;
@@ -530,6 +533,7 @@ class _PromptCard extends StatefulWidget {
   final String verb;
   final int minLines;
   final int maxLines;
+  final bool allowEmpty;
   @override
   State<_PromptCard> createState() => _PromptCardState();
 }
@@ -555,7 +559,7 @@ class _PromptCardState extends State<_PromptCard> {
 
   bool get _ok {
     final t = _c.text.trim();
-    return t.isNotEmpty &&
+    return (t.isNotEmpty || widget.allowEmpty) &&
         (widget.initial.isEmpty || t != widget.initial.trim());
   }
 
