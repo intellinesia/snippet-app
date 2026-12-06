@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// A pin change could not be saved; the previous state was restored.
+class PinSaveError implements Exception {}
+
 class Pins extends ChangeNotifier {
   Pins._();
   static final Pins instance = Pins._();
@@ -96,10 +99,18 @@ class Pins extends ChangeNotifier {
     return [for (final e in list) e.key];
   }
 
-  Future<bool> toggle(String kind, String id, {String? host}) async {
+  /// Flips a pin and saves it. With [strict], a failed save restores the
+  /// previous state and throws [PinSaveError] so the caller can say so.
+  Future<bool> toggle(String kind, String id,
+      {String? host, bool strict = false}) async {
     final h = _normHost(host);
     final bucket = _bucketKey(kind, h);
     final currentlyPinned = isPinned(kind, id, host: h);
+    final before = {
+      bucket: {...?_pins[bucket]},
+      if (h.isNotEmpty) kind: {...?_pins[kind]},
+    };
+    final bool ok;
     if (currentlyPinned) {
       _pins[bucket]?.remove(id);
       if (_pins[bucket]?.isEmpty ?? false) _pins.remove(bucket);
@@ -108,27 +119,42 @@ class Pins extends ChangeNotifier {
         if (_pins[kind]?.isEmpty ?? false) _pins.remove(kind);
       }
       notifyListeners();
-      await _write(bucket);
-      if (h.isNotEmpty) await _write(kind);
-      return false;
+      final a = await _write(bucket);
+      ok = (h.isEmpty || await _write(kind)) && a;
+    } else {
+      final now =
+          DateTime.now().microsecondsSinceEpoch * 1000 + (++_seq % 1000);
+      (_pins[bucket] ??= <String, int>{})[id] = now;
+      notifyListeners();
+      ok = await _write(bucket);
     }
-    final now = DateTime.now().microsecondsSinceEpoch * 1000 + (++_seq % 1000);
-    (_pins[bucket] ??= <String, int>{})[id] = now;
-    notifyListeners();
-    await _write(bucket);
-    return true;
+    if (!ok && strict) {
+      before.forEach((k, v) => v.isEmpty ? _pins.remove(k) : _pins[k] = v);
+      notifyListeners();
+      for (final k in before.keys) {
+        await _write(k);
+      }
+      throw PinSaveError();
+    }
+    return !currentlyPinned;
   }
 
-  Future<void> _write(String bucket) async {
+  @visibleForTesting
+  Future<bool> Function(String key, String value)? debugWrite;
+
+  Future<bool> _write(String bucket) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
       final map = _pins[bucket];
+      final w = debugWrite;
+      if (w != null) return await w(_prefKey(bucket), jsonEncode(map ?? {}));
+      final prefs = await SharedPreferences.getInstance();
       if (map == null || map.isEmpty) {
-        await prefs.remove(_prefKey(bucket));
-      } else {
-        await prefs.setString(_prefKey(bucket), jsonEncode(map));
+        return await prefs.remove(_prefKey(bucket));
       }
-    } catch (_) {}
+      return await prefs.setString(_prefKey(bucket), jsonEncode(map));
+    } catch (_) {
+      return false;
+    }
   }
 
   @visibleForTesting

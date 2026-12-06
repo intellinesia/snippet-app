@@ -12,6 +12,7 @@ import '../../mobile_kit.dart';
 import '../session_list_row.dart' show sessionNeedsYou;
 import '../shell_nav.dart' show sessionBusy;
 import '../../pins.dart';
+import 'agent_pin_sheet.dart';
 import 'agents_home.dart';
 import 'lead_phone.dart';
 import 'home_data.dart';
@@ -296,6 +297,14 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     AgentCardData card(_HomeAgent a) =>
         AgentCardData(a.agent, status(a), a.line,
             working: a.state == CrewState.working, unread: unreadOf(a.agent));
+    // Press and hold an agent row or tile to pin or unpin it.
+    VoidCallback? hold(CoordinationAgent a) => w.pinHost == null
+        ? null
+        : () => showAgentPinSheet(context, a, host: w.pinHost!);
+    final holdTile = w.pinHost == null
+        ? null
+        : (CoordinationAgent a) =>
+            showAgentPinSheet(context, a, host: w.pinHost!);
     void open(CoordinationAgent a) {
       if (a.isLead && w.onOpenLead != null) {
         w.onOpenLead!();
@@ -340,6 +349,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             unread: unreadOf(a.agent),
             unreadKey: ValueKey('home-unread-${a.agent.id}'),
             onTap: () => open(a.agent),
+            onLongPress: hold(a.agent),
           ));
         }
       }
@@ -355,7 +365,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             ? tiles
             : tiles.take(4).toList();
         body.add(
-            AgentGrid(cards: [for (final a in shown) card(a)], onOpen: open));
+            AgentGrid(
+                cards: [for (final a in shown) card(a)],
+                onOpen: open,
+                onHold: holdTile));
         if (shown.length < tiles.length) {
           body.add(TextLink('Show ${tiles.length - shown.length} more',
               () => setState(() => _showAllWorking = true)));
@@ -370,7 +383,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       } else {
         body.add(HomeLabel('Pinned  ${pinned.length}'));
         body.add(
-            AgentGrid(cards: [for (final a in pinned) card(a)], onOpen: open));
+            AgentGrid(
+                cards: [for (final a in pinned) card(a)],
+                onOpen: open,
+                onHold: holdTile));
       }
     }
     if (f == HomeFilter.all) {
@@ -399,6 +415,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             unread: a.agent.isLead ? 0 : unreadOf(a.agent),
             unreadKey: ValueKey('home-unread-${a.agent.id}'),
             onTap: () => open(a.agent),
+            onLongPress: hold(a.agent),
           ),
       ];
       if (rows.isNotEmpty) {

@@ -7,6 +7,7 @@ import '../../quiet.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../markdown_preview.dart' show markdownPreviewSpan, plainPreview;
 import '../../mobile_kit.dart';
 
 /// Phone Agents Home and All agents building blocks (spec B, HM-02 to HM-04).
@@ -271,9 +272,11 @@ class AgentCard extends StatelessWidget {
 
 /// Agents as a sideways row of working tiles.
 class AgentGrid extends StatelessWidget {
-  const AgentGrid({super.key, required this.cards, required this.onOpen});
+  const AgentGrid(
+      {super.key, required this.cards, required this.onOpen, this.onHold});
   final List<AgentCardData> cards;
   final void Function(CoordinationAgent a) onOpen;
+  final void Function(CoordinationAgent a)? onHold;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -292,6 +295,9 @@ class AgentGrid extends StatelessWidget {
                 needsYou: cards[i].status == 'Needs you',
                 unread: cards[i].unread,
                 onTap: () => onOpen(cards[i].agent),
+                onLongPress: onHold == null
+                    ? null
+                    : () => onHold!(cards[i].agent),
               ),
             ],
           ]),
@@ -310,6 +316,7 @@ class MarkRow extends StatelessWidget {
     this.time,
     this.trailing,
     this.onTap,
+    this.onLongPress,
     this.markSize = 40,
     this.subStyleSize = 13.5,
     this.hairline = true,
@@ -330,6 +337,7 @@ class MarkRow extends StatelessWidget {
   final String? sub, sub2, time;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final double subStyleSize, minHeight;
   final Color? subColor;
   final bool hairline;
@@ -342,15 +350,17 @@ class MarkRow extends StatelessWidget {
       button: onTap != null,
       label: [
         title,
-        if (sub != null) sub!,
+        if (sub != null) plainPreview(sub!),
         if (sub2 != null) sub2!,
         if (time != null) time!,
         if (unread > 0) '$unread unread',
       ].join(', '),
+      onLongPress: onLongPress,
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Stack(children: [
           ConstrainedBox(
             constraints: BoxConstraints(minHeight: minHeight),
@@ -379,14 +389,18 @@ class MarkRow extends StatelessWidget {
                         if (sub != null && sub!.isNotEmpty || unread > 0)
                           Row(children: [
                             Expanded(
-                              child: Text(sub ?? '',
+                              // Previews are often chat text: markdown marks
+                              // become styling, never literal symbols.
+                              child: Text.rich(
+                                  markdownPreviewSpan(
+                                      sub ?? '',
+                                      sans(subStyleSize,
+                                          color: subColor ??
+                                              (unread > 0
+                                                  ? AppColors.fg2
+                                                  : AppColors.fg3))),
                                   maxLines: inline ? 1 : 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: sans(subStyleSize,
-                                      color: subColor ??
-                                          (unread > 0
-                                              ? AppColors.fg2
-                                              : AppColors.fg3))),
+                                  overflow: TextOverflow.ellipsis),
                             ),
                             if (unread > 0) ...[
                               const SizedBox(width: 8),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../markdown_preview.dart' show markdownPreviewSpan, plainPreview;
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -142,10 +143,11 @@ class MkWorkingTile extends StatelessWidget {
       button: true,
       label: [
         name,
-        if (subtitle != null) subtitle!,
+        if (subtitle != null) plainPreview(subtitle!),
         if (working) 'working',
         if (unread > 0) '$unread unread',
       ].join(', '),
+      onLongPress: onLongPress,
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
@@ -184,10 +186,11 @@ class MkWorkingTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: sans(14.5, weight: W.label, color: AppColors.fg1)),
                 const SizedBox(height: 3),
-                Text(subtitle ?? '',
+                Text.rich(
+                    markdownPreviewSpan(
+                        subtitle ?? '', sans(12.5, color: AppColors.fg3)),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12.5, color: AppColors.fg3)),
+                    overflow: TextOverflow.ellipsis),
               ],
             ),
             Positioned(

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../api.dart';
 import '../../chat/signal_row.dart' show profileMeta;
 import '../../crew_status.dart';
+import '../../markdown_preview.dart' show markdownPreviewSpan;
 import '../../mobile_kit.dart';
+import 'agent_pin_sheet.dart';
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../tap_detector.dart';
@@ -240,13 +242,17 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
             final l = visible[i];
             final busy = l.state == CrewState.working;
             final ask = l.state == CrewState.needsYou;
+            final sub = [
+              if (l.model.isNotEmpty) l.model,
+              if (l.line.isNotEmpty) l.line
+            ].join(' · ');
             return MkRow(
               title: l.agent.shortName,
               leading: AgentMochi(l.agent.id, size: 40),
-              subtitle: [
-                if (l.model.isNotEmpty) l.model,
-                if (l.line.isNotEmpty) l.line
-              ].join(' · '),
+              subtitleWidget: sub.isEmpty
+                  ? null
+                  : Text.rich(markdownPreviewSpan(sub, mkRowSub()),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: ask
                   ? const MkStateMark(MkState.needsYou)
                   : busy
@@ -256,6 +262,8 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
               onTap: () => l.agent.isLead
                   ? widget.onOpenLead()
                   : widget.onOpenAgent(l.agent),
+              onLongPress: () => showAgentPinSheet(context, l.agent,
+                  host: widget.client.baseUrl),
             );
           }(),
       ]));
