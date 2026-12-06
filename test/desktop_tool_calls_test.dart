@@ -133,7 +133,7 @@ void main() {
   });
 
   group('desktop turn changes', () {
-    testWidgets('collapsed card expands to dense rows and a 28pt review action',
+    testWidgets('collapsed card expands to dense rows and a 26pt review action',
         (tester) async {
       useDesktop();
       await tester.pumpWidget(wrap(TurnChangesCard(
@@ -161,7 +161,7 @@ void main() {
           .ancestor(
               of: find.text('Review changes'), matching: find.byType(Container))
           .first);
-      expect(review.height, closeTo(28, 1));
+      expect(review.height, closeTo(26, 1));
       debugDefaultTargetPlatformOverride = null;
     });
   });
