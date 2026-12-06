@@ -140,7 +140,8 @@ void main() {
         final ask = t.getSize(find.byKey(const ValueKey('ask-card')).first);
         expect(ask.width, closeTo(content, 0.6));
         expect(find.byKey(const ValueKey('home-footer')), findsNothing);
-        // Board: no All agents footer; groups sit in Recent.
+        // Board: no All agents footer; groups sit in Recent and extra
+        // Recent rows expand in place via "Show n more", like Working.
         expect(find.text('All agents'), findsNothing);
         expect(find.text('1 finished today'), findsOneWidget);
         final search = t.getSize(find.bySemanticsLabel('Search'));

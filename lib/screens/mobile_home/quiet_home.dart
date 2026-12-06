@@ -114,6 +114,7 @@ class _HomeAgent {
 class _QuietHomeScreenState extends State<QuietHomeScreen> {
   HomeFilter _filter = HomeFilter.all;
   bool _showAllWorking = false;
+  bool _showAllRecent = false;
 
   @override
   void initState() {
@@ -151,7 +152,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     int activity(CoordinationAgent a) {
       final s = mine(a).firstOrNull?.lastActive ?? 0;
       final said = a.lastMessage?.at?.millisecondsSinceEpoch ?? 0;
-      return s * 1000 > said ? s * 1000 : said;
+      final desk = a.presence?.since?.millisecondsSinceEpoch ?? 0;
+      return [s * 1000, said, desk].reduce((x, y) => x > y ? x : y);
     }
 
     final all = <_HomeAgent>[];
@@ -191,12 +193,22 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         final l = leadFirst(a, b);
         return l != 0 ? l : (a.since ?? nowS).compareTo(b.since ?? nowS);
       });
+    // The directory carries no creation time, so an agent with no activity
+    // at all is treated as just created: it ranks above every active one
+    // instead of sinking below the cut. Ties keep directory order.
+    final order = {for (final (i, a) in w.agents.indexed) a.id: i};
     final recent = [
       for (final a in all)
         if (a.state == CrewState.standingBy) a
     ]..sort((a, b) {
         final l = leadFirst(a, b);
-        return l != 0 ? l : b.activityMs.compareTo(a.activityMs);
+        if (l != 0) return l;
+        final na = a.activityMs == 0, nb = b.activityMs == 0;
+        if (na != nb) return na ? -1 : 1;
+        final t = b.activityMs.compareTo(a.activityMs);
+        return t != 0
+            ? t
+            : (order[a.agent.id] ?? 0).compareTo(order[b.agent.id] ?? 0);
       });
     final pinned = [
       for (final a in all)
@@ -335,10 +347,14 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         for (final a in all)
           if (a.state == CrewState.working) a.agent.id
       };
-      // Lead, when standing by, sits above the three most recent workers.
+      // Lead, when standing by, sits above the three most recent workers;
+      // the rest expand in place, as Working does past its four tiles.
+      final idleWorkers = recent.where((a) => !a.agent.isLead).toList();
+      final shownWorkers =
+          _showAllRecent ? idleWorkers : idleWorkers.take(3).toList();
       final shownRecent = [
         ...recent.where((a) => a.agent.isLead && listed(a)),
-        ...recent.where((a) => !a.agent.isLead).take(3),
+        ...shownWorkers,
       ];
       final rows = [
         for (final a in shownRecent)
@@ -371,6 +387,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                   )
                 : null));
         body.addAll(rows);
+        if (shownWorkers.length < idleWorkers.length) {
+          body.add(TextLink(
+              'Show ${idleWorkers.length - shownWorkers.length} more',
+              () => setState(() => _showAllRecent = true),
+              key: const ValueKey('home-recent-more')));
+        }
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
