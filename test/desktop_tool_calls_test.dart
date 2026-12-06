@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/tool_call_row.dart';
+import 'package:snippet/tap_detector.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart';
 import 'package:snippet/tool_views.dart';
@@ -133,7 +134,9 @@ void main() {
   });
 
   group('desktop turn changes', () {
-    testWidgets('collapsed card expands to dense rows and a 26pt review action',
+    testWidgets(
+        'collapsed card expands to dense rows and a 26pt review action '
+        'with a 28pt target',
         (tester) async {
       useDesktop();
       await tester.pumpWidget(wrap(TurnChangesCard(
@@ -162,6 +165,12 @@ void main() {
               of: find.text('Review changes'), matching: find.byType(Container))
           .first);
       expect(review.height, closeTo(26, 1));
+      final target = tester.getRect(find
+          .ancestor(
+              of: find.text('Review changes'),
+              matching: find.byType(TapDetector))
+          .first);
+      expect(target.height, greaterThanOrEqualTo(28));
       debugDefaultTargetPlatformOverride = null;
     });
   });

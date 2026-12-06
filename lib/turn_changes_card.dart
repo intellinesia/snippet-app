@@ -39,20 +39,27 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     return TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onReview,
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.border2),
+      // The 26-high button keeps the 28 desktop target.
+      child: SizedBox(
+        height: 28,
+        child: Center(
+          widthFactor: 1,
+          child: Container(
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border2),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AppIcon('file-diff', size: 12.5, color: AppColors.fg1),
+              const SizedBox(width: 6),
+              Text('Review changes',
+                  style: sans(11.5, weight: W.label, color: AppColors.fg1)),
+            ]),
+          ),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIcon('file-diff', size: 12.5, color: AppColors.fg1),
-          const SizedBox(width: 6),
-          Text('Review changes',
-              style: sans(11.5, weight: W.label, color: AppColors.fg1)),
-        ]),
       ),
     );
   }
@@ -183,7 +190,8 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                   ),
                 Container(
                   height: 36,
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                  // Leaves 28 inside the hairline for the Review target.
+                  padding: const EdgeInsets.fromLTRB(10, 3.5, 10, 3.5),
                   decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: AppColors.line))),
                   child: Row(children: [
