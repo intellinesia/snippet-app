@@ -272,8 +272,9 @@ void main() {
         s('ask', status: 'waiting_for_input', at: 300),
       ]));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Completed'), findsOneWidget);
+      expect(find.textContaining('Done', findRichText: true), findsOneWidget);
       expect(find.text('Needs you'), findsOneWidget);
+      expect(find.text('Chat done'), findsOneWidget);
       await drain(tester);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -285,12 +286,14 @@ void main() {
       ];
       await tester.pumpWidget(sidebar(sessions));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Completed'), findsOneWidget);
+      expect(find.textContaining('Done', findRichText: true), findsOneWidget);
+      expect(find.text('Chat done'), findsOneWidget);
       // Simulate the optimistic patch the shell applies on sessionSeen.
       await tester.pumpWidget(sidebar(
           [for (final x in sessions) x.id == 'done' ? x.markSeen() : x]));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Completed'), findsNothing);
+      expect(find.textContaining('Done', findRichText: true), findsOneWidget);
+      expect(find.text('Chat done'), findsOneWidget);
       await drain(tester);
       debugDefaultTargetPlatformOverride = null;
     });

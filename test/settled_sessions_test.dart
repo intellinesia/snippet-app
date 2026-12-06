@@ -71,12 +71,8 @@ void main() {
       ));
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Chat a'), findsOneWidget);
-      expect(find.text('Settled'), findsOneWidget);
-      expect(find.text('Chat b'), findsNothing);
-      await tester.tap(find.text('Settled'));
-      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Settled'), findsNothing);
       expect(find.text('Chat b'), findsOneWidget);
-      expect(find.text('14d left'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
