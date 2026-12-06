@@ -81,13 +81,14 @@ void main() {
     expect(agentsPanel, findsOneWidget);
     expect(find.text('Automations'), findsNothing);
 
-    // The footer band is pinned in the sidebar column, under the body.
-    expect(
-        find.descendant(
-            of: find.byKey(const ValueKey('shell-sidebar-footer')),
-            matching: find.byWidgetPredicate((w) =>
-                w is Tooltip && (w.message ?? '').startsWith('Settings'))),
-        findsWidgets);
+    // Settings anchors the sidebar's visual footer; the keyed shell frame now
+    // holds only the extra trailing tools injected beside it.
+    final settings = find.byWidgetPredicate(
+        (w) => w is Tooltip && (w.message ?? '').startsWith('Settings'));
+    expect(settings, findsOneWidget);
+    final sidebarBottom = tester.getRect(find.byType(Sidebar)).bottom;
+    expect(tester.getRect(settings).top,
+        greaterThanOrEqualTo(sidebarBottom - 44));
     expect(tester.state(find.byType(ShellSplitView)), same(before));
 
     // A row opens the agent beside the chat, not the phone route.
