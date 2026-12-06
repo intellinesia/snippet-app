@@ -97,19 +97,33 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('centered dialog bypasses desktop host', (tester) async {
+  testWidgets('purposeful dialog-style screen docks in desktop host',
+      (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     late BuildContext entry;
-    await tester.pumpWidget(MaterialApp(home: ShellPanelScope(
-      open: (_) => throw StateError('dialog must not dock'),
-      child: Builder(builder: (context) { entry = context; return const SizedBox(); }),
+    ShellPanelRequest? request;
+    Future<Object?> open(ShellPanelRequest r) async {
+      request = r;
+      return null;
+    }
+
+    await tester.pumpWidget(MaterialApp(
+        home: ShellPanelScope(
+      open: open,
+      child: Builder(builder: (context) {
+        entry = context;
+        return const SizedBox();
+      }),
     )));
-    presentScreen<void>(entry, purpose: ShellPanelPurpose.generic,
-      builder: (_, close) => TextButton(onPressed: close, child: const Text('dialog close')));
+    await presentScreen<void>(entry,
+        purpose: ShellPanelPurpose.generic,
+        builder: (_, close) =>
+            TextButton(onPressed: close, child: const Text('dialog close')));
     await tester.pumpAndSettle();
-    expect(find.byWidgetPredicate((w) => w is ModalBarrier && w.dismissible), findsWidgets);
-    await tester.tap(find.text('dialog close'));
-    await tester.pumpAndSettle();
+    expect(request, isNotNull);
+    expect(request!.purpose, ShellPanelPurpose.generic);
+    expect(find.byWidgetPredicate((w) => w is ModalBarrier && w.dismissible),
+        findsNothing);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
