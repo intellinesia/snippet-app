@@ -371,27 +371,25 @@ void main() {
         expect(find.text('Steps so far'), findsOneWidget);
         expect(find.text('1 command'), findsOneWidget);
       } else {
-        // Phone v19: the finished run is one pill, the live run is a compact
-        // content-sized dock that reads state in words rather than embedding
-        // the command line from the superseded CH-12 bar.
+        // Phone board: the finished run is one pill and the live run is a
+        // quiet centred meta line, not the superseded floating command capsule.
         expect(find.byType(WorkLine), findsNothing);
         expect(find.byType(DenseToolRow), findsNothing);
         expect(find.byType(ActivityPill), findsOneWidget);
         expect(find.byType(ActivityDock), findsOneWidget);
         final dock = tester.getRect(find.byType(ActivityDock));
-        expect(dock.height, 36);
-        expect(dock.width, lessThanOrEqualTo(236));
-        expect(
-            find.descendant(
-                of: find.byType(ActivityDock),
-                matching: find.textContaining('running', findRichText: true)),
-            findsOneWidget);
+        expect(dock.height, 44);
+        final working = find.descendant(
+            of: find.byType(ActivityDock),
+            matching: find.textContaining('Working', findRichText: true));
+        expect(working, findsOneWidget);
+        expect(tester.getRect(working).width, lessThanOrEqualTo(236));
 
         await tester.tap(find.byType(ActivityPill));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
-        expect(find.text('Activity'), findsOneWidget);
-        expect(find.text('Edited 3 files'), findsOneWidget);
+        expect(find.byType(QuietStepLine), findsNWidgets(5));
+        expect(find.textContaining('Edited 3 files'), findsOneWidget);
       }
 
       await _disposeSession(tester);
