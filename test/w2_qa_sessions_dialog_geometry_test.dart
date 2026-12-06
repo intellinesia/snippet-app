@@ -153,13 +153,11 @@ void main() {
         expect(t.takeException(), isNull);
 
         final header = find.byType(StageBar);
-        final headerCard = t.getRect(find
-            .descendant(of: header, matching: find.byType(Container))
-            .first);
+        final headerCard = t.getRect(header);
         final backIcon = find.descendant(
             of: header,
             matching: find.byWidgetPredicate(
-                (x) => x is AppIcon && x.name == 'chevron-left'));
+                (x) => x is AppIcon && x.name == 'arrow-left'));
         final moreIcon = find.descendant(
             of: header,
             matching: find.byWidgetPredicate(
@@ -172,13 +170,13 @@ void main() {
             'MEASURE SE-03 w=${w.toInt()} s=${s}x: header=${headerCard.left.toStringAsFixed(1)},${headerCard.width.toStringAsFixed(1)}x${headerCard.height.toStringAsFixed(1)} '
             'wake=${wake.width.toStringAsFixed(1)}x${wake.height.toStringAsFixed(1)}');
 
-        // v19 XO-03 supersedes the old plain bar: the phone chat header is a
-        // surface card inset x16 with one trailing icon. Wake keeps its existing
-        // settled-bar target because the written delta does not supersede it.
-        expect(headerCard.left, 16);
-        expect(headerCard.width, w - 32);
-        if (s == 1.0) expect(headerCard.height, 58);
-        expect(headerCard.height, greaterThanOrEqualTo(58));
+        // Board Android: the session header is a full-width 64-high row with
+        // one trailing icon. Wake keeps its existing settled-bar target because
+        // the written delta does not supersede it.
+        expect(headerCard.left, 0);
+        expect(headerCard.width, w);
+        if (s == 1.0) expect(headerCard.height, 64);
+        expect(headerCard.height, greaterThanOrEqualTo(64));
         expect(backIcon, findsOneWidget);
         expect(moreIcon, findsOneWidget);
         expect(wake.height, greaterThanOrEqualTo(44));
