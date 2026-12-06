@@ -85,7 +85,10 @@ void main() {
         {'id': 'l3', 'title': 'Old', 'status': 'cancelled', 'started_at': ''},
       ],
     });
-    expect(find.text('Running - proj'), findsOneWidget);
+    expect(
+        find.byWidgetPredicate((w) =>
+            w is Semantics && w.properties.hint == 'Running - proj'),
+        findsOneWidget);
     expect(find.text('2 lanes · 1 done'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -125,7 +128,10 @@ void main() {
         },
       ],
     });
-    expect(find.text('Needs you - proj'), findsOneWidget);
+    expect(
+        find.byWidgetPredicate((w) =>
+            w is Semantics && w.properties.hint == 'Needs you - proj'),
+        findsOneWidget);
     expect(find.text('Rook asks'), findsOneWidget);
     expect(find.text('waiting 2 min'), findsOneWidget);
     expect(find.text('Allow once'), findsOneWidget);
