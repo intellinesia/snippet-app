@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/screens/mobile_home/collapsing_root.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast_avoid.dart';
 
 void main() {
   for (final w in [360.0, 393.0, 430.0]) {
@@ -34,7 +35,10 @@ void main() {
         double inlineOpacity() => tester
             .widget<AnimatedOpacity>(find.byType(AnimatedOpacity))
             .opacity;
-        final bar = tester.getRect(find.byType(AnimatedContainer));
+        final barFinder = find.descendant(
+            of: find.byType(ToastAvoid),
+            matching: find.byType(AnimatedContainer));
+        final bar = tester.getRect(barFinder);
         // ignore: avoid_print
         print('w=$w s=$scale titleSize=${style.fontSize} x=${pos.dx} bar=${bar.size} op0=${inlineOpacity()}');
         expect(style.fontSize, 34);
@@ -44,8 +48,8 @@ void main() {
         await tester.drag(find.byType(ListView), const Offset(0, -30));
         await tester.pumpAndSettle();
         expect(inlineOpacity(), 1);
-        final deco = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer)).decoration as BoxDecoration;
-        expect(deco.color, AppColors.surface1);
+        final deco = tester.widget<AnimatedContainer>(barFinder).decoration as BoxDecoration;
+        expect(deco.color, AppColors.surface2);
         expect((deco.border as Border).bottom.width, greaterThan(0));
         await tester.drag(find.byType(ListView), const Offset(0, 300));
         await tester.pumpAndSettle();
