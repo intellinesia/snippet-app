@@ -127,6 +127,26 @@ void main() {
     expect(style.person.key, 'human:local');
   });
 
+  test('the ten-message cap keeps the newest message', () {
+    final prior = MessagingStyleInformation(
+        const Person(name: 'You', key: 'human:local'),
+        messages: [
+          for (var i = 1; i <= 10; i++)
+            Message('m$i', DateTime(2024, 1, i),
+                const Person(name: 'Ana', key: 'agent:ana', bot: true))
+        ]);
+    final next = sessionNotificationDetails(
+        payload: _payload('m11'),
+        title: 'Ana',
+        body: 'm11',
+        kind: 'direct_message',
+        previous: prior);
+    final style = next.android!.styleInformation! as MessagingStyleInformation;
+    expect(style.messages!, hasLength(10));
+    expect(style.messages!.map((m) => m.text),
+        [for (var i = 2; i <= 11; i++) 'm$i']);
+  });
+
   group('posting', () {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
     tearDown(() => debugDefaultTargetPlatformOverride = null);

@@ -386,6 +386,11 @@ NotificationDetails sessionNotificationDetails(
       ? plainMultilineMarkdown(body)
       : plainNotificationText(body).split('\n').take(2).join(' ');
   final sender = direct ? directSender(payload, title) : _snippetPerson;
+  final messages = [
+    ...?previous?.messages
+        ?.where((m) => !_isStatusLine(m.text) && m.text != preview),
+    Message(preview, DateTime.now(), sender)
+  ];
   final channel = waiting
       ? _needsInputChannel
       : direct
@@ -423,11 +428,9 @@ NotificationDetails sessionNotificationDetails(
                 // A one-to-one chat is titled by its sender, the agent.
                 conversationTitle: direct ? null : title,
                 groupConversation: false,
-                messages: [
-                  ...?previous?.messages?.where(
-                      (m) => !_isStatusLine(m.text) && m.text != preview),
-                  Message(preview, DateTime.now(), sender)
-                ].take(10).toList())),
+                messages: messages.length <= 10
+                    ? messages
+                    : messages.sublist(messages.length - 10))),
     macOS: DarwinNotificationDetails(
         threadIdentifier: session.isEmpty ? null : session,
         categoryIdentifier: category,
