@@ -439,7 +439,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _mountedHomes.add(_slot(_currentHome));
         // Tabs: a shared-axis slide toward the tab that was picked.
         _homeDir = _tabOrder(_currentHome) >= _tabOrder(_prevHome!) ? 1 : -1;
-        _homeAnim.duration = reduceMotion(context) ? Motion.quick : Motion.slow;
+        _homeAnim.duration = reduceMotion(context)
+            ? Motion.quick
+            : Motion.slow;
         _homeAnim.forward(from: 0.0);
       }
     }
@@ -593,8 +595,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // Shared axis: the old page leaves in the first third while the new one
   // slides in from the side of the picked tab and settles.
   static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
-  static const _axisIn =
-      Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisIn = Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
   static const _axisShift = 36.0;
 
   Widget _homeLayer(
@@ -1280,11 +1281,16 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         builder: (_, place, __) {
           Widget b(String icon, String tip, bool on, VoidCallback tap) =>
               IconBtn(icon,
-                  size: 28, iconSize: 15, active: on, tooltip: tip, onTap: tap);
+                  size: 28,
+                  iconSize: 15,
+                  active: on,
+                  tooltip: tip,
+                  onTap: tap);
           return Row(mainAxisSize: MainAxisSize.min, children: [
             b('home', 'Home', place == 'home',
                 () => _selectPlace(QuietPlace.home)),
-            b('sessions', 'Sessions', place == 'sessions', _openSessionsPage),
+            b('sessions', 'Sessions', place == 'sessions',
+                _openSessionsPage),
             b('list-checks', 'Tasks', place == 'tasks',
                 () => _selectPlace(QuietPlace.tasks)),
             b('artifacts', 'Artifacts', place == 'artifacts',

@@ -70,8 +70,8 @@ class MkAskCard extends StatelessWidget {
                 Container(
                     width: 7,
                     height: 7,
-                    decoration:
-                        BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
+                    decoration: BoxDecoration(
+                        color: MK.amber, shape: BoxShape.circle)),
                 const SizedBox(width: 6),
                 Text('needs you', style: sans(13.5, color: AppColors.fg3)),
               ]),

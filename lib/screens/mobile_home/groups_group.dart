@@ -106,8 +106,8 @@ class GroupTile extends StatelessWidget {
                   dimension: 40,
                   child: agents.isEmpty
                       ? Center(
-                          child:
-                              AppIcon('users', size: 20, color: AppColors.fg3))
+                          child: AppIcon('users',
+                              size: 20, color: AppColors.fg3))
                       : AgentCluster(ids: agents, size: 40),
                 ),
                 SizedBox(width: S.s12),
