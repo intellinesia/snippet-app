@@ -5,7 +5,6 @@ import 'package:snippet/api.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
 import 'package:snippet/mochi.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/tap_detector.dart';
 import 'package:snippet/phone_heads_up.dart';
 import 'package:snippet/toast_avoid.dart';
 import 'package:snippet/notification_popovers.dart';

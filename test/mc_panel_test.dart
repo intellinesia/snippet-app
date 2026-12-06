@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:snippet/api.dart';
 import 'package:snippet/chat/agent_panel_body.dart';
 import 'package:snippet/models.dart';
 
