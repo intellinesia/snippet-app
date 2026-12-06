@@ -103,7 +103,8 @@ Future<void> _done(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('+ opens the tray; no Lanes row without lanes; second + closes',
+  testWidgets(
+      '+ opens the actions sheet; no Lanes row without lanes; outside closes',
       (tester) async {
     await _pumpSession(tester, {'status': 'idle', 'events': []});
     expect(find.text('Hand off'), findsNothing);
@@ -113,15 +114,13 @@ void main() {
     await _settle(tester);
     expect(find.text('Files'), findsOneWidget);
     expect(find.text('Hand off'), findsOneWidget);
-    expect(find.text('To another agent, after this turn'), findsOneWidget);
+    expect(find.text('To another agent, after this turn'), findsNothing);
     expect(find.text('Fork from here'), findsOneWidget);
     expect(find.text('Lanes'), findsNothing);
     expect(find.text('Interrupt'), findsNothing);
-    final turn = tester.widget<AnimatedRotation>(find.ancestor(
-        of: _plus, matching: find.byType(AnimatedRotation)));
-    expect(turn.turns, closeTo(0.125, 0.001));
+    expect(find.byType(BottomSheet), findsOneWidget);
 
-    await tester.tap(_plus);
+    await tester.tapAt(const Offset(195, 100));
     await _settle(tester);
     expect(find.text('Hand off'), findsNothing);
     expect(find.text('Files'), findsNothing);
@@ -179,7 +178,7 @@ void main() {
     await _done(tester);
   });
 
-  testWidgets('Hand off swaps the tray to the picker inline, back returns',
+  testWidgets('Hand off swaps the sheet to the picker, back returns',
       (tester) async {
     await _pumpSession(tester, {'status': 'idle', 'events': []});
     await tester.tap(_plus);
@@ -188,8 +187,8 @@ void main() {
     await _settle(tester);
     expect(find.text('Hand off to'), findsOneWidget);
     expect(find.text('Files'), findsNothing);
-    // No sheet: the picker lives in the tray, not a new route.
-    expect(find.byType(BottomSheet), findsNothing);
+    // The picker swaps inside the same sheet rather than pushing a route.
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('Moss'), findsOneWidget);
     await tester.tap(find.text('Moss'));
     await tester.pump();
