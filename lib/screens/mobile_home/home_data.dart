@@ -101,28 +101,32 @@ int agentActivityMs(CrewEntry e) {
 
 /// Session evidence behind an agent's needs-you row, if any. Agent-level
 /// counts can outlive the ask they counted, so the count alone is never
-/// evidence for question, approval or review copy.
-AskKind _copyAskKindOf(SessionInfo s) {
+/// evidence for question, approval, review or handoff copy.
+String? _copyForSessionEvidence(SessionInfo s) {
+  if (!sessionNeedsYou(s)) return null;
   final type = '${s.attention?['type'] ?? ''}'.toLowerCase();
-  return type == 'approval' ? AskKind.approval : askKindOf(s);
+  if (type == 'approval') return 'Waiting for your approval';
+  if (type == 'handoff') return 'Handed off to you';
+  if (type == 'in_review' ||
+      type == 'review' ||
+      (s.attention == null && s.status == 'in_review')) {
+    return 'Needs your review';
+  }
+  return 'Asked you a question';
 }
 
-AskKind? _sessionAskEvidence(CrewEntry e) {
+String? _sessionNeedsYouCopy(CrewEntry e) {
   final seen = <String>{};
   final lead = e.lead;
   for (final s in [if (lead != null) lead, ...e.sessions]) {
     if (!seen.add(s.id)) continue;
-    if (sessionNeedsYou(s)) return _copyAskKindOf(s);
+    final copy = _copyForSessionEvidence(s);
+    if (copy != null) return copy;
   }
   return null;
 }
 
-String _needsYouLine(CrewEntry e) => switch (_sessionAskEvidence(e)) {
-      AskKind.approval => 'Waiting for your approval',
-      AskKind.question => 'Asked you a question',
-      AskKind.handoff => 'Needs your review',
-      null => 'Needs you',
-    };
+String _needsYouLine(CrewEntry e) => _sessionNeedsYouCopy(e) ?? 'Needs you';
 
 /// An agent row: what it is doing, for ordering and the status line.
 class AgentRow {
