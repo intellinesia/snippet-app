@@ -18,6 +18,7 @@ import 'notification_stack.dart';
 import 'notification_banner.dart';
 import 'notification_card.dart';
 import 'top_zone.dart';
+import 'vault_approval_sheet.dart';
 import 'screens/phone_tool_bar.dart' show PhoneBar;
 import 'screens/shell_frame.dart' show kShellTabStripHeight;
 import 'session_quick_send.dart' show resolveInstanceForPayload;
@@ -287,6 +288,22 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     );
   }
 
+  /// The vault banner hands off to the focused sheet: the banner leaves and
+  /// the request is answered, or left waiting, from there.
+  void _reviewVault(Map<String, dynamic> payload) {
+    final approval = vaultApprovalOf(payload);
+    final nav = widget.navigatorKey?.currentState;
+    if (approval == null || nav == null) {
+      _remove(payload, open: true, feedback: true);
+      return;
+    }
+    _remove(payload, feedback: true);
+    showVaultApprovalSheet(nav.context,
+        payload: payload,
+        approval: approval,
+        onOpenSession: () => onNotifTap?.call(payload));
+  }
+
   void _showAll() {
     final nav = widget.navigatorKey?.currentState;
     if (nav == null) return;
@@ -377,6 +394,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
                         onDismiss: () => _remove(head),
                         onHold: (h) => _setHold(card: h),
                         onMore: _showAll,
+                        onReview: () => _reviewVault(head),
                       ),
                     ),
             );

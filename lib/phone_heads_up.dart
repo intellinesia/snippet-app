@@ -7,13 +7,17 @@ import 'mochi.dart';
 import 'notification_banner.dart';
 import 'notification_card.dart' show CardAction, cardActionFor;
 import 'session_quick_send.dart';
+import 'tap_detector.dart';
 import 'theme.dart';
 import 'toast.dart';
+import 'vault_approval_sheet.dart';
 
 /// The phone's one in-app notification: a compact heads-up at the top, in
 /// the system style. Face, who and one line; a "+N" when more are queued.
 /// Tap opens, swipe up or sideways dismisses. Approvals carry two small
-/// actions on a second line, as Android notification actions do.
+/// actions on a second line, as Android notification actions do. A vault
+/// approval only announces itself with one Review button: secrets are released
+/// from the focused sheet, never from the banner.
 class PhoneHeadsUp extends StatefulWidget {
   const PhoneHeadsUp({
     super.key,
@@ -23,6 +27,7 @@ class PhoneHeadsUp extends StatefulWidget {
     required this.onDismiss,
     required this.onHold,
     this.onMore,
+    this.onReview,
     this.send = quickSendForPayload,
   });
 
@@ -36,6 +41,10 @@ class PhoneHeadsUp extends StatefulWidget {
 
   /// Opens the full list from the "+N" count.
   final VoidCallback? onMore;
+
+  /// Opens the vault sheet for a vault approval. Without it the banner opens
+  /// the session instead, so a secret is still never released from here.
+  final VoidCallback? onReview;
   final Future<bool> Function(Map<String, dynamic>, QuickAction) send;
 
   @override
@@ -82,7 +91,14 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
             ? 'Needs you'
             : (informationTitle(p) == who ? null : informationTitle(p));
     final ago = notificationAgo(p['created_at']);
-    final approval = cardActionFor(p) == CardAction.approval;
+    final vault = vaultApprovalOf(p);
+    final approval = vault == null && cardActionFor(p) == CardAction.approval;
+    final String? vaultLine = vault == null ? null : vaultWants(p, vault);
+    final onTap =
+        vault != null ? (widget.onReview ?? widget.onOpen) : widget.onOpen;
+    // Large text moves Review under the words so neither is cut short.
+    final stackReview =
+        vault != null && MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
     final a = kAndroidLook;
     final radius = a ? 28.0 : 22.0;
 
@@ -98,7 +114,9 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
           clipBehavior: Clip.antiAlias,
           child: AgentMochi('${p['agent_id'] ?? 'snippet'}', size: 40),
         ),
-        if (needs)
+        if (vault != null)
+          const Positioned(right: -3, bottom: -2, child: VaultKeyBadge())
+        else if (needs)
           Positioned(
             right: -1,
             bottom: 0,
@@ -120,7 +138,7 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _busy == null ? widget.onOpen : null,
+        onTap: _busy == null ? onTap : null,
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, 12, 14, approval ? 8 : 12),
           child: Column(
@@ -135,25 +153,49 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(children: [
-                            Flexible(
-                              child: Text(who,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: sans(14.5, color: AppColors.fg1)),
-                            ),
-                            Text('  ·  $ago',
-                                style: sans(13, color: AppColors.fg3)),
-                          ]),
-                          if (line != null) ...[
+                          if (vault != null) ...[
+                            Row(children: [
+                              Flexible(
+                                child: Text('Vault approval',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sans(13,
+                                        weight: W.label, color: MK.amber)),
+                              ),
+                              Text('  ·  $ago',
+                                  style: sans(13, color: AppColors.fg3)),
+                            ]),
                             const SizedBox(height: 2),
-                            Text(line,
-                                maxLines: needs ? 2 : 1,
+                            Text(vaultLine!,
+                                maxLines: stackReview ? 4 : 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: sans(14, color: AppColors.fg2)),
+                                style: sans(14.5,
+                                    height: 1.3, color: AppColors.fg1)),
+                          ] else ...[
+                            Row(children: [
+                              Flexible(
+                                child: Text(who,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sans(14.5, color: AppColors.fg1)),
+                              ),
+                              Text('  ·  $ago',
+                                  style: sans(13, color: AppColors.fg3)),
+                            ]),
+                            if (line != null) ...[
+                              const SizedBox(height: 2),
+                              Text(line,
+                                  maxLines: needs ? 2 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(14, color: AppColors.fg2)),
+                            ],
                           ],
                         ]),
                   ),
+                  if (vault != null && !stackReview) ...[
+                    const SizedBox(width: 10),
+                    _ReviewButton(onTap: onTap),
+                  ],
                   if (widget.more > 0) ...[
                     const SizedBox(width: 8),
                     Semantics(
@@ -183,6 +225,11 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
                     ),
                   ],
                 ]),
+                if (stackReview)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 52, top: 10),
+                    child: _ReviewButton(onTap: onTap),
+                  ),
                 if (approval)
                   Padding(
                     padding: const EdgeInsets.only(left: 52, top: 4),
@@ -209,12 +256,15 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
     // Up flicks it away; sideways is the Dismissible.
     return Semantics(
       container: true,
-      label: [
-        who,
-        needs ? 'needs you' : 'notification',
-        if (line != null) line,
-        ago
-      ].join(', '),
+      label: (vault != null
+              ? ['Vault approval', vaultLine!, ago]
+              : [
+                  who,
+                  needs ? 'needs you' : 'notification',
+                  if (line != null) line,
+                  ago
+                ])
+          .join(', '),
       onDismiss: widget.onDismiss,
       customSemanticsActions: {
         const CustomSemanticsAction(label: 'Dismiss'): widget.onDismiss,
@@ -245,4 +295,33 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
       ),
     );
   }
+}
+
+/// The vault banner's one action: 48 high, the primary fill.
+class _ReviewButton extends StatelessWidget {
+  const _ReviewButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: true,
+        label: 'Review vault request',
+        onTap: onTap,
+        excludeSemantics: true,
+        child: TapDetector(
+          key: const ValueKey('heads-up-review'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: AppColors.fg1, borderRadius: BorderRadius.circular(16)),
+            child: Text('Review',
+                style: sans(14.5, weight: W.label, color: MK.onPrimary)),
+          ),
+        ),
+      );
 }
