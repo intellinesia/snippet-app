@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../agent_directory.dart';
 import '../api.dart';
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../github_models.dart';
@@ -247,6 +248,7 @@ class _DesktopShellState extends State<DesktopShell>
   Revalidator? _sessionsRevalidator;
   Timer? _sessionsTicker;
   bool _appForeground = true;
+  bool _sessionsReloadQueued = false;
   StreamSubscription? _eventsSub;
   StreamSubscription<String>? _seenSub;
   final _liveStatus = SessionStatusUpdates();
@@ -740,17 +742,18 @@ class _DesktopShellState extends State<DesktopShell>
     return changed;
   }
 
-  void _patchSessionStatus(String sessionId, String status) {
-    if (sessionId.isEmpty || status.isEmpty) return;
+  bool _patchSessionStatus(String sessionId, String status) {
+    if (sessionId.isEmpty || status.isEmpty) return false;
     _liveStatus.record(sessionId, status);
     final sessions = _sessions;
-    if (sessions == null) return;
+    if (sessions == null) return false;
     final i = sessions.indexWhere((s) => s.id == sessionId);
-    if (i < 0 || sessions[i].status == status) return;
+    if (i < 0 || sessions[i].status == status) return false;
     _sessions = [
       for (var n = 0; n < sessions.length; n++)
         n == i ? sessions[n].withStatus(status) : sessions[n],
     ];
+    return true;
   }
 
   void _stopEventsWatch() {
@@ -770,7 +773,12 @@ class _DesktopShellState extends State<DesktopShell>
       on: Swr.sessionStatus,
       debounce: const Duration(seconds: 1),
       onRevalidate: ({required bool force}) {
-        if (mounted && _appForeground && !_sessionsLoading) _loadSessions();
+        if (!mounted || !_appForeground) return;
+        if (_sessionsLoading) {
+          _sessionsReloadQueued = true;
+          return;
+        }
+        _loadSessions();
       },
     );
     if (_active != null) {
@@ -807,8 +815,7 @@ class _DesktopShellState extends State<DesktopShell>
       final session = event.session;
       final status = event.status;
       if (session.isEmpty || status.isEmpty) return;
-      _patchSessionStatus(session, status);
-      setState(() {});
+      if (_patchSessionStatus(session, status) && mounted) setState(() {});
     });
   }
 
@@ -1300,6 +1307,8 @@ class _DesktopShellState extends State<DesktopShell>
       }
       _loading = false;
     });
+    final client = _client;
+    if (client != null) _seedCachedHomeSessions(client);
     // Wire the daemon-wide shell socket on COLD START too. `_selectInstance` and
     // `_onNotif` already do this; skipping it here left the Terminal tab with no
     // `/shells` connection, so a shell created from the sidebar was an optimistic
@@ -1321,6 +1330,34 @@ class _DesktopShellState extends State<DesktopShell>
     }));
   }
 
+  List<SessionInfo> _shellSessionRows(List<SessionInfo> rows) {
+    rows.removeWhere((row) =>
+        (isLeadListRow(row) && !isDedicatedLeadSession(row.id)) ||
+        isInboxSessionRow(row));
+    rows.sort((a, b) {
+      final am = isDedicatedLeadSession(a.id);
+      final bm = isDedicatedLeadSession(b.id);
+      if (am != bm) return am ? -1 : 1;
+      return b.lastActive.compareTo(a.lastActive);
+    });
+    return rows;
+  }
+
+  void _noteSessionAgents(List<SessionInfo> rows) {
+    for (final x in rows) {
+      final a = x.workerAgentId ?? x.agentId;
+      if (a != null && a.isNotEmpty) sessionAgents[x.id] = a;
+    }
+  }
+
+  void _seedCachedHomeSessions(DaemonClient client) {
+    final cached = client.cachedHomeSessions();
+    if (cached == null) return;
+    _shellSessionRows(cached);
+    _noteSessionAgents(cached);
+    setState(() => _sessions = cached);
+  }
+
   Future<void> _loadSessions() async {
     final serial = ++_sessionsLoadSerial;
     final c = _client;
@@ -1339,6 +1376,9 @@ class _DesktopShellState extends State<DesktopShell>
         return;
       }
       final mc = all.where((a) => a.id == 'lead').firstOrNull;
+      c.swr
+          .entry<List<CoordinationAgent>>(coordinationAgentsSwrKey)
+          .mutate(all);
       setState(() {
         _coordinationAgents = all;
         _mcAgent = mc;
@@ -1353,22 +1393,11 @@ class _DesktopShellState extends State<DesktopShell>
       // Lead stays pinned at the top of the list; leftover titled
       // chats that alias it are still collapsed so it isn't listed twice.
       // Agent inboxes are mailboxes, never human chat sessions.
-      s.removeWhere((row) =>
-          (isLeadListRow(row) && !isDedicatedLeadSession(row.id)) ||
-          isInboxSessionRow(row));
-      s.sort((a, b) {
-        final am = isDedicatedLeadSession(a.id);
-        final bm = isDedicatedLeadSession(b.id);
-        if (am != bm) return am ? -1 : 1;
-        return b.lastActive.compareTo(a.lastActive);
-      });
+      _shellSessionRows(s);
       _liveStatus.merge(s, since: statusRevision);
       if (mounted) {
         final profiles = {for (final x in s) x.id: x.profile};
-        for (final x in s) {
-          final a = x.workerAgentId ?? x.agentId;
-          if (a != null && a.isNotEmpty) sessionAgents[x.id] = a;
-        }
+        _noteSessionAgents(s);
         setState(() {
           _sessions = s;
           _sessionsLoading = false;
@@ -1392,6 +1421,15 @@ class _DesktopShellState extends State<DesktopShell>
         });
       }
     }
+    _runQueuedSessionsReload();
+  }
+
+  void _runQueuedSessionsReload() {
+    if (!_sessionsReloadQueued) return;
+    _sessionsReloadQueued = false;
+    scheduleMicrotask(() {
+      if (mounted && _appForeground && !_sessionsLoading) _loadSessions();
+    });
   }
 
   // Desktop opens the new-session draft as an in-tab hero (W1/W3/W4); the
@@ -1557,6 +1595,8 @@ class _DesktopShellState extends State<DesktopShell>
       _liveStatus.clear();
       _usageItems = const [];
     });
+    final client = _client;
+    if (client != null) _seedCachedHomeSessions(client);
     // See `_onInboundShare`: must follow the setState block.
     _shells.setClient(_client);
     _ensurePinnedLead();

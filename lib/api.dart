@@ -226,12 +226,30 @@ class DaemonClient {
     final r =
         await _get(_uri('/sessions', q.isEmpty ? null : q), timeout: _long);
     if (r.statusCode != 200) throw _err('list sessions', r);
+    if (folder == null && limit == 60) {
+      _remember('sessions-home', r.body,
+          persistAfter: const Duration(seconds: 5));
+    }
     final list = jsonDecode(r.body) as List;
     final out = list
         .map((e) => SessionInfo.fromJson(e as Map<String, dynamic>))
         .toList();
     for (final s in out) {
       knownSessions[s.id] = s;
+    }
+    return out;
+  }
+
+  List<SessionInfo>? cachedHomeSessions() {
+    final out = _recall(
+        'sessions-home',
+        (j) => (j as List)
+            .map((e) => SessionInfo.fromJson(e as Map<String, dynamic>))
+            .toList());
+    if (out != null) {
+      for (final s in out) {
+        knownSessions[s.id] = s;
+      }
     }
     return out;
   }
@@ -1734,8 +1752,10 @@ class DaemonClient {
     return LeadOverview.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  void _remember(String name, String body) =>
-      ResponseCache.instance.put('$baseUrl|$name', body);
+  void _remember(String name, String body,
+          {Duration persistAfter = Duration.zero}) =>
+      ResponseCache.instance
+          .put('$baseUrl|$name', body, persistAfter: persistAfter);
 
   T? _recall<T>(String name, T Function(dynamic json) parse) {
     final body = ResponseCache.instance.get('$baseUrl|$name');

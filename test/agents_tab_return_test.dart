@@ -21,6 +21,7 @@ class _Client extends DaemonClient {
   final _events = DeviceEventHub.local();
   Completer<List<CoordinationAgent>>? hold;
   int calls = 0;
+  int groupCalls = 0;
 
   @override
   DeviceEventHub get deviceEvents => _events;
@@ -30,7 +31,10 @@ class _Client extends DaemonClient {
       ServerConfig.fromJson({'profiles': []});
 
   @override
-  Future<List<GroupSummary>> groups() async => const [];
+  Future<List<GroupSummary>> groups() async {
+    groupCalls++;
+    return const [];
+  }
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() {
@@ -108,6 +112,26 @@ void main() {
     expect(identical(tester.state(find.byType(QuietAgentsScreen)), before),
         isTrue);
     client.hold!.complete([]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('phone groups revalidate when coordination traffic arrives',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final client = _Client('https://return-groups.invalid');
+    await tester.pumpWidget(_sidebar(client));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    final before = client.groupCalls;
+    expect(before, greaterThan(0));
+
+    client._events.add({'kind': 'coordination_event'});
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    expect(client.groupCalls, before + 1);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
     debugDefaultTargetPlatformOverride = null;
