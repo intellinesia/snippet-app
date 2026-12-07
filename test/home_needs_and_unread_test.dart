@@ -239,6 +239,14 @@ void main() {
       expect(directNotificationId('u', 't'), isNegative);
     });
 
+    test('notification ids are stable across launches', () {
+      var h = 0x811c9dc5;
+      for (final c in 'direct|u|t'.codeUnits) {
+        h = ((h ^ c) * 0x01000193) & 0xffffffff;
+      }
+      expect(directNotificationId('u', 't'), -(h & 0x3fffffff) - 1);
+    });
+
     group('sync', () {
       late _Fake c;
       late List<(int, String, String, String)> posted;

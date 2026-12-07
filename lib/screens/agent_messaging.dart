@@ -702,6 +702,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void initState() {
     super.initState();
     visibleNotificationThread.value = directThreadIdFor(widget.agentId);
+    unawaitedMarkRead();
     DraftSink.register(this, (t) {
       _input.text = t;
       _input.selection = TextSelection.collapsed(offset: t.length);

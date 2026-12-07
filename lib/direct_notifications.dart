@@ -43,7 +43,7 @@ const _leadId = 'lead';
 
 int directNotificationId(String url, String threadId) =>
     // Kept clear of session ids, which hash into the positive 31-bit range.
-    -(Object.hash('direct', url, threadId) & 0x3fffffff) - 1;
+    -(stableNotificationHash('direct|$url|$threadId') & 0x3fffffff) - 1;
 
 final Map<String, Future<void>> _runs = {};
 
