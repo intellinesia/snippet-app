@@ -52,6 +52,14 @@ import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 
+/// The post a group message quotes. The server stores `in_reply_to`; local
+/// echoes may carry the direct-thread `reply_to` too.
+String? groupReplyTo(CoordinationEvent e) {
+  final raw = e.payload['in_reply_to'];
+  if (raw is String && raw.isNotEmpty) return raw;
+  return e.replyTo;
+}
+
 /// An `@token` in a group message: the boundary keeps `mail@fable` from
 /// counting as a mention.
 final RegExp _mentionToken =
@@ -1009,6 +1017,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   final Set<String> _sendInIds = {};
   final GlobalKey _inputFieldKey = GlobalKey();
 
+  /// The post the next send quotes (`in_reply_to`), set from a bubble's Reply.
+  CoordinationEvent? _replyTo;
+  final Map<String, GlobalKey> _messageKeys = {};
+  // Last built rows, so a quote tap can jump to an unbuilt target.
+  List<CoordinationEvent> _visibleRows = const [];
+  int _rowOffset = 0;
+
   Map<String, CoordinationAgent> _agents = const {};
 
   /// The `@query` under the cursor, when the completion list should show.
@@ -1209,6 +1224,48 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   String _rowIdFor(CoordinationEvent e) =>
       e.eventId.isNotEmpty ? e.eventId : 'seq-${e.sequence}';
 
+  // The server only accepts a stored group post as `in_reply_to`.
+  bool _canQuote(CoordinationEvent e) =>
+      e.eventType == 'group_message' &&
+      e.eventId.isNotEmpty &&
+      !e.eventId.startsWith('local-');
+
+  void _startReply(CoordinationEvent target) {
+    setState(() => _replyTo = target);
+    _inputFocus.requestFocus();
+  }
+
+  String _quoteAuthor(CoordinationEvent e, {required String self}) =>
+      e.actorKind == 'human' ? self : _agentName(e.actorId);
+
+  GlobalKey _keyForEvent(String eventId) =>
+      _messageKeys.putIfAbsent(eventId, GlobalKey.new);
+
+  void _scrollToMessage(String eventId) {
+    final ctx = _messageKeys[eventId]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: reduceMotion(context) ? Duration.zero : Motion.fast,
+        curve: Motion.enter,
+      );
+      return;
+    }
+    final rows = _visibleRows;
+    if (!_scroll.hasClients || rows.isEmpty) return;
+    final idx = rows.indexWhere((e) => e.eventId == eventId);
+    if (idx < 0) return;
+    // Reversed list: the newest row sits at offset 0.
+    final fromBottom = rows.length - 1 - idx + _rowOffset;
+    final fraction = (fromBottom / (rows.length + _rowOffset)).clamp(0.0, 1.0);
+    _scroll.jumpTo(_scroll.position.maxScrollExtent * fraction);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final after = _messageKeys[eventId]?.currentContext;
+      if (after != null) Scrollable.ensureVisible(after, alignment: 0.3);
+    });
+  }
+
   bool _onScroll(ScrollNotification n) {
     _bottom.handleScroll(n, _scroll);
     return false;
@@ -1240,6 +1297,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     if (typed.isEmpty && _attachments.isEmpty) return;
     setState(() => _sending = true);
     final sentAttachments = _attachments.readyDrafts();
+    CoordinationEvent? replyTarget;
     try {
       var body = typed;
       final extraMarkers = <String>[
@@ -1250,14 +1308,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         body = body.isEmpty ? joined : '$body\n\n$joined';
       }
       final mentions = extractGroupMentions(_input.text, _mentionIds);
+      replyTarget = _replyTo;
       SendFlight.arm(_inputFieldKey);
       _input.clear();
       _attachments.clear();
+      setState(() => _replyTo = null);
       await _voice.discard();
       final ev = await widget.client.postGroup(
         widget.group.id,
         body: body,
         mentions: mentions.isEmpty ? null : mentions,
+        inReplyTo: replyTarget?.eventId,
       );
       if (!mounted) return;
       _pending.add(ev);
@@ -1276,6 +1337,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               selection: TextSelection.collapsed(offset: typed.length));
         }
         _attachments.restore(sentAttachments);
+        if (_replyTo == null && replyTarget != null) {
+          setState(() => _replyTo = replyTarget);
+        }
         toast(context, '$e', danger: true);
       }
     } finally {
@@ -1759,6 +1823,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       }
     }
     final offset = typing ? 1 : 0;
+    _visibleRows = visible;
+    _rowOffset = offset;
+    final byId = {
+      for (final e in _events)
+        if (e.eventId.isNotEmpty) e.eventId: e
+    };
     final rowIndex = <Key, int>{
       for (var i = 0; i < visible.length; i++)
         ValueKey(_rowIdFor(visible[i])): visible.length - 1 - i + offset,
@@ -1886,6 +1956,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               stamp: stamp,
               headerTime: headerTime,
               reactions: reactionsByTarget[e.eventId] ?? const [],
+              byId: byId,
             ),
           );
           return KeyedSubtree(
@@ -2057,6 +2128,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     required (String, String)? stamp,
     bool headerTime = true,
     List<ReactionGroup> reactions = const [],
+    Map<String, CoordinationEvent> byId = const {},
   }) {
     final sys = _systemText(e);
     // Phone rhythm: 12 post to post, 28 run to run.
@@ -2134,7 +2206,33 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final receiptSending = mine && e.eventId.startsWith('local-');
     final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
     final mineAt = !kMobile && mine && run.last ? _eventTime(e) : null;
+    final replyToId = groupReplyTo(e);
+    final quotedTarget = replyToId == null ? null : byId[replyToId];
+    final quotedLine = replyToId == null
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(
+              top: S.s2,
+              bottom: S.s2,
+              left: mine ? 0 : _agentIndent,
+              right: mine ? S.s4 : 0,
+            ),
+            child: QuotedReplyLine(
+              text: quotedTarget != null
+                  ? quotePreviewText(quotedTarget.body)
+                  : replyToId,
+              mine: mine,
+              author: quotedTarget == null
+                  ? null
+                  : _quoteAuthor(quotedTarget, self: 'You'),
+              deleted: quotedTarget == null,
+              onTap: quotedTarget != null
+                  ? () => _scrollToMessage(quotedTarget.eventId)
+                  : null,
+            ),
+          );
     return Padding(
+      key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2152,6 +2250,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
+          if (quotedLine != null) quotedLine,
           _indented(
               mine: mine,
               child: _sendFlight(
@@ -2159,6 +2258,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   MessageBubbleInteractive(
                     text: e.body,
                     mine: mine,
+                    onReply: _canQuote(e) && !_group.isArchived
+                        ? () => _startReply(e)
+                        : null,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     onInfo: () => showGroupMessageInfo(
                       context,
@@ -2360,6 +2462,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               contentInsertion: _kit.keyboardContent,
               voice: _voice,
               listen: _attachments,
+              banner: _replyTo == null
+                  ? null
+                  : PendingReplyBanner(
+                      author: _quoteAuthor(_replyTo!, self: 'yourself'),
+                      text: quotePreviewText(_replyTo!.body),
+                      onClear: () => setState(() => _replyTo = null),
+                    ),
               above: [
                 if (kMobile) _runsDock(),
                 if (_mention != null && _mentionCandidates.isNotEmpty)
