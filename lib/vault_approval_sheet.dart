@@ -52,9 +52,12 @@ Future<VaultDecision?> showVaultApprovalSheet(
   Duration autoClose = const Duration(seconds: 2),
 }) async {
   VaultDecision? decided;
+  final sending = ValueNotifier(false);
   await showMkSheet<void>(
     context,
+    dragLocked: sending,
     builder: (_) => VaultApprovalSheet(
+      sending: sending,
       payload: payload,
       approval: approval,
       send: send,
@@ -63,6 +66,7 @@ Future<VaultDecision?> showVaultApprovalSheet(
       onDecided: (d) => decided = d,
     ),
   );
+  sending.dispose();
   return decided;
 }
 
@@ -77,7 +81,11 @@ class VaultApprovalSheet extends StatefulWidget {
     required this.onDecided,
     this.onOpenSession,
     this.autoClose = const Duration(seconds: 2),
+    this.sending,
   });
+
+  /// Raised while an answer is in flight; the sheet host locks its swipe-down.
+  final ValueNotifier<bool>? sending;
 
   final Map<String, dynamic> payload;
   final ApprovalSummary approval;
@@ -122,12 +130,14 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
       _phase = allow ? _Phase.allowing : _Phase.denying;
       _failed = false;
     });
+    widget.sending?.value = true;
     final ok = await widget.send(
         widget.payload,
         allow
             ? const QuickApprove(via: 'notification')
             : const QuickDeny(via: 'notification'));
     if (!mounted) return;
+    widget.sending?.value = false;
     if (!ok) {
       setState(() {
         _phase = _Phase.waiting;

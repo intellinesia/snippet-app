@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +72,9 @@ Future<List<VaultDecision?>> _openSheet(WidgetTester t, _Sent sent,
     {Map<String, dynamic>? payload,
     VoidCallback? onOpenSession,
     bool screenReader = false,
-    double scale = 1}) async {
+    double scale = 1,
+    Future<bool> Function(Map<String, dynamic>, QuickAction)?
+        sendOverride}) async {
   final results = <VaultDecision?>[];
   t.view.physicalSize = const Size(393, 852);
   t.view.devicePixelRatio = 1;
@@ -91,7 +96,7 @@ Future<List<VaultDecision?>> _openSheet(WidgetTester t, _Sent sent,
                 context,
                 payload: p,
                 approval: vaultApprovalOf(p)!,
-                send: sent.call,
+                send: sendOverride ?? sent.call,
                 onOpenSession: onOpenSession)),
             child: const Text('open'),
           ),
@@ -411,6 +416,55 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Allowed once'), findsNothing);
     });
+
+    for (final ios in [false, true]) {
+      testWidgets(
+          'swipe-down cannot dismiss while an answer is sending '
+          '(${ios ? 'iPhone' : 'Android'})', (t) async {
+        debugDefaultTargetPlatformOverride =
+            ios ? TargetPlatform.iOS : TargetPlatform.android;
+        try {
+          for (final allow in [true, false]) {
+            final gate = Completer<bool>();
+            final sent = <QuickAction>[];
+            final results = await _openSheet(t, _Sent(), payload: _vault(),
+                sendOverride: (_, a) {
+              sent.add(a);
+              return gate.future;
+            });
+            await t.tap(find.text(allow ? 'Allow once' : 'Deny'));
+            await t.pump();
+            expect(find.text(allow ? 'Allowing' : 'Denying'), findsOneWidget,
+                reason: 'before drag');
+            // Drag from the handle area and from the body, hard and fast.
+            final top =
+                t.getRect(find.byKey(const ValueKey('vault-sheet-scroll'))).top;
+            await t.flingFrom(
+                Offset(196, top - 12), const Offset(0, 600), 3000);
+            await t.pumpAndSettle();
+            await t.fling(
+                find.text('Vault approval'), const Offset(0, 600), 3000);
+            await t.pumpAndSettle();
+            expect(find.text(allow ? 'Allowing' : 'Denying'), findsOneWidget);
+            gate.complete(true);
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 300));
+            expect(
+                find.text(allow ? 'Allowed once' : 'Denied'), findsOneWidget);
+            expect(sent, hasLength(1));
+            // Once resolved the sheet swipes away normally again.
+            await t.fling(find.text(allow ? 'Allowed once' : 'Denied'),
+                const Offset(0, 600), 3000);
+            await t.pumpAndSettle();
+            expect(find.text(allow ? 'Allowed once' : 'Denied'), findsNothing);
+            expect(results.single,
+                allow ? VaultDecision.allowed : VaultDecision.denied);
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
 
     testWidgets('200% text fits without clipping the actions', (t) async {
       await _openSheet(t, _Sent(), scale: 2);

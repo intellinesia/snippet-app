@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -702,8 +703,25 @@ Future<T?> showMkSheet<T>(
   required WidgetBuilder builder,
   String? title,
   bool scrollable = true,
+  ValueListenable<bool>? dragLocked,
 }) {
   final a = kAndroidLook;
+  // While locked, an inner drag catcher wins the arena so the sheet's own
+  // swipe-down (which pops directly, ignoring PopScope) cannot fire.
+  Widget lockable(Widget sheet) => dragLocked == null
+      ? sheet
+      : ValueListenableBuilder<bool>(
+          valueListenable: dragLocked,
+          child: sheet,
+          // Same widget either way, so the sheet below keeps its state.
+          builder: (_, locked, child) => GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: locked ? (_) {} : null,
+            onVerticalDragUpdate: locked ? (_) {} : null,
+            onVerticalDragEnd: locked ? (_) {} : null,
+            child: child,
+          ),
+        );
   return showModalBottomSheet<T>(
     sheetAnimationStyle: sheetMotion,
     context: context,
@@ -744,7 +762,7 @@ Future<T?> showMkSheet<T>(
         ],
       );
       if (a) {
-        return Padding(
+        return lockable(Padding(
           padding: EdgeInsets.only(bottom: inset),
           child: Container(
             decoration: BoxDecoration(
@@ -755,9 +773,9 @@ Future<T?> showMkSheet<T>(
             padding: EdgeInsets.fromLTRB(16, 14, 16, bottom + 20),
             child: body,
           ),
-        );
+        ));
       }
-      return Padding(
+      return lockable(Padding(
         padding: EdgeInsets.fromLTRB(8, 0, 8, (inset > 0 ? inset : bottom) + 8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(38),
@@ -770,7 +788,7 @@ Future<T?> showMkSheet<T>(
             ),
           ),
         ),
-      );
+      ));
     },
   );
 }
