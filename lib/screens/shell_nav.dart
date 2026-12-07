@@ -52,8 +52,7 @@ Color toneColor(ShellTone tone) => switch (tone) {
 bool sessionIsActive(String? status) => status == 'running';
 
 /// Working, counting lanes still running while the session's own turn is idle.
-bool sessionBusy(SessionInfo s) =>
-    sessionIsActive(s.status) || (s.lanes?.running ?? 0) > 0;
+bool sessionBusy(SessionInfo s) => s.isWorking;
 
 /// The one colour for a conversation-state icon.
 ///

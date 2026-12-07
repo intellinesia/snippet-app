@@ -180,7 +180,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (lead != null) {
       final ls = w.sessions.where((s) => s.displayAgentId == 'lead').toList();
-      final busy = ls.any((s) => !s.settled && sessionBusy(s));
+      final busy = ls.any((s) => !s.settled && sessionBusy(s)) ||
+          agentHasLiveWorkPresence(lead);
       all.add(_HomeAgent(
           lead,
           busy ? CrewState.working : CrewState.standingBy,

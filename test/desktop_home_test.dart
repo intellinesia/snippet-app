@@ -48,6 +48,25 @@ void main() {
     expect(sections.needsCount, 1);
   });
 
+  test('desktop working bucket includes a lane-running idle session', () {
+    final sections = deriveHomeSections(
+      deriveCrew([
+        _agent('work')
+      ], [
+        SessionInfo.fromJson({
+          'id': 'lane-work',
+          'title': 'lane-work',
+          'agent_id': 'work',
+          'status': 'idle',
+          'lanes': {'running': 1, 'items': const []},
+        }),
+      ]),
+      const [],
+    );
+
+    expect(sections.working.map((e) => e.agent.id), ['work']);
+  });
+
   test('desktop opt-in buckets daemon-reported agent needs without duplicates',
       () {
     final agents = [

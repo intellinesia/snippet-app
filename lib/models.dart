@@ -320,6 +320,10 @@ class SessionInfo {
 
   bool get needsInput => status == 'waiting_for_input';
 
+  /// Active execution in the session itself or one of its lanes.
+  bool get isWorking =>
+      running || status == 'running' || (lanes?.running ?? 0) > 0;
+
   /// Who to name on a session row: whoever is working here, else whoever the
   /// session belongs to, else the session's owner — 'snippet' when the daemon
   /// reports no owner either, so every row names an agent. Precedence lives
