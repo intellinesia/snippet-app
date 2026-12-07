@@ -1325,7 +1325,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   Widget build(BuildContext context) {
     final summary =
         _s('summary').isNotEmpty ? _s('summary') : widget.event.body.trim();
-    final parsed = ApprovalSummary.parse(summary);
+    final fullCommand = _s('command');
+    final parsed = ApprovalSummary.parse(summary,
+        fullCommand: fullCommand.isEmpty ? null : fullCommand);
     final tool = _s('tool');
     final from = [
       if (_s('task_title').isNotEmpty) _s('task_title'),

@@ -57,6 +57,7 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_transcript_head.dart';
 import 'agent_view_switcher.dart';
+import 'live_desk_ask_card.dart';
 import '../tap_detector.dart';
 
 /// Pick one agent from the directory, as an anchored DROPDOWN.
@@ -657,6 +658,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   final GlobalKey _inputFieldKey = GlobalKey();
   String? _error;
   late final Swr<DirectThreadPage> _thread;
+  late final Swr<List<SessionInfo>> _sessionsFeed;
 
   String? get _openThreadId {
     for (final e in _events) {
@@ -713,6 +715,21 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _loadUnread();
     _initialUnread = widget.initialUnread;
     _loadProviders();
+    _sessionsFeed = Swr<List<SessionInfo>>(
+      client: widget.client,
+      key: 'agent-thread-sessions:${widget.agentId}',
+      fetch: () async {
+        final all = await widget.client.sessions();
+        return [
+          for (final s in all)
+            if (s.displayAgentId == widget.agentId) s
+        ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
+      },
+      revalidateOn: (e) =>
+          Swr.sessionStatus(e) || e['kind'] == 'session_decision',
+      onChange: _syncSessions,
+    );
+    _agentSessions = _sessionsFeed.data ?? const [];
     _thread = Swr<DirectThreadPage>(
       client: widget.client,
       key: 'agent-thread:${widget.agentId}',
@@ -789,6 +806,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     DraftSink.unregister(this);
     _thread.dispose();
+    _sessionsFeed.dispose();
     _kit.dispose();
     _attachments.dispose();
     _voice.dispose();
@@ -2110,6 +2128,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   Map<String, InferenceProfile> _profiles = const {};
   List<SessionInfo> _agentSessions = const [];
 
+  void _syncSessions() {
+    final next = _sessionsFeed.data;
+    if (!mounted || next == null) return;
+    setState(() => _agentSessions = next);
+  }
+
   Future<void> _loadProviders() async {
     try {
       final cfg = await widget.client.getConfig();
@@ -2118,14 +2142,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               for (final p in cfg.profiles) p.name: p,
             });
       }
-    } catch (_) {}
-    try {
-      final all = await widget.client.sessions();
-      final mine = [
-        for (final s in all)
-          if (s.displayAgentId == widget.agentId) s
-      ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
-      if (mounted) setState(() => _agentSessions = mine);
     } catch (_) {}
   }
 
@@ -2256,6 +2272,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               child: SizedBox(width: double.infinity, child: child)));
 
   Widget _composer() {
+    final liveAsk = liveDeskAskSession(_agentSessions, widget.agentId);
+    final showLiveAsk = liveAsk != null &&
+        !coordinationAskPendingForSession(_events, liveAsk);
     final reply = _replyTo == null
         ? null
         : PendingReplyBanner(
@@ -2289,7 +2308,29 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         voice: _voice,
         listen: _attachments,
         recipient: widget.agentName,
-        attentionExclude: 'inbox-${widget.agentId}',
+        attentionExclude: liveAsk?.id ?? 'inbox-${widget.agentId}',
+        above: [
+          if (showLiveAsk)
+            Padding(
+              padding: EdgeInsets.only(bottom: S.s8),
+              child: LiveDeskAskCard(
+                session: liveAsk,
+                client: widget.client,
+                agentId: widget.agentId,
+                agentName: widget.agentName,
+                onOpenDesk: () => openAgentDesk(
+                  context,
+                  widget.client,
+                  widget.agentId,
+                  widget.agentName,
+                  sessionId: liveAsk.id,
+                  title: liveAsk.title.trim().isEmpty
+                      ? '${widget.agentName} desk'
+                      : liveAsk.title,
+                ),
+              ),
+            ),
+        ],
         banner: reply,
         attachments: () => _attachments.isNotEmpty
             ? _attachments.buildBar(context,
