@@ -239,7 +239,7 @@ void main() {
       expect(line('sparse-approval'), 'Waiting for your approval');
       expect(line('question'), 'Asked you a question');
       expect(line('review'), 'Needs your review');
-      expect(line('handoff'), 'Needs your review');
+      expect(line('handoff'), 'Handed off to you');
     });
 
     test('askHeadlineSpans italicises branch names and code tokens', () {
