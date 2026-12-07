@@ -99,6 +99,31 @@ int agentActivityMs(CrewEntry e) {
   return session > said ? session : said;
 }
 
+/// Session evidence behind an agent's needs-you row, if any. Agent-level
+/// counts can outlive the ask they counted, so the count alone is never
+/// evidence for question, approval or review copy.
+AskKind _copyAskKindOf(SessionInfo s) {
+  final type = '${s.attention?['type'] ?? ''}'.toLowerCase();
+  return type == 'approval' ? AskKind.approval : askKindOf(s);
+}
+
+AskKind? _sessionAskEvidence(CrewEntry e) {
+  final seen = <String>{};
+  final lead = e.lead;
+  for (final s in [if (lead != null) lead, ...e.sessions]) {
+    if (!seen.add(s.id)) continue;
+    if (sessionNeedsYou(s)) return _copyAskKindOf(s);
+  }
+  return null;
+}
+
+String _needsYouLine(CrewEntry e) => switch (_sessionAskEvidence(e)) {
+      AskKind.approval => 'Waiting for your approval',
+      AskKind.question => 'Asked you a question',
+      AskKind.handoff => 'Needs your review',
+      null => 'Needs you',
+    };
+
 /// An agent row: what it is doing, for ordering and the status line.
 class AgentRow {
   const AgentRow(this.agent, this.state, this.line);
@@ -123,10 +148,7 @@ class AgentRow {
     final asks = e.state == CrewState.needsYou ||
         (e.agent.available && e.agent.needsYou > 0);
     if (asks) {
-      final line = e.state == CrewState.needsYou
-          ? (e.isApproval ? 'Waiting for your approval' : 'Asked you a question')
-          : 'Asked you a question';
-      needs.add(AgentRow(e.agent, CrewState.needsYou, line));
+      needs.add(AgentRow(e.agent, CrewState.needsYou, _needsYouLine(e)));
     } else if (e.state == CrewState.working) {
       working.add(AgentRow(e.agent, CrewState.working, e.line));
     } else {
