@@ -331,6 +331,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       body.add(LeadHomeCard(
           running: delegating.length, onTap: () => w.onOpenLead!()));
     }
+    final needsEmpty = f == HomeFilter.needs && needsCount == 0;
     if (f == HomeFilter.all || f == HomeFilter.needs) {
       if (pager.isNotEmpty) {
         body.add(const SizedBox(height: 14));
@@ -352,9 +353,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             onLongPress: hold(a.agent),
           ));
         }
-      }
-      if (f == HomeFilter.needs && needsCount == 0) {
-        body.add(const MkEmpty('Nothing needs you'));
       }
     }
     if (f == HomeFilter.all || f == HomeFilter.working) {
@@ -493,8 +491,19 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           ...body,
         ]),
       ),
-      SliverToBoxAdapter(
-          child: SizedBox(height: MK.bottomClearance(context) + 16)),
+      if (needsEmpty)
+        SliverFillRemaining(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MK.bottomClearance(context) + 48),
+            child: const EmptyState(
+              title: 'Nothing needs you',
+              body: 'Questions and approvals will appear here.',
+            ),
+          ),
+        )
+      else
+        SliverToBoxAdapter(
+            child: SizedBox(height: MK.bottomClearance(context) + 16)),
     ]));
   }
 }
