@@ -94,6 +94,18 @@ void main() {
           'at': ts,
         },
         {
+          'kind': 'user_question',
+          'questions': {
+            'questions': [
+              {
+                'id': 'colour',
+                'text': 'Which colour?',
+                'answer_kind': {'kind': 'free_text'},
+              },
+            ],
+          },
+        },
+        {
           'kind': 'decision',
           'request': 'question',
           'request_id': '2:2026-11-16T09:52:00Z',
@@ -118,6 +130,10 @@ void main() {
           'at': ts,
         },
         {
+          'kind': 'user_input',
+          'text': 'Which colour?\n→ Blue',
+        },
+        {
           'kind': 'approval_request',
           'tool_name': 'bash',
           'summary': 'cargo test',
@@ -135,6 +151,9 @@ void main() {
     expect(find.text('You denied · flutter clean · 9:52'), findsNothing);
     expect(find.text('You answered: Blue · 9:52'), findsNothing);
     expect(find.text('You skipped the question · 9:52'), findsNothing);
+    expect(find.text('Which colour?'), findsOneWidget);
+    expect(find.text('Blue'), findsOneWidget);
+    expect(find.textContaining('→ Blue'), findsNothing);
     expect(find.text('Lead denied · rm -rf build · 9:52'), findsOneWidget);
     expect(find.byType(ApprovalBar), findsOneWidget);
 
