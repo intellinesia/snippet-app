@@ -62,7 +62,7 @@ Future<_Socket> _pumpSession(WidgetTester tester,
       embedded: true,
     ),
   ));
-  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pump(const Duration(milliseconds: 500));
   final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
   attach.controller.add(jsonEncode({
     'wire': 'snapshot',
@@ -164,7 +164,7 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('decided lines for a rule auto-approval and an always-approve',
+  testWidgets('rule auto-approval and always-approve echoes stay out',
       (tester) async {
     await _pumpSession(tester, events: [
       {
@@ -195,11 +195,11 @@ void main() {
     ]);
 
     expect(find.text('Allowed by rule · git push origin main · 9:52'),
-        findsOneWidget);
+        findsNothing);
     expect(
         find.text(
             'You approved · always for pushes · git push --force-with-lease · 9:52'),
-        findsOneWidget);
+        findsNothing);
     await _unmount(tester);
   });
 

@@ -13,7 +13,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 void main() {
   testWidgets(
-      'decision events render as quiet notice lines while pending bars remain',
+      'user decision echoes stay out of the transcript while pending bars remain',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -41,7 +41,7 @@ void main() {
         embedded: true,
       ),
     ));
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 500));
 
     final ts = DateTime(2026, 11, 16, 9, 52).millisecondsSinceEpoch ~/ 1000;
     final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
@@ -83,6 +83,18 @@ void main() {
         },
         {
           'kind': 'decision',
+          'request': 'approval',
+          'request_id': '4:2026-11-16T09:52:00Z',
+          'outcome': 'denied',
+          'answer': null,
+          'tool_name': 'bash',
+          'summary': 'flutter clean',
+          'by': 'human',
+          'via': 'app',
+          'at': ts,
+        },
+        {
+          'kind': 'decision',
           'request': 'question',
           'request_id': '2:2026-11-16T09:52:00Z',
           'outcome': 'answered',
@@ -119,15 +131,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('You approved · git push --force-with-lease · 9:52'),
-        findsOneWidget);
-    expect(find.text('Lead denied · rm -rf build · 9:52'),
-        findsOneWidget);
-    expect(find.text('You answered: Blue · 9:52'), findsOneWidget);
-    expect(find.text('You skipped the question · 9:52'), findsOneWidget);
+        findsNothing);
+    expect(find.text('You denied · flutter clean · 9:52'), findsNothing);
+    expect(find.text('You answered: Blue · 9:52'), findsNothing);
+    expect(find.text('You skipped the question · 9:52'), findsNothing);
+    expect(find.text('Lead denied · rm -rf build · 9:52'), findsOneWidget);
     expect(find.byType(ApprovalBar), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
 }

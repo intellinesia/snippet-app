@@ -1431,7 +1431,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final visible = [
       for (final e in _events)
-        if (!isReactionEvent(e) && !_isAck(e) && !_isProtocolOnly(e)) e
+        if (!isReactionEvent(e) &&
+            !_isAck(e) &&
+            !_isProtocolOnly(e) &&
+            !isQuestionAnswerEcho(e))
+          e
     ];
     if (visible.isEmpty && (kMobile || !_showHead)) {
       final caps = _agent?.capabilities ?? const <String>[];
@@ -1754,19 +1758,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final mine = e.actorKind == 'human';
     final at = _eventTime(e);
     // A restart notice is the harness, not the agent: a system line.
-    final answerLine = !mine &&
+    final systemLine = !mine &&
             e.body.trim().startsWith('Snippet restarted while') &&
             e.body.trim().endsWith('it will pick this up.')
         ? 'Snippet restarted mid-reply; it will pick this up'
-        : questionAnswerSystemLine(e);
-    if (answerLine != null) {
+        : null;
+    if (systemLine != null) {
       return KeyedSubtree(
         key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (showStamp && at != null) _stampLine(at),
-            ChatSystemLine(answerLine),
+            ChatSystemLine(systemLine),
           ],
         ),
       );

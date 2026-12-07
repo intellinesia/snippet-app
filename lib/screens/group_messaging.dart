@@ -47,7 +47,7 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart'
     show AgentRowShell, LitTile, TeamRow, agentRowAgo, agentRowTime;
-import 'agent_questions_card.dart' show questionAnswerSystemLine;
+import 'agent_questions_card.dart' show isQuestionAnswerEcho;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
@@ -1600,8 +1600,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   }
 
   String? _systemText(CoordinationEvent e) {
-    final answerLine = questionAnswerSystemLine(e);
-    if (answerLine != null) return answerLine;
     final body = e.body.trim();
     if (e.payload['auto'] == 'ack') return body.isEmpty ? null : body;
     final kind = e.payload['kind'];
@@ -1678,6 +1676,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final visible = [
       for (final e in _events)
         if (!isReactionEvent(e) &&
+            !isQuestionAnswerEcho(e) &&
             (cards.containsKey(e) ||
                 e.body.isNotEmpty ||
                 _systemText(e) != null ||

@@ -94,7 +94,7 @@ void main() {
     });
   });
 
-  group('questionAnswerSystemLine', () {
+  group('isQuestionAnswerEcho', () {
     CoordinationEvent ev(Map<String, dynamic> payload,
             {String actor = 'human'}) =>
         CoordinationEvent.fromJson({
@@ -103,27 +103,27 @@ void main() {
           'payload': payload,
         });
 
-    test('answer events collapse to a system line, skips say Skipped', () {
+    test('answer protocol echoes are hidden regardless of outcome', () {
       expect(
-        questionAnswerSystemLine(ev({
+        isQuestionAnswerEcho(ev({
           'auto': 'answer',
           'answer_to': 'q1',
           'body': 'Pick one?\n→ Staging',
         })),
-        'Answered',
+        isTrue,
       );
       expect(
-        questionAnswerSystemLine(ev({
+        isQuestionAnswerEcho(ev({
           'auto': 'answer',
           'answer_to': 'q1',
           'body': 'Pick one?\n→ user skipped the question',
         })),
-        'Skipped',
+        isTrue,
       );
-      expect(questionAnswerSystemLine(ev({'body': 'hello'})), isNull);
+      expect(isQuestionAnswerEcho(ev({'body': 'hello'})), isFalse);
       expect(
-        questionAnswerSystemLine(ev({'auto': 'answer'}, actor: 'agent')),
-        isNull,
+        isQuestionAnswerEcho(ev({'auto': 'answer'}, actor: 'agent')),
+        isFalse,
       );
     });
   });

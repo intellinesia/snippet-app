@@ -937,10 +937,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   String? _decisionLine(Map<String, dynamic> e) {
     final outcome = _s(e['outcome']).trim();
     if (outcome.isEmpty) return null;
-    final request = _s(e['request']).trim();
     final byRaw = _s(e['by']).trim();
+    final humanActor =
+        byRaw.isEmpty || byRaw == 'human' || byRaw == 'user';
+    final automatic = byRaw == 'rule' || _s(e['via']).trim() == 'rule';
+    if (outcome != 'denied' || humanActor || automatic) return null;
     final actor = switch (byRaw) {
-      '' || 'human' => 'You',
       'lead' => 'Lead',
       _ => byRaw,
     };
@@ -958,27 +960,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             .shownCommand
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
-    final answer = _s(e['answer']).replaceAll(RegExp(r'\s+'), ' ').trim();
-    final rule = _s(e['rule']).trim();
-    final head = switch (outcome) {
-      _ when byRaw == 'rule' => 'Allowed by rule',
-      'approved' when rule.isNotEmpty => '$actor approved · always for $rule',
-      'approved' => '$actor approved',
-      'approved_all' => '$actor approved all',
-      'denied' => '$actor denied',
-      'answered' =>
-        answer.isEmpty ? '$actor answered' : '$actor answered: $answer',
-      'skipped' => '$actor skipped the question',
-      'outdated' =>
-        request == 'question' ? 'Question outdated' : 'Approval outdated',
-      _ => '$actor $outcome',
-    };
     final parts = <String>[
-      head,
-      if (outcome != 'answered' &&
-          outcome != 'skipped' &&
-          cleanedSummary.isNotEmpty)
-        cleanedSummary,
+      '$actor denied',
+      if (cleanedSummary.isNotEmpty) cleanedSummary,
       if (time.isNotEmpty) time,
     ];
     return parts.join(' · ');
