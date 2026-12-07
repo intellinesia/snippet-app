@@ -105,6 +105,11 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
       widget.autoClose > Duration.zero &&
       !MediaQuery.accessibleNavigationOf(context);
 
+  /// Large text takes longer to read, so the confirmation stays twice as long.
+  Duration get _dwell => MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3
+      ? widget.autoClose * 2
+      : widget.autoClose;
+
   @override
   void dispose() {
     _close?.cancel();
@@ -139,7 +144,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
       SemanticsService.sendAnnouncement(view, title, TextDirection.ltr);
     }
     if (_autoCloses) {
-      _close = Timer(widget.autoClose, () {
+      _close = Timer(_dwell, () {
         if (mounted) Navigator.of(context).maybePop();
       });
     }
@@ -212,9 +217,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
                   header: true,
                   child: Text(vaultWants(widget.payload, _a),
                       style: sans(19,
-                          weight: FontWeight.w600,
-                          height: 1.35,
-                          color: AppColors.fg1)),
+                          weight: W.title, height: 1.35, color: AppColors.fg1)),
                 ),
                 const SizedBox(height: 16),
                 _SecretList(names: _a.secrets),
@@ -241,12 +244,15 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
         ),
         if (_failed)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12, left: 4, right: 4),
+            padding:
+                const EdgeInsets.only(top: 4, bottom: 12, left: 4, right: 4),
             child: Semantics(
               liveRegion: true,
               child: Text(
-                  'Could not send. Nothing was released. Try again or '
-                  'open the session.',
+                  widget.onOpenSession != null
+                      ? 'Could not send. Nothing was released. Try again, or '
+                          'open the session to answer there.'
+                      : 'Could not send. Nothing was released. Try again.',
                   key: const ValueKey('vault-send-failed'),
                   style: sans(13, height: 1.4, color: AppColors.danger)),
             ),
@@ -268,6 +274,16 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
           busy: _phase == _Phase.denying,
           onTap: busy ? null : () => _decide(false),
         ),
+        // The recovery route the failure line names.
+        if (_failed && widget.onOpenSession != null) ...[
+          const SizedBox(height: 8),
+          _SheetButton(
+            key: const ValueKey('vault-failed-open-session'),
+            label: 'Open session',
+            quiet: true,
+            onTap: busy ? null : _openSession,
+          ),
+        ],
       ],
     );
   }
@@ -280,7 +296,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
         : 'in ${vaultSessionName(widget.payload)}';
     final status = allowed ? 'Running $where' : 'The command will not run';
     final closes = _autoCloses
-        ? ' · closes in ${(widget.autoClose.inMilliseconds / 1000).round()} s'
+        ? ' · closes in ${(_dwell.inMilliseconds / 1000).round()} s'
         : '';
     final monoStyle = mono(13, height: 1.5, color: AppColors.fg2);
     final textStyle = sans(14, height: 1.5, color: AppColors.fg2);
@@ -307,7 +323,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
           header: true,
           child: Text(allowed ? 'Allowed once' : 'Denied',
               textAlign: TextAlign.center,
-              style: sans(20, weight: FontWeight.w600, color: AppColors.fg1)),
+              style: sans(20, weight: W.title, color: AppColors.fg1)),
         ),
         const SizedBox(height: 8),
         Padding(

@@ -366,6 +366,52 @@ void main() {
       await t.pumpAndSettle();
     });
 
+    testWidgets('a failed send offers the Open session it names', (t) async {
+      final sent = _Sent()..ok = false;
+      var opened = 0;
+      await _openSheet(t, sent, onOpenSession: () => opened++);
+      expect(find.byKey(const ValueKey('vault-failed-open-session')),
+          findsNothing);
+      await t.tap(find.text('Allow once'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(
+          find.text('Could not send. Nothing was released. Try again, or '
+              'open the session to answer there.'),
+          findsOneWidget);
+      final open = find.byKey(const ValueKey('vault-failed-open-session'));
+      expect(t.getSize(open).height, 52);
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(opened, 1);
+      expect(sent.actions, hasLength(1));
+      expect(find.text('Allow once'), findsNothing);
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('without a session route the failure only says try again',
+        (t) async {
+      await _openSheet(t, _Sent()..ok = false);
+      await t.tap(find.text('Allow once'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Could not send. Nothing was released. Try again.'),
+          findsOneWidget);
+      expect(find.text('Open session'), findsNothing);
+    });
+
+    testWidgets('200% text keeps the confirmation up twice as long', (t) async {
+      await _openSheet(t, _Sent(), scale: 2);
+      await t.tap(find.text('Allow once'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Running in lane takes \u00b7 closes in 4 s'),
+          findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+      expect(find.text('Allowed once'), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+      expect(find.text('Allowed once'), findsNothing);
+    });
+
     testWidgets('200% text fits without clipping the actions', (t) async {
       await _openSheet(t, _Sent(), scale: 2);
       expect(t.takeException(), isNull);
