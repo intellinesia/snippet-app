@@ -15,6 +15,7 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/desktop_pick.dart';
+import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/group_messaging.dart';
@@ -146,9 +147,11 @@ CoordinationEvent _event(
   String body, {
   String actorId = 'argon',
   Map<String, dynamic> extra = const {},
+  String? eventType,
 }) =>
     CoordinationEvent.fromJson({
       'event_id': id,
+      if (eventType != null) 'event_type': eventType,
       'sequence': seq,
       'actor_kind': actorKind,
       'actor_id': actorId,
@@ -527,10 +530,73 @@ void main() {
 
       // Minimal valid 1x1 transparent PNG.
       final pngBytes = Uint8List.fromList([
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0,
-        1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68,
-        65, 84, 120, 156, 99, 96, 0, 0, 0, 2, 0, 1, 226, 33, 188, 51, 0, 0, 0,
-        0, 73, 69, 78, 68, 174, 66, 96, 130,
+        137,
+        80,
+        78,
+        71,
+        13,
+        10,
+        26,
+        10,
+        0,
+        0,
+        0,
+        13,
+        73,
+        72,
+        68,
+        82,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        8,
+        6,
+        0,
+        0,
+        0,
+        31,
+        21,
+        196,
+        137,
+        0,
+        0,
+        0,
+        13,
+        73,
+        68,
+        65,
+        84,
+        120,
+        156,
+        99,
+        96,
+        0,
+        0,
+        0,
+        2,
+        0,
+        1,
+        226,
+        33,
+        188,
+        51,
+        0,
+        0,
+        0,
+        0,
+        73,
+        69,
+        78,
+        68,
+        174,
+        66,
+        96,
+        130,
       ]);
       final tmp = Directory.systemTemp.createTempSync('group_img_test_');
       addTearDown(() => tmp.deleteSync(recursive: true));
@@ -581,6 +647,128 @@ void main() {
         contains(
             '[attached image — call view_image on this exact path to see it: /tmp/uploads/shot.png]'),
       );
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  group('Group reply quoting', () {
+    final group = GroupSummary.fromJson({
+      'id': 'g1',
+      'title': 'Launch',
+      'members': [
+        {'kind': 'agent', 'id': 'argon'},
+        {'kind': 'human', 'id': 'local'},
+      ],
+    });
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+    }
+
+    MessageBubbleInteractive bubbleFor(WidgetTester tester, String text) =>
+        tester.widget<MessageBubbleInteractive>(find.byWidgetPredicate(
+            (w) => w is MessageBubbleInteractive && w.text == text));
+
+    testWidgets('phone: Reply quotes the post and sends in_reply_to',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final client = _RichFakeClient([
+        _event('e1', 1, 'agent', 'Build is green on main',
+            extra: const {}, eventType: 'group_message'),
+      ]);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      await settle(tester);
+
+      bubbleFor(tester, 'Build is green on main').onReply!();
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      expect(find.text('Replying to Argon'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Ship it');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Send').last);
+      await settle(tester);
+
+      expect(client.groupPosts, hasLength(1));
+      expect(client.groupPosts.single.body, 'Ship it');
+      expect(client.groupPosts.single.inReplyTo, 'e1');
+      expect(find.byType(PendingReplyBanner), findsNothing);
+      // The sent post carries the quote above its bubble.
+      final quote =
+          tester.widget<QuotedReplyLine>(find.byType(QuotedReplyLine));
+      expect(quote.text, 'Build is green on main');
+      expect(quote.author, 'Argon');
+      expect(quote.mine, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('clearing the banner sends without in_reply_to',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final client = _RichFakeClient([
+        _event('e1', 1, 'agent', 'Build is green on main',
+            eventType: 'group_message'),
+      ]);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      await settle(tester);
+      bubbleFor(tester, 'Build is green on main').onReply!();
+      await tester.pump();
+      tester
+          .widget<PendingReplyBanner>(find.byType(PendingReplyBanner))
+          .onClear();
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsNothing);
+      await tester.enterText(find.byType(TextField).last, 'Unrelated');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Send').last);
+      await settle(tester);
+      expect(client.groupPosts.single.inReplyTo, isNull);
+      expect(find.byType(QuotedReplyLine), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('renders stored in_reply_to; only group posts offer Reply',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final client = _RichFakeClient([
+        _event('h1', 1, 'human', 'Can someone check CI?',
+            actorId: 'local', eventType: 'group_message'),
+        _event('e2', 2, 'agent', 'On it, CI is green',
+            eventType: 'group_message', extra: {'in_reply_to': 'h1'}),
+        _event('e3', 3, 'agent', 'Following up on an old post',
+            eventType: 'group_message', extra: {'in_reply_to': 'gone'}),
+        _event('t1', 4, 'agent', 'Not a group post'),
+      ]);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      await settle(tester);
+
+      expect(find.text('Replying to You:'), findsOneWidget);
+      expect(find.text('Original message deleted'), findsOneWidget);
+      expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
+      expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
