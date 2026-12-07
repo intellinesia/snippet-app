@@ -1,0 +1,271 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../tap_detector.dart';
+import '../theme.dart';
+import '../toast_avoid.dart';
+import '../widgets.dart';
+import 'tokens.dart';
+
+/// Height of the pinned search row that replaces a tab root's header.
+const double kMkSearchBarHeight = 64;
+
+/// The active-search header for a phone list: it takes the place of the
+/// actions bar and the large title together, so the keyboard leaves the
+/// results most of the screen. Android leads with back; iPhone ends with
+/// Cancel. It focuses itself on open, shows clear once there is text, and
+/// system back closes it before leaving the page.
+class MkSearchBar extends StatefulWidget {
+  const MkSearchBar({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClose,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClose;
+
+  @override
+  State<MkSearchBar> createState() => _MkSearchBarState();
+}
+
+class _MkSearchBarState extends State<MkSearchBar> {
+  final _focus = FocusNode(debugLabel: 'mk-search');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    widget.controller.clear();
+    widget.onChanged('');
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final h = a ? 48.0 : 44.0;
+    final field = Container(
+      height: h,
+      padding: EdgeInsets.only(left: a ? 20 : 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(a ? h / 2 : 12),
+      ),
+      child: Row(children: [
+        if (!a) ...[
+          AppIcon('search', size: 16, color: AppColors.fg3),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Semantics(
+            textField: true,
+            label: widget.hint,
+            child: TextField(
+              key: const ValueKey('mk-search-input'),
+              controller: widget.controller,
+              focusNode: _focus,
+              onChanged: widget.onChanged,
+              textInputAction: TextInputAction.search,
+              style: sans(a ? 16 : 15, color: AppColors.fg1),
+              cursorColor: AppColors.fg1,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: widget.hint,
+                hintStyle: sans(a ? 16 : 15, color: AppColors.fg3),
+              ),
+            ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: widget.controller,
+          builder: (_, __) => widget.controller.text.isEmpty
+              ? SizedBox(width: a ? 16 : 8)
+              : Semantics(
+                  button: true,
+                  label: 'Clear search',
+                  excludeSemantics: true,
+                  child: TapDetector(
+                    key: const ValueKey('mk-search-clear'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _clear,
+                    child: SizedBox(
+                      width: h,
+                      height: h,
+                      child: Center(
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                              color: AppColors.fg3, shape: BoxShape.circle),
+                          child: Center(
+                              child: AppIcon('x',
+                                  size: 12, color: AppColors.surface2)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ]),
+    );
+    final close = a
+        ? Semantics(
+            button: true,
+            label: 'Close search',
+            excludeSemantics: true,
+            child: TapDetector(
+              key: const ValueKey('mk-search-close'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onClose,
+              child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                      child: AppIcon('arrow-left',
+                          size: 22, color: AppColors.fg1))),
+            ),
+          )
+        : Semantics(
+            button: true,
+            label: 'Close search',
+            excludeSemantics: true,
+            child: TapDetector(
+              key: const ValueKey('mk-search-close'),
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onClose,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text('Cancel',
+                        style: sans(16, weight: W.label, color: AppColors.fg1)),
+                  ),
+                ),
+              ),
+            ),
+          );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onClose();
+      },
+      child: ToastAvoid(
+        child: SizedBox(
+          height: kMkSearchBarHeight,
+          child: Padding(
+            // Clear of the status bar above and the context row below.
+            padding: a
+                ? const EdgeInsets.fromLTRB(4, 8, 16, 8)
+                : const EdgeInsets.fromLTRB(16, 10, 4, 10),
+            child: Row(children: [
+              if (a) ...[close, const SizedBox(width: 4)],
+              Expanded(child: field),
+              if (!a) ...[const SizedBox(width: 4), close],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A phone list as slivers: [children] scroll as one list, then [empty]
+/// (when given) fills what is left of the viewport. Dragging the list puts
+/// the keyboard away.
+class MkScrollList extends StatelessWidget {
+  const MkScrollList({
+    super.key,
+    required this.children,
+    this.empty,
+    this.bottom,
+  });
+
+  final List<Widget> children;
+  final Widget? empty;
+
+  /// Space under the last row; defaults to the floating bar's clearance.
+  final double? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final clear = bottom ?? MK.bottomClearance(context);
+    return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverList(delegate: SliverChildListDelegate(children)),
+        if (empty != null)
+          MkFillEmpty(child: empty!)
+        else
+          SliverToBoxAdapter(child: SizedBox(height: clear)),
+      ],
+    );
+  }
+}
+
+/// The empty block of a list: it takes the viewport left under the header,
+/// less the bottom bar (or keyboard), so the state centres in what the user
+/// can actually see. Never shorter than [minHeight], so a tall header or an
+/// open keyboard cannot squeeze it away; it scrolls instead.
+class MkFillEmpty extends StatelessWidget {
+  const MkFillEmpty({super.key, required this.child, this.minHeight = 240});
+  final Widget child;
+  final double minHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    // With the keyboard up the host has already shrunk the viewport.
+    final bottom = mq.viewInsets.bottom > 0 ? 8.0 : MK.bottomClearance(context);
+    return SliverLayoutBuilder(builder: (context, c) {
+      final left =
+          c.viewportMainAxisExtent - c.precedingScrollExtent - bottom;
+      return SliverToBoxAdapter(
+        child: SizedBox(
+          height: math.max(left, minHeight),
+          child: child,
+        ),
+      );
+    });
+  }
+}
+
+/// The house "search found nothing" state. [scope] names the filter in
+/// force (Working, Canvases) so the user knows why nothing showed.
+class MkSearchEmpty extends StatelessWidget {
+  const MkSearchEmpty(
+      {super.key, required this.query, this.scope, required this.onClear});
+  final String query;
+  final String? scope;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => EmptyState(
+        key: const ValueKey('mk-search-empty'),
+        mood: EmptyMood.search,
+        title: 'No results for “${query.trim()}”',
+        body: scope == null
+            ? 'Check the spelling or try another word.'
+            : 'Nothing in $scope matches. Try another word, or All.',
+        action: StateButton('Clear search', onTap: onClear),
+      );
+}

@@ -9,7 +9,6 @@ import 'agent_pin_sheet.dart';
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../tap_detector.dart';
-import '../../toast_avoid.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../group_messaging.dart' show openGroupThread;
@@ -133,152 +132,161 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
         if (q.isEmpty || g.title.toLowerCase().contains(q)) g
     ];
     final a = kAndroidLook;
-    final side = a ? 16.0 : MK.gutter;
+    final Widget chips = _groupsSegment
+        ? MkFilterGroup<bool>(
+            padding: MK.filterPad,
+            options: [
+              const MkFilter(false, 'Agents'),
+              MkFilter(true, 'Groups', count: groups.length),
+            ],
+            selected: true,
+            onSelect: (v) => setState(() => _groupsSegment = v),
+          )
+        : MkFilterGroup<AllFilter>(
+            padding: MK.filterPad,
+            options: [
+              MkFilter(AllFilter.all, 'All', count: everyone.length),
+              MkFilter(AllFilter.working, 'Working', count: working),
+              MkFilter(AllFilter.idle, 'Idle', count: idle),
+              MkFilter(AllFilter.asking, 'Needs you', count: asking),
+            ],
+            selected: _filter,
+            onSelect: (f) => setState(() => _filter = f),
+          );
     final children = <Widget>[
-      // iPhone: the back button needs its own row above the large title.
-      if (!a) const SizedBox(height: 50),
-      const LargeTitle('All agents'),
-      if (_searching)
-        ToastAvoid(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 0),
-            child: Semantics(
-              textField: true,
-              label: 'Search agents and groups',
-              child: TextField(
-                controller: _q,
-                autofocus: true,
-                onChanged: (_) => setState(() {}),
-                style: sans(15, color: AppColors.fg1),
-                cursorColor: AppColors.fg1,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: AppColors.surface2,
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 8),
-                    child: AppIcon('search', size: 16, color: AppColors.fg3),
-                  ),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 20),
-                  hintText: 'Search agents and groups',
-                  hintStyle: sans(15, color: AppColors.fg3),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(a ? 28 : 12),
-                      borderSide: BorderSide.none),
-                ),
-              ),
-            ),
-          ),
-        ),
-      if (_groupsSegment)
-        MkFilterGroup<bool>(
-          padding: MK.filterPad,
-          options: [
-            const MkFilter(false, 'Agents'),
-            MkFilter(true, 'Groups', count: groups.length),
-          ],
-          selected: true,
-          onSelect: (v) => setState(() => _groupsSegment = v),
-        )
-      else
-        MkFilterGroup<AllFilter>(
-          padding: MK.filterPad,
-          options: [
-            MkFilter(AllFilter.all, 'All', count: everyone.length),
-            MkFilter(AllFilter.working, 'Working', count: working),
-            MkFilter(AllFilter.idle, 'Idle', count: idle),
-            MkFilter(AllFilter.asking, 'Needs you', count: asking),
-          ],
-          selected: _filter,
-          onSelect: (f) => setState(() => _filter = f),
-        ),
+      if (!_searching) ...[
+        // iPhone: the back button needs its own row above the large title.
+        if (!a) const SizedBox(height: 50),
+        const LargeTitle('All agents'),
+        chips,
+      ],
     ];
+    Widget? empty;
+    void clear() => setState(_q.clear);
 
     if (_groupsSegment) {
-      if (shownGroups.isEmpty) children.add(const MkEmpty('No groups'));
+      if (shownGroups.isEmpty) {
+        empty = q.isNotEmpty
+            ? MkSearchEmpty(query: _q.text, scope: 'Groups', onClear: clear)
+            : const EmptyState(
+                title: 'No groups yet',
+                body: 'Groups appear here when agents work together.',
+                mood: EmptyMood.fresh);
+      }
       final workingIds = {
         for (final l in everyone)
           if (l.state == CrewState.working) l.agent.id
       };
-      children.add(const SizedBox(height: 8));
-      children.add(MkList(children: [
-        for (var i = 0; i < shownGroups.length; i++)
-          () {
-            final g = shownGroups[i];
-            final members = g.members.length;
-            final active =
-                g.members.where((m) => workingIds.contains(m.id)).length;
-            final at = groupActivityAt(g);
-            final roster =
-                '$members ${members == 1 ? 'member' : 'members'}, $active active';
-            return MkRow(
-              title: g.title.isEmpty ? 'Group' : g.title,
-              leading: groupMark(40, radius: 14),
-              time: at == null
-                  ? null
-                  : relativeTime(at.millisecondsSinceEpoch ~/ 1000),
-              subtitle: (g.preview ?? '').isEmpty ? roster : g.preview,
-              divider: i < shownGroups.length - 1,
-              onTap: () =>
-                  openGroupThread(context, client: widget.client, group: g),
-            );
-          }(),
-      ]));
+      if (shownGroups.isNotEmpty) {
+        children.add(const SizedBox(height: 8));
+        children.add(MkList(children: [
+          for (var i = 0; i < shownGroups.length; i++)
+            () {
+              final g = shownGroups[i];
+              final members = g.members.length;
+              final active =
+                  g.members.where((m) => workingIds.contains(m.id)).length;
+              final at = groupActivityAt(g);
+              final roster =
+                  '$members ${members == 1 ? 'member' : 'members'}, $active active';
+              return MkRow(
+                title: g.title.isEmpty ? 'Group' : g.title,
+                leading: groupMark(40, radius: 14),
+                time: at == null
+                    ? null
+                    : relativeTime(at.millisecondsSinceEpoch ~/ 1000),
+                subtitle: (g.preview ?? '').isEmpty ? roster : g.preview,
+                divider: i < shownGroups.length - 1,
+                onTap: () =>
+                    openGroupThread(context, client: widget.client, group: g),
+              );
+            }(),
+        ]));
+      }
     } else {
-      children.add(const MkSection('Agents'));
+      if (shownAgents.isNotEmpty) children.add(const MkSection('Agents'));
       if (shownAgents.isEmpty) {
-        children.add(MkEmpty(switch (_filter) {
-          AllFilter.working => 'No agents are working',
-          AllFilter.asking => 'No agents need you',
-          AllFilter.idle => 'No agents are idle',
-          AllFilter.all => 'No agents match',
-        }));
+        empty = q.isNotEmpty
+            ? MkSearchEmpty(
+                query: _q.text,
+                scope: switch (_filter) {
+                  AllFilter.all => null,
+                  AllFilter.working => 'Working',
+                  AllFilter.idle => 'Idle',
+                  AllFilter.asking => 'Needs you',
+                },
+                onClear: clear)
+            : switch (_filter) {
+                AllFilter.working => const EmptyState(
+                    title: 'No agents working',
+                    body: 'Agents show here while they work on something.',
+                    mood: EmptyMood.resting),
+                AllFilter.asking => const EmptyState(
+                    title: 'Nothing needs you',
+                    body: 'Questions and approvals will appear here.',
+                    mood: EmptyMood.done),
+                AllFilter.idle => const EmptyState(
+                    title: 'No idle agents',
+                    body: 'Every agent is busy or waiting on you.',
+                    mood: EmptyMood.resting),
+                AllFilter.all => const EmptyState(
+                    title: 'No agents yet',
+                    body: 'Create one to start delegating work.'),
+              };
       }
       final folded = !_expanded && q.isEmpty && shownAgents.length > _fold + 1;
       final visible = folded ? shownAgents.take(_fold).toList() : shownAgents;
-      children.add(MkList(children: [
-        for (var i = 0; i < visible.length; i++)
-          () {
-            final l = visible[i];
-            final busy = l.state == CrewState.working;
-            final ask = l.state == CrewState.needsYou;
-            final sub = [
-              if (l.model.isNotEmpty) l.model,
-              if (l.line.isNotEmpty) l.line
-            ].join(' · ');
-            return MkRow(
-              title: l.agent.shortName,
-              leading: AgentMochi(l.agent.id, size: 40),
-              subtitleWidget: sub.isEmpty
-                  ? null
-                  : Text.rich(markdownPreviewSpan(sub, mkRowSub()),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: ask
-                  ? const MkStateMark(MkState.needsYou)
-                  : busy
-                      ? const MkStateMark(MkState.working)
-                      : null,
-              divider: i < visible.length - 1 || folded,
-              onTap: () => l.agent.isLead
-                  ? widget.onOpenLead()
-                  : widget.onOpenAgent(l.agent),
-              onLongPress: () => showAgentPinSheet(context, l.agent,
-                  host: widget.client.baseUrl),
-            );
-          }(),
-      ]));
+      if (visible.isNotEmpty) {
+        children.add(MkList(children: [
+          for (var i = 0; i < visible.length; i++)
+            () {
+              final l = visible[i];
+              final busy = l.state == CrewState.working;
+              final ask = l.state == CrewState.needsYou;
+              final sub = [
+                if (l.model.isNotEmpty) l.model,
+                if (l.line.isNotEmpty) l.line
+              ].join(' · ');
+              return MkRow(
+                title: l.agent.shortName,
+                leading: AgentMochi(l.agent.id, size: 40),
+                subtitleWidget: sub.isEmpty
+                    ? null
+                    : Text.rich(markdownPreviewSpan(sub, mkRowSub()),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: ask
+                    ? const MkStateMark(MkState.needsYou)
+                    : busy
+                        ? const MkStateMark(MkState.working)
+                        : null,
+                divider: i < visible.length - 1 || folded,
+                onTap: () => l.agent.isLead
+                    ? widget.onOpenLead()
+                    : widget.onOpenAgent(l.agent),
+                onLongPress: () => showAgentPinSheet(context, l.agent,
+                    host: widget.client.baseUrl),
+              );
+            }(),
+        ]));
+      }
       if (folded) {
         children.add(_Fold('Show ${shownAgents.length - _fold} more',
             () => setState(() => _expanded = true)));
       }
     }
-    children.add(SizedBox(height: MK.bottomClearance(context)));
-
     return CollapsingRoot(
       title: 'All agents',
+      searchBar: _searching
+          ? MkSearchBar(
+              controller: _q,
+              hint: 'Search agents and groups',
+              onChanged: (_) => setState(() {}),
+              onClose: () => setState(() {
+                    _searching = false;
+                    _q.clear();
+                  }))
+          : null,
+      searchContext: chips,
       leading: MkIconButton(
           icon: a ? 'arrow-left' : 'chevron-left',
           label: 'Back',
@@ -293,12 +301,9 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
             icon: 'search',
             label: 'Search',
             bare: !a,
-            onTap: () => setState(() {
-                  _searching = !_searching;
-                  if (!_searching) _q.clear();
-                })),
+            onTap: () => setState(() => _searching = true)),
       ],
-      child: ListView(padding: EdgeInsets.zero, children: children),
+      child: MkScrollList(empty: empty, children: children),
     );
   }
 }

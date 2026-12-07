@@ -187,7 +187,7 @@ void main() {
 
       await _filter(t, HomeFilter.pinned);
       expect(find.byKey(_needsShop), findsNothing);
-      expect(find.text('Nothing is pinned'), findsOneWidget);
+      expect(find.text('Nothing pinned yet'), findsOneWidget);
     });
 
     _spec('a pinned needs-you agent appears under Pinned', (t) async {

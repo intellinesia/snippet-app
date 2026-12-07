@@ -103,38 +103,40 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
       ),
     ];
 
+    final showChips = widget.stateBody == null && all.isNotEmpty;
     final children = <Widget>[
-      _head(),
-      if (_searching)
-        MkSearchField(
-            controller: _q,
-            hint: 'Search tasks',
-            onChanged: (_) => setState(() {})),
-      if (widget.stateBody == null && all.isNotEmpty) _chips(all),
+      if (!_searching) ...[
+        _head(),
+        if (showChips) _chips(all),
+      ],
     ];
+    Widget? empty;
     if (widget.stateBody != null) {
-      children.add(SizedBox(height: 320, child: widget.stateBody));
+      empty = widget.stateBody;
     } else if (all.isEmpty) {
-      children.add(SizedBox(
-          height: 360,
-          child: EmptyState(
-            icon: 'list',
-            title: 'No tasks yet',
-            body: 'Ask an agent to create one, or add your own.',
-            action: StateButton('New task', onTap: widget.onNew),
-          )));
+      empty = EmptyState(
+        icon: 'list',
+        title: 'No tasks yet',
+        body: 'Ask an agent to create one, or add your own.',
+        action: StateButton('New task', onTap: widget.onNew),
+      );
     } else if (shown.isEmpty) {
-      children.add(SizedBox(
-          height: 320,
-          child: EmptyState(
-            icon: 'list',
-            title: 'Nothing here',
-            body: _q.text.trim().isNotEmpty
-                ? 'No tasks match your search.'
-                : _scope == TaskScope.agents
-                    ? 'No tasks created by agents.'
-                    : 'No tasks created by you.',
-          )));
+      empty = _q.text.trim().isNotEmpty
+          ? MkSearchEmpty(
+              query: _q.text,
+              scope: switch (_scope) {
+                TaskScope.all => null,
+                TaskScope.mine => 'Mine',
+                TaskScope.agents => 'Agents',
+              },
+              onClear: () => setState(_q.clear))
+          : EmptyState(
+              icon: 'list',
+              title: 'Nothing here',
+              body: _scope == TaskScope.agents
+                  ? 'No tasks created by agents.'
+                  : 'No tasks created by you.',
+            );
     } else {
       for (final (label, items) in groups) {
         if (items.isEmpty) continue;
@@ -161,24 +163,27 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     return CollapsingRoot(
       title: widget.title,
       leading: widget.leading,
+      searchBar: _searching
+          ? MkSearchBar(
+              controller: _q,
+              hint: 'Search tasks',
+              onChanged: (_) => setState(() {}),
+              onClose: () => setState(() {
+                    _searching = false;
+                    _q.clear();
+                  }))
+          : null,
+      searchContext: showChips ? _chips(all) : null,
       actions: [
         ...widget.actions,
         // Board: Android carries search in the top bar; iPhone has none.
         if (kAndroidLook)
           MkIconTap(
-              'search',
-              'Search',
-              () => setState(() {
-                    _searching = !_searching;
-                    if (!_searching) _q.clear();
-                  })),
+              'search', 'Search', () => setState(() => _searching = true)),
       ],
       child: PullToRefresh(
         onRefresh: widget.onRefresh,
-        child: ListView(
-          padding: EdgeInsets.only(bottom: MK.bottomClearance(context)),
-          children: children,
-        ),
+        child: MkScrollList(empty: empty, children: children),
       ),
     );
   }

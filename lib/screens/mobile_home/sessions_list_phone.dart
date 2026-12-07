@@ -181,6 +181,11 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
       shown.sort((a, b) => b.lastActive.compareTo(a.lastActive));
     }
 
+    final chips = _ChipRow(
+      filter: _filter,
+      counts: {for (final f in SessionsFilter.values) f: count(f)},
+      onSelect: (f) => setState(() => _filter = f),
+    );
     final children = <Widget>[
       if (widget.selecting)
         Padding(
@@ -208,29 +213,27 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
             ),
           ]),
         )
-      else
+      else if (!_searching)
         const LargeTitle('Sessions'),
-      if (_searching)
-        MkSearchField(
-            controller: _q,
-            hint: 'Search sessions',
-            onChanged: (_) => setState(() {})),
-      if (all.isNotEmpty)
-        _ChipRow(
-          filter: _filter,
-          counts: {for (final f in SessionsFilter.values) f: count(f)},
-          onSelect: (f) => setState(() => _filter = f),
-        ),
+      if (all.isNotEmpty && !_searching) chips,
     ];
 
+    Widget? empty;
     if (widget.loading && all.isEmpty) {
       children.add(const ListSkeleton());
     } else if (shown.isEmpty) {
-      children.add(_Empty(
-        none: all.isEmpty,
-        filter: _filter,
-        onNew: widget.onNew,
-      ));
+      empty = q.isNotEmpty
+          ? MkSearchEmpty(
+              query: _q.text,
+              scope: _filter == SessionsFilter.all
+                  ? null
+                  : _filterLabel(_filter),
+              onClear: () => setState(_q.clear))
+          : _Empty(
+              none: all.isEmpty,
+              filter: _filter,
+              onNew: widget.onNew,
+            );
     } else if (_group) {
       final groups = <String, List<SessionInfo>>{};
       for (final s in shown) {
@@ -255,24 +258,31 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
           _row(shown[i], names, last: i == shown.length - 1),
       ]));
     }
-    children.add(const SizedBox(height: 24));
     return CollapsingRoot(
       title: 'Sessions',
+      searchBar: _searching && !widget.selecting
+          ? MkSearchBar(
+              controller: _q,
+              hint: 'Search sessions',
+              onChanged: (_) => setState(() {}),
+              onClose: _closeSearch)
+          : null,
+      searchContext: all.isNotEmpty ? chips : null,
       actions: [
         if (!widget.selecting) ...[
           MkIconTap('sliders-horizontal', 'Filter', _openFilter),
-          MkIconTap(
-              'search',
-              'Search',
-              () => setState(() {
-                    _searching = !_searching;
-                    if (!_searching) _q.clear();
-                  })),
+          MkIconTap('search', 'Search', () => setState(() => _searching = true)),
         ],
       ],
-      child: ListView(children: children),
+      child: MkScrollList(empty: empty, children: children),
     );
   }
+
+  // Search closes back to the list as it was: same filter, same place.
+  void _closeSearch() => setState(() {
+        _searching = false;
+        _q.clear();
+      });
 
   Widget _row(SessionInfo s, Map<String, String> names, {required bool last}) {
     final sel = widget.selecting && widget.selected.contains(s.id);
@@ -498,10 +508,23 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final head = none ? 'No sessions' : 'Nothing here';
-    final sub = none
-        ? 'Start one from a folder on your Mac.'
-        : 'No ${_filterLabel(filter).toLowerCase()} sessions.';
+    final (head, sub) = none
+        ? ('No sessions', 'Start one from a folder on your Mac.')
+        : switch (filter) {
+            SessionsFilter.working => (
+                'Nothing working',
+                'Sessions show here while an agent is on them.'
+              ),
+            SessionsFilter.needs => (
+                'Nothing needs you',
+                'Questions and approvals will appear here.'
+              ),
+            SessionsFilter.done => (
+                'Nothing finished yet',
+                'Completed sessions will collect here.'
+              ),
+            SessionsFilter.all => ('Nothing here', 'No sessions to show.'),
+          };
     return EmptyState(
       title: head,
       mood: none ? EmptyMood.fresh : EmptyMood.resting,

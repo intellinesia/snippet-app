@@ -109,8 +109,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('Working, 0'));
     await tester.pump();
-    expect(find.text('Nothing here'), findsOneWidget);
-    expect(find.text('No working sessions.'), findsOneWidget);
+    expect(find.text('Nothing working'), findsOneWidget);
+    expect(find.text('Sessions show here while an agent is on them.'),
+        findsOneWidget);
   });
 
   testWidgets('filter sheet persists group by folder', (tester) async {
