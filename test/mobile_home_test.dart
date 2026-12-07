@@ -120,8 +120,9 @@ SessionInfo _managed(String id, String owner,
       'settled': settled,
     });
 
-CoordinationAgent _agent(String id, String name) =>
-    CoordinationAgent.fromJson({'id': id, 'display_name': name});
+CoordinationAgent _agent(String id, String name, {int needsYou = 0}) =>
+    CoordinationAgent.fromJson(
+        {'id': id, 'display_name': name, 'needs_you': needsYou});
 
 void main() {
   setUp(() => rememberAgentCharacters(const []));
@@ -191,6 +192,54 @@ void main() {
       expect([for (final i in items) i.id],
           ['a-managed', 'a-old', 'q-new', 'q-old', 'h']);
       expect(items.first.session.agentManaged, isTrue);
+    });
+
+    test('agent-level needs-you without session attention says Needs you', () {
+      final rows = agentRows(
+        [_agent('shop', 'Shop', needsYou: 1)],
+        [
+          _s('shop-idle', extra: {'worker_agent_id': 'shop'}),
+        ],
+      );
+
+      final line = rows.needs.single.line;
+      expect(line, 'Needs you');
+      expect(line, isNot('Asked you a question'));
+      expect(line, isNot('Waiting for your approval'));
+    });
+
+    test('needs-you rows name real approval, question and review evidence', () {
+      final rows = agentRows(
+        [
+          _agent('approval', 'Approval'),
+          _agent('question', 'Question'),
+          _agent('review', 'Review', needsYou: 1),
+          _agent('handoff', 'Handoff'),
+          _agent('sparse-approval', 'Sparse approval'),
+        ],
+        [
+          _approval('approval-session', 3, agent: 'approval'),
+          _s('sparse-approval-session', extra: {
+            'worker_agent_id': 'sparse-approval',
+            'status': 'waiting_for_input',
+            'attention': {'type': 'approval'},
+          }),
+          _question('question-session', 2, agent: 'question'),
+          _s('review-session', extra: {
+            'worker_agent_id': 'review',
+            'status': 'in_review',
+          }),
+          _handoff('handoff-session', 1, agent: 'handoff'),
+        ],
+      );
+
+      String line(String id) =>
+          rows.needs.singleWhere((r) => r.agent.id == id).line;
+      expect(line('approval'), 'Waiting for your approval');
+      expect(line('sparse-approval'), 'Waiting for your approval');
+      expect(line('question'), 'Asked you a question');
+      expect(line('review'), 'Needs your review');
+      expect(line('handoff'), 'Needs your review');
     });
 
     test('askHeadlineSpans italicises branch names and code tokens', () {

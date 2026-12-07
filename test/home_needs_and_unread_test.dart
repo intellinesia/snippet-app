@@ -162,6 +162,15 @@ void main() {
     _spec('Shop Shop shows on All and Needs you, once', (t) async {
       await _pump(t);
       expect(find.byKey(_needsShop), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(_needsShop), matching: find.text('Needs you')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(_needsShop),
+              matching: find.text('Asked you a question')),
+          findsNothing);
       // Never also listed under Recent.
       expect(find.byKey(const ValueKey('home-recent-shop-shop')), findsNothing);
       // The session ask keeps its card and gets no second row.
