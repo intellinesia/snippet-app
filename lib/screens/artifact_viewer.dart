@@ -147,11 +147,18 @@ Future<void> showArtifactSheet(
       void close() => Navigator.of(sheet).pop();
       return FractionallySizedBox(
         heightFactor: 0.94,
-        child: AppSheetSurface(
-          expand: true,
-          handle: false,
-          color: AppColors.bg,
-          child: _HeaderDragSheet(onClose: close, child: builder(close)),
+        child: _HeaderDragSheet(
+          onClose: close,
+          child: AppSheetSurface(
+            expand: true,
+            handle: false,
+            color: AppColors.bg,
+            child: Padding(
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.paddingOf(sheet).bottom),
+              child: builder(close),
+            ),
+          ),
         ),
       );
     },
