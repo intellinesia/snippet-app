@@ -16,7 +16,7 @@ CoordinationEvent _event(int sequence) => CoordinationEvent.fromJson({
       'actor_id': 'divine',
       'payload': {'body': 'message $sequence'},
       'idempotency_key': 'k$sequence',
-      'created_at': '2026-12-07T10:00:0${sequence}Z',
+      'created_at': '2026-12-07T10:00:00Z',
     });
 
 class _Client extends DaemonClient {
@@ -28,6 +28,14 @@ class _Client extends DaemonClient {
 
   @override
   DeviceEventHub get deviceEvents => _events;
+
+  void emitDirectMessage() => _events.add({
+        'kind': 'coordination_event',
+        'event': {
+          'event_type': 'direct_message.sent',
+          'thread_id': 'direct:agent:divine|human:local',
+        },
+      });
 
   @override
   Future<DirectThreadPage> agentThreadPage({
@@ -105,5 +113,27 @@ void main() {
     await _openThread(tester, client);
     expect(client.reads, 1);
     expect(directUnread.value, {'divine': 0});
+  });
+
+  testWidgets('a new message at the capped end of an open thread marks read',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = _Client(DirectThreadPage(events: [
+      for (var sequence = 1; sequence <= 100; sequence++) _event(sequence)
+    ]));
+
+    await _openThread(tester, client);
+    client.reads = 0;
+    client.page = DirectThreadPage(events: [
+      for (var sequence = 2; sequence <= 101; sequence++) _event(sequence)
+    ]);
+    client.emitDirectMessage();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(client.reads, 1);
   });
 }

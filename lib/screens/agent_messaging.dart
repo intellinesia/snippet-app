@@ -850,6 +850,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static bool _isAck(CoordinationEvent e) => e.payload['auto'] == 'ack';
 
+  static int _newestSequence(List<CoordinationEvent> events) {
+    var newest = 0;
+    for (final e in events) {
+      if (e.sequence > newest) newest = e.sequence;
+    }
+    return newest;
+  }
+
   static bool _isProtocolOnly(CoordinationEvent e) {
     final raw = e.payload['body'];
     return raw is String && raw.trim().isNotEmpty && e.body.trim().isEmpty;
@@ -889,7 +897,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final merged =
         next == null ? null : [..._withOlder(next.events), ..._unechoed];
-    final hadNew = merged != null && merged.length > _events.length;
+    final hadNew = merged != null &&
+        (_newestSequence(merged) > _newestSequence(_events) ||
+            (_newestSequence(merged) == 0 && merged.length > _events.length));
     final first = _events.isEmpty;
     setState(() {
       if (merged != null) _events = merged;
