@@ -370,7 +370,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   void _loadHeroAgents() {
-    unawaited(_heroGroupFeed?.revalidate() ?? Future.value(null));
+    // Called from initState/didUpdateWidget: a synchronous revalidate notifies
+    // every listener of the shared groups entry mid-build.
+    scheduleMicrotask(() {
+      if (mounted) unawaited(_heroGroupFeed?.revalidate());
+    });
   }
 
   Future<bool> _decideHero(SessionInfo s, bool approve) async {
