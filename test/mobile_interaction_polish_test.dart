@@ -262,6 +262,21 @@ void main() {
       expect(find.byType(LargeTitle), findsOneWidget);
     });
 
+    testWidgets('reopening mid-close focuses the field again', (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+      await t.tap(_close);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 40));
+      expect(_focused(t), isFalse);
+      await t.tap(find.bySemanticsLabel('Search').first);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_input, findsOneWidget);
+      expect(_focused(t), isTrue);
+    });
+
     testWidgets('reduced motion keeps the fade and drops the growth',
         (t) async {
       t.platformDispatcher.accessibilityFeaturesTestValue =

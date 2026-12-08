@@ -71,8 +71,25 @@ class _MkSearchBarState extends State<MkSearchBar> {
     });
   }
 
+  Animation<double>? _reveal;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = MkSearchReveal.progressOf(context);
+    if (r == _reveal) return;
+    _reveal?.removeStatusListener(_onReveal);
+    _reveal = r..addStatusListener(_onReveal);
+  }
+
+  // Reopened mid-close: the same state comes back, so focus it again.
+  void _onReveal(AnimationStatus s) {
+    if (s == AnimationStatus.forward && mounted) _focus.requestFocus();
+  }
+
   @override
   void dispose() {
+    _reveal?.removeStatusListener(_onReveal);
     _focus.dispose();
     super.dispose();
   }
