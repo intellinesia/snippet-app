@@ -215,7 +215,13 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
     ];
     _mc = all.where((a) => a.isLead).firstOrNull;
-    _mcLast = _mc?.lastMessage;
+    final mc = _mc;
+    final dmLast = _dmLast;
+    _mcLast = mc == null
+        ? null
+        : dmLast != null && dmLast.containsKey(mc.id)
+            ? dmLast[mc.id]
+            : mc.lastMessage;
   }
 
   void _onAgentFeed() {
@@ -441,17 +447,23 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   /// what the list should say.
   Map<String, AgentLastMessage?>? _dmLast;
 
+  int _dmPreviewVersion = 0;
+
   /// Drops [ids]' previews until [_loadDmLast] brings the live ones back.
   void _blankPreviews(Set<String> ids) {
     if (ids.isEmpty) return;
+    _dmPreviewVersion++;
     _dmLast = {...?_dmLast, for (final id in ids) id: null};
     agents = [
       for (final a in agents) ids.contains(a.id) ? a.withLastMessage(null) : a
     ];
+    final mc = _mc;
+    if (mc != null && ids.contains(mc.id)) _mcLast = null;
     _remember();
   }
 
   Future<void> _loadDmLast() async {
+    final version = ++_dmPreviewVersion;
     try {
       final threads = await widget.client.directThreads();
       final unread = {
@@ -488,10 +500,12 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                 unread: unread.contains(id),
               );
       }
-      if (!mounted) return;
+      if (!mounted || version != _dmPreviewVersion) return;
       setState(() {
         _dmLast = next;
         agents = [for (final a in agents) a.withLastMessage(next[a.id])];
+        final mc = _mc;
+        if (mc != null && next.containsKey(mc.id)) _mcLast = next[mc.id];
       });
       _remember();
     } catch (_) {}
