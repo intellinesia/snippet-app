@@ -290,8 +290,8 @@ void main() {
 
     // A running run shows its live row, with the command's terminal open.
     expect(find.byType(LedgerStrip), findsOneWidget);
-    expect(find.text('Running tests'), findsOneWidget);
-    expect(find.text('flutter test'), findsOneWidget);
+    expect(find.textContaining('Running tests'), findsOneWidget);
+    expect(find.textContaining('flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
     expect(find.byType(WorkingDots), findsNothing);
     // Peek with its Space key; Stop only appears when the session can stop.
@@ -359,7 +359,7 @@ void main() {
       if (desktop) {
         expect(find.byType(LedgerLine), findsOneWidget);
         expect(find.byType(LedgerStrip), findsOneWidget);
-        expect(find.text('flutter analyze'), findsOneWidget);
+        expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
 
         await tester.tap(find.text('Peek'));

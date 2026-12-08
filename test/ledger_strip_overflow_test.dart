@@ -1,0 +1,45 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/ledger_line.dart';
+import 'package:snippet/theme.dart';
+import 'package:snippet/tool_activity.dart';
+
+void main() {
+  // An unknown tool's live label is its full name, so it can be any length.
+  final step = ToolStep(
+    tool: 'mcp__snippet__summarise_every_open_review_thread_for_the_harness',
+    args: const {'path': 'lib/some/deeply/nested/directory/file_name.dart'},
+    startMs: DateTime.now().millisecondsSinceEpoch - 65000,
+  );
+
+  // macOS is the reported desktop density; Android covers the shared phone path.
+  final platforms = TargetPlatformVariant(
+      {TargetPlatform.macOS, TargetPlatform.android});
+  for (final (width, scale) in [(420.0, 1.0), (560.0, 1.0), (560.0, 1.3)]) {
+    testWidgets('live strip never overflows at $width px, text x$scale',
+        variant: platforms, (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: LedgerLiveScope(
+                  agentId: 'snippet',
+                  onStop: () {},
+                  child: LedgerStrip(rows: const [], steps: [step]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Peek'), findsOneWidget);
+      expect(find.text('Stop'), findsOneWidget);
+    });
+  }
+}
