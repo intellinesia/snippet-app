@@ -133,12 +133,24 @@ final _memo = <String,
   CoordinationAgent? mc,
 })>{};
 
-/// Daemons whose remembered chat previews may show an unsent message.
-final _dmStale = <String>{};
+/// Per daemon, agents whose remembered chat preview may be an unsent message.
+final _dmStale = <String, Set<String>>{};
 
-/// A chat message was unsent on [url]: the next mount reloads its previews
-/// instead of painting the remembered ones as current.
-void markDirectPreviewsStale(String url) => _dmStale.add(url);
+/// The agent in a `direct:agent:<id>|human:local` thread id.
+String? directPeerAgent(String threadId) {
+  if (!threadId.startsWith('direct:')) return null;
+  for (final part in threadId.substring(7).split('|')) {
+    if (part.startsWith('agent:')) return part.substring(6);
+  }
+  return null;
+}
+
+/// A message in [threadId] was unsent on [url] while no panel may be showing:
+/// the next mount blanks that agent's preview and reloads it.
+void markDirectPreviewsStale(String url, String threadId) {
+  final agent = directPeerAgent(threadId);
+  if (agent != null) (_dmStale[url] ??= {}).add(agent);
+}
 
 class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   StreamSubscription<dynamic>? _unsentSub;
@@ -258,15 +270,20 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _mcLast = _mc?.lastMessage;
     }
     final live = _agentFeed.data;
-    final stale = _dmStale.remove(widget.client.baseUrl);
+    final stale = _dmStale.remove(widget.client.baseUrl) ?? const <String>{};
+    _blankPreviews(stale);
     if (live != null) {
       _applyAgentList(live);
       unawaited(_loadDmLast());
-    } else if (stale) {
+    } else if (stale.isNotEmpty) {
       unawaited(_loadDmLast());
     }
     _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
-      if (isDirectUnsentFrame(frame)) unawaited(_loadDmLast());
+      if (!isDirectUnsentFrame(frame)) return;
+      final agent = directPeerAgent('${frame['thread_id']}');
+      // The unsent text may be the preview: blank it now, not after the fetch.
+      if (agent != null && mounted) setState(() => _blankPreviews({agent}));
+      unawaited(_loadDmLast());
     });
     // Seeded rows were already seen; don't replay the entrance.
     if (agents.isNotEmpty) _shownAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -423,6 +440,16 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   /// daemon's own preview also counts session turns ("Posted."), which is not
   /// what the list should say.
   Map<String, AgentLastMessage?>? _dmLast;
+
+  /// Drops [ids]' previews until [_loadDmLast] brings the live ones back.
+  void _blankPreviews(Set<String> ids) {
+    if (ids.isEmpty) return;
+    _dmLast = {...?_dmLast, for (final id in ids) id: null};
+    agents = [
+      for (final a in agents) ids.contains(a.id) ? a.withLastMessage(null) : a
+    ];
+    _remember();
+  }
 
   Future<void> _loadDmLast() async {
     try {

@@ -26,6 +26,7 @@ class _Client extends DaemonClient {
   _Client(String url) : super(url, 'test-token');
 
   final _events = DeviceEventHub.local();
+  bool failThreads = false;
   List<CoordinationEvent> page = [
     _ev('m1', 1, 'earlier words'),
     _ev('m2', 2, 'leaked secret'),
@@ -52,8 +53,9 @@ class _Client extends DaemonClient {
   Future<List<DirectThreadSummary>> directThreads({
     String actorKind = 'human',
     String actorId = 'local',
-  }) async =>
-      [
+  }) async {
+    if (failThreads) throw StateError('offline');
+    return [
         DirectThreadSummary.fromJson({
           'thread_id': _thread,
           'peer_kind': 'agent',
@@ -61,6 +63,7 @@ class _Client extends DaemonClient {
           'last_sequence': 2,
         }),
       ];
+  }
 
   @override
   Future<DirectThreadPage> agentThreadPage({
@@ -97,6 +100,31 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('the frame blanks the preview before, and without, a refetch',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final client = _Client('https://blank.invalid');
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: AgentsSidebarPanel(client: client))));
+    await t.pumpAndSettle();
+    expect(find.textContaining('leaked secret'), findsOneWidget);
+
+    client.failThreads = true;
+    client.deviceEvents.add(
+        {'kind': 'message_unsent', 'event_id': 'm2', 'thread_id': _thread});
+    // The refetch fails; only the frame itself can have cleared the text.
+    await t.pumpAndSettle();
+    expect(find.textContaining('leaked secret'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('directPeerAgent reads either thread order', () {
+    expect(directPeerAgent('direct:agent:alpha|human:local'), 'alpha');
+    expect(directPeerAgent('direct:human:local|agent:zed'), 'zed');
+    expect(directPeerAgent('group:g1'), isNull);
+  });
+
   testWidgets('a remount after an unsend does not paint the remembered preview',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -109,7 +137,7 @@ void main() {
 
     // Unsent while the panel was away; the shell marks the previews stale.
     client.page = [_ev('m1', 1, 'earlier words'), _ev('m2', 2, '', {'unsent': _stamp})];
-    markDirectPreviewsStale(client.baseUrl);
+    markDirectPreviewsStale(client.baseUrl, _thread);
     await t.pumpWidget(MaterialApp(
         home: Scaffold(body: AgentsSidebarPanel(client: client))));
     await t.pumpAndSettle();

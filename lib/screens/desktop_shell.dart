@@ -816,7 +816,7 @@ class _DesktopShellState extends State<DesktopShell>
       }
       if (isDirectUnsentFrame(frame) && _active != null) {
         final url = _active!.url;
-        markDirectPreviewsStale(c.baseUrl);
+        markDirectPreviewsStale(c.baseUrl, '${frame['thread_id']}');
         unawaited(forgetDirectNotification(url, '${frame['thread_id']}')
             .catchError((Object _) {}));
         _directDebounce?.cancel();
