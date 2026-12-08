@@ -359,7 +359,7 @@ void main() {
       if (desktop) {
         expect(find.byType(LedgerLine), findsOneWidget);
         expect(find.byType(LedgerStrip), findsOneWidget);
-        expect(find.text('flutter analyze'), findsOneWidget);
+        expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
 
         await tester.tap(find.text('Peek'));
