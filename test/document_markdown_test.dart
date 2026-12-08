@@ -111,6 +111,80 @@ void main() {
         '- real item');
   });
 
+  test('tab-indented and four-space code bullets are unchanged', () {
+    const source = 'Before\n'
+        '\t• literal tab-indented code\n'
+        '    • literal indented code\n'
+        '• real item';
+
+    expect(
+        unicodeBulletsToMarkdown(source),
+        'Before\n'
+        '\t• literal tab-indented code\n'
+        '    • literal indented code\n'
+        '- real item');
+  });
+
+  test('closing fences cannot carry trailing info text', () {
+    const source = '```\n'
+        '• literal one\n'
+        '```not-a-closing-fence\n'
+        '• literal two\n'
+        '   ```   \n'
+        '• real item';
+
+    expect(
+        unicodeBulletsToMarkdown(source),
+        '```\n'
+        '• literal one\n'
+        '```not-a-closing-fence\n'
+        '• literal two\n'
+        '   ```   \n'
+        '- real item');
+  });
+
+  test('closing fences must match character and opening length', () {
+    const source = '````text\n'
+        '• literal one\n'
+        '```\n'
+        '• still literal after shorter close\n'
+        '~~~\n'
+        '• still literal after mismatched close\n'
+        '````\n'
+        '• real item';
+
+    expect(
+        unicodeBulletsToMarkdown(source),
+        '````text\n'
+        '• literal one\n'
+        '```\n'
+        '• still literal after shorter close\n'
+        '~~~\n'
+        '• still literal after mismatched close\n'
+        '````\n'
+        '- real item');
+  });
+
+  test('fence opening info strings follow Markdown rules', () {
+    const invalidBacktickInfo = '``` aa ```\n'
+        '• real item because this was not a fence';
+    expect(
+        unicodeBulletsToMarkdown(invalidBacktickInfo),
+        '``` aa ```\n'
+        '- real item because this was not a fence');
+
+    const tildeInfo = '~~~ aa ``` ~~~\n'
+        '• literal\n'
+        '~~~\n'
+        '• real item';
+    expect(
+        unicodeBulletsToMarkdown(tildeInfo),
+        '~~~ aa ``` ~~~\n'
+        '• literal\n'
+        '~~~\n'
+        '- real item');
+  });
+
   test('other Unicode bullet markers convert; ordinary prose is unchanged', () {
     expect(
         unicodeBulletsToMarkdown('◦ sub item\n‣ item'), '- sub item\n- item');

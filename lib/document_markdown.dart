@@ -5,25 +5,31 @@ String unicodeBulletsToMarkdown(String source) {
     return source;
   }
 
-  final bullet = RegExp(r'^(\s{0,3})[•◦‣](?=[ \t]+)');
-  final fence = RegExp(r'^[ \t]*(`{3,}|~{3,})');
-  String? fenceChar;
-  var fenceLength = 0;
+  final bullet = RegExp(r'^( {0,3})[•◦‣](?=[ \t]+)');
+  final fence = RegExp(
+    '^([ ]{0,3})(?:(?<backtick>`{3,})(?<backtickInfo>[^`]*)|'
+    r'(?<tilde>~{3,})(?<tildeInfo>.*))$',
+  );
+  String? openingFence;
   final out = <String>[];
 
   for (var line in source.split('\n')) {
-    final mark = fence.firstMatch(line)?.group(1);
-    if (fenceChar == null) {
-      if (mark != null) {
-        fenceChar = mark[0];
-        fenceLength = mark.length;
+    final match = fence.firstMatch(line);
+    final marker = match?.namedGroup('backtick') ?? match?.namedGroup('tilde');
+    final info = (match?.namedGroup('backtickInfo') ??
+            match?.namedGroup('tildeInfo') ??
+            '')
+        .trim();
+    if (openingFence == null) {
+      if (marker != null) {
+        openingFence = marker;
       } else {
         line = line.replaceFirstMapped(bullet, (m) => '${m.group(1)}-');
       }
-    } else if (mark != null &&
-        mark[0] == fenceChar &&
-        mark.length >= fenceLength) {
-      fenceChar = null;
+    } else if (marker != null &&
+        marker.startsWith(openingFence) &&
+        info.isEmpty) {
+      openingFence = null;
     }
     out.add(line);
   }
