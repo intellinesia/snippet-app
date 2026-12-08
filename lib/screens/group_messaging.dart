@@ -2289,9 +2289,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                         ? () => _startReply(e)
                         : null,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
-                    onUnsend: canUnsend(e) && !_group.isArchived
-                        ? () => _unsend(e)
-                        : null,
+                    // The daemon allows unsend in archived groups too.
+                    onUnsend: canUnsend(e) ? () => _unsend(e) : null,
                     onInfo: () => showGroupMessageInfo(
                       context,
                       event: e,

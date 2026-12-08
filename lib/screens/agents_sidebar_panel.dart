@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../chat/unsend.dart' show isUnsentEvent;
+import '../direct_notifications.dart' show isDirectUnsentFrame;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -130,7 +133,15 @@ final _memo = <String,
   CoordinationAgent? mc,
 })>{};
 
+/// Daemons whose remembered chat previews may show an unsent message.
+final _dmStale = <String>{};
+
+/// A chat message was unsent on [url]: the next mount reloads its previews
+/// instead of painting the remembered ones as current.
+void markDirectPreviewsStale(String url) => _dmStale.add(url);
+
 class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
+  StreamSubscription<dynamic>? _unsentSub;
   List<CoordinationAgent> agents = const [];
   AgentLastMessage? _mcLast;
   CoordinationAgent? _mc;
@@ -247,10 +258,16 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _mcLast = _mc?.lastMessage;
     }
     final live = _agentFeed.data;
+    final stale = _dmStale.remove(widget.client.baseUrl);
     if (live != null) {
       _applyAgentList(live);
       unawaited(_loadDmLast());
+    } else if (stale) {
+      unawaited(_loadDmLast());
     }
+    _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
+      if (isDirectUnsentFrame(frame)) unawaited(_loadDmLast());
+    });
     // Seeded rows were already seen; don't replay the entrance.
     if (agents.isNotEmpty) _shownAt = DateTime.fromMillisecondsSinceEpoch(0);
     _notifyAgentCount();
@@ -281,6 +298,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   @override
   void dispose() {
     Pins.instance.removeListener(_onPinsChanged);
+    _unsentSub?.cancel();
     _groups.dispose();
     _agentFeed.dispose();
     super.dispose();
@@ -428,7 +446,10 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       for (final (id, events) in pages) {
         final shown = [
           for (final e in events)
-            if (!isReactionEvent(e) && e.body.trim().isNotEmpty) e
+            if (!isReactionEvent(e) &&
+                !isUnsentEvent(e) &&
+                e.body.trim().isNotEmpty)
+              e
         ];
         final e = shown.lastOrNull;
         next[id] = e == null
