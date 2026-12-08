@@ -12,9 +12,12 @@ void main() {
     startMs: DateTime.now().millisecondsSinceEpoch - 65000,
   );
 
+  // macOS is the reported desktop density; Android covers the shared phone path.
+  final platforms = TargetPlatformVariant(
+      {TargetPlatform.macOS, TargetPlatform.android});
   for (final (width, scale) in [(420.0, 1.0), (560.0, 1.0), (560.0, 1.3)]) {
     testWidgets('live strip never overflows at $width px, text x$scale',
-        (tester) async {
+        variant: platforms, (tester) async {
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: MediaQuery(
