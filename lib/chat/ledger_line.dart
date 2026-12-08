@@ -924,18 +924,25 @@ class _LedgerStripState extends State<LedgerStrip> {
           child: Center(child: RunSpinner(size: 12, color: AppColors.fg2)),
         ),
         const SizedBox(width: 8),
-        Text(label,
-            maxLines: 1,
-            softWrap: false,
-            style: sans(kMobile ? 13 : 12,
-                weight: kMobile ? W.label : W.body, color: AppColors.fg1)),
-        const SizedBox(width: 10),
+        // One line so a long label (any tool name) truncates the target first, never overflows.
         Expanded(
-          child: Text(target,
+          child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: label,
+                    style: sans(kMobile ? 13 : 12,
+                        weight: kMobile ? W.label : W.body,
+                        color: AppColors.fg1)),
+                if (target.isNotEmpty) ...[
+                  const WidgetSpan(child: SizedBox(width: 10)),
+                  TextSpan(
+                      text: target,
+                      style: mono(12, color: AppColors.fg2)),
+                ],
+              ]),
               maxLines: 1,
               softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: mono(kMobile ? 12 : 12, color: AppColors.fg2)),
+              overflow: TextOverflow.ellipsis),
         ),
         const SizedBox(width: 10),
         if (el != null) ...[
