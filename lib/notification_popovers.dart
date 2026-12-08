@@ -38,6 +38,7 @@ class NotificationPopovers extends StatefulWidget {
 class _NotificationPopoversState extends State<NotificationPopovers>
     with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _subscription;
+  StreamSubscription<bool Function(Map<String, dynamic>)>? _revokedSubscription;
   final List<Map<String, dynamic>> _pending = [];
   final _timers = <Map<String, dynamic>, Timer>{};
   bool _pointer = false;
@@ -126,6 +127,18 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     });
   }
 
+  void _dropRevoked(bool Function(Map<String, dynamic>) match) {
+    if (!mounted) return;
+    setState(() {
+      _pending.removeWhere((p) {
+        final drop = match(p);
+        if (drop) _forgetIfExpanded(p);
+        return drop;
+      });
+      _afterChange();
+    });
+  }
+
   void _forgetIfExpanded(Map<String, dynamic> payload) {
     if (!identical(_expandedPayload, payload)) return;
     _expandedPayload = null;
@@ -195,6 +208,8 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     callTracker.state.addListener(_callChanged);
     visibleNotificationSession.addListener(_visibilityChanged);
+    _revokedSubscription =
+        foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
       if (!mounted) return;
@@ -236,6 +251,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     callTracker.state.removeListener(_callChanged);
     visibleNotificationSession.removeListener(_visibilityChanged);
     _subscription?.cancel();
+    _revokedSubscription?.cancel();
     for (final t in _timers.values) {
       t.cancel();
     }

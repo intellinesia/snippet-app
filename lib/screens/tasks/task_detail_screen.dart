@@ -1159,7 +1159,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   style: sans(12.5,
                       weight: _deskStrong, color: taskTitleInk)),
               const SizedBox(width: 8),
-              Text('${room?.events.length ?? 0}',
+              Text('${room?.visibleEvents.length ?? 0}',
                   style: mono(11, color: AppColors.fg4)),
             ]),
           ),
@@ -1228,7 +1228,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     _paneChanged(),
                     if (log.isNotEmpty) _logSection(),
                     const SizedBox(height: 18),
-                    _paneHead('The room', count: '${room?.events.length ?? 0}'),
+                    _paneHead('The room', count: '${room?.visibleEvents.length ?? 0}'),
                   ]),
             ),
           )),
@@ -2372,7 +2372,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   List<Widget> _roomSlivers() {
     final room = this.room;
     if (room == null) return const [];
-    if (room.events.isEmpty) {
+    final events = room.visibleEvents;
+    if (events.isEmpty) {
       return [
         SliverToBoxAdapter(
           child: Padding(
@@ -2397,9 +2398,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ? EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.s12)
             : EdgeInsets.all(S.s12),
         sliver: SliverList.builder(
-          itemCount: room.events.length,
+          itemCount: events.length,
           itemBuilder: (_, i) {
-            final e = room.events[i];
+            final e = events[i];
             final mine = e.actorKind == 'human';
             final body = e.payload['body']?.toString() ?? '';
             final verdictLine = _verdictLine(e);

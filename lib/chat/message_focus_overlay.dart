@@ -21,6 +21,8 @@ class FocusCopy extends FocusOutcome {}
 
 class FocusInfo extends FocusOutcome {}
 
+class FocusUnsend extends FocusOutcome {}
+
 class FocusReact extends FocusOutcome {
   FocusReact(this.emoji);
   final String emoji;
@@ -37,6 +39,7 @@ Future<void> showMessageFocusOverlay(
   VoidCallback? onReply,
   ValueChanged<String>? onReact,
   VoidCallback? onInfo,
+  VoidCallback? onUnsend,
   List<String> quickReactions = const [],
   List<(String, String)> moreReactions = const [],
 }) async {
@@ -54,6 +57,7 @@ Future<void> showMessageFocusOverlay(
         showReply: onReply != null,
         showCopy: hasCopy,
         showInfo: onInfo != null,
+        showUnsend: onUnsend != null,
         quickReactions: showReactions ? quickReactions : const [],
         showMoreButton: showReactions && moreReactions.isNotEmpty,
         onDismiss: () => Navigator.of(routeContext).pop(),
@@ -69,6 +73,8 @@ Future<void> showMessageFocusOverlay(
       if (context.mounted) toast(context, 'Copied');
     case FocusInfo():
       onInfo?.call();
+    case FocusUnsend():
+      onUnsend?.call();
     case FocusReact(:final emoji):
       onReact?.call(emoji);
     case FocusMore():
@@ -250,6 +256,7 @@ class MessageFocusOverlay extends StatelessWidget {
     required this.showReply,
     required this.showCopy,
     required this.showInfo,
+    this.showUnsend = false,
     required this.quickReactions,
     required this.showMoreButton,
     required this.onDismiss,
@@ -263,6 +270,7 @@ class MessageFocusOverlay extends StatelessWidget {
   final bool showReply;
   final bool showCopy;
   final bool showInfo;
+  final bool showUnsend;
   final List<String> quickReactions;
   final bool showMoreButton;
   final VoidCallback onDismiss;
@@ -288,6 +296,7 @@ class MessageFocusOverlay extends StatelessWidget {
     final actionCount = (showReply ? 1 : 0) +
         (showCopy ? 1 : 0) +
         (showInfo ? 1 : 0) +
+        (showUnsend ? 1 : 0) +
         (deskMore ? 1 : 0);
     final hasActions = actionCount > 0;
     final actionsHeight = actionCount == 0
@@ -467,10 +476,12 @@ class MessageFocusOverlay extends StatelessWidget {
                         showReply: showReply,
                         showCopy: showCopy,
                         showInfo: showInfo,
+                        showUnsend: showUnsend,
                         showMore: deskMore,
                         onReply: () => onPick(FocusReply()),
                         onCopy: () => onPick(FocusCopy()),
                         onInfo: () => onPick(FocusInfo()),
+                        onUnsend: () => onPick(FocusUnsend()),
                         onMore: () => onPick(FocusMore()),
                       ),
                     ),
@@ -595,6 +606,8 @@ class _ActionsCard extends StatelessWidget {
     required this.onReply,
     required this.onCopy,
     required this.onInfo,
+    this.showUnsend = false,
+    this.onUnsend,
     this.showMore = false,
     this.onMore,
   });
@@ -605,6 +618,8 @@ class _ActionsCard extends StatelessWidget {
   final VoidCallback onReply;
   final VoidCallback onCopy;
   final VoidCallback onInfo;
+  final bool showUnsend;
+  final VoidCallback? onUnsend;
   final bool showMore;
   final VoidCallback? onMore;
 
@@ -632,6 +647,12 @@ class _ActionsCard extends StatelessWidget {
               if (showMore && onMore != null)
                 _ActionRow(
                     label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
+              if (showUnsend && onUnsend != null)
+                _ActionRow(
+                    label: 'Unsend',
+                    icon: SolarIcons.trash,
+                    danger: true,
+                    onTap: onUnsend!),
             ],
           ),
         ),
@@ -659,6 +680,13 @@ class _ActionsCard extends StatelessWidget {
           label: 'Message info',
           icon: SolarIcons.info,
           onTap: onInfo,
+        ),
+      if (showUnsend && onUnsend != null)
+        _ActionRow(
+          label: 'Unsend',
+          icon: SolarIcons.trash,
+          danger: true,
+          onTap: onUnsend!,
         ),
     ];
     return Container(
@@ -689,11 +717,13 @@ class _ActionRow extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onTap,
+    this.danger = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
+  final bool danger;
 
   // Desktop: 28 rows, icon 14 fg3, label 12/400 fg1 (DL-02 menu row).
   Widget _desk() => InkWell(
@@ -705,10 +735,13 @@ class _ActionRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(children: [
-              Icon(icon, size: 14, color: AppColors.fg3),
+              Icon(icon,
+                  size: 14, color: danger ? AppColors.danger : AppColors.fg3),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(label, style: sans(12, color: AppColors.fg1)),
+                child: Text(label,
+                    style: sans(12,
+                        color: danger ? AppColors.danger : AppColors.fg1)),
               ),
             ]),
           ),
@@ -729,10 +762,12 @@ class _ActionRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: sans(15, color: AppColors.fg1),
+                  style: sans(15,
+                      color: danger ? AppColors.danger : AppColors.fg1),
                 ),
               ),
-              Icon(icon, size: 16, color: AppColors.fg1),
+              Icon(icon,
+                  size: 16, color: danger ? AppColors.danger : AppColors.fg1),
             ],
           ),
         ),

@@ -17,9 +17,12 @@ import 'swr.dart';
 import 'mochi.dart';
 import 'models.dart';
 import 'wake_models.dart';
+import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
 export 'reach_models.dart';
+export 'chat/unsend.dart'
+    show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
 
 class DownloadCancelled implements Exception {
@@ -2320,6 +2323,41 @@ class DaemonClient {
       }),
     );
     if (r.statusCode != 200) throw _err('mark thread read', r);
+  }
+
+  /// POST /coordination/messages/{eventId}/unsend — the user withdraws a
+  /// group post or direct message within 30 minutes of posting.
+  Future<UnsendResult> unsendMessage(String eventId, {String? threadId}) async {
+    final http.Response r;
+    try {
+      r = await _post(
+        _uri('/coordination/messages/${Uri.encodeComponent(eventId)}/unsend'),
+        headers: _json,
+        body: jsonEncode({
+          if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
+        }),
+      );
+    } catch (e) {
+      throw UnsendFailure('network', detail: '$e');
+    }
+    if (r.statusCode != 200) {
+      var code = '';
+      try {
+        final j = jsonDecode(r.body);
+        if (j is Map && j['code'] is String) code = j['code'] as String;
+      } catch (_) {}
+      throw UnsendFailure(code,
+          status: r.statusCode, detail: errorDetail(r.body));
+    }
+    final j = jsonDecode(r.body);
+    if (j is! Map) return const UnsendResult();
+    final event = j['event'];
+    return UnsendResult(
+      event: event is Map
+          ? CoordinationEvent.fromJson(event.cast<String, dynamic>())
+          : null,
+      revokedNotifications: notificationIdList(j['revoked_notifications']),
+    );
   }
 
   /// GET /coordination/threads/{threadId}/events — cursor-paged board events.

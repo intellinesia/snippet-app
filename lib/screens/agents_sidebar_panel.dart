@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../chat/unsend.dart' show isUnsentEvent;
+import '../direct_notifications.dart' show isDirectUnsentFrame;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -130,7 +133,27 @@ final _memo = <String,
   CoordinationAgent? mc,
 })>{};
 
+/// Per daemon, agents whose remembered chat preview may be an unsent message.
+final _dmStale = <String, Set<String>>{};
+
+/// The agent in a `direct:agent:<id>|human:local` thread id.
+String? directPeerAgent(String threadId) {
+  if (!threadId.startsWith('direct:')) return null;
+  for (final part in threadId.substring(7).split('|')) {
+    if (part.startsWith('agent:')) return part.substring(6);
+  }
+  return null;
+}
+
+/// A message in [threadId] was unsent on [url] while no panel may be showing:
+/// the next mount blanks that agent's preview and reloads it.
+void markDirectPreviewsStale(String url, String threadId) {
+  final agent = directPeerAgent(threadId);
+  if (agent != null) (_dmStale[url] ??= {}).add(agent);
+}
+
 class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
+  StreamSubscription<dynamic>? _unsentSub;
   List<CoordinationAgent> agents = const [];
   AgentLastMessage? _mcLast;
   CoordinationAgent? _mc;
@@ -247,10 +270,21 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _mcLast = _mc?.lastMessage;
     }
     final live = _agentFeed.data;
+    final stale = _dmStale.remove(widget.client.baseUrl) ?? const <String>{};
+    _blankPreviews(stale);
     if (live != null) {
       _applyAgentList(live);
       unawaited(_loadDmLast());
+    } else if (stale.isNotEmpty) {
+      unawaited(_loadDmLast());
     }
+    _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
+      if (!isDirectUnsentFrame(frame)) return;
+      final agent = directPeerAgent('${frame['thread_id']}');
+      // The unsent text may be the preview: blank it now, not after the fetch.
+      if (agent != null && mounted) setState(() => _blankPreviews({agent}));
+      unawaited(_loadDmLast());
+    });
     // Seeded rows were already seen; don't replay the entrance.
     if (agents.isNotEmpty) _shownAt = DateTime.fromMillisecondsSinceEpoch(0);
     _notifyAgentCount();
@@ -281,6 +315,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   @override
   void dispose() {
     Pins.instance.removeListener(_onPinsChanged);
+    _unsentSub?.cancel();
     _groups.dispose();
     _agentFeed.dispose();
     super.dispose();
@@ -406,6 +441,16 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   /// what the list should say.
   Map<String, AgentLastMessage?>? _dmLast;
 
+  /// Drops [ids]' previews until [_loadDmLast] brings the live ones back.
+  void _blankPreviews(Set<String> ids) {
+    if (ids.isEmpty) return;
+    _dmLast = {...?_dmLast, for (final id in ids) id: null};
+    agents = [
+      for (final a in agents) ids.contains(a.id) ? a.withLastMessage(null) : a
+    ];
+    _remember();
+  }
+
   Future<void> _loadDmLast() async {
     try {
       final threads = await widget.client.directThreads();
@@ -428,7 +473,10 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       for (final (id, events) in pages) {
         final shown = [
           for (final e in events)
-            if (!isReactionEvent(e) && e.body.trim().isNotEmpty) e
+            if (!isReactionEvent(e) &&
+                !isUnsentEvent(e) &&
+                e.body.trim().isNotEmpty)
+              e
         ];
         final e = shown.lastOrNull;
         next[id] = e == null

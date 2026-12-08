@@ -54,7 +54,8 @@ import 'mobile_shell.dart';
 import '../motion_routes.dart';
 import 'new_session_draft.dart';
 import 'new_menu.dart';
-import 'agents_sidebar_panel.dart' show showCreateAgentDialog;
+import 'agents_sidebar_panel.dart'
+    show showCreateAgentDialog, markDirectPreviewsStale;
 import 'group_messaging.dart' show createAndOpenGroup;
 import '../desktop_pick.dart' show PickedLocalFile;
 import 'session.dart';
@@ -807,6 +808,20 @@ class _DesktopShellState extends State<DesktopShell>
       if (kind == 'notification' && _active != null) {
         unawaited(
             receiveLiveNotification(_active!, frame).catchError((Object _) {}));
+      }
+      if ((kind == 'notification_revoked' || kind == 'message_unsent') &&
+          _active != null) {
+        unawaited(receiveRevokedNotifications(_active!, frame)
+            .catchError((Object _) {}));
+      }
+      if (isDirectUnsentFrame(frame) && _active != null) {
+        final url = _active!.url;
+        markDirectPreviewsStale(c.baseUrl, '${frame['thread_id']}');
+        unawaited(forgetDirectNotification(url, '${frame['thread_id']}')
+            .catchError((Object _) {}));
+        _directDebounce?.cancel();
+        _directDebounce =
+            Timer(const Duration(milliseconds: 400), () => _syncDirect(c));
       }
       if (kind == 'models' || kind == 'config') {
         c.invalidateConfig();

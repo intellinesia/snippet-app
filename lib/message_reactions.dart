@@ -556,6 +556,7 @@ Future<void> showMessageContextMenu(
   VoidCallback? onReply,
   ValueChanged<String>? onReact,
   VoidCallback? onInfo,
+  VoidCallback? onUnsend,
 }) async {
   // One menu at a time: a second right-click while open must not stack another.
   if (_messageMenuOpen) return;
@@ -569,6 +570,7 @@ Future<void> showMessageContextMenu(
           if (onReply != null) ('reply', 'reply', 'Reply'),
           if (onInfo != null) ('info', 'info', 'Message info'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
+          if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
         ]);
   } finally {
     _messageMenuOpen = false;
@@ -578,6 +580,8 @@ Future<void> showMessageContextMenu(
     onReply?.call();
   } else if (picked == 'info') {
     onInfo?.call();
+  } else if (picked == 'unsend') {
+    onUnsend?.call();
   } else if (picked == 'copy') {
     await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) toast(context, 'Copied');
@@ -716,9 +720,17 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Row(children: [
-                        AppIcon(icon, size: 14, color: AppColors.fg3),
+                        AppIcon(icon,
+                            size: 14,
+                            color: value == 'unsend'
+                                ? AppColors.danger
+                                : AppColors.fg3),
                         const SizedBox(width: 8),
-                        Text(label, style: sans(12, color: AppColors.fg1)),
+                        Text(label,
+                            style: sans(12,
+                                color: value == 'unsend'
+                                    ? AppColors.danger
+                                    : AppColors.fg1)),
                       ]),
                     ),
                   ),
@@ -916,6 +928,7 @@ class MessageBubbleInteractive extends StatefulWidget {
     this.onReply,
     this.onReact,
     this.onInfo,
+    this.onUnsend,
     this.focusBuilder,
     required this.builder,
   });
@@ -925,6 +938,9 @@ class MessageBubbleInteractive extends StatefulWidget {
   final VoidCallback? onReply;
   final ValueChanged<String>? onReact;
   final VoidCallback? onInfo;
+
+  /// Offered only while the message may still be unsent.
+  final VoidCallback? onUnsend;
   final WidgetBuilder? focusBuilder;
   final Widget Function(
           BuildContext context, VoidCallback openActions, GlobalKey bubbleKey)
@@ -1015,6 +1031,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
         onReply: widget.onReply,
         onReact: widget.onReact,
         onInfo: widget.onInfo,
+        onUnsend: widget.onUnsend,
       );
     });
   }
@@ -1037,6 +1054,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       onReply: widget.onReply,
       onReact: react,
       onInfo: widget.onInfo,
+      onUnsend: widget.onUnsend,
       quickReactions: react != null ? kMessageReactions : const [],
       moreReactions: react != null ? kMoreReactions : const [],
     );

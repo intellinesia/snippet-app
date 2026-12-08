@@ -54,6 +54,8 @@ import 'agent_thread_cards.dart';
 import '../chat/run_head.dart';
 import '../direct_notifications.dart';
 import '../chat/unread_divider.dart';
+import '../chat/unsend.dart';
+import '../chat/unsend_action.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_transcript_head.dart';
 import 'agent_view_switcher.dart';
@@ -648,6 +650,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   List<CoordinationEvent> _events = const [];
   List<CoordinationEvent> _older = const [];
   bool _loadingOlder = false;
+  // Unsent here or by a live frame; hidden until a reload brings the redacted copy.
+  final Set<String> _unsentIds = {};
+  // Oldest sequence fetched, hidden rows included, so paging never re-asks
+  // for a range whose only rows were unsent.
+  int? _oldestFetched;
+  StreamSubscription<dynamic>? _unsentSub;
   Map<String, MessageDelivery> _deliveries = const {};
   bool _loading = true;
   bool _sending = false;
@@ -739,11 +747,44 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           e['kind'] == 'session_decision',
       onChange: _sync,
     );
-    _events = _withOlder(_thread.data?.events ?? const []);
+    _noteFetched(_thread.data?.events ?? const []);
+    _events = withoutUnsent(_withOlder(_thread.data?.events ?? const []));
     _deliveries = _thread.data?.deliveries ?? const {};
     _loading = _thread.data == null;
     _scroll.addListener(_maybeLoadOlder);
+    _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
+      final unsent = MessageUnsentFrame.parse(frame);
+      if (unsent == null ||
+          !unsent.concerns(
+              _openThreadId ?? directThreadIdFor(widget.agentId))) {
+        return;
+      }
+      _dropUnsent(unsent.eventId);
+    });
   }
+
+  void _noteFetched(Iterable<CoordinationEvent> fetched) {
+    for (final e in fetched) {
+      if (e.sequence > 0 &&
+          (_oldestFetched == null || e.sequence < _oldestFetched!)) {
+        _oldestFetched = e.sequence;
+      }
+    }
+  }
+
+  void _dropUnsent(String eventId) {
+    if (!mounted) return;
+    setState(() {
+      _unsentIds.add(eventId);
+      _events = withoutUnsent(_events, _unsentIds);
+      _older = withoutUnsent(_older, _unsentIds);
+      _unechoed.removeWhere((e) => e.eventId == eventId);
+      if (_replyTo?.eventId == eventId) _replyTo = null;
+    });
+  }
+
+  void _unsend(CoordinationEvent e) => unawaited(confirmAndUnsend(context,
+      client: widget.client, event: e, onGone: _dropUnsent));
 
   static const _page = 100;
 
@@ -805,6 +846,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       visibleNotificationThread.value = null;
     }
     DraftSink.unregister(this);
+    _unsentSub?.cancel();
     _thread.dispose();
     _sessionsFeed.dispose();
     _kit.dispose();
@@ -828,26 +870,36 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     ];
   }
 
-  bool get _hasOlder {
+  int? get _oldestLoaded {
+    int? oldest = _oldestFetched;
     for (final e in _events) {
-      if (e.sequence > 0) return e.sequence > 1;
+      if (e.sequence > 0) {
+        if (oldest == null || e.sequence < oldest) oldest = e.sequence;
+        break;
+      }
     }
-    return false;
+    return oldest;
   }
+
+  bool get _hasOlder => (_oldestLoaded ?? 0) > 1;
 
   Future<void> _loadOlder() async {
     if (_loadingOlder || !_hasOlder) return;
-    final oldest = _events.firstWhere((e) => e.sequence > 0).sequence;
+    final oldest = _oldestLoaded!;
     setState(() => _loadingOlder = true);
     try {
       final page = await widget.client.agentThreadPage(
           peerId: widget.agentId, beforeSequence: oldest, limit: 150);
       if (!mounted) return;
       // An older daemon ignores before_sequence; keep only what is older.
-      final older = [
+      final fetched = [
         for (final e in page.events)
           if (e.sequence > 0 && e.sequence < oldest) e
       ];
+      _noteFetched(fetched);
+      // Nothing older came back: stop asking for this range.
+      if (fetched.isEmpty) _oldestFetched = 1;
+      final older = withoutUnsent(fetched, _unsentIds);
       for (final e in older) {
         _shownIds.add(_rowIdFor(e));
       }
@@ -913,8 +965,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           keys.contains(p.idempotencyKey) ||
           (!isReactionEvent(p) && bodies.contains(p.payload['body'])));
     }
-    final merged =
-        next == null ? null : [..._withOlder(next.events), ..._unechoed];
+    if (next != null) _noteFetched(next.events);
+    final merged = next == null
+        ? null
+        : withoutUnsent(
+            [..._withOlder(next.events), ..._unechoed], _unsentIds);
     final hadNew = merged != null &&
         (_newestSequence(merged) > _newestSequence(_events) ||
             (_newestSequence(merged) == 0 && merged.length > _events.length));
@@ -1851,6 +1906,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       mine: mine,
       onReply: () => _startReply(e),
       onReact: (name) => unawaited(_sendReaction(e, name)),
+      onUnsend: canUnsend(e) ? () => _unsend(e) : null,
       onInfo: !mine
           ? null
           : () => showDirectMessageInfo(
