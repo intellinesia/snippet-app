@@ -248,13 +248,13 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('Allow once over Deny, stacked full width at 52', (t) async {
+    testWidgets('Allow once over Deny, stacked full width at 44', (t) async {
       final handle = t.ensureSemantics();
       await _openSheet(t, _Sent());
       final allow = t.getRect(find.byKey(const ValueKey('vault-allow')));
       final deny = t.getRect(find.byKey(const ValueKey('vault-deny')));
-      expect(allow.height, 52);
-      expect(deny.height, 52);
+      expect(allow.height, 44);
+      expect(deny.height, 44);
       expect(allow.width, deny.width);
       expect(allow.width, greaterThan(393 - 48));
       expect(allow.bottom, lessThan(deny.top));
@@ -384,7 +384,7 @@ void main() {
               'open the session to answer there.'),
           findsOneWidget);
       final open = find.byKey(const ValueKey('vault-failed-open-session'));
-      expect(t.getSize(open).height, 52);
+      expect(t.getSize(open).height, 44);
       await t.tap(open);
       await t.pumpAndSettle();
       expect(opened, 1);
@@ -470,7 +470,7 @@ void main() {
       await _openSheet(t, _Sent(), scale: 2);
       expect(t.takeException(), isNull);
       final allow = t.getRect(find.byKey(const ValueKey('vault-allow')));
-      expect(allow.height, greaterThanOrEqualTo(52));
+      expect(allow.height, greaterThanOrEqualTo(44));
       expect(allow.bottom, lessThanOrEqualTo(852));
       final label = t.renderObject<RenderParagraph>(find.text('Allow once'));
       expect(label.didExceedMaxLines, isFalse);

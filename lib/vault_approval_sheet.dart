@@ -537,7 +537,8 @@ class _SheetButton extends StatelessWidget {
   final bool quiet;
   final bool busy;
 
-  static const double height = 52;
+  // Kit control height: a pill inside the 48 touch target.
+  static const double height = 44;
 
   @override
   Widget build(BuildContext context) {
@@ -563,7 +564,7 @@ class _SheetButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: onTap == null && !busy ? bg.withValues(alpha: 0.5) : bg,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(height / 2),
             ),
             alignment: Alignment.center,
             child: Row(
@@ -577,7 +578,7 @@ class _SheetButton extends StatelessWidget {
                   child: Text(label,
                       textAlign: TextAlign.center,
                       style:
-                          sans(15.5, weight: W.label, height: 1.3, color: fg)),
+                          sans(15, weight: W.label, height: 1.3, color: fg)),
                 ),
               ],
             ),
