@@ -856,18 +856,13 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
   }
 }
 
-/// The centred line a relayed-question answer collapses to in the thread, or
-/// null when [e] is an ordinary message. The question card already shows the
-/// answer, so the composed "question\n→ answer" text must not echo as a bubble.
-String? questionAnswerSystemLine(CoordinationEvent e) {
-  if (e.actorKind != 'human') return null;
+/// Whether [e] is the protocol echo for a relayed-question answer. The
+/// question card already resolves with that answer, so the echo has no row of
+/// its own and its composed "question\n→ answer" text must not become a bubble.
+bool isQuestionAnswerEcho(CoordinationEvent e) {
+  if (e.actorKind != 'human') return false;
   final auto = '${e.payload['auto'] ?? ''}';
-  if (auto != 'answer' && e.payload['answer_to'] == null) return null;
-  final answers = e.payload['answers'];
-  final skipped = e.body.contains('user skipped the question') ||
-      (answers is Map &&
-          answers.values.any((v) => '$v' == 'user skipped the question'));
-  return skipped ? 'Skipped' : 'Answered';
+  return auto == 'answer' || e.payload['answer_to'] != null;
 }
 
 /// The question card frame on the shared chat card: a quiet label with an

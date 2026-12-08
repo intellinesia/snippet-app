@@ -162,6 +162,15 @@ void main() {
     _spec('Shop Shop shows on All and Needs you, once', (t) async {
       await _pump(t);
       expect(find.byKey(_needsShop), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(_needsShop), matching: find.text('Needs you')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(_needsShop),
+              matching: find.text('Asked you a question')),
+          findsNothing);
       // Never also listed under Recent.
       expect(find.byKey(const ValueKey('home-recent-shop-shop')), findsNothing);
       // The session ask keeps its card and gets no second row.
@@ -187,7 +196,7 @@ void main() {
 
       await _filter(t, HomeFilter.pinned);
       expect(find.byKey(_needsShop), findsNothing);
-      expect(find.text('Nothing is pinned'), findsOneWidget);
+      expect(find.text('Nothing pinned yet'), findsOneWidget);
     });
 
     _spec('a pinned needs-you agent appears under Pinned', (t) async {
@@ -237,6 +246,14 @@ void main() {
           isDirectMessageFrame(frame(directThreadIdFor('ana'), 'task.created')),
           isFalse);
       expect(directNotificationId('u', 't'), isNegative);
+    });
+
+    test('notification ids are stable across launches', () {
+      var h = 0x811c9dc5;
+      for (final c in 'direct|u|t'.codeUnits) {
+        h = ((h ^ c) * 0x01000193) & 0xffffffff;
+      }
+      expect(directNotificationId('u', 't'), -(h & 0x3fffffff) - 1);
     });
 
     group('sync', () {

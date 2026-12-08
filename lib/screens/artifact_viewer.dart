@@ -15,6 +15,7 @@ import '../chat/chat_card.dart';
 import '../chat/grouped_card.dart';
 import '../markdown_preview.dart' show plainPreview;
 import '../gesture_physics.dart';
+import '../document_markdown.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../preview_canvas.dart'
@@ -147,11 +148,18 @@ Future<void> showArtifactSheet(
       void close() => Navigator.of(sheet).pop();
       return FractionallySizedBox(
         heightFactor: 0.94,
-        child: AppSheetSurface(
-          expand: true,
-          handle: false,
-          color: AppColors.bg,
-          child: _HeaderDragSheet(onClose: close, child: builder(close)),
+        child: _HeaderDragSheet(
+          onClose: close,
+          child: AppSheetSurface(
+            expand: true,
+            handle: false,
+            color: AppColors.bg,
+            child: Padding(
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.paddingOf(sheet).bottom),
+              child: builder(close),
+            ),
+          ),
         ),
       );
     },
@@ -517,7 +525,7 @@ class _ArtifactInlineState extends State<ArtifactInline>
         return _textBody(
             v,
             (text) => MarkdownBody(
-                data: text,
+                data: unicodeBulletsToMarkdown(text),
                 styleSheet: markdownStyle(context),
                 builders: {'pre': PreBlockBuilder()}));
       case 'csv':
@@ -1594,7 +1602,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
                   BoxConstraints(maxWidth: kMobile ? double.infinity : 720),
               child: SelectionArea(
                 child: MarkdownBody(
-                    data: text,
+                    data: unicodeBulletsToMarkdown(text),
                     styleSheet: kMobile
                         ? markdownStyle(context)
                         : documentMarkdownStyle(context),

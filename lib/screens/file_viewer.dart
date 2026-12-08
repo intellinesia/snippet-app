@@ -17,6 +17,7 @@ import 'package:video_player/video_player.dart';
 
 import '../api.dart';
 import '../background_work.dart';
+import '../document_markdown.dart';
 import '../desktop_pick.dart';
 import '../file_actions.dart';
 import '../highlight.dart';
@@ -311,7 +312,7 @@ class _FileViewerState extends State<FileViewer> {
               child: SizedBox(
                 width: double.infinity,
                 child: MarkdownBody(
-                  data: content,
+                  data: unicodeBulletsToMarkdown(content),
                   selectable: false,
                   styleSheet: kMobile
                       ? markdownStyle(context)

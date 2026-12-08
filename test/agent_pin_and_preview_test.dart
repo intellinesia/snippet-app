@@ -164,7 +164,7 @@ void main() {
       await t.tap(find.text('Unpin'));
       await _settle(t);
       expect(_pinned('ana'), isFalse);
-      expect(find.text('Nothing is pinned'), findsOneWidget);
+      expect(find.text('Nothing pinned yet'), findsOneWidget);
     });
 
     _spec('tap still opens the agent', (t) async {

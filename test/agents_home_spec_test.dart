@@ -10,6 +10,7 @@ import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('http://127.0.0.1:9', 'tok');
@@ -71,9 +72,10 @@ final _groups = [
   }),
 ];
 
-Future<void> _pump(WidgetTester t, Widget child, double w, double scale) async {
+Future<void> _pump(WidgetTester t, Widget child, double w, double scale,
+    {double h = 2400}) async {
   t.view.devicePixelRatio = 1;
-  t.view.physicalSize = Size(w, 2400);
+  t.view.physicalSize = Size(w, h);
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
@@ -221,6 +223,37 @@ void main() {
       });
     }
   }
+
+  _spec('Needs you empty state is a centred quiet composition', (t) async {
+    addTearDown(t.view.reset);
+    for (final scale in [1.0, 2.0]) {
+      await _pump(
+          t,
+          QuietHomeScreen(
+            sessions: [_session('work-1', 'a1', 'running')],
+            agents: [_agent('lead', lead: true), _agent('a1')],
+            onOpenSession: (_) {},
+            onOpenSessions: () {},
+            onSettings: () {},
+            onSearch: () {},
+          ),
+          393,
+          scale,
+          h: 852);
+      await t.tap(find.bySemanticsLabel('Needs you'));
+      await t.pumpAndSettle(const Duration(milliseconds: 500));
+      expect(t.takeException(), isNull);
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.byType(EmptyMochi), findsOneWidget);
+      expect(find.byType(MkEmpty), findsNothing);
+      expect(find.text('Nothing needs you'), findsOneWidget);
+      expect(find.text('Questions and approvals will appear here.'),
+          findsOneWidget);
+      final title = t.getRect(find.text('Nothing needs you'));
+      expect(title.center.dy, greaterThan(340), reason: 'scale $scale');
+      expect(title.center.dy, lessThan(580), reason: 'scale $scale');
+    }
+  });
 
   _spec('Empty Home shows one line and one 48 high button', (t) async {
     addTearDown(t.view.reset);

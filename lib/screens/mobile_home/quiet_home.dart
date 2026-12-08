@@ -180,7 +180,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (lead != null) {
       final ls = w.sessions.where((s) => s.displayAgentId == 'lead').toList();
-      final busy = ls.any((s) => !s.settled && sessionBusy(s));
+      final busy = ls.any((s) => !s.settled && sessionBusy(s)) ||
+          agentHasLiveWorkPresence(lead);
       all.add(_HomeAgent(
           lead,
           busy ? CrewState.working : CrewState.standingBy,
@@ -272,17 +273,16 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         ],
         child: list);
     if (all.isEmpty && w.groups.isEmpty) {
-      return root(ListView(children: [
-        bar,
-        if (w.offline != null) w.offline!,
-        EmptyState(
+      return root(MkScrollList(
+        empty: EmptyState(
             icon: 'agents',
             title: 'No agents yet',
             body: 'Create one to start delegating work.',
             action: StateButton('New agent',
                 key: const ValueKey('empty-new-agent'),
                 onTap: w.onNewAgent ?? w.onNew)),
-      ]));
+        children: [bar, if (w.offline != null) w.offline!],
+      ));
     }
 
     String status(_HomeAgent a) {
@@ -331,6 +331,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       body.add(LeadHomeCard(
           running: delegating.length, onTap: () => w.onOpenLead!()));
     }
+    // A whole-list empty state, centred in the space under the filters.
+    Widget? empty = f == HomeFilter.needs && needsCount == 0
+        ? const EmptyState(
+            title: 'Nothing needs you',
+            body: 'Questions and approvals will appear here.',
+          )
+        : null;
     if (f == HomeFilter.all || f == HomeFilter.needs) {
       if (pager.isNotEmpty) {
         body.add(const SizedBox(height: 14));
@@ -353,9 +360,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           ));
         }
       }
-      if (f == HomeFilter.needs && needsCount == 0) {
-        body.add(const MkEmpty('Nothing needs you'));
-      }
     }
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();
@@ -374,12 +378,18 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               () => setState(() => _showAllWorking = true)));
         }
       } else if (f == HomeFilter.working) {
-        body.add(const MkEmpty('No agents are working'));
+        empty = const EmptyState(
+            title: 'No agents working',
+            body: 'Agents show here while they work on something.',
+            mood: EmptyMood.resting);
       }
     }
     if (f == HomeFilter.pinned) {
       if (pinned.isEmpty) {
-        body.add(const MkEmpty('Nothing is pinned'));
+        empty = const EmptyState(
+            title: 'Nothing pinned yet',
+            body: 'Press and hold an agent to pin it here.',
+            mood: EmptyMood.fresh);
       } else {
         body.add(HomeLabel('Pinned  ${pinned.length}'));
         body.add(
@@ -493,8 +503,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           ...body,
         ]),
       ),
-      SliverToBoxAdapter(
-          child: SizedBox(height: MK.bottomClearance(context) + 16)),
+      if (empty != null)
+        MkFillEmpty(child: empty)
+      else
+        SliverToBoxAdapter(
+            child: SizedBox(height: MK.bottomClearance(context) + 16)),
     ]));
   }
 }

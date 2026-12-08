@@ -59,6 +59,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   String? _kind;
   bool _creating = false;
   bool _searchOpen = false;
+  // Phone search text; the desktop field keeps its own.
+  final _phoneQ = TextEditingController();
   // Desktop: the previewed artifact, and whether its pane takes the width.
   ArtifactCard? _selected;
   bool _expanded = false;
@@ -86,6 +88,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
 
   @override
   void dispose() {
+    _phoneQ.dispose();
     _poll?.cancel();
     super.dispose();
   }
@@ -130,6 +133,10 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   }
 
   Future<String?> _askTitle() {
+    if (kMobile) {
+      return showMkSheet<String>(context,
+          title: 'New canvas', builder: (_) => const NewCanvasSheet());
+    }
     final controller = TextEditingController(text: 'Untitled canvas');
     return showDialog<String>(
       context: context,
@@ -495,26 +502,21 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     final a = kAndroidLook;
     final canPop = Navigator.of(context).canPop();
     final actions = [
-      MkAction('search', 'Search', () {
-        setState(() {
-          _searchOpen = !_searchOpen;
-          if (!_searchOpen) _query = '';
-        });
-      }),
+      MkAction('search', 'Search', () => setState(() => _searchOpen = true)),
       MkAction('sliders-horizontal', 'Show', _openShow),
       MkAction('plus', 'New canvas', () {
         if (!_creating) _newCanvas();
       }),
     ];
     final head = <Widget>[
-      const LargeTitle('Artifacts'),
-      Reveal(show: _searchOpen, child: _phoneSearch()),
-      if (all.isNotEmpty) _phoneFilters(all.length),
+      if (!_searchOpen) ...[
+        const LargeTitle('Artifacts'),
+        if (all.isNotEmpty) _phoneFilters(all.length),
+      ],
     ];
     final Widget list;
     if (_error != null || _all == null || shown.isEmpty) {
-      list = ListView(
-          children: [...head, SizedBox(height: 280, child: _body(shown))]);
+      list = MkScrollList(empty: _body(shown), children: head);
     } else {
       final rows = (shown.length + 1) ~/ 2;
       list = ListView.builder(
@@ -551,6 +553,18 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         bottom: false,
         child: CollapsingRoot(
           title: 'Artifacts',
+          searchBar: _searchOpen
+              ? MkSearchBar(
+                  controller: _phoneQ,
+                  hint: 'Search artifacts',
+                  onChanged: (v) => setState(() => _query = v),
+                  onClose: () => setState(() {
+                        _searchOpen = false;
+                        _phoneQ.clear();
+                        _query = '';
+                      }))
+              : null,
+          searchContext: all.isNotEmpty ? _phoneFilters(all.length) : null,
           leading: canPop
               ? MkIconButton(
                   icon: a ? 'arrow-left' : 'chevron-left',
@@ -569,41 +583,6 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       ),
     );
   }
-
-  Widget _phoneSearch() => ToastAvoid(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : MK.gutter, 8,
-              kAndroidLook ? 16 : MK.gutter, 0),
-          child: Semantics(
-            textField: true,
-            label: 'Search artifacts',
-            child: TextField(
-              autofocus: true,
-              onChanged: (v) => setState(() => _query = v),
-              style: sans(15, color: AppColors.fg1),
-              cursorColor: AppColors.fg1,
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: AppColors.surface2,
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: AppIcon('search', size: 16, color: AppColors.fg3),
-                ),
-                prefixIconConstraints:
-                    const BoxConstraints(minWidth: 36, minHeight: 20),
-                hintText: 'Search artifacts',
-                hintStyle: sans(15, color: AppColors.fg3),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(kAndroidLook ? 28 : 12),
-                    borderSide: BorderSide.none),
-              ),
-            ),
-          ),
-        ),
-      );
 
   // The board shows All, Documents, Images and Canvases; PDFs and Files are
   // picked from Show and join the group while selected.
@@ -762,6 +741,54 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     );
   }
 
+  /// Phone empty states: what is missing, in the words of the filter in
+  /// force, with the page's one creation (a canvas) where it fits.
+  Widget _phoneEmpty() {
+    final label = _kinds.firstWhere((k) => k.$1 == _kind).$2;
+    if (_query.trim().isNotEmpty) {
+      return MkSearchEmpty(
+          query: _query,
+          scope: _kind == null ? null : label,
+          onClear: () => setState(() {
+                _phoneQ.clear();
+                _query = '';
+              }));
+    }
+    final create = StateButton('New canvas',
+        key: const ValueKey('empty-new-canvas'),
+        onTap: _creating ? null : _newCanvas);
+    if (_all!.isEmpty) {
+      return EmptyState(
+          icon: 'layers',
+          title: 'No artifacts yet',
+          body: 'Canvases, documents and files agents share will gather here.',
+          action: create);
+    }
+    return switch (_kind) {
+      'canvas' => EmptyState(
+          title: 'No canvases yet',
+          body: 'Start one to sketch a plan or a board, or ask an agent.',
+          mood: EmptyMood.fresh,
+          action: create),
+      'document' => const EmptyState(
+          title: 'No documents yet',
+          body: 'Documents agents write will appear here.',
+          mood: EmptyMood.fresh),
+      'image' => const EmptyState(
+          title: 'No images yet',
+          body: 'Screenshots and images agents share will appear here.',
+          mood: EmptyMood.fresh),
+      'pdf' => const EmptyState(
+          title: 'No PDFs yet',
+          body: 'PDFs agents share will appear here.',
+          mood: EmptyMood.fresh),
+      _ => EmptyState(
+          title: 'No ${label.toLowerCase()} yet',
+          body: 'Files agents share will appear here.',
+          mood: EmptyMood.fresh),
+    };
+  }
+
   Widget _body(List<ArtifactCard> shown) {
     if (_error != null) {
       return kMobile
@@ -784,17 +811,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
             : _quietNote(
                 'search', 'No matches', 'Nothing matches your search.');
       }
-      return _all!.isEmpty
-          ? EmptyState(
-              icon: 'layers',
-              title: 'No artifacts',
-              body: 'Agents will share canvases and files here.',
-              action: StateButton('Ask an agent',
-                  onTap: () => Navigator.of(context).maybePop()))
-          : const EmptyState(
-              icon: 'search',
-              title: 'No matches',
-              body: 'Nothing matches your search.');
+      return _phoneEmpty();
     }
     final inset =
         !kMobile && ShellPanelRoot.isRoot(context) ? 24.0 : S.s8;
@@ -1002,4 +1019,93 @@ Widget _placeholder(ArtifactCard c) {
           kind: c.subkind.isNotEmpty ? c.subkind : c.kind,
           name: name,
           width: 60));
+}
+
+/// Phone: the New canvas sheet. It rides on the keyboard, name field first
+/// and Create full width; an empty name makes an Untitled canvas.
+class NewCanvasSheet extends StatefulWidget {
+  const NewCanvasSheet({super.key});
+  static const fallback = 'Untitled canvas';
+
+  @override
+  State<NewCanvasSheet> createState() => _NewCanvasSheetState();
+}
+
+class _NewCanvasSheetState extends State<NewCanvasSheet> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _create() {
+    final t = _name.text.trim();
+    Navigator.of(context).pop(t.isEmpty ? NewCanvasSheet.fallback : t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final h = a ? 56.0 : 50.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: h,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: a ? AppColors.surface3 : AppColors.fg1.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(a ? 16 : 14),
+          ),
+          child: Semantics(
+            textField: true,
+            label: 'Canvas name',
+            child: TextField(
+              key: const ValueKey('new-canvas-name'),
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _create(),
+              style: sans(16, color: AppColors.fg1),
+              cursorColor: AppColors.fg1,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: NewCanvasSheet.fallback,
+                // The name an empty field creates, so it reads stronger than
+                // a plain placeholder (AA on the raised field in light).
+                hintStyle: sans(16, color: AppColors.fg2),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        MkBigButton('Create',
+            key: const ValueKey('new-canvas-create'), onTap: _create),
+        const SizedBox(height: 4),
+        Semantics(
+          button: true,
+          label: 'Cancel',
+          excludeSemantics: true,
+          child: TapDetector(
+            key: const ValueKey('new-canvas-cancel'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(context).pop(),
+            child: SizedBox(
+              height: 48,
+              child: Center(
+                child: Text('Cancel',
+                    style: sans(16, weight: W.label, color: AppColors.fg2)),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

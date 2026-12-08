@@ -55,6 +55,7 @@ class _Client extends DaemonClient {
   List<CoordinationEvent> thread;
   final List<ArtifactInfo> artifactList;
   final Map<String, TaskItem> tasksMap;
+  List<SessionInfo> sessionList = const [];
   final Map<String, int> getTaskCalls = {};
   final List<_VerdictCall> verdicts = [];
   Object? verdictError;
@@ -68,7 +69,7 @@ class _Client extends DaemonClient {
   @override
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async {
     sessionsCalls++;
-    return const [];
+    return sessionList;
   }
 
   @override
@@ -152,6 +153,18 @@ Future< _Client> _open(
   }
   return c;
 }
+
+SessionInfo _deskSession(Map<String, dynamic> attention,
+        {String status = 'waiting_for_input'}) =>
+    SessionInfo.fromJson({
+      'id': 'inbox-growth',
+      'agent_id': 'growth',
+      'title': 'Growth inbox',
+      'status': status,
+      'running': status == 'running',
+      'last_active': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      if (attention.isNotEmpty) 'attention': attention,
+    });
 
 void main() {
   setUp(() {
@@ -498,6 +511,206 @@ void main() {
     expect(find.text('Needs the full suite before the PR.'), findsOneWidget);
     expect(find.text('Allow once'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
+  });
+
+  group('live desk asks', () {
+    testWidgets(
+        'desk approval is docked in agent chat and approves its inbox session',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final ch = _WsChannel();
+      DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+        Timer(const Duration(milliseconds: 10),
+            () => ch.incoming.add('{"wire":"snapshot"}'));
+        return ch;
+      };
+      addTearDown(() => DaemonClient.wsConnector = null);
+      final client = _Client(const [])
+        ..sessionList = [
+          _deskSession({
+            'type': 'approval',
+            'tool': 'bash',
+            'text':
+                'uses vault secret(s) [TEST_VAULT_KEY] — TEST_VAULT_KEY="\$TEST_VAULT_KEY" snippet tool message.send to=human',
+            'command':
+                'TEST_VAULT_KEY="\$TEST_VAULT_KEY" snippet tool message.send to=human',
+          }),
+        ];
+      await _open(t, const [], client: client);
+
+      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Deny'), findsOneWidget);
+      expect(find.text('TEST_VAULT_KEY'), findsWidgets);
+      final allowY = t.getTopLeft(find.text('Allow once')).dy;
+      final composerY = t.getTopLeft(find.byType(TextField).last).dy;
+      expect(allowY, lessThan(composerY));
+
+      await t.tap(find.text('Allow once'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(milliseconds: 50));
+      final sent = jsonDecode(ch.sent.single as String) as Map;
+      expect(sent['kind'], 'approve');
+      expect(sent['via'], 'desk');
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a relayed pending desk approval is not duplicated', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final thread = [
+        _ev(1, 'agent', 'Run flutter test', {
+          'approval': {
+            'session': 'inbox-growth',
+            'tool': 'bash',
+            'summary': 'flutter test',
+            'approval_id': '9:2026-12-07',
+          },
+        }),
+      ];
+      final client = _Client(thread)
+        ..sessionList = [
+          _deskSession({
+            'type': 'approval',
+            'id': '9:2026-12-07',
+            'tool': 'bash',
+            'text': 'flutter test',
+          }),
+        ];
+      await _open(t, thread, client: client);
+
+      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Deny'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a stale relayed approval does not hide a newer live ask',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final thread = [
+        _ev(1, 'agent', 'Run flutter test', {
+          'approval': {
+            'session': 'inbox-growth',
+            'tool': 'bash',
+            'summary': 'flutter test',
+            'approval_id': '8:2026-12-07',
+          },
+        }),
+      ];
+      final client = _Client(thread)
+        ..sessionList = [
+          _deskSession({
+            'type': 'approval',
+            'id': '9:2026-12-07',
+            'tool': 'bash',
+            'text': 'flutter test',
+          }),
+        ];
+      await _open(t, thread, client: client);
+
+      expect(find.text('Allow once'), findsNWidgets(2));
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('simple desk question answers in agent chat', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final ch = _WsChannel();
+      DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+        Timer(const Duration(milliseconds: 10),
+            () => ch.incoming.add('{"wire":"snapshot"}'));
+        return ch;
+      };
+      addTearDown(() => DaemonClient.wsConnector = null);
+      final client = _Client(const [])
+        ..sessionList = [
+          _deskSession({
+            'type': 'question',
+            'text': 'Which deployment target?',
+            'choices': [
+              {'label': 'Staging', 'value': 'staging'},
+              {'label': 'Production', 'value': 'prod'},
+            ],
+          }),
+        ];
+      await _open(t, const [], client: client);
+
+      expect(find.text('Which deployment target?'), findsOneWidget);
+      await t.tap(find.text('Staging'));
+      await t.pump();
+      await t.tap(find.text('Answer Staging'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(milliseconds: 50));
+      final sent = jsonDecode(ch.sent.single as String) as Map;
+      expect(sent['kind'], 'answer');
+      expect(sent['value'],
+          'Which deployment target?\n→ Staging');
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('multi-question desk ask deep-links instead of partial actions',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final client = _Client(const [])
+        ..sessionList = [
+          _deskSession({
+            'type': 'question',
+            'text': 'Which deployment target?',
+            'more': 1,
+          }),
+        ];
+      await _open(t, const [], client: client);
+
+      expect(find.text('Answer in the desk session'), findsOneWidget);
+      expect(find.text('Open desk'), findsOneWidget);
+      expect(find.textContaining('+1 more question in the desk session'),
+          findsOneWidget);
+      expect(find.text('Send'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('resolved desk ask disappears after session refresh', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final client = _Client(const [])
+        ..sessionList = [
+          _deskSession({'type': 'approval', 'tool': 'bash', 'text': 'flutter test'}),
+        ];
+      await _open(t, const [], client: client);
+      expect(find.text('Allow once'), findsOneWidget);
+      final calls = client.sessionsCalls;
+
+      client.sessionList = [
+        _deskSession(const {}, status: 'running'),
+      ];
+      client.deviceEvents.add({
+        'kind': 'session',
+        'session': 'inbox-growth',
+        'status': 'running',
+      });
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pump();
+
+      expect(client.sessionsCalls, greaterThan(calls));
+      expect(find.text('Allow once'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  testWidgets('in-review desk state without an ask is not docked', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final client = _Client(const [])
+      ..sessionList = [
+        _deskSession(const {}, status: 'in_review'),
+      ];
+    await _open(t, const [], client: client);
+
+    expect(find.text('Allow once'), findsNothing);
+    expect(find.text('Open desk'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets(

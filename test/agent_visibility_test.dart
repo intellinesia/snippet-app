@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/agent_directory.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/crew_status.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
 import 'package:snippet/screens/mobile_home/home_data.dart';
@@ -114,6 +115,42 @@ void main() {
 
     expect(find.text('Scottie'), findsOneWidget);
     expect(find.textContaining('Standing by'), findsWidgets);
+  });
+
+  testWidgets('All agents shows an active desk presence as working',
+      (tester) async {
+    final payload = marketScoutPayload()
+      ..['presence'] = {
+        'state': 'working',
+        'detail': 'Triaging the desk',
+        'session': 'inbox-market-scout',
+        'since': DateTime.now().toUtc().toIso8601String(),
+      };
+    final client = _VisibilityClient('https://agent-surface.invalid');
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: QuietAgentsScreen(
+          client: client,
+          agents: [CoordinationAgent.fromJson(payload)],
+          sessions: const [],
+          groups: const [],
+          onOpenAgent: (_) {},
+          onOpenLead: () {},
+        ),
+      ),
+    ));
+    await tester.pump();
+
+    final filters = tester.widget<MkFilterGroup<AllFilter>>(
+        find.byType(MkFilterGroup<AllFilter>));
+    expect(
+        filters.options.firstWhere((o) => o.value == AllFilter.working).count,
+        1);
+    expect(
+        filters.options.firstWhere((o) => o.value == AllFilter.idle).count, 0);
+    expect(find.textContaining('Triaging the desk'), findsOneWidget);
+    expect(find.byType(MkStateMark), findsOneWidget);
   });
 
   testWidgets('agent build completion refreshes the shared directory',

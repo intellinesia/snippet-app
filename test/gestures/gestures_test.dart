@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart' as flutter_test
 import 'package:snippet/api.dart';
 import 'package:snippet/gesture_physics.dart';
 import 'package:snippet/media_views.dart';
+import 'package:snippet/menu_widgets.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/mobile_shell.dart';
 import 'package:snippet/screens/shell_models.dart';
@@ -222,6 +223,44 @@ void main() {
       await t.flingFrom(p, const Offset(0, 60), 2000);
       await t.pumpAndSettle();
       expect(find.byKey(const Key('body')), findsNothing);
+    });
+
+    testWidgets('a held header drag carries the whole sheet surface',
+        (t) async {
+      await open(t);
+      final surface = find.byType(AppSheetSurface);
+      final body = find.byKey(const Key('body'));
+      final surfaceTop = t.getTopLeft(surface).dy;
+      final bodyTop = t.getTopLeft(body).dy;
+      final restGap = bodyTop - surfaceTop;
+      expect(restGap, closeTo(0, .5));
+
+      final drag = await t.startGesture(Offset(200, bodyTop + 20));
+      await drag.moveBy(const Offset(0, 120));
+      await t.pump();
+
+      expect(t.getTopLeft(surface).dy, greaterThan(surfaceTop + 100));
+      expect(t.getTopLeft(body).dy - t.getTopLeft(surface).dy,
+          closeTo(restGap, .5));
+
+      await drag.up();
+      await t.pumpAndSettle();
+      expect(body, findsOneWidget);
+      expect(t.getTopLeft(surface).dy, closeTo(surfaceTop, .5));
+      expect(t.getTopLeft(body).dy, closeTo(bodyTop, .5));
+    });
+
+    testWidgets('sheet content clears the bottom system inset', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(393, 852);
+      t.view.padding = const FakeViewPadding(bottom: 24);
+      addTearDown(t.view.reset);
+
+      await open(t);
+      final surfaceBottom = t.getRect(find.byType(AppSheetSurface)).bottom;
+      final bodyBottom = t.getRect(find.byKey(const Key('body'))).bottom;
+      expect(surfaceBottom, closeTo(852, .5));
+      expect(bodyBottom, closeTo(852 - 24, .5));
     });
   });
 }

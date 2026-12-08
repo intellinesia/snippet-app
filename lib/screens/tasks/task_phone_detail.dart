@@ -499,44 +499,58 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     final label = busy
         ? 'Marking done'
         : (review ? 'Approve and mark done' : 'Mark done');
-    final h = MK.bigButton;
+    final fill = busy
+        ? AppColors.surface2
+        : review
+            ? AppColors.fg1
+            : AppColors.surface3;
+    final ink = busy
+        ? AppColors.fg2
+        : review
+            ? MK.onPrimary
+            : AppColors.fg1;
     return Padding(
-      padding: EdgeInsets.fromLTRB(_gutter, 8, _gutter, 16),
-      child: Semantics(
-        button: true,
-        enabled: !busy,
-        label: label,
-        excludeSemantics: true,
-        child: TapDetector(
-          key: const ValueKey('mark-done'),
-          behavior: HitTestBehavior.opaque,
-          onTap: busy
-              ? null
-              : () => _setStatus(TaskStatus.done, done: 'Marked done'),
-          child: Container(
-            constraints: BoxConstraints(minHeight: h),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: busy ? AppColors.surface2 : AppColors.fg1,
-                borderRadius: BorderRadius.circular(h / 2)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (busy)
-                MkMorph(size: 16, color: AppColors.fg2)
-              else
-                AppIcon('check', size: 18, color: MK.onPrimary),
-              const SizedBox(width: 8),
-              Flexible(
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.35,
-                  child: Text(label,
-                      textAlign: TextAlign.center,
-                      style: sans(16,
-                          weight: kAndroidLook ? W.label : FontWeight.w600,
-                          color: busy ? AppColors.fg2 : MK.onPrimary)),
-                ),
+      padding: EdgeInsets.fromLTRB(_gutter, 4, _gutter, 16),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Semantics(
+          button: true,
+          enabled: !busy,
+          label: label,
+          excludeSemantics: true,
+          child: TapDetector(
+            key: const ValueKey('mark-done'),
+            behavior: HitTestBehavior.opaque,
+            onTap: busy
+                ? null
+                : () => _setStatus(TaskStatus.done, done: 'Marked done'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Container(
+                height: MK.pill,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                decoration: BoxDecoration(
+                    color: fill, borderRadius: BorderRadius.circular(20)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (busy)
+                    MkMorph(size: 15, color: ink)
+                  else
+                    AppIcon('check', size: 17, color: ink),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.35,
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: sans(14.5, weight: W.label, color: ink)),
+                    ),
+                  ),
+                ]),
               ),
-            ]),
+            ),
           ),
         ),
       ),

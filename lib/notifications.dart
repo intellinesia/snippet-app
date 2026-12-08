@@ -317,13 +317,16 @@ bool _isStatusLine(String? text) =>
 
 /// Stable across launches (unlike String.hashCode) so a chat keeps one
 /// notification that accumulates messages.
-int sessionNotificationId(String machine, String session) {
+int stableNotificationHash(String value) {
   var h = 0x811c9dc5;
-  for (final c in '$machine|$session'.codeUnits) {
+  for (final c in value.codeUnits) {
     h = ((h ^ c) * 0x01000193) & 0xffffffff;
   }
-  return 0x40000000 | (h & 0x3fffffff);
+  return h;
 }
+
+int sessionNotificationId(String machine, String session) =>
+    0x40000000 | (stableNotificationHash('$machine|$session') & 0x3fffffff);
 
 String _sessionOf(Map<String, dynamic> data) {
   final dest = data['destination'];

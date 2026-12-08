@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_phone_detail.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -103,10 +104,16 @@ void main() {
         expect(tester.widget<Text>(find.text('Re-QA toast principle')).style!.fontSize, 24);
         expect(title.dx, 16);
         final btn = tester.getRect(find.byKey(const ValueKey('mark-done')));
-        expect(btn.width, w - 32);
-        expect(btn.height, greaterThanOrEqualTo(48));
-        expect(btn.left, 16);
+        expect(btn.width, lessThan(300));
+        expect(btn.height, 48);
+        expect(btn.right, w - 16);
         expect(852 - btn.bottom, 16);
+        final visual = tester.getRect(find
+            .descendant(
+                of: find.byKey(const ValueKey('mark-done')),
+                matching: find.byType(Container))
+            .first);
+        expect(visual.height, 40);
         expect(find.text('Approve and mark done'), findsOneWidget);
         // tags
         final tag = tester.getRect(find.text('Review').first);
@@ -158,6 +165,25 @@ void main() {
       expect(find.byType(DraggableScrollableSheet), findsNothing);
     });
   }
+
+  phoneTest('review keeps the primary fill while doing stays tonal', (tester) async {
+    Future<(Color, Color)> colours(String status) async {
+      await pump(tester, Fake(row(status, desc: '')), 393, 1);
+      final container = tester.widget<Container>(find
+          .descendant(
+              of: find.byKey(const ValueKey('mark-done')),
+              matching: find.byType(Container))
+          .first);
+      final decoration = container.decoration as BoxDecoration;
+      final text = tester.widget<Text>(find.descendant(
+          of: find.byKey(const ValueKey('mark-done')),
+          matching: find.byType(Text)));
+      return (decoration.color!, text.style!.color!);
+    }
+
+    expect(await colours('in_progress'), (AppColors.surface3, AppColors.fg1));
+    expect(await colours('in_review'), (AppColors.fg1, MK.onPrimary));
+  });
 
   phoneTest('mark done completes and refusal toasts', (tester) async {
     final ok = Fake(row('in_progress'));

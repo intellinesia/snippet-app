@@ -220,6 +220,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       client: widget.client,
       key: widget.groupsKey ?? 'groups',
       fetch: widget.client.groups,
+      revalidateOn: Swr.coordination,
       onChange: () {
         if (mounted) setState(() {});
       },

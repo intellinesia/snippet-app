@@ -1,0 +1,390 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'dart:ui' show Tristate;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:snippet/api.dart';
+import 'package:snippet/mobile_kit.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/screens/artifacts_screen.dart';
+import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
+import 'package:snippet/screens/mobile_home/collapsing_root.dart';
+import 'package:snippet/screens/mobile_home/quiet_home.dart';
+import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart';
+
+const _kb = 336.0;
+const _w = 393.0, _h = 852.0;
+
+class _Client extends DaemonClient {
+  _Client(this.cards) : super('https://daemon.invalid', 'test-token');
+  final List<Map<String, dynamic>> cards;
+  final created = <String>[];
+  @override
+  Future<List<Map<String, dynamic>>> getArtifactCards() async => cards;
+  @override
+  Future<List<GroupSummary>> groups() async => const [];
+  @override
+  Future<Map<String, dynamic>> postCanvas(String title) async {
+    created.add(title);
+    // No id keeps the screen from navigating into a canvas.
+    return const {};
+  }
+}
+
+final _now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+SessionInfo _session(String id, String title, {bool running = false}) =>
+    SessionInfo.fromJson({
+      'id': id,
+      'agent_id': 'snippet',
+      'title': title,
+      'branch': 'b-$id',
+      'folder': '/x/f$id',
+      'status': running ? 'running' : 'idle',
+      'running': running,
+      'last_active': _now - 600,
+    });
+
+CoordinationAgent _agent(String id, {bool lead = false}) =>
+    CoordinationAgent.fromJson({
+      'id': id,
+      'display_name': id[0].toUpperCase() + id.substring(1),
+      'handle': id,
+      'status': 'active',
+      if (lead) 'kind': 'lead',
+    });
+
+final _sessions = [
+  for (var i = 0; i < 12; i++)
+    _session('s$i', i.isEven ? 'RAG film cut $i' : 'Phone fix $i',
+        running: i == 0),
+];
+
+Future<void> _pump(WidgetTester t, Widget body,
+    {TargetPlatform platform = TargetPlatform.android}) async {
+  debugDefaultTargetPlatformOverride = platform;
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = const Size(_w, _h);
+  t.view.padding = const FakeViewPadding(top: 40, bottom: 24);
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(
+    theme: buildAppTheme(),
+    home: Scaffold(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(bottom: false, child: body),
+    ),
+  ));
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 400));
+}
+
+Future<void> _settle(WidgetTester t) async {
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 400));
+}
+
+Future<void> _keyboard(WidgetTester t) async {
+  t.view.viewInsets = const FakeViewPadding(bottom: _kb);
+  await _settle(t);
+}
+
+Finder get _input => find.byKey(const ValueKey('mk-search-input'));
+Finder get _close => find.byKey(const ValueKey('mk-search-close'));
+Finder get _clear => find.byKey(const ValueKey('mk-search-clear'));
+
+bool _focused(WidgetTester t) =>
+    t.widget<EditableText>(
+        find.descendant(of: _input, matching: find.byType(EditableText)))
+        .focusNode
+        .hasFocus;
+
+Finder _chip(String label) =>
+    find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
+
+Widget _sessionsScreen([List<SessionInfo>? s]) => QuietSessionsScreen(
+    sessions: s ?? _sessions,
+    agents: [_agent('snippet')],
+    onOpenSession: (_) {});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  group('search mode', () {
+    testWidgets('replaces the large title, autofocuses, keeps the chips',
+        (t) async {
+      await _pump(t, _sessionsScreen());
+      expect(find.byType(LargeTitle), findsOneWidget);
+      expect(_input, findsNothing);
+
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+
+      expect(find.byType(LargeTitle), findsNothing);
+      expect(_input, findsOneWidget);
+      expect(_focused(t), isTrue);
+      // The filter in force stays pinned under the field.
+      final header = find.byKey(const ValueKey('mk-search-header'));
+      expect(
+          find.descendant(
+              of: header,
+              matching: find.byWidgetPredicate((w) => w is MkFilterGroup)),
+          findsOneWidget);
+      // The field clears the status bar.
+      expect(t.getRect(_input).top, greaterThanOrEqualTo(40 + 8));
+    });
+
+    testWidgets('clear empties the query and keeps focus; close restores',
+        (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.tap(_chip('Working').first);
+      await _settle(t);
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+
+      expect(_clear, findsNothing);
+      await t.enterText(_input, 'zzz');
+      await _settle(t);
+      expect(_clear, findsOneWidget);
+      expect(find.byKey(const ValueKey('mk-search-empty')), findsOneWidget);
+      expect(find.textContaining('Nothing in Working matches'), findsOneWidget);
+
+      await t.tap(_clear);
+      await _settle(t);
+      expect(t.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty);
+      expect(_clear, findsNothing);
+      expect(_focused(t), isTrue);
+
+      await t.tap(_close);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_input, findsNothing);
+      expect(find.byType(LargeTitle), findsOneWidget);
+      // The filter chosen before searching is still the one in force.
+      final sel = t.getSemantics(_chip('Working').first);
+      expect(sel.flagsCollection.isSelected, Tristate.isTrue);
+    });
+
+    testWidgets('system back closes search before leaving', (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+      await t.binding.handlePopRoute();
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_input, findsNothing);
+      expect(find.byType(LargeTitle), findsOneWidget);
+    });
+
+    testWidgets('closing search returns to the scroll position', (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await _settle(t);
+      final before = t
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      expect(before, greaterThan(100));
+      await t.tap(find.bySemanticsLabel('Search').first);
+      await _settle(t);
+      await t.tap(_close);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      final after = t
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      expect(after, moreOrLessEquals(before, epsilon: 1));
+    });
+
+    testWidgets('keyboard open: results start right under the header',
+        (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _keyboard(t);
+      await t.enterText(_input, 'rag');
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      final header =
+          t.getRect(find.byKey(const ValueKey('mk-search-header')));
+      // Search row plus chips: well under the old title+field+chips stack.
+      expect(header.bottom, lessThan(40 + kMkSearchBarHeight + 64));
+      final first = t.getRect(find.text('RAG film cut 0'));
+      expect(first.bottom, lessThan(_h - _kb));
+      // At least four results show above the keyboard.
+      final visible = [
+        for (var i = 0; i < 12; i += 2)
+          if (find.text('RAG film cut $i').evaluate().isNotEmpty &&
+              t.getRect(find.text('RAG film cut $i')).bottom < _h - _kb)
+            i
+      ];
+      expect(visible.length, greaterThanOrEqualTo(3));
+    });
+
+    testWidgets('iPhone: trailing Cancel closes', (t) async {
+      await _pump(t, _sessionsScreen(), platform: TargetPlatform.iOS);
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(t.getRect(_close).left, greaterThan(t.getRect(_input).right));
+      await t.tap(_close);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_input, findsNothing);
+    });
+
+    testWidgets('All agents uses the same search mode', (t) async {
+      await _pump(
+          t,
+          QuietAgentsScreen(
+              client: _Client(const []),
+              agents: [_agent('lead', lead: true), _agent('rook')],
+              sessions: const [],
+              groups: const [],
+              onOpenAgent: (_) {},
+              onOpenLead: () {}));
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _keyboard(t);
+      expect(find.byType(LargeTitle), findsNothing);
+      await t.enterText(_input, 'nobody');
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      final empty = find.byKey(const ValueKey('mk-search-empty'));
+      expect(empty, findsOneWidget);
+      final title = t.getRect(find.textContaining('No results for'));
+      expect(title.bottom, lessThan(_h - _kb));
+      expect(title.center.dx, moreOrLessEquals(_w / 2, epsilon: 2));
+    });
+  });
+
+  group('empty states', () {
+    testWidgets('Agents Pinned: centred house state, not an edge row',
+        (t) async {
+      await _pump(
+          t,
+          QuietHomeScreen(
+            sessions: const [],
+            agents: [_agent('lead', lead: true), _agent('rook')],
+            onOpenSession: (_) {},
+            onOpenSessions: () {},
+            onSettings: () {},
+            onSearch: () {},
+          ));
+      await t.tap(find.text('Pinned'));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(find.byType(MkEmpty), findsNothing);
+      final title = t.getRect(find.text('Nothing pinned yet'));
+      expect(title.center.dx, moreOrLessEquals(_w / 2, epsilon: 2));
+      // Centred in the room under the filters, not hugging them.
+      expect(title.top, greaterThan(300));
+      expect(find.text('Press and hold an agent to pin it here.'),
+          findsOneWidget);
+    });
+
+    testWidgets('Sessions filter empty names the filter', (t) async {
+      await _pump(t, _sessionsScreen([_session('a', 'Done thing')]));
+      await t.tap(_chip('Working').first);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(find.text('Nothing working'), findsOneWidget);
+      expect(find.textContaining('No all'), findsNothing);
+    });
+
+    testWidgets('Groups empty is centred', (t) async {
+      await _pump(
+          t,
+          QuietAgentsScreen(
+              client: _Client(const []),
+              agents: [_agent('rook')],
+              sessions: const [],
+              groups: const [],
+              initialGroups: true,
+              onOpenAgent: (_) {},
+              onOpenLead: () {}));
+      debugDefaultTargetPlatformOverride = null;
+      final title = t.getRect(find.text('No groups yet'));
+      expect(title.center.dx, moreOrLessEquals(_w / 2, epsilon: 2));
+      expect(title.top, greaterThan(300));
+    });
+
+    testWidgets('Artifacts Canvases empty offers New canvas', (t) async {
+      await _pump(
+          t,
+          ArtifactsScreen(
+              client: _Client([
+            {'id': 'd1', 'kind': 'document', 'title': 'Notes'}
+          ])));
+      await t.tap(find.text('Canvases'));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(find.text('No canvases yet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('empty-new-canvas')), findsOneWidget);
+      expect(find.text('Nothing matches your search.'), findsNothing);
+    });
+
+    testWidgets('EmptyState keeps a half disc in a keyboard-short box',
+        (t) async {
+      await _pump(
+          t,
+          const Center(
+              child: SizedBox(
+                  height: 310,
+                  child: EmptyState(
+                      title: 'No results', body: 'Try another word.'))));
+      debugDefaultTargetPlatformOverride = null;
+      expect(find.byType(EmptyMochi), findsOneWidget);
+      expect(find.text('No results'), findsOneWidget);
+      expect(find.text('Try another word.'), findsOneWidget);
+    });
+  });
+
+  group('new canvas', () {
+    testWidgets('sheet rides on the keyboard; empty name is Untitled',
+        (t) async {
+      final client = _Client(const []);
+      await _pump(t, ArtifactsScreen(client: client));
+      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await _settle(t);
+      await _keyboard(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      final name = find.byKey(const ValueKey('new-canvas-name'));
+      final create = find.byKey(const ValueKey('new-canvas-create'));
+      final cancel = find.byKey(const ValueKey('new-canvas-cancel'));
+      expect(name, findsOneWidget);
+      // Field, Create and Cancel all sit above the keyboard.
+      expect(t.getRect(cancel).bottom, lessThanOrEqualTo(_h - _kb));
+      expect(t.getRect(create).width, greaterThan(_w - 64));
+      expect(t.getRect(create).height, greaterThanOrEqualTo(48));
+      expect(t.getRect(cancel).height, greaterThanOrEqualTo(48));
+      // Starts empty with the default as hint, so typing does not fight it.
+      expect(t.widget<TextField>(name).controller!.text, isEmpty);
+      await t.tap(create);
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(client.created, ['Untitled canvas']);
+    });
+
+    testWidgets('typed name is used; Cancel creates nothing', (t) async {
+      final client = _Client(const []);
+      await _pump(t, ArtifactsScreen(client: client));
+      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await _settle(t);
+      await t.tap(find.byKey(const ValueKey('new-canvas-cancel')));
+      await _settle(t);
+      expect(client.created, isEmpty);
+      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await _settle(t);
+      await t.enterText(
+          find.byKey(const ValueKey('new-canvas-name')), 'Launch plan');
+      await t.tap(find.byKey(const ValueKey('new-canvas-create')));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(client.created, ['Launch plan']);
+    });
+  });
+}

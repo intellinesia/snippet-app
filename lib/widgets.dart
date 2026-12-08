@@ -2410,10 +2410,17 @@ class EmptyState extends StatelessWidget {
     final full = phone ? (big ? 168.0 : 148.0) : (big ? 120.0 : 96.0);
     Widget block(BoxConstraints c) {
       final bounded = c.maxHeight.isFinite;
-      // Text and action need roughly this much; the disc takes what is left.
-      final textH = (phone ? 150.0 : 110.0) + (action != null ? 60 : 0);
+      // Text and action need roughly this much at the reader's text size
+      // (the action clamps at 1.35x); the disc takes what is left.
+      final ts = MediaQuery.textScalerOf(context);
+      final textH = ts.scale(phone ? 150.0 : 110.0) +
+          (action != null ? 60 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
       var disc = full;
       if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
+      // Phone: a half disc before none, so a keyboard-short box keeps it.
+      if (phone && bounded && c.maxHeight < disc + textH + 24) {
+        disc = full * 0.5;
+      }
       if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
       if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
       final inner = Padding(

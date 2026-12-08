@@ -331,37 +331,50 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     } catch (_) {}
   }
 
-  List<GroupSummary> _heroGroups = const [];
-  DateTime? _heroGroupsAt;
+  Swr<List<GroupSummary>>? _heroGroupFeed;
+  DaemonClient? _heroGroupClient;
   Swr<List<CoordinationAgent>>? _heroAgentFeed;
   DaemonClient? _heroAgentClient;
 
   List<CoordinationAgent> get _heroAgents =>
       _heroAgentFeed?.data ?? const <CoordinationAgent>[];
+  List<GroupSummary> get _heroGroups =>
+      _heroGroupFeed?.data ?? const <GroupSummary>[];
 
   void _syncHeroAgentFeed() {
     final client = kMobile ? widget.client : null;
-    if (identical(client, _heroAgentClient)) return;
-    _heroAgentFeed?.dispose();
-    _heroAgentClient = client;
-    _heroAgentFeed = client == null
-        ? null
-        : watchCoordinationAgents(client, onChange: () {
-            if (mounted) setState(() {});
-          });
+    if (!identical(client, _heroAgentClient)) {
+      _heroAgentFeed?.dispose();
+      _heroAgentClient = client;
+      _heroAgentFeed = client == null
+          ? null
+          : watchCoordinationAgents(client, onChange: () {
+              if (mounted) setState(() {});
+            });
+    }
+    if (!identical(client, _heroGroupClient)) {
+      _heroGroupFeed?.dispose();
+      _heroGroupClient = client;
+      _heroGroupFeed = client == null
+          ? null
+          : Swr<List<GroupSummary>>(
+              client: client,
+              key: 'groups',
+              fetch: client.groups,
+              revalidateOn: Swr.coordination,
+              onChange: () {
+                if (mounted) setState(() {});
+              },
+            );
+    }
   }
 
-  Future<void> _loadHeroAgents() async {
-    final client = widget.client;
-    final at = _heroGroupsAt;
-    final now = DateTime.now();
-    if (client == null) return;
-    if (at != null && now.difference(at) < const Duration(minutes: 1)) return;
-    _heroGroupsAt = now;
-    try {
-      final g = await client.groups();
-      if (mounted) setState(() => _heroGroups = g);
-    } catch (_) {}
+  void _loadHeroAgents() {
+    // Called from initState/didUpdateWidget: a synchronous revalidate notifies
+    // every listener of the shared groups entry mid-build.
+    scheduleMicrotask(() {
+      if (mounted) unawaited(_heroGroupFeed?.revalidate());
+    });
   }
 
   Future<bool> _decideHero(SessionInfo s, bool approve) async {
@@ -488,6 +501,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     Drafts.instance.removeListener(_onDrafts);
     Pins.instance.removeListener(_onDrafts);
     _heroAgentFeed?.dispose();
+    _heroGroupFeed?.dispose();
     _homeAnimC?.dispose();
     _renameCtl.dispose();
     _renameFocus.dispose();

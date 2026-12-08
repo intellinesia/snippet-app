@@ -17,8 +17,18 @@ class CollapsingRoot extends StatefulWidget {
       required this.title,
       required this.child,
       this.actions = const [],
-      this.leading});
+      this.leading,
+      this.searchBar,
+      this.searchContext});
   final String title;
+
+  /// While set, the list is in search mode: this bar (an [MkSearchBar])
+  /// replaces the actions bar, and the screen leaves its large title out.
+  final Widget? searchBar;
+
+  /// Pinned under [searchBar] so the filter in force stays in view (the
+  /// screen's chip row).
+  final Widget? searchContext;
 
   /// Optional back target before the bar title (pushed tab roots).
   final Widget? leading;
@@ -31,6 +41,34 @@ class CollapsingRoot extends StatefulWidget {
 
 class _CollapsingRootState extends State<CollapsingRoot> {
   bool _collapsed = false;
+  // The list's position, so closing search returns where the user was.
+  final _scroll = ScrollController();
+  double _beforeSearch = 0;
+
+  bool get _searching => widget.searchBar != null;
+
+  @override
+  void didUpdateWidget(CollapsingRoot old) {
+    super.didUpdateWidget(old);
+    final was = old.searchBar != null;
+    if (was == _searching) return;
+    if (_searching) {
+      _beforeSearch = _scroll.hasClients ? _scroll.offset : 0;
+      _collapsed = false;
+    }
+    final to = _searching ? 0.0 : _beforeSearch;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final p = _scroll.position;
+      _scroll.jumpTo(to.clamp(p.minScrollExtent, p.maxScrollExtent));
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
@@ -114,8 +152,47 @@ class _CollapsingRootState extends State<CollapsingRoot> {
         ]),
       ),
     );
-    final list = NotificationListener<ScrollNotification>(
-        onNotification: _onScroll, child: widget.child);
+    final list = PrimaryScrollController(
+      controller: _scroll,
+      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+      child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll, child: widget.child),
+    );
+    if (_searching) {
+      // Search mode: one pinned block, search row then filter context, on
+      // the page colour with a hairline; the list gets the rest.
+      final inset = a ? StatusInset.of(context) : 0.0;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Stack(clipBehavior: Clip.none, children: [
+          if (inset > 0)
+            Positioned(
+                top: -inset,
+                height: inset,
+                left: 0,
+                right: 0,
+                child: ColoredBox(color: AppColors.bg)),
+          DecoratedBox(
+            key: const ValueKey('mk-search-header'),
+            decoration: BoxDecoration(
+              color: AppColors.bg,
+              border: Border(
+                  bottom: BorderSide(width: 0.5, color: MK.hairline)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(
+                  bottom: widget.searchContext == null ? 0 : 8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    widget.searchBar!,
+                    if (widget.searchContext != null) widget.searchContext!,
+                  ]),
+            ),
+          ),
+        ]),
+        Expanded(child: list),
+      ]);
+    }
     if (a) {
       // Board: the tonal fill runs up behind the status bar, which the host
       // SafeArea has already consumed, so paint that strip above the bar.
