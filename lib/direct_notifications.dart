@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'chat/unsend.dart' show isUnsentEvent;
 import 'models.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
@@ -35,6 +36,13 @@ bool isDirectMessageFrame(Object? frame) {
   final e = frame['event'];
   if (e is! Map || e['event_type'] != 'direct_message.sent') return false;
   final thread = '${e['thread_id'] ?? ''}';
+  return thread.startsWith('direct:') && thread.contains('human:local');
+}
+
+/// True for a live frame unsending a message in a chat with an agent.
+bool isDirectUnsentFrame(Object? frame) {
+  if (frame is! Map || frame['kind'] != 'message_unsent') return false;
+  final thread = '${frame['thread_id'] ?? ''}';
   return thread.startsWith('direct:') && thread.contains('human:local');
 }
 
@@ -111,8 +119,8 @@ Future<void> _sync(
       if (!reach.channel('push').enabled) continue;
     } catch (_) {}
     final page =
-        await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 1);
-    final last = page.events.lastOrNull;
+        await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 5);
+    final last = page.events.where((e) => !isUnsentEvent(e)).lastOrNull;
     if (last == null || last.actorKind == 'human') continue;
     final text = '${last.payload['body'] ?? ''}'.trim();
     if (text.isEmpty) continue;
@@ -144,6 +152,29 @@ Future<void> _sync(
     }
   }
   await prefs.setString(prefKey, jsonEncode(seen));
+}
+
+/// A message in [threadId] was unsent: take its chat notification down and
+/// forget what was notified, so the next sync reposts the newest message
+/// still unread, if any.
+Future<void> forgetDirectNotification(String url, String threadId) {
+  final next = (_runs[url] ?? Future<void>.value())
+      .catchError((Object _) {})
+      .then((_) async {
+    await _cancel(directNotificationId(url, threadId));
+    if (!kMobile) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final key = '$_prefPrefix$url';
+    final raw = prefs.getString(key);
+    if (raw == null) return;
+    final seen = _decode(raw);
+    if (seen.remove(threadId) != null) {
+      await prefs.setString(key, jsonEncode(seen));
+    }
+  });
+  _runs[url] = next;
+  return next;
 }
 
 /// The chat was read on this device: drop its count and notification now

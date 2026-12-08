@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../api.dart';
+import '../chat/unsend.dart';
 import '../models.dart';
 import '../swr.dart';
 
@@ -35,6 +36,11 @@ class CoordinationThreadState extends ChangeNotifier {
         unawaited(refresh());
         return;
       }
+      final unsent = MessageUnsentFrame.parse(frame);
+      if (unsent != null) {
+        if (unsent.concerns(threadId)) markUnsent(unsent.eventId);
+        return;
+      }
       if (frame['kind'] != 'coordination_event') return;
       try {
         final event = CoordinationEvent.fromJson(
@@ -59,7 +65,18 @@ class CoordinationThreadState extends ChangeNotifier {
 
   int _replayCursor = 0;
   int get cursor => _replayCursor;
-  List<CoordinationEvent> get visibleEvents => List.unmodifiable(events);
+  final Set<String> _unsentIds = {};
+
+  /// Events to draw: unsent messages keep their place in [events] (and the
+  /// replay cursor) but are never shown.
+  List<CoordinationEvent> get visibleEvents =>
+      List.unmodifiable(withoutUnsent(events, _unsentIds));
+
+  /// Hides [eventId] now, ahead of the reload that brings its redacted copy.
+  void markUnsent(String eventId) {
+    if (!_unsentIds.add(eventId)) return;
+    notifyListeners();
+  }
 
   Future<void> refresh() async {
     if (loading) return;

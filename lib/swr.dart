@@ -243,6 +243,7 @@ class Swr<T> {
   static bool coordination(DeviceEventFrame e) =>
       e['kind'] == 'coordination_event' ||
       e['kind'] == 'coordination_event_updated' ||
+      e['kind'] == 'message_unsent' ||
       GroupReceiptFrame.parse(e) != null;
 
   static bool _sameThread(String a, String b) =>
@@ -250,6 +251,13 @@ class Swr<T> {
 
   static bool coordinationForThread(DeviceEventFrame e, String? threadId) {
     if (e['kind'] == 'coordination_event') return true;
+    if (e['kind'] == 'message_unsent') {
+      final thread = '${e['thread_id'] ?? ''}'.trim();
+      return thread.isEmpty ||
+          threadId == null ||
+          threadId.isEmpty ||
+          _sameThread(thread, threadId);
+    }
     final receipt = GroupReceiptFrame.parse(e);
     if (e['kind'] != 'coordination_event_updated' && receipt == null) {
       return false;

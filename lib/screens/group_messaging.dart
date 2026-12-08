@@ -51,6 +51,8 @@ import 'agent_questions_card.dart' show isQuestionAnswerEcho;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
+import '../chat/unsend.dart';
+import '../chat/unsend_action.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -1013,6 +1015,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   /// Sent but not yet in a fetched list; merged back so a refetch can't hide.
   final List<CoordinationEvent> _pending = [];
+
+  // Unsent here or by a live frame; hidden until a reload brings the redacted copy.
+  final Set<String> _unsentIds = {};
+  StreamSubscription<dynamic>? _unsentSub;
   // Sent here this session: their bubble gets the text-flight animation.
   final Set<String> _sendInIds = {};
   final GlobalKey _inputFieldKey = GlobalKey();
@@ -1077,8 +1083,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           e['kind'] == 'session_decision',
       onChange: _sync,
     );
-    _events = _thread.data ?? const [];
+    _events = withoutUnsent(_thread.data ?? const []);
     _loading = _thread.data == null;
+    _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
+      final unsent = MessageUnsentFrame.parse(frame);
+      if (unsent != null && unsent.concerns(widget.group.id)) {
+        _dropUnsent(unsent.eventId);
+      }
+    });
     if (_events.isNotEmpty) {
       _markUnreadBoundary();
       _jumpToBottom();
@@ -1090,6 +1102,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   @override
   void dispose() {
     DraftSink.unregister(this);
+    _unsentSub?.cancel();
     _thread.dispose();
     _kit.dispose();
     _attachments.dispose();
@@ -1206,7 +1219,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       _pending.removeWhere(
           (p) => ids.contains(p.eventId) || keys.contains(p.idempotencyKey));
     }
-    final merged = next == null ? null : [...next, ..._pending];
+    final merged =
+        next == null ? null : withoutUnsent([...next, ..._pending], _unsentIds);
     final hadNew = merged != null && merged.length > _events.length;
     final first = _events.isEmpty;
     setState(() {
@@ -1223,6 +1237,19 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   String _rowIdFor(CoordinationEvent e) =>
       e.eventId.isNotEmpty ? e.eventId : 'seq-${e.sequence}';
+
+  void _dropUnsent(String eventId) {
+    if (!mounted) return;
+    setState(() {
+      _unsentIds.add(eventId);
+      _events = withoutUnsent(_events, _unsentIds);
+      _pending.removeWhere((e) => e.eventId == eventId);
+      if (_replyTo?.eventId == eventId) _replyTo = null;
+    });
+  }
+
+  void _unsend(CoordinationEvent e) => unawaited(confirmAndUnsend(context,
+      client: widget.client, event: e, onGone: _dropUnsent));
 
   // The server only accepts a stored group post as `in_reply_to`.
   bool _canQuote(CoordinationEvent e) =>
@@ -2262,6 +2289,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                         ? () => _startReply(e)
                         : null,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
+                    onUnsend: canUnsend(e) && !_group.isArchived
+                        ? () => _unsend(e)
+                        : null,
                     onInfo: () => showGroupMessageInfo(
                       context,
                       event: e,

@@ -908,6 +908,23 @@ Future<void> cancelNotificationById(int id) async {
   } catch (_) {}
 }
 
+/// Cancels posted notifications whose payload carries one of [ids]. A
+/// stacked chat or session alert carries its newest notification's id.
+Future<void> cancelNotificationsWithIds(Set<String> ids) async {
+  if (ids.isEmpty || (!kCanNotify && !kMacOS)) return;
+  try {
+    final plugin = _mainNotif;
+    for (final item in await plugin.getActiveNotifications()) {
+      final raw = item.payload;
+      if (raw == null || item.id == null) continue;
+      final data = jsonDecode(raw);
+      if (data is Map && ids.contains('${data['notification_id'] ?? ''}')) {
+        await plugin.cancel(id: item.id!);
+      }
+    }
+  } catch (_) {}
+}
+
 Future<void> _cancelSessionNotification(
     String? instance, String session) async {
   try {

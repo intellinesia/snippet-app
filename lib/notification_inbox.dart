@@ -231,6 +231,27 @@ class NotificationInbox {
     return received;
   }
 
+  /// Removes revoked notifications for [instance] and returns each removed
+  /// notification id with the alert id it was posted under.
+  Future<Map<String, int>> revoke(String instance, Set<String> ids) =>
+      db.transaction<Map<String, int>>((tx) async {
+        final removed = <String, int>{};
+        for (final id in ids) {
+          final rows = await tx.query('inbox',
+              columns: ['id'],
+              where: 'id = ? AND instance = ?',
+              whereArgs: [id, instance]);
+          if (rows.isEmpty) continue;
+          final alert = await tx.query('alert_ids',
+              where: 'notification_id = ?', whereArgs: [id]);
+          if (alert.isNotEmpty) removed[id] = alert.single['alert_id'] as int;
+          await tx.delete('alert_ids',
+              where: 'notification_id = ?', whereArgs: [id]);
+          await tx.delete('inbox', where: 'id = ?', whereArgs: [id]);
+        }
+        return removed;
+      });
+
   Future<void> prune(String instance) => db.transaction((tx) async {
         await _prune(tx, instance, await _cursor(tx, instance));
       });

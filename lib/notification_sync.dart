@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'call_tracking.dart';
+import 'chat/unsend.dart' show revokedNotificationIds;
 import 'device_events.dart';
 import 'direct_notifications.dart';
 import 'macos_notch.dart';
@@ -33,6 +34,18 @@ class ForegroundNotificationQueue {
     final result = List<Map<String, dynamic>>.of(_pending);
     _pending.clear();
     return result;
+  }
+
+  final _revoked = StreamController<Set<String>>.broadcast(sync: true);
+
+  /// Notification ids withdrawn by the daemon; in-app cards drop them.
+  Stream<Set<String>> get revoked => _revoked.stream;
+
+  void revoke(Set<String> notificationIds) {
+    if (notificationIds.isEmpty) return;
+    _pending.removeWhere(
+        (p) => notificationIds.contains('${p['notification_id'] ?? ''}'));
+    _revoked.add(notificationIds);
   }
 }
 
@@ -65,6 +78,8 @@ Future<void> syncNotificationInstance(Instance instance,
       final page = await client.notificationsPage(
           sinceCreatedAt: since.createdAt, sinceEventId: since.eventId);
       final received = await inbox.ingest(key, since, page);
+      await revokeNotifications(key, revokedNotificationIds(page),
+          inbox: inbox);
       await presentNotifications(instance, inbox, received,
           background: background);
       if (page['has_more'] != true) break;
@@ -75,6 +90,42 @@ Future<void> syncNotificationInstance(Instance instance,
   });
   _fetches[key] = next;
   return next;
+}
+
+/// Test seam standing in for the platform cancel of one posted alert.
+@visibleForTesting
+Future<void> Function(int id)? debugRevokeCancel;
+
+/// Test seam standing in for the scan of posted alerts by notification id.
+@visibleForTesting
+Future<void> Function(Set<String> notificationIds)? debugRevokeActive;
+
+/// Withdraws notifications the daemon revoked (an unsent message's alerts):
+/// drops them from the inbox and in-app cards, and cancels what this device
+/// posted. Only ids this device ingested are acted on, so the 24 hour
+/// `revoked` list each replay repeats costs one query once handled.
+Future<void> revokeNotifications(String instanceUrl, Iterable<String> ids,
+    {NotificationInbox? inbox}) async {
+  final wanted = ids.toSet();
+  if (wanted.isEmpty) return;
+  final store = inbox ?? await NotificationInbox.open();
+  final removed = await store.revoke(instanceUrl, wanted);
+  if (removed.isEmpty) return;
+  final gone = removed.keys.toSet();
+  foregroundNotifications.revoke(gone);
+  for (final alert in removed.values) {
+    await (debugRevokeCancel?.call(alert) ?? cancelNotificationById(alert));
+  }
+  // A chat or session alert is posted under its stacked id, not the alert id.
+  await (debugRevokeActive?.call(gone) ?? cancelNotificationsWithIds(gone));
+}
+
+/// Handles live `notification_revoked` and `message_unsent` frames.
+Future<void> receiveRevokedNotifications(Instance instance, Object? message,
+    {NotificationInbox? inbox}) async {
+  final raw = message is String ? jsonDecode(message) : message;
+  await revokeNotifications(instance.url, revokedNotificationIds(raw),
+      inbox: inbox);
 }
 
 Future<void> receiveLiveNotification(Instance instance, Object? message,

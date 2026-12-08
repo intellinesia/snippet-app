@@ -808,6 +808,19 @@ class _DesktopShellState extends State<DesktopShell>
         unawaited(
             receiveLiveNotification(_active!, frame).catchError((Object _) {}));
       }
+      if ((kind == 'notification_revoked' || kind == 'message_unsent') &&
+          _active != null) {
+        unawaited(receiveRevokedNotifications(_active!, frame)
+            .catchError((Object _) {}));
+      }
+      if (isDirectUnsentFrame(frame) && _active != null) {
+        final url = _active!.url;
+        unawaited(forgetDirectNotification(url, '${frame['thread_id']}')
+            .catchError((Object _) {}));
+        _directDebounce?.cancel();
+        _directDebounce =
+            Timer(const Duration(milliseconds: 400), () => _syncDirect(c));
+      }
       if (kind == 'models' || kind == 'config') {
         c.invalidateConfig();
         modelsRevision.value++;
