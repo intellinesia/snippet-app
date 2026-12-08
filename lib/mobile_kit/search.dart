@@ -11,6 +11,32 @@ import 'tokens.dart';
 /// Height of the pinned search row that replaces a tab root's header.
 const double kMkSearchBarHeight = 64;
 
+/// How far search mode has opened, 0 to 1, for [MkSearchBar] to follow:
+/// [motion] is eased for size and position, [progress] stays linear for
+/// opacity. [CollapsingRoot] provides it; without one the bar shows open.
+class MkSearchReveal extends InheritedWidget {
+  const MkSearchReveal(
+      {super.key,
+      required this.motion,
+      required this.progress,
+      required super.child});
+  final Animation<double> motion;
+  final Animation<double> progress;
+
+  static MkSearchReveal? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MkSearchReveal>();
+
+  static Animation<double> motionOf(BuildContext context) =>
+      _of(context)?.motion ?? kAlwaysCompleteAnimation;
+
+  static Animation<double> progressOf(BuildContext context) =>
+      _of(context)?.progress ?? kAlwaysCompleteAnimation;
+
+  @override
+  bool updateShouldNotify(MkSearchReveal old) =>
+      old.motion != motion || old.progress != progress;
+}
+
 /// The active-search header for a phone list: it takes the place of the
 /// actions bar and the large title together, so the keyboard leaves the
 /// results most of the screen. Android leads with back; iPhone ends with
@@ -164,6 +190,22 @@ class _MkSearchBarState extends State<MkSearchBar> {
               ),
             ),
           );
+    // Grows out of the trailing Search action; reduced motion only fades.
+    final reduce = reduceMotion(context);
+    final fade = MkSearchReveal.progressOf(context)
+        .drive(CurveTween(curve: const Interval(0, 0.6)));
+    final pill = reduce
+        ? field
+        : Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: SizeTransition(
+              sizeFactor: MkSearchReveal.motionOf(context)
+                  .drive(Tween(begin: 0.3, end: 1.0)),
+              axis: Axis.horizontal,
+              alignment: AlignmentDirectional.centerEnd,
+              child: field,
+            ),
+          );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -178,9 +220,15 @@ class _MkSearchBarState extends State<MkSearchBar> {
                 ? const EdgeInsets.fromLTRB(4, 8, 16, 8)
                 : const EdgeInsets.fromLTRB(16, 10, 4, 10),
             child: Row(children: [
-              if (a) ...[close, const SizedBox(width: 4)],
-              Expanded(child: field),
-              if (!a) ...[const SizedBox(width: 4), close],
+              if (a) ...[
+                FadeTransition(opacity: fade, child: close),
+                const SizedBox(width: 4)
+              ],
+              Expanded(child: FadeTransition(opacity: fade, child: pill)),
+              if (!a) ...[
+                const SizedBox(width: 4),
+                FadeTransition(opacity: fade, child: close)
+              ],
             ]),
           ),
         ),

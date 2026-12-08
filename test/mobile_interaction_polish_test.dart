@@ -237,6 +237,53 @@ void main() {
       expect(_input, findsNothing);
     });
 
+    testWidgets('the field grows open and animates out on close', (t) async {
+      await _pump(t, _sessionsScreen());
+      await t.tap(find.bySemanticsLabel('Search'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 40));
+      Finder pill() =>
+          find.ancestor(of: _input, matching: find.byType(SizeTransition));
+      final early = t.getSize(pill()).width;
+      await _settle(t);
+      final open = t.getSize(pill()).width;
+      expect(early, lessThan(open * 0.9));
+
+      await t.tap(_close);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 40));
+      // Still on screen while it closes, but the keyboard is already going.
+      expect(_input, findsOneWidget);
+      expect(_focused(t), isFalse);
+      expect(t.getSize(pill()).width, lessThan(open));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_input, findsNothing);
+      expect(find.byType(LargeTitle), findsOneWidget);
+    });
+
+    testWidgets('reduced motion keeps the fade and drops the growth',
+        (t) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await _pump(t, _sessionsScreen());
+      await t.tap(find.bySemanticsLabel('Search'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 20));
+      expect(find.ancestor(of: _input, matching: find.byType(SizeTransition)),
+          findsNothing);
+      final fade = t.widget<FadeTransition>(find
+          .ancestor(of: _input, matching: find.byType(FadeTransition))
+          .first);
+      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      await t.pump(const Duration(milliseconds: 40));
+      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      await _settle(t);
+      debugDefaultTargetPlatformOverride = null;
+      expect(_focused(t), isTrue);
+    });
+
     testWidgets('All agents uses the same search mode', (t) async {
       await _pump(
           t,
@@ -258,6 +305,37 @@ void main() {
       final title = t.getRect(find.textContaining('No results for'));
       expect(title.bottom, lessThan(_h - _kb));
       expect(title.center.dx, moreOrLessEquals(_w / 2, epsilon: 2));
+    });
+    testWidgets('Artifacts and All agents share the same search motion',
+        (t) async {
+      for (final screen in <Widget>[
+        ArtifactsScreen(
+            client: _Client([
+          {'id': 'd1', 'kind': 'document', 'title': 'Notes'}
+        ])),
+        QuietAgentsScreen(
+            client: _Client(const []),
+            agents: [_agent('lead', lead: true), _agent('rook')],
+            sessions: const [],
+            groups: const [],
+            onOpenAgent: (_) {},
+            onOpenLead: () {}),
+      ]) {
+        await _pump(t, screen);
+        await t.tap(find.bySemanticsLabel('Search').first);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 40));
+        Finder pill() =>
+            find.ancestor(of: _input, matching: find.byType(SizeTransition));
+        final early = t.getSize(pill()).width;
+        await _settle(t);
+        expect(early, lessThan(t.getSize(pill()).width * 0.9),
+            reason: '${screen.runtimeType}');
+        await t.tap(_close);
+        await _settle(t);
+        expect(_input, findsNothing, reason: '${screen.runtimeType}');
+      }
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 
