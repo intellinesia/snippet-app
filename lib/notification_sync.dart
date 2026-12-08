@@ -36,17 +36,31 @@ class ForegroundNotificationQueue {
     return result;
   }
 
-  final _revoked = StreamController<Set<String>>.broadcast(sync: true);
+  final _revoked =
+      StreamController<bool Function(Map<String, dynamic>)>.broadcast(
+          sync: true);
 
-  /// Notification ids withdrawn by the daemon; in-app cards drop them.
-  Stream<Set<String>> get revoked => _revoked.stream;
+  /// Matches for withdrawn cards; in-app cards drop what they match.
+  Stream<bool Function(Map<String, dynamic>)> get revoked => _revoked.stream;
 
+  void _withdraw(bool Function(Map<String, dynamic>) match) {
+    _pending.removeWhere(match);
+    _revoked.add(match);
+  }
+
+  /// Cards for notifications the daemon revoked.
   void revoke(Set<String> notificationIds) {
     if (notificationIds.isEmpty) return;
-    _pending.removeWhere(
+    _withdraw(
         (p) => notificationIds.contains('${p['notification_id'] ?? ''}'));
-    _revoked.add(notificationIds);
   }
+
+  /// Agent-chat cards for [threadId]; they are client-derived and carry no
+  /// notification id.
+  void revokeDirectThread(String url, String threadId) => _withdraw((p) =>
+      p['kind'] == 'direct_message' &&
+      p['url'] == url &&
+      p['thread_id'] == threadId);
 }
 
 final foregroundNotifications = ForegroundNotificationQueue();

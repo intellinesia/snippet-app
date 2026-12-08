@@ -38,7 +38,7 @@ class NotificationPopovers extends StatefulWidget {
 class _NotificationPopoversState extends State<NotificationPopovers>
     with WidgetsBindingObserver {
   StreamSubscription<Map<String, dynamic>>? _subscription;
-  StreamSubscription<Set<String>>? _revokedSubscription;
+  StreamSubscription<bool Function(Map<String, dynamic>)>? _revokedSubscription;
   final List<Map<String, dynamic>> _pending = [];
   final _timers = <Map<String, dynamic>, Timer>{};
   bool _pointer = false;
@@ -127,11 +127,11 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     });
   }
 
-  void _dropRevoked(Set<String> ids) {
+  void _dropRevoked(bool Function(Map<String, dynamic>) match) {
     if (!mounted) return;
     setState(() {
       _pending.removeWhere((p) {
-        final drop = ids.contains('${p['notification_id'] ?? ''}');
+        final drop = match(p);
         if (drop) _forgetIfExpanded(p);
         return drop;
       });

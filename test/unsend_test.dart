@@ -12,6 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/unsend.dart';
 import 'package:snippet/coordination/coordination_thread_state.dart';
+import 'package:snippet/direct_notifications.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/notification_inbox.dart';
 import 'package:snippet/notification_sync.dart';
@@ -615,6 +616,31 @@ void main() {
       expect(scanned.length, 1);
     });
 
+    test('a direct-thread unsend withdraws that chat\'s in-app card',
+        () async {
+      final shown = <bool Function(Map<String, dynamic>)>[];
+      final sub = foregroundNotifications.revoked.listen(shown.add);
+      addTearDown(sub.cancel);
+      debugDirectCancel = (_) async {};
+      addTearDown(() => debugDirectCancel = null);
+      Map<String, dynamic> card(String url, String thread) => {
+            'url': url,
+            'kind': 'direct_message',
+            'thread_id': thread,
+            'body': 'agent text',
+          };
+      foregroundNotifications.add(card('a', _thread));
+      foregroundNotifications.add(card('a', 'direct:agent:other|human:local'));
+      foregroundNotifications.add(card('b', _thread));
+      await forgetDirectNotification('a', _thread);
+      expect(
+          foregroundNotifications
+              .drain()
+              .map((p) => '${p['url']} ${p['thread_id']}'),
+          ['a direct:agent:other|human:local', 'b $_thread']);
+      expect(shown.single(card('a', _thread)), isTrue);
+    });
+
     test('another machine\'s ids are left alone', () async {
       await revokeNotifications('b', [n1], inbox: inbox);
       expect(cancelled, isEmpty);
@@ -624,7 +650,7 @@ void main() {
     test('live notification_revoked and message_unsent frames revoke',
         () async {
       const instance = Instance(name: 'm', url: 'a', token: 't');
-      final revoked = <Set<String>>[];
+      final revoked = <bool Function(Map<String, dynamic>)>[];
       final sub = foregroundNotifications.revoked.listen(revoked.add);
       addTearDown(sub.cancel);
       await receiveRevokedNotifications(
@@ -643,10 +669,10 @@ void main() {
             'revoked_notifications': [n1],
           },
           inbox: inbox);
-      expect(revoked, [
-        {n2},
-        {n1}
-      ]);
+      expect(revoked.length, 2);
+      expect(revoked[0]({'notification_id': n2}), isTrue);
+      expect(revoked[0]({'notification_id': n1}), isFalse);
+      expect(revoked[1]({'notification_id': n1}), isTrue);
       expect(cancelled.length, 2);
       expect(await inbox.entries(), isEmpty);
     });

@@ -158,6 +158,7 @@ Future<void> _sync(
 /// forget what was notified, so the next sync reposts the newest message
 /// still unread, if any.
 Future<void> forgetDirectNotification(String url, String threadId) {
+  foregroundNotifications.revokeDirectThread(url, threadId);
   final next = (_runs[url] ?? Future<void>.value())
       .catchError((Object _) {})
       .then((_) async {
