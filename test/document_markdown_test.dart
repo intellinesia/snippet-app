@@ -185,6 +185,20 @@ void main() {
         '- real item');
   });
 
+  test('CRLF tilde fences keep Unicode bullets literally', () {
+    const source = '~~~text\r\n'
+        '• literal\r\n'
+        '~~~\r\n'
+        '• real item';
+
+    expect(
+        unicodeBulletsToMarkdown(source),
+        '~~~text\r\n'
+        '• literal\r\n'
+        '~~~\r\n'
+        '- real item');
+  });
+
   test('other Unicode bullet markers convert; ordinary prose is unchanged', () {
     expect(
         unicodeBulletsToMarkdown('◦ sub item\n‣ item'), '- sub item\n- item');

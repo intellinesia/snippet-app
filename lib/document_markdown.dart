@@ -14,7 +14,9 @@ String unicodeBulletsToMarkdown(String source) {
   final out = <String>[];
 
   for (var line in source.split('\n')) {
-    final match = fence.firstMatch(line);
+    final scanLine =
+        line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
+    final match = fence.firstMatch(scanLine);
     final marker = match?.namedGroup('backtick') ?? match?.namedGroup('tilde');
     final info = (match?.namedGroup('backtickInfo') ??
             match?.namedGroup('tildeInfo') ??
