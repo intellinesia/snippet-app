@@ -8,6 +8,7 @@ import '../canvas/canvas_link.dart';
 import '../canvas/artifact_link_card.dart' show linkCardFor;
 import '../media_views.dart';
 import '../message_reactions.dart';
+import '../plain_text.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -559,7 +560,7 @@ class ChatMessageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (pasted, text) = splitPastedBlocks(body);
-    final shown = hideAttachmentMarkers(text);
+    final shown = normalizeLiteralNewlines(hideAttachmentMarkers(text));
     final attachments =
         showAttachments ? parseSentAttachments(body) : const <SentAttachment>[];
     final segments =

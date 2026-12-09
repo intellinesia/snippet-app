@@ -40,4 +40,34 @@ void main() {
     expect(find.textContaining('attached file'), findsNothing);
     expect(find.text('Here is the file you asked for.'), findsOneWidget);
   });
+
+  testWidgets('legacy literal backslash-n renders as line breaks outside code',
+      (tester) async {
+    final client = DaemonClient('https://daemon.invalid', 'test');
+    const body = r'Cut ready\n\nNotes:\n- grade warmer\n- trim intro'
+        '\n'
+        r'Run `ffmpeg -i a\n` then:\n```'
+        '\n'
+        r'echo "x\ny"'
+        '\n```';
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: ChatMessageBody(client: client, body: body, mine: false),
+      ),
+    ));
+    final all = [
+      for (final e in find.byType(RichText).evaluate())
+        (e.widget as RichText).text.toPlainText(),
+      for (final e in find.byType(SelectableText).evaluate())
+        (e.widget as SelectableText).textSpan?.toPlainText() ?? '',
+    ].join('|');
+    expect(all, contains('Cut ready'));
+    expect(all, contains('grade warmer'));
+    expect(all, isNot(contains(r'Cut ready\n')));
+    expect(all, isNot(contains(r'\n- ')));
+    expect(all, contains(r'ffmpeg -i a\n'));
+    expect(all, contains(r'echo "x\ny"'));
+    expect(find.text('Notes:'), findsOneWidget);
+  });
 }
