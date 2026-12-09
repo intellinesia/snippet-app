@@ -615,6 +615,9 @@ class StepsHistoryView extends StatelessWidget {
         final isPreview = previewRev == batch.rev;
         final detail = describeCanvasBatch(batch, frameTitles);
         final title = batch.label.isNotEmpty ? batch.label : batch.batchId;
+        final meta =
+            '${batch.author} · ${formatCanvasRelativeTime(batch.ts)} · r${batch.rev}${isCurrent ? ' · current' : ''}';
+        final mobileMeta = detail.isEmpty ? meta : '$meta · $detail';
         return Semantics(
           button: true,
           selected: isPreview,
@@ -634,7 +637,9 @@ class StepsHistoryView extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: kMobile ? 56 : 48),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(S.s8, S.s8, S.s4, S.s8),
+                  padding: EdgeInsets.fromLTRB(
+                      S.s8, kMobile ? S.s4 : S.s8, S.s4,
+                      kMobile ? S.s4 : S.s8),
                   child: Row(
                     children: [
                       Container(
@@ -659,20 +664,22 @@ class StepsHistoryView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(title,
-                                maxLines: 2,
+                                maxLines: kMobile ? 1 : 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: sans(13,
+                                style: sans(kMobile ? 15 : 13,
                                     weight: W.label,
                                     color: Color.lerp(
                                         AppColors.fg1, AppColors.fg2, 0.3))),
-                            if (detail.isNotEmpty)
+                            if (!kMobile && detail.isNotEmpty)
                               Text(detail,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: sans(12, color: AppColors.fg3)),
                             Text(
-                              '${batch.author} · ${formatCanvasRelativeTime(batch.ts)} · r${batch.rev}${isCurrent ? ' · current' : ''}',
-                              style: sans(12,
+                              kMobile ? mobileMeta : meta,
+                              maxLines: kMobile ? 1 : null,
+                              overflow: kMobile ? TextOverflow.ellipsis : null,
+                              style: sans(kMobile ? 13 : 12,
                                   color: isPreview
                                       ? AppColors.fg3
                                       : AppColors.fg4),

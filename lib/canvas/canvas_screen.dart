@@ -1779,6 +1779,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Widget _mobileAppBar() {
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final compactIos = ios && MediaQuery.sizeOf(context).width < 380;
     final title = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment:
@@ -1819,18 +1820,20 @@ class _CanvasScreenState extends State<CanvasScreen>
               ? Center(child: title)
               : Align(alignment: Alignment.centerLeft, child: title),
         ),
-        _mobileBarButton(
-          icon: 'share',
-          label: 'Share canvas',
-          circular: ios,
-          onTap: _showShareSheet,
-        ),
-        _mobileBarButton(
-          icon: 'more-vertical',
-          label: 'More canvas actions',
-          circular: ios,
-          onTap: _showMobileCanvasOptions,
-        ),
+        if (!compactIos)
+          _mobileBarButton(
+            icon: 'share',
+            label: 'Share canvas',
+            circular: ios,
+            onTap: _showShareSheet,
+          ),
+        if (compactIos)
+          _mobileBarButton(
+            icon: 'more-horizontal',
+            label: 'More canvas actions',
+            circular: ios,
+            onTap: _showMobileCanvasOptions,
+          ),
       ]),
     );
   }
@@ -1844,25 +1847,20 @@ class _CanvasScreenState extends State<CanvasScreen>
       builder: (sheetCtx) => AppSheetSurface(
         child: SafeArea(
           top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              leading: AppIcon('expand', size: 18, color: AppColors.fg1),
-              title: Text('Fit canvas', style: sans(15, color: AppColors.fg1)),
-              onTap: () {
-                Navigator.of(sheetCtx).pop();
-                _fitToContent();
-              },
-            ),
-            ListTile(
-              leading: AppIcon('copy', size: 18, color: AppColors.fg1),
-              title: Text('Copy canvas link',
-                  style: sans(15, color: AppColors.fg1)),
-              onTap: () {
-                Navigator.of(sheetCtx).pop();
-                _copyShareLink();
-              },
-            ),
-          ]),
+          child: Material(
+            color: Colors.transparent,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ListTile(
+                leading: AppIcon('share', size: 18, color: AppColors.fg1),
+                title: Text('Share canvas',
+                    style: sans(15, color: AppColors.fg1)),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  _showShareSheet();
+                },
+              ),
+            ]),
+          ),
         ),
       ),
     );
