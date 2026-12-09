@@ -6,29 +6,27 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../media_views.dart' show DaemonScope;
 import '../notification_sync.dart' show foregroundNotifications;
 import '../platform.dart';
 import '../theme.dart';
-import '../toast_avoid.dart';
 import '../widgets.dart';
+import 'canvas_chrome.dart';
 import 'canvas_client.dart';
-import 'canvas_minimap.dart';
 import 'canvas_models.dart';
-import 'canvas_outline.dart';
 import 'canvas_pin_thread.dart';
 import 'canvas_painter.dart';
 import 'canvas_panels.dart';
-import 'canvas_tool_rail.dart';
 import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
 
-enum CanvasTool { select, pin }
+enum CanvasTool { select, pin, hand }
 
-enum _SidePanelMode { none, pins, pinThread, pinComposer, steps }
+enum _SidePanelMode { none, inspector, pins, pinThread, pinComposer, steps }
 
 /// In-app infinite canvas screen rendered from server PNG thumbnails.
 /// A readable reason a canvas failed to load; Retry stays on the error state.
@@ -123,8 +121,13 @@ class _CanvasScreenState extends State<CanvasScreen>
   // Pins state.
   List<CanvasPin> _pins = const <CanvasPin>[];
   String? _selectedPinId;
+  CanvasPinFilter _pinFilter = CanvasPinFilter.open;
   PendingPinAnchor? _pendingPin;
   _SidePanelMode _panelMode = _SidePanelMode.none;
+
+  // Chrome and orientation state.
+  bool _mapCollapsed = false;
+  bool _frameNavigatorOpen = false;
 
   // Steps history state.
   List<CanvasOpBatch> _ops = const <CanvasOpBatch>[];
@@ -275,18 +278,14 @@ class _CanvasScreenState extends State<CanvasScreen>
   /// Width this screen is laid out in. It can be a narrow shell pane, so
   /// layout follows it rather than the window.
   double _contentWidth = 1200;
-  bool? _outlineOpen;
 
   /// Docked side panels (pins, steps) need room beside the canvas.
   bool _isDesktopPanelLayout(BuildContext context) =>
       !kMobile && _contentWidth >= 900;
 
-  /// Below this the canvas drops the rails and uses the phone dock.
-  bool _isPhoneLayout(BuildContext context) =>
-      kMobile || _contentWidth < _kWideMin;
-
-  static const double _kWideMin = 560;
-  static const double _kOutlineMinCanvas = 480;
+  /// Native Android/iOS use touch chrome. Narrow desktop panes remain pointer
+  /// surfaces: they never fall into the phone bottom-toolbar mode.
+  bool _isPhoneLayout(BuildContext context) => kMobile;
 
   void _onAnimTick() {
     final from = _animFrom;
@@ -301,12 +300,24 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   void _animateTo(Matrix4 target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animController.stop();
+      _animFrom = null;
+      _animTo = null;
+      _viewport.setTransform(target);
+      return;
+    }
     _animFrom = _viewport.transform.clone();
     _animTo = target.clone();
     _animController
       ..reset()
       ..forward();
   }
+
+  AnimationStyle _sheetMotionFor(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : sheetMotion;
 
   Future<void> _loadCanvas({bool fitAfterLoad = false}) async {
     if (_client == null && !_tryAttachDaemonFromScope()) {
@@ -446,8 +457,8 @@ class _CanvasScreenState extends State<CanvasScreen>
   EdgeInsets _fitPadding() {
     final isPhone = _isPhoneLayout(context);
     return isPhone
-        ? const EdgeInsets.fromLTRB(24, 72, 24, 96)
-        : const EdgeInsets.fromLTRB(64, 32, 64, 48);
+        ? const EdgeInsets.fromLTRB(24, 136, 24, 112)
+        : const EdgeInsets.fromLTRB(48, 28, 48, 72);
   }
 
   void _fitToContent({bool animate = true}) {
@@ -479,6 +490,130 @@ class _CanvasScreenState extends State<CanvasScreen>
     } else {
       _viewport.setTransform(target);
     }
+  }
+
+  void _zoomAtCenter(double factor) {
+    if (_viewportSize.isEmpty) return;
+    _animController.stop();
+    _viewport.zoomAt(factor, _viewportSize.center(Offset.zero));
+  }
+
+  void _setTool(CanvasTool tool) {
+    setState(() => _tool = tool);
+  }
+
+  void _toggleFrameNavigator() {
+    setState(() => _frameNavigatorOpen = !_frameNavigatorOpen);
+  }
+
+  void _jumpToFrame(CanvasFrame frame) {
+    setState(() {
+      _frameNavigatorOpen = false;
+      _selectedFrameId = frame.id;
+      _selectedElement = null;
+      _selectedPinId = null;
+    });
+    _fitFrame(frame);
+    _ensureLayoutLoaded(frame.id);
+  }
+
+  CanvasFrame? _frameAtViewportCenter() {
+    if (_viewportSize.isEmpty) return null;
+    final world = _viewport.worldViewport(_viewportSize);
+    final visible = [
+      for (final f in _index.frames)
+        if (f.bounds.overlaps(world)) f,
+    ];
+    for (final frame in visible) {
+      if (frame.bounds.contains(world.center)) return frame;
+    }
+    return visible.length == 1 ? visible.first : null;
+  }
+
+  int get _currentFrameIndex {
+    final current = _frameAtViewportCenter() ??
+        (_selectedFrameId == null ? null : _index.frameById(_selectedFrameId!));
+    if (current == null) return -1;
+    return _index.frames.indexWhere((f) => f.id == current.id);
+  }
+
+  void _stepFrame(int delta) {
+    if (_index.frames.isEmpty) return;
+    final current = _currentFrameIndex;
+    final next =
+        current < 0 ? 0 : (current + delta).clamp(0, _index.frames.length - 1);
+    _jumpToFrame(_index.frames[next]);
+  }
+
+  Future<void> _addPinFromSelection() async {
+    final id = _selectedFrameId;
+    final frame = id == null ? _frameAtViewportCenter() : _index.frameById(id);
+    if (frame == null) {
+      _setTool(CanvasTool.pin);
+      _showToast('Tap the canvas to place the pin.');
+      return;
+    }
+    final el = _selectedElement;
+    final world = el != null && el.w > 0 && el.h > 0
+        ? Offset(frame.x + el.x + el.w / 2, frame.y + el.y + el.h / 2)
+        : frame.bounds.center;
+    await _startPinAt(frame, world);
+  }
+
+  Future<void> _showMobileInspectorSheet() async {
+    final frame =
+        _selectedFrameId == null ? null : _index.frameById(_selectedFrameId!);
+    if (frame == null) return;
+    await showModalBottomSheet<void>(
+      sheetAnimationStyle: _sheetMotionFor(context),
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: AppColors.scrim,
+      builder: (sheetCtx) => AppSheetSurface(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetCtx).height * 0.56,
+          child: SafeArea(
+            top: false,
+            child: Column(children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s8, S.s4),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      _selectedElement?.id ?? frame.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(18, weight: W.label, color: AppColors.fg1),
+                    ),
+                  ),
+                  CanvasCloseButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop()),
+                ]),
+              ),
+              Expanded(
+                child: CanvasInspectorView(
+                  frame: frame,
+                  element: _selectedElement,
+                  framePins: [
+                    for (final p in _pins)
+                      if (p.frameId == frame.id) p
+                  ],
+                  onCopyLink: () {
+                    Navigator.of(sheetCtx).pop();
+                    _copyShareLink();
+                  },
+                  onAddPin: () {
+                    Navigator.of(sheetCtx).pop();
+                    _addPinFromSelection();
+                  },
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<List<CanvasElementRect>?> _ensureLayoutLoaded(
@@ -720,6 +855,17 @@ class _CanvasScreenState extends State<CanvasScreen>
     return null;
   }
 
+  void _activateFrameFromSemantics(CanvasFrame frame) {
+    setState(() {
+      _selectedFrameId = frame.id;
+      _selectedElement = null;
+      _selectedPinId = null;
+      if (!kMobile) _panelMode = _SidePanelMode.inspector;
+    });
+    unawaited(_ensureLayoutLoaded(frame.id));
+    if (kMobile) unawaited(_showMobileInspectorSheet());
+  }
+
   Future<void> _handleTapUp(TapUpDetails details) async {
     final pos = details.localPosition;
     final hitPin = _hitTestPin(pos);
@@ -743,6 +889,9 @@ class _CanvasScreenState extends State<CanvasScreen>
       await _startPinAt(frame, world);
       return;
     }
+    if (_tool == CanvasTool.hand) {
+      return;
+    }
 
     final screenFrameW = frame.w * _viewport.scale;
     setState(() {
@@ -751,20 +900,32 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (screenFrameW <= 400) {
         _selectedElement = null;
       }
+      if (!kMobile) {
+        _panelMode = _SidePanelMode.inspector;
+      }
     });
 
     if (screenFrameW > 400) {
-      await _selectElementAt(frame, world);
+      await _selectElementAt(frame, world, openInspector: true);
+    } else if (kMobile) {
+      await _showMobileInspectorSheet();
     }
   }
 
-  Future<void> _selectElementAt(CanvasFrame frame, Offset worldPos) async {
+  Future<void> _selectElementAt(CanvasFrame frame, Offset worldPos,
+      {bool openInspector = false}) async {
     final local = Offset(worldPos.dx - frame.x, worldPos.dy - frame.y);
     final rects = await _ensureLayoutLoaded(frame.id);
     if (!mounted || _selectedFrameId != frame.id) return;
     if (rects != null && rects.isNotEmpty) {
       final hit = hitTestCanvasElements(rects, local);
-      setState(() => _selectedElement = hit);
+      setState(() {
+        _selectedElement = hit;
+        if (hit != null && !kMobile) _panelMode = _SidePanelMode.inspector;
+      });
+      if (hit != null && openInspector && kMobile) {
+        await _showMobileInspectorSheet();
+      }
       return;
     }
     final client = _client;
@@ -881,6 +1042,33 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
   }
 
+  Future<void> _sendPinReply(CanvasPin pin, String text) async {
+    final client = _client;
+    if (client == null) {
+      _showToast('Connect to a daemon to reply to pins.');
+      return;
+    }
+    try {
+      // The canvas API currently exposes one reply body rather than a separate
+      // comment collection. Preserve earlier replies and attribute the new
+      // instruction inline instead of inventing a backend shape.
+      final existing = pin.reply?.trim() ?? '';
+      final next = existing.isEmpty ? 'You: $text' : '$existing\n\nYou: $text';
+      final updated = await client.patchPin(pin.id, reply: next);
+      if (!mounted) return;
+      setState(() {
+        _pins = [
+          for (final p in _pins)
+            if (p.id == updated.id) updated else p,
+        ];
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showToast('Could not post pin reply: $e');
+      rethrow;
+    }
+  }
+
   Future<void> _togglePinResolve(CanvasPin pin) async {
     final client = _client;
     if (client == null) return;
@@ -936,6 +1124,10 @@ class _CanvasScreenState extends State<CanvasScreen>
         await _togglePinResolve(pin);
         onChanged?.call();
       },
+      onPostReply: (text) async {
+        await _sendPinReply(pin, text);
+        onChanged?.call();
+      },
     );
   }
 
@@ -945,11 +1137,11 @@ class _CanvasScreenState extends State<CanvasScreen>
       _pendingPin = null;
     });
     if (_isDesktopPanelLayout(context)) {
-      setState(() => _panelMode = _SidePanelMode.pinThread);
+      setState(() => _panelMode = _SidePanelMode.pins);
       return;
     }
     showModalBottomSheet<void>(
-      sheetAnimationStyle: sheetMotion,
+      sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1177,57 +1369,61 @@ class _CanvasScreenState extends State<CanvasScreen>
   Widget _previewBanner() {
     final rev = _previewRev!;
     final batch = _ops.where((b) => b.rev == rev).firstOrNull;
-    final label = batch == null
-        ? 'Previewing r$rev'
-        : 'Previewing r$rev · ${batch.author}, ${batch.label.isNotEmpty ? batch.label : batch.batchId}';
+    final detail = batch == null
+        ? ''
+        : ' · ${batch.author}${batch.label.isEmpty ? '' : ' · ${batch.label}'}';
     return Container(
-      constraints: const BoxConstraints(maxWidth: 560),
-      padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s8, S.s8),
+      constraints: const BoxConstraints(maxWidth: 620),
+      padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s8, S.s8),
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(kMobile ? R.md : R.of(10)),
-        border:
-            Border.all(color: kMobile ? AppColors.border : AppColors.paneLine, width: AppColors.hairline),
+        borderRadius: BorderRadius.circular(kMobile ? R.md : R.of(9)),
+        border: Border.all(color: AppColors.accentLine, width: 1),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: sans(13,
-                    color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIcon('eye', size: 15, color: AppColors.accent),
+        SizedBox(width: S.s8),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Revision preview r$rev · not live',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13, weight: W.label, color: AppColors.fg1)),
+              Text('Live canvas unchanged$detail',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(11, color: AppColors.fg3)),
+            ],
           ),
-          SizedBox(width: S.s12),
-          SizedBox(
-            height: kMobile ? kTapTarget : 32,
-            child: FilledButton(
-              onPressed: _restorePreview,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: AppColors.accentFg,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(kMobile ? R.sm : R.of(7)),
-                ),
-              ),
-              child: Text('Restore this version',
-                  style: sans(13, weight: W.label, color: AppColors.accentFg)),
-            ),
+        ),
+        SizedBox(width: S.s8),
+        SizedBox(
+          height: kMobile ? kTapTarget : 32,
+          child: OutlinedButton(
+            onPressed: _restorePreview,
+            child: Text('Review restore',
+                style: sans(12, weight: W.label, color: AppColors.fg2)),
           ),
-          SizedBox(width: S.s4),
-          CanvasCloseButton(onPressed: () => _previewStep(null)),
-        ],
-      ),
+        ),
+        SizedBox(width: S.s4),
+        SizedBox(
+          height: kMobile ? kTapTarget : 32,
+          child: TextButton(
+            onPressed: () => _previewStep(null),
+            child: Text('Exit preview',
+                style: sans(12, weight: W.label, color: AppColors.accent)),
+          ),
+        ),
+      ]),
     );
   }
 
-  Future<void> _copyShareLink() async {
+  String? _canvasShareLink() {
     final snap = _snapshot;
-    if (snap == null || _index.frames.isEmpty) {
-      _showToast('Nothing to share yet');
-      return;
-    }
+    if (snap == null || _index.frames.isEmpty) return null;
     final frame = (_selectedFrameId != null
             ? _index.frameById(_selectedFrameId!)
             : null) ??
@@ -1238,16 +1434,124 @@ class _CanvasScreenState extends State<CanvasScreen>
     final title =
         (el != null && el.id.isNotEmpty) ? '$baseTitle (${el.id})' : baseTitle;
     final rev = frame.rev > 0 ? frame.rev : snap.rev;
-    final link = formatCanvasMarkdownLink(
+    return formatCanvasMarkdownLink(
       title: title,
       canvasId: snap.canvasId,
       frameId: frame.id,
       elId: el?.id,
       rev: rev,
     );
+  }
+
+  Future<void> _copyShareLink() async {
+    final link = _canvasShareLink();
+    if (link == null) {
+      _showToast('Nothing to share yet');
+      return;
+    }
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
     _showToast('Copied link: $link');
+  }
+
+  Future<void> _showShareSheet() async {
+    final link = _canvasShareLink();
+    if (link == null) {
+      _showToast('Nothing to share yet');
+      return;
+    }
+    await showModalBottomSheet<void>(
+      sheetAnimationStyle: _sheetMotionFor(context),
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: AppColors.scrim,
+      builder: (sheetCtx) => AppSheetSurface(
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Share canvas',
+                            style: sans(18,
+                                weight: W.label, color: AppColors.fg1)),
+                        Text(_topTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(12, color: AppColors.fg3)),
+                      ]),
+                ),
+                CanvasCloseButton(
+                    onPressed: () => Navigator.of(sheetCtx).pop()),
+              ]),
+              SizedBox(height: S.s12),
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(S.s12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(R.md),
+                ),
+                child: Row(children: [
+                  AppIcon('link', size: 16, color: AppColors.fg3),
+                  SizedBox(width: S.s8),
+                  Expanded(
+                    child: Text(link,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13, color: AppColors.fg2)),
+                  ),
+                ]),
+              ),
+              SizedBox(height: S.s12),
+              Row(children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: link));
+                        if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                        _showToast('Copied canvas link');
+                      },
+                      icon: AppIcon('copy', size: 16, color: AppColors.fg1),
+                      label: Text('Copy link',
+                          style: sans(14, color: AppColors.fg1)),
+                    ),
+                  ),
+                ),
+                SizedBox(width: S.s8),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.of(sheetCtx).pop();
+                        SharePlus.instance
+                            .share(ShareParams(text: link, subject: _topTitle));
+                      },
+                      icon:
+                          AppIcon('share', size: 16, color: AppColors.accentFg),
+                      label: Text('Share',
+                          style: sans(14, color: AppColors.accentFg)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.accent,
+                        foregroundColor: AppColors.accentFg,
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showToast(String message) {
@@ -1282,12 +1586,13 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _showPinComposerSheet(PendingPinAnchor anchor) async {
     await showModalBottomSheet<void>(
-      sheetAnimationStyle: sheetMotion,
+      sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
-      builder: (sheetCtx) => AppSheetSurface(child: Padding(
+      builder: (sheetCtx) => AppSheetSurface(
+          child: Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom,
         ),
@@ -1329,7 +1634,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _showPinsSheet() async {
     await showModalBottomSheet<void>(
-      sheetAnimationStyle: sheetMotion,
+      sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1371,6 +1676,11 @@ class _CanvasScreenState extends State<CanvasScreen>
                         await _togglePinResolve(pin);
                         setSheetState(() {});
                       },
+                      filter: _pinFilter,
+                      onFilterChanged: (filter) {
+                        setState(() => _pinFilter = filter);
+                        setSheetState(() {});
+                      },
                     ),
                   ),
                 ],
@@ -1384,12 +1694,13 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _showStepsSheet() async {
     await showModalBottomSheet<void>(
-      sheetAnimationStyle: sheetMotion,
+      sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
-      builder: (sheetCtx) => AppSheetSurface(child: StatefulBuilder(
+      builder: (sheetCtx) => AppSheetSurface(
+          child: StatefulBuilder(
         builder: (ctx, setSheetState) => SizedBox(
           height: MediaQuery.sizeOf(ctx).height * 0.65,
           child: SafeArea(
@@ -1436,6 +1747,171 @@ class _CanvasScreenState extends State<CanvasScreen>
         ),
       )),
     );
+  }
+
+  Widget _mobileBarButton({
+    required String icon,
+    required String label,
+    required VoidCallback onTap,
+    bool circular = false,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: circular ? AppColors.surface2 : Colors.transparent,
+        shape: circular ? const CircleBorder() : null,
+        borderRadius: circular ? null : BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: circular ? const CircleBorder() : null,
+          borderRadius: circular ? null : BorderRadius.circular(22),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: AppIcon(icon, size: 18, color: AppColors.fg1),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mobileAppBar() {
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final title = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          ios ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        Text(_topTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sans(ios ? 17 : 18, weight: W.label, color: AppColors.fg1)),
+        if (_snapshot != null)
+          Text('${_index.length} frames · rev ${_snapshot!.rev}',
+              maxLines: 1, style: sans(11, color: AppColors.fg3)),
+      ],
+    );
+    return Container(
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.s8),
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(children: [
+        _mobileBarButton(
+          icon: 'arrow-left',
+          label: 'Back from canvas',
+          circular: ios,
+          onTap: () {
+            if (widget.onClose != null) {
+              widget.onClose!();
+            } else {
+              Navigator.of(context).maybePop();
+            }
+          },
+        ),
+        SizedBox(width: S.s8),
+        Expanded(
+          child: ios
+              ? Center(child: title)
+              : Align(alignment: Alignment.centerLeft, child: title),
+        ),
+        _mobileBarButton(
+          icon: 'share',
+          label: 'Share canvas',
+          circular: ios,
+          onTap: _showShareSheet,
+        ),
+        _mobileBarButton(
+          icon: 'more-vertical',
+          label: 'More canvas actions',
+          circular: ios,
+          onTap: _showMobileCanvasOptions,
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _showMobileCanvasOptions() async {
+    await showModalBottomSheet<void>(
+      sheetAnimationStyle: _sheetMotionFor(context),
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: AppColors.scrim,
+      builder: (sheetCtx) => AppSheetSurface(
+        child: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: AppIcon('expand', size: 18, color: AppColors.fg1),
+              title: Text('Fit canvas', style: sans(15, color: AppColors.fg1)),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _fitToContent();
+              },
+            ),
+            ListTile(
+              leading: AppIcon('copy', size: 18, color: AppColors.fg1),
+              title: Text('Copy canvas link',
+                  style: sans(15, color: AppColors.fg1)),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _copyShareLink();
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyCanvasState() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Container(
+          padding: EdgeInsets.all(S.s24),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(kMobile ? R.lg : R.of(10)),
+            border: Border.all(
+                color: AppColors.paneLine, width: AppColors.hairline),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            AppIcon('grid', size: 28, color: AppColors.accent),
+            SizedBox(height: S.s16),
+            Text('No frames yet',
+                style: sans(16, weight: W.label, color: AppColors.fg1)),
+            SizedBox(height: S.s8),
+            Text(
+              'Frames created by agents will appear here. The map stays available even when the canvas is empty.',
+              textAlign: TextAlign.center,
+              style: sans(12, color: AppColors.fg3),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  String get _canvasStatusText {
+    if (_loading) return 'Loading canvas · orientation preserved';
+    if (_error != null) {
+      return _snapshot == null
+          ? 'Error · retry available'
+          : 'Error · cached structure available';
+    }
+    if (_previewRev != null) {
+      return 'Previewing r${_previewRev!} · live canvas unchanged';
+    }
+    if (_index.length == 0) return 'Empty · next action clear';
+    final visible = _viewportSize.isEmpty
+        ? 0
+        : _index.query(_viewport.worldViewport(_viewportSize)).length;
+    return 'Server render live · $visible of ${_index.length} frames visible';
   }
 
   @override
@@ -1516,6 +1992,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                           layouts: _layouts,
                           onVisibleFrames: _onVisibleFrames,
                           onTapPin: _openPinThread,
+                          onTapFrame: _activateFrameFromSemantics,
                         ),
                       ),
                     ),
@@ -1523,68 +2000,150 @@ class _CanvasScreenState extends State<CanvasScreen>
                 ),
               ),
             ),
-            if (_loading) const Center(child: DelayedSpinner(size: 22)),
-            if (_error != null) _errorBanner(),
+            if (_loading) _loadingCanvasState(size, isPhone),
+            if (_error != null && _snapshot == null) _errorBanner(),
+            if (_error != null && _snapshot != null)
+              Positioned(
+                top: isPhone ? S.s8 : S.s12,
+                left: S.s12,
+                right: S.s12,
+                child: Center(child: _offlineCachedBanner()),
+              ),
             if (!_loading &&
                 _error == null &&
                 _snapshot != null &&
                 _index.length == 0)
-              Center(
-                child: Text(
-                  'No frames on this canvas yet.',
-                  style: sans(12, color: AppColors.fg4),
-                ),
-              ),
-            if (isPhone)
-              Positioned(
-                top: S.s12,
-                left: S.s12,
-                right: S.s12,
-                child: _topStatusBar(openPins),
-              ),
+              _emptyCanvasState(),
             if (_previewRev != null)
               Positioned(
+                top: isPhone ? S.s8 : S.s12,
                 left: S.s12,
                 right: S.s12,
-                bottom: isPhone ? 76 : S.s16,
                 child: Center(child: _previewBanner()),
               ),
-            if (isPhone)
+            if (!isPhone) ...[
               Positioned(
-                left: S.s12,
-                right: S.s12,
-                bottom: S.s12,
-                child: _buildToolbar(isPhone: true),
-              )
-            else ...[
-              Positioned(
-                top: S.s16,
                 left: S.s16,
-                child: CanvasToolRail(tools: _railTools()),
-              ),
-              Positioned(
-                right: S.s16,
-                bottom: S.s16,
-                child: CanvasMinimap(
+                bottom: 28,
+                child: CanvasMapDock(
                   frames: _index.frames,
                   contentBounds: _index.contentBounds,
                   viewport: _viewport,
                   viewportSize: _viewportSize,
                   selectedFrameId: _selectedFrameId,
+                  collapsed: _mapCollapsed,
+                  compact: _contentWidth < 1100,
+                  onCollapsedChanged: (v) => setState(() => _mapCollapsed = v),
                 ),
               ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: CanvasStatusStrip(
+                  viewport: _viewport,
+                  viewportSize: _viewportSize,
+                  status: _canvasStatusText,
+                ),
+              ),
+              if (_frameNavigatorOpen)
+                Positioned(
+                  top: S.s12,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: CanvasFrameNavigator(
+                      frames: _index.frames,
+                      onClose: () =>
+                          setState(() => _frameNavigatorOpen = false),
+                      onSelect: _jumpToFrame,
+                    ),
+                  ),
+                ),
             ],
+            if (isPhone)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: S.s12,
+                child: CanvasMobileDock(
+                  pinCount: _pins.length,
+                  openPins: openPins,
+                  onPins: _openPinsPanel,
+                  onSteps: _openStepsPanel,
+                  onAddPin: () {
+                    _setTool(CanvasTool.pin);
+                    _showToast('Tap the canvas to place the pin.');
+                  },
+                ),
+              ),
           ],
         );
       },
     );
 
     final canvasArea = isPhone
-        ? canvasViewport
+        ? Column(children: [
+            _mobileAppBar(),
+            ListenableBuilder(
+              listenable: _viewport,
+              builder: (context, _) {
+                final current = _frameAtViewportCenter();
+                final title = current == null
+                    ? (_index.length == 1
+                        ? _index.frames.first.title
+                        : 'All frames')
+                    : (current.title.isEmpty ? current.id : current.title);
+                return CanvasMobileOrientationBar(
+                  ios: Theme.of(context).platform == TargetPlatform.iOS,
+                  frames: _index.frames,
+                  contentBounds: _index.contentBounds,
+                  viewport: _viewport,
+                  viewportSize: _viewportSize,
+                  selectedFrameId: _selectedFrameId,
+                  currentTitle: title,
+                  currentIndex: _currentFrameIndex,
+                  onPrevious: _index.length > 1 ? () => _stepFrame(-1) : null,
+                  onNext: _index.length > 1 ? () => _stepFrame(1) : null,
+                  onFit: _fitToContent,
+                );
+              },
+            ),
+            Expanded(child: canvasViewport),
+          ])
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _desktopHeader(openPins),
+              ListenableBuilder(
+                listenable: _viewport,
+                builder: (context, _) => CanvasCommandBar(
+                  title: _topTitle,
+                  revision: _snapshot?.rev,
+                  frameCount: _index.length,
+                  zoom: _viewport.scale,
+                  openPins: openPins,
+                  pinCount: _pins.length,
+                  selectActive: _tool == CanvasTool.select,
+                  pinModeActive: _tool == CanvasTool.pin,
+                  handActive: _tool == CanvasTool.hand,
+                  pinsActive: _panelMode == _SidePanelMode.pins ||
+                      _panelMode == _SidePanelMode.pinThread,
+                  stepsActive: _panelMode == _SidePanelMode.steps,
+                  onBack: widget.onClose == null
+                      ? () => Navigator.of(context).maybePop()
+                      : null,
+                  onSelectMode: () => _setTool(CanvasTool.select),
+                  onPinMode: () => _setTool(CanvasTool.pin),
+                  onHandMode: () => _setTool(CanvasTool.hand),
+                  onZoomIn: () => _zoomAtCenter(1.2),
+                  onZoomOut: () => _zoomAtCenter(1 / 1.2),
+                  onFit: _fitToContent,
+                  onFrames: _toggleFrameNavigator,
+                  onPins: _openPinsPanel,
+                  onSteps: _openStepsPanel,
+                  onShare: _copyShareLink,
+                ),
+              ),
               Expanded(child: canvasViewport),
             ],
           );
@@ -1592,22 +2151,45 @@ class _CanvasScreenState extends State<CanvasScreen>
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_panelMode != _SidePanelMode.none) {
+          if (_frameNavigatorOpen) {
+            setState(() => _frameNavigatorOpen = false);
+          } else if (_panelMode != _SidePanelMode.none) {
             setState(() {
               _panelMode = _SidePanelMode.none;
               _pendingPin = null;
             });
+          } else if (_previewRev != null) {
+            _previewStep(null);
           } else if (widget.onClose == null) {
             Navigator.of(context).maybePop();
           }
         },
+        const SingleActivator(LogicalKeyboardKey.keyV): () =>
+            _setTool(CanvasTool.select),
+        const SingleActivator(LogicalKeyboardKey.keyP): () =>
+            _setTool(CanvasTool.pin),
+        const SingleActivator(LogicalKeyboardKey.keyH): () =>
+            _setTool(CanvasTool.hand),
+        const SingleActivator(LogicalKeyboardKey.keyF): _fitToContent,
+        const SingleActivator(LogicalKeyboardKey.slash): () {
+          if (!kMobile) _toggleFrameNavigator();
+        },
+        const SingleActivator(LogicalKeyboardKey.equal): () =>
+            _zoomAtCenter(1.2),
+        const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
+            _zoomAtCenter(1.2),
+        const SingleActivator(LogicalKeyboardKey.minus): () =>
+            _zoomAtCenter(1 / 1.2),
+        const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
+            _zoomAtCenter(1 / 1.2),
       },
       child: Focus(
         autofocus: true,
         child: Scaffold(
           backgroundColor: AppColors.bg,
           body: SafeArea(
-              child: _buildShellBody(canvasArea, isPhone, isDesktopPanel)),
+            child: _buildShellBody(canvasArea, isPhone, isDesktopPanel),
+          ),
         ),
       ),
     );
@@ -1617,107 +2199,35 @@ class _CanvasScreenState extends State<CanvasScreen>
     final panel = isDesktopPanel && _panelMode != _SidePanelMode.none
         ? _buildDesktopSidePanel()
         : null;
-    if (isPhone) {
-      return Row(
-          children: [Expanded(child: canvasArea), if (panel != null) panel]);
-    }
-    final open = _outlineOpen ?? (_contentWidth >= 900);
-    final room = _contentWidth -
-        kCanvasOutlineWidth -
-        (panel != null ? kCanvasSidePanelWidth : 0);
-    final inline = open && room >= _kOutlineMinCanvas;
-    final overlay = open && !inline;
-    return Stack(
-      children: [
-        Row(
-          children: [
-            if (inline) _buildOutlineRail() else _outlineStrip(),
-            Expanded(child: canvasArea),
-            if (panel != null) panel,
-          ],
-        ),
-        if (overlay)
-          Positioned(left: 0, top: 0, bottom: 0, child: _buildOutlineRail()),
-      ],
-    );
-  }
-
-  Widget _outlineStrip() => Container(
-        width: 40,
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          border: Border(right: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
-        ),
-        alignment: Alignment.topCenter,
-        padding: EdgeInsets.only(top: S.s8),
-        child: Semantics(
-          button: true,
-          label: 'Show outline',
-          excludeSemantics: true,
-          child: IconBtn('panel-left',
-              size: 28,
-              iconSize: 13,
-              tooltip: 'Show outline',
-              onTap: () => setState(() => _outlineOpen = true)),
-        ),
-      );
-
-  List<CanvasRailTool> _railTools() {
-    const hint = 'Frames, text and shapes are made by agents. Ask in chat.';
-    return [
-      CanvasRailTool(
-        icon: 'corner-up-left',
-        label: 'Select',
-        active: _tool == CanvasTool.select,
-        onTap: () => setState(() => _tool = CanvasTool.select),
-      ),
-      const CanvasRailTool(icon: 'scan', label: 'Frame', disabledHint: hint),
-      const CanvasRailTool(
-          icon: 'file-type', label: 'Text', disabledHint: hint),
-      const CanvasRailTool(icon: 'circle', label: 'Shape', disabledHint: hint),
-      CanvasRailTool(
-        icon: 'pin',
-        label: 'Pin',
-        active: _tool == CanvasTool.pin,
-        onTap: () => setState(() => _tool = CanvasTool.pin),
-      ),
-    ];
-  }
-
-  Widget _buildOutlineRail() {
-    final id = _selectedFrameId;
-    if (id != null && !_layouts.containsKey(id)) {
-      scheduleMicrotask(() => _ensureLayoutLoaded(id, respectCooldown: true));
-    }
-    return CanvasOutlineRail(
-      frames: _index.frames,
-      selectedFrameId: id,
-      selectedElementId: _selectedElement?.id,
-      layers: id == null ? null : _layouts[id],
-      layersLoading: id != null && _inFlightLayouts.containsKey(id),
-      onCollapse: () => setState(() => _outlineOpen = false),
-      onSelectFrame: (frame) {
-        setState(() {
-          _selectedFrameId = frame.id;
-          _selectedElement = null;
-          _selectedPinId = null;
-        });
-        _fitFrame(frame);
-        _ensureLayoutLoaded(frame.id);
-      },
-      onSelectElement: (el) {
-        final frame = _selectedFrameId == null
-            ? null
-            : _index.frameById(_selectedFrameId!);
-        setState(() => _selectedElement = el);
-        if (frame != null && frame.w * _viewport.scale <= 400) {
-          _fitFrame(frame);
-        }
-      },
-    );
+    return Row(children: [
+      Expanded(child: canvasArea),
+      if (panel != null) panel,
+    ]);
   }
 
   Widget _buildDesktopSidePanel() {
+    if (_panelMode == _SidePanelMode.inspector) {
+      final frame =
+          _selectedFrameId == null ? null : _index.frameById(_selectedFrameId!);
+      if (frame != null) {
+        return CanvasSidePanel(
+          title: 'Inspector',
+          subtitle: _selectedElement?.id ?? frame.title,
+          onClose: () => setState(() => _panelMode = _SidePanelMode.none),
+          child: CanvasInspectorView(
+            frame: frame,
+            element: _selectedElement,
+            framePins: [
+              for (final p in _pins)
+                if (p.frameId == frame.id) p
+            ],
+            onCopyLink: _copyShareLink,
+            onAddPin: _addPinFromSelection,
+          ),
+        );
+      }
+    }
+
     if (_panelMode == _SidePanelMode.pinComposer && _pendingPin != null) {
       return CanvasSidePanel(
         title: 'New pin',
@@ -1761,8 +2271,8 @@ class _CanvasScreenState extends State<CanvasScreen>
 
     if (_panelMode == _SidePanelMode.steps) {
       return CanvasSidePanel(
-        title: 'Steps',
-        subtitle: _snapshot != null ? 'rev ${_snapshot!.rev}' : null,
+        title: 'Steps and history',
+        subtitle: _snapshot != null ? 'audit · rev ${_snapshot!.rev}' : null,
         onClose: () => setState(() => _panelMode = _SidePanelMode.none),
         child: StepsHistoryView(
           ops: _ops,
@@ -1781,12 +2291,121 @@ class _CanvasScreenState extends State<CanvasScreen>
       title: 'Pins',
       subtitle: '${_pins.length} total',
       onClose: () => setState(() => _panelMode = _SidePanelMode.none),
-      child: PinsListView(
-        pins: _pins,
-        frameTitles: titles,
-        selectedPinId: _selectedPinId,
-        onSelectPin: _focusPin,
-        onToggleResolve: _togglePinResolve,
+      child: _desktopPinsBody(titles),
+    );
+  }
+
+  Widget _desktopPinsBody(Map<String, String> titles) {
+    final list = PinsListView(
+      pins: _pins,
+      frameTitles: titles,
+      selectedPinId: _selectedPinId,
+      onSelectPin: _focusPin,
+      onToggleResolve: _togglePinResolve,
+      filter: _pinFilter,
+      onFilterChanged: (filter) => setState(() => _pinFilter = filter),
+    );
+    final pin = _pins.where((p) => p.id == _selectedPinId).firstOrNull;
+    if (pin == null) return list;
+    return Column(children: [
+      Expanded(flex: 4, child: list),
+      Divider(height: 1, thickness: 1, color: AppColors.paneLine),
+      Expanded(
+        flex: 5,
+        child: _pinThreadBody(pin, onChanged: () => setState(() {})),
+      ),
+    ]);
+  }
+
+  Widget _loadingCanvasState(Size size, bool isPhone) {
+    final compact = size.width < 620;
+    final cardW = compact ? size.width * 0.48 : size.width * 0.24;
+    final cardH = compact ? size.height * 0.30 : size.height * 0.32;
+    final secondW = compact ? size.width * 0.38 : size.width * 0.19;
+    final secondH = compact ? size.height * 0.24 : size.height * 0.27;
+    return Semantics(
+      liveRegion: true,
+      label: 'Loading canvas. Orientation preserved.',
+      child: IgnorePointer(
+        child: Stack(children: [
+          Positioned(
+            left: S.s16,
+            top: S.s12,
+            child: Text('Rendering server frames',
+                style: sans(11, weight: W.label, color: AppColors.fg3)),
+          ),
+          Positioned(
+            left: compact ? size.width * 0.08 : size.width * 0.10,
+            top: compact ? size.height * 0.17 : size.height * 0.16,
+            child: _CanvasSkeletonFrame(
+                width: cardW, height: cardH, title: 'Home'),
+          ),
+          Positioned(
+            left: compact ? size.width * 0.48 : size.width * 0.42,
+            top: compact ? size.height * 0.22 : size.height * 0.20,
+            child: _CanvasSkeletonFrame(
+                width: secondW, height: secondH, title: 'Pricing'),
+          ),
+          if (!compact)
+            Positioned(
+              left: size.width * 0.68,
+              top: size.height * 0.26,
+              child: _CanvasSkeletonFrame(
+                  width: size.width * 0.20,
+                  height: size.height * 0.30,
+                  title: 'Checkout'),
+            ),
+          Positioned(
+            left: S.s16,
+            bottom: isPhone ? 84 : 42,
+            child: Text('Static skeleton · no motion',
+                style: sans(10, color: AppColors.fg4)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _offlineCachedBanner() {
+    return Semantics(
+      liveRegion: true,
+      label: 'Offline. Showing saved canvas. Live canvas unchanged.',
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 430),
+        padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: S.s8),
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(kMobile ? R.md : R.of(8)),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon('wifi-off', size: 15, color: AppColors.run),
+          SizedBox(width: S.s8),
+          Flexible(
+            child: Text(
+              'Offline · showing saved canvas',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: sans(12, weight: W.label, color: AppColors.fg1),
+            ),
+          ),
+          SizedBox(width: S.s8),
+          TextButton(
+            onPressed: () {
+              _failedThumbs.clear();
+              _failedLayouts.clear();
+              _loadCanvas();
+              _loadPins();
+              _loadOps();
+            },
+            style: TextButton.styleFrom(
+              minimumSize: Size(0, kMobile ? 44 : 28),
+              padding: EdgeInsets.symmetric(horizontal: S.s8),
+            ),
+            child: Text('Retry',
+                style: sans(12, weight: W.label, color: AppColors.accent)),
+          ),
+        ]),
       ),
     );
   }
@@ -1842,420 +2461,70 @@ class _CanvasScreenState extends State<CanvasScreen>
     );
   }
 
-  Widget _desktopHeader(int openPins) {
-    return Container(
-      height: PaneRow.height,
-      padding: EdgeInsets.symmetric(horizontal: S.of(10)),
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _buildToolbar(isPhone: false),
-            ),
-          ),
-          SizedBox(width: S.s8),
-          _desktopStatusPill(openPins),
-        ],
-      ),
-    );
-  }
-
-  Widget _desktopStatusPill(int openPins) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_selectedElement != null) ...[
-          _ChromePill(
-            onTap: _copyShareLink,
-            minSize: PaneRow.pill,
-            semanticLabel: 'Copy share link for ${_selectedElement!.id}',
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Text(
-                _selectedElement!.id,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mono(12, weight: W.label, color: PaneRow.labelOn),
-              ),
-            ),
-          ),
-          SizedBox(width: S.s4),
-        ],
-        _ChromePill(
-          active: _panelMode == _SidePanelMode.pins,
-          minSize: PaneRow.pill,
-          semanticLabel: 'Pins, ${_pins.length} total, $openPins open',
-          onTap: _openPinsPanel,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon('pin',
-                  size: 13,
-                  color: openPins > 0 ? PaneRow.labelOn : AppColors.fg4),
-              SizedBox(width: S.s6),
-              Text(
-                '${_pins.length}',
-                style: mono(12, weight: W.label, color: PaneRow.labelOn),
-              ),
-            ],
-          ),
-        ),
-        if (_snapshot != null) ...[
-          SizedBox(width: S.s4),
-          _ChromePill(
-            active: _panelMode == _SidePanelMode.steps,
-            onTap: _openStepsPanel,
-            minSize: PaneRow.pill,
-            semanticLabel: 'Steps history, revision ${_snapshot!.rev}',
-            child: Text(
-              'r${_snapshot!.rev}',
-              style: mono(12, color: AppColors.fg4),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
   String get _topTitle {
     final t = widget.title?.trim();
     return (t == null || t.isEmpty) ? 'Canvas' : t;
   }
-
-  Widget _topStatusBar(int openPins) {
-    return ToastAvoid(
-        child: Row(
-      children: [
-        Expanded(
-            child: Align(
-                alignment: Alignment.centerLeft,
-                child: IntrinsicWidth(
-                    child: _ChromePill(
-                  onTap: () => Navigator.of(context).maybePop(),
-                  minSize: kTapTarget,
-                  semanticLabel: _snapshot == null
-                      ? 'Back from canvas'
-                      : 'Back from canvas, revision ${_snapshot!.rev}',
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon('arrow-left', size: 16, color: AppColors.fg1),
-                      SizedBox(width: S.s6),
-                      Flexible(
-                        child: ListenableBuilder(
-                          listenable: _viewport,
-                          builder: (_, __) => Text(
-                            _snapshot == null || _viewportSize.isEmpty
-                                ? _topTitle
-                                : canvasBarTitle(
-                                    _snapshot!.frames,
-                                    _viewport.worldViewport(_viewportSize),
-                                    _topTitle),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                sans(13, weight: W.label, color: AppColors.fg1),
-                          ),
-                        ),
-                      ),
-                      if (_snapshot != null) ...[
-                        SizedBox(width: S.s8),
-                        Text('r${_snapshot!.rev}',
-                            style: mono(11, color: AppColors.fg3)),
-                      ],
-                    ],
-                  ),
-                )))),
-        SizedBox(width: S.s8),
-        _ChromePill(
-          onTap: _openPinsPanel,
-          minSize: kTapTarget,
-          semanticLabel: 'Pins, ${_pins.length} total, $openPins open',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon('pin',
-                  size: 15,
-                  color: openPins > 0 ? AppColors.fg1 : AppColors.fg3),
-              SizedBox(width: S.s6),
-              Text('${_pins.length}',
-                  style: mono(12, weight: W.label, color: AppColors.fg1)),
-            ],
-          ),
-        ),
-      ],
-    ));
-  }
-
-  Widget _buildToolbar({required bool isPhone}) {
-    final items = <_ToolbarItem>[
-      if (!isPhone && widget.onClose == null)
-        _ToolbarItem(
-            'arrow-left', 'Back', () => Navigator.of(context).maybePop(),
-            showLabel: false),
-      if (isPhone) ...[
-        _ToolbarItem(
-            'layers', 'Select', () => setState(() => _tool = CanvasTool.select),
-            active: _tool == CanvasTool.select, showLabel: false),
-        _ToolbarItem('pin', 'Pin', () => setState(() => _tool = CanvasTool.pin),
-            active: _tool == CanvasTool.pin, showLabel: false),
-      ],
-      _ToolbarItem('expand', 'Fit', _fitToContent, showLabel: !isPhone),
-      _ToolbarItem('history', 'Steps', _openStepsPanel,
-          active: _panelMode == _SidePanelMode.steps, showLabel: !isPhone),
-      _ToolbarItem('share', 'Share', _copyShareLink, showLabel: !isPhone),
-    ];
-    final bar = _OverflowToolbar(
-      items: items,
-      spread: isPhone,
-      target: isPhone ? kTapTarget : PaneRow.pill,
-    );
-    if (!isPhone) return bar;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.s4),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.md),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: bar,
-    );
-  }
 }
 
-class _ToolbarItem {
-  const _ToolbarItem(this.icon, this.label, this.onTap,
-      {this.active = false, this.showLabel = true});
-  final String icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool active;
-  final bool showLabel;
+class _CanvasSkeletonFrame extends StatelessWidget {
+  const _CanvasSkeletonFrame({
+    required this.width,
+    required this.height,
+    required this.title,
+  });
 
-  double width(double target) {
-    if (!showLabel) return target;
-    final compact = target < kTapTarget;
-    return (compact ? 34 : kTapTarget) + label.length * (compact ? 6.5 : 7.0);
-  }
-}
-
-/// Toolbar buttons that fit; the rest move into a menu instead of being clipped.
-class _OverflowToolbar extends StatelessWidget {
-  const _OverflowToolbar(
-      {required this.items, required this.spread, required this.target});
-
-  final List<_ToolbarItem> items;
-  final bool spread;
-  final double target;
+  final double width;
+  final double height;
+  final String title;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, c) {
-          final avail = c.maxWidth.isFinite ? c.maxWidth : double.infinity;
-          var total = 0.0;
-          for (final i in items) {
-            total += i.width(target);
-          }
-          var shown = items.length;
-          if (total > avail) {
-            var used = target;
-            shown = 0;
-            for (final i in items) {
-              if (used + i.width(target) > avail) break;
-              used += i.width(target);
-              shown++;
-            }
-            if (shown == 0) shown = 1;
-          }
-          final hidden = items.sublist(shown);
-          return Row(
-            mainAxisSize:
-                spread && hidden.isEmpty ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: spread && hidden.isEmpty
-                ? MainAxisAlignment.spaceEvenly
-                : MainAxisAlignment.start,
-            children: [
-              for (final i in items.take(shown))
-                _ToolbarButton(
-                  icon: i.icon,
-                  label: i.label,
-                  active: i.active,
-                  showLabel: i.showLabel,
-                  minSize: target,
-                  onTap: i.onTap,
-                ),
-              if (hidden.isNotEmpty)
-                Builder(
-                  builder: (menuContext) => Semantics(
-                    button: true,
-                    label: 'More canvas actions',
-                    excludeSemantics: true,
-                    child: IconBtn('ellipsis',
-                        size: target,
-                        iconSize: target < kTapTarget ? 13 : 18,
-                        tooltip: 'More', onTap: () async {
-                      final picked = await showAppMenu<int>(
-                        menuContext,
-                        anchor: menuContext,
-                        below: true,
-                        minWidth: 180,
-                        maxWidth: 220,
-                        items: [
-                          for (var n = 0; n < hidden.length; n++)
-                            appMenuItem(
-                              value: n,
-                              icon: hidden[n].icon,
-                              label: hidden[n].label,
-                              height: target < kTapTarget ? 28 : 30,
-                            ),
-                        ],
-                      );
-                      if (picked != null) hidden[picked].onTap();
-                    }),
-                  ),
-                ),
-            ],
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final barWidths = [0.70, 0.52, 0.62, 0.44];
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(kMobile ? R.md : R.of(7)),
+        border:
+            Border.all(color: kMobile ? AppColors.border : AppColors.paneLine),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          height: 24,
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(horizontal: S.s8),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.vertical(
+                top: Radius.circular(kMobile ? R.md : R.of(7))),
+          ),
+          child: Text(title, style: sans(11, color: AppColors.fg3)),
+        ),
+        SizedBox(height: S.s12),
+        for (var i = 0; i < barWidths.length; i++) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: S.s12),
+            child: Container(
+              width: math.max(24, width * barWidths[i]),
+              height: 8,
+              decoration: BoxDecoration(
+                color: AppColors.surface3,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+          if (i != barWidths.length - 1) SizedBox(height: S.s12),
+        ],
+      ]),
+    );
+  }
 }
 
 class _ThumbFetchJob {
   const _ThumbFetchJob({required this.frame, required this.key});
   final CanvasFrame frame;
   final ThumbCacheKey key;
-}
-
-class _ChromePill extends StatelessWidget {
-  const _ChromePill({
-    required this.child,
-    required this.onTap,
-    required this.semanticLabel,
-    this.active = false,
-    this.minSize = 36,
-  });
-
-  final Widget child;
-  final VoidCallback onTap;
-  final String semanticLabel;
-  final bool active;
-  final double minSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = !kMobile;
-    final radius = compact ? PaneRow.radius : R.md;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: semanticLabel,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: semanticLabel,
-        child: Material(
-          color: active
-              ? (compact ? PaneRow.plate : AppColors.surface3)
-              : (compact ? Colors.transparent : AppColors.surface1),
-          borderRadius: BorderRadius.circular(radius),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(radius),
-            child: Container(
-              constraints:
-                  BoxConstraints(minHeight: minSize, minWidth: minSize),
-              padding: EdgeInsets.symmetric(horizontal: compact ? S.s8 : S.s12),
-              decoration: compact
-                  ? null
-                  : BoxDecoration(
-                      borderRadius: BorderRadius.circular(radius),
-                      border: Border.all(
-                        color: active ? AppColors.accentLine : AppColors.border,
-                      ),
-                    ),
-              alignment: Alignment.center,
-              child: child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ToolbarButton extends StatelessWidget {
-  const _ToolbarButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.minSize,
-    this.active = false,
-    this.showLabel = true,
-  });
-
-  final String icon;
-  final String label;
-  final VoidCallback onTap;
-  final double minSize;
-  final bool active;
-  final bool showLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = !kMobile;
-    final fg = active
-        ? (compact ? PaneRow.labelOn : AppColors.fg1)
-        : (compact ? PaneRow.labelOff : AppColors.fg2);
-    final radius = compact ? PaneRow.radius : R.sm;
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        child: Material(
-          color: active
-              ? (compact ? PaneRow.plate : AppColors.surface3)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(radius),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(radius),
-            child: ConstrainedBox(
-              constraints:
-                  BoxConstraints(minWidth: minSize, minHeight: minSize),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                    horizontal: showLabel ? (compact ? 7 : S.s8) : S.s6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(icon,
-                        size: compact ? 13 : 16, color: fg, filled: active),
-                    if (showLabel) ...[
-                      SizedBox(width: S.s6),
-                      Text(
-                        label,
-                        style: sans(
-                          compact ? PaneRow.label : 12,
-                          weight: active ? W.label : W.body,
-                          color: fg,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

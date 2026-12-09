@@ -39,7 +39,11 @@ void main() {
                     onClose: () {}))),
       ));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.bySemanticsLabel('Share').first);
+      await tester.tap(find.bySemanticsLabel('Share canvas').first);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Share canvas'), findsOneWidget);
+      await tester.tap(find.text('Copy link'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(SnackBar), findsNothing);
