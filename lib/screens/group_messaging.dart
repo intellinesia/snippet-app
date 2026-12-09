@@ -123,6 +123,65 @@ List<TextSpan> groupMentionSpans(String text, Set<String> memberIds) {
 }
 
 final RegExp _codeSegment = RegExp(r'```[\s\S]*?(?:```|$)|`[^`\n]*`');
+final RegExp _listLine = RegExp(r'^ {0,3}(?:[-*+]|\d{1,9}[.)])\s+');
+final RegExp _listContinuationLine = RegExp(r'^(?: {2,}|\t)\S');
+final RegExp _fenceLine = RegExp(r'^(`{3,}|~{3,})');
+
+String _separateChatMarkdownLists(String text) {
+  final out = <String>[];
+  var inFence = false;
+  var fenceChar = '';
+  var fenceLen = 0;
+  var inList = false;
+
+  void blankBefore() {
+    if (out.isNotEmpty && out.last.trim().isNotEmpty) out.add('');
+  }
+
+  for (final line in text.split('\n')) {
+    final trimmed = line.trim();
+    final fence = _fenceLine.firstMatch(trimmed);
+    if (fence != null) {
+      final run = fence.group(1)!;
+      if (!inFence) {
+        if (inList) blankBefore();
+        inList = false;
+        inFence = true;
+        fenceChar = run[0];
+        fenceLen = run.length;
+      } else if (run[0] == fenceChar &&
+          run.length >= fenceLen &&
+          trimmed.substring(run.length).trim().isEmpty) {
+        inFence = false;
+      }
+      out.add(line);
+      continue;
+    }
+    if (inFence) {
+      out.add(line);
+      continue;
+    }
+    if (trimmed.isEmpty) {
+      inList = false;
+      out.add(line);
+      continue;
+    }
+    final isList = _listLine.hasMatch(line);
+    final isContinuation = !isList && _listContinuationLine.hasMatch(line);
+    if (isList) {
+      if (!inList) blankBefore();
+      inList = true;
+    } else if (inList && !isContinuation) {
+      blankBefore();
+      inList = false;
+    }
+    out.add(line);
+  }
+  return out.join('\n');
+}
+
+String groupBubbleMarkdown(String body, Set<String> memberIds) =>
+    groupMarkdownWithMentions(_separateChatMarkdownLists(body), memberIds);
 
 /// [body] as markdown with member `@id` mentions bolded, leaving code alone.
 String groupMarkdownWithMentions(String body, Set<String> memberIds) {
@@ -2216,8 +2275,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           client: widget.client,
           body: e.body,
           mine: mine,
-          markdown: (text) => groupMarkdownWithMentions(text, _mentionIds),
+          markdown: (text) => kMobile
+              ? groupBubbleMarkdown(text, _mentionIds)
+              : groupMarkdownWithMentions(text, _mentionIds),
           wrapText: mine ? wrapMine : null,
+          softLineBreak: kMobile,
         );
     final at = _eventTime(e);
     Widget lane(Widget child) => SoftLane(

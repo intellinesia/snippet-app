@@ -193,6 +193,18 @@ void main() {
       );
       expect(groupMarkdownWithMentions('@nobody here', ids), '@nobody here');
     });
+
+    test('bubble markdown separates chat-written lists without touching fences',
+        () {
+      expect(groupBubbleMarkdown('Intro\n- one\n- two\nNext', ids),
+          'Intro\n\n- one\n- two\n\nNext');
+      expect(groupBubbleMarkdown('- one\n  continued\nNext', ids),
+          '- one\n  continued\n\nNext');
+      expect(groupBubbleMarkdown('Before\n```\n- one\n```\nAfter', ids),
+          'Before\n```\n- one\n```\nAfter');
+      expect(groupBubbleMarkdown('hi @argon\n- one', ids),
+          'hi **@argon**\n\n- one');
+    });
   });
 
   group('GroupThreadScreen', () {
