@@ -26,13 +26,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
         child: child);
 
-    void addEvent(String key, Widget child) {
-      out.add(KeyedSubtree(
-        key: ValueKey(key),
-        child: spaced(child),
-      ));
-    }
-
     // Index of the event being laid out, and where the open run began.
     var curIdx = 0;
     int? runFirst;
@@ -187,6 +180,19 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       runFirst = null;
     }
 
+    void addEvent(String key, Widget child) {
+      // Only visible output breaks the open tool run. Event kinds that render
+      // nothing (speak-echo assistant text, superseded ambient turns,
+      // interrupted decisions) never reach this, so consecutive tool calls
+      // merge across them instead of fragmenting into singletons.
+      endTools(key);
+      out.add(KeyedSubtree(
+        key: ValueKey(key),
+        child: spaced(child),
+      ));
+    }
+
+
     String? laneTitleFor(String agentId) {
       if (!agentId.startsWith('lane ')) return null;
       final id = agentId.substring(5).trim();
@@ -236,7 +242,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       final k = e['kind'] as String? ?? '';
       final quietRun = quietWakes[idx];
       if (quietRun != null) {
-        endTools(key);
         addEvent(key, QuietWakesRow(run: quietRun));
         idx = quietRun.end;
         continue;
@@ -248,7 +253,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           // user_question, delegate_task → lane_spawned). Skip their generic tool
           // lines so they don't double up.
           if (_isSpeakTool(_s(e['tool_name']))) {
-            endTools(key);
             final args = e['arguments'];
             final spoken = args is Map ? _s(args['text']).trim() : '';
             if (spoken.isNotEmpty) {
@@ -266,7 +270,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             final r = events[paired];
             final shared = _sharedArtifact(_s(e['tool_name']), r['result']);
             if (shared != null) {
-              endTools(key);
               addEvent(key, shared);
               break;
             }
@@ -291,7 +294,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             if (shared != null) {
               pending = null;
               pendingKey = null;
-              endTools(key);
               addEvent(key, shared);
             } else if (p != null) {
               final k = pendingKey ?? abs;
@@ -313,7 +315,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           }
         case 'user_input':
         case 'steer':
-          endTools(key);
           final text = _s(e['text']);
           // Answers are already shown on the question card — don't also
           // render them as a user bubble.
@@ -473,7 +474,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                     child: userBubble),
               ));
         case 'assistant_text':
-          endTools(key);
           var reply = _s(e['text']).trim();
           if (idx + 1 < events.length &&
               events[idx + 1]['kind'] == 'model_error' &&
@@ -532,7 +532,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                             )
                           : Bubble(mine: false, text: reply)));
         case 'agent_message':
-          endTools(key);
           final voiceNote = e['outbound'] == true
               ? null
               : voiceClassifierNote(_s(e['agent_id']), _s(e['body']));
@@ -617,7 +616,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 time: formatEventTime(e['at'] ?? e['created_at']),
               ));
         case 'model_error':
-          endTools(key);
           final msg = _s(e['message']).trim();
           var count = 1;
           var look = idx + 1;
@@ -671,7 +669,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                         summary: 'Model error, then carried on', detail: msg),
               ));
         case 'profile_switched':
-          endTools(key);
           addEvent(
               key,
               SignalRow(
@@ -682,11 +679,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 time: formatEventTime(e['at'] ?? e['created_at']),
               ));
         case 'session_handoff':
-          endTools(key);
           ensureAgentNames(widget.client);
           addEvent(key, HandoffNotice(event: e));
         case 'task_dispatched':
-          endTools(key);
           ensureAgentNames(widget.client);
           final by = _s(e['by']);
           final title = _s(e['title']).trim();
@@ -705,7 +700,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 ),
               ));
         case 'limit_wait':
-          endTools(key);
           final at = (e['resets_at'] as num?)?.toInt() ?? 0;
           addEvent(
               key,
@@ -718,7 +712,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 time: formatEventTime(e['at'] ?? e['created_at']),
               ));
         case 'limit_reached':
-          endTools(key);
           const later = {
             'profile_switched',
             'limit_wait',
@@ -740,7 +733,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                     events.skip(idx + 1).any((x) => later.contains(x['kind'])),
               ));
         case 'invalid_tool_call':
-          endTools(key);
           addEvent(
               key,
               NoteLine(_s(e['error']),
@@ -759,7 +751,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 key);
             break;
           }
-          endTools(key);
           // Don't render "interrupted" decisions — just noise in the chat.
           if (_s(e['step']) == 'interrupted') break;
           // One quiet line per run of restart notices.
@@ -788,7 +779,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   reasoning: _s(e['reasoning']),
                   time: formatEventTime(e['at'] ?? e['created_at'])));
         case 'turn_changes':
-          endTools(key);
           if (isDedicatedLeadSession(widget.sessionId)) break;
           addEvent(
               key,
@@ -798,7 +788,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 onReview: () => _performMacAction('file_changes'),
               ));
         case 'file_presented':
-          endTools(key);
           final file = (path: _s(e['path']), caption: _s(e['caption']));
           final group = openFiles;
           if (group != null && openFilesAt == out.length) {
@@ -819,7 +808,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               ));
           openFilesAt = out.length;
         case 'artifact_presented':
-          endTools(key);
           final artifactId = _s(e['id']);
           final artifactVersion = (e['version'] as num?)?.toInt() ?? 1;
           final artifactKind = _s(e['artifact_kind']);
@@ -856,7 +844,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         case 'lane_completed':
           break; // lanes live in the header pill and the Lanes board
         case 'user_question':
-          endTools(key);
           String? answer;
           final qi = events.indexOf(e);
           for (var j = qi + 1; j < events.length; j++) {
@@ -879,7 +866,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         case 'approval_request':
           break; // shown by the approval bar
         case 'decision':
-          endTools(key);
           final line = _decisionLine(e);
           if (line != null && line.isNotEmpty) {
             addEvent(key, NoteLine(line));
