@@ -21,6 +21,7 @@ import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart' show MarkdownBody;
 
 class _RichFakeClient extends DaemonClient {
   _RichFakeClient(this.thread) : super('https://daemon.invalid', 'test-token');
@@ -769,6 +770,68 @@ void main() {
       expect(find.text('Original message deleted'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  group('Group markdown structure', () {
+    testWidgets('phone post keeps authored line breaks and closes lists',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844) * 3;
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final group = GroupSummary.fromJson({
+        'id': 'g1',
+        'title': 'Launch',
+        'members': [
+          {'kind': 'agent', 'id': 'argon'},
+          {'kind': 'human', 'id': 'local'},
+        ],
+      });
+      const body = 'Moto install findings:\n'
+          'Ruled out:\n'
+          '- The APK is valid and signed.\n'
+          '- Android 13 and 64-bit ARM are supported.\n'
+          'Next: reinstall over adb.';
+      final client = _RichFakeClient([
+        _event('e1', 1, 'agent', body, eventType: 'group_message'),
+      ]);
+
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+
+      String plain(Text w) => w.data ?? w.textSpan?.toPlainText() ?? '';
+      final texts = [
+        for (final e in find
+            .descendant(
+                of: find.byType(MarkdownBody), matching: find.byType(Text))
+            .evaluate())
+          e.widget as Text,
+      ];
+      Text containing(String needle) => texts.firstWhere(
+            (w) => plain(w).contains(needle),
+            orElse: () => throw StateError('no markdown text contains $needle'),
+          );
+
+      final intro = containing('Moto install findings:');
+      final firstBullet = containing('The APK is valid and signed.');
+      final secondBullet = containing('Android 13 and 64-bit ARM');
+      final next = containing('Next: reinstall over adb.');
+
+      expect(plain(intro), contains('findings:\nRuled out:'));
+      expect(plain(firstBullet), isNot(contains('Android 13')));
+      expect(plain(secondBullet), contains('Android 13 and 64-bit ARM'));
+      expect(plain(secondBullet), isNot(contains('Next: reinstall')));
+      expect(plain(next), isNot(contains('Android 13')));
+      expect(tester.getTopLeft(find.byWidget(next)).dx,
+          closeTo(tester.getTopLeft(find.byWidget(intro)).dx, 0.1));
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

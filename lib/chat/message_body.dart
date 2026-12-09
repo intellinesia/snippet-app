@@ -540,6 +540,7 @@ class ChatMessageBody extends StatelessWidget {
     required this.mine,
     this.markdown,
     this.showAttachments = true,
+    this.softLineBreak = false,
   });
 
   final DaemonClient client;
@@ -552,6 +553,8 @@ class ChatMessageBody extends StatelessWidget {
   /// Rows that place media outside the text bubble turn this off and render
   /// [SentAttachmentMedia] themselves.
   final bool showAttachments;
+
+  final bool softLineBreak;
 
   @override
   Widget build(BuildContext context) {
@@ -576,6 +579,7 @@ class ChatMessageBody extends StatelessWidget {
       textWidget = MarkdownBody(
         data: unwrapCodedLinks(markdown?.call(seg.text) ?? seg.text),
         selectable: false,
+        softLineBreak: softLineBreak,
         extensionSet: md.ExtensionSet.gitHubFlavored,
         inlineSyntaxes: refInlineSyntaxes,
         styleSheet: styleSheet,
@@ -604,6 +608,7 @@ class ChatMessageBody extends StatelessWidget {
               _MarkdownSegment(:final text) => MarkdownBody(
                   data: unwrapCodedLinks(markdown?.call(text) ?? text),
                   selectable: false,
+                  softLineBreak: softLineBreak,
                   extensionSet: md.ExtensionSet.gitHubFlavored,
                   inlineSyntaxes: refInlineSyntaxes,
                   styleSheet: styleSheet,
@@ -661,6 +666,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     required this.mine,
     this.markdown,
     this.wrapText,
+    this.softLineBreak = false,
   });
 
   final DaemonClient client;
@@ -671,6 +677,8 @@ class ChatMessageWithAttachments extends StatelessWidget {
   /// Wraps only the text part, typically in the host screen's chat bubble.
   final Widget Function(Widget child)? wrapText;
 
+  final bool softLineBreak;
+
   @override
   Widget build(BuildContext context) {
     Widget textPart() => ChatMessageBody(
@@ -679,6 +687,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
           mine: mine,
           markdown: markdown,
           showAttachments: false,
+          softLineBreak: softLineBreak,
         );
     Widget wrappedText() {
       final child = textPart();
