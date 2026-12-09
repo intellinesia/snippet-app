@@ -69,11 +69,16 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   }
 
-  Future<void> pumpAt(WidgetTester tester, double width) async {
+  Future<void> pumpAt(
+    WidgetTester tester,
+    double width, {
+    TargetPlatform platform = TargetPlatform.linux,
+    Size? physicalSize,
+  }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = Size(1400, 900);
+    tester.view.physicalSize = physicalSize ?? Size(1400, 900);
     addTearDown(tester.view.reset);
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    debugDefaultTargetPlatformOverride = platform;
     semantics = tester.ensureSemantics();
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
@@ -81,7 +86,7 @@ void main() {
         alignment: Alignment.topLeft,
         child: SizedBox(
           width: width,
-          height: 700,
+          height: physicalSize?.height ?? 700,
           child: CanvasScreen(client: EmptyCanvasClient(), onClose: () {}),
         ),
       ),
@@ -90,41 +95,103 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  for (final w in [320.0, 560.0, 1100.0]) {
-    testWidgets('canvas lays out without overflow at pane width $w',
+  for (final w in [320.0, 560.0, 1024.0, 1440.0]) {
+    testWidgets('desktop canvas keeps unified chrome and map at width $w',
         (tester) async {
       await pumpAt(tester, w);
-      expect(tester.takeException(), isNull);
-      final strip = find.bySemanticsLabel('Show outline');
-      final search = find.text('Find a frame or element');
-      if (w < 900) {
-        expect(search, findsNothing);
-        if (w >= 560) expect(strip, findsOneWidget);
+      final layoutError = tester.takeException();
+      if (layoutError != null) {
+        throw layoutError;
+      }
+      if (w >= 420) {
+        expect(find.text('Select V'), findsOneWidget);
+        expect(find.text('Pin P'), findsOneWidget);
+        expect(find.text('Hand H'), findsOneWidget);
+        expect(find.text('Fit F'), findsOneWidget);
       } else {
-        expect(search, findsOneWidget);
+        expect(
+            find.bySemanticsLabel('Select tool, shortcut V'), findsOneWidget);
+        expect(find.bySemanticsLabel('Pin tool, shortcut P'), findsOneWidget);
+        expect(find.bySemanticsLabel('Hand tool, shortcut H'), findsOneWidget);
+        expect(find.bySemanticsLabel('Fit canvas, shortcut F'), findsWidgets);
       }
-      // The toolbar is never wider than the pane.
-      final fit = find.bySemanticsLabel('Fit');
-      final more = find.bySemanticsLabel('More canvas actions');
-      expect(fit.evaluate().isNotEmpty || more.evaluate().isNotEmpty, isTrue);
-      for (final e in fit.evaluate()) {
-        final r = tester.getRect(find.byWidget(e.widget));
-        expect(r.right, lessThanOrEqualTo(w + 0.5));
+      if (w >= 420) {
+        expect(find.text('Frames /'), findsOneWidget);
+      } else {
+        expect(find.bySemanticsLabel('Frame navigator, shortcut slash'),
+            findsOneWidget);
       }
+      expect(find.text('Share'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+            'Canvas map. Viewport relative to frames. Tap or drag to move the view'),
+        findsOneWidget,
+      );
+      expect(find.text('Inspector'), findsNothing,
+          reason: 'contextual inspector is closed by default');
+      expect(find.text('Find a frame or element'), findsNothing,
+          reason: 'the old scattered outline rail is gone');
       done();
     });
   }
 
-  testWidgets('outline strip opens the rail as an overlay in a narrow pane',
+  testWidgets('frame navigator opens from the unified command and closes',
       (tester) async {
-    await pumpAt(tester, 600);
-    await tester.tap(find.bySemanticsLabel('Show outline'));
+    await pumpAt(tester, 1024);
+    await tester.tap(find.text('Frames /'));
     await tester.pump();
-    expect(find.text('Find a frame or element'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Hide outline'));
+    expect(find.text('Frame navigator'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
+    await tester.tap(find.bySemanticsLabel('Close').first);
     await tester.pump();
-    expect(find.text('Find a frame or element'), findsNothing);
+    expect(find.text('Frame navigator'), findsNothing);
+    done();
+  });
+
+  testWidgets('canvas map collapses but never disappears', (tester) async {
+    await pumpAt(tester, 1024);
+    await tester.tap(find.bySemanticsLabel('Collapse canvas map'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('Show canvas map'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    done();
+  });
+
+  testWidgets('desktop steps panel is bounded and closed by default',
+      (tester) async {
+    await pumpAt(tester, 1100);
+    expect(find.text('No recorded steps yet.'), findsNothing);
+    await tester.tap(find.text('Steps'));
+    await tester.pumpAndSettle();
+    expect(find.text('No recorded steps yet.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(find.text('No recorded steps yet.'), findsNothing);
+    done();
+  });
+
+  testWidgets('native phone uses persistent orientation bar and mobile dock',
+      (tester) async {
+    await pumpAt(
+      tester,
+      393,
+      platform: TargetPlatform.android,
+      physicalSize: const Size(393, 852),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('All frames'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Next frame'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.textContaining('1 of 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Previous frame'), findsOneWidget);
+    expect(find.bySemanticsLabel('Next frame'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fit canvas'), findsOneWidget);
+    expect(find.text('Pins'), findsOneWidget);
+    expect(find.text('Steps'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add pin'), findsOneWidget);
+    expect(find.text('Select V'), findsNothing,
+        reason: 'native touch chrome does not use desktop mode labels');
     done();
   });
 }
@@ -151,8 +218,9 @@ void quietTabBarTest() {
             selected: QuietPlace.agents, onSelect: (_) {}, onNew: () {}),
       ),
     ));
-    final s = tester.getSize(
-        find.ancestor(of: find.byType(AppIcon), matching: find.byType(Container)).last);
+    final s = tester.getSize(find
+        .ancestor(of: find.byType(AppIcon), matching: find.byType(Container))
+        .last);
     // ignore: avoid_print
     print('PLUS size=$s');
     expect(s.width, greaterThanOrEqualTo(48));

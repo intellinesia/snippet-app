@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../platform.dart';
 import '../settings_form.dart';
@@ -22,6 +21,7 @@ class PinThreadView extends StatelessWidget {
     this.afterRev,
     this.onRevert,
     this.revertBusy = false,
+    this.onPostReply,
   });
 
   final CanvasPin pin;
@@ -37,6 +37,9 @@ class PinThreadView extends StatelessWidget {
   final VoidCallback? onRevert;
   final bool revertBusy;
 
+  /// Posts a follow-up instruction/reply using the existing pin patch API.
+  final Future<void> Function(String text)? onPostReply;
+
   @override
   Widget build(BuildContext context) {
     final reply = pin.reply?.trim() ?? '';
@@ -44,7 +47,7 @@ class PinThreadView extends StatelessWidget {
     final when = pin.createdAt != null
         ? ' · ${formatCanvasRelativeTime(pin.createdAt!)}'
         : '';
-    return ListView(
+    final content = ListView(
       padding: EdgeInsets.all(kMobile ? S.s16 : S.s12),
       children: [
         Container(
@@ -66,12 +69,12 @@ class PinThreadView extends StatelessWidget {
         if (reply.isNotEmpty) ...[
           Row(
             children: [
-              Text('Agent',
+              Text('Replies',
                   style: sans(13, weight: W.label, color: PaneRow.labelOn)),
               const Spacer(),
               AppIcon('check', size: 13, color: AppColors.fg3),
               SizedBox(width: S.s4),
-              Text(pin.isResolved ? 'Approved' : 'Acknowledged',
+              Text(pin.isResolved ? 'Resolved' : 'Open',
                   style: sans(12, color: AppColors.fg4)),
             ],
           ),
@@ -182,10 +185,141 @@ class PinThreadView extends StatelessWidget {
         ),
       ],
     );
+    return Column(children: [
+      Expanded(child: content),
+      if (onPostReply != null) _PinReplyComposer(onPost: onPostReply!),
+    ]);
   }
 
   static String _clip(String t) =>
       t.length > 40 ? '${t.substring(0, 40)}...' : t;
+}
+
+class _PinReplyComposer extends StatefulWidget {
+  const _PinReplyComposer({required this.onPost});
+
+  final Future<void> Function(String text) onPost;
+
+  @override
+  State<_PinReplyComposer> createState() => _PinReplyComposerState();
+}
+
+class _PinReplyComposerState extends State<_PinReplyComposer> {
+  final TextEditingController _controller = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.onPost(text);
+      if (mounted) _controller.clear();
+    } catch (_) {
+      // The owning screen surfaces the failure; keep the draft intact.
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = !kMobile;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): _submit,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _submit,
+      },
+      child: Container(
+        padding:
+            EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, kMobile ? S.s12 : S.s8),
+        decoration: BoxDecoration(
+          color: kMobile ? AppColors.surface1 : PaneRow.plate,
+          border: Border(
+            top: BorderSide(
+                color: kMobile ? AppColors.border : AppColors.paneLine),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Reply to pin',
+                style: sans(11, weight: W.label, color: AppColors.fg4)),
+            SizedBox(height: S.s6),
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  minLines: 1,
+                  maxLines: compact ? 2 : 3,
+                  textInputAction: TextInputAction.newline,
+                  style: sans(12, color: AppColors.fg1),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Write a reply. @mention people or frames.',
+                    hintStyle: sans(12, color: AppColors.fg3),
+                    filled: true,
+                    fillColor: kMobile ? AppColors.surface2 : Grouped.card,
+                    contentPadding: EdgeInsets.all(S.s8),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                          kMobile ? R.sm : Grouped.radiusEnd),
+                      borderSide: BorderSide(
+                          color:
+                              kMobile ? AppColors.border : Grouped.cardBorder),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                          kMobile ? R.sm : Grouped.radiusEnd),
+                      borderSide: BorderSide(
+                          color:
+                              kMobile ? AppColors.border : Grouped.cardBorder),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                          kMobile ? R.sm : Grouped.radiusEnd),
+                      borderSide: BorderSide(color: AppColors.accentLine),
+                    ),
+                  ),
+                  onSubmitted: (_) => _submit(),
+                ),
+              ),
+              SizedBox(width: S.s8),
+              SizedBox(
+                height: compact ? 32 : 44,
+                child: FilledButton(
+                  onPressed: _sending ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: AppColors.accentFg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(kMobile ? R.sm : R.of(7)),
+                    ),
+                  ),
+                  child: Text(_sending ? 'Posting...' : 'Post',
+                      style:
+                          sans(12, weight: W.label, color: AppColors.accentFg)),
+                ),
+              ),
+            ]),
+            if (compact) ...[
+              SizedBox(height: S.s4),
+              Text('Cmd/Ctrl+Enter to post',
+                  style: sans(10, color: AppColors.fg4)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _Compare extends StatelessWidget {

@@ -46,7 +46,9 @@ class CanvasSidePanel extends StatelessWidget {
       width: kCanvasSidePanelWidth,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        border: Border(left: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
+        border: Border(
+            left: BorderSide(
+                color: AppColors.paneLine, width: AppColors.hairline)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,7 +57,9 @@ class CanvasSidePanel extends StatelessWidget {
             height: PaneRow.height,
             padding: EdgeInsets.symmetric(horizontal: S.s4),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
+              border: Border(
+                  bottom: BorderSide(
+                      color: AppColors.paneLine, width: AppColors.hairline)),
             ),
             child: Row(
               children: [
@@ -189,20 +193,20 @@ class _PinComposerViewState extends State<PinComposerView> {
               fillColor: kMobile ? AppColors.surface2 : Grouped.plate,
               contentPadding: EdgeInsets.all(S.s12),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(
-                    kMobile ? R.sm : Grouped.radiusEnd),
+                borderRadius:
+                    BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
                 borderSide: BorderSide(
                     color: kMobile ? AppColors.border : Grouped.cardBorder),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(
-                    kMobile ? R.sm : Grouped.radiusEnd),
+                borderRadius:
+                    BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
                 borderSide: BorderSide(
                     color: kMobile ? AppColors.border : Grouped.cardBorder),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(
-                    kMobile ? R.sm : Grouped.radiusEnd),
+                borderRadius:
+                    BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
                 borderSide: BorderSide(color: AppColors.accentLine),
               ),
             ),
@@ -244,7 +248,10 @@ class _PinComposerViewState extends State<PinComposerView> {
   }
 }
 
-/// Lists all pins with status, agent reply text, and resolve toggle.
+enum CanvasPinFilter { open, resolved, all }
+
+/// Lists pins with status, agent reply text, and resolve toggle. The default
+/// operational view is open pins; resolved pins remain one tap away.
 class PinsListView extends StatelessWidget {
   const PinsListView({
     super.key,
@@ -253,6 +260,8 @@ class PinsListView extends StatelessWidget {
     required this.selectedPinId,
     required this.onSelectPin,
     required this.onToggleResolve,
+    required this.filter,
+    required this.onFilterChanged,
   });
 
   final List<CanvasPin> pins;
@@ -260,184 +269,293 @@ class PinsListView extends StatelessWidget {
   final String? selectedPinId;
   final ValueChanged<CanvasPin> onSelectPin;
   final Future<void> Function(CanvasPin pin) onToggleResolve;
+  final CanvasPinFilter filter;
+  final ValueChanged<CanvasPinFilter> onFilterChanged;
 
   @override
   Widget build(BuildContext context) {
-    if (pins.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(S.s24),
-          child: Text(
-            'No pins yet. Long-press a frame or pick Pin to leave a note.',
-            textAlign: TextAlign.center,
-            style: sans(12, color: AppColors.fg4),
-          ),
+    final openCount = pins.where((p) => !p.isResolved).length;
+    final resolvedCount = pins.length - openCount;
+    final entries = <MapEntry<int, CanvasPin>>[
+      for (var i = 0; i < pins.length; i++)
+        if (filter == CanvasPinFilter.all ||
+            (filter == CanvasPinFilter.open && !pins[i].isResolved) ||
+            (filter == CanvasPinFilter.resolved && pins[i].isResolved))
+          MapEntry(i, pins[i]),
+    ];
+
+    final filterRow = Padding(
+      padding: EdgeInsets.fromLTRB(S.s12, S.s12, S.s12, S.s4),
+      child: Container(
+        height: kMobile ? 44 : 32,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: kMobile ? AppColors.surface2 : Grouped.plate,
+          borderRadius: BorderRadius.circular(kMobile ? R.sm : R.of(7)),
         ),
-      );
-    }
+        child: Row(children: [
+          _PinFilterButton(
+            label: 'Open $openCount',
+            selected: filter == CanvasPinFilter.open,
+            onTap: () => onFilterChanged(CanvasPinFilter.open),
+          ),
+          _PinFilterButton(
+            label: 'Resolved $resolvedCount',
+            selected: filter == CanvasPinFilter.resolved,
+            onTap: () => onFilterChanged(CanvasPinFilter.resolved),
+          ),
+          _PinFilterButton(
+            label: 'All',
+            selected: filter == CanvasPinFilter.all,
+            onTap: () => onFilterChanged(CanvasPinFilter.all),
+          ),
+        ]),
+      ),
+    );
 
-    return ListView.separated(
-      padding: EdgeInsets.all(S.s12),
-      itemCount: pins.length,
-      separatorBuilder: (_, __) => SizedBox(height: S.of(10)),
-      itemBuilder: (context, index) {
-        final pin = pins[index];
-        final isSelected = pin.id == selectedPinId;
-        final frameLabel = frameTitles[pin.frameId] ?? pin.frameId;
-        final target = (pin.elId != null && pin.elId!.isNotEmpty)
-            ? '$frameLabel / ${pin.elId}'
-            : frameLabel;
-        final statusLabel = pin.isResolved ? 'resolved' : 'open';
-
-        return Semantics(
-          button: true,
-          selected: isSelected,
-          label: 'Pin ${index + 1}, $statusLabel, $target: ${pin.text}',
-          child: Material(
-            color: isSelected
-                ? (kMobile ? AppColors.surface3 : PaneRow.plate)
-                : (kMobile ? AppColors.surface2 : Grouped.card),
-            borderRadius:
-                BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
-            child: InkWell(
-              onTap: () => onSelectPin(pin),
-              borderRadius: BorderRadius.circular(
-                  kMobile ? R.sm : Grouped.radiusEnd),
-              child: Container(
-                padding: EdgeInsets.all(S.s12),
-                decoration: BoxDecoration(
-                  borderRadius:
-                      BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
-                  border: Border.all(
-                    color: isSelected
-                        ? AppColors.accentLine
-                        : (kMobile ? AppColors.border : Grouped.cardBorder),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 22,
-                          height: 22,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: pin.isResolved
-                                ? (kMobile ? AppColors.surface2 : Grouped.plate)
-                                : AppColors.surface3,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            '${index + 1}',
-                            style: mono(11,
-                                weight: W.strong,
-                                color: pin.isResolved
-                                    ? AppColors.fg4
-                                    : PaneRow.labelOn),
-                          ),
-                        ),
-                        SizedBox(width: S.s8),
-                        Expanded(
-                          child: Text(
-                            target,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: mono(12,
-                                color:
-                                    isSelected ? AppColors.fg3 : AppColors.fg4),
-                          ),
-                        ),
-                        if (pin.isResolved)
-                          Text('Resolved',
-                              style: sans(12,
-                                  color: isSelected
-                                      ? AppColors.fg3
-                                      : AppColors.fg4)),
-                      ],
-                    ),
-                    SizedBox(height: S.s8),
-                    Text(
-                      pin.text,
-                      style: sans(
-                        13,
-                        color: pin.isResolved
-                            ? (isSelected ? AppColors.fg3 : AppColors.fg4)
-                            : Color.lerp(AppColors.fg1, AppColors.fg2, 0.3),
-                      ),
-                    ),
-                    if (pin.reply != null && pin.reply!.trim().isNotEmpty) ...[
-                      SizedBox(height: S.s8),
-                      Container(
-                        width: double.infinity,
-                        padding: EdgeInsets.all(S.s8),
-                        decoration: BoxDecoration(
-                          color: kMobile ? AppColors.surface1 : Grouped.plate,
-                          borderRadius: BorderRadius.circular(R.of(7)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Agent reply',
-                                style: sans(12,
-                                    weight: W.label, color: AppColors.fg4)),
-                            SizedBox(height: S.s2),
-                            Text(pin.reply!,
-                                style: sans(13, color: AppColors.fg2)),
-                          ],
-                        ),
-                      ),
-                    ],
-                    SizedBox(height: S.s8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Semantics(
-                        button: true,
-                        label:
-                            '${pin.isResolved ? 'Reopen' : 'Resolve'} pin ${index + 1}',
-                        excludeSemantics: true,
-                        child: InkWell(
-                          onTap: () => onToggleResolve(pin),
-                          borderRadius: BorderRadius.circular(R.xs),
-                          child: Container(
-                            constraints: BoxConstraints(
-                              minHeight: kMobile ? 44 : 28,
-                              minWidth: kMobile ? 44 : 28,
-                            ),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: S.s8,
-                              vertical: S.s4,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AppIcon(
-                                  pin.isResolved ? 'undo' : 'check',
-                                  size: 13,
-                                  color: AppColors.fg3,
-                                ),
-                                SizedBox(width: S.s6),
-                                Text(
-                                  pin.isResolved ? 'Reopen' : 'Resolve',
-                                  style: sans(12,
-                                      weight: W.label, color: AppColors.fg3),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    if (pins.isEmpty) {
+      return Column(children: [
+        filterRow,
+        Expanded(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(S.s24),
+              child: Text(
+                'No pins yet. Long-press a frame or pick Pin to leave a note.',
+                textAlign: TextAlign.center,
+                style: sans(12, color: AppColors.fg4),
               ),
             ),
           ),
-        );
-      },
-    );
+        ),
+      ]);
+    }
+
+    final list = entries.isEmpty
+        ? Center(
+            child: Text('No ${filter.name} pins.',
+                style: sans(12, color: AppColors.fg4)),
+          )
+        : ListView.separated(
+            padding: EdgeInsets.all(S.s12),
+            itemCount: entries.length,
+            separatorBuilder: (_, __) => SizedBox(height: S.of(10)),
+            itemBuilder: (context, visibleIndex) {
+              final entry = entries[visibleIndex];
+              final index = entry.key;
+              final pin = entry.value;
+              final isSelected = pin.id == selectedPinId;
+              final frameLabel = frameTitles[pin.frameId] ?? pin.frameId;
+              final target = (pin.elId != null && pin.elId!.isNotEmpty)
+                  ? '$frameLabel / ${pin.elId}'
+                  : frameLabel;
+              final statusLabel = pin.isResolved ? 'resolved' : 'open';
+
+              return Semantics(
+                button: true,
+                selected: isSelected,
+                label: 'Pin ${index + 1}, $statusLabel, $target: ${pin.text}',
+                child: Material(
+                  color: isSelected
+                      ? (kMobile ? AppColors.surface3 : PaneRow.plate)
+                      : (kMobile ? AppColors.surface2 : Grouped.card),
+                  borderRadius:
+                      BorderRadius.circular(kMobile ? R.sm : Grouped.radiusEnd),
+                  child: InkWell(
+                    onTap: () => onSelectPin(pin),
+                    borderRadius: BorderRadius.circular(
+                        kMobile ? R.sm : Grouped.radiusEnd),
+                    child: Container(
+                      padding: EdgeInsets.all(S.s12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(
+                            kMobile ? R.sm : Grouped.radiusEnd),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.accentLine
+                              : (kMobile
+                                  ? AppColors.border
+                                  : Grouped.cardBorder),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: pin.isResolved
+                                      ? (kMobile
+                                          ? AppColors.surface2
+                                          : Grouped.plate)
+                                      : AppColors.surface3,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: mono(11,
+                                      weight: W.strong,
+                                      color: pin.isResolved
+                                          ? AppColors.fg4
+                                          : PaneRow.labelOn),
+                                ),
+                              ),
+                              SizedBox(width: S.s8),
+                              Expanded(
+                                child: Text(
+                                  target,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: mono(12,
+                                      color: isSelected
+                                          ? AppColors.fg3
+                                          : AppColors.fg4),
+                                ),
+                              ),
+                              if (pin.isResolved)
+                                Text('Resolved',
+                                    style: sans(12,
+                                        color: isSelected
+                                            ? AppColors.fg3
+                                            : AppColors.fg4)),
+                            ],
+                          ),
+                          SizedBox(height: S.s8),
+                          Text(
+                            pin.text,
+                            style: sans(
+                              13,
+                              color: pin.isResolved
+                                  ? (isSelected ? AppColors.fg3 : AppColors.fg4)
+                                  : Color.lerp(
+                                      AppColors.fg1, AppColors.fg2, 0.3),
+                            ),
+                          ),
+                          if (pin.reply != null &&
+                              pin.reply!.trim().isNotEmpty) ...[
+                            SizedBox(height: S.s8),
+                            Container(
+                              width: double.infinity,
+                              padding: EdgeInsets.all(S.s8),
+                              decoration: BoxDecoration(
+                                color: kMobile
+                                    ? AppColors.surface1
+                                    : Grouped.plate,
+                                borderRadius: BorderRadius.circular(R.of(7)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Agent reply',
+                                      style: sans(12,
+                                          weight: W.label,
+                                          color: AppColors.fg4)),
+                                  SizedBox(height: S.s2),
+                                  Text(pin.reply!,
+                                      style: sans(13, color: AppColors.fg2)),
+                                ],
+                              ),
+                            ),
+                          ],
+                          SizedBox(height: S.s8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Semantics(
+                              button: true,
+                              label:
+                                  '${pin.isResolved ? 'Reopen' : 'Resolve'} pin ${index + 1}',
+                              excludeSemantics: true,
+                              child: InkWell(
+                                onTap: () => onToggleResolve(pin),
+                                borderRadius: BorderRadius.circular(R.xs),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: kMobile ? 44 : 28,
+                                    minWidth: kMobile ? 44 : 28,
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: S.s8,
+                                    vertical: S.s4,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AppIcon(
+                                        pin.isResolved ? 'undo' : 'check',
+                                        size: 13,
+                                        color: AppColors.fg3,
+                                      ),
+                                      SizedBox(width: S.s6),
+                                      Text(
+                                        pin.isResolved ? 'Reopen' : 'Resolve',
+                                        style: sans(12,
+                                            weight: W.label,
+                                            color: AppColors.fg3),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+
+    return Column(children: [
+      filterRow,
+      Expanded(child: list),
+    ]);
   }
+}
+
+class _PinFilterButton extends StatelessWidget {
+  const _PinFilterButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: '$label pin filter',
+          excludeSemantics: true,
+          child: Material(
+            color: selected
+                ? (kMobile ? AppColors.surface3 : PaneRow.plate)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(kMobile ? R.xs : R.of(5)),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(kMobile ? R.xs : R.of(5)),
+              child: Center(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(11,
+                        weight: selected ? W.label : W.body,
+                        color: selected ? AppColors.fg1 : AppColors.fg3)),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Versions list: every edit is a named step. Tap a step to preview that
@@ -485,9 +603,8 @@ class StepsHistoryView extends StatelessWidget {
       itemBuilder: (context, index) {
         if (index == sorted.length) {
           return Padding(
-            padding:
-                EdgeInsets.fromLTRB(
-                    kMobile ? S.s8 : S.s12, S.s12, kMobile ? S.s8 : S.s12, 0),
+            padding: EdgeInsets.fromLTRB(
+                kMobile ? S.s8 : S.s12, S.s12, kMobile ? S.s8 : S.s12, 0),
             child: Text('Reverting adds a step; nothing is lost.',
                 style: sans(12, color: AppColors.fg4)),
           );

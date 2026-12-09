@@ -1,17 +1,18 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import '../solar_icons.dart';
 import '../theme.dart';
 import 'canvas_models.dart';
 import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
 
-/// Below this zoom frames draw as labelled blocks with no thumbnail text.
-const double kCanvasBlockZoom = 0.15;
+/// Below the orient tier frames become semantic wireframe cards instead of
+/// anonymous blocks. At 20% and above the server thumbnails stay visible.
+const double kCanvasBlockZoom = 0.20;
 
 /// Pins and frame labels shrink with zoom: full size from 0.5x, 45% at 0.22x.
 double canvasChromeScale(double zoom) => (zoom / 0.5).clamp(0.45, 1.0);
@@ -113,6 +114,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     _textCache[key] = tp;
     return tp;
   }
+
   InfiniteCanvasPainter({
     required this.viewport,
     required this.index,
@@ -129,6 +131,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     this.layouts = const <String, List<CanvasElementRect>>{},
     this.onVisibleFrames,
     this.onTapPin,
+    this.onTapFrame,
   }) : super(repaint: viewport);
 
   final CanvasViewportController viewport;
@@ -146,6 +149,7 @@ class InfiniteCanvasPainter extends CustomPainter {
   final Map<String, List<CanvasElementRect>> layouts;
   final CanvasVisibleCallback? onVisibleFrames;
   final ValueChanged<CanvasPin>? onTapPin;
+  final ValueChanged<CanvasFrame>? onTapFrame;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -160,7 +164,8 @@ class InfiniteCanvasPainter extends CustomPainter {
     final scaleBucket =
         pickThumbScaleBucket(zoom, devicePixelRatio: devicePixelRatio);
     final blockMode = zoom < kCanvasBlockZoom;
-    onVisibleFrames?.call(blockMode ? const <CanvasFrame>[] : visible, scaleBucket);
+    onVisibleFrames?.call(
+        blockMode ? const <CanvasFrame>[] : visible, scaleBucket);
 
     final frameFillPaint = Paint()..color = AppColors.surface1;
     final frameBorderPaint = Paint()
@@ -196,10 +201,7 @@ class InfiniteCanvasPainter extends CustomPainter {
             );
 
       if (blockMode) {
-        canvas.drawRect(screenRect, Paint()..color = AppColors.surface2);
-        if (screenW >= 56 && screenH >= 18) {
-          _paintBlockTitle(canvas, frame.title, screenRect);
-        }
+        _paintSemanticFrameCard(canvas, frame, screenRect);
       } else if (image != null) {
         final src = Rect.fromLTWH(
             0, 0, image.width.toDouble(), image.height.toDouble());
@@ -207,7 +209,7 @@ class InfiniteCanvasPainter extends CustomPainter {
       } else {
         canvas.drawRect(screenRect, frameFillPaint);
         if (screenW > 56 && screenH > 40) {
-          _paintPlaceholder(canvas, screenRect);
+          _paintSemanticFrameCard(canvas, frame, screenRect, titleBar: false);
         }
       }
 
@@ -215,6 +217,9 @@ class InfiniteCanvasPainter extends CustomPainter {
         screenRect,
         isSelected ? selectedBorderPaint : frameBorderPaint,
       );
+      if (isSelected && screenW > 72 && screenH > 72) {
+        _paintSelectionHandles(canvas, screenRect);
+      }
 
       // Frame title label sits cleanly above the frame when legible.
       if (screenW >= 42 && !blockMode) {
@@ -238,86 +243,93 @@ class InfiniteCanvasPainter extends CustomPainter {
   }
 
   void _paintDotGrid(Canvas canvas, Size size, Rect worldRect, double zoom) {
-    // Choose a grid spacing whose on-screen pitch stays comfortable (18..48 px).
+    // Continuous quiet grid lines preserve spatial orientation better than an
+    // empty flat floor. Choose world spacing so the screen pitch remains
+    // comfortable at every semantic zoom tier.
     var step = 32.0;
-    while (step * zoom < 18.0 && step < 4096.0) {
+    while (step * zoom < 24.0 && step < 4096.0) {
       step *= 2.0;
     }
     while (step * zoom > 56.0 && step > 4.0) {
       step /= 2.0;
     }
     final pitch = step * zoom;
-    if (pitch < 14.0) return;
+    if (pitch < 18.0) return;
 
-    final alpha = ((pitch - 14.0) / 28.0).clamp(0.0, 1.0) * 0.22;
+    final alpha = ((pitch - 18.0) / 24.0).clamp(0.35, 1.0) * 0.12;
     final paint = Paint()
       ..color = AppColors.fg4.withValues(alpha: alpha)
-      ..strokeWidth = 1.2
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 1.0;
 
     final startX = (worldRect.left / step).floor() * step;
     final startY = (worldRect.top / step).floor() * step;
-    final cols = ((worldRect.right - startX) / step).floor() + 2;
-    final rows = ((worldRect.bottom - startY) / step).floor() + 2;
-    if (cols <= 0 || rows <= 0) return;
-    final xs = Float32List(cols);
-    var nx = 0;
     for (var wx = startX; wx <= worldRect.right; wx += step) {
       final sx = wx * zoom + viewport.tx;
-      if (sx >= -2 && sx <= size.width + 2) {
-        xs[nx++] = sx;
+      if (sx >= -1 && sx <= size.width + 1) {
+        canvas.drawLine(Offset(sx, 0), Offset(sx, size.height), paint);
       }
     }
-    final ys = Float32List(rows);
-    var ny = 0;
     for (var wy = startY; wy <= worldRect.bottom; wy += step) {
       final sy = wy * zoom + viewport.ty;
-      if (sy >= -2 && sy <= size.height + 2) {
-        ys[ny++] = sy;
+      if (sy >= -1 && sy <= size.height + 1) {
+        canvas.drawLine(Offset(0, sy), Offset(size.width, sy), paint);
       }
     }
-    final count = nx * ny;
-    if (count == 0) return;
-    final coords = Float32List(count * 2);
-    var k = 0;
-    for (var ix = 0; ix < nx; ix++) {
-      final sx = xs[ix];
-      for (var iy = 0; iy < ny; iy++) {
-        coords[k++] = sx;
-        coords[k++] = ys[iy];
-      }
-    }
-    canvas.drawRawPoints(ui.PointMode.points, coords, paint);
   }
 
-  void _paintPlaceholder(Canvas canvas, Rect rect) {
-    final inner = rect.deflate(math.min(12, rect.width * 0.1));
-    final barPaint = Paint()..color = AppColors.surface2;
-    final topBar = Rect.fromLTWH(
-      inner.left,
-      inner.top,
-      inner.width * 0.55,
-      math.min(10, inner.height * 0.08),
-    );
+  void _paintSemanticFrameCard(
+    Canvas canvas,
+    CanvasFrame frame,
+    Rect rect, {
+    bool titleBar = true,
+  }) {
+    canvas.drawRect(rect, Paint()..color = AppColors.surface1);
+    var content = rect.deflate(math.min(8.0, math.max(2.0, rect.width * 0.03)));
+    if (titleBar && rect.height > 28) {
+      final barH = math.min(18.0, math.max(9.0, rect.height * 0.10));
+      final bar = Rect.fromLTWH(rect.left, rect.top, rect.width, barH);
+      canvas.drawRect(bar, Paint()..color = AppColors.surface2);
+      if (rect.width > 42) {
+        final tp = _layoutCachedText(
+          text: frame.title.isEmpty ? frame.id : frame.title,
+          fontSize: math.min(10.0, math.max(6.0, barH * 0.48)),
+          weight: W.label,
+          color: AppColors.fg2,
+          maxWidth: math.max(24.0, rect.width - 10),
+        );
+        tp.paint(
+            canvas, Offset(rect.left + 5, rect.top + (barH - tp.height) / 2));
+      }
+      content = Rect.fromLTRB(
+          content.left, bar.bottom + 4, content.right, content.bottom);
+    }
+    if (content.width < 18 || content.height < 14) return;
+    final line = Paint()..color = AppColors.surface3;
+    final strong = Paint()..color = AppColors.fg4.withValues(alpha: 0.55);
+    final seed = frame.id.codeUnits.fold<int>(0, (a, b) => (a + b) % 7);
+    final heroH = content.height * (0.22 + seed * 0.015);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(topBar, const Radius.circular(3)),
-      barPaint,
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(content.left, content.top, content.width, heroH),
+        const Radius.circular(2),
+      ),
+      line,
     );
-  }
-
-  void _paintBlockTitle(Canvas canvas, String title, Rect rect) {
-    if (title.isEmpty) return;
-    final tp = _layoutCachedText(
-      text: title,
-      fontSize: 10,
-      weight: W.body,
-      color: AppColors.fg2,
-      maxWidth: math.max(1, rect.width - 8),
-    );
-    tp.paint(
-      canvas,
-      Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2),
-    );
+    var y = content.top + heroH + math.max(3.0, content.height * 0.05);
+    final rows = math.max(2, math.min(5, (content.height / 18).floor()));
+    for (var i = 0; i < rows && y < content.bottom - 3; i++) {
+      final w = content.width *
+          (i == seed % rows ? 0.82 : 0.55 + ((i + seed) % 3) * 0.12);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+              content.left, y, w, math.max(2.0, content.height * 0.035)),
+          const Radius.circular(1.5),
+        ),
+        i == 0 ? strong : line,
+      );
+      y += math.max(5.0, content.height * 0.09);
+    }
   }
 
   void _paintFrameTitle(
@@ -330,7 +342,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     if (title.isEmpty) return;
     final tp = _layoutCachedText(
       text: title,
-      fontSize: 11 * chrome,
+      fontSize: math.max(8.5, 11 * chrome),
       weight: isSelected ? W.label : W.body,
       color: isSelected ? AppColors.fg1 : AppColors.fg3,
       maxWidth: math.max(40, screenRect.width),
@@ -347,6 +359,20 @@ class InfiniteCanvasPainter extends CustomPainter {
       Paint()..color = AppColors.bg.withValues(alpha: 0.85),
     );
     tp.paint(canvas, at);
+  }
+
+  void _paintSelectionHandles(Canvas canvas, Rect rect) {
+    const side = 7.0;
+    final paint = Paint()..color = AppColors.accent;
+    for (final c in [
+      rect.topLeft,
+      rect.topRight,
+      rect.bottomLeft,
+      rect.bottomRight
+    ]) {
+      canvas.drawRect(
+          Rect.fromCenter(center: c, width: side, height: side), paint);
+    }
   }
 
   void _paintSelectedElement(
@@ -407,13 +433,21 @@ class InfiniteCanvasPainter extends CustomPainter {
     for (var i = 0; i < pins.length; i++) {
       final pin = pins[i];
       if (!visibleIds.contains(pin.frameId)) continue;
+      if (pin.isResolved && zoom < 0.8 && pin.id != selectedPinId) continue;
       final frame = frameById[pin.frameId]!;
       final worldPos = pinWorldAnchor(pin, frame, layouts);
       final screenPos = viewport.worldToScreen(worldPos);
       final isSelected = pin.id == selectedPinId;
       final chrome = canvasChromeScale(zoom);
-      final radius = (isSelected ? 11.5 : 9.5) * chrome;
-      final fillColor = pin.isResolved ? AppColors.fg3 : AppColors.fg1;
+      final radius = math.max(7.0, (isSelected ? 11.5 : 9.5) * chrome);
+      final fillColor =
+          pin.isResolved ? AppColors.surface3 : AppColors.surface1;
+      final ringColor = isSelected
+          ? AppColors.accent
+          : pin.isResolved
+              ? AppColors.fg4
+              : AppColors.run;
+      final markColor = pin.isResolved ? AppColors.fg2 : AppColors.fg1;
 
       if (isSelected) {
         canvas.drawCircle(
@@ -427,24 +461,59 @@ class InfiniteCanvasPainter extends CustomPainter {
         screenPos,
         radius,
         Paint()
-          ..color = AppColors.bg
+          ..color = ringColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
+          ..strokeWidth = isSelected ? 2.2 : 1.6,
       );
 
-      final tp = _layoutCachedText(
-        text: '${i + 1}',
-        fontSize: 10 * chrome,
-        weight: W.strong,
-        color: AppColors.bg,
-        maxWidth: double.infinity,
-        isMono: true,
-        ellipsis: null,
-      );
-      tp.paint(
-        canvas,
-        Offset(screenPos.dx - tp.width / 2, screenPos.dy - tp.height / 2),
-      );
+      if (pin.isResolved) {
+        final check = Path()
+          ..moveTo(screenPos.dx - radius * 0.42, screenPos.dy)
+          ..lineTo(screenPos.dx - radius * 0.10, screenPos.dy + radius * 0.34)
+          ..lineTo(screenPos.dx + radius * 0.46, screenPos.dy - radius * 0.34);
+        canvas.drawPath(
+          check,
+          Paint()
+            ..color = markColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.4, 1.8 * chrome)
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+      } else {
+        final tp = _layoutCachedText(
+          text: '${i + 1}',
+          fontSize: math.max(7.5, 10 * chrome),
+          weight: W.strong,
+          color: markColor,
+          maxWidth: double.infinity,
+          isMono: true,
+          ellipsis: null,
+        );
+        tp.paint(
+          canvas,
+          Offset(screenPos.dx - tp.width / 2, screenPos.dy - tp.height / 2),
+        );
+        final badgeR = math.max(4.2, 5.4 * chrome);
+        final badgeCenter = screenPos + Offset(radius * 0.72, -radius * 0.76);
+        canvas.drawCircle(badgeCenter, badgeR, Paint()..color = AppColors.run);
+        final hand = TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(SolarIcons.hand.codePoint),
+            style: TextStyle(
+              fontFamily: SolarIcons.hand.fontFamily,
+              fontSize: badgeR * 1.45,
+              color: AppColors.bg,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        hand.paint(
+          canvas,
+          Offset(badgeCenter.dx - hand.width / 2,
+              badgeCenter.dy - hand.height / 2),
+        );
+      }
     }
   }
 
@@ -452,9 +521,10 @@ class InfiniteCanvasPainter extends CustomPainter {
   SemanticsBuilderCallback get semanticsBuilder => _buildSemantics;
 
   List<CustomPainterSemantics> _buildSemantics(Size size) {
-    if (pins.isEmpty || size.isEmpty) return const <CustomPainterSemantics>[];
+    if (size.isEmpty) return const <CustomPainterSemantics>[];
     final worldRect = viewport.worldViewport(size);
     final visible = index.query(worldRect);
+    if (visible.isEmpty) return const <CustomPainterSemantics>[];
     final frameById = <String, CanvasFrame>{
       for (final f in visible) f.id: f,
     };
@@ -462,6 +532,47 @@ class InfiniteCanvasPainter extends CustomPainter {
         12.0, (isPhone ? 22.0 : 18.0) * canvasChromeScale(viewport.scale));
     final canvasBounds = Offset.zero & size;
     final nodes = <CustomPainterSemantics>[];
+    final scaleBucket = pickThumbScaleBucket(viewport.scale,
+        devicePixelRatio: devicePixelRatio);
+    final blockMode = viewport.scale < kCanvasBlockZoom;
+
+    for (final frame in visible) {
+      final tl = viewport.worldToScreen(Offset(frame.x, frame.y));
+      final rect = Rect.fromLTWH(
+          tl.dx, tl.dy, frame.w * viewport.scale, frame.h * viewport.scale);
+      if (!rect.overlaps(canvasBounds)) continue;
+      final openCount = pins
+          .where((pin) => pin.frameId == frame.id && !pin.isResolved)
+          .length;
+      final image = blockMode
+          ? null
+          : cache.bestAvailable(
+              frame.id,
+              rev: canvasEffectiveRev(frame, previewRev),
+              preferredScale: scaleBucket,
+            );
+      final renderState = blockMode
+          ? 'semantic frame card'
+          : image == null
+              ? 'server render pending'
+              : 'server render available';
+      final title = frame.title.isEmpty ? frame.id : frame.title;
+      final pinText = openCount == 0
+          ? 'no open pins'
+          : '$openCount open ${openCount == 1 ? 'pin' : 'pins'}';
+      nodes.add(CustomPainterSemantics(
+        rect: rect,
+        properties: SemanticsProperties(
+          button: onTapFrame != null,
+          selected: frame.id == selectedFrameId,
+          label:
+              'Frame $title, ${frame.w.round()} by ${frame.h.round()} pixels, '
+              '$renderState, $pinText',
+          textDirection: TextDirection.ltr,
+          onTap: onTapFrame == null ? null : () => onTapFrame!(frame),
+        ),
+      ));
+    }
 
     for (var i = 0; i < pins.length; i++) {
       final pin = pins[i];
@@ -482,6 +593,7 @@ class InfiniteCanvasPainter extends CustomPainter {
           button: true,
           selected: pin.id == selectedPinId,
           label: label,
+          textDirection: TextDirection.ltr,
           onTap: onTapPin == null ? null : () => onTapPin!(pin),
         ),
       ));
