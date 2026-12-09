@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/canvas/canvas_client.dart';
 import 'package:snippet/canvas/canvas_models.dart';
+import 'package:snippet/canvas/canvas_panels.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
 import 'package:snippet/quiet.dart';
 import 'package:snippet/screens/artifact_viewer_controls.dart';
@@ -193,6 +194,93 @@ void main() {
     expect(find.text('Select V'), findsNothing,
         reason: 'native touch chrome does not use desktop mode labels');
     done();
+  });
+
+  testWidgets('regular-width phone chrome omits the empty overflow menu',
+      (tester) async {
+    await pumpAt(
+      tester,
+      393,
+      platform: TargetPlatform.android,
+      physicalSize: const Size(393, 852),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Share canvas'), findsOneWidget);
+    expect(find.bySemanticsLabel('More canvas actions'), findsNothing);
+    expect(find.text('Fit canvas'), findsNothing);
+    expect(find.text('Copy canvas link'), findsNothing);
+    done();
+  });
+
+  testWidgets('compact iOS overflow carries only the relocated Share action',
+      (tester) async {
+    await pumpAt(
+      tester,
+      375,
+      platform: TargetPlatform.iOS,
+      physicalSize: const Size(375, 812),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Share canvas'), findsNothing);
+    expect(find.bySemanticsLabel('More canvas actions'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('More canvas actions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Share canvas'), findsOneWidget);
+    expect(find.text('Fit canvas'), findsNothing);
+    expect(find.text('Copy canvas link'), findsNothing);
+
+    await tester.tap(find.text('Share canvas'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Copy link'), findsOneWidget);
+    done();
+  });
+
+  testWidgets('mobile steps rows use compact two-line spec density',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final batch = CanvasOpBatch(
+      rev: 17,
+      batchId: 'b17',
+      author: 'sashy',
+      label: 'Tightened hero copy',
+      ts: DateTime.utc(2026, 12, 9, 8),
+      changes: const [CanvasOpChange(op: 'update_frame', frameId: 'home')],
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: SizedBox(
+          width: 393,
+          child: StepsHistoryView(
+            ops: [batch],
+            currentRev: 18,
+            revertingBatchId: null,
+            frameTitles: const {'home': 'Home'},
+            onRevert: (_) async {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final row = find.ancestor(
+      of: find.text('Tightened hero copy'),
+      matching: find.byType(InkWell),
+    );
+    expect(row, findsOneWidget);
+    expect(tester.getSize(row).height, lessThanOrEqualTo(60));
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+    expect(find.textContaining('Edited Home'), findsOneWidget,
+        reason: 'the operation detail survives as a single ellipsized meta line');
+    debugDefaultTargetPlatformOverride = null;
   });
 }
 

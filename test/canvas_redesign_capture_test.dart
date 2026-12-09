@@ -367,6 +367,18 @@ void main() {
 
     await pumpCanvas(
       tester,
+      const Size(375, 812),
+      platform: TargetPlatform.iOS,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.bySemanticsLabel('More canvas actions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(tester.takeException(), isNull);
+    await writeShot(tester, dir, 'canvas-mobile-ios-compact-share-menu');
+
+    await pumpCanvas(
+      tester,
       const Size(393, 852),
       platform: TargetPlatform.android,
       textScale: 1.6,
