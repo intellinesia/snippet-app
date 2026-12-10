@@ -32,9 +32,9 @@ class MkGlass extends StatelessWidget {
       decoration: BoxDecoration(
         shape: shape,
         borderRadius: br,
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-              color: Color(0x59000000), blurRadius: 24, offset: Offset(0, 8)),
+              color: MK.glassShadow, blurRadius: 24, offset: const Offset(0, 8)),
         ],
       ),
       child: Glass(
