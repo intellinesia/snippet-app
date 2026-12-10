@@ -144,6 +144,9 @@ part 'session_transcript.dart';
 part 'session_term.dart';
 part 'session_approval.dart';
 
+/// Height of the phone composer zone's top fade, which veils rows behind it.
+const double _composerFade = 24;
+
 class SessionScreen extends StatefulWidget {
   final DaemonClient client;
   final String sessionId;
@@ -1093,9 +1096,19 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  Widget _settledNotice() => Container(
-        margin: EdgeInsets.fromLTRB(
-            kMobile ? M.gutter : S.s20, S.s6, kMobile ? M.gutter : S.s20, 0),
+  Widget _settledNotice({bool inComposer = false}) => kMobile
+      ? MkNotice(
+          icon: 'archive',
+          title: 'Settled',
+          subtitle: 'Parked to save tokens. A message wakes it.',
+          action: 'Wake',
+          onAction: _wake,
+          margin: inComposer
+              ? const EdgeInsets.only(bottom: 8)
+              : const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        )
+      : Container(
+        margin: EdgeInsets.fromLTRB(S.s20, S.s6, S.s20, 0),
         padding: EdgeInsets.fromLTRB(S.of(10), S.s8, S.s8, S.s8),
         decoration: BoxDecoration(
           color: AppColors.surface1,
@@ -1647,6 +1660,9 @@ class _SessionScreenState extends State<SessionScreen>
   bool get _glassHeader => kMobile && !widget.readOnly;
   double _composerH = 0;
 
+  // The fade sits over rows; only the solid ground below it reserves space.
+  double get _composerSolidH => math.max(0.0, _composerH - _composerFade);
+
   @override
   // Phones keep Lead as a chat; desktop reads it like any session.
   Widget build(BuildContext context) => _isLead && kMobile
@@ -1719,6 +1735,8 @@ class _SessionScreenState extends State<SessionScreen>
                                     // here is what lets the cards be capped and scroll instead.
                                     LayoutBuilder(builder: (context, pane) {
                                       final barsCap = pane.maxHeight * 0.6;
+                                      final composerAbsent = waiting &&
+                                          s?.pendingQuestion != null;
                                       final bottomBars = <Widget>[
                                         // The question/approval bars are PINNED here (not inside the scroll
                                         // list) so a "needs input" request is always visible — buried at the
@@ -1806,19 +1824,24 @@ class _SessionScreenState extends State<SessionScreen>
                                               ),
                                             ),
                                           )),
-                                        if (!widget.readOnly && _settled)
+                                        // Phone: the notice rides the composer, like the cold one.
+                                        if (!widget.readOnly &&
+                                            _settled &&
+                                            (!kMobile || composerAbsent))
                                           _centerWide(_settledNotice(),
                                               extra: 2 * S.s20),
                                         if (!widget.readOnly &&
-                                            !(waiting &&
-                                                s?.pendingQuestion != null))
+                                            !composerAbsent)
                                           _centerWide(
                                               _inputBar(running,
                                                   top: !kMobile
                                                       ? (_connError != null
                                                           ? _deskConnectionNotice()
                                                           : null)
-                                                      : _showsCold(running)
+                                                      : _settled
+                                                          ? _settledNotice(
+                                                              inComposer: true)
+                                                          : _showsCold(running)
                                                           ? ColdTab(
                                                               mode: _resumeMode,
                                                               resumeTokens:
@@ -2035,8 +2058,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           : S
                                                                               .s20,
                                                                       _glassHeader
-                                                                          ? _composerH +
-                                                                              S.s12 +
+                                                                          ? _composerSolidH +
                                                                               (_dockRun != null
                                                                                   ? 48
                                                                                   : 0)
@@ -2102,38 +2124,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           list)
                                                                   : list;
                                                             })),
-                                                    if (!_stickToBottom &&
-                                                        s != null)
-                                                      Positioned(
-                                                        left: kMobile ? null : 0,
-                                                        right: kMobile ? 16 : 0,
-                                                        bottom: 12 +
-                                                            (_glassHeader
-                                                                ? _composerH
-                                                                : 0),
-                                                        child: _newMessagesPill(),
-                                                      ),
-                                                    // Sits at the transcript's end, so it leaves with it when
-                                                    // scrolled away and the New messages pill takes over.
-                                                    if (_glassHeader &&
-                                                        _stickToBottom &&
-                                                        _dockRun != null &&
-                                                        _state?.status ==
-                                                            'running')
-                                                      Positioned(
-                                                        left: 0,
-                                                        right: 0,
-                                                        bottom: _composerH + 12,
-                                                        child: Center(
-                                                          child: ActivityDock(
-                                                              run: _dockRun!,
-                                                              agentId: _me
-                                                                      ?.displayAgentId ??
-                                                                  'snippet',
-                                                              onOpen:
-                                                                  _openLiveActivity),
-                                                        ),
-                                                      ),
                                                     if (_glassHeader)
                                                       Positioned(
                                                         left: 0,
@@ -2161,7 +2151,8 @@ class _SessionScreenState extends State<SessionScreen>
                                                               IgnorePointer(
                                                                 child:
                                                                     Container(
-                                                                  height: 24,
+                                                                  height:
+                                                                      _composerFade,
                                                                   decoration:
                                                                       BoxDecoration(
                                                                     gradient:
@@ -2182,11 +2173,14 @@ class _SessionScreenState extends State<SessionScreen>
                                                               ColoredBox(
                                                                 color: _threadGround,
                                                                 child: Padding(
-                                                                  padding:
-                                                                      const EdgeInsets
-                                                                          .only(
-                                                                          top:
-                                                                              12),
+                                                                  padding: EdgeInsets.only(
+                                                                      top: 12,
+                                                                      bottom: composerAbsent
+                                                                          ? math.max(
+                                                                              26.0,
+                                                                              MediaQuery.paddingOf(context).bottom -
+                                                                                  8)
+                                                                          : 0),
                                                                   child: Column(
                                                                     mainAxisSize:
                                                                         MainAxisSize
@@ -2201,6 +2195,41 @@ class _SessionScreenState extends State<SessionScreen>
                                                               ),
                                                             ],
                                                           ),
+                                                        ),
+                                                      ),
+                                                    // Painted over the fade so the controls are never veiled.
+                                                    if (!_stickToBottom &&
+                                                        s != null)
+                                                      Positioned(
+                                                        left: kMobile ? null : 0,
+                                                        right: kMobile ? 16 : 0,
+                                                        bottom: 12 +
+                                                            (_glassHeader
+                                                                ? _composerSolidH
+                                                                : 0),
+                                                        child: _newMessagesPill(),
+                                                      ),
+                                                    // Sits at the transcript's end, so it leaves with it when
+                                                    // scrolled away and the New messages pill takes over.
+                                                    if (_glassHeader &&
+                                                        _stickToBottom &&
+                                                        _dockRun != null &&
+                                                        _state?.status ==
+                                                            'running')
+                                                      Positioned(
+                                                        left: 0,
+                                                        right: 0,
+                                                        bottom:
+                                                            _composerSolidH +
+                                                                12,
+                                                        child: Center(
+                                                          child: ActivityDock(
+                                                              run: _dockRun!,
+                                                              agentId: _me
+                                                                      ?.displayAgentId ??
+                                                                  'snippet',
+                                                              onOpen:
+                                                                  _openLiveActivity),
                                                         ),
                                                       ),
                                                     if (_glassHeader)
