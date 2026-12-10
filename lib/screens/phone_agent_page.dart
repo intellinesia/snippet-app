@@ -303,7 +303,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
 
     final hero = an
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            padding: const EdgeInsets.fromLTRB(MK.edge, 8, MK.edge, 0),
             child: Row(children: [
               AgentMochi(a.id, size: 72),
               const SizedBox(width: 16),
@@ -319,8 +319,12 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
             ]),
           );
 
+    // Android: 12 plus the 4 hit margin puts the filter face 16 below the hero.
+    final viewsTop = an ? 12.0 : 16.0;
     final views = MkFilterGroup<String>(
-      padding: EdgeInsets.fromLTRB(an ? 16 : 20, an ? 14 : 16, an ? 16 : 20, 0),
+      padding: an
+          ? EdgeInsets.fromLTRB(MK.edge, viewsTop, MK.edge, 0)
+          : EdgeInsets.fromLTRB(20, viewsTop, 20, 0),
       options: [
         const MkFilter('chat', 'Chat'),
         const MkFilter('board', 'Board'),
@@ -386,15 +390,17 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           hero,
           // The group's 4 px hit margin should not push the next section down.
           SizedBox(
-            height: (an ? 14 : 16) + 40,
+            height: viewsTop + 40,
             child: OverflowBox(
                 alignment: Alignment.topCenter,
-                maxHeight: (an ? 14 : 16) + 44,
+                maxHeight: viewsTop + 44,
                 child: views),
           ),
           if (ask != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              padding: an
+                  ? const EdgeInsets.fromLTRB(MK.edge, 16, MK.edge, 0)
+                  : const EdgeInsets.fromLTRB(16, 14, 16, 0),
               child: _askCard(ask),
             ),
           if (shown.isNotEmpty) ...[
