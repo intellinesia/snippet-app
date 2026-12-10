@@ -1084,7 +1084,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
     } else {
       body = ListView(
         padding: kMobile
-            ? EdgeInsets.fromLTRB(Grouped.gutter, S.s8, Grouped.gutter, S.s40)
+            // 16, not the shared 12 gutter: sibling Settings pages sit at 16.
+            ? EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s40)
             : EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s40),
         children: _groups(v),
       );
