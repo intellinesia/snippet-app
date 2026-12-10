@@ -48,13 +48,23 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
     // The platform sheet; tabs and body sit on its fill.
     return AppSheetSurface(
-      child: Container(
-        height: 260 + bottom,
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottom),
-        child: Column(children: [
+      // Read under the surface: the iPhone card already clears the indicator.
+      child: Builder(
+        builder: (context) => Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          child: _body(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) => Container(
+        constraints: const BoxConstraints(maxHeight: 260),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
             height: 40,
             child: Row(children: [
@@ -84,7 +94,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
               ],
             ]),
           ),
-          Expanded(
+          Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Align(
@@ -117,7 +127,5 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
             ),
           ),
         ]),
-      ),
-    );
-  }
+      );
 }
