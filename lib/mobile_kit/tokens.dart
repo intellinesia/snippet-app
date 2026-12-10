@@ -30,6 +30,15 @@ class MK {
   static const double cardRadius = 24;
   static const double groupRadius = 22;
 
+  // Android spacing, named from the cross-app QA contract (2026-12-10, M1).
+  static const double edge = 16;
+  static const double rowPad = 16;
+  static const double rail = 40;
+  static const double railGap = 16;
+  static const double gap = 8;
+  static const double rowTwoLine = 68;
+  static const double rowSimple = 56;
+
   /// The filter row under a large title, the same on every tab (board).
   static EdgeInsets get filterPad => kAndroidLook
       ? const EdgeInsets.fromLTRB(16, 6, 16, 0)
