@@ -162,14 +162,11 @@ Widget _phoneListBullet(MarkdownBulletParameters parameters) {
     );
   }
   if (parameters.style == BulletStyle.unorderedList) {
-    return Align(
-      alignment: Alignment.center,
-      child: Container(
-        width: 4,
-        height: 4,
-        decoration: BoxDecoration(color: AppColors.fg2, shape: BoxShape.circle),
-      ),
-    );
+    // A glyph, not a drawn dot: list rows align on the text baseline, and a
+    // box with no baseline gets pinned to the top of the row.
+    return Text('•',
+        textAlign: TextAlign.center,
+        style: sans(ChatColors.fontSize, height: 1.3, color: AppColors.fg2));
   }
   return Text('${parameters.index + 1}.',
       textAlign: TextAlign.right, style: sans(15, color: AppColors.fg2));
@@ -614,6 +611,7 @@ class ChatMessageBody extends StatelessWidget {
                   inlineSyntaxes: refInlineSyntaxes,
                   styleSheet: styleSheet,
                   builders: builders,
+                  bulletBuilder: _phoneListBullet,
                   onTapLink: (txt, href, title) =>
                       openMarkdownLink(href, context, txt),
                 ),
