@@ -1044,6 +1044,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _tray.close();
   }
 
+  // On phone the panels sit on the tray sheet's own edge, like the header.
+  double get _trayPanelX => kMobile ? 0 : S.of(10);
+
   /// The tray's current page: the action list, or the hand-off or fork
   /// picker swapped in place of it.
   Widget _trayPage(bool running) {
@@ -1058,7 +1061,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                 subtitle: 'They take this session after the current turn.',
                 onBack: _tray.back),
             Padding(
-              padding: EdgeInsets.fromLTRB(S.of(10), 0, S.of(10), S.of(10)),
+              padding:
+                  EdgeInsets.fromLTRB(_trayPanelX, 0, _trayPanelX, S.of(10)),
               child: SessionHandOffPanel(
                 client: widget.client,
                 sessionId: widget.sessionId,
@@ -1084,7 +1088,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                     'A new session; this one stays as it is. Files on disk are shared.',
                 onBack: _tray.back),
             Padding(
-              padding: EdgeInsets.fromLTRB(S.of(10), 0, S.of(10), S.of(10)),
+              padding:
+                  EdgeInsets.fromLTRB(_trayPanelX, 0, _trayPanelX, S.of(10)),
               child: SessionForkPanel(
                 fromLabel: 'the latest message',
                 total: events > 0 ? events : null,
