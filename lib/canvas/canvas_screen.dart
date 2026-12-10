@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../media_views.dart' show DaemonScope;
+import '../mobile_kit/chrome.dart' show showMkSheet;
 import '../notification_sync.dart' show foregroundNotifications;
 import '../platform.dart';
 import '../theme.dart';
@@ -1460,99 +1461,132 @@ class _CanvasScreenState extends State<CanvasScreen>
       _showToast('Nothing to share yet');
       return;
     }
-    await showModalBottomSheet<void>(
+    // Show the frame name and the short canvas: token, not markdown source.
+    final parts = RegExp(r'^\[(.*)\]\((.*)\)$').firstMatch(link);
+    final frameName =
+        (parts?.group(1) ?? link).replaceAll(r'\[', '[').replaceAll(r'\]', ']');
+    final token = parts?.group(2);
+    await _canvasSheet(
+      (sheetCtx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Share canvas',
+                        style: sans(18, weight: W.label, color: AppColors.fg1)),
+                    Text(_topTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12, color: AppColors.fg2)),
+                  ]),
+            ),
+            CanvasCloseButton(onPressed: () => Navigator.of(sheetCtx).pop()),
+          ]),
+          SizedBox(height: S.s12),
+          Container(
+            padding: EdgeInsets.all(S.s12),
+            decoration: BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(R.md),
+            ),
+            child: Row(children: [
+              AppIcon('link', size: 16, color: AppColors.fg2),
+              SizedBox(width: S.s8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(frameName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(14, weight: W.label, color: AppColors.fg1)),
+                    if (token != null)
+                      Text(token,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: mono(12, color: AppColors.fg2)),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+          SizedBox(height: S.s12),
+          Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                    _showToast('Copied canvas link');
+                  },
+                  icon: AppIcon('copy', size: 16, color: AppColors.fg1),
+                  label: Text('Copy link', style: sans(14, color: AppColors.fg1)),
+                ),
+              ),
+            ),
+            SizedBox(width: S.s8),
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetCtx).pop();
+                    SharePlus.instance
+                        .share(ShareParams(text: link, subject: _topTitle));
+                  },
+                  icon: AppIcon('share', size: 16, color: AppColors.accentFg),
+                  label: Text('Share',
+                      style: sans(14, color: AppColors.accentFg)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: AppColors.accentFg,
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  /// Phones use the shared kit sheet; narrow desktop panes keep the opaque
+  /// surface. [capped] sheets stop at 9/16 of the screen and scroll inside.
+  Future<void> _canvasSheet(WidgetBuilder builder, {bool capped = false}) {
+    if (kMobile) {
+      return showMkSheet<void>(context, scrollable: !capped, builder: builder);
+    }
+    return showModalBottomSheet<void>(
       sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
-      isScrollControlled: true,
+      isScrollControlled: !capped,
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
-      builder: (sheetCtx) => AppSheetSurface(
+      builder: (ctx) => AppSheetSurface(
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Share canvas',
-                            style: sans(18,
-                                weight: W.label, color: AppColors.fg1)),
-                        Text(_topTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(12, color: AppColors.fg3)),
-                      ]),
-                ),
-                CanvasCloseButton(
-                    onPressed: () => Navigator.of(sheetCtx).pop()),
-              ]),
-              SizedBox(height: S.s12),
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.all(S.s12),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(R.md),
-                ),
-                child: Row(children: [
-                  AppIcon('link', size: 16, color: AppColors.fg3),
-                  SizedBox(width: S.s8),
-                  Expanded(
-                    child: Text(link,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13, color: AppColors.fg2)),
-                  ),
-                ]),
-              ),
-              SizedBox(height: S.s12),
-              Row(children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: link));
-                        if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                        _showToast('Copied canvas link');
-                      },
-                      icon: AppIcon('copy', size: 16, color: AppColors.fg1),
-                      label: Text('Copy link',
-                          style: sans(14, color: AppColors.fg1)),
-                    ),
-                  ),
-                ),
-                SizedBox(width: S.s8),
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        Navigator.of(sheetCtx).pop();
-                        SharePlus.instance
-                            .share(ShareParams(text: link, subject: _topTitle));
-                      },
-                      icon:
-                          AppIcon('share', size: 16, color: AppColors.accentFg),
-                      label: Text('Share',
-                          style: sans(14, color: AppColors.accentFg)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: AppColors.accentFg,
-                      ),
-                    ),
-                  ),
-                ),
-              ]),
-            ]),
+            padding: EdgeInsets.fromLTRB(S.s16, 0, S.s16, S.s16),
+            child: builder(ctx),
           ),
         ),
       ),
     );
   }
+
+  Widget _sheetHeader(String title, BuildContext sheetCtx) => Row(children: [
+        Expanded(
+          child: Text(title,
+              style: sans(15, weight: W.label, color: AppColors.fg1)),
+        ),
+        CanvasCloseButton(onPressed: () => Navigator.of(sheetCtx).pop()),
+      ]);
 
   void _showToast(String message) {
     // Phones raise it in the shared top band, never over the canvas surface.
@@ -1633,119 +1667,76 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Future<void> _showPinsSheet() async {
-    await showModalBottomSheet<void>(
-      sheetAnimationStyle: _sheetMotionFor(context),
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: AppColors.scrim,
-      builder: (sheetCtx) => AppSheetSurface(child: StatefulBuilder(
+    await _canvasSheet(
+      capped: true,
+      (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final titles = {for (final f in _index.frames) f.id: f.title};
-          return SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.65,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(S.s16, S.s12, S.s8, S.s8),
-                    child: Row(
-                      children: [
-                        Text('Pins (${_pins.length})',
-                            style: sans(15,
-                                weight: W.label, color: AppColors.fg1)),
-                        const Spacer(),
-                        CanvasCloseButton(
-                            onPressed: () => Navigator.of(sheetCtx).pop()),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, thickness: 1, color: AppColors.border),
-                  Expanded(
-                    child: PinsListView(
-                      pins: _pins,
-                      frameTitles: titles,
-                      selectedPinId: _selectedPinId,
-                      onSelectPin: (pin) {
-                        Navigator.of(sheetCtx).pop();
-                        _focusPin(pin);
-                      },
-                      onToggleResolve: (pin) async {
-                        await _togglePinResolve(pin);
-                        setSheetState(() {});
-                      },
-                      filter: _pinFilter,
-                      onFilterChanged: (filter) {
-                        setState(() => _pinFilter = filter);
-                        setSheetState(() {});
-                      },
-                    ),
-                  ),
-                ],
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _sheetHeader('Pins (${_pins.length})', sheetCtx),
+              Flexible(
+                child: PinsListView(
+                  fitContent: true,
+                  pins: _pins,
+                  frameTitles: titles,
+                  selectedPinId: _selectedPinId,
+                  onSelectPin: (pin) {
+                    Navigator.of(sheetCtx).pop();
+                    _focusPin(pin);
+                  },
+                  onToggleResolve: (pin) async {
+                    await _togglePinResolve(pin);
+                    setSheetState(() {});
+                  },
+                  filter: _pinFilter,
+                  onFilterChanged: (filter) {
+                    setState(() => _pinFilter = filter);
+                    setSheetState(() {});
+                  },
+                ),
               ),
-            ),
+            ],
           );
         },
-      )),
+      ),
     );
   }
 
   Future<void> _showStepsSheet() async {
-    await showModalBottomSheet<void>(
-      sheetAnimationStyle: _sheetMotionFor(context),
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: AppColors.scrim,
-      builder: (sheetCtx) => AppSheetSurface(
-          child: StatefulBuilder(
-        builder: (ctx, setSheetState) => SizedBox(
-          height: MediaQuery.sizeOf(ctx).height * 0.65,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(S.s16, S.s12, S.s8, S.s8),
-                  child: Row(
-                    children: [
-                      Text('Steps (${_ops.length})',
-                          style:
-                              sans(15, weight: W.label, color: AppColors.fg1)),
-                      const Spacer(),
-                      CanvasCloseButton(
-                          onPressed: () => Navigator.of(sheetCtx).pop()),
-                    ],
-                  ),
+    await _canvasSheet(
+      capped: true,
+      (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _sheetHeader('Steps (${_ops.length})', sheetCtx),
+            Flexible(
+              child: StepsHistoryView(
+                fitContent: true,
+                ops: _ops,
+                currentRev: _snapshot?.rev ?? 0,
+                revertingBatchId: _revertingBatchId,
+                frameTitles: {for (final f in _index.frames) f.id: f.title},
+                previewRev: _previewRev,
+                onPreview: (batch) {
+                  Navigator.of(sheetCtx).pop();
+                  _previewStep(batch);
+                },
+                onRevert: (batch) => _confirmAndRevert(
+                  batch,
+                  onBusyChanged: () {
+                    if (sheetCtx.mounted) setSheetState(() {});
+                  },
                 ),
-                Divider(height: 1, thickness: 1, color: AppColors.border),
-                Expanded(
-                  child: StepsHistoryView(
-                    ops: _ops,
-                    currentRev: _snapshot?.rev ?? 0,
-                    revertingBatchId: _revertingBatchId,
-                    frameTitles: {for (final f in _index.frames) f.id: f.title},
-                    previewRev: _previewRev,
-                    onPreview: (batch) {
-                      Navigator.of(sheetCtx).pop();
-                      _previewStep(batch);
-                    },
-                    onRevert: (batch) => _confirmAndRevert(
-                      batch,
-                      onBusyChanged: () {
-                        if (sheetCtx.mounted) setSheetState(() {});
-                      },
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
-      )),
+      ),
     );
   }
 
