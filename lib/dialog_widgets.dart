@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'platform.dart';
 import 'glass.dart';
+import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'morph_sheet.dart' show showSpringSheet, SheetSize;
 import 'app_dialog.dart';
 import 'app_popover.dart';
@@ -659,6 +660,11 @@ Future<T?> showAppSheet<T>(
       // The route lifts the sheet above the keyboard itself.
       final available = (media.size.height - media.viewInsets.bottom) * 0.92;
       final limit = available < maxHeight ? available : maxHeight;
+      // Android: the scroll viewport stops above the gesture bar (or 16 when
+      // there is none), so no row runs to the screen edge.
+      final androidGap = kAndroidLook
+          ? (media.padding.bottom > S.s16 ? media.padding.bottom : S.s16)
+          : 0.0;
       return Material(
         type: MaterialType.transparency,
         child: AppSheetSurface(
@@ -723,7 +729,7 @@ Future<T?> showAppSheet<T>(
                       M.gutter,
                       S.s4,
                       M.gutter,
-                      S.s12 + media.padding.bottom,
+                      S.s12 + (androidGap > 0 ? 0 : media.padding.bottom),
                     ),
                     child: SurfaceScope(
                       group: kMobile ? Colors.transparent : AppColors.overlay,
@@ -731,6 +737,7 @@ Future<T?> showAppSheet<T>(
                     ),
                   ),
                 ),
+                if (androidGap > 0) SizedBox(height: androidGap),
               ],
             ),
           ),

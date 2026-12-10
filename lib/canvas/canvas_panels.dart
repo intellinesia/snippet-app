@@ -262,7 +262,12 @@ class PinsListView extends StatelessWidget {
     required this.onToggleResolve,
     required this.filter,
     required this.onFilterChanged,
+    this.fitContent = false,
   });
+
+  /// Inside a phone sheet: size to the content (the sheet caps and insets it)
+  /// and keep the empty state compact under the filters.
+  final bool fitContent;
 
   final List<CanvasPin> pins;
   final Map<String, String> frameTitles;
@@ -284,8 +289,9 @@ class PinsListView extends StatelessWidget {
           MapEntry(i, pins[i]),
     ];
 
+    final edge = fitContent ? 0.0 : S.s12;
     final filterRow = Padding(
-      padding: EdgeInsets.fromLTRB(S.s12, S.s12, S.s12, S.s4),
+      padding: EdgeInsets.fromLTRB(edge, fitContent ? S.s4 : S.s12, edge, S.s4),
       child: Container(
         height: kMobile ? 44 : 32,
         padding: const EdgeInsets.all(3),
@@ -313,7 +319,20 @@ class PinsListView extends StatelessWidget {
       ),
     );
 
+    // fg3, not fg4: fg4 measured ~3:1 on the dark sheet.
+    Widget compactNote(String text) => Padding(
+          padding: EdgeInsets.fromLTRB(S.s4, S.s12, S.s4, S.s8),
+          child: Text(text, style: sans(12, color: AppColors.fg3)),
+        );
+
     if (pins.isEmpty) {
+      const note = 'No pins yet. Long-press a frame or pick Pin to leave a note.';
+      if (fitContent) {
+        return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [filterRow, compactNote(note)]);
+      }
       return Column(children: [
         filterRow,
         Expanded(
@@ -321,9 +340,9 @@ class PinsListView extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.all(S.s24),
               child: Text(
-                'No pins yet. Long-press a frame or pick Pin to leave a note.',
+                note,
                 textAlign: TextAlign.center,
-                style: sans(12, color: AppColors.fg4),
+                style: sans(12, color: AppColors.fg3),
               ),
             ),
           ),
@@ -332,12 +351,17 @@ class PinsListView extends StatelessWidget {
     }
 
     final list = entries.isEmpty
-        ? Center(
-            child: Text('No ${filter.name} pins.',
-                style: sans(12, color: AppColors.fg4)),
-          )
+        ? (fitContent
+            ? compactNote('No ${filter.name} pins.')
+            : Center(
+                child: Text('No ${filter.name} pins.',
+                    style: sans(12, color: AppColors.fg3)),
+              ))
         : ListView.separated(
-            padding: EdgeInsets.all(S.s12),
+            shrinkWrap: fitContent,
+            padding: fitContent
+                ? EdgeInsets.symmetric(vertical: S.s12)
+                : EdgeInsets.all(S.s12),
             itemCount: entries.length,
             separatorBuilder: (_, __) => SizedBox(height: S.of(10)),
             itemBuilder: (context, visibleIndex) {
@@ -511,6 +535,12 @@ class PinsListView extends StatelessWidget {
             },
           );
 
+    if (fitContent) {
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [filterRow, Flexible(child: list)]);
+    }
     return Column(children: [
       filterRow,
       Expanded(child: list),
@@ -570,7 +600,11 @@ class StepsHistoryView extends StatelessWidget {
     this.frameTitles = const <String, String>{},
     this.previewRev,
     this.onPreview,
+    this.fitContent = false,
   });
+
+  /// Inside a phone sheet: size to the content, empty state compact.
+  final bool fitContent;
 
   final List<CanvasOpBatch> ops;
   final int currentRev;
@@ -585,20 +619,25 @@ class StepsHistoryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ops.isEmpty) {
+      final note = Text('No recorded steps yet.',
+          style: sans(12, color: AppColors.fg3));
+      if (fitContent) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(S.s4, S.s12, S.s4, S.s8),
+          child: note,
+        );
+      }
       return Center(
-        child: Padding(
-          padding: EdgeInsets.all(S.s24),
-          child: Text('No recorded steps yet.',
-              style: sans(12, color: AppColors.fg4)),
-        ),
+        child: Padding(padding: EdgeInsets.all(S.s24), child: note),
       );
     }
 
     final sorted = [...ops]..sort((a, b) => b.rev.compareTo(a.rev));
     final anyBusy = revertingBatchId != null;
+    final side = fitContent ? 0.0 : (kMobile ? S.s8 : S.s4);
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(
-          kMobile ? S.s8 : S.s4, S.s4, kMobile ? S.s8 : S.s4, S.s16),
+      shrinkWrap: fitContent,
+      padding: EdgeInsets.fromLTRB(side, S.s4, side, S.s16),
       itemCount: sorted.length + 1,
       itemBuilder: (context, index) {
         if (index == sorted.length) {
