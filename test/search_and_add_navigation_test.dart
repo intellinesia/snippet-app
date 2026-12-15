@@ -7,7 +7,6 @@ import 'package:snippet/swr.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/sidebar.dart';
-import 'package:snippet/screens/mobile_home/home_style.dart';
 import 'package:snippet/theme.dart';
 
 class _FakeTestClient extends DaemonClient {

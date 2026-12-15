@@ -5,7 +5,6 @@ import 'package:snippet/api.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/artifacts_screen.dart';
-import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show Btn;
 

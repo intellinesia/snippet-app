@@ -1,14 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/solar_icons.dart';
-import 'package:snippet/screens/agent_view_mode.dart';
 import 'package:snippet/screens/agents_sidebar_panel.dart';
-import 'package:snippet/theme.dart';
 
 /// The agents panel must read like every other sidebar panel.
 ///
