@@ -51,7 +51,8 @@ class PresenceStore extends ChangeNotifier {
 
   Presence? _live(Presence? p) {
     if (p == null || !p.active) return null;
-    final stale = p.state == 'thinking' || p.state == 'typing' || p.state == 'tool';
+    final stale =
+        p.state == 'thinking' || p.state == 'typing' || p.state == 'tool';
     if (stale && p.since > 0) {
       final age = _now().millisecondsSinceEpoch ~/ 1000 - p.since;
       if (age > staleAfter.inSeconds) return null;
@@ -81,18 +82,9 @@ class PresenceStore extends ChangeNotifier {
     return best;
   }
 
-  /// Lower-case status word for a header: thinking, running bash, ...
-  static String word(Presence p) => switch (p.state) {
-        'tool' => p.detail.isEmpty ? 'running' : 'running ${p.detail}',
-        'waiting' => p.detail.isEmpty || p.detail == 'user'
-            ? 'waiting on you'
-            : 'waiting on ${p.detail}',
-        final s => s,
-      };
-
-  /// Chat-header status: activity detail never leaves the wire shape.
+  /// Chat-header status. Work/typing presence is deliberately not surfaced;
+  /// only a wait on the user remains user-facing.
   static String chatWord(Presence p) => switch (p.state) {
-        'running' || 'tool' => 'working',
         'waiting' => p.detail.isEmpty || p.detail == 'user'
             ? 'waiting on you'
             : 'waiting on ${p.detail}',

@@ -211,8 +211,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     // one of the workers this panel lists.
     agents = [
       for (final a in all)
-        if (!a.isLead)
-          _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
+        if (!a.isLead) _dmLast == null ? a : a.withLastMessage(_dmLast![a.id]),
     ];
     _mc = all.where((a) => a.isLead).firstOrNull;
     final mc = _mc;
@@ -256,12 +255,12 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     );
     final warmDirectory = widget.client.swr
             .entry<List<CoordinationAgent>>(coordinationAgentsSwrKey)
-        .data != null;
+            .data !=
+        null;
     // Start a warm-remount refresh before subscribing below; its first
     // notification must not reach setState while initState is still running.
     if (warmDirectory) unawaited(refreshCoordinationAgents(widget.client));
-    _agentFeed =
-        watchCoordinationAgents(widget.client, onChange: _onAgentFeed);
+    _agentFeed = watchCoordinationAgents(widget.client, onChange: _onAgentFeed);
     final memo = _memo[widget.client.baseUrl];
     final cached =
         memo == null ? widget.client.cachedCoordinationAgents() : null;
@@ -591,7 +590,6 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             session: mc,
             lastMessage: _mcLast,
             onOpen: onOpenMc,
-            presenceDetail: _mc?.presence?.detail,
           )
         : null;
     if (!widget.embedded && loading && agents.isEmpty) {

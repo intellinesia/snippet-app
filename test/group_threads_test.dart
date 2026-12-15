@@ -325,7 +325,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('header typing status, runs, system lines and compact receipts',
+    testWidgets('header status, system lines and compact receipts',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -471,7 +471,7 @@ void main() {
           find.byWidgetPredicate((w) =>
               w is Semantics &&
               (w.properties.hint ?? '').contains('Argon is typing')),
-          findsOneWidget);
+          findsNothing);
 
       debugDefaultTargetPlatformOverride = null;
     });

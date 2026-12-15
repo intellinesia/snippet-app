@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../api.dart';
 import '../mochi.dart';
 import '../models.dart';
-import '../presence.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -514,45 +512,5 @@ class _RemoveMemberButton extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-/// A member's live state: a dot and one word, from presence.
-class GroupMemberStatus extends StatelessWidget {
-  const GroupMemberStatus(
-      {super.key, required this.client, required this.member});
-
-  final DaemonClient client;
-  final GroupMember member;
-
-  @override
-  Widget build(BuildContext context) {
-    if (member.isHuman) return _chip('Online', AppColors.ok);
-    final store = client.presence;
-    return ListenableBuilder(
-      listenable: store,
-      builder: (_, __) {
-        final p = store.presenceForAgentId(member.id);
-        final word = p == null ? '' : PresenceStore.chatWord(p);
-        if (word.isEmpty) return _chip('Idle', AppColors.fg4);
-        return _chip(
-            word == 'working'
-                ? 'Working'
-                : word[0].toUpperCase() + word.substring(1),
-            word == 'working' ? AppColors.accent : AppColors.run);
-      },
-    );
-  }
-
-  Widget _chip(String text, Color dot) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
-          SizedBox(width: S.s6),
-          Text(text, style: sans(12, height: 16 / 12, color: _muted)),
-        ],
       );
 }

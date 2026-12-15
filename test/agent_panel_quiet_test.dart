@@ -21,7 +21,8 @@ class _Client extends FakeWakeClient {
 const _prose = 'Hi boss, the consolidated desktop pass is provisional.';
 const _detail = 'Reviewing the settings dialog spec';
 
-CoordinationAgent _agent({required bool active}) => CoordinationAgent.fromJson({
+CoordinationAgent _agent({String state = 'idle'}) =>
+    CoordinationAgent.fromJson({
       'id': 'mobile-ui-design',
       'display_name': 'Mobile UI Design',
       'last_message': {
@@ -31,19 +32,19 @@ CoordinationAgent _agent({required bool active}) => CoordinationAgent.fromJson({
             .toUtc()
             .toIso8601String(),
       },
-      'presence': active
-          ? {
-              'state': 'working',
+      'presence': state == 'idle'
+          ? {'state': 'idle'}
+          : {
+              'state': state,
               'detail': _detail,
               'since': DateTime.now()
                   .subtract(const Duration(minutes: 4))
                   .toUtc()
                   .toIso8601String(),
-            }
-          : {'state': 'idle'},
+            },
     });
 
-Future<void> _pump(WidgetTester t, {required bool active}) async {
+Future<void> _pump(WidgetTester t, {String state = 'idle'}) async {
   SharedPreferences.setMockInitialValues({});
   t.view.physicalSize = const Size(400, 1400);
   t.view.devicePixelRatio = 1;
@@ -56,7 +57,7 @@ Future<void> _pump(WidgetTester t, {required bool active}) async {
           agentId: 'mobile-ui-design',
           name: 'Mobile UI Design',
           sub: 'mobile-ui-design · swe-2.1',
-          agent: _agent(active: active),
+          agent: _agent(state: state),
           onInbox: () {},
           onBoard: () {},
           onMemory: () {},
@@ -73,32 +74,31 @@ void main() {
   for (final mobile in [false, true]) {
     final where = mobile ? 'mobile' : 'desktop';
 
-    testWidgets('$where quiet panel shows no last-message card', (t) async {
+    testWidgets('$where panel never presents quiet or working presence',
+        (t) async {
       debugDefaultTargetPlatformOverride =
           mobile ? TargetPlatform.android : TargetPlatform.macOS;
-      await _pump(t, active: false);
+      await _pump(t, state: 'working');
       expect(find.text('Last message'), findsNothing);
       expect(find.textContaining('consolidated desktop'), findsNothing);
       expect(find.text('Nothing on its desk.'), findsNothing);
-      // Desktop says Quiet in its status line; mobile in the subtitle.
-      expect(
-          find.text(mobile
-              ? 'Quiet \u00b7 mobile-ui-design \u00b7 swe-2.1'
-              : 'Quiet'),
-          findsOneWidget);
+      expect(find.textContaining('Quiet'), findsNothing);
+      expect(find.text(_detail), findsNothing);
+      expect(find.text('Working'), findsNothing);
+      expect(find.text('Now'), findsNothing);
       expect(t.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('$where active panel keeps the presence card', (t) async {
+    testWidgets('$where waiting presence stays visible as an actionable state',
+        (t) async {
       debugDefaultTargetPlatformOverride =
           mobile ? TargetPlatform.android : TargetPlatform.macOS;
-      await _pump(t, active: true);
+      await _pump(t, state: 'waiting');
       expect(find.text(_detail), findsOneWidget);
       expect(find.textContaining('Quiet'), findsNothing);
-      expect(find.textContaining('consolidated desktop'), findsNothing);
       if (mobile) {
-        expect(find.text('Working'), findsOneWidget);
+        expect(find.text('Waiting'), findsOneWidget);
       } else {
         expect(find.text('Now'), findsOneWidget);
       }

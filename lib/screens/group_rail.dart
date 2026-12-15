@@ -10,6 +10,7 @@ import '../shell_panel.dart' show openSessionInTab;
 import '../widgets.dart';
 import 'agent_rail.dart';
 import 'sidebar.dart' show SidebarState;
+import 'shell_nav.dart' show sessionBusy;
 
 /// The group page's right rail: who is in it, with provider mark and state.
 class GroupRail extends StatefulWidget {
@@ -50,8 +51,9 @@ class _GroupRailState extends State<GroupRail> {
     final human = widget.group.members.any((m) => m.kind == 'human');
     return Container(
       decoration: BoxDecoration(
-          border:
-              Border(left: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+          border: Border(
+              left: BorderSide(
+                  color: AppColors.paneLine, width: AppColors.hairline))),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         children: [
@@ -107,7 +109,11 @@ class _GroupRailState extends State<GroupRail> {
     final name =
         a == null || a.displayName.trim().isEmpty ? id : a.displayName.trim();
     final needs = (a?.needsYou ?? 0) > 0;
-    final working = !needs && (a?.presence?.live ?? false);
+    final working = !needs &&
+        _sessions.any((s) =>
+            !s.settled &&
+            sessionBusy(s) &&
+            {s.agentId, s.ownerAgentId, s.workerAgentId}.contains(id));
     final profile = a?.deskProfile ?? a?.profile;
     final meta = profileMeta(_profiles, profile);
     final state = needs
@@ -132,8 +138,7 @@ class _GroupRailState extends State<GroupRail> {
                   overflow: TextOverflow.ellipsis,
                   style: sans(13,
                       weight: W.label,
-                      color: Color.lerp(
-                          AppColors.fg1, AppColors.fg2, 0.3))),
+                      color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
               Row(children: [
                 if (providerLogoAsset(meta.provider) != null) ...[
                   ProviderLogo(meta.provider, size: 12, color: AppColors.fg3),

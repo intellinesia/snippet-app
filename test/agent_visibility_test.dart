@@ -117,7 +117,7 @@ void main() {
     expect(find.textContaining('Standing by'), findsWidgets);
   });
 
-  testWidgets('All agents shows an active desk presence as working',
+  testWidgets('All agents does not present desk presence as working',
       (tester) async {
     final payload = marketScoutPayload()
       ..['presence'] = {
@@ -146,11 +146,11 @@ void main() {
         find.byType(MkFilterGroup<AllFilter>));
     expect(
         filters.options.firstWhere((o) => o.value == AllFilter.working).count,
-        1);
+        0);
     expect(
-        filters.options.firstWhere((o) => o.value == AllFilter.idle).count, 0);
-    expect(find.textContaining('Triaging the desk'), findsOneWidget);
-    expect(find.byType(MkStateMark), findsOneWidget);
+        filters.options.firstWhere((o) => o.value == AllFilter.idle).count, 1);
+    expect(find.textContaining('Triaging the desk'), findsNothing);
+    expect(find.byType(MkStateMark), findsNothing);
   });
 
   testWidgets('agent build completion refreshes the shared directory',

@@ -37,7 +37,7 @@ AgentGroup agentGroupFor(CoordinationAgent agent, {Presence? presence}) {
     return AgentGroup.needsYou;
   }
   final open = agent.tasksIn({'in_progress', 'todo'});
-  if (agent.available && (open > 0 || (p?.active ?? false))) {
+  if (agent.available && open > 0) {
     return AgentGroup.working;
   }
   return AgentGroup.recent;
@@ -516,17 +516,13 @@ class _AgentCardState extends State<AgentCard> {
         ? DateTime.fromMillisecondsSinceEpoch(lead.lastActive * 1000)
         : last?.at;
     final time = kMobile ? agentRowTime(at) : agentRowAgo(at);
-    final detail = agent.presence?.detail.trim() ?? '';
-    // Desktop previews the thread's last message, never the running command.
+    // Desktop previews the thread's last message, never a presence detail.
     var line2 =
         kMobile ? _phoneLine(agent, crew, presence) : _lastMessageLine(agent);
-    if (kMobile && ring && crew == null && detail.isNotEmpty) line2 = detail;
     final running = !needs &&
         agent.available &&
         (crew?.state == CrewState.working ||
             ring ||
-            (presence?.active ?? false) ||
-            (agent.presence?.live ?? false) ||
             agent.tasksIn({'in_progress'}) > 0);
     final offline = widget.offlineHost?.trim().isNotEmpty ?? false;
     final statusKind = offline
@@ -825,8 +821,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
           const SizedBox(width: 8),
           Text(widget.time,
               maxLines: 1,
-              style: sans(11.5,
-                  height: 16 / 11.5, color: metaInk, tabular: true)),
+              style:
+                  sans(11.5, height: 16 / 11.5, color: metaInk, tabular: true)),
         ],
         if (widget.expandable) ...[
           const SizedBox(width: 2),
@@ -853,15 +849,13 @@ class _AgentRowShellState extends State<AgentRowShell> {
       duration: still ? Duration.zero : Motion.quick,
       curve: Motion.enter,
       clipBehavior: Clip.antiAlias,
-      padding: EdgeInsets.symmetric(
-          horizontal: 8, vertical: compact ? 4 : 7),
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 4 : 7),
       decoration:
           BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8)),
       child: Stack(children: [
         Row(
-            crossAxisAlignment: compact
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
+            crossAxisAlignment:
+                compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               SizedBox.square(
                 dimension: compact ? 22 : 28,
@@ -964,8 +958,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
           child: Padding(
             padding: const EdgeInsets.only(bottom: 1),
             child: AnimatedContainer(
-              duration:
-                  still ? Duration.zero : Motion.quick,
+              duration: still ? Duration.zero : Motion.quick,
               curve: Motion.enter,
               padding: EdgeInsets.symmetric(
                   horizontal: 8, vertical: kMobile ? 6 : 5.5),
@@ -1098,8 +1091,7 @@ class WorkingRing extends StatefulWidget {
 }
 
 class _WorkingRingState extends State<WorkingRing> {
-  final _pulse =
-      AmbientLoop(const Duration(milliseconds: 1100), reverse: true);
+  final _pulse = AmbientLoop(const Duration(milliseconds: 1100), reverse: true);
 
   @override
   void didChangeDependencies() {
@@ -1139,8 +1131,8 @@ class _PulseDotPainter extends CustomPainter {
     final c = Offset(size.width - r, size.height - r);
     // A ground-coloured rim keeps the dot legible on any avatar.
     canvas.drawCircle(c, r + 1.5, Paint()..color = ground);
-    canvas.drawCircle(c, r,
-        Paint()..color = color.withValues(alpha: 0.45 + 0.55 * t.value));
+    canvas.drawCircle(
+        c, r, Paint()..color = color.withValues(alpha: 0.45 + 0.55 * t.value));
   }
 
   @override

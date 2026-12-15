@@ -180,8 +180,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (lead != null) {
       final ls = w.sessions.where((s) => s.displayAgentId == 'lead').toList();
-      final busy = ls.any((s) => !s.settled && sessionBusy(s)) ||
-          agentHasLiveWorkPresence(lead);
+      final busy = ls.any((s) => !s.settled && sessionBusy(s));
       all.add(_HomeAgent(
           lead,
           busy ? CrewState.working : CrewState.standingBy,
@@ -368,11 +367,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         final shown = _showAllWorking || f == HomeFilter.working
             ? tiles
             : tiles.take(4).toList();
-        body.add(
-            AgentGrid(
-                cards: [for (final a in shown) card(a)],
-                onOpen: open,
-                onHold: holdTile));
+        body.add(AgentGrid(
+            cards: [for (final a in shown) card(a)],
+            onOpen: open,
+            onHold: holdTile));
         if (shown.length < tiles.length) {
           body.add(TextLink('Show ${tiles.length - shown.length} more',
               () => setState(() => _showAllWorking = true)));
@@ -392,11 +390,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             mood: EmptyMood.fresh);
       } else {
         body.add(HomeLabel('Pinned  ${pinned.length}'));
-        body.add(
-            AgentGrid(
-                cards: [for (final a in pinned) card(a)],
-                onOpen: open,
-                onHold: holdTile));
+        body.add(AgentGrid(
+            cards: [for (final a in pinned) card(a)],
+            onOpen: open,
+            onHold: holdTile));
       }
     }
     if (f == HomeFilter.all) {

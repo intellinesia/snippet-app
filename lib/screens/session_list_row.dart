@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../motion.dart' show WorkingBars;
-import '../ambient_loop.dart';
 import '../crew_status.dart';
 import '../models.dart';
 import '../notification_text.dart' show approvalOf;
@@ -512,10 +510,7 @@ class SessionListRow extends StatelessWidget {
                     SizedBox(width: S.s6),
                     AppIcon('lock', size: 11, color: AppColors.fg3),
                   ],
-                  if (renameField == null && working) ...[
-                    SizedBox(width: S.s8),
-                    kMobile ? const WorkingDots() : const WorkingBars(),
-                  ] else if (renameField == null && timeText.isNotEmpty) ...[
+                  if (renameField == null && timeText.isNotEmpty) ...[
                     SizedBox(width: S.s8),
                     Text(timeText,
                         maxLines: 1,
@@ -599,8 +594,7 @@ class SessionListRow extends StatelessWidget {
                                 SizedBox(width: S.s4),
                               if (diff.removed > 0)
                                 Text('-${compactCount(diff.removed)}',
-                                    maxLines: 1,
-                                    style: TS.meta(AppColors.run)),
+                                    maxLines: 1, style: TS.meta(AppColors.run)),
                             ],
                           ],
                         ]),
@@ -640,8 +634,7 @@ class SessionListRow extends StatelessWidget {
     Widget compactContent(bool hover) {
       // Fixed columns so provider, folder, branch and machine line up
       // down the list; the bouncing agent already reads as working.
-      final folder =
-          s.projectFolder.trim().isEmpty ? '' : projectLabel(s);
+      final folder = s.projectFolder.trim().isEmpty ? '' : projectLabel(s);
       final metaStyle = sans(12, color: sidebarMetaInk());
       // Measure and size at the user's text scale so meta fields never overflow.
       final scaler = MediaQuery.textScalerOf(context);
@@ -658,6 +651,7 @@ class SessionListRow extends StatelessWidget {
           flexible ? Flexible(child: label) : label,
         ]);
       }
+
       // Natural width of an icon + text field, to share space by priority.
       double fieldWidth(String text) => text.isEmpty
           ? 0
@@ -688,8 +682,8 @@ class SessionListRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               // The reference's 14px regular title, grey until selected.
-              style: sans(13.5,
-                  color: dim ? AppColors.fg3 : sidebarTitleInk()));
+              style:
+                  sans(13.5, color: dim ? AppColors.fg3 : sidebarTitleInk()));
       final machineName = (machine ?? '').trim();
       final showMeta = renameField == null &&
           (provider != null ||
@@ -712,8 +706,8 @@ class SessionListRow extends StatelessWidget {
           Container(
               width: 6,
               height: 6,
-              decoration: BoxDecoration(
-                  color: AppColors.run, shape: BoxShape.circle)),
+              decoration:
+                  BoxDecoration(color: AppColors.run, shape: BoxShape.circle)),
         ],
         if (renameField == null)
           SizedBox(
@@ -722,14 +716,11 @@ class SessionListRow extends StatelessWidget {
             child: Stack(alignment: Alignment.centerRight, children: [
               Visibility.maintain(
                 visible: !(hover && !selecting),
-                child: working
-                    ? const WorkingBars()
-                    : Text(timeText,
-                        maxLines: 1,
-                        overflow: TextOverflow.fade,
-                        softWrap: false,
-                        style:
-                            sans(12, color: sidebarMetaInk(), tabular: true)),
+                child: Text(timeText,
+                    maxLines: 1,
+                    overflow: TextOverflow.fade,
+                    softWrap: false,
+                    style: sans(12, color: sidebarMetaInk(), tabular: true)),
               ),
               if (hover && !selecting)
                 Row(mainAxisSize: MainAxisSize.min, children: [
@@ -987,75 +978,6 @@ class _ProjectChip extends StatelessWidget {
   }
 }
 
-/// Three accent dots rising in sequence, a typing-indicator read of "working".
-/// Takes the time label's slot; static under reduced motion.
-class WorkingDots extends StatefulWidget {
-  const WorkingDots({super.key});
-
-  @override
-  State<WorkingDots> createState() => _WorkingDotsState();
-}
-
-class _WorkingDotsState extends State<WorkingDots> {
-  final _c = AmbientLoop(const Duration(milliseconds: 900));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _c.bind(context);
-    if (reduceMotion(context)) {
-      _c.stop();
-    } else {
-      _c.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  double _wave(double t, int i) {
-    final p = (t - i * 0.16) % 1.0;
-    final up = p < 0.5 ? p * 2 : 2 - p * 2;
-    return Motion.move.transform(up);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final still = reduceMotion(context);
-    return Semantics(
-      label: 'Working',
-      excludeSemantics: true,
-      child: SizedBox(
-        width: 14,
-        height: 8,
-        child: RepaintBoundary(
-            child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, __) => Stack(clipBehavior: Clip.none, children: [
-            for (var i = 0; i < 3; i++)
-              Positioned(
-                left: i * 5.5,
-                bottom: still ? 2 : 0.5 + 4 * _wave(_c.value, i),
-                child: Container(
-                  width: 3,
-                  height: 3,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.accent.withValues(
-                        alpha: still ? 0.8 : 0.45 + 0.55 * _wave(_c.value, i)),
-                  ),
-                ),
-              ),
-          ]),
-        )),
-      ),
-    );
-  }
-}
-
 /// Hands its builder the hover state of the pointer over the whole row.
 class _HoverBuilder extends StatefulWidget {
   const _HoverBuilder({required this.builder});
@@ -1145,7 +1067,8 @@ class _SelectBox extends StatelessWidget {
               width: 1.5),
         ),
         child: checked
-            ? Center(child: AppIcon('check', size: 11, color: AppColors.accentFg))
+            ? Center(
+                child: AppIcon('check', size: 11, color: AppColors.accentFg))
             : null,
       );
 }

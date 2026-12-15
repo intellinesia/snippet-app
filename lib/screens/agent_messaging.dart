@@ -16,7 +16,6 @@ import '../chat/chat_info.dart' show showAgentInfo;
 import '../chat/choices.dart';
 import '../solar_icons.dart';
 import '../glass.dart';
-import '../ambient_loop.dart';
 import '../api.dart';
 import '../clock.dart';
 import '../chat/stage_bar.dart';
@@ -38,7 +37,6 @@ import '../chat/message_enter.dart';
 import '../chat/send_flight.dart';
 
 import '../mochi.dart';
-import '../motion.dart';
 import '../models.dart';
 import '../presence.dart';
 import '../panel.dart';
@@ -755,8 +753,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
       final unsent = MessageUnsentFrame.parse(frame);
       if (unsent == null ||
-          !unsent.concerns(
-              _openThreadId ?? directThreadIdFor(widget.agentId))) {
+          !unsent
+              .concerns(_openThreadId ?? directThreadIdFor(widget.agentId))) {
         return;
       }
       _dropUnsent(unsent.eventId);
@@ -933,25 +931,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     return raw is String && raw.trim().isNotEmpty && e.body.trim().isEmpty;
   }
 
-  static bool _busyPresence(Presence? p) =>
-      p?.state == 'running' || p?.state == 'tool';
-
-  bool get _awaitingReply {
-    CoordinationEvent? last;
-    for (final e in _events.reversed) {
-      if (!_isAck(e) && !isReactionEvent(e) && !_isProtocolOnly(e)) {
-        last = e;
-        break;
-      }
-    }
-    if (last == null || last.actorKind != 'human') return false;
-    return _deliveries[last.eventId]?.readAt != null;
-  }
-
-  bool get _typing =>
-      _awaitingReply &&
-      _busyPresence(widget.client.presence.presenceForAgentId(widget.agentId));
-
   void _sync() {
     if (!mounted) return;
     final next = _thread.data;
@@ -968,8 +947,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     if (next != null) _noteFetched(next.events);
     final merged = next == null
         ? null
-        : withoutUnsent(
-            [..._withOlder(next.events), ..._unechoed], _unsentIds);
+        : withoutUnsent([..._withOlder(next.events), ..._unechoed], _unsentIds);
     final hadNew = merged != null &&
         (_newestSequence(merged) > _newestSequence(_events) ||
             (_newestSequence(merged) == 0 && merged.length > _events.length));
@@ -1305,9 +1283,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final prov =
         (meta.provider ?? '').isEmpty ? '' : prettyProvider(meta.provider!);
     final named = prov.isNotEmpty ? prov : meta.label;
-    final status = p == null
-        ? ''
-        : (_typing ? 'Typing\u2026' : _cap(PresenceStore.chatWord(p)));
+    final status = p == null ? '' : _cap(PresenceStore.chatWord(p));
     final cut = subtitle.indexOf(' \u00b7 ');
     final head =
         named.isNotEmpty ? named : (cut < 0 ? '' : subtitle.substring(0, cut));
@@ -1361,17 +1337,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     return ListenableBuilder(
       listenable: widget.client.presence,
       builder: (_, __) {
-        final working =
-            widget.client.presence.presenceForAgentId(widget.agentId)?.state ==
-                'running';
         return KeyedSubtree(
           key: _headerKey,
           child: StageBar(
             members: [
-              StageMember(widget.agentId,
-                  state: _typing || working
-                      ? AgentCharacterState.working
-                      : AgentCharacterState.idle),
+              StageMember(widget.agentId, state: AgentCharacterState.idle),
             ],
             title: widget.agentName,
             subtitleProvider: _agent?.deskProfile ?? _agent?.profile,
@@ -1594,20 +1564,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           findChildIndexCallback: (key) => rowIndex[key],
           itemBuilder: (_, i) {
             if (i == 0) {
-              final slot = _TypingSlot(
-                store: widget.client.presence,
-                agentId: widget.agentId,
-                enabled: _awaitingReply,
-                child: Padding(
-                  padding: EdgeInsets.only(top: ChatColors.groupGap),
-                  child: _wideCap(_typingRow()),
-                ),
-              );
-              if (!_deskHead) return slot;
-              return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [slot, _wideCap(_waitingLine())]);
+              return _deskHead
+                  ? _wideCap(_waitingLine())
+                  : const SizedBox.shrink();
             }
             if (i == n + 1) {
               if (_hasOlder) return _wideCap(_earlierAction());
@@ -1749,42 +1708,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       reactions: groupMessageReactions(_events),
     );
   }
-
-  Widget _typingRow() => !kMobile
-      ? Align(
-          key: const Key('agentTypingRow'),
-          alignment: Alignment.centerLeft,
-          child: SoftLane(
-            agentId: widget.agentId,
-            child: SoftBubble(
-                child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: const WorkingBars())),
-          ),
-        )
-      : Padding(
-          key: const Key('agentTypingRow'),
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(20)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                AgentMochi(widget.agentId, size: 22),
-                const SizedBox(width: 8),
-                Text('${widget.agentName} is typing',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(14, color: AppColors.fg2)),
-                const SizedBox(width: 8),
-                const _TypingDots(key: Key('agentTypingDots')),
-              ]),
-            ),
-          ),
-        );
 
   Widget _messageContent(
     CoordinationEvent e, {
@@ -2225,7 +2148,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         if (sessionNeedsYou(s)) s
     ];
     final needs = (a?.needsYou ?? 0) > 0 || asking.isNotEmpty;
-    final working = !needs && ((a?.presence?.live ?? false) || live.isNotEmpty);
+    final working = !needs && live.isNotEmpty;
     final asleep = a != null && !a.available && !needs && !working;
     final Widget? stateIcon = needs
         ? const QuietHand(size: 14)
@@ -2242,7 +2165,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           ? 'Needs you'
           : 'Needs you \u00b7 asked $rel ago';
     } else if (working) {
-      final n = live.isNotEmpty ? live.length : _agentSessions.length;
+      final n = live.length;
       stateText = n > 0
           ? 'Working \u00b7 $n ${n == 1 ? 'session' : 'sessions'}'
           : 'Working';
@@ -2329,8 +2252,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   Widget _composer() {
     final liveAsk = liveDeskAskSession(_agentSessions, widget.agentId);
-    final showLiveAsk = liveAsk != null &&
-        !coordinationAskPendingForSession(_events, liveAsk);
+    final showLiveAsk =
+        liveAsk != null && !coordinationAskPendingForSession(_events, liveAsk);
     final reply = _replyTo == null
         ? null
         : PendingReplyBanner(
@@ -2493,118 +2416,6 @@ class _Derived {
   final List<bool> origins;
   final List<bool> splitBefore;
   final Map<String, List<ReactionGroup>> reactions;
-}
-
-/// Listens to presence on its own so a tick rebuilds this slot, not the list.
-class _TypingSlot extends StatefulWidget {
-  const _TypingSlot({
-    required this.store,
-    required this.agentId,
-    required this.enabled,
-    required this.child,
-  });
-
-  final PresenceStore store;
-  final String agentId;
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_TypingSlot> createState() => _TypingSlotState();
-}
-
-class _TypingSlotState extends State<_TypingSlot> {
-  late bool _busy = _read();
-
-  bool _read() => _AgentThreadScreenState._busyPresence(
-      widget.store.presenceForAgentId(widget.agentId));
-
-  void _onPresence() {
-    final next = _read();
-    if (next != _busy) setState(() => _busy = next);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    widget.store.addListener(_onPresence);
-  }
-
-  @override
-  void dispose() {
-    widget.store.removeListener(_onPresence);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      widget.enabled && _busy ? widget.child : const SizedBox.shrink();
-}
-
-class _TypingDots extends StatefulWidget {
-  const _TypingDots({super.key});
-
-  @override
-  State<_TypingDots> createState() => _TypingDotsState();
-}
-
-class _TypingDotsState extends State<_TypingDots> {
-  final _c = AmbientLoop(const Duration(milliseconds: 600));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _c.bind(context);
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.stop();
-    } else {
-      _c.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    return Semantics(
-      label: 'Typing',
-      excludeSemantics: true,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) SizedBox(width: S.s4),
-              _dot(i, still),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dot(int i, bool still) {
-    final phase = still ? 0.5 : (_c.value + i / 3) % 1;
-    final pulse = phase < 0.5 ? phase * 2 : 2 - phase * 2;
-    return Transform.translate(
-      offset: Offset(0, still ? 0 : -2 * pulse),
-      child: Container(
-        width: 6,
-        height: 6,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: ChatColors.meta
-              .withValues(alpha: still ? 0.8 : 0.35 + 0.65 * pulse),
-        ),
-      ),
-    );
-  }
 }
 
 /// The 28 px quiet "View agent" button in the desktop agent header.

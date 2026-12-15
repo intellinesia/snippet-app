@@ -664,15 +664,15 @@ class _SpinnerState extends State<Spinner> {
           dimension: widget.size,
           child: RepaintBoundary(
             child: CustomPaint(
-                painter: WorkingDotsPainter(_c, widget.color ?? AppColors.fg3)),
+                painter: SpinnerDotsPainter(_c, widget.color ?? AppColors.fg3)),
           ),
         ),
       );
 }
 
 /// Three dots across the box's middle; each brightens a beat after the last.
-class WorkingDotsPainter extends CustomPainter {
-  WorkingDotsPainter(this.t, this.color) : super(repaint: t);
+class SpinnerDotsPainter extends CustomPainter {
+  SpinnerDotsPainter(this.t, this.color) : super(repaint: t);
 
   final Animation<double> t;
   final Color color;
@@ -694,7 +694,7 @@ class WorkingDotsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(WorkingDotsPainter old) => old.color != color;
+  bool shouldRepaint(SpinnerDotsPainter old) => old.color != color;
 }
 
 class DelayedSpinner extends StatefulWidget {

@@ -110,20 +110,3 @@ class GroupNotice extends StatelessWidget {
     );
   }
 }
-
-/// Typing as a dots bubble at the end of the thread.
-class GroupTypingBubble extends StatelessWidget {
-  const GroupTypingBubble({super.key, required this.dots});
-
-  final Widget dots;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.of(14)),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(R.of(18)),
-        ),
-        child: dots,
-      );
-}

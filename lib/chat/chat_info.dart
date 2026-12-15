@@ -571,47 +571,10 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     );
   }
 
-  static String _stateLabel(String s) =>
-      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-  static String _elapsed(DateTime since) {
-    final d = DateTime.now().difference(since);
-    if (d.inMinutes < 1) return 'now';
-    if (d.inHours < 1) return '${d.inMinutes}m';
-    if (d.inDays < 1) return '${d.inHours}h';
-    return '${d.inDays}d';
-  }
-
-  Widget? _statusRow() {
-    final p = widget.agent?.presence;
-    if (p == null || !p.active) return null;
-    return PanelRow(
-      leading: Container(
-        padding: EdgeInsets.symmetric(horizontal: S.of(7), vertical: S.s2),
-        decoration: BoxDecoration(
-          color: AppColors.runBg,
-          borderRadius: BorderRadius.circular(R.pill),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-              width: 5,
-              height: 5,
-              decoration:
-                  BoxDecoration(color: AppColors.run, shape: BoxShape.circle)),
-          SizedBox(width: S.s4),
-          Text(_stateLabel(p.state), style: sans(11.5, color: AppColors.run)),
-        ]),
-      ),
-      label: p.detail,
-      value: p.since == null ? null : _elapsed(p.since!),
-    );
-  }
-
   /// The desktop page: status, work, settings, then the destructive row.
   Widget _desktopGroups(BuildContext ctx) {
     final agent = widget.agent;
     final mc = _mc;
-    final status = _statusRow();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -622,7 +585,6 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                 window: widget.contextWindow,
                 onCompact: widget.onCompact!),
           ]),
-        if (status != null) PanelGroup(children: [status]),
         PanelGroup(children: [
           if (widget.onOpenInbox != null)
             PanelRow(
@@ -733,7 +695,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
         scroll: false);
   }
 
-  /// The docked desktop page: identity, presence, quick links, accordions.
+  /// The docked desktop page: identity, quick links and accordions.
   Widget _dockedBody(BuildContext ctx) {
     final agent = widget.agent;
     final mc = _mc;
@@ -1535,7 +1497,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
             ),
       name: _name(m.id, m.kind),
       isLead: lead,
-      status: GroupMemberStatus(client: widget.client, member: m),
       onRemove: _busy || m.isHuman
           ? null
           : () => _update(() =>

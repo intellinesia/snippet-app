@@ -306,23 +306,8 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   String? get _pickedName =>
       _agents.where((a) => a.id == _selected).firstOrNull?.displayName;
 
-  /// Character state and the short word under the name; unknown presence
-  /// shows no word.
-  (AgentCharacterState, String?) _stateOf(CoordinationAgent a) {
-    final p = a.presence;
-    if (p == null) return (AgentCharacterState.idle, null);
-    if (p.active) return (AgentCharacterState.working, 'working');
-    final since = p.since;
-    final recent =
-        since != null && DateTime.now().difference(since).inMinutes < 10;
-    return recent
-        ? (AgentCharacterState.idle, 'free')
-        : (AgentCharacterState.sleeping, 'asleep');
-  }
-
   Widget _row(CoordinationAgent a) {
     final selected = _selected == a.id;
-    final (state, word) = _stateOf(a);
     return Material(
       color: AppColors.surface3,
       child: InkWell(
@@ -336,7 +321,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
                       Border(left: BorderSide(color: AppColors.fg1, width: 2)))
               : null,
           child: Row(children: [
-            AgentMochi(a.id, size: 22, state: state),
+            AgentMochi(a.id, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Text(a.displayName,
@@ -345,10 +330,6 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
                   style: sans(12.5,
                       color: selected ? AppColors.fg1 : AppColors.fg2)),
             ),
-            if (word != null) ...[
-              const SizedBox(width: 6),
-              Text(word, style: sans(11, color: AppColors.fg4)),
-            ],
             if (selected) ...[
               const SizedBox(width: 6),
               Text('Selected', style: sans(12, color: AppColors.fg2)),
@@ -361,7 +342,6 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
 
   Widget _tile(CoordinationAgent a) {
     final selected = _selected == a.id;
-    final (state, word) = _stateOf(a);
     return Semantics(
       button: true,
       selected: selected,
@@ -381,13 +361,12 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
                 color: selected ? AppColors.accent : AppColors.border),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AgentMochi(a.id, size: 40, state: state),
+            AgentMochi(a.id, size: 40),
             const SizedBox(height: 6),
             Text(a.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: sans(12, weight: W.label, color: AppColors.fg1)),
-            if (word != null) Text(word, style: sans(11, color: AppColors.fg3)),
           ]),
         ),
       ),
