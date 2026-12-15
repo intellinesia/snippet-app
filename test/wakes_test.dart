@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,7 +8,6 @@ import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_wake_panel.dart';
 import 'package:snippet/screens/session.dart';
-import 'package:snippet/screens/spec_bar.dart';
 import 'package:snippet/screens/wakes_screen.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/wake_models.dart';
@@ -241,19 +241,18 @@ void main() {
           tester.getTopLeft(find.byKey(ValueKey(k))).dy
       ];
       expect(y[0] < y[1] && y[1] < y[2], isTrue, reason: '$y');
-      expect(
-          find.text('Pending · fires today 10:30'),
-          findsOneWidget);
-      expect(
-          find.text('Pending · fires today 11:30 · last fired today 08:00'),
+      // Phone: status is a chip, times sit on a secondary line.
+      expect(find.text('Pending'), findsNWidgets(2));
+      expect(find.text('fires today 10:30'), findsOneWidget);
+      expect(find.text('fires today 11:30 · last fired today 08:00'),
           findsOneWidget);
       expect(find.text('Paused'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wake-more-f-1')), findsOneWidget);
       expect(find.text('Lead'), findsOneWidget);
       expect(find.text('Revenue Scout · poll every 10m'), findsOneWidget);
     });
 
-    phone('a cancelled one-off stays in the list as cancelled',
-        (tester) async {
+    phone('a cancelled one-off stays in the list as cancelled', (tester) async {
       final c = FakeWakeClient();
       c.onceList = [
         OnceWake.fromJson({
@@ -266,12 +265,60 @@ void main() {
       ];
       await _pump(tester, WakesScreen(client: c, embedded: true),
           scroll: false);
+      // Phone: cancel lives in the row's overflow sheet.
+      await tester.tap(find.byKey(const ValueKey('wake-more-f-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel wake'));
+      await tester.pumpAndSettle();
+      expect(c.deletedWakes, ['f-2']);
+      expect(find.text('Cancelled'), findsOneWidget);
+      // Nothing left to do with it, so no overflow.
+      expect(find.byKey(const ValueKey('wake-more-f-2')), findsNothing);
+    });
+
+    testWidgets('desktop renders a dense table with hover actions',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
+      c.onceList = [
+        OnceWake.fromJson({
+          'id': 'f-2',
+          'owner': 'lead',
+          'owner_kind': 'lead',
+          'title': 'Ping the boss',
+          'next_run_at': nowSecs + 600,
+        }),
+      ];
+      freezeWakeClock();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(body: WakesScreen(client: c, embedded: true))));
+      await tester.pumpAndSettle();
+      for (final h in ['Type', 'Wake', 'Owner', 'Status', 'Next', 'Last']) {
+        expect(find.text(h), findsOneWidget, reason: h);
+      }
+      expect(find.byKey(const ValueKey('wake-more-f-2')), findsNothing);
+      expect(
+          (tester.widget(find.byKey(const ValueKey('wake-next-f-2'))) as Text)
+              .data,
+          'today 10:10');
+      final row = find.byKey(const ValueKey('once-f-2'));
+      expect(tester.getSize(row).height, lessThan(48));
+      final g = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await g.addPointer(location: Offset.zero);
+      addTearDown(g.removePointer);
+      await g.moveTo(tester.getCenter(row));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('once-cancel-f-2')));
       await tester.pumpAndSettle();
       expect(c.deletedWakes, ['f-2']);
+      expect(find.text('Cancelled'), findsOneWidget);
       expect(find.byKey(const ValueKey('once-cancel-f-2')), findsNothing);
-      expect(find.textContaining('Cancelled'),
-          findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
     });
 
     phone('with no schedules the empty state shows', (tester) async {

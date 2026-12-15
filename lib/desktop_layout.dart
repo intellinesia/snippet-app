@@ -615,8 +615,11 @@ class SettingsHeader extends StatelessWidget {
 }
 
 class SettingsColumn extends StatelessWidget {
-  const SettingsColumn({super.key, required this.children});
+  const SettingsColumn(
+      {super.key, required this.children, this.deskMaxWidth = 720});
   final List<Widget> children;
+  // Tables (Wakes) need more measure than prose settings.
+  final double deskMaxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -639,7 +642,8 @@ class SettingsColumn extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-              maxWidth: kMobile ? Grouped.contentMaxWidth - 48 : 720),
+              maxWidth:
+                  kMobile ? Grouped.contentMaxWidth - 48 : deskMaxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: children,

@@ -1747,7 +1747,6 @@ class _RailRow extends StatelessWidget {
     required this.icon,
     required this.label,
     this.value,
-    this.trailing,
     this.chevron = false,
     this.danger = false,
     this.onTap,
@@ -1755,7 +1754,6 @@ class _RailRow extends StatelessWidget {
   final String icon;
   final String label;
   final String? value;
-  final Widget? trailing;
   final bool chevron;
   final bool danger;
   final VoidCallback? onTap;
@@ -1788,10 +1786,6 @@ class _RailRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: sans(12, color: AppColors.fg4, tabular: true)),
             ),
-          ],
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            trailing!,
           ],
           if (chevron) ...[
             const SizedBox(width: 6),

@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../mochi.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
+import '../mobile_kit.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../swr.dart' show DeviceEventHub;
@@ -15,10 +15,13 @@ import '../widgets.dart';
 import '../settings_target.dart';
 import 'agent_wake_panel.dart';
 import 'shell_nav.dart';
-import '../tap_detector.dart';
+import 'wake_rows.dart';
 
 /// Every wake on this machine in one list: one-offs, recurring wakes and
 /// watches, for agents, Lead and sessions alike.
+// The desktop table needs room for every column, including Last.
+const double _deskMeasure = 960;
+
 class WakesScreen extends StatefulWidget {
   const WakesScreen({
     super.key,
@@ -37,7 +40,6 @@ class WakesScreen extends StatefulWidget {
 
   /// Shown as a workspace tab rather than inside Settings.
   final bool tab;
-
 
   /// Hosted in the Settings dialog: no own title, 24 pt side padding.
   final bool chromeless;
@@ -173,7 +175,7 @@ class _WakesScreenState extends State<WakesScreen> {
         ? ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: const BoxConstraints(maxWidth: _deskMeasure),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Column(
@@ -215,15 +217,15 @@ class _WakesScreenState extends State<WakesScreen> {
                             onTap: () => _newWake(ctx, _agents!)))
                     : null,
                 children: children)
-        : desk
-            ? SettingsColumn(children: [
-                SettingsHeader(title: title, subtitle: subtitle, actions: [
-                  if (_agents != null) _newButton(_agents!),
-                ]),
-                SizedBox(height: S.s8),
-                ...children,
-              ])
-            : PageBody(children: children);
+            : desk
+                ? SettingsColumn(deskMaxWidth: _deskMeasure, children: [
+                    SettingsHeader(title: title, subtitle: subtitle, actions: [
+                      if (_agents != null) _newButton(_agents!),
+                    ]),
+                    SizedBox(height: S.s8),
+                    ...children,
+                  ])
+                : PageBody(children: children);
     final body = FutureBuilder<(WakeBook, List<CoordinationAgent>)>(
       future: _future,
       builder: (context, snap) {
@@ -249,8 +251,7 @@ class _WakesScreenState extends State<WakesScreen> {
           ]);
         }
         final (book, agents) = snap.data!;
-        final entries =
-            WakeEntry.list(book, now: _now, gone: _gone.values);
+        final entries = WakeEntry.list(book, now: _now, gone: _gone.values);
         if (entries.isEmpty) {
           const empty = 'Nothing wakes on its own yet';
           const hint =
@@ -275,17 +276,38 @@ class _WakesScreenState extends State<WakesScreen> {
             ]),
           ]);
         }
+        final now = wakeClock();
+        final actions = WakeRowActions(
+          open: (ctx, e) =>
+              _open(ctx, e.owner, _name(e.owner, agents), wakeName: e.wakeName),
+          toggle: (e, on) => _setEnabled(e.id, on),
+          cancel: _cancelOnce,
+        );
+        if (!kMobile) {
+          return page([
+            WakeDeskTable(
+                entries: entries,
+                ownerName: (o) => _name(o, agents),
+                actions: actions,
+                now: now),
+          ]);
+        }
         return page([
-          SettingsGroup(children: [
-            if (kMobile)
-              Builder(
-                  builder: (ctx) => SettingsRow(
-                      key: const Key('wake-new-row'),
-                      icon: 'plus',
-                      label: 'New wake',
-                      accent: true,
-                      onTap: () => _newWake(ctx, agents))),
-            for (final e in entries) _row(context, e, agents),
+          const MkSection('Wakes'),
+          MkList(children: [
+            Builder(
+                builder: (ctx) => MkRow(
+                    key: const Key('wake-new-row'),
+                    title: 'New wake',
+                    leading: AppIcon('plus', size: 18, color: AppColors.accent),
+                    titleColor: AppColors.accent,
+                    onTap: () => _newWake(ctx, agents))),
+            for (final e in entries)
+              WakePhoneRow(
+                  entry: e,
+                  ownerName: _name(e.owner, agents),
+                  actions: actions,
+                  now: now),
           ]),
         ]);
       },
@@ -303,136 +325,6 @@ class _WakesScreenState extends State<WakesScreen> {
       ],
     );
   }
-
-  Widget _ownerLeading(String owner, String kind, bool on, String icon) {
-    if (kind != 'agent') {
-      return Opacity(opacity: on ? 1 : 0.5, child: V5IconTile(icon));
-    }
-    // Every agent has a face, so the hashed default stands in for unset ones.
-    final character = agentCharacterFor(owner) ?? defaultAgentCharacter(owner);
-    return Opacity(
-        opacity: on ? 1 : 0.5,
-        child: AgentCharacter(character, size: kMobile ? 24 : 20));
-  }
-
-  static Color _statusColor(WakeStatus s) => switch (s) {
-        WakeStatus.pending => AppColors.accent,
-        WakeStatus.watching => AppColors.ok,
-        WakeStatus.queued || WakeStatus.overdue => AppColors.run,
-        WakeStatus.failed => AppColors.danger,
-        _ => AppColors.fg4,
-      };
-
-  static String _typeIcon(WakeType t) => switch (t) {
-        WakeType.once => 'clock',
-        WakeType.every => 'repeat',
-        WakeType.watch => 'eye',
-      };
-
-  /// "Pending · fires today 09:00 · last fired today 07:00"
-  Widget _statusLine(WakeEntry e) {
-    final now = wakeClock();
-    final next = e.nextAt;
-    final times = [
-      if (next != null)
-        e.status == WakeStatus.pending ||
-                e.status == WakeStatus.watching ||
-                e.status == WakeStatus.queued ||
-                e.status == WakeStatus.failed
-            ? 'fires ${wakeTime(next, now)}'
-            : e.status == WakeStatus.cancelled
-                ? 'was set for ${wakeTime(next, now)}'
-                : 'was due ${wakeTime(next, now)}',
-      if (e.lastAt != null) 'last fired ${wakeTime(e.lastAt!, now)}',
-      if (e.error != null) e.error!,
-    ];
-    return Text.rich(
-      TextSpan(children: [
-        TextSpan(
-            text: e.status.label,
-            style: Grouped.subStyle(_statusColor(e.status))
-                .copyWith(fontWeight: FontWeight.w500)),
-        if (times.isNotEmpty)
-          TextSpan(text: ' · ${times.join(' · ')}', style: Grouped.subStyle()),
-      ]),
-      key: ValueKey('wake-status-${e.id}'),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
-
-  Widget _row(
-      BuildContext context, WakeEntry e, List<CoordinationAgent> agents) {
-    final name = _name(e.owner, agents);
-    final label = e.title.isNotEmpty
-        ? e.title
-        : e.type == WakeType.once
-            ? 'One-off wake'
-            : name;
-    final meta = [
-      if (label != name) name,
-      if (e.detail.isNotEmpty) e.detail,
-    ].join(' · ');
-    final live = e.status.live;
-    final key = switch (e.type) {
-      WakeType.every => 'wake-${e.id.isEmpty ? e.owner : e.id}',
-      WakeType.once => 'once-${e.id}',
-      WakeType.watch => 'watch-${e.id}',
-    };
-    final pendingOnce = e.type == WakeType.once && live;
-    final Widget? trailing = switch (e.type) {
-      WakeType.once => pendingOnce ? _cancelButton(e) : null,
-      _ => e.id.isEmpty
-          ? null
-          : AppSwitch(on: e.enabled, onChanged: (on) => _setEnabled(e.id, on)),
-    };
-    return Builder(
-      builder: (ctx) => SettingsRow(
-        key: ValueKey(key),
-        label: label,
-        labelWidget: Row(children: [
-          Flexible(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Grouped.titleStyle(live ? null : AppColors.fg3)),
-          ),
-          SizedBox(width: S.s6),
-          Tag(e.type.label, key: ValueKey('wake-type-${e.id}')),
-        ]),
-        subWidget: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (meta.isNotEmpty)
-              Text(meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Grouped.subStyle()),
-            _statusLine(e),
-          ],
-        ),
-        leading: _ownerLeading(
-            e.owner, e.ownerKind, live || e.enabled, _typeIcon(e.type)),
-        trailing: trailing,
-        // One-offs cannot be edited; the others open their owner's editor.
-        onTap: e.type == WakeType.once
-            ? null
-            : () => _open(ctx, e.owner, name, wakeName: e.wakeName),
-      ),
-    );
-  }
-
-  Widget _cancelButton(WakeEntry e) => TapDetector(
-        key: ValueKey('once-cancel-${e.id}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _cancelOnce(e),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 44 : 32),
-          child: Center(
-              widthFactor: 1, child: Text('Cancel', style: TS.meta())),
-        ),
-      );
 
   Future<void> _setEnabled(String id, bool on) async {
     try {

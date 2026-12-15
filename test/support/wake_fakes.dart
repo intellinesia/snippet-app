@@ -31,11 +31,7 @@ Map<String, dynamic> wakeJson({
       'enabled': enabled,
       'quiet_hours': {'start': '22:00', 'end': '07:00'},
       'utc_offset_minutes': 60,
-      'report': {
-        'to': 'lead',
-        'task_id': null,
-        'only_on_change': true
-      },
+      'report': {'to': 'lead', 'task_id': null, 'only_on_change': true},
       'set_by': 'user',
       'max_runs_per_day': 24,
       'runs_last_day': 1,
@@ -119,7 +115,6 @@ class FakeWakeClient extends DaemonClient {
       watchList,
       const WakeLimits());
 
-
   @override
   Future<void> patchWake(String id, Map<String, dynamic> body) async {
     patches[id] = body;
@@ -173,7 +168,10 @@ class FakeWakeClient extends DaemonClient {
   Future<void> deleteWake(String id) async {
     deletedIds.add(id);
     deletedWakes.add(id);
-    onceList = [for (final w in onceList) if (w.id != id) w];
+    onceList = [
+      for (final w in onceList)
+        if (w.id != id) w
+    ];
     if (wakeState?.id == id) wakeState = null;
     named.removeWhere((_, w) => w.id == id);
   }
