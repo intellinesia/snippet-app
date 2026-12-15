@@ -13,14 +13,15 @@ CoordinationEvent _ev(
   String kind,
   String body, [
   Map<String, dynamic> extra = const {},
-]) => CoordinationEvent.fromJson({
-  'event_id': 'e$n',
-  'sequence': n,
-  'actor_kind': kind,
-  'idempotency_key': 'k$n',
-  'created_at': DateTime.now().toUtc().toIso8601String(),
-  'payload': {'body': body, ...extra},
-});
+]) =>
+    CoordinationEvent.fromJson({
+      'event_id': 'e$n',
+      'sequence': n,
+      'actor_kind': kind,
+      'idempotency_key': 'k$n',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'payload': {'body': body, ...extra},
+    });
 
 class _Client extends DaemonClient {
   _Client(this.thread) : super('https://daemon.invalid', 'test-token');
@@ -67,7 +68,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
   });
 
-  testWidgets('ack renders nothing', (t) async {
+  testWidgets('ack renders as a system line', (t) async {
     await _open(t, [
       _ev(1, 'human', 'hello'),
       _ev(2, 'agent', 'Growth has your message and is working on it.', {
@@ -75,7 +76,7 @@ void main() {
       }),
     ]);
     expect(find.text('Growth has your message and is working on it.'),
-        findsNothing);
+        findsOneWidget);
     expect(find.text('hello'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;

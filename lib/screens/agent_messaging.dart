@@ -24,6 +24,9 @@ import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
 import '../chat/message_info.dart';
+import '../chat/group_notice.dart';
+import '../chat/model/classify_thread.dart';
+import '../envelope.dart' show stripHarnessEnvelopes;
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
 import '../composer/composer_card.dart';
@@ -916,8 +919,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   // Sent but not yet in a fetched list; merged back so a refetch can't hide them.
   final List<CoordinationEvent> _unechoed = [];
 
-  static bool _isAck(CoordinationEvent e) => e.payload['auto'] == 'ack';
-
   static int _newestSequence(List<CoordinationEvent> events) {
     var newest = 0;
     for (final e in events) {
@@ -1174,10 +1175,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       _messageKeys.putIfAbsent(eventId, GlobalKey.new);
 
   void _scrollToMessage(String eventId) {
-    final visible = [
-      for (final e in _events)
-        if (!isReactionEvent(e) && !_isProtocolOnly(e)) e
-    ];
+    final view = _derivedFor().view;
     final ctx = _messageKeys[eventId]?.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(
@@ -1188,10 +1186,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       );
       return;
     }
-    if (!_scroll.hasClients || visible.isEmpty) return;
-    final idx = visible.indexWhere((e) => e.eventId == eventId);
+    if (!_scroll.hasClients || view.items.isEmpty) return;
+    final idx = view.indexOf(eventId);
     if (idx < 0) return;
-    final fraction = (idx / visible.length).clamp(0.0, 1.0);
+    final fraction = (idx / view.items.length).clamp(0.0, 1.0);
     _scroll.jumpTo(_scroll.position.maxScrollExtent * (1 - fraction));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final after = _messageKeys[eventId]?.currentContext;
@@ -1384,9 +1382,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   static DateTime? _eventTime(CoordinationEvent e) =>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
-  static bool _sameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
   static String _clockLabel(DateTime t) => clock12(t);
 
   static Widget _stampLine(DateTime at) => kMobile
@@ -1472,15 +1467,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ),
       );
     }
-    final visible = [
-      for (final e in _events)
-        if (!isReactionEvent(e) &&
-            !_isAck(e) &&
-            !_isProtocolOnly(e) &&
-            !isQuestionAnswerEcho(e))
-          e
-    ];
-    if (visible.isEmpty && (kMobile || !_showHead)) {
+    final d = _derivedFor();
+    final items = d.view.items;
+    if (items.isEmpty && (kMobile || !_showHead)) {
       final caps = _agent?.capabilities ?? const <String>[];
       return LayoutBuilder(
         builder: (_, c) => SingleChildScrollView(
@@ -1509,7 +1498,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ),
       );
     }
-    if (visible.isEmpty) {
+    if (items.isEmpty) {
       return PullToRefresh(
         onRefresh: () => _load(silent: true),
         child: ListView(
@@ -1535,22 +1524,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ),
       );
     }
-    final d = _derivedFor(visible);
-    final byId = d.byId;
+    final byId = d.view.byId;
     final cards = d.cards;
-    final stamps = d.stamps;
-    final origins = d.origins;
-    final splitBefore = d.splitBefore;
-    final reactionsByTarget = d.reactions;
-    final n = visible.length;
+    final reactionsByTarget = d.view.reactions;
+    final n = items.length;
     if (!_rowsSeeded) {
       _rowsSeeded = true;
-      for (final e in visible) {
-        _shownIds.add(_rowIdFor(e));
+      for (final item in items) {
+        _shownIds.add(_rowIdFor(item.event));
       }
     }
     final rowIndex = <Key, int>{
-      for (var at = 0; at < n; at++) ValueKey(_rowIdFor(visible[at])): n - at,
+      for (var at = 0; at < n; at++)
+        ValueKey(_rowIdFor(items[at].event)): n - at,
     };
     return PullToRefresh(
       onRefresh: () => _load(silent: true),
@@ -1576,23 +1562,31 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             }
             debugAgentMessageRowBuilds++;
             final at = n - i;
-            final ev = visible[at];
+            final item = items[at];
+            final ev = item.event;
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
-            final first = splitBefore[at];
-            final last = at == n - 1 || splitBefore[at + 1];
+            final isStamp = item.dayBreak || item.gapBefore;
+            final showStamp = kMobile ? isStamp : item.dayBreak;
+            final origin = _hasTaskOrigin(ev);
+            final first = item.first || isStamp || origin;
+            final last = item.last ||
+                (at + 1 < n &&
+                    (items[at + 1].dayBreak ||
+                        items[at + 1].gapBefore ||
+                        _hasTaskOrigin(items[at + 1].event)));
             final topGap = at == 0
                 ? 0.0
                 : (first ? ChatColors.groupGap : ChatColors.runGap);
             final row = _wideCap(
               _messageRow(
-                ev,
+                item,
                 card: cards[ev],
                 byId: byId,
                 reactions: reactionsByTarget[ev.eventId] ?? const [],
                 tail: last,
-                showStamp: stamps[at],
-                showOrigin: origins[at],
+                showStamp: showStamp,
+                showOrigin: origin,
                 head: first,
               ),
             );
@@ -1653,73 +1647,58 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         itemBuilder: itemBuilder,
       );
 
-  _Derived? _derived;
+  ({
+    List<CoordinationEvent> source,
+    ThreadView view,
+    Map<CoordinationEvent, Widget> cards
+  })? _derived;
 
-  _Derived _derivedFor(List<CoordinationEvent> visible) {
+  ({
+    List<CoordinationEvent> source,
+    ThreadView view,
+    Map<CoordinationEvent, Widget> cards
+  }) _derivedFor() {
     final cached = _derived;
     if (cached != null && identical(cached.source, _events)) return cached;
-    final byId = {
-      for (final e in visible)
-        if (e.eventId.isNotEmpty) e.eventId: e
-    };
-    final cards = Map<CoordinationEvent, Widget>.identity();
-    for (final e in visible) {
-      if (e.actorKind == 'human') continue;
+    final view = classifyThread(
+      _events,
+      ThreadCtx(
+        surface: ThreadSurface.dm,
+        desktop: !kMobile,
+        agentName: (id) => id == widget.agentId ? widget.agentName : id,
+      ),
+    );
+    final cards = <CoordinationEvent, Widget>{};
+    for (final item in view.items) {
+      if (item is! ThreadCard) continue;
       final card = agentThreadEventCard(
-        e,
+        item.event,
         client: widget.client,
         agentId: widget.agentId,
         events: _events,
       );
-      if (card != null) cards[e] = card;
+      if (card != null) cards[item.event] = card;
     }
-    final rawRuns = chatRuns<CoordinationEvent>(
-      visible,
-      sender: (e) => '${e.actorKind}/${e.actorId}',
-      at: _eventTime,
-      breaks: (e) => cards.containsKey(e) || eventChoices(e).isNotEmpty,
-    );
-    final stamps = List<bool>.filled(visible.length, false);
-    final origins = List<bool>.filled(visible.length, false);
-    final splitBefore = List<bool>.filled(visible.length, false);
-    DateTime? prevAt;
-    for (var i = 0; i < visible.length; i++) {
-      final ev = visible[i];
-      final at = _eventTime(ev);
-      final dayBreak =
-          at != null && (i == 0 || prevAt == null || !_sameDay(prevAt, at));
-      final isStamp = dayBreak ||
-          (at != null &&
-              prevAt != null &&
-              at.difference(prevAt).abs() >= const Duration(minutes: 15));
-      // Desktop marks only the day; each post carries its own time.
-      stamps[i] = kMobile ? isStamp : dayBreak;
-      origins[i] = _hasTaskOrigin(ev);
-      splitBefore[i] = i == 0 || rawRuns[i].first || isStamp || origins[i];
-      if (at != null) prevAt = at;
-    }
-    return _derived = _Derived(
-      source: _events,
-      byId: byId,
-      cards: cards,
-      stamps: stamps,
-      origins: origins,
-      splitBefore: splitBefore,
-      reactions: groupMessageReactions(_events),
-    );
+    return _derived = (source: _events, view: view, cards: cards);
   }
 
   Widget _messageContent(
-    CoordinationEvent e, {
+    ThreadItem item, {
     required bool mine,
     Widget Function(Widget child)? wrapText,
-  }) =>
-      ChatMessageWithAttachments(
-        client: widget.client,
-        body: e.body,
-        mine: mine,
-        wrapText: wrapText,
-      );
+  }) {
+    final e = item.event;
+    final msg = item is ThreadMessage ? item : null;
+    return ChatMessageWithAttachments(
+      client: widget.client,
+      body: msg?.text ??
+          stripHarnessEnvelopes(
+              e.payload['body'] is String ? e.payload['body'] as String : ''),
+      forwarded: msg?.forwarded,
+      mine: mine,
+      wrapText: wrapText,
+    );
+  }
 
   /// iMessage tapback: the reactions ride the bubble's top corner, on the
   /// right of a received bubble and the left of a sent one.
@@ -1740,8 +1719,36 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
+  Widget _systemRow(ThreadSystemLine item, {required bool showStamp}) {
+    final e = item.event;
+    final at = _eventTime(e);
+    final kind = groupNoticeKind(e);
+    return KeyedSubtree(
+      key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showStamp && at != null) _stampLine(at),
+          GroupNotice(
+            text: item.text,
+            kind: kind,
+            time: kind == GroupNoticeKind.plain || at == null
+                ? null
+                : _clockLabel(at),
+            fromAgent: kind == GroupNoticeKind.turn
+                ? (e.payload['from_agent_id']?.toString() ?? e.actorId)
+                : null,
+            toAgent: kind == GroupNoticeKind.turn
+                ? e.payload['to_agent_id']?.toString()
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _messageRow(
-    CoordinationEvent e, {
+    ThreadItem item, {
     Widget? card,
     Map<String, CoordinationEvent> byId = const {},
     List<ReactionGroup> reactions = const [],
@@ -1750,6 +1757,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     required bool showOrigin,
     bool head = false,
   }) {
+    if (item is ThreadSystemLine) {
+      return _systemRow(item, showStamp: showStamp);
+    }
+    final e = item.event;
     // The local human is the only `human` actor, so everything else is the peer.
     final mine = e.actorKind == 'human';
     final at = _eventTime(e);
@@ -1842,14 +1853,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         if (card != null) return card;
         if (kMobile) {
           return _messageContent(
-            e,
+            item,
             mine: mine,
             wrapText: (child) =>
                 ChatBubble(mine: mine, tail: tail, child: child),
           );
         }
         return _messageContent(
-          e,
+          item,
           mine: mine,
           wrapText: (child) =>
               SoftBubble(mine: mine, first: head, last: tail, child: child),
@@ -1925,7 +1936,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             child: KeyedSubtree(
                               key: bubbleKey,
                               child: _messageContent(
-                                e,
+                                item,
                                 mine: true,
                                 wrapText: (child) => SoftBubble(
                                     mine: true,
@@ -1944,7 +1955,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             child: KeyedSubtree(
                               key: bubbleKey,
                               child: _messageContent(
-                                e,
+                                item,
                                 mine: false,
                                 wrapText: (child) => SoftBubble(
                                     first: head, last: tail, child: child),
@@ -1966,7 +1977,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         }
         final reading = false;
         if (!mine) {
-          final prose = _messageContent(e, mine: false);
+          final prose = _messageContent(item, mine: false);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2005,7 +2016,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 KeyedSubtree(
                   key: bubbleKey,
                   child: _messageContent(
-                    e,
+                    item,
                     mine: mine,
                     wrapText: (child) =>
                         ChatBubble(mine: mine, tail: tail, child: child),
@@ -2397,26 +2408,6 @@ void openAgentThread(
 
 @visibleForTesting
 int debugAgentMessageRowBuilds = 0;
-
-class _Derived {
-  _Derived({
-    required this.source,
-    required this.byId,
-    required this.cards,
-    required this.stamps,
-    required this.origins,
-    required this.splitBefore,
-    required this.reactions,
-  });
-
-  final List<CoordinationEvent> source;
-  final Map<String, CoordinationEvent> byId;
-  final Map<CoordinationEvent, Widget> cards;
-  final List<bool> stamps;
-  final List<bool> origins;
-  final List<bool> splitBefore;
-  final Map<String, List<ReactionGroup>> reactions;
-}
 
 /// The 28 px quiet "View agent" button in the desktop agent header.
 class _HeadButton extends StatefulWidget {

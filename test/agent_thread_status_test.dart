@@ -306,7 +306,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('auto ack renders nothing', (t) async {
+  testWidgets('auto ack renders as a system line', (t) async {
     await _open(
       t,
       DirectThreadPage(
@@ -323,7 +323,7 @@ void main() {
     );
     expect(
       find.text('Growth has your message and is working on it.'),
-      findsNothing,
+      findsOneWidget,
     );
     expect(find.byType(ChatBubble), findsNothing);
     await t.pumpWidget(const SizedBox());

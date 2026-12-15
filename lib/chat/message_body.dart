@@ -15,6 +15,7 @@ import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
 import 'inline_refs.dart';
+import 'model/thread_item.dart' show ForwardedQuote;
 
 final _standaloneUrlRe =
     RegExp(r'^(?:<(https?://[^\s<>]+)>|(https?://[^\s<>]+))$');
@@ -521,54 +522,18 @@ class _LinkCardState extends State<_LinkCard> {
   }
 }
 
-class _ForwardedPart {
-  const _ForwardedPart({
-    required this.attribution,
-    required this.text,
-    required this.own,
-  });
-
-  final String attribution;
-  final String text;
-  final String own;
-}
-
-/// Parses the client-side forwarded-message markdown produced by
-/// CoordinationEvent.body. The first blockquote is structure, not a draft.
-_ForwardedPart? _parseForwarded(String shown) {
-  final lines = shown.split('\n');
-  if (lines.length < 3) return null;
-  final first = lines.first.trim();
-  final m = RegExp(r'^\*Forwarded from (.+)\*$').firstMatch(first);
-  if (m == null || lines[1].trim().isNotEmpty) return null;
-  final quoted = <String>[];
-  var i = 2;
-  while (i < lines.length && lines[i].startsWith('>')) {
-    final line = lines[i];
-    quoted.add(line.startsWith('> ') ? line.substring(2) : line.substring(1));
-    i++;
-  }
-  if (quoted.isEmpty) return null;
-  if (i < lines.length && lines[i].trim().isEmpty) i++;
-  return _ForwardedPart(
-    attribution: m.group(1)!,
-    text: quoted.join('\n').trim(),
-    own: lines.skip(i).join('\n').trim(),
-  );
-}
-
 /// A forward is embedded context, not a live draft or card: one contained,
 /// compact quote with attribution. Links and canvas/artifact markdown inside it
 /// stay inline, so embedded cards cannot expand into their full live forms.
 class _ForwardedBlock extends StatelessWidget {
   const _ForwardedBlock({
-    required this.part,
+    required this.quote,
     required this.mine,
     required this.styleSheet,
     required this.softLineBreak,
   });
 
-  final _ForwardedPart part;
+  final ForwardedQuote quote;
   final bool mine;
   final MarkdownStyleSheet styleSheet;
   final bool softLineBreak;
@@ -576,8 +541,9 @@ class _ForwardedBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text =
-        normalizeLiteralNewlines(hideAttachmentMarkers(part.text)).trim();
-    final attachments = parseSentAttachments(part.text);
+        normalizeLiteralNewlines(hideAttachmentMarkers(quote.text)).trim();
+    final attachments = parseSentAttachments(quote.text);
+    final place = quote.place.isEmpty ? '' : ' in a ${quote.place}';
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -594,7 +560,7 @@ class _ForwardedBlock extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Forwarded from ${part.attribution}',
+                  Text('Forwarded from ${quote.from}$place',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(12,
@@ -654,6 +620,7 @@ class ChatMessageBody extends StatelessWidget {
     this.markdown,
     this.showAttachments = true,
     this.softLineBreak = false,
+    this.forwarded,
   });
 
   final DaemonClient client;
@@ -669,6 +636,9 @@ class ChatMessageBody extends StatelessWidget {
 
   final bool softLineBreak;
 
+  /// Structured forward origin; [body] is then only the sender's own words.
+  final ForwardedQuote? forwarded;
+
   @override
   Widget build(BuildContext context) {
     final (pasted, text) = splitPastedBlocks(body);
@@ -681,32 +651,6 @@ class ChatMessageBody extends StatelessWidget {
       blockquotePadding: EdgeInsets.zero,
       blockquoteDecoration: const BoxDecoration(),
     );
-    final forwarded = _parseForwarded(shown);
-    if (forwarded != null) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _ForwardedBlock(
-            part: forwarded,
-            mine: mine,
-            styleSheet: chatMarkdownStyle(context, mine: mine),
-            softLineBreak: softLineBreak,
-          ),
-          if (forwarded.own.isNotEmpty) ...[
-            SizedBox(height: S.s6),
-            ChatMessageBody(
-              client: client,
-              body: forwarded.own,
-              mine: mine,
-              markdown: markdown,
-              showAttachments: showAttachments,
-              softLineBreak: softLineBreak,
-            ),
-          ],
-        ],
-      );
-    }
     final builders = <String, MarkdownElementBuilder>{
       'pre': PreBlockBuilder(),
       'blockquote': DraftBlockBuilder(mine: mine),
@@ -771,24 +715,47 @@ class ChatMessageBody extends StatelessWidget {
         ? null
         : (kMobile ? textWidget : MessageSelectionArea(child: textWidget));
     final hasExtras = attachments.isNotEmpty || pasted.isNotEmpty;
-    if (!hasExtras) return styledText ?? const SizedBox.shrink();
+    final hasOwn = styledText != null || hasExtras;
+    final Widget content;
+    if (!hasExtras) {
+      content = styledText ?? const SizedBox.shrink();
+    } else {
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (attachments.isNotEmpty) ...[
+            SentAttachmentMedia(
+              client: client,
+              text: body,
+              crossAxisAlignment:
+                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            ),
+            if (styledText != null || pasted.isNotEmpty) SizedBox(height: S.s6),
+          ],
+          if (styledText != null) styledText,
+          for (final block in pasted) ...[
+            SizedBox(height: S.s6),
+            PastedTextCard(text: block),
+          ],
+        ],
+      );
+    }
+    final quote = forwarded;
+    if (quote == null) return content;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (attachments.isNotEmpty) ...[
-          SentAttachmentMedia(
-            client: client,
-            text: body,
-            crossAxisAlignment:
-                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          ),
-          if (styledText != null || pasted.isNotEmpty) SizedBox(height: S.s6),
-        ],
-        if (styledText != null) styledText,
-        for (final block in pasted) ...[
+        _ForwardedBlock(
+          quote: quote,
+          mine: mine,
+          styleSheet: chatMarkdownStyle(context, mine: mine),
+          softLineBreak: softLineBreak,
+        ),
+        if (hasOwn) ...[
           SizedBox(height: S.s6),
-          PastedTextCard(text: block),
+          content,
         ],
       ],
     );
@@ -807,12 +774,16 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.markdown,
     this.wrapText,
     this.softLineBreak = false,
+    this.forwarded,
   });
 
   final DaemonClient client;
   final String body;
   final bool mine;
   final String Function(String text)? markdown;
+
+  /// Structured forward origin; see [ChatMessageBody.forwarded].
+  final ForwardedQuote? forwarded;
 
   /// Wraps only the text part, typically in the host screen's chat bubble.
   final Widget Function(Widget child)? wrapText;
@@ -828,6 +799,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
           markdown: markdown,
           showAttachments: false,
           softLineBreak: softLineBreak,
+          forwarded: forwarded,
         );
     Widget wrappedText() {
       final child = textPart();

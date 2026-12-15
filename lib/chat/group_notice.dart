@@ -1,11 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../models.dart';
 import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
 enum GroupNoticeKind { turn, approved, sentBack, plain }
+
+/// The icon a system line gets: verdicts and turn passes are marked, the
+/// rest stay plain text.
+GroupNoticeKind groupNoticeKind(CoordinationEvent e) {
+  final isVerdict = e.eventType == 'task.verdict';
+  final verdict = e.payload['verdict']?.toString() ?? '';
+  final turn = e.eventType == 'task.lease_transferred';
+  final toId = e.payload['to_agent_id']?.toString() ?? '';
+  if (isVerdict && verdict == 'approved') return GroupNoticeKind.approved;
+  if (isVerdict && verdict == 'sent_back') return GroupNoticeKind.sentBack;
+  if (turn && toId.isNotEmpty) return GroupNoticeKind.turn;
+  return GroupNoticeKind.plain;
+}
 
 /// A thread event that is not a message: a turn passing, a verdict, a
 /// handoff. One quiet line with a small icon and the time on the right.

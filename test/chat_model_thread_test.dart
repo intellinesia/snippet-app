@@ -165,30 +165,37 @@ void main() {
     });
   }
 
-  test('DM rows: acks, protocol-only bodies and answer echoes hide', () {
+  test('DM rows: acks and verdicts are system lines; echoes hide', () {
     final view = classifyThread(
         _all, const ThreadCtx(surface: ThreadSurface.dm, desktop: true));
     expect(view.items.map((i) => i.event), [
-      _human, _question, _questions, _deskApproval, _approval, _taskResult, //
-      _tools, _artifact, _audio, _canvas, _taskOld, _taskNew, _forwarded,
-      _choices, _verdict, _lease, _plainA, _plainB,
+      _human, _ack, _question, _questions, _deskApproval, _approval, //
+      _taskResult, _tools, _artifact, _audio, _canvas, _taskOld, _taskNew,
+      _forwarded, _choices, _verdict, _lease, _plainA, _plainB,
     ]);
     expect(view.items.map((i) => i.kind), [
       ThreadItemKind.plain,
+      ThreadItemKind.system,
       for (var i = 0; i < 9; i++) ThreadItemKind.card,
       ThreadItemKind.plain,
       ThreadItemKind.card,
       ThreadItemKind.forwarded,
       ThreadItemKind.choice,
-      // D4: DMs read the verdict and lease as system lines from step 8; today
-      // the verdict is the newest event for t2, so it takes the task card.
-      ThreadItemKind.card,
-      ThreadItemKind.plain,
+      ThreadItemKind.system,
+      ThreadItemKind.system,
       ThreadItemKind.plain,
       ThreadItemKind.plain,
     ]);
-    expect(view.indexOf(_ack.eventId), -1);
-    expect(view.indexOf(_forwarded.eventId), 12);
+    final system = {
+      for (final i in view.items.whereType<ThreadSystemLine>()) i.event: i.text
+    };
+    expect(system, {
+      _ack: 'Got it',
+      _verdict: 'You approved t2',
+      _lease: 'astra passed the turn to acra',
+    });
+    expect(view.indexOf(_ack.eventId), 1);
+    expect(view.indexOf(_forwarded.eventId), 13);
   });
 
   test('group rows: system lines, and empty bodies hide', () {
