@@ -79,11 +79,9 @@ Future<void> showSettings(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close settings',
-      // Spec D1: scrim over the whole window, no blur.
-      barrierColor: AppColors.scrim,
-      transitionDuration: still
-          ? const Duration(milliseconds: 1)
-          : Motion.open,
+      // Centred desktop dialogs use the shared modal scrim, no blur.
+      barrierColor: AppColors.modalScrim,
+      transitionDuration: still ? const Duration(milliseconds: 1) : Motion.open,
       pageBuilder: (ctx, _, __) {
         _register(ctx);
         return SettingsDialog(host: host);
@@ -163,20 +161,20 @@ class SettingsHost {
       SettingsChromeScope(
           breadcrumb: breadcrumb,
           child: SettingsSectionView(
-        key: sectionKey ?? ValueKey('settings-body-${page.name}'),
-        client: client,
-        instances: instances,
-        active: active,
-        page: page,
-        targetId: page == this.page ? targetId : null,
-        onSelectPage: onOpenPage,
-        chromeless: true,
-        v5Desktop: !kMobile,
-        onRemove: onRemove,
-        onRename: onRename,
-        onSelect: onSelect,
-        onAdd: onAdd,
-      ));
+            key: sectionKey ?? ValueKey('settings-body-${page.name}'),
+            client: client,
+            instances: instances,
+            active: active,
+            page: page,
+            targetId: page == this.page ? targetId : null,
+            onSelectPage: onOpenPage,
+            chromeless: true,
+            v5Desktop: !kMobile,
+            onRemove: onRemove,
+            onRename: onRename,
+            onSelect: onSelect,
+            onAdd: onAdd,
+          ));
 }
 
 final List<SettingsPageRow> _flat = [
@@ -392,7 +390,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
               child: Row(children: [
                 const SizedBox(width: 8),
-                Icon(SolarIcons.magnifyingGlass, size: 13, color: AppColors.fg2),
+                Icon(SolarIcons.magnifyingGlass,
+                    size: 13, color: AppColors.fg2),
                 const SizedBox(width: 6),
                 Expanded(
                   child: TextField(
@@ -435,8 +434,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ExcludeSemantics(
-                      child: Text('/',
-                          style: sans(11, color: AppColors.fg2)),
+                      child: Text('/', style: sans(11, color: AppColors.fg2)),
                     ),
                   ),
               ]),
@@ -492,8 +490,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     alignment: Alignment.centerLeft,
                     child: ExcludeSemantics(
                       child: Text(group,
-                          style: sans(11,
-                              weight: W.label, color: AppColors.fg3)),
+                          style:
+                              sans(11, weight: W.label, color: AppColors.fg3)),
                     ),
                   ),
                 ),
@@ -677,8 +675,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       return Semantics(
                         header: true,
                         child: Row(children: [
-                          _CrumbBack(
-                              label: crumb.parent, onTap: crumb.onBack),
+                          _CrumbBack(label: crumb.parent, onTap: crumb.onBack),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text('/',
@@ -906,24 +903,26 @@ class _ListRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [
-                  const SizedBox(width: 8),
-                  settingsRowIcon(
-                      row, 14, selected ? AppColors.fg1 : AppColors.fg2),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    // Large text wraps the name rather than truncating it.
-                    child: Text(row.label,
-                        maxLines: MediaQuery.textScalerOf(context).scale(1) > 1.5
-                            ? null
-                            : 1,
-                        overflow: MediaQuery.textScalerOf(context).scale(1) > 1.5
-                            ? null
-                            : TextOverflow.ellipsis,
-                        style: sans(13,
-                            weight: selected ? W.label : W.body,
-                            color: selected ? AppColors.fg1 : AppColors.fg2)),
-                  ),
-                ]),
+                    const SizedBox(width: 8),
+                    settingsRowIcon(
+                        row, 14, selected ? AppColors.fg1 : AppColors.fg2),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      // Large text wraps the name rather than truncating it.
+                      child: Text(row.label,
+                          maxLines:
+                              MediaQuery.textScalerOf(context).scale(1) > 1.5
+                                  ? null
+                                  : 1,
+                          overflow:
+                              MediaQuery.textScalerOf(context).scale(1) > 1.5
+                                  ? null
+                                  : TextOverflow.ellipsis,
+                          style: sans(13,
+                              weight: selected ? W.label : W.body,
+                              color: selected ? AppColors.fg1 : AppColors.fg2)),
+                    ),
+                  ]),
                 ),
               ]),
             ),
@@ -974,8 +973,8 @@ class _ResultRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(row.label,
-                          style: sans(13,
-                              weight: W.label, color: AppColors.fg1)),
+                          style:
+                              sans(13, weight: W.label, color: AppColors.fg1)),
                       const SizedBox(height: 2),
                       Text(hit.snippet,
                           maxLines: 1,
@@ -1142,8 +1141,8 @@ class _TonalButtonState extends State<_TonalButton> {
           onShowHoverHighlight: (v) => setState(() => _hover = v),
           mouseCursor: SystemMouseCursors.click,
           actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-                onInvoke: (_) => widget.onTap()),
+            ActivateIntent:
+                CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
           },
           child: GestureDetector(
             onTap: widget.onTap,
@@ -1174,7 +1173,6 @@ class _TonalButtonState extends State<_TonalButton> {
         ),
       );
 }
-
 
 /// The parent link in the Settings breadcrumb: text that brightens on hover,
 /// no plate, so it reads as a link beside the title rather than a button.
@@ -1209,8 +1207,7 @@ class _CrumbBackState extends State<_CrumbBack> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(SolarIcons.arrowLeft, size: 13, color: color),
               const SizedBox(width: 6),
-              Text(widget.label,
-                  style: sans(13, weight: W.body, color: color)),
+              Text(widget.label, style: sans(13, weight: W.body, color: color)),
             ]),
           ),
         ),

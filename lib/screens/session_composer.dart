@@ -1230,6 +1230,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       pastedText: a.pastedText,
       imageProvider:
           remote == null ? null : widget.client.imageProvider(remote),
+      remotePath: remote,
     );
   }
 

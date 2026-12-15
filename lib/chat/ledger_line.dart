@@ -1,7 +1,6 @@
 // "Ledger line": desktop tool activity as one sentence of hoverable phrases
 // while finished, and a single 40px strip while a step is running.
 
-import '../quiet.dart';
 import '../platform.dart' show kMobile;
 import 'dart:async';
 
@@ -289,8 +288,7 @@ class _LedgerLineState extends State<LedgerLine> {
                       width: 14,
                       height: 14,
                       child: Center(
-                        child:
-                            AppIcon('check', size: 13, color: AppColors.fg3),
+                        child: AppIcon('check', size: 13, color: AppColors.fg3),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -313,51 +311,49 @@ class _LedgerLineState extends State<LedgerLine> {
                       height: 28,
                       child: Center(
                         child: DisclosureChevron(
-                            open: expanded,
-                            size: 12,
-                            color: AppColors.fg3),
+                            open: expanded, size: 12, color: AppColors.fg3),
                       ),
                     ),
                   ]),
                 ),
               ),
             ),
-              Reveal(
-                show: widget.open,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(height: 1, color: AppColors.line),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                      child: LedgerGantt(
-                          steps: widget.steps, rows: widget.rows, total: took),
-                    ),
-                  ],
-                ),
+            Reveal(
+              show: widget.open,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(height: 1, color: AppColors.line),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                    child: LedgerGantt(
+                        steps: widget.steps, rows: widget.rows, total: took),
+                  ),
+                ],
               ),
-              Reveal(
-                show: _phrase != null && !widget.open,
-                child: shown == null
-                    ? const SizedBox.shrink()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(height: 1, color: AppColors.line),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                            child: LedgerGantt(
-                              steps: [
-                                for (final k in shown.indices) widget.steps[k]
-                              ],
-                              rows: [
-                                for (final k in shown.indices) widget.rows[k]
-                              ],
-                            ),
+            ),
+            Reveal(
+              show: _phrase != null && !widget.open,
+              child: shown == null
+                  ? const SizedBox.shrink()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(height: 1, color: AppColors.line),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                          child: LedgerGantt(
+                            steps: [
+                              for (final k in shown.indices) widget.steps[k]
+                            ],
+                            rows: [
+                              for (final k in shown.indices) widget.rows[k]
+                            ],
                           ),
-                        ],
-                      ),
-              ),
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       );
@@ -407,9 +403,7 @@ class _LedgerLineState extends State<LedgerLine> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: DisclosureChevron(
-                      open: widget.open,
-                      size: 13,
-                      color: AppColors.fg3),
+                      open: widget.open, size: 13, color: AppColors.fg3),
                 ),
               ),
             ],
@@ -512,32 +506,6 @@ String _clock(Duration d) {
   final m = d.inMinutes;
   if (m < 60) return '${m}m ${s % 60}s';
   return '${d.inHours}h ${m % 60}m';
-}
-
-/// Last few non-empty lines of a finished step's output.
-List<String> _tail(ToolStep s, {int n = 3}) {
-  final d = s.data;
-  final r = s.result;
-  final raw = [
-    s.stdout,
-    (d?['stderr'] ?? '').toString(),
-    if (r is Map && r['error'] is Map)
-      ((r['error'] as Map)['message'] ?? '').toString(),
-  ].join('\n');
-  final lines = raw
-      .split('\n')
-      .map((l) => l.trimRight())
-      .where((l) => l.trim().isNotEmpty)
-      .toList();
-  return lines.length <= n ? lines : lines.sublist(lines.length - n);
-}
-
-String _failLabel(ToolStep s) {
-  final cmd = stepCommand(s);
-  if (cmd?.kind == CommandKind.test) return 'Tests failed';
-  if (cmd?.kind == CommandKind.build) return 'Build failed';
-  if (cmd?.kind == CommandKind.check) return 'Check failed';
-  return toolBaseName(s.tool) == 'bash' ? 'Command failed' : 'Step failed';
 }
 
 bool _typing() {
@@ -890,23 +858,13 @@ class _LedgerStripState extends State<LedgerStrip> {
         break;
       }
     }
-    var failAt = -1;
-    for (var i = steps.length - 1; i >= 0; i--) {
-      if (!steps[i].running && _stepFailed(steps[i])) {
-        failAt = i;
-        break;
-      }
-    }
-    final fail = failAt >= 0 ? steps[failAt] : null;
-    final recovered = fail != null &&
-        steps.skip(failAt + 1).any((s) => !s.running && !_stepFailed(s));
     // No call in flight: the model is between steps.
     final label = live == null ? 'Thinking' : ledgerLiveLabel(live);
     final target = live == null ? '' : stepTarget(live);
     final el = _elapsed();
     final peekOpen = _portal.isShowing || _pinned;
 
-    // Keyed so inserting the failure banner above it never remounts _portal.
+    // Keyed so inserting the clock or progress controls before it never remounts _portal.
     final strip = Container(
       key: const ValueKey('ledger-strip'),
       constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
@@ -935,9 +893,7 @@ class _LedgerStripState extends State<LedgerStrip> {
                         color: AppColors.fg1)),
                 if (target.isNotEmpty) ...[
                   const WidgetSpan(child: SizedBox(width: 10)),
-                  TextSpan(
-                      text: target,
-                      style: mono(12, color: AppColors.fg2)),
+                  TextSpan(text: target, style: mono(12, color: AppColors.fg2)),
                 ],
               ]),
               maxLines: 1,
@@ -983,20 +939,6 @@ class _LedgerStripState extends State<LedgerStrip> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // A failed step is routine: the agent reads it and carries on, so it
-        // stays one muted line whether or not a later step has got past it.
-        if (fail != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-            child: QuietRecoveredLine(
-              summary: [
-                _failLabel(fail),
-                if (fail.exitCode != null) 'exit ${fail.exitCode}',
-                if (recovered) 'recovered',
-              ].join(' · '),
-              detail: _tail(fail, n: 12).join('\n'),
-            ),
-          ),
         strip,
         Reveal(
           key: const ValueKey('ledger-gantt'),

@@ -258,8 +258,10 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<DraftAttachment> readyDrafts() =>
-      [for (final a in items) if (a.ready) a.toDraft()];
+  List<DraftAttachment> readyDrafts() => [
+        for (final a in items)
+          if (a.ready) a.toDraft()
+      ];
 
   void remove(ComposerAttachment a) {
     items.remove(a);
@@ -321,9 +323,9 @@ class ComposerAttachmentController extends ChangeNotifier {
           isAudio: x.isAudio,
           localPath: x.localPath,
           pastedText: x.pastedText,
-          imageProvider: x.remotePath == null
-              ? null
-              : client.imageProvider(x.remotePath!),
+          imageProvider:
+              x.remotePath == null ? null : client.imageProvider(x.remotePath!),
+          remotePath: x.remotePath,
         ): x,
     };
     return showAttachmentPreview(

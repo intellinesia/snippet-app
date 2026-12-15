@@ -19,11 +19,14 @@ Future<void> showPreviewCanvas(
   BuildContext context, {
   DaemonClient? client,
   List<String> images = const [],
+  List<PreviewCanvasImage> imageItems = const [],
+  void Function(PreviewCanvasImage image)? onRemoveImage,
   int initial = 0,
   Widget Function(BuildContext context, VoidCallback close)? sheet,
   double sheetWidth = 920,
 }) {
-  assert(images.isNotEmpty || sheet != null);
+  assert(images.isNotEmpty || imageItems.isNotEmpty || sheet != null);
+  assert(images.isEmpty || client != null);
   return Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
     opaque: false,
     barrierColor: Colors.transparent,
@@ -32,7 +35,14 @@ Future<void> showPreviewCanvas(
     pageBuilder: (_, __, ___) => _PreviewCanvas(
       client: client,
       images: images,
-      initial: initial.clamp(0, images.isEmpty ? 0 : images.length - 1),
+      imageItems: imageItems,
+      onRemoveImage: onRemoveImage,
+      initial: initial.clamp(
+          0,
+          (imageItems.isNotEmpty ? imageItems.length : images.length) == 0
+              ? 0
+              : (imageItems.isNotEmpty ? imageItems.length : images.length) -
+                  1),
       sheet: sheet,
       sheetWidth: sheetWidth,
     ),
@@ -46,6 +56,33 @@ Future<void> showPreviewCanvas(
       );
     },
   ));
+}
+
+/// One image on the desktop preview canvas. Unlike daemon file previews,
+/// composer attachments may already have an [ImageProvider], so the canvas
+/// accepts the image itself rather than only a daemon path.
+class PreviewCanvasImage {
+  const PreviewCanvasImage({
+    required this.provider,
+    required this.title,
+    this.copyPath,
+    this.downloadPath,
+    this.meta,
+    this.token,
+  });
+
+  final ImageProvider? provider;
+  final String title;
+
+  /// Path copied by the canvas Copy action, when copying is meaningful.
+  final String? copyPath;
+
+  /// Daemon path used by the canvas Download action. Local attachments omit it.
+  final String? downloadPath;
+  final String? meta;
+
+  /// Caller-owned value returned through the removal callback.
+  final Object? token;
 }
 
 /// What a sheet shows in the canvas bar, so files and artifacts get the same
@@ -82,12 +119,12 @@ class _BarNotifier extends ValueNotifier<PreviewBar?> {
 
 /// Tells a viewer it sits on the preview canvas, which draws its header.
 class PreviewCanvasScope extends InheritedWidget {
-  const PreviewCanvasScope({super.key, required this.bar, required super.child});
+  const PreviewCanvasScope(
+      {super.key, required this.bar, required super.child});
   final ValueNotifier<PreviewBar?> bar;
 
-  static ValueNotifier<PreviewBar?>? of(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<PreviewCanvasScope>()
-      ?.bar;
+  static ValueNotifier<PreviewBar?>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PreviewCanvasScope>()?.bar;
 
   @override
   bool updateShouldNotify(PreviewCanvasScope old) => old.bar != bar;
@@ -115,12 +152,16 @@ class _PreviewCanvas extends StatefulWidget {
   const _PreviewCanvas({
     required this.client,
     required this.images,
+    required this.imageItems,
+    required this.onRemoveImage,
     required this.initial,
     required this.sheet,
     required this.sheetWidth,
   });
   final DaemonClient? client;
   final List<String> images;
+  final List<PreviewCanvasImage> imageItems;
+  final void Function(PreviewCanvasImage image)? onRemoveImage;
   final int initial;
   final Widget Function(BuildContext, VoidCallback)? sheet;
   final double sheetWidth;
@@ -136,9 +177,20 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
   final _bar = _BarNotifier();
   bool _chrome = true;
 
-  bool get _isImage => widget.sheet == null && widget.images.isNotEmpty;
-  bool get _many => widget.images.length > 1;
-  String get _path => widget.images[_index];
+  late final List<PreviewCanvasImage> _items = [
+    ...widget.imageItems,
+    for (final path in widget.images)
+      PreviewCanvasImage(
+        provider: widget.client!.imageProvider(path),
+        title: baseName(path),
+        copyPath: path,
+        downloadPath: path,
+      ),
+  ];
+
+  bool get _isImage => widget.sheet == null && _items.isNotEmpty;
+  bool get _many => _items.length > 1;
+  PreviewCanvasImage get _item => _items[_index];
   double get _scale => _zoom.value.getMaxScaleOnAxis();
 
   @override
@@ -163,8 +215,8 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
   void _go(int by) {
     if (!_many) return;
     setState(() {
-      _index = (_index + by) % widget.images.length;
-      if (_index < 0) _index += widget.images.length;
+      _index = (_index + by) % _items.length;
+      if (_index < 0) _index += _items.length;
       _zoom.value = Matrix4.identity();
     });
   }
@@ -185,10 +237,11 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
 
   Future<void> _download() async {
     final client = widget.client;
-    if (client == null) return;
+    final path = _item.downloadPath;
+    if (client == null || path == null) return;
     try {
       final msg = await downloadRemoteFile(context, client,
-          path: _path, name: baseName(_path));
+          path: path, name: baseName(path));
       if (msg != null && mounted) toast(context, msg);
     } catch (_) {
       if (mounted) toast(context, "Couldn't save this image");
@@ -196,8 +249,26 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
   }
 
   Future<void> _copyPath() async {
-    await Clipboard.setData(ClipboardData(text: _path));
+    final path = _item.copyPath;
+    if (path == null) return;
+    await Clipboard.setData(ClipboardData(text: path));
     if (mounted) toast(context, 'Path copied');
+  }
+
+  void _removeImage() {
+    final remove = widget.onRemoveImage;
+    if (remove == null || _items.isEmpty) return;
+    final item = _items.removeAt(_index);
+    remove(item);
+    if (!mounted) return;
+    if (_items.isEmpty) {
+      _close();
+      return;
+    }
+    setState(() {
+      _index = _index.clamp(0, _items.length - 1);
+      _zoom.value = Matrix4.identity();
+    });
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
@@ -248,7 +319,8 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
                 top: 0,
                 child: ValueListenableBuilder<PreviewBar?>(
                   valueListenable: _bar,
-                  builder: (_, b, __) => _barView(b ?? const PreviewBar(title: '')),
+                  builder: (_, b, __) =>
+                      _barView(b ?? const PreviewBar(title: '')),
                 ),
               ),
           ]),
@@ -264,15 +336,21 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
         child: ClipRect(
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: ColoredBox(color: AppColors.bg.withValues(alpha: 0.90)),
+            child: ColoredBox(
+              color: AppColors.bg.withValues(alpha: 0.90),
+              child: CustomPaint(
+                painter: _DotGrid(AppColors.fg1.withValues(alpha: 0.035)),
+                child: const SizedBox.expand(),
+              ),
+            ),
           ),
         ),
       );
 
   Widget _stage() {
-    final client = widget.client!;
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    final provider = _item.provider;
     return InteractiveViewer(
       transformationController: _zoom,
       minScale: 0.25,
@@ -291,32 +369,40 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
               child: AnimatedSwitcher(
                 duration: Motion.fast,
                 child: _Frame(
-                  key: ValueKey(_path),
-                  child: Image(
-                    image: ResizeImage.resizeIfNeeded(
-                      (size.width * dpr).round().clamp(900, 3200),
-                      null,
-                      client.imageProvider(_path),
-                    ),
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.medium,
-                    frameBuilder: (_, child, frame, sync) =>
-                        sync || frame != null
-                            ? child
-                            : SizedBox(
-                                width: 320,
-                                height: 220,
-                                child: Center(
-                                    child: Text('Loading',
-                                        style: sans(12.5,
-                                            color: AppColors.fg3)))),
-                    errorBuilder: (_, __, ___) => SizedBox(
-                        width: 320,
-                        height: 220,
-                        child: Center(
-                            child: Text("Can't load this image",
-                                style: sans(12.5, color: AppColors.fg3)))),
-                  ),
+                  key: ValueKey(_item),
+                  child: provider == null
+                      ? SizedBox(
+                          width: 320,
+                          height: 220,
+                          child: Center(
+                              child: AppIcon('image',
+                                  size: 28, color: AppColors.fg4)))
+                      : Image(
+                          image: ResizeImage.resizeIfNeeded(
+                            (size.width * dpr).round().clamp(900, 3200),
+                            null,
+                            provider,
+                          ),
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                          frameBuilder: (_, child, frame, sync) =>
+                              sync || frame != null
+                                  ? child
+                                  : SizedBox(
+                                      width: 320,
+                                      height: 220,
+                                      child: Center(
+                                          child: Text('Loading',
+                                              style: sans(12.5,
+                                                  color: AppColors.fg3)))),
+                          errorBuilder: (_, __, ___) => SizedBox(
+                              width: 320,
+                              height: 220,
+                              child: Center(
+                                  child: Text("Can't load this image",
+                                      style:
+                                          sans(12.5, color: AppColors.fg3)))),
+                        ),
                 ),
               ),
             ),
@@ -392,6 +478,10 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
       );
 
   List<Widget> _imageChrome() {
+    final meta = [
+      if ((_item.meta ?? '').isNotEmpty) _item.meta!,
+      if (_many) '${_index + 1} of ${_items.length}',
+    ].join(' · ');
     return [
       Positioned(
         left: 0,
@@ -399,8 +489,8 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
         top: 0,
         child: _barView(PreviewBar(
           icon: 'image',
-          title: baseName(_path),
-          meta: _many ? '${_index + 1} of ${widget.images.length}' : null,
+          title: _item.title,
+          meta: meta.isEmpty ? null : meta,
           tools: [
             PreviewTool('minus',
                 tooltip: 'Zoom out', onTap: () => _zoomTo(_scale / 1.25)),
@@ -417,9 +507,16 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
             PreviewTool('plus',
                 tooltip: 'Zoom in', onTap: () => _zoomTo(_scale * 1.25)),
             PreviewTool('expand', tooltip: 'Fit (0)', onTap: _fit),
-            const PreviewRule(),
-            PreviewTool('copy', tooltip: 'Copy path', onTap: _copyPath),
-            PreviewTool('download', tooltip: 'Download', onTap: _download),
+            if (_item.copyPath != null ||
+                _item.downloadPath != null ||
+                widget.onRemoveImage != null)
+              const PreviewRule(),
+            if (_item.copyPath != null)
+              PreviewTool('copy', tooltip: 'Copy path', onTap: _copyPath),
+            if (_item.downloadPath != null && widget.client != null)
+              PreviewTool('download', tooltip: 'Download', onTap: _download),
+            if (widget.onRemoveImage != null)
+              PreviewTool('trash', tooltip: 'Remove', onTap: _removeImage),
           ],
         )),
       ),
@@ -462,7 +559,9 @@ class _Frame extends StatelessWidget {
               width: AppColors.hairline),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x73000000), blurRadius: 48, offset: Offset(0, 18)),
+                color: Color(0x73000000),
+                blurRadius: 48,
+                offset: Offset(0, 18)),
             BoxShadow(
                 color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2)),
           ],
@@ -472,32 +571,9 @@ class _Frame extends StatelessWidget {
       );
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.children, this.padding = 12});
-  final List<Widget> children;
-  final double padding;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        height: 36,
-        padding: EdgeInsets.symmetric(horizontal: padding),
-        decoration: BoxDecoration(
-          color: AppColors.surface2.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-              color: AppColors.fg1.withValues(alpha: 0.07),
-              width: AppColors.hairline),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 6)),
-          ],
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      );
-}
-
 class PreviewTool extends StatefulWidget {
-  const PreviewTool(this.icon, {super.key, required this.tooltip, required this.onTap});
+  const PreviewTool(this.icon,
+      {super.key, required this.tooltip, required this.onTap});
   final String icon;
   final String tooltip;
   final VoidCallback onTap;
@@ -529,8 +605,7 @@ class _PreviewToolState extends State<PreviewTool> {
               ),
               child: Center(
                   child: AppIcon(widget.icon,
-                      size: 14,
-                      color: _hover ? AppColors.fg1 : AppColors.fg2)),
+                      size: 14, color: _hover ? AppColors.fg1 : AppColors.fg2)),
             ),
           ),
         ),
@@ -575,8 +650,7 @@ class _RoundState extends State<_Round> {
               ),
               child: Center(
                   child: AppIcon(widget.icon,
-                      size: 15,
-                      color: _hover ? AppColors.fg1 : AppColors.fg2)),
+                      size: 15, color: _hover ? AppColors.fg1 : AppColors.fg2)),
             ),
           ),
         ),
