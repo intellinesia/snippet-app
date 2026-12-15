@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/transcript.dart';

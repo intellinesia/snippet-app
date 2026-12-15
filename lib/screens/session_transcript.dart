@@ -2,890 +2,56 @@ part of 'session.dart';
 
 extension _SessionScreenTranscriptExt on _SessionScreenState {
   List<Widget> _transcript(List<Map<String, dynamic>> events) {
+    final view = classifySession(
+      events,
+      SessionCtx(
+        sessionId: widget.sessionId,
+        phone: kMobile,
+        transcriptStart: _transcriptStart,
+        sessionRunning: _state?.status == 'running',
+        questionOpen: _questionOpen,
+        lanes: _state?.lanes ?? const <LaneInfo>[],
+        agentEvents: _agentEvents,
+      ),
+    );
+
+    final dock = view.dock;
     _dockRun = null;
+    if (dock != null) {
+      final startMs = dock.startMs;
+      final batch = ToolBatch(_phoneSteps(dock), running: true);
+      _dockRun = DockRun(
+          batch,
+          startMs != null
+              ? DateTime.fromMillisecondsSinceEpoch(startMs)
+              : _dockSeen.putIfAbsent(dock.key, DateTime.now));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dockBatch.value = batch;
+      });
+    }
+    _stripLive = view.liveRun != null;
+
     final out = <Widget>[];
-    final activityRuns = <ActivityRun>[];
-    ToolBatch? activityLive;
-    Map<String, dynamic>? pending;
-    final run = <Widget>[]; // consecutive dense tool rows
-    String? runStartKey;
-    String? pendingKey;
-    List<({String path, String caption})>? openFiles;
-    var openFilesAt = -1;
-    final newestArtifact = <String, int>{};
-    for (final e in events) {
-      if (e['kind'] != 'artifact_presented') continue;
-      final id = _s(e['id']);
-      final v = (e['version'] as num?)?.toInt() ?? 1;
-      if (v >= (newestArtifact[id] ?? 0)) newestArtifact[id] = v;
-    }
-
-    // Items are spaced here, not per widget, so every pair of neighbours
-    // gets the same gap.
-    Widget spaced(Widget child) => Padding(
-        padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
-        child: child);
-
-    // Index of the event being laid out, and where the open run began.
-    var curIdx = 0;
-    int? runFirst;
-    // Phone: the day the conversation is on, once per day ("Today 9:14").
-    DateTime? lastDay;
-
-    void addToolRow(Widget child, String key) {
-      runStartKey ??= key;
-      runFirst ??= curIdx;
-      run.add(child);
-    }
-
-    DenseToolRow toolRow(String key,
-        {required String tool,
-        dynamic args,
-        dynamic result,
-        int? startMs,
-        int? endMs}) {
-      final open = _openToolRows.contains(key);
-      return DenseToolRow(
-        key: ValueKey('tool-row-$key'),
-        tool: tool,
-        args: args,
-        result: result,
-        startMs: startMs,
-        endMs: endMs,
-        open: open,
-        onOpenChanged: (next) {
-          if (!mounted) return;
-          _setState(() {
-            if (next) {
-              _openToolRows.add(key);
-            } else {
-              _openToolRows.remove(key);
-            }
-            _transcriptDirty = true;
-          });
-        },
-      );
-    }
-
-    void flushPending(String fallbackKey) {
-      final p = pending;
-      if (p != null) {
-        final name = _s(p['tool_name']);
-        final k = pendingKey ?? fallbackKey;
-        addToolRow(
-            toolRow(k, tool: name, args: p['arguments'], startMs: _eventMs(p)),
-            k);
-        pending = null;
-        pendingKey = null;
-      }
-    }
-
-    void endTools(String fallbackKey) {
-      flushPending(fallbackKey);
-      if (run.isEmpty) return;
-      final start = runStartKey ?? fallbackKey;
-      final isSessionRunning = _state?.status == 'running';
-      // A call with no result followed by later events was cut off, not live.
-      final running = isSessionRunning &&
-          curIdx >= events.length &&
-          run.any((w) => w is DenseToolRow && w.pending);
-      final toolKey = 'transcript-tools-$start';
-      final took = transcriptRunDuration(events, runFirst ?? curIdx, curIdx);
-      if (kMobile) {
-        final steps = [
-          for (final w in run.whereType<DenseToolRow>())
-            ToolStep(tool: w.tool, args: w.args, result: w.result),
-        ];
-        if (steps.isNotEmpty) {
-          // The newest run stays live between calls too, while the model thinks.
-          final live = isSessionRunning && curIdx >= events.length;
-          if (live) {
-            int? startMs;
-            for (var i = (runFirst ?? curIdx) - 1;
-                i >= 0 && startMs == null;
-                i--) {
-              startMs = _eventMs(events[i]);
-            }
-            final startedAt = startMs != null
-                ? DateTime.fromMillisecondsSinceEpoch(startMs)
-                : _dockSeen.putIfAbsent(toolKey, DateTime.now);
-            final batch = ToolBatch(steps, running: true);
-            _dockRun = DockRun(batch, startedAt);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _dockBatch.value = batch;
-            });
-          } else {
-            out.add(KeyedSubtree(
-              key: ValueKey(toolKey),
-              child: spaced(ActivityPill(
-                agentId: _sessionAgentId ?? 'snippet',
-                steps: steps,
-                took: took,
-                onOpen: (i) => showActivitySheet(context,
-                    client: widget.client,
-                    batch: ValueNotifier<ToolBatch>(ToolBatch(steps)),
-                    initial: i,
-                    took: took,
-                    onOpenFile: _openChangedFile),
-              )),
-            ));
-          }
-          run.clear();
-          runStartKey = null;
-          runFirst = null;
-          return;
-        }
-      }
-      // As on mobile, the newest run stays live between calls while the turn runs.
-      final live =
-          running || (!kMobile && isSessionRunning && curIdx >= events.length);
-      if (!kMobile) {
-        final steps = [
-          for (final w in run.whereType<DenseToolRow>())
-            ToolStep(
-                tool: w.tool,
-                args: w.args,
-                result: w.result,
-                startMs: w.startMs,
-                endMs: w.endMs),
-        ];
-        if (steps.isNotEmpty) {
-          if (live) {
-            activityLive = ToolBatch(steps, running: true);
-          } else {
-            activityRuns.add(ActivityRun(toolKey, steps, took));
-          }
-        }
-      }
-      final open = _toolRunOpen[toolKey] ?? false;
-      out.add(KeyedSubtree(
-        key: ValueKey(toolKey),
-        child: spaced(CollapsedActivity(
-          List.of(run),
-          running: live,
-          took: took,
-          open: open,
-          onOpenChanged: (nextOpen) {
-            if (!mounted) return;
-            _setState(() {
-              _toolRunOpen[toolKey] = nextOpen;
-              // Rebuild cached transcript so CollapsedActivity reflects open immediately.
-              _transcriptDirty = true;
-            });
-          },
-        )),
-      ));
-      run.clear();
-      runStartKey = null;
-      runFirst = null;
-    }
-
-    void addEvent(String key, Widget child) {
-      // Only visible output breaks the open tool run. Event kinds that render
-      // nothing (speak-echo assistant text, superseded ambient turns,
-      // interrupted decisions) never reach this, so consecutive tool calls
-      // merge across them instead of fragmenting into singletons.
-      endTools(key);
-      out.add(KeyedSubtree(
-        key: ValueKey(key),
-        child: spaced(child),
-      ));
-    }
-
-
-    String? laneTitleFor(String agentId) {
-      if (!agentId.startsWith('lane ')) return null;
-      final id = agentId.substring(5).trim();
-      for (final l in _state?.lanes ?? const <LaneInfo>[]) {
-        if (l.id == id) return l.title;
-      }
-      return null;
-    }
-
-    final superseded = supersededAmbientTurns([
-      for (final e in events)
-        if (e['kind'] == 'user_input' || e['kind'] == 'steer') _s(e['text']),
-    ]);
-
-    final quietWakes = quietWakeRuns(events);
-    final staleStalls = supersededStalls(events);
-
-    final resultOf = <int, int>{};
-    final pairedResults = <int>{};
-    {
-      final open = <String, List<int>>{};
-      for (var i = 0; i < events.length; i++) {
-        final kind = events[i]['kind'];
-        final name = _s(events[i]['tool_name']);
-        if (kind == 'tool_call') {
-          (open[name] ??= []).add(i);
-        } else if (kind == 'tool_result') {
-          final waiting = open[name];
-          if (waiting != null && waiting.isNotEmpty) {
-            final call = waiting.removeAt(0);
-            if (i > call + 1) {
-              resultOf[call] = i;
-              pairedResults.add(i);
-            }
-          }
-        }
-      }
-    }
-
-    for (var idx = 0; idx < events.length; idx++) {
-      curIdx = idx;
-      final e = events[idx];
-      // Keyed by absolute index, which a reconnect snapshot or an older page
-      // never shifts, so rows keep their state instead of remounting.
-      final key = 'transcript-event-${_transcriptStart + idx}';
-      final abs = 'event-${_transcriptStart + idx}';
-      final k = e['kind'] as String? ?? '';
-      final quietRun = quietWakes[idx];
-      if (quietRun != null) {
-        addEvent(key, QuietWakesRow(run: quietRun));
-        idx = quietRun.end;
+    for (final item in view.items) {
+      if (item is AgentEventItem) {
+        out.add(_agentEventRow(item.event, item.order));
         continue;
       }
-      switch (k) {
-        case 'tool_call':
-          flushPending(key);
-          // Meta-tools render via their own events (note → note, ask_user →
-          // user_question, delegate_task → lane_spawned). Skip their generic tool
-          // lines so they don't double up.
-          if (_isSpeakTool(_s(e['tool_name']))) {
-            final args = e['arguments'];
-            final spoken = args is Map ? _s(args['text']).trim() : '';
-            if (spoken.isNotEmpty) {
-              addEvent(
-                  key,
-                  SpeakCard(
-                      text: spoken,
-                      expecting: args is Map ? _s(args['expecting']) : ''));
-            }
-            break;
-          }
-          if (_isMetaTool(_s(e['tool_name']))) break;
-          final paired = resultOf[idx];
-          if (paired != null) {
-            final r = events[paired];
-            final shared = _sharedArtifact(_s(e['tool_name']), r['result']);
-            if (shared != null) {
-              addEvent(key, shared);
-              break;
-            }
-            addToolRow(
-                toolRow(abs,
-                    tool: _s(e['tool_name']),
-                    args: e['arguments'],
-                    result: r['result'],
-                    startMs: _eventMs(e),
-                    endMs: _eventMs(r)),
-                abs);
-            break;
-          }
-          pending = e;
-          pendingKey = abs;
-        case 'tool_result':
-          if (pairedResults.contains(idx)) break;
-          {
-            final p = pending;
-            final shared =
-                _sharedArtifact(_s((p ?? e)['tool_name']), e['result']);
-            if (shared != null) {
-              pending = null;
-              pendingKey = null;
-              addEvent(key, shared);
-            } else if (p != null) {
-              final k = pendingKey ?? abs;
-              addToolRow(
-                  toolRow(k,
-                      tool: _s(p['tool_name']),
-                      args: p['arguments'],
-                      result: e['result'],
-                      startMs: _eventMs(p),
-                      endMs: _eventMs(e)),
-                  k);
-              pending = null;
-              pendingKey = null;
-            } else {
-              final name = _s(e['tool_name']);
-              if (_isMetaTool(name) || _isSpeakTool(name)) break;
-              addToolRow(toolRow(abs, tool: name, result: e['result']), abs);
-            }
-          }
-        case 'user_input':
-        case 'steer':
-          final text = _s(e['text']);
-          // Answers are already shown on the question card — don't also
-          // render them as a user bubble.
-          if (_looksLikeQuestionAnswer(text)) break;
-          final envelope = parseMissionEnvelope(text);
-          if (envelope != null) {
-            if (staleStalls.contains(idx)) {
-              addEvent(
-                  key,
-                  NoteLine('Stalled, later updated: ${envelope.title}',
-                      icon: 'alert-triangle'));
-              break;
-            }
-            addEvent(key, MissionEnvelopeCard(envelope: envelope));
-            break;
-          }
-          final round = parseAutonomousRound(text);
-          if (round != null) {
-            addEvent(key, AutonomousRoundCard(round: round));
-            break;
-          }
-          final workerQuestion = parseWorkerQuestion(text);
-          if (workerQuestion != null) {
-            addEvent(key, WorkerQuestionCard(question: workerQuestion));
-            break;
-          }
-          final board = parseBoardMessage(text);
-          if (board != null) {
-            addEvent(key, BoardMessageCard(message: board));
-            break;
-          }
-          final direct = parseDirectMessage(text);
-          if (direct != null) {
-            // Your own plain message reads as your bubble, not a card.
-            if (direct.fromLabel == 'you' &&
-                !direct.isReply &&
-                !direct.urgent &&
-                parseTaskOffer(direct.body) == null &&
-                direct.body.trim().isNotEmpty) {
-              addEvent(
-                  key,
-                  Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Bubble(
-                          mine: true,
-                          text: direct.body.trim(),
-                          client: widget.client)));
-              break;
-            }
-            addEvent(key, DirectMessageCard(message: direct));
-            break;
-          }
-          final group = parseGroupMessage(text);
-          if (group != null) {
-            addEvent(key, GroupMessageCard(message: group));
-            break;
-          }
-          final reply = parseCoordinationReply(text);
-          if (reply != null) {
-            addEvent(key, DirectMessageCard(message: reply));
-            break;
-          }
-          final watchEnvelope = parseWatchEnvelope(text);
-          if (watchEnvelope != null) {
-            addEvent(key, WatchEnvelopeCard(watch: watchEnvelope));
-            break;
-          }
-          final wakeNote = parseWakeNote(text);
-          if (wakeNote != null) {
-            addEvent(key, WakeNoteCard(note: wakeNote));
-            break;
-          }
-          final parent = parseParentMessage(text);
-          if (parent != null) {
-            addEvent(key, ParentMessageCard(body: parent));
-            break;
-          }
-          if (isAmbientResume(text)) {
-            addEvent(key, const NoteLine('Resumed after background noise'));
-            break;
-          }
-          final routingNote = parseRoutingNote(text);
-          if (routingNote != null) {
-            final prevSwitched =
-                idx > 0 && events[idx - 1]['kind'] == 'profile_switched';
-            if (!prevSwitched) {
-              addEvent(key, NoteLine(routingNote, icon: 'transfer'));
-            }
-            break;
-          }
-          if (text.trimLeft().startsWith('<ambient_context_alert')) {
-            addEvent(
-                key,
-                const NoteLine(
-                    'Voice classifier flagged out-of-context speech'));
-            break;
-          }
-          if (text.trimLeft().startsWith('<ambient_check_in')) {
-            addEvent(key, const NoteLine('Checked recent microphone activity'));
-            break;
-          }
-          final ambient = parseAmbientTurn(text);
-          if (ambient != null) {
-            if (ambient.ids.isNotEmpty &&
-                ambient.ids.every(superseded.contains)) {
-              break;
-            }
-            if (kMobile &&
-                isDedicatedLeadSession(widget.sessionId) &&
-                ambient.text.isNotEmpty) {
-              addEvent(
-                  key,
-                  Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(children: [
-                        LeadUserBubble(ambient.text),
-                        HeardLine(ambient.text),
-                      ])));
-              break;
-            }
-            addEvent(
-                key,
-                Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: AmbientTurnCard(turn: ambient)));
-            break;
-          }
-          final assignment = parseAssignmentEnvelope(text);
-          if (assignment != null) {
-            addEvent(key, AssignmentCard(assignment: assignment));
-            break;
-          }
-          final notice = parseSystemNotice(text);
-          if (notice != null) {
-            addEvent(key, SystemNoticeLine(notice: notice));
-            break;
-          }
-          final visibleText = stripHarnessEnvelopes(text);
-          if (visibleText.isEmpty) break;
-          if (_skipNextUserEnter.remove(_normEchoText(visibleText))) {
-            _shownRows.add(ValueKey(key));
-          }
-          final when = kMobile ? _eventTime(e) : null;
-          if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
-            lastDay = when;
-            addEvent('$key-day', _PhoneDayLine(when));
-          }
-          final leadPhone = kMobile && isDedicatedLeadSession(widget.sessionId);
-          final userBubble = leadPhone
-              ? LeadUserBubble(visibleText)
-              : Bubble(mine: true, text: visibleText, client: widget.client);
-          addEvent(
-              key,
-              KeyedSubtree(
-                child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: userBubble),
-              ));
-        case 'assistant_text':
-          var reply = _s(e['text']).trim();
-          if (idx + 1 < events.length &&
-              events[idx + 1]['kind'] == 'model_error' &&
-              _s(events[idx + 1]['message']).trim() == reply) {
-            break;
-          }
-          // Always keep SpeakCard ("Said aloud" voice bubble) visible; if this
-          // assistant_text merely repeats what a SpeakCard in the same turn
-          // already spoke, strip or skip the duplicate text on assistant_text.
-          for (var j = idx - 1; j >= 0; j--) {
-            final jk = events[j]['kind'] as String? ?? '';
-            if (jk == 'user_input' || jk == 'steer') break;
-            if (jk == 'tool_call' && _isSpeakTool(_s(events[j]['tool_name']))) {
-              final args = events[j]['arguments'];
-              final spoken = args is Map ? _s(args['text']).trim() : '';
-              if (spoken.isNotEmpty) {
-                if (reply == spoken) {
-                  reply = '';
-                  break;
-                } else if (reply.startsWith(spoken)) {
-                  reply = reply.substring(spoken.length).trimLeft();
-                }
-              }
-            }
-          }
-          if (reply.isEmpty) break;
-          addEvent(
-              key,
-              Padding(
-                  padding: EdgeInsets.zero,
-                  child: e['quiet'] == true
-                      ? QuietAside(text: reply)
-                      : kMobile && isDedicatedLeadSession(widget.sessionId)
-                          ? Padding(
-                              // Same left edge as every other transcript row.
-                              padding: EdgeInsets.zero,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(children: [
-                                    AgentMochi('lead', size: 22),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                        [
-                                          'Lead',
-                                          _nearestTime(events, idx),
-                                        ]
-                                            .where((x) => x.isNotEmpty)
-                                            .join(' · '),
-                                        style: sans(13, color: AppColors.fg3)),
-                                  ]),
-                                  const SizedBox(height: 6),
-                                  Bubble(mine: false, text: reply, plain: true),
-                                ],
-                              ),
-                            )
-                          : Bubble(mine: false, text: reply)));
-        case 'agent_message':
-          final voiceNote = e['outbound'] == true
-              ? null
-              : voiceClassifierNote(_s(e['agent_id']), _s(e['body']));
-          if (voiceNote != null) {
-            addEvent(key, NoteLine(voiceNote));
-            break;
-          }
-          ensureAgentNames(widget.client);
-          final from = _s(e['agent_id']);
-          if (from.startsWith('lane ')) {
-            // A lane's run of notes folds into one card, with the parent's
-            // reply right after them inside it.
-            final notes = <LaneNote>[];
-            Map<String, dynamic>? reply;
-            var j = idx;
-            if (e['outbound'] == true) {
-              reply = e;
-            } else {
-              while (j < events.length &&
-                  events[j]['kind'] == 'agent_message' &&
-                  _s(events[j]['agent_id']) == from &&
-                  events[j]['outbound'] != true) {
-                notes.add(LaneNote(
-                    body: _s(events[j]['body']),
-                    at: events[j]['at'] ?? events[j]['created_at']));
-                j++;
-              }
-              idx = j - 1;
-              if (j < events.length &&
-                  events[j]['kind'] == 'agent_message' &&
-                  _s(events[j]['agent_id']) == from &&
-                  events[j]['outbound'] == true) {
-                reply = events[j];
-                idx = j;
-              }
-            }
-            // The daemon names lanes `lane «title»`; older events use the id.
-            var laneId = from.substring(5).trim();
-            if (laneId.length > 1 &&
-                laneId.startsWith('«') &&
-                laneId.endsWith('»')) {
-              laneId = laneId.substring(1, laneId.length - 1).trim();
-            }
-            LaneInfo? lane;
-            for (final l in _state?.lanes ?? const <LaneInfo>[]) {
-              if (l.id == laneId || l.title.trim() == laneId) lane = l;
-            }
-            final given = lane?.title.trim() ?? '';
-            final waiting = reply == null &&
-                notes.isNotEmpty &&
-                notes.last.body.contains('?') &&
-                lane?.status == 'running';
-            final open = lane;
-            addEvent(
-                key,
-                LaneMessageCard(
-                  laneTitle: given.isNotEmpty ? given : laneId,
-                  notes: notes,
-                  reply: reply == null ? null : _s(reply['body']),
-                  replyAt: reply?['at'] ?? reply?['created_at'],
-                  meId: _sessionAgentId,
-                  meName: _meAgentName,
-                  waiting: waiting,
-                  onOpenLane: open == null
-                      ? null
-                      : () => openLaneView(context, open,
-                          client: widget.client,
-                          sessionId: widget.sessionId,
-                          liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
-                ));
-            break;
-          }
-          addEvent(
-              key,
-              AgentMessageCard(
-                agentId: _s(e['agent_id']),
-                body: _s(e['body']),
-                outbound: e['outbound'] == true,
-                laneTitle: laneTitleFor(_s(e['agent_id'])),
-                meId: _sessionAgentId,
-                meName: _meAgentName,
-                time: formatEventTime(e['at'] ?? e['created_at']),
-              ));
-        case 'model_error':
-          final msg = _s(e['message']).trim();
-          var count = 1;
-          var look = idx + 1;
-          while (look < events.length) {
-            final nk = events[look]['kind'] as String? ?? '';
-            if (nk == 'assistant_text' &&
-                _s(events[look]['text']).trim() == msg) {
-              look++;
-              continue;
-            }
-            if (nk == 'model_error' &&
-                _s(events[look]['message']).trim() == msg) {
-              count++;
-              idx = look;
-              look++;
-              continue;
-            }
-            break;
-          }
-          final firstLine = msg.split('\n').first.trim();
-          final shortMsg = firstLine.length > 90
-              ? '${firstLine.substring(0, 89)}\u2026'
-              : firstLine;
-          // Only the latest stop still needs the user; older ones were got past.
-          final latest = !events.skip(idx + 1).any((x) => const {
-                'user_input',
-                'assistant_text',
-                'tool_call'
-              }.contains(x['kind']));
-          final who =
-              (_meAgentName ?? '').trim().isEmpty ? 'The agent' : _meAgentName!;
-          addEvent(
-              key,
-              Builder(
-                builder: (ctx) => latest
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: QuietNeedsYou(
-                          title: '$who stopped and needs you',
-                          detail:
-                              '${shortMsg.isEmpty ? 'Model error' : shortMsg}'
-                              '${count > 1 ? ' \u00d7$count' : ''}',
-                          action: 'Retry',
-                          onAction: _retryAfterError,
-                          secondary: 'Details',
-                          onSecondary: () => showSignalDetails(ctx,
-                              title: 'Model error', body: msg),
-                        ),
-                      )
-                    : QuietRecoveredLine(
-                        summary: 'Model error, then carried on', detail: msg),
-              ));
-        case 'profile_switched':
-          addEvent(
-              key,
-              SignalRow(
-                leading: ProviderLogo(_s(e['to']),
-                    size: kMobile ? 16 : 14, color: AppColors.fg2),
-                text: '**${prettyProfile(_s(e['from']))}** hit its limit'
-                    ' \u00b7 now on **${prettyProfile(_s(e['to']))}**',
-                time: formatEventTime(e['at'] ?? e['created_at']),
-              ));
-        case 'session_handoff':
-          ensureAgentNames(widget.client);
-          addEvent(key, HandoffNotice(event: e));
-        case 'task_dispatched':
-          ensureAgentNames(widget.client);
-          final by = _s(e['by']);
-          final title = _s(e['title']).trim();
-          addEvent(
-              key,
-              AgentNamesBuilder(
-                builder: (_, names) => SignalRow(
-                  icon: 'send',
-                  tone: SignalTone.accent,
-                  leading: by.isEmpty
-                      ? null
-                      : AgentMochi(by.replaceFirst('agent:', ''), size: 20),
-                  text: '**${agentDisplayName(by, names)}** dispatched '
-                      '${title.isEmpty ? 'a task' : '**$title**'}',
-                  time: formatEventTime(e['at'] ?? e['created_at']),
-                ),
-              ));
-        case 'limit_wait':
-          final at = (e['resets_at'] as num?)?.toInt() ?? 0;
-          addEvent(
-              key,
-              SignalRow(
-                icon: 'clock',
-                tone: SignalTone.run,
-                text: at > 0
-                    ? 'Waiting for **${prettyProfile(_s(e['profile']))}** to reset at ${limitLabel(at)}'
-                    : 'Waiting for **${prettyProfile(_s(e['profile']))}** to reset',
-                time: formatEventTime(e['at'] ?? e['created_at']),
-              ));
-        case 'limit_reached':
-          const later = {
-            'profile_switched',
-            'limit_wait',
-            'user_input',
-            'steer',
-            'assistant_text',
-          };
-          addEvent(
-              key,
-              LimitCard(
-                client: widget.client,
-                session: widget.sessionId,
-                profile: _s(e['profile']),
-                resetsAt: (e['resets_at'] as num?)?.toInt() ?? 0,
-                options: [
-                  for (final o in (e['options'] as List? ?? const [])) '$o'
-                ],
-                settled:
-                    events.skip(idx + 1).any((x) => later.contains(x['kind'])),
-              ));
-        case 'invalid_tool_call':
-          addEvent(
-              key,
-              NoteLine(_s(e['error']),
-                  error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
-        case 'system_decision':
-          // Watch lines are part of the work, so they join the open fold.
-          if (const {'watch_added', 'watch_removed', 'file_watch'}
-              .contains(_s(e['step']))) {
-            flushPending(key);
-            addToolRow(
-                SystemRow(
-                    key: ValueKey('watch-$key'),
-                    step: _s(e['step']),
-                    reasoning: _s(e['reasoning']),
-                    time: formatEventTime(e['at'] ?? e['created_at'])),
-                key);
-            break;
-          }
-          // Don't render "interrupted" decisions — just noise in the chat.
-          if (_s(e['step']) == 'interrupted') break;
-          // One quiet line per run of restart notices.
-          if (_isRestartNote(_s(e['reasoning']))) {
-            var prev = idx - 1;
-            while (prev >= 0 &&
-                const {'model_error', 'status'}
-                    .contains(events[prev]['kind'])) {
-              prev--;
-            }
-            if (prev >= 0 &&
-                events[prev]['kind'] == 'system_decision' &&
-                _isRestartNote(_s(events[prev]['reasoning']))) {
-              break;
-            }
-            addEvent(
-                key,
-                const NoteLine('Snippet restarted mid-turn; the next message '
-                    'picks it up'));
-            break;
-          }
-          addEvent(
-              key,
-              SystemRow(
-                  step: _s(e['step']),
-                  reasoning: _s(e['reasoning']),
-                  time: formatEventTime(e['at'] ?? e['created_at'])));
-        case 'turn_changes':
-          if (isDedicatedLeadSession(widget.sessionId)) break;
-          addEvent(
-              key,
-              TurnChangesCard(
-                event: e,
-                onOpenFile: _openChangedFile,
-                onReview: () => _performMacAction('file_changes'),
-              ));
-        case 'file_presented':
-          final file = (path: _s(e['path']), caption: _s(e['caption']));
-          final group = openFiles;
-          if (group != null && openFilesAt == out.length) {
-            group.add(file);
-            break;
-          }
-          final files = [file];
-          openFiles = files;
-          addEvent(
-              key,
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: S.s6),
-                child: PresentedFiles(
-                  client: widget.client,
-                  files: files,
-                  onOpenFileTab: widget.onOpenFileTab,
-                ),
-              ));
-          openFilesAt = out.length;
-        case 'artifact_presented':
-          final artifactId = _s(e['id']);
-          final artifactVersion = (e['version'] as num?)?.toInt() ?? 1;
-          final artifactKind = _s(e['artifact_kind']);
-          final display = e['display'] as String?;
-          addEvent(
-              key,
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: S.s6),
-                child: artifactVersion == newestArtifact[artifactId] &&
-                        artifactShowsInline(artifactKind, display)
-                    ? ArtifactInline(
-                        key: ValueKey(
-                            'artifact-inline-$artifactId-$artifactVersion'),
-                        client: widget.client,
-                        session: widget.sessionId,
-                        id: artifactId,
-                        version: artifactVersion,
-                        title: _s(e['title']),
-                        kind: artifactKind,
-                        caption: _s(e['caption']),
-                      )
-                    : ArtifactRow(
-                        client: widget.client,
-                        session: widget.sessionId,
-                        id: artifactId,
-                        version: artifactVersion,
-                        title: _s(e['title']),
-                        kind: artifactKind,
-                        caption: _s(e['caption']),
-                      ),
-              ));
-        case 'lane_spawned':
-        case 'lane_cancelled':
-        case 'lane_completed':
-          break; // lanes live in the header pill and the Lanes board
-        case 'user_question':
-          String? answer;
-          final qi = events.indexOf(e);
-          for (var j = qi + 1; j < events.length; j++) {
-            final n = events[j];
-            if (n['kind'] == 'user_question') break;
-            if (n['kind'] == 'user_input' || n['kind'] == 'steer') {
-              final t = _s(n['text']);
-              if (t.trim().isNotEmpty) {
-                answer = t;
-                break;
-              }
-            }
-          }
-          // The open question is already the answer bar under the transcript;
-          // it joins the record once answered.
-          final laterQuestion =
-              events.skip(qi + 1).any((n) => n['kind'] == 'user_question');
-          if (answer == null && !laterQuestion && _questionOpen) break;
-          addEvent(key, _QuestionRecord(e, answer: answer));
-        case 'approval_request':
-          break; // shown by the approval bar
-        case 'decision':
-          final line = _decisionLine(e);
-          if (line != null && line.isNotEmpty) {
-            addEvent(key, NoteLine(line));
-          }
-        default:
-          break;
-      }
+      out.add(KeyedSubtree(
+        key: ValueKey(item.key),
+        child: Padding(
+            padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
+            child: _transcriptRow(item, events)),
+      ));
     }
-    // Trailing tool_call/tool_result events stay in `run` until a later
-    // user/assistant message would flush them. Without this, live tools
-    // remain invisible until the next chat message.
-    curIdx = events.length;
-    endTools('transcript-tools-tail');
-    _stripLive = activityLive != null;
-    // Coordination rows go LAST: they are the most recent thing to happen to
-    // this session's agent, and they read as a live footer under the work.
-    for (var i = 0; i < _agentEvents.length; i++) {
-      out.add(_agentEventRow(_agentEvents[i], i));
-    }
+
     if (!kMobile) {
+      final activityRuns = [
+        for (final r in view.finishedRuns) ActivityRun(r.key, r.steps, r.took)
+      ];
+      final live = view.liveRun;
+      final activityLive =
+          live == null ? null : ToolBatch(live.steps, running: true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         // Only notify on change: the panel listens, and this runs every build.
@@ -897,7 +63,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         final was = _activityLive.value;
         if ((was == null) != (activityLive == null) ||
             (activityLive != null &&
-                was!.steps.length != activityLive!.steps.length)) {
+                was!.steps.length != activityLive.steps.length)) {
           _activityLive.value = activityLive;
         }
       });
@@ -918,41 +84,341 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     return out;
   }
 
-  String _s(dynamic v) => v?.toString() ?? '';
+  // The phone pill and dock show steps without daemon stamps.
+  List<ToolStep> _phoneSteps(ToolRunItem run) => [
+        for (final s in run.steps)
+          ToolStep(tool: s.tool, args: s.args, result: s.result),
+      ];
 
-  String? _decisionLine(Map<String, dynamic> e) {
-    final outcome = _s(e['outcome']).trim();
-    if (outcome.isEmpty) return null;
-    final byRaw = _s(e['by']).trim();
-    final humanActor =
-        byRaw.isEmpty || byRaw == 'human' || byRaw == 'user';
-    final automatic = byRaw == 'rule' || _s(e['via']).trim() == 'rule';
-    if (outcome != 'denied' || humanActor || automatic) return null;
-    final actor = switch (byRaw) {
-      'lead' => 'Lead',
-      _ => byRaw,
-    };
-    final at = (e['at'] as num?)?.toInt() ?? 0;
-    final time = at > 0
-        ? () {
-            final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000).toLocal();
-            return '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
-          }()
-        : '';
-    final rawSummary = _s(e['summary']).trim();
-    final cleanedSummary = rawSummary.isEmpty
-        ? _s(e['tool_name']).trim()
-        : ApprovalSummary.parse(rawSummary)
-            .shownCommand
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim();
-    final parts = <String>[
-      '$actor denied',
-      if (cleanedSummary.isNotEmpty) cleanedSummary,
-      if (time.isNotEmpty) time,
-    ];
-    return parts.join(' · ');
+  Widget _transcriptRow(
+      TranscriptItem item, List<Map<String, dynamic>> events) {
+    final leadPhone = kMobile && isDedicatedLeadSession(widget.sessionId);
+    switch (item) {
+      case QuietWakesItem(:final run):
+        return QuietWakesRow(run: run);
+      case SpeakItem(:final text, :final expecting):
+        return SpeakCard(text: text, expecting: expecting);
+      case SharedArtifactItem a:
+        return SharedArtifactLine(
+          client: widget.client,
+          session: a.session.isEmpty ? widget.sessionId : a.session,
+          id: a.id,
+          version: a.version,
+          title: a.title,
+          kind: a.kind,
+          url: a.url,
+          to: a.to,
+        );
+      case ToolRunItem run:
+        return _toolRun(run);
+      case EnvelopeItem(:final kind, :final parsed):
+        return switch (kind) {
+          EnvelopeKind.mission =>
+            MissionEnvelopeCard(envelope: parsed as MissionEnvelope),
+          EnvelopeKind.autonomousRound =>
+            AutonomousRoundCard(round: parsed as AutonomousRound),
+          EnvelopeKind.workerQuestion =>
+            WorkerQuestionCard(question: parsed as WorkerQuestion),
+          EnvelopeKind.board =>
+            BoardMessageCard(message: parsed as BoardMessage),
+          EnvelopeKind.direct ||
+          EnvelopeKind.coordinationReply =>
+            DirectMessageCard(message: parsed as DirectMessage),
+          EnvelopeKind.group =>
+            GroupMessageCard(message: parsed as GroupMessage),
+          EnvelopeKind.watch =>
+            WatchEnvelopeCard(watch: parsed as WatchEnvelope),
+          EnvelopeKind.wakeNote => WakeNoteCard(note: parsed as String),
+          EnvelopeKind.parent => ParentMessageCard(body: parsed as String),
+          EnvelopeKind.assignment =>
+            AssignmentCard(assignment: parsed as AssignmentEnvelope),
+          EnvelopeKind.systemNotice =>
+            SystemNoticeLine(notice: parsed as SystemNotice),
+          // The classifier turns these into notes and ambient turns.
+          EnvelopeKind.ambientResume ||
+          EnvelopeKind.routingNote ||
+          EnvelopeKind.ambientAlert ||
+          EnvelopeKind.ambientCheckIn ||
+          EnvelopeKind.ambientTurn =>
+            const SizedBox.shrink(),
+        };
+      case AmbientTurnItem(:final turn):
+        if (leadPhone && turn.text.isNotEmpty) {
+          return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(children: [
+                LeadUserBubble(turn.text),
+                HeardLine(turn.text),
+              ]));
+        }
+        return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: AmbientTurnCard(turn: turn));
+      case UserTurnItem(:final text, :final direct):
+        if (direct) {
+          return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Bubble(mine: true, text: text, client: widget.client));
+        }
+        if (_skipNextUserEnter.remove(_normEchoText(text))) {
+          _shownRows.add(ValueKey(item.key));
+        }
+        return KeyedSubtree(
+          child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: leadPhone
+                  ? LeadUserBubble(text)
+                  : Bubble(mine: true, text: text, client: widget.client)),
+        );
+      case DayItem d:
+        return _PhoneDayLine(d.when);
+      case AgentReplyItem(:final text, :final quiet):
+        if (quiet) return QuietAside(text: text);
+        if (!leadPhone) return Bubble(mine: false, text: text);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              AgentMochi('lead', size: 22),
+              const SizedBox(width: 8),
+              Text(
+                  ['Lead', _nearestTime(events, item.index)]
+                      .where((x) => x.isNotEmpty)
+                      .join(' · '),
+                  style: sans(13, color: AppColors.fg3)),
+            ]),
+            const SizedBox(height: 6),
+            Bubble(mine: false, text: text, plain: true),
+          ],
+        );
+      case LaneThreadItem l:
+        ensureAgentNames(widget.client);
+        final lane = l.lane;
+        return LaneMessageCard(
+          laneTitle: l.title,
+          notes: l.notes,
+          reply: l.reply,
+          replyAt: l.replyAt,
+          meId: _sessionAgentId,
+          meName: _meAgentName,
+          waiting: l.waiting,
+          onOpenLane: lane == null
+              ? null
+              : () => openLaneView(context, lane,
+                  client: widget.client,
+                  sessionId: widget.sessionId,
+                  liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
+        );
+      case AgentMessageItem m:
+        ensureAgentNames(widget.client);
+        return AgentMessageCard(
+          agentId: m.agentId,
+          body: m.body,
+          outbound: m.outbound,
+          laneTitle: _laneTitleFor(m.agentId),
+          meId: _sessionAgentId,
+          meName: _meAgentName,
+          time: formatEventTime(m.at),
+        );
+      case ErrorRunItem(:final message, :final count, :final latest):
+        final firstLine = message.split('\n').first.trim();
+        final shortMsg = firstLine.length > 90
+            ? '${firstLine.substring(0, 89)}…'
+            : firstLine;
+        final who =
+            (_meAgentName ?? '').trim().isEmpty ? 'The agent' : _meAgentName!;
+        return Builder(
+          builder: (ctx) => latest
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: QuietNeedsYou(
+                    title: '$who stopped and needs you',
+                    detail: '${shortMsg.isEmpty ? 'Model error' : shortMsg}'
+                        '${count > 1 ? ' ×$count' : ''}',
+                    action: 'Retry',
+                    onAction: _retryAfterError,
+                    secondary: 'Details',
+                    onSecondary: () => showSignalDetails(ctx,
+                        title: 'Model error', body: message),
+                  ),
+                )
+              : QuietRecoveredLine(
+                  summary: 'Model error, then carried on', detail: message),
+        );
+      case SignalItem(:final kind, :final event):
+        final time = formatEventTime(event['at'] ?? event['created_at']);
+        switch (kind) {
+          case SignalKind.profileSwitched:
+            return SignalRow(
+              leading: ProviderLogo(_s(event['to']),
+                  size: kMobile ? 16 : 14, color: AppColors.fg2),
+              text: '**${prettyProfile(_s(event['from']))}** hit its limit'
+                  ' · now on **${prettyProfile(_s(event['to']))}**',
+              time: time,
+            );
+          case SignalKind.handoff:
+            ensureAgentNames(widget.client);
+            return HandoffNotice(event: event);
+          case SignalKind.taskDispatched:
+            ensureAgentNames(widget.client);
+            final by = _s(event['by']);
+            final title = _s(event['title']).trim();
+            return AgentNamesBuilder(
+              builder: (_, names) => SignalRow(
+                icon: 'send',
+                tone: SignalTone.accent,
+                leading: by.isEmpty
+                    ? null
+                    : AgentMochi(by.replaceFirst('agent:', ''), size: 20),
+                text: '**${agentDisplayName(by, names)}** dispatched '
+                    '${title.isEmpty ? 'a task' : '**$title**'}',
+                time: time,
+              ),
+            );
+          case SignalKind.limitWait:
+            final at = (event['resets_at'] as num?)?.toInt() ?? 0;
+            final profile = prettyProfile(_s(event['profile']));
+            return SignalRow(
+              icon: 'clock',
+              tone: SignalTone.run,
+              text: at > 0
+                  ? 'Waiting for **$profile** to reset at ${limitLabel(at)}'
+                  : 'Waiting for **$profile** to reset',
+              time: time,
+            );
+        }
+      case LimitItem l:
+        return LimitCard(
+          client: widget.client,
+          session: widget.sessionId,
+          profile: l.profile,
+          resetsAt: l.resetsAt,
+          options: l.options,
+          settled: l.settled,
+        );
+      case NoticeItem n:
+        return NoteLine(n.text, icon: n.icon, error: n.error, label: n.label);
+      case SystemLineItem s:
+        return SystemRow(
+            step: s.step, reasoning: s.reasoning, time: formatEventTime(s.at));
+      case TurnChangesItem(:final event):
+        return TurnChangesCard(
+          event: event,
+          onOpenFile: _openChangedFile,
+          onReview: () => _performMacAction('file_changes'),
+        );
+      case PresentedFilesItem(:final files):
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: S.s6),
+          child: PresentedFiles(
+            client: widget.client,
+            files: files,
+            onOpenFileTab: widget.onOpenFileTab,
+          ),
+        );
+      case ArtifactItem a:
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: S.s6),
+          child: a.newest && artifactShowsInline(a.kind, a.display)
+              ? ArtifactInline(
+                  key: ValueKey('artifact-inline-${a.id}-${a.version}'),
+                  client: widget.client,
+                  session: widget.sessionId,
+                  id: a.id,
+                  version: a.version,
+                  title: a.title,
+                  kind: a.kind,
+                  caption: a.caption,
+                )
+              : ArtifactRow(
+                  client: widget.client,
+                  session: widget.sessionId,
+                  id: a.id,
+                  version: a.version,
+                  title: a.title,
+                  kind: a.kind,
+                  caption: a.caption,
+                ),
+        );
+      case QuestionRecordItem(:final event, :final answer):
+        return _QuestionRecord(event, answer: answer);
+      case AgentEventItem(:final event, :final order):
+        return _agentEventRow(event, order);
+    }
   }
+
+  Widget _toolRun(ToolRunItem run) {
+    if (kMobile && run.steps.isNotEmpty) {
+      final steps = _phoneSteps(run);
+      return ActivityPill(
+        agentId: _sessionAgentId ?? 'snippet',
+        steps: steps,
+        took: run.took,
+        onOpen: (i) => showActivitySheet(context,
+            client: widget.client,
+            batch: ValueNotifier<ToolBatch>(ToolBatch(steps)),
+            initial: i,
+            took: run.took,
+            onOpenFile: _openChangedFile),
+      );
+    }
+    return CollapsedActivity(
+      [
+        for (final e in run.entries)
+          switch (e) {
+            StepEntry(:final key, :final step) => _toolRow(key, step),
+            WatchEntry w => SystemRow(
+                key: ValueKey(w.key),
+                step: w.step,
+                reasoning: w.reasoning,
+                time: formatEventTime(w.at)),
+          },
+      ],
+      running: run.live,
+      took: run.took,
+      open: _toolRunOpen[run.key] ?? false,
+      onOpenChanged: (nextOpen) {
+        if (!mounted) return;
+        _setState(() {
+          _toolRunOpen[run.key] = nextOpen;
+          // Rebuild cached transcript so CollapsedActivity reflects open immediately.
+          _transcriptDirty = true;
+        });
+      },
+    );
+  }
+
+  DenseToolRow _toolRow(String key, ToolStep step) => DenseToolRow(
+        key: ValueKey('tool-row-$key'),
+        tool: step.tool,
+        args: step.args,
+        result: step.result,
+        startMs: step.startMs,
+        endMs: step.endMs,
+        open: _openToolRows.contains(key),
+        onOpenChanged: (next) {
+          if (!mounted) return;
+          _setState(() {
+            if (next) {
+              _openToolRows.add(key);
+            } else {
+              _openToolRows.remove(key);
+            }
+            _transcriptDirty = true;
+          });
+        },
+      );
+
+  String? _laneTitleFor(String agentId) {
+    if (!agentId.startsWith('lane ')) return null;
+    final id = agentId.substring(5).trim();
+    for (final l in _state?.lanes ?? const <LaneInfo>[]) {
+      if (l.id == id) return l.title;
+    }
+    return null;
+  }
+
+  String _s(dynamic v) => v?.toString() ?? '';
 
   /// Live thought stays until this turn produces a tool/action the user can see.
   bool _turnHasVisibleAction(List<Map<String, dynamic>> events) {
@@ -973,44 +439,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       }
     }
     return false;
-  }
-
-  Widget? _sharedArtifact(String tool, dynamic result) {
-    if (toolBaseName(tool) != 'share_artifact') return null;
-    dynamic decoded = result;
-    if (result is String) {
-      try {
-        decoded = jsonDecode(result);
-      } catch (_) {
-        return null;
-      }
-    }
-    final data = ToolStep(tool: tool, result: decoded).data;
-    final artifact = data?['artifact'];
-    if (artifact is! Map || _s(artifact['id']).isEmpty) return null;
-    final session = _s(artifact['session']);
-    return SharedArtifactLine(
-      client: widget.client,
-      session: session.isEmpty ? widget.sessionId : session,
-      id: _s(artifact['id']),
-      version: (artifact['version'] as num?)?.toInt() ?? 1,
-      title: _s(artifact['title']),
-      kind: _s(artifact['kind']),
-      url: _s(artifact['url']),
-      to: _s(data?['to']),
-    );
-  }
-
-  // Meta-tools have dedicated event rendering, so their generic tool lines are skipped.
-  bool _isSpeakTool(String n) => n == 'speak' || n.endsWith('__speak');
-
-  bool _isMetaTool(String raw) {
-    final n = toolBaseName(raw);
-    return n == 'ask_user' ||
-        n == 'delegate_task' ||
-        n == 'cancel_delegated_task' ||
-        n == 'monitor' ||
-        n == 'present_file';
   }
 
   Future<void> _switchModel([BuildContext? anchor]) async {
@@ -1396,34 +824,6 @@ class _CollapsedActivityState extends State<CollapsedActivity> {
   }
 }
 
-int? _eventMs(Map<String, dynamic> e) {
-  final v = e['at_ms'];
-  return v is num ? v.toInt() : null;
-}
-
-/// Time between the message before a run of steps (events `[from, to)`) and
-/// the reply that ends it, from the daemon's `at_ms` write stamps. Without a
-/// closing reply it ends at the run's last stamp, so an idle gap before the
-/// user's next message is never counted. Null when unstamped or under 1s.
-Duration? transcriptRunDuration(
-    List<Map<String, dynamic>> events, int from, int to) {
-  int? start;
-  for (var i = from - 1; i >= 0 && start == null; i--) {
-    start = _eventMs(events[i]);
-  }
-  int? end;
-  if (to < events.length && events[to]['kind'] == 'assistant_text') {
-    end = _eventMs(events[to]);
-  }
-  for (var i = to - 1; i >= from && end == null; i--) {
-    end = _eventMs(events[i]);
-  }
-  if (start == null || end == null || end - start < 1000) return null;
-  return Duration(milliseconds: end - start);
-}
-
-bool _isRestartNote(String s) => s.trim().startsWith('Snippet restarted while');
-
 /// The gap between any two transcript items.
 double get transcriptGap => kMobile ? 12 : 10;
 
@@ -1436,21 +836,6 @@ String _nearestTime(List<Map<String, dynamic>> events, int idx) {
   }
   return '';
 }
-
-DateTime? _eventTime(Map<String, dynamic> e) {
-  final ms = _eventMs(e);
-  if (ms != null && ms > 0) return DateTime.fromMillisecondsSinceEpoch(ms);
-  final raw = e['at'] ?? e['created_at'];
-  if (raw is num && raw > 0) {
-    return DateTime.fromMillisecondsSinceEpoch(
-        raw > 100000000000 ? raw.toInt() : (raw * 1000).toInt());
-  }
-  if (raw is String && raw.isNotEmpty) return DateTime.tryParse(raw)?.toLocal();
-  return null;
-}
-
-bool _sameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// Board: a quiet centred "Today 9:14" above the day's first message.
 class _PhoneDayLine extends StatelessWidget {
