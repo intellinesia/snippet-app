@@ -24,6 +24,8 @@ import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
 import '../chat/message_info.dart';
+import '../chat/model/thread_item.dart' show ForwardedQuote;
+import '../envelope.dart' show stripHarnessEnvelopes;
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
 import '../composer/composer_card.dart';
@@ -1716,7 +1718,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   }) =>
       ChatMessageWithAttachments(
         client: widget.client,
-        body: e.body,
+        body: stripHarnessEnvelopes(
+            e.payload['body'] is String ? e.payload['body'] as String : ''),
+        forwarded: ForwardedQuote.of(e),
         mine: mine,
         wrapText: wrapText,
       );

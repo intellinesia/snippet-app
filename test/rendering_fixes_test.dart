@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/message_body.dart';
+import 'package:snippet/chat/model/thread_item.dart' show ForwardedQuote;
 import 'package:snippet/composer/attachment_preview.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/settings_overlay.dart';
@@ -75,7 +76,8 @@ void main() {
           width: 560,
           child: ChatMessageBody(
             client: _FakeClient(),
-            body: event.body,
+            body: 'Yes — we worked on general screenshot generation yesterday.',
+            forwarded: ForwardedQuote.of(event),
             mine: false,
           ),
         ),
@@ -89,6 +91,33 @@ void main() {
     expect(find.text('Dismiss'), findsNothing);
     expect(find.textContaining('Yes — we worked'), findsOneWidget);
     await _shot(tester, 'forwarded-after');
+  });
+
+  testWidgets('typed forwarded markdown renders as plain text', (tester) async {
+    await tester.pumpWidget(_captureApp(Scaffold(
+      backgroundColor: AppColors.bg,
+      body: Center(
+        child: SizedBox(
+          width: 560,
+          child: ChatMessageBody(
+            client: _FakeClient(),
+            body: '*Forwarded from x*\n\n> y',
+            mine: false,
+          ),
+        ),
+      ),
+    )));
+    await tester.pumpAndSettle();
+
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is Text && w.data == 'Forwarded from x'),
+        findsNothing);
+    final all = [
+      for (final e in find.byType(RichText).evaluate())
+        (e.widget as RichText).text.toPlainText(),
+    ].join('|');
+    expect(all, contains('Forwarded from x'));
   });
 
   testWidgets('desktop image attachment previews use the preview canvas',

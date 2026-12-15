@@ -18,6 +18,8 @@ import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
 import '../chat/message_info.dart';
+import '../chat/model/thread_item.dart' show ForwardedQuote;
+import '../envelope.dart' show stripHarnessEnvelopes;
 import '../chat/group_post.dart';
 import '../chat/signal_row.dart' show prettyModel, prettyProvider, profileMeta;
 import '../message_reactions.dart';
@@ -2108,7 +2110,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         card ??
         ChatMessageWithAttachments(
           client: widget.client,
-          body: e.body,
+          body: stripHarnessEnvelopes(
+              e.payload['body'] is String ? e.payload['body'] as String : ''),
+          forwarded: ForwardedQuote.of(e),
           mine: mine,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
