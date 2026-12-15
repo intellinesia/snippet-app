@@ -464,6 +464,12 @@ class AgentActionsState extends State<AgentActions> {
     );
   }
 
+  /// "3 open" for the agent's tracked threads; null when there are none.
+  String? _loose(CoordinationAgent? a) {
+    final n = (a?.looseOpen ?? 0) + (a?.looseAsked ?? 0);
+    return n == 0 ? null : '$n open';
+  }
+
   Widget _pageBuild() {
     final client = widget.client;
     final id = widget.agentId;
@@ -569,6 +575,8 @@ class AgentActionsState extends State<AgentActions> {
                     ? (tiles[3] as _WorkTile).onTap()
                     : null),
           setting('wakes', 'repeat', 'Wakes and reporting'),
+          setting('threads', 'list-checks', 'Open threads',
+              value: _loose(agent)),
           setting('reach', 'bell', 'How it reaches you'),
           setting('model', 'cpu', 'Models and context',
               value: profile.isEmpty ? 'Default' : profile),
@@ -610,6 +618,8 @@ class AgentActionsState extends State<AgentActions> {
     final inShell = widget.onAction != null;
     final wakes = _setting('wakes', 'repeat', 'Wakes and reporting',
         'When it wakes and who it tells');
+    final threads = _setting('threads', 'list-checks', 'Open threads',
+        _loose(_agent) ?? 'What you left open with it');
     final reach = _setting('reach', 'bell', 'How it reaches you',
         'Notifications and where each kind goes');
     final model = _setting('model', 'cpu', 'Models and context',
@@ -627,7 +637,8 @@ class AgentActionsState extends State<AgentActions> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsGroup(
-              header: 'Agent', children: [_memory(), wakes, reach, model]),
+              header: 'Agent',
+              children: [_memory(), wakes, threads, reach, model]),
           SettingsGroup(
               header: 'Appearance', children: [nickname, appearance, delete]),
         ],
@@ -640,6 +651,7 @@ class AgentActionsState extends State<AgentActions> {
         if (!inShell) _header(),
         SettingsGroup(header: 'Agent', children: [
           wakes,
+          threads,
           reach,
           model,
           if (!inShell) ...[nickname, appearance],

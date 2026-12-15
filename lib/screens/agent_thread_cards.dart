@@ -2,6 +2,8 @@ import '../diagnostics.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../open_threads/chase_card.dart';
+import '../open_threads/open_thread.dart' show chaseItems;
 import '../approval_code.dart';
 import '../chat/canvas_ask_card.dart';
 import '../chat/chat_card.dart';
@@ -79,6 +81,14 @@ Widget? agentThreadEventCard(
   List<CoordinationEvent> events = const [],
 }) {
   final payload = e.payload;
+  final chase = chaseItems(e);
+  if (chase != null) {
+    return OpenThreadChaseCard(
+        key: ValueKey('chase-${e.eventId}'),
+        event: e,
+        items: chase,
+        client: client);
+  }
   if (!kMobile) {
     final canvasAsk = CanvasAskCard.payloadOf(payload);
     if (canvasAsk != null) {

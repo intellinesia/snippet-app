@@ -15,6 +15,7 @@ import 'agent_records.dart';
 import 'agent_wake_panel.dart';
 import 'lead/widgets/autonomy_panel.dart';
 import 'memory_screen.dart';
+import 'open_threads_screen.dart';
 import 'pane_add_menu.dart' show PaneAddEntry, PanePill, showPaneAddMenu;
 import 'shell_models.dart' show RightTab;
 import 'tasks/task_common.dart' show openTaskDetail;
@@ -28,6 +29,7 @@ const agentPanelPages = [
   'board',
   'memory',
   'wakes',
+  'threads',
   'autonomy',
   'reach',
   'tasks',
@@ -39,6 +41,7 @@ String _pageTitle(String action) => switch (action) {
       'board' => 'Board',
       'memory' => 'Memory',
       'wakes' => 'Wakes',
+      'threads' => 'Open threads',
       'autonomy' => 'Automated wakes',
       'reach' => 'Reach',
       'tasks' => 'Tasks',
@@ -104,6 +107,8 @@ ShellPanelRequest agentPanelRequest(
                     child: AgentWakePanel(
                         client: client, owner: agentId, name: agentName)),
               ),
+            'threads' => OpenThreadsScreen(
+                client: client, owner: agentId, tab: true),
             'autonomy' => SingleChildScrollView(
                 padding: tabRoot
                     ? const EdgeInsets.fromLTRB(16, 8, 16, 24)
@@ -449,6 +454,7 @@ class AgentSidePanel extends StatelessWidget {
           e('autonomy', 'activity', 'Automated wakes')
         else
           e('wakes', 'clock', 'Wakes'),
+        if (!lead) e('threads', 'list-checks', 'Open threads'),
         e('reach', 'bell', 'Reach'),
         if (lead) e('tasks', 'task', 'Tasks'),
       ],

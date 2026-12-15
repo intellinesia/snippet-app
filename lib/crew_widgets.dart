@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'motion_routes.dart' show AppPageRoute;
 import 'screens/agent_reach_panel.dart';
+import 'screens/open_threads_screen.dart';
 import 'screens/agent_wake_panel.dart';
 import 'screens/agent_appearance.dart';
 import 'screens/agent_profile_panel.dart';
@@ -163,6 +165,12 @@ Future<void> runCrewAgentAction(
         name: name,
         point: point,
         onChanged: onDeleted);
+  } else if (picked == 'threads') {
+    await Navigator.of(context).push<void>(AppPageRoute<void>(
+        builder: (ctx) => OpenThreadsScreen(
+            client: client,
+            owner: agent.id,
+            onBack: () => Navigator.pop(ctx))));
   } else if (picked == 'reach') {
     await showAgentReachSettings(context,
         client: client, agentId: agent.id, name: name, point: point);

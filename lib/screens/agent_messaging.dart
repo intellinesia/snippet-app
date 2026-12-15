@@ -17,6 +17,7 @@ import '../chat/choices.dart';
 import '../solar_icons.dart';
 import '../glass.dart';
 import '../api.dart';
+import '../open_threads/track_message.dart';
 import '../clock.dart';
 import '../chat/stage_bar.dart';
 import '../chat/draft_sink.dart';
@@ -358,6 +359,7 @@ class AgentThreadScreen extends StatefulWidget {
     this.onDeskInfo,
     this.onAgentAction,
     this.initialUnread,
+    this.focusEventId,
   });
 
   final DaemonClient client;
@@ -390,6 +392,9 @@ class AgentThreadScreen extends StatefulWidget {
   /// cursor as soon as the thread is marked read, so the divider keeps this
   /// entry-time value rather than refetching it.
   final int? initialUnread;
+
+  /// Scrolls to this message once it is loaded, e.g. from an Open thread.
+  final String? focusEventId;
 
   @override
   State<AgentThreadScreen> createState() => _AgentThreadScreenState();
@@ -753,6 +758,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _deliveries = _thread.data?.deliveries ?? const {};
     _loading = _thread.data == null;
     _scroll.addListener(_maybeLoadOlder);
+    _applyFocus();
     _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
       final unsent = MessageUnsentFrame.parse(frame);
       if (unsent == null ||
@@ -965,6 +971,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       unawaitedMarkRead();
       if (!first && _bottom.stickToBottom) _jumpToBottom();
     }
+    _applyFocus();
+  }
+
+  String? _focusPending;
+
+  void _applyFocus() {
+    final id = _focusPending ??= widget.focusEventId;
+    if (id == null || id.isEmpty || !_events.any((e) => e.eventId == id)) {
+      return;
+    }
+    _focusPending = '';
+    // Two frames: the first layout of a new thread settles to the bottom.
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _scrollToMessage(id);
+            }));
   }
 
   String _rowIdFor(CoordinationEvent e) =>
@@ -1841,6 +1863,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       onReply: () => _startReply(e),
       onReact: (name) => unawaited(_sendReaction(e, name)),
       onUnsend: canUnsend(e) ? () => _unsend(e) : null,
+      onTrack: mine && e.eventId.isNotEmpty
+          ? () => unawaited(trackMessage(context,
+              client: widget.client, event: e, nameOf: (id) => widget.agentName))
+          : null,
       onInfo: !mine
           ? null
           : () => showDirectMessageInfo(
@@ -2376,6 +2402,7 @@ void openAgentThread(
   required String agentId,
   required String agentName,
   int? initialUnread,
+  String? focusEventId,
 }) {
   if (kMobile) {
     Widget page(BuildContext _) => AgentThreadScreen(
@@ -2383,6 +2410,7 @@ void openAgentThread(
           agentId: agentId,
           agentName: agentName,
           initialUnread: initialUnread,
+          focusEventId: focusEventId,
           onClose: () => Navigator.pop(context),
         );
     Navigator.of(context).push<void>(AppPageRoute<void>(builder: page));
@@ -2400,6 +2428,7 @@ void openAgentThread(
       client: client,
       agentId: agentId,
       agentName: agentName,
+      focusEventId: focusEventId,
       onClose: close,
       showBack: false,
     ),

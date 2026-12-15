@@ -6,6 +6,7 @@ import '../../screens/agent_questions_card.dart' show isQuestionAnswerEcho;
 import '../canvas_ask_card.dart' show CanvasAskCard;
 import '../chat_style.dart' show chatRuns;
 import '../choices.dart' show eventChoices;
+import '../../open_threads/open_thread.dart' show chaseItems;
 import 'thread_item.dart';
 
 export 'thread_item.dart';
@@ -125,6 +126,7 @@ ThreadCardKind? threadCardKind(
 }) {
   if (e.actorKind == 'human') return null;
   final payload = e.payload;
+  if (chaseItems(e) != null) return ThreadCardKind.openThreads;
   if (desktop && CanvasAskCard.payloadOf(payload) != null) {
     return ThreadCardKind.canvasAsk;
   }

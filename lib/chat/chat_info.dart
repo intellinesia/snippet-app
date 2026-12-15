@@ -22,6 +22,7 @@ import '../group_mute.dart';
 import '../screens/agent_profile_panel.dart' show showAgentProfileSettings;
 import '../desktop_layout.dart' show SettingsHeader;
 import '../screens/memory_screen.dart' show MemoryScreen;
+import '../screens/open_threads_screen.dart';
 import '../screens/pane_add_menu.dart' show PanePill;
 import '../screens/agent_panel.dart'
     show PanelBar, PanelBarButton, PanelCard, PanelGroup, PanelRadio, PanelRow;
@@ -1396,6 +1397,24 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
+  String get _threadId => 'group:${_group.id}';
+
+  void _openThreads() {
+    if (kMobile) {
+      Navigator.of(context).push<void>(AppPageRoute<void>(
+          builder: (ctx) => OpenThreadsScreen(
+              client: widget.client,
+              threadId: _threadId,
+              onBack: () => Navigator.pop(ctx))));
+      return;
+    }
+    DockedInfoNav.maybeOf(context)?.push(
+        'Open threads',
+        (c) => OpenThreadsScreen(
+            client: widget.client, threadId: _threadId, tab: true),
+        scroll: false);
+  }
+
   /// Desktop: tasks, then members with Add member, then Delete.
   Widget _desktopInfo() {
     final tasks = widget.onOpenTasks;
@@ -1413,6 +1432,12 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 if (!widget.docked) _close();
                 tasks();
               },
+            ),
+            GroupPanelRow(
+              label: 'Open threads',
+              icon: 'list-checks',
+              chevron: true,
+              onTap: _openThreads,
             ),
           ]),
         GroupPanelSection(
@@ -1594,6 +1619,10 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 builder: (_, muted, __) {
                   final on = muted.contains(_group.id);
                   return MkGroup(children: [
+                    MkGroupRow(
+                        icon: 'list-checks',
+                        label: 'Open threads',
+                        onTap: _openThreads),
                     if (!_group.isArchived)
                       MkGroupRow(
                           icon: 'user-plus',

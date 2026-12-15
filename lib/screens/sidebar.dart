@@ -39,6 +39,8 @@ import '../shell_panel.dart' show ShellPanelPurpose;
 import '../swr.dart';
 import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
 import 'mobile_home/quiet_home.dart';
+import 'open_threads_screen.dart';
+import '../motion_routes.dart' show AppPageRoute;
 import 'mobile_home/quiet_lists.dart';
 import 'tasks/tasks_panel.dart' show TasksPanel;
 import 'phone_hero.dart';
@@ -740,6 +742,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onOpenAgent: widget.onAgent,
         onOpenLead: widget.onOpenLead,
         onAllAgents: () => widget.onMobileHome(MobileHome.agents),
+        onOpenThreads: () => Navigator.of(context).push<void>(AppPageRoute<void>(
+            builder: (ctx) => OpenThreadsScreen(
+                client: client, onBack: () => Navigator.pop(ctx)))),
         onArtifacts:
             widget.client == null ? null : () => openArtifactsList(context),
         onProfile: (a) => showAgentProfileSettings(context,

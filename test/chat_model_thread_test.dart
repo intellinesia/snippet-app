@@ -5,6 +5,7 @@ import 'package:snippet/chat/canvas_ask_card.dart';
 import 'package:snippet/chat/model/classify_thread.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/open_threads/chase_card.dart';
 import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
 
@@ -94,6 +95,16 @@ final _verdict = _ev({'verdict': 'approved', 'by': 'human', 'task_id': 't2'},
     eventType: 'task.verdict', minute: 5);
 final _lease = _ev({'from_agent_id': 'astra', 'to_agent_id': 'acra'},
     eventType: 'task.lease_transferred', minute: 6);
+final _chase = _ev({
+  'body': 'Still open from earlier:',
+  'attention_post': true,
+  'open_threads': {
+    'v': 1,
+    'items': [
+      {'id': 'lt-1', 'cycle': 1, 'version': 2, 'title': 'Ship the doc'}
+    ]
+  }
+}, minute: 7);
 final _plainA = _ev({'body': 'one'}, minute: 30);
 final _plainB = _ev({'body': 'two'}, minute: 31);
 
@@ -125,6 +136,7 @@ void main() {
     expect(k(_canvas, desktop: false), isNull);
     expect(k(_taskOld), isNull);
     expect(k(_taskNew), ThreadCardKind.taskThread);
+    expect(k(_chase), ThreadCardKind.openThreads);
     // Earlier payload keys win over later ones.
     final both = _ev({
       'artifact': {'id': 'a'},
@@ -146,8 +158,9 @@ void main() {
         ThreadCardKind.questions: AgentQuestionsCard,
         ThreadCardKind.deskApproval: DeskApprovalCard,
         ThreadCardKind.taskResult: TaskResultCard,
+        ThreadCardKind.openThreads: OpenThreadChaseCard,
       };
-      for (final e in _all) {
+      for (final e in [..._all, _chase]) {
         if (e.actorKind == 'human') continue;
         final card = agentThreadEventCard(e,
             client: client, agentId: 'astra', events: _all);

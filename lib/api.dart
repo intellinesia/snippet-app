@@ -17,12 +17,12 @@ import 'swr.dart';
 import 'mochi.dart';
 import 'models.dart';
 import 'wake_models.dart';
+import 'open_threads/open_thread.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
 export 'reach_models.dart';
-export 'chat/unsend.dart'
-    show UnsendFailure, UnsendResult;
+export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
 
 class DownloadCancelled implements Exception {
@@ -2513,6 +2513,87 @@ class DaemonClient {
     }
     return CoordinationEvent.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// GET /loose-ends — tracked open threads, newest attention first.
+  Future<OpenThreadPage> openThreads({
+    String? owner,
+    String? threadId,
+    String? state,
+    String? cursor,
+    int? limit,
+  }) async {
+    final r = await _get(_uri('/loose-ends', {
+      if (owner != null && owner.isNotEmpty) 'owner': owner,
+      if (threadId != null && threadId.isNotEmpty) 'thread_id': threadId,
+      if (state != null && state.isNotEmpty) 'state': state,
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      if (limit != null) 'limit': '$limit',
+    }));
+    if (r.statusCode != 200) throw _err('list open threads', r);
+    return OpenThreadPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// POST /loose-ends — track a message as an open thread.
+  Future<OpenThread> trackOpenThread(String messageId,
+      {String? title, String? owner, String? requestKey}) async {
+    final r = await _post(_uri('/loose-ends'),
+        headers: _json,
+        body: jsonEncode(trackBody(messageId,
+            title: title, owner: owner, requestKey: requestKey)));
+    if (r.statusCode != 200) {
+      final detail = errorDetail(r.body);
+      throw OpenThreadError(
+          r.statusCode, detail.isEmpty ? 'HTTP ${r.statusCode}' : detail,
+          owners: r.statusCode == 400
+              ? OpenThreadError.ownersIn(detail)
+              : const []);
+    }
+    return OpenThread.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// POST /loose-ends/{id} — do, later, drop, revive or edit. A 409 throws
+  /// [OpenThreadConflict] carrying the refreshed item.
+  Future<OpenThread> decideOpenThread(
+    String id, {
+    required String action,
+    required int version,
+    required int cycle,
+    required String requestKey,
+    String? askedMessage,
+    String? threadId,
+    int? postedVersion,
+    String? until,
+    String? title,
+    String? detail,
+    String? reason,
+  }) async {
+    final r = await _post(_uri('/loose-ends/${Uri.encodeComponent(id)}'),
+        headers: _json,
+        body: jsonEncode(decideBody(action,
+            version: version,
+            cycle: cycle,
+            requestKey: requestKey,
+            askedMessage: askedMessage,
+            threadId: threadId,
+            postedVersion: postedVersion,
+            until: until,
+            title: title,
+            detail: detail,
+            reason: reason)));
+    if (r.statusCode == 409) {
+      OpenThread? item;
+      try {
+        final j = jsonDecode(r.body);
+        if (j is Map && j['item'] is Map) {
+          item =
+              OpenThread.fromJson(Map<String, dynamic>.from(j['item'] as Map));
+        }
+      } catch (_) {}
+      throw OpenThreadConflict(errorDetail(r.body), item);
+    }
+    if (r.statusCode != 200) throw _err('update open thread', r);
+    return OpenThread.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   /// GET /coordination/tasks/{id} — one task.

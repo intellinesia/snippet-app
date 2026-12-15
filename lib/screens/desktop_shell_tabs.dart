@@ -1029,6 +1029,19 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     )));
   }
 
+  void _openThreadsTab() {
+    final client = _client;
+    if (client == null) return;
+    _openReadoutTab(_RightTab.request(ShellPanelRequest(
+      purpose: ShellPanelPurpose.openThreads,
+      id: 'open-threads',
+      client: client,
+      title: 'Open threads',
+      builder: (_, close) =>
+          OpenThreadsScreen(client: client, tab: true),
+    )));
+  }
+
   String? _agentForTab(_ShellTab t) {
     if (t.isReadout && t.readout?.isAgent == true) return t.readout!.agent!.id;
     final id = t.sessionId;
