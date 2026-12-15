@@ -239,4 +239,21 @@ void main() {
     expect(client.agentCalls, greaterThan(calls));
     expect(feed.data?.map((a) => a.id), contains('market-scout'));
   });
+
+  testWidgets('open thread events revalidate the shared directory',
+      (tester) async {
+    final client = _VisibilityClient('https://agent-open-thread.invalid');
+    final feed = watchCoordinationAgents(client);
+    addTearDown(feed.dispose);
+    await tester.pump();
+    expect(feed.data, isEmpty);
+    final calls = client.agentCalls;
+
+    client.agents = [marketScout()];
+    client.deviceEvents.add({'kind': 'open_thread', 'id': 'le-1'});
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(client.agentCalls, greaterThan(calls));
+    expect(feed.data?.map((a) => a.id), contains('market-scout'));
+  });
 }
