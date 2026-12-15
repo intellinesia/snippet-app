@@ -5,7 +5,6 @@ import '../composer/composer_attachments.dart'
     show ComposerAttachmentController;
 import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';
-import '../envelope.dart';
 import '../diagnostics.dart';
 import 'session_header.dart';
 import 'package:snippet/ambient/controller.dart';
@@ -23,6 +22,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../chat/model/classify_session.dart';
+import '../chat/model/envelopes.dart' show EnvelopeKind;
 import '../chat/activity_dock.dart';
 import '../chat/decided_card.dart';
 import '../chat/send_flight.dart';
@@ -114,27 +115,16 @@ import '../tap_detector.dart';
 import 'lead/lead_state.dart'
     show
         isDedicatedLeadSession,
-        parseTaskOffer,
         queuedEnvelopeLabel,
-        parseMissionEnvelope,
-        parseAutonomousRound,
-        parseWorkerQuestion,
-        parseBoardMessage,
-        parseDirectMessage,
-        parseGroupMessage,
-        parseCoordinationReply,
-        parseParentMessage,
-        parseWatchEnvelope,
-        parseWakeNote,
-        parseAssignmentEnvelope,
-        parseAmbientTurn,
-        supersededAmbientTurns,
-        quietWakeRuns,
-        supersededStalls,
         userQuestionLead,
-        isAmbientResume,
-        parseRoutingNote,
-        voiceClassifierNote;
+        MissionEnvelope,
+        AutonomousRound,
+        WorkerQuestion,
+        BoardMessage,
+        DirectMessage,
+        GroupMessage,
+        WatchEnvelope,
+        AssignmentEnvelope;
 
 part 'session_socket.dart';
 part 'session_appbar.dart';
@@ -390,7 +380,8 @@ class _SessionScreenState extends State<SessionScreen>
             color: AppColors.surface2,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(R.of(7)),
-              side: BorderSide(color: AppColors.paneSeam, width: AppColors.hairline),
+              side: BorderSide(
+                  color: AppColors.paneSeam, width: AppColors.hairline),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(R.of(7)),
@@ -402,7 +393,8 @@ class _SessionScreenState extends State<SessionScreen>
                   padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text('New messages',
-                        style: sans(11.5, height: 15 / 11.5, color: AppColors.fg2)),
+                        style: sans(11.5,
+                            height: 15 / 11.5, color: AppColors.fg2)),
                     const SizedBox(width: 4),
                     AppIcon('arrow-down', size: 12, color: AppColors.fg3),
                   ]),
@@ -1052,9 +1044,8 @@ class _SessionScreenState extends State<SessionScreen>
 
   void _loadHeaderAgent(SessionInfo? me) {
     if (me != null && mounted) setState(() => _me = me);
-    final id = me?.displayAgentId ??
-        agentIdFromInboxSessionId(widget.sessionId) ??
-        '';
+    final id =
+        me?.displayAgentId ?? agentIdFromInboxSessionId(widget.sessionId) ?? '';
     if (id.isEmpty || id == _meAgentFetched) return;
     _meAgentFetched = id;
     widget.client.coordinationAgents().then((agents) {
@@ -1097,42 +1088,42 @@ class _SessionScreenState extends State<SessionScreen>
               : const EdgeInsets.fromLTRB(12, 6, 12, 0),
         )
       : Container(
-        margin: EdgeInsets.fromLTRB(S.s20, S.s6, S.s20, 0),
-        padding: EdgeInsets.fromLTRB(S.of(10), S.s8, S.s8, S.s8),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.lg),
-        ),
-        child: Row(children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: AppColors.surface3,
-                borderRadius: BorderRadius.circular(R.of(9))),
-            child: AppIcon('archive', size: 15, color: AppColors.fg2),
+          margin: EdgeInsets.fromLTRB(S.s20, S.s6, S.s20, 0),
+          padding: EdgeInsets.fromLTRB(S.of(10), S.s8, S.s8, S.s8),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.lg),
           ),
-          SizedBox(width: S.of(10)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Settled',
-                    style: sans(13, weight: W.label, color: AppColors.fg1)),
-                Text('Parked to save tokens. A message wakes it.',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12, color: AppColors.fg4)),
-              ],
+          child: Row(children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: AppColors.surface3,
+                  borderRadius: BorderRadius.circular(R.of(9))),
+              child: AppIcon('archive', size: 15, color: AppColors.fg2),
             ),
-          ),
-          SizedBox(width: S.s8),
-          Btn('Wake',
-              small: !kMobile, variant: BtnVariant.secondary, onTap: _wake),
-        ]),
-      );
+            SizedBox(width: S.of(10)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Settled',
+                      style: sans(13, weight: W.label, color: AppColors.fg1)),
+                  Text('Parked to save tokens. A message wakes it.',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12, color: AppColors.fg4)),
+                ],
+              ),
+            ),
+            SizedBox(width: S.s8),
+            Btn('Wake',
+                small: !kMobile, variant: BtnVariant.secondary, onTap: _wake),
+          ]),
+        );
 
   @override
   void initState() {
@@ -1724,8 +1715,8 @@ class _SessionScreenState extends State<SessionScreen>
                                     // here is what lets the cards be capped and scroll instead.
                                     LayoutBuilder(builder: (context, pane) {
                                       final barsCap = pane.maxHeight * 0.6;
-                                      final composerAbsent = waiting &&
-                                          s?.pendingQuestion != null;
+                                      final composerAbsent =
+                                          waiting && s?.pendingQuestion != null;
                                       final bottomBars = <Widget>[
                                         // The question/approval bars are PINNED here (not inside the scroll
                                         // list) so a "needs input" request is always visible — buried at the
@@ -1757,13 +1748,12 @@ class _SessionScreenState extends State<SessionScreen>
                                                 child: ApprovalBar(
                                                     events: events,
                                                     onSend: _sendDecision,
-                                                    agentId:
-                                                        _sessionAgentId,
+                                                    agentId: _sessionAgentId,
                                                     agentName: _meAgentName,
-                                                    active: widget
-                                                            .acceptDrops &&
-                                                        _live &&
-                                                        !_parked,
+                                                    active:
+                                                        widget.acceptDrops &&
+                                                            _live &&
+                                                            !_parked,
                                                     showApproveAll:
                                                         _pendingApprovalTotal(
                                                                 events) >
@@ -1803,12 +1793,11 @@ class _SessionScreenState extends State<SessionScreen>
                                                     question:
                                                         s.pendingQuestion!,
                                                     agentName: _meAgentName,
-                                                    agentId:
-                                                        _sessionAgentId,
-                                                    active: widget
-                                                            .acceptDrops &&
-                                                        _live &&
-                                                        !_parked,
+                                                    agentId: _sessionAgentId,
+                                                    active:
+                                                        widget.acceptDrops &&
+                                                            _live &&
+                                                            !_parked,
                                                     onSend: _sendDecision),
                                               ),
                                             ),
@@ -1819,8 +1808,7 @@ class _SessionScreenState extends State<SessionScreen>
                                             (!kMobile || composerAbsent))
                                           _centerWide(_settledNotice(),
                                               extra: 2 * S.s20),
-                                        if (!widget.readOnly &&
-                                            !composerAbsent)
+                                        if (!widget.readOnly && !composerAbsent)
                                           _centerWide(
                                               _inputBar(running,
                                                   top: !kMobile
@@ -1831,15 +1819,16 @@ class _SessionScreenState extends State<SessionScreen>
                                                           ? _settledNotice(
                                                               inComposer: true)
                                                           : _showsCold(running)
-                                                          ? ColdTab(
-                                                              mode: _resumeMode,
-                                                              resumeTokens:
-                                                                  (_cold!['resume_tokens']
-                                                                          as num?)
-                                                                      ?.toInt(),
-                                                              onPick:
-                                                                  _onColdPick)
-                                                          : null),
+                                                              ? ColdTab(
+                                                                  mode:
+                                                                      _resumeMode,
+                                                                  resumeTokens:
+                                                                      (_cold!['resume_tokens']
+                                                                              as num?)
+                                                                          ?.toInt(),
+                                                                  onPick:
+                                                                      _onColdPick)
+                                                              : null),
                                               extra: 2 * S.s20),
                                       ];
                                       return Column(
@@ -2048,9 +2037,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                               .s20,
                                                                       _glassHeader
                                                                           ? _composerSolidH +
-                                                                              (_dockRun != null
-                                                                                  ? 48
-                                                                                  : 0)
+                                                                              (_dockRun != null ? 48 : 0)
                                                                           : S.s24),
                                                                   itemCount:
                                                                       timeline
@@ -2104,8 +2091,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                               return _deskHeader
                                                                   // Scrolled rows vanish before the strip hairline; the ramp ends at the list's top pad.
                                                                   ? TopFadeMask(
-                                                                      clear:
-                                                                          6,
+                                                                      clear: 6,
                                                                       fade: _deskHeaderHeight +
                                                                           S.s8 -
                                                                           6,
@@ -2151,8 +2137,9 @@ class _SessionScreenState extends State<SessionScreen>
                                                                       end: Alignment
                                                                           .bottomCenter,
                                                                       colors: [
-                                                                        _threadGround
-                                                                            .withValues(alpha: 0),
+                                                                        _threadGround.withValues(
+                                                                            alpha:
+                                                                                0),
                                                                         _threadGround,
                                                                       ],
                                                                     ),
@@ -2160,15 +2147,15 @@ class _SessionScreenState extends State<SessionScreen>
                                                                 ),
                                                               ),
                                                               ColoredBox(
-                                                                color: _threadGround,
+                                                                color:
+                                                                    _threadGround,
                                                                 child: Padding(
                                                                   padding: EdgeInsets.only(
                                                                       top: 12,
                                                                       bottom: composerAbsent
                                                                           ? math.max(
                                                                               26.0,
-                                                                              MediaQuery.paddingOf(context).bottom -
-                                                                                  8)
+                                                                              MediaQuery.paddingOf(context).bottom - 8)
                                                                           : 0),
                                                                   child: Column(
                                                                     mainAxisSize:
@@ -2190,13 +2177,15 @@ class _SessionScreenState extends State<SessionScreen>
                                                     if (!_stickToBottom &&
                                                         s != null)
                                                       Positioned(
-                                                        left: kMobile ? null : 0,
+                                                        left:
+                                                            kMobile ? null : 0,
                                                         right: kMobile ? 16 : 0,
                                                         bottom: 12 +
                                                             (_glassHeader
                                                                 ? _composerSolidH
                                                                 : 0),
-                                                        child: _newMessagesPill(),
+                                                        child:
+                                                            _newMessagesPill(),
                                                       ),
                                                     // Sits at the transcript's end, so it leaves with it when
                                                     // scrolled away and the New messages pill takes over.
@@ -2214,9 +2203,9 @@ class _SessionScreenState extends State<SessionScreen>
                                                         child: Center(
                                                           child: ActivityDock(
                                                               run: _dockRun!,
-                                                              agentId: _me
-                                                                      ?.displayAgentId ??
-                                                                  'snippet',
+                                                              agentId:
+                                                                  _me?.displayAgentId ??
+                                                                      'snippet',
                                                               onOpen:
                                                                   _openLiveActivity),
                                                         ),

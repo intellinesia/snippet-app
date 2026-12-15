@@ -1,12 +1,5 @@
 part of 'session.dart';
 
-bool _looksLikeQuestionAnswer(String text) {
-  final t = text.trim();
-  if (t.isEmpty) return false;
-  if (t == 'user skipped the question') return true;
-  return t.contains('\n→ ') || t.startsWith('→ ');
-}
-
 class _QuestionRecord extends StatelessWidget {
   final Map<String, dynamic> event;
   final String? answer;
