@@ -788,20 +788,14 @@ class _SessionScreenState extends State<SessionScreen>
   bool get _anyUploading => _attachments.any((a) => a.uploading);
   final Map<String, bool> _toolRunOpen = {};
 
-  /// Phone: the run now in flight, shown as the dock above the composer.
-  /// Set while the transcript is built; the sheet follows [_dockBatch].
-  DockRun? _dockRun;
-  final ValueNotifier<ToolBatch> _dockBatch =
-      ValueNotifier<ToolBatch>(const ToolBatch([]));
+  /// The transcript as last classified: stream items, the phone dock and the
+  /// desktop live strip all read it in the same build.
+  SessionView _view = const SessionView(items: []);
 
-  /// Desktop Activity panel feed: finished tool runs and the run in flight.
-  final ValueNotifier<List<ActivityRun>> _activityRuns =
-      ValueNotifier<List<ActivityRun>>(const []);
-  final ValueNotifier<ToolBatch?> _activityLive =
-      ValueNotifier<ToolBatch?>(null);
-
-  /// Desktop: a live ledger strip carries the mascot and elapsed time.
-  bool _stripLive = false;
+  /// [_view] for the live sheet and Activity panel, which sit outside this
+  /// build and so hear it a frame later.
+  final ValueNotifier<SessionView> _viewFeed =
+      ValueNotifier(const SessionView(items: []));
 
   /// "/" menu: hand-off targets, fetched on first use.
   List<(String, String)>? _handoffAgents;
@@ -1579,9 +1573,7 @@ class _SessionScreenState extends State<SessionScreen>
     DraftSink.unregister(this);
     _closed = true;
     Diag.crumb('session close ${widget.sessionId}');
-    _dockBatch.dispose();
-    _activityRuns.dispose();
-    _activityLive.dispose();
+    _viewFeed.dispose();
     _tray.dispose();
     _agentEventsSub?.cancel();
     modelsRevision.removeListener(_loadModel);
@@ -1952,9 +1944,10 @@ class _SessionScreenState extends State<SessionScreen>
                                                                   running:
                                                                       running,
                                                                   dockActive: kMobile
-                                                                      ? _dockRun !=
+                                                                      ? _view.dock !=
                                                                           null
-                                                                      : _stripLive,
+                                                                      : _view.liveRun !=
+                                                                          null,
                                                                   compacting: s
                                                                       .compacting,
                                                                   startedAt: s
@@ -2037,7 +2030,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                               .s20,
                                                                       _glassHeader
                                                                           ? _composerSolidH +
-                                                                              (_dockRun != null ? 48 : 0)
+                                                                              (_view.dock != null ? 48 : 0)
                                                                           : S.s24),
                                                                   itemCount:
                                                                       timeline
@@ -2191,7 +2184,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                     // scrolled away and the New messages pill takes over.
                                                     if (_glassHeader &&
                                                         _stickToBottom &&
-                                                        _dockRun != null &&
+                                                        _view.dock != null &&
                                                         _state?.status ==
                                                             'running')
                                                       Positioned(
