@@ -295,18 +295,7 @@ class ComposerVoicePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bar = SizedBox(
-      height: 28,
-      child: recording && kMobile
-          ? Stack(alignment: Alignment.center, children: [
-              Positioned.fill(child: wave),
-              IgnorePointer(
-                child: Text('Slide to cancel',
-                    style: sans(13, height: 18 / 13, color: AppColors.fg2)),
-              ),
-            ])
-          : wave,
-    );
+    final bar = SizedBox(height: 28, child: wave);
     Widget track = bar;
     if (!recording && onSeek != null) {
       // Wraps [bar], not [track]: the builder runs later, when track is this
@@ -350,15 +339,86 @@ class ComposerVoicePill extends StatelessWidget {
               onTap: onPlay,
               color: AppColors.fg1,
               size: 18),
-        if (recording)
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4), child: timer),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: track,
+        if (recording && kMobile)
+          // Phone: timer, wave and hint move together under the finger.
+          Expanded(
+            child: _SlideToCancel(
+              onCancel: onDiscard,
+              builder: (dx, progress, armed) {
+                final hint = armed ? 'Release to cancel' : 'Slide to cancel';
+                final style = sans(13,
+                    height: 18 / 13,
+                    weight: armed ? FontWeight.w500 : null,
+                    color: armed ? AppColors.fg1 : AppColors.fg2);
+                final tp = TextPainter(
+                    text: TextSpan(text: hint, style: style),
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1)
+                  ..layout();
+                final labelW = tp.width + 16;
+                tp.dispose();
+                // Timer and wave ride the finger; the hint glides to the
+                // left edge instead, so "Release to cancel" stays readable.
+                return Row(children: [
+                  Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: timer),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: SizedBox(
+                        height: 28,
+                        child: Stack(children: [
+                          Positioned.fill(
+                            child: Transform.translate(
+                              offset: Offset(dx, 0),
+                              child: Opacity(
+                                opacity: (1 - 1.6 * progress).clamp(0.0, 1.0),
+                                child: ShaderMask(
+                                  blendMode: BlendMode.dstIn,
+                                  shaderCallback: (r) =>
+                                      _hintGap(r, labelW + 16),
+                                  child: wave,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment(-progress, 0),
+                            child: IgnorePointer(
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppIcon('chevron-left',
+                                        size: 14, color: style.color),
+                                    const SizedBox(width: 2),
+                                    Text(hint, maxLines: 1, style: style),
+                                  ]),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ]);
+              },
+            ),
+          )
+        else ...[
+          if (recording)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: timer),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: track,
+            ),
           ),
-        ),
+        ],
         if (!recording)
           Padding(padding: const EdgeInsets.only(right: 4), child: timer),
         if (recording)
@@ -376,6 +436,98 @@ class ComposerVoicePill extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// Clears a soft gap in the middle of the wave for the centred hint.
+Shader _hintGap(Rect r, double gap) {
+  final w = r.width <= 0 ? 1.0 : r.width;
+  final a = ((w - gap) / 2 / w).clamp(0.0, 0.5);
+  final b = (a + 8 / w).clamp(0.0, 0.5);
+  const on = Color(0xFFFFFFFF), off = Color(0x00FFFFFF);
+  return LinearGradient(
+    colors: const [on, on, off, off, on, on],
+    stops: [0, a, b, 1 - b, 1 - a, 1],
+  ).createShader(r);
+}
+
+/// Horizontal drag that slides its content left with the finger and cancels
+/// once released past the threshold; short of it the content springs back.
+class _SlideToCancel extends StatefulWidget {
+  const _SlideToCancel({required this.onCancel, required this.builder});
+
+  final VoidCallback onCancel;
+  final Widget Function(double dx, double progress, bool armed) builder;
+
+  @override
+  State<_SlideToCancel> createState() => _SlideToCancelState();
+}
+
+class _SlideToCancelState extends State<_SlideToCancel>
+    with SingleTickerProviderStateMixin {
+  static const double maxThreshold = 96;
+  // Built in initState: a lazy controller first touched in dispose() looked up
+  // TickerMode on a deactivated element.
+  late final AnimationController _back;
+  double _dx = 0;
+  double _from = 0;
+  bool _armed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _back = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 200))
+      ..addListener(() => setState(() => _dx = _from * (1 - _ease())));
+  }
+
+  double _ease() => Curves.easeOutCubic.transform(_back.value);
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  void _update(double delta, double threshold) {
+    _back.stop();
+    setState(() {
+      _dx = math.min(0.0, _dx + delta);
+      final armed = -_dx >= threshold;
+      if (armed != _armed) {
+        _armed = armed;
+        if (armed) HapticFeedback.mediumImpact();
+      }
+    });
+  }
+
+  void _end() {
+    if (_armed) {
+      setState(() {
+        _dx = 0;
+        _armed = false;
+      });
+      widget.onCancel();
+      return;
+    }
+    _from = _dx;
+    _back.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, c) {
+      final threshold = math.min(maxThreshold, c.maxWidth * 0.35);
+      final progress = (-_dx / threshold).clamp(0.0, 1.0);
+      return GestureDetector(
+        key: const ValueKey('voice-slide-cancel'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => _update(d.delta.dx, threshold),
+        onHorizontalDragEnd: (_) => _end(),
+        onHorizontalDragCancel: _end,
+        child: ClipRect(child: widget.builder(_dx, progress, _armed)),
+      );
+    });
   }
 }
 
