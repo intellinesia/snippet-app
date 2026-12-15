@@ -661,7 +661,7 @@ class _ActionsCard extends StatelessWidget {
                     onTap: onInfo),
               if (showTrack && onTrack != null)
                 _ActionRow(
-                    label: 'Track in Open threads',
+                    label: 'Track',
                     icon: SolarIcons.info,
                     onTap: onTrack!),
               if (showMore && onMore != null)
@@ -703,7 +703,7 @@ class _ActionsCard extends StatelessWidget {
         ),
       if (showTrack && onTrack != null)
         _ActionRow(
-          label: 'Track in Open threads',
+          label: 'Track',
           icon: SolarIcons.info,
           onTap: onTrack!,
         ),

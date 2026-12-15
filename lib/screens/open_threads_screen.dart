@@ -511,23 +511,31 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   }
 
   Widget _body() {
-    if (!_loaded && _error == null) return const ListSkeleton();
+    if (!_loaded && _error == null) {
+      return const SizedBox(height: 320, child: ListSkeleton());
+    }
     final sections = _sections();
     if (_error != null && sections.isEmpty) {
-      return EmptyState(
-        icon: 'alert-circle',
-        title: "Couldn't load open threads",
-        body: '$_error',
-        action: Btn('Retry', onTap: _load),
+      return SizedBox(
+        height: 360,
+        child: EmptyState(
+          icon: 'alert-circle',
+          title: "Couldn't load open threads",
+          body: '$_error',
+          action: Btn('Retry', onTap: _load),
+        ),
       );
     }
     if (sections.isEmpty) {
-      return EmptyState(
-        icon: 'check-circle',
-        title: _closed ? 'Nothing closed here' : 'Nothing left open',
-        body: _closed
-            ? 'Dropped and dormant threads show here.'
-            : 'Hold one of your messages to track it here.',
+      return SizedBox(
+        height: 360,
+        child: EmptyState(
+          icon: 'check-circle',
+          title: _closed ? 'Nothing closed here' : 'Nothing left open',
+          body: _closed
+              ? 'Dropped and dormant threads show here.'
+              : 'Hold one of your messages to track it here.',
+        ),
       );
     }
     return Column(children: sections);
@@ -541,7 +549,9 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       final page = MkPage(
         title: title,
         onBack: widget.onBack,
-        filters: Column(children: [_filters(), _scope()]),
+        filters: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [_filters(), _scope()]),
         onRefresh: _load,
         bottomClearance: false,
         slivers: [

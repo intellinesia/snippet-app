@@ -367,6 +367,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
     final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
     if (f == HomeFilter.all && looseOpen + looseAsked > 0 && w.onOpenThreads != null) {
+      body.add(const SizedBox(height: 8));
       body.add(MarkRow(
         key: const ValueKey('home-open-threads'),
         mark: Container(
