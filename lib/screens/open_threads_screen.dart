@@ -401,7 +401,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   Widget _scope() {
     String? groupTitle() {
       for (final g in _groups) {
-        if (_thread == 'group:${g.id}' || _thread == g.id) {
+        if (_thread == g.id) {
           return g.title.trim().isEmpty ? 'Group' : g.title.trim();
         }
       }
@@ -469,7 +469,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 appMenuHeading<String>('Group'),
                 for (final g in _groups)
                   appMenuItem(
-                      value: 'group:${g.id}',
+                      value: g.id,
                       label: g.title.trim().isEmpty ? 'Group' : g.title,
                       icon: 'users'),
               ]);

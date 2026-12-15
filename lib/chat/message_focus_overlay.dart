@@ -662,7 +662,7 @@ class _ActionsCard extends StatelessWidget {
               if (showTrack && onTrack != null)
                 _ActionRow(
                     label: 'Track',
-                    icon: SolarIcons.info,
+                    icon: SolarIcons.listChecks,
                     onTap: onTrack!),
               if (showMore && onMore != null)
                 _ActionRow(
@@ -704,7 +704,7 @@ class _ActionsCard extends StatelessWidget {
       if (showTrack && onTrack != null)
         _ActionRow(
           label: 'Track',
-          icon: SolarIcons.info,
+          icon: SolarIcons.listChecks,
           onTap: onTrack!,
         ),
       if (showUnsend && onUnsend != null)

@@ -1397,7 +1397,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
-  String get _threadId => 'group:${_group.id}';
+  String get _threadId => _group.id;
 
   void _openThreads() {
     if (kMobile) {

@@ -571,7 +571,7 @@ Future<void> showMessageContextMenu(
           if (onReply != null) ('reply', 'reply', 'Reply'),
           if (onInfo != null) ('info', 'info', 'Message info'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
-          if (onTrack != null) ('track', 'info', 'Track'),
+          if (onTrack != null) ('track', 'list-checks', 'Track'),
           if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
         ]);
   } finally {
