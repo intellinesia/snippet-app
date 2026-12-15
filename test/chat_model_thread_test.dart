@@ -2,10 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/canvas_ask_card.dart';
-import 'package:snippet/chat/activity_dock.dart' show stepFailedOut;
 import 'package:snippet/chat/model/classify_thread.dart';
 import 'package:snippet/chat/model/step.dart';
-import 'package:snippet/chat/tool_call_row.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
@@ -244,7 +242,7 @@ void main() {
     expect(plain.items.single.kind, ThreadItemKind.plain);
   });
 
-  test('step status agrees with every failure predicate', () {
+  test('step status agrees with the failure predicate', () {
     final steps = [
       const ToolStep(tool: 'bash', args: {'command': 'ls'}),
       const ToolStep(
@@ -260,9 +258,7 @@ void main() {
       }),
     ];
     for (final s in steps) {
-      final failed = stepStatus(s) == StepStatus.failed;
-      expect(failed, stepFailedOut(s));
-      expect(failed, !s.running && ToolCallRow.failed(s));
+      expect(stepStatus(s) == StepStatus.failed, stepFailed(s));
     }
     expect(steps.map((s) => stepStatus(s)), [
       StepStatus.running,
