@@ -342,7 +342,8 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           ]),
         ),
         if (owner != null || creator != null) ...[
-          const SizedBox(height: 4),
+          // iOS groups bring an 8 margin; Android groups have none.
+          SizedBox(height: kAndroidLook ? 12 : 4),
           MkGroup(children: [
             if (owner != null)
               Semantics(

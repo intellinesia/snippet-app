@@ -256,7 +256,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
         maxWidth: tabRoot ? double.infinity : 720,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s16),
+            padding: EdgeInsets.fromLTRB(
+                kMobile ? 0 : S.s4, 0, kMobile ? 0 : S.s4, S.s16),
             child: Text(
                 'What your agents remember, kept as files in git. Agents write it as they work, and it is consolidated in the background.',
                 style: sans(kMobile ? 15 : 13,
@@ -446,7 +447,8 @@ String scopeIcon(String kind) => switch (kind) {
 /// An agent scope shows the agent's character; the rest a kind icon.
 Widget scopeLeading(MemoryScope s, {bool v5 = false}) {
   if (s.kind == 'agent' && s.key.startsWith('agent:')) {
-    final size = v5 ? 30.0 : 28.0;
+    // The icon-well size, so agent rows align with kind rows on both looks.
+    final size = v5 ? Grouped.well : 28.0;
     return SizedBox.square(
       dimension: size,
       child: AgentMochi(s.key.substring('agent:'.length), size: size),

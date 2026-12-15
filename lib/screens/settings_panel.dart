@@ -2301,7 +2301,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   Widget _kitGeneral() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 8),
+          // No top spacer: the sheet page and the group header own that gap.
           MkGroup(
             header: 'Saved',
             footer:
