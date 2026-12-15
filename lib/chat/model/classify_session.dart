@@ -1,0 +1,655 @@
+import 'dart:convert';
+
+import '../../envelope.dart' show stripHarnessEnvelopes;
+import '../../models.dart' show LaneInfo;
+import '../../notification_text.dart' show ApprovalSummary;
+import '../../screens/lead/lead_state.dart';
+import '../../screens/session_coordination_cards.dart' show LaneNote;
+import '../../tool_activity.dart';
+import 'envelopes.dart';
+import 'session_view.dart';
+import 'transcript_item.dart';
+
+export 'session_view.dart';
+export 'transcript_item.dart';
+
+/// Classifies raw session events into transcript rows, with no widgets and no
+/// screen state. Mirrors `_transcript` in `screens/session_transcript.dart`,
+/// which it replaces in migration step 3.
+SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
+  final items = <TranscriptItem>[];
+  final finishedRuns = <ToolRunItem>[];
+  ToolRunItem? liveRun;
+  ToolRunItem? dock;
+
+  final newestArtifact = <String, int>{};
+  for (final e in events) {
+    if (e['kind'] != 'artifact_presented') continue;
+    final id = _s(e['id']);
+    final v = (e['version'] as num?)?.toInt() ?? 1;
+    if (v >= (newestArtifact[id] ?? 0)) newestArtifact[id] = v;
+  }
+
+  // Run machine: idle -> pending (call, no result yet) -> open (entries) ->
+  // closed by the next visible row or the end of events.
+  Map<String, dynamic>? pending;
+  String? pendingKey;
+  final run = <RunEntry>[];
+  String? runStartKey;
+  int? runFirst;
+  var curIdx = 0;
+  List<({String path, String caption})>? openFiles;
+  var openFilesAt = -1;
+  DateTime? lastDay;
+
+  void addEntry(RunEntry entry, String key) {
+    runStartKey ??= key;
+    runFirst ??= curIdx;
+    run.add(entry);
+  }
+
+  void flushPending(String fallbackKey) {
+    final p = pending;
+    if (p == null) return;
+    final k = pendingKey ?? fallbackKey;
+    addEntry(
+        StepEntry(
+            k,
+            ToolStep(
+                tool: _s(p['tool_name']),
+                args: p['arguments'],
+                startMs: eventMs(p))),
+        k);
+    pending = null;
+    pendingKey = null;
+  }
+
+  void endTools(String fallbackKey) {
+    flushPending(fallbackKey);
+    if (run.isEmpty) return;
+    final first = runFirst ?? curIdx;
+    final tail = curIdx >= events.length;
+    final hasSteps = run.any((e) => e is StepEntry);
+    // A phone run of watch lines alone is never live; it has no dock.
+    final live = ctx.sessionRunning && tail && (!ctx.phone || hasSteps);
+    int? startMs;
+    for (var i = first - 1; i >= 0 && startMs == null; i--) {
+      startMs = eventMs(events[i]);
+    }
+    final item = ToolRunItem(
+      'transcript-tools-${runStartKey ?? fallbackKey}',
+      first,
+      entries: List.of(run),
+      live: live,
+      docked: ctx.phone && hasSteps && live,
+      took: transcriptRunDuration(events, first, curIdx),
+      startMs: startMs,
+    );
+    if (item.docked) {
+      dock = item;
+    } else {
+      items.add(item);
+    }
+    if (!ctx.phone && hasSteps) {
+      if (live) {
+        liveRun = item;
+      } else {
+        finishedRuns.add(item);
+      }
+    }
+    run.clear();
+    runStartKey = null;
+    runFirst = null;
+  }
+
+  // Only visible rows close the open run; anything that renders nothing must
+  // skip this, or consecutive tool calls fragment into singletons.
+  void add(TranscriptItem item) {
+    endTools(item.key);
+    items.add(item);
+  }
+
+  final superseded = supersededAmbientTurns([
+    for (final e in events)
+      if (e['kind'] == 'user_input' || e['kind'] == 'steer') _s(e['text']),
+  ]);
+  final quietWakes = quietWakeRuns(events);
+  final staleStalls = supersededStalls(events);
+
+  // tool_call -> tool_result pairing by tool name, first in first out. A
+  // result right after its call stays unpaired and joins through `pending`.
+  final resultOf = <int, int>{};
+  final pairedResults = <int>{};
+  {
+    final open = <String, List<int>>{};
+    for (var i = 0; i < events.length; i++) {
+      final kind = events[i]['kind'];
+      final name = _s(events[i]['tool_name']);
+      if (kind == 'tool_call') {
+        (open[name] ??= []).add(i);
+      } else if (kind == 'tool_result') {
+        final waiting = open[name];
+        if (waiting != null && waiting.isNotEmpty) {
+          final call = waiting.removeAt(0);
+          if (i > call + 1) {
+            resultOf[call] = i;
+            pairedResults.add(i);
+          }
+        }
+      }
+    }
+  }
+
+  for (var idx = 0; idx < events.length; idx++) {
+    curIdx = idx;
+    final e = events[idx];
+    final key = 'transcript-event-${ctx.transcriptStart + idx}';
+    final abs = 'event-${ctx.transcriptStart + idx}';
+    final quietRun = quietWakes[idx];
+    if (quietRun != null) {
+      add(QuietWakesItem(key, idx, quietRun));
+      idx = quietRun.end;
+      continue;
+    }
+    switch (_s(e['kind'])) {
+      case 'tool_call':
+        flushPending(key);
+        final name = _s(e['tool_name']);
+        if (isSpeakTool(name)) {
+          final args = e['arguments'];
+          final spoken = args is Map ? _s(args['text']).trim() : '';
+          if (spoken.isNotEmpty) {
+            add(SpeakItem(key, idx,
+                text: spoken,
+                expecting: args is Map ? _s(args['expecting']) : ''));
+          }
+          break;
+        }
+        // Meta tools render through their own events.
+        if (isMetaTool(name)) break;
+        final paired = resultOf[idx];
+        if (paired != null) {
+          final r = events[paired];
+          final shared = _sharedArtifact(key, idx, name, r['result']);
+          if (shared != null) {
+            add(shared);
+            break;
+          }
+          addEntry(
+              StepEntry(
+                  abs,
+                  ToolStep(
+                      tool: name,
+                      args: e['arguments'],
+                      result: r['result'],
+                      startMs: eventMs(e),
+                      endMs: eventMs(r))),
+              abs);
+          break;
+        }
+        pending = e;
+        pendingKey = abs;
+      case 'tool_result':
+        if (pairedResults.contains(idx)) break;
+        final p = pending;
+        final shared =
+            _sharedArtifact(key, idx, _s((p ?? e)['tool_name']), e['result']);
+        if (shared != null) {
+          pending = null;
+          pendingKey = null;
+          add(shared);
+        } else if (p != null) {
+          final k = pendingKey ?? abs;
+          addEntry(
+              StepEntry(
+                  k,
+                  ToolStep(
+                      tool: _s(p['tool_name']),
+                      args: p['arguments'],
+                      result: e['result'],
+                      startMs: eventMs(p),
+                      endMs: eventMs(e))),
+              k);
+          pending = null;
+          pendingKey = null;
+        } else {
+          final name = _s(e['tool_name']);
+          if (isMetaTool(name) || isSpeakTool(name)) break;
+          addEntry(
+              StepEntry(abs, ToolStep(tool: name, result: e['result'])), abs);
+        }
+      case 'user_input' || 'steer':
+        final text = _s(e['text']);
+        // The question card already shows its answer.
+        if (looksLikeQuestionAnswer(text)) break;
+        final envelope = parseEnvelope(text);
+        if (envelope != null) {
+          final item = _envelopeItem(
+              envelope, key, idx, events, ctx, staleStalls, superseded);
+          if (item != null) add(item);
+          break;
+        }
+        final visibleText = stripHarnessEnvelopes(text);
+        if (visibleText.isEmpty) break;
+        final when = ctx.phone ? eventTime(e) : null;
+        if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
+          lastDay = when;
+          add(DayItem('$key-day', idx, when));
+        }
+        add(UserTurnItem(key, idx, visibleText));
+      case 'assistant_text':
+        var reply = _s(e['text']).trim();
+        if (idx + 1 < events.length &&
+            events[idx + 1]['kind'] == 'model_error' &&
+            _s(events[idx + 1]['message']).trim() == reply) {
+          break;
+        }
+        // A reply that repeats what was spoken aloud this turn drops the echo.
+        for (var j = idx - 1; j >= 0; j--) {
+          final jk = _s(events[j]['kind']);
+          if (jk == 'user_input' || jk == 'steer') break;
+          if (jk == 'tool_call' && isSpeakTool(_s(events[j]['tool_name']))) {
+            final args = events[j]['arguments'];
+            final spoken = args is Map ? _s(args['text']).trim() : '';
+            if (spoken.isNotEmpty) {
+              if (reply == spoken) {
+                reply = '';
+                break;
+              } else if (reply.startsWith(spoken)) {
+                reply = reply.substring(spoken.length).trimLeft();
+              }
+            }
+          }
+        }
+        if (reply.isEmpty) break;
+        add(AgentReplyItem(key, idx, reply, quiet: e['quiet'] == true));
+      case 'agent_message':
+        final voiceNote = e['outbound'] == true
+            ? null
+            : voiceClassifierNote(_s(e['agent_id']), _s(e['body']));
+        if (voiceNote != null) {
+          add(NoticeItem(key, idx, NoticeKind.voiceClassifier, voiceNote));
+          break;
+        }
+        final from = _s(e['agent_id']);
+        if (!from.startsWith('lane ')) {
+          add(AgentMessageItem(key, idx,
+              agentId: from,
+              body: _s(e['body']),
+              outbound: e['outbound'] == true,
+              at: e['at'] ?? e['created_at']));
+          break;
+        }
+        final notes = <LaneNote>[];
+        Map<String, dynamic>? reply;
+        if (e['outbound'] == true) {
+          reply = e;
+        } else {
+          var j = idx;
+          while (j < events.length &&
+              events[j]['kind'] == 'agent_message' &&
+              _s(events[j]['agent_id']) == from &&
+              events[j]['outbound'] != true) {
+            notes.add(LaneNote(
+                body: _s(events[j]['body']),
+                at: events[j]['at'] ?? events[j]['created_at']));
+            j++;
+          }
+          idx = j - 1;
+          if (j < events.length &&
+              events[j]['kind'] == 'agent_message' &&
+              _s(events[j]['agent_id']) == from &&
+              events[j]['outbound'] == true) {
+            reply = events[j];
+            idx = j;
+          }
+        }
+        // The daemon names lanes `lane «title»`; older events use the id.
+        var laneId = from.substring(5).trim();
+        if (laneId.length > 1 &&
+            laneId.startsWith('«') &&
+            laneId.endsWith('»')) {
+          laneId = laneId.substring(1, laneId.length - 1).trim();
+        }
+        LaneInfo? lane;
+        for (final l in ctx.lanes) {
+          if (l.id == laneId || l.title.trim() == laneId) lane = l;
+        }
+        final given = lane?.title.trim() ?? '';
+        add(LaneThreadItem(key, curIdx,
+            laneId: laneId,
+            title: given.isNotEmpty ? given : laneId,
+            notes: notes,
+            waiting: reply == null &&
+                notes.isNotEmpty &&
+                notes.last.body.contains('?') &&
+                lane?.status == 'running',
+            reply: reply == null ? null : _s(reply['body']),
+            replyAt: reply?['at'] ?? reply?['created_at'],
+            lane: lane));
+      case 'model_error':
+        final msg = _s(e['message']).trim();
+        var count = 1;
+        var look = idx + 1;
+        while (look < events.length) {
+          final nk = _s(events[look]['kind']);
+          if (nk == 'assistant_text' &&
+              _s(events[look]['text']).trim() == msg) {
+            look++;
+            continue;
+          }
+          if (nk == 'model_error' &&
+              _s(events[look]['message']).trim() == msg) {
+            count++;
+            idx = look;
+            look++;
+            continue;
+          }
+          break;
+        }
+        // Only the latest stop still needs the user; older ones were got past.
+        final latest = !events.skip(idx + 1).any((x) => const {
+              'user_input',
+              'assistant_text',
+              'tool_call'
+            }.contains(x['kind']));
+        add(ErrorRunItem(key, curIdx,
+            message: msg, count: count, latest: latest));
+      case 'profile_switched':
+        add(SignalItem(key, idx, SignalKind.profileSwitched, e));
+      case 'session_handoff':
+        add(SignalItem(key, idx, SignalKind.handoff, e));
+      case 'task_dispatched':
+        add(SignalItem(key, idx, SignalKind.taskDispatched, e));
+      case 'limit_wait':
+        add(SignalItem(key, idx, SignalKind.limitWait, e));
+      case 'limit_reached':
+        const later = {
+          'profile_switched',
+          'limit_wait',
+          'user_input',
+          'steer',
+          'assistant_text',
+        };
+        add(LimitItem(key, idx,
+            profile: _s(e['profile']),
+            resetsAt: (e['resets_at'] as num?)?.toInt() ?? 0,
+            options: [
+              for (final o in (e['options'] as List? ?? const [])) '$o'
+            ],
+            settled:
+                events.skip(idx + 1).any((x) => later.contains(x['kind']))));
+      case 'invalid_tool_call':
+        add(NoticeItem(key, idx, NoticeKind.invalidCall, _s(e['error']),
+            error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
+      case 'system_decision':
+        final step = _s(e['step']);
+        // Watch lines are part of the work, so they join the open run.
+        if (const {'watch_added', 'watch_removed', 'file_watch'}
+            .contains(step)) {
+          flushPending(key);
+          addEntry(
+              WatchEntry('watch-$key',
+                  step: step,
+                  reasoning: _s(e['reasoning']),
+                  at: e['at'] ?? e['created_at']),
+              key);
+          break;
+        }
+        if (step == 'interrupted') break;
+        if (isRestartNote(_s(e['reasoning']))) {
+          // One line per run of restart notices.
+          var prev = idx - 1;
+          while (prev >= 0 &&
+              const {'model_error', 'status'}.contains(events[prev]['kind'])) {
+            prev--;
+          }
+          if (prev >= 0 &&
+              events[prev]['kind'] == 'system_decision' &&
+              isRestartNote(_s(events[prev]['reasoning']))) {
+            break;
+          }
+          add(NoticeItem(key, idx, NoticeKind.restart,
+              'Snippet restarted mid-turn; the next message picks it up'));
+          break;
+        }
+        add(SystemLineItem(key, idx,
+            step: step,
+            reasoning: _s(e['reasoning']),
+            at: e['at'] ?? e['created_at']));
+      case 'turn_changes':
+        if (ctx.leadSession) break;
+        add(TurnChangesItem(key, idx, e));
+      case 'file_presented':
+        final file = (path: _s(e['path']), caption: _s(e['caption']));
+        final group = openFiles;
+        if (group != null && openFilesAt == items.length) {
+          group.add(file);
+          break;
+        }
+        final files = [file];
+        openFiles = files;
+        add(PresentedFilesItem(key, idx, files));
+        openFilesAt = items.length;
+      case 'artifact_presented':
+        final id = _s(e['id']);
+        final version = (e['version'] as num?)?.toInt() ?? 1;
+        add(ArtifactItem(key, idx,
+            id: id,
+            version: version,
+            title: _s(e['title']),
+            kind: _s(e['artifact_kind']),
+            caption: _s(e['caption']),
+            newest: version == newestArtifact[id],
+            display: e['display'] as String?));
+      case 'user_question':
+        String? answer;
+        for (var j = idx + 1; j < events.length; j++) {
+          final n = events[j];
+          if (n['kind'] == 'user_question') break;
+          if (n['kind'] == 'user_input' || n['kind'] == 'steer') {
+            final t = _s(n['text']);
+            if (t.trim().isNotEmpty) {
+              answer = t;
+              break;
+            }
+          }
+        }
+        // The open question lives in the answer bar until it is answered.
+        final laterQuestion =
+            events.skip(idx + 1).any((n) => n['kind'] == 'user_question');
+        if (answer == null && !laterQuestion && ctx.questionOpen) break;
+        add(QuestionRecordItem(key, idx, e, answer: answer));
+      case 'decision':
+        final line = decisionDenialLine(e);
+        if (line != null && line.isNotEmpty) {
+          add(NoticeItem(key, idx, NoticeKind.denied, line));
+        }
+      // lane_* live in the header pill, approval_request in the approval bar.
+      default:
+        break;
+    }
+  }
+  curIdx = events.length;
+  endTools('transcript-tools-tail');
+  // Coordination notices go last: the newest thing to happen to this agent.
+  for (var i = 0; i < ctx.agentEvents.length; i++) {
+    final ev = ctx.agentEvents[i];
+    final key = ev['event']?.toString() == 'dispatch'
+        ? 'agent-dispatch-$i-${ev['assignment']}'
+        : 'agent-message-$i-${ev['thread']}';
+    items.add(AgentEventItem(key, i, ev));
+  }
+  return SessionView(
+      items: items, liveRun: liveRun, finishedRuns: finishedRuns, dock: dock);
+}
+
+TranscriptItem? _envelopeItem(
+  Envelope envelope,
+  String key,
+  int idx,
+  List<Map<String, dynamic>> events,
+  SessionCtx ctx,
+  Set<int> staleStalls,
+  Set<String> superseded,
+) {
+  final parsed = envelope.parsed;
+  switch (envelope.kind) {
+    case EnvelopeKind.mission:
+      if (staleStalls.contains(idx)) {
+        return NoticeItem(key, idx, NoticeKind.stalledMission,
+            'Stalled, later updated: ${(parsed as MissionEnvelope).title}',
+            icon: 'alert-triangle');
+      }
+    case EnvelopeKind.direct:
+      final direct = parsed as DirectMessage;
+      // Your own plain message reads as your bubble, not a card.
+      if (direct.fromLabel == 'you' &&
+          !direct.isReply &&
+          !direct.urgent &&
+          parseTaskOffer(direct.body) == null &&
+          direct.body.trim().isNotEmpty) {
+        return UserTurnItem(key, idx, direct.body.trim(), direct: true);
+      }
+    case EnvelopeKind.ambientResume:
+      return NoticeItem(
+          key, idx, NoticeKind.ambientResume, 'Resumed after background noise');
+    case EnvelopeKind.routingNote:
+      final prevSwitched =
+          idx > 0 && events[idx - 1]['kind'] == 'profile_switched';
+      if (prevSwitched) return null;
+      return NoticeItem(key, idx, NoticeKind.routing, parsed as String,
+          icon: 'transfer');
+    case EnvelopeKind.ambientAlert:
+      return NoticeItem(key, idx, NoticeKind.ambientAlert,
+          'Voice classifier flagged out-of-context speech');
+    case EnvelopeKind.ambientCheckIn:
+      return NoticeItem(key, idx, NoticeKind.ambientCheckIn,
+          'Checked recent microphone activity');
+    case EnvelopeKind.ambientTurn:
+      final turn = parsed as AmbientTurn;
+      if (turn.ids.isNotEmpty && turn.ids.every(superseded.contains)) {
+        return null;
+      }
+      return AmbientTurnItem(key, idx, turn);
+    default:
+      break;
+  }
+  return EnvelopeItem(key, idx, kind: envelope.kind, parsed: parsed);
+}
+
+SharedArtifactItem? _sharedArtifact(
+    String key, int idx, String tool, dynamic result) {
+  if (toolBaseName(tool) != 'share_artifact') return null;
+  dynamic decoded = result;
+  if (result is String) {
+    try {
+      decoded = jsonDecode(result);
+    } catch (_) {
+      return null;
+    }
+  }
+  final data = ToolStep(tool: tool, result: decoded).data;
+  final artifact = data?['artifact'];
+  if (artifact is! Map || _s(artifact['id']).isEmpty) return null;
+  return SharedArtifactItem(key, idx,
+      session: _s(artifact['session']),
+      id: _s(artifact['id']),
+      version: (artifact['version'] as num?)?.toInt() ?? 1,
+      title: _s(artifact['title']),
+      kind: _s(artifact['kind']),
+      url: _s(artifact['url']),
+      to: _s(data?['to']));
+}
+
+String _s(dynamic v) => v?.toString() ?? '';
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+bool isSpeakTool(String n) => n == 'speak' || n.endsWith('__speak');
+
+bool isMetaTool(String raw) => switch (toolBaseName(raw)) {
+      'ask_user' ||
+      'delegate_task' ||
+      'cancel_delegated_task' ||
+      'monitor' ||
+      'present_file' =>
+        true,
+      _ => false,
+    };
+
+bool isRestartNote(String s) => s.trim().startsWith('Snippet restarted while');
+
+bool looksLikeQuestionAnswer(String text) {
+  final t = text.trim();
+  if (t.isEmpty) return false;
+  if (t == 'user skipped the question') return true;
+  return t.contains('\n→ ') || t.startsWith('→ ');
+}
+
+int? eventMs(Map<String, dynamic> e) {
+  final v = e['at_ms'];
+  return v is num ? v.toInt() : null;
+}
+
+DateTime? eventTime(Map<String, dynamic> e) {
+  final ms = eventMs(e);
+  if (ms != null && ms > 0) return DateTime.fromMillisecondsSinceEpoch(ms);
+  final raw = e['at'] ?? e['created_at'];
+  if (raw is num && raw > 0) {
+    return DateTime.fromMillisecondsSinceEpoch(
+        raw > 100000000000 ? raw.toInt() : (raw * 1000).toInt());
+  }
+  if (raw is String && raw.isNotEmpty) return DateTime.tryParse(raw)?.toLocal();
+  return null;
+}
+
+/// Time from the message before a run (events `[from, to)`) to the reply that
+/// ends it, from `at_ms` stamps; null when unstamped or under a second.
+Duration? transcriptRunDuration(
+    List<Map<String, dynamic>> events, int from, int to) {
+  int? start;
+  for (var i = from - 1; i >= 0 && start == null; i--) {
+    start = eventMs(events[i]);
+  }
+  int? end;
+  if (to < events.length && events[to]['kind'] == 'assistant_text') {
+    end = eventMs(events[to]);
+  }
+  for (var i = to - 1; i >= from && end == null; i--) {
+    end = eventMs(events[i]);
+  }
+  if (start == null || end == null || end - start < 1000) return null;
+  return Duration(milliseconds: end - start);
+}
+
+/// "Lead denied · cmd · 9:20" for a denial by an agent; null for anything a
+/// human or a rule decided, which needs no line.
+String? decisionDenialLine(Map<String, dynamic> e) {
+  final outcome = _s(e['outcome']).trim();
+  if (outcome.isEmpty) return null;
+  final byRaw = _s(e['by']).trim();
+  final humanActor = byRaw.isEmpty || byRaw == 'human' || byRaw == 'user';
+  final automatic = byRaw == 'rule' || _s(e['via']).trim() == 'rule';
+  if (outcome != 'denied' || humanActor || automatic) return null;
+  final actor = byRaw == 'lead' ? 'Lead' : byRaw;
+  final at = (e['at'] as num?)?.toInt() ?? 0;
+  var time = '';
+  if (at > 0) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000).toLocal();
+    time = '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+  final rawSummary = _s(e['summary']).trim();
+  final summary = rawSummary.isEmpty
+      ? _s(e['tool_name']).trim()
+      : ApprovalSummary.parse(rawSummary)
+          .shownCommand
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+  return [
+    '$actor denied',
+    if (summary.isNotEmpty) summary,
+    if (time.isNotEmpty) time,
+  ].join(' · ');
+}
