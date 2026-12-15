@@ -516,7 +516,8 @@ class ComposerTrayHeader extends StatelessWidget {
         ]),
         if (subtitle != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            padding:
+                EdgeInsets.fromLTRB(kMobile ? 0 : 4, 0, kMobile ? 0 : 4, 8),
             child: Text(subtitle!,
                 style: sans(15, height: 20 / 15, color: AppColors.fg3)),
           ),

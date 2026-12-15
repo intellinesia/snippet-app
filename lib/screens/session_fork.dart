@@ -71,7 +71,7 @@ class _SessionForkPanelState extends State<SessionForkPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: kMobile ? null : const BoxConstraints(minHeight: 64),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
               color: AppColors.surface2,

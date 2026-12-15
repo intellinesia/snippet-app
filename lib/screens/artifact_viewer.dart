@@ -1590,30 +1590,29 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
                 fullSize: true)),
       );
 
-  Widget _markdown(ArtifactVersion v) => _textBody(
-        v,
-        (text) => SingleChildScrollView(
+  Widget _markdown(ArtifactVersion v) => _textBody(v, (text) {
+        final body = SelectionArea(
+          child: MarkdownBody(
+              data: unicodeBulletsToMarkdown(text),
+              styleSheet: kMobile
+                  ? markdownStyle(context)
+                  : documentMarkdownStyle(context),
+              builders: {'pre': PreBlockBuilder()},
+              onTapLink: (_, href, __) => openMarkdownLink(href, context)),
+        );
+        return SingleChildScrollView(
           padding: kMobile
-              ? EdgeInsets.fromLTRB(S.s20, S.s16, S.s20, S.s32)
+              ? EdgeInsets.fromLTRB(M.gutter, S.s16, M.gutter, S.s32)
               : const EdgeInsets.fromLTRB(28, 30, 28, 48),
-          child: Center(
-            child: ConstrainedBox(
-              constraints:
-                  BoxConstraints(maxWidth: kMobile ? double.infinity : 720),
-              child: SelectionArea(
-                child: MarkdownBody(
-                    data: unicodeBulletsToMarkdown(text),
-                    styleSheet: kMobile
-                        ? markdownStyle(context)
-                        : documentMarkdownStyle(context),
-                    builders: {'pre': PreBlockBuilder()},
-                    onTapLink: (_, href, __) =>
-                        openMarkdownLink(href, context)),
-              ),
-            ),
-          ),
-        ),
-      );
+          // Phone: full width from the sub-bar's edge, not a centred float.
+          child: kMobile
+              ? SizedBox(width: double.infinity, child: body)
+              : Center(
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: body)),
+        );
+      });
 
   @override
   Widget build(BuildContext context) {
