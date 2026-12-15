@@ -52,8 +52,23 @@ class MK {
   /// Selected tab inside the iPhone glass bar.
   static const Color selectedTab = Color(0x6B000000);
 
-  /// iPhone glass fill and Android tonal indicator.
-  static const Color glassFill = Color(0x85343431);
+  /// True on a light theme, where glass and sheets take a light material.
+  static bool get light => AppColors.bg.computeLuminance() > 0.5;
+
+  /// iPhone glass fill: dark smoke on dark themes, frosted white on light
+  /// ones, so theme ink stays readable on it.
+  static Color get glassFill =>
+      light ? const Color(0xC7FBFBF8) : const Color(0x85343431);
+
+  /// iPhone floating sheet material, theme-aware like [glassFill].
+  static Color get sheetFill =>
+      light ? const Color(0xEBF6F6F3) : const Color(0xB830302D);
+
+  /// Lift under glass controls; lighter on light themes.
+  static Color get glassShadow =>
+      light ? const Color(0x24000000) : const Color(0x59000000);
+
+  /// Android tonal indicator.
   static Color get tonal =>
       Color.lerp(AppColors.surface3, AppColors.fg1, 0.06)!;
 

@@ -192,21 +192,30 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           PhoneReachPage(client: widget.client, agentId: a.id, name: _name))));
 
   Future<void> _more() async {
-    Widget tile(String v, String icon, String label) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: MkSheetTile(
-              icon: icon,
-              label: label,
-              onTap: () => Navigator.of(context).pop(v)),
-        );
+    MkSheetAction action(String v, String icon, String label,
+            {bool destructive = false}) =>
+        MkSheetAction(
+            icon: icon,
+            label: label,
+            destructive: destructive,
+            onTap: () => Navigator.of(context).pop(v));
+    final role = a.role.trim().isNotEmpty ? a.role.trim() : a.nameRole;
     final pick = await showMkSheet<String>(context,
-        builder: (_) => Column(mainAxisSize: MainAxisSize.min, children: [
-              tile('model', 'sliders', 'Model'),
-              tile('pause', _isPaused ? 'play' : 'pause',
-                  _isPaused ? 'Resume' : 'Pause'),
-              tile('rename', 'edit', 'Rename'),
-              tile('delete', 'trash', 'Delete'),
-            ]));
+        builder: (_) => MkSheetActions(
+              header: MkSheetHeader(
+                  title: _name,
+                  subtitle: role,
+                  leading: AgentMochi(a.id, size: 40)),
+              actions: [
+                action('model', 'sliders', 'Model'),
+                action('pause', _isPaused ? 'play' : 'pause',
+                    _isPaused ? 'Resume' : 'Pause'),
+                action('rename', 'edit', 'Rename'),
+              ],
+              danger: [
+                action('delete', 'trash', 'Delete', destructive: true),
+              ],
+            ));
     if (!mounted) return;
     switch (pick) {
       case 'model':

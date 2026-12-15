@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -743,7 +744,9 @@ Future<T?> showMkSheet<T>(
               height: a ? 4 : 5,
               margin: EdgeInsets.only(bottom: a ? 20 : 14),
               decoration: BoxDecoration(
-                color: a ? AppColors.fg4 : Colors.white.withValues(alpha: 0.3),
+                color: a
+                    ? AppColors.fg4
+                    : AppColors.fg1.withValues(alpha: MK.light ? 0.2 : 0.3),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -762,28 +765,29 @@ Future<T?> showMkSheet<T>(
         ],
       );
       if (a) {
-        return lockable(Padding(
-          padding: EdgeInsets.only(bottom: inset),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Color.lerp(AppColors.surface1, AppColors.surface2, 0.5),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            padding: EdgeInsets.fromLTRB(16, 14, 16, bottom + 20),
-            child: body,
+        // The fill runs under the keyboard inset too, so nothing behind the
+        // sheet (the tab strip) shows through while the keyboard moves.
+        return lockable(Container(
+          decoration: BoxDecoration(
+            color: Color.lerp(AppColors.surface1, AppColors.surface2, 0.5),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
+          padding: EdgeInsets.fromLTRB(16, 14, 16, max(inset, bottom) + 20),
+          child: body,
         ));
       }
+      // The card floats 8 off the screen edge and carries the home-indicator
+      // inset inside it, so it fully covers the floating composer beneath.
       return lockable(Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, (inset > 0 ? inset : bottom) + 8),
+        padding: EdgeInsets.fromLTRB(8, 0, 8, inset > 0 ? inset + 8 : 8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(38),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
             child: Container(
-              color: const Color(0xB830302D),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 22),
+              color: MK.sheetFill,
+              padding: EdgeInsets.fromLTRB(
+                  16, 10, 16, inset > 0 ? 22 : max(22.0, bottom)),
               child: body,
             ),
           ),
@@ -869,7 +873,7 @@ class MkSheetTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: kAndroidLook
                 ? AppColors.surface3
-                : Colors.white.withValues(alpha: 0.07),
+                : AppColors.fg1.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(28),
           ),
           child: stacked
@@ -891,4 +895,134 @@ class MkSheetTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A quiet row in a vertical sheet menu (agent More): 40 icon rail, label,
+/// no fill until pressed. [MkSheetTile] stays for two-up creation grids.
+class MkSheetAction extends StatelessWidget {
+  const MkSheetAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.destructive = false,
+  });
+  final String icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  /// Danger ink; callers set it apart with [MkSheetActions].
+  final bool destructive;
+
+  static double get height => kAndroidLook ? 56 : 52;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = destructive ? AppColors.danger : AppColors.fg1;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          splashFactory:
+              kAndroidLook ? InkRipple.splashFactory : NoSplash.splashFactory,
+          highlightColor: AppColors.fg1.withValues(alpha: 0.06),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: Row(children: [
+              SizedBox(
+                width: MK.rowAvatar,
+                child: Center(
+                    child: AppIcon(icon,
+                        size: 22,
+                        color: destructive ? ink : AppColors.fg2)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(label,
+                      style: sans(16, weight: W.label, color: ink)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A vertical sheet menu: optional context header, neutral actions, then
+/// destructive actions set apart by a hairline.
+class MkSheetActions extends StatelessWidget {
+  const MkSheetActions(
+      {super.key, required this.actions, this.danger = const [], this.header});
+  final List<MkSheetAction> actions;
+  final List<MkSheetAction> danger;
+
+  /// Who or what the actions apply to, e.g. an agent's face and name.
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) ...[header!, const SizedBox(height: 8)],
+          ...actions,
+          if (danger.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Container(height: 1, color: MK.hairline),
+            ),
+            ...danger,
+          ],
+        ],
+      );
+}
+
+/// The context line atop an action sheet: a 40 mark, a title and an
+/// optional subtitle.
+class MkSheetHeader extends StatelessWidget {
+  const MkSheetHeader(
+      {super.key, required this.title, this.subtitle, this.leading});
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          if (leading != null) ...[
+            SizedBox(
+                width: MK.rowAvatar,
+                height: MK.rowAvatar,
+                child: Center(child: leading)),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(17, weight: FontWeight.w600, color: AppColors.fg1)),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mkRowSub(color: AppColors.fg2)),
+              ],
+            ),
+          ),
+        ]),
+      );
 }
