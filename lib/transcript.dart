@@ -209,8 +209,7 @@ List<Widget> _groupLookups(List<Widget> rows) {
   }
 
   for (final r in rows) {
-    if (r is DenseToolRow &&
-        isLookupStep(ToolStep(tool: r.tool, args: r.args, result: r.result))) {
+    if (r is DenseToolRow && isLookupStep(r.step)) {
       run.add(r);
     } else {
       flush();
@@ -236,8 +235,7 @@ class _ExploreGroupState extends State<_ExploreGroup> {
   @override
   Widget build(BuildContext context) {
     final steps = [
-      for (final r in widget.rows)
-        ToolStep(tool: r.tool, args: r.args, result: r.result),
+      for (final r in widget.rows) r.step,
     ];
     final live = steps.any((s) => s.running);
     final searches = steps.where(isSearchStep).length;
@@ -327,24 +325,12 @@ class _FlatRow extends StatelessWidget {
 }
 
 class DenseToolRow extends StatefulWidget {
-  final String tool;
-  final dynamic args;
-  final dynamic result; // null while running
+  final ToolStep step;
   final bool? open;
   final ValueChanged<bool>? onOpenChanged;
-  final int? startMs;
-  final int? endMs;
-  const DenseToolRow(
-      {super.key,
-      required this.tool,
-      this.args,
-      this.result,
-      this.open,
-      this.onOpenChanged,
-      this.startMs,
-      this.endMs});
+  const DenseToolRow(this.step, {super.key, this.open, this.onOpenChanged});
 
-  bool get pending => result == null;
+  bool get pending => step.running;
 
   @override
   State<DenseToolRow> createState() => _DenseToolRowState();
@@ -354,10 +340,9 @@ class _DenseToolRowState extends State<DenseToolRow> {
   bool _localOpen = false;
   bool _touched = false;
 
-  ToolStep get _step =>
-      ToolStep(tool: widget.tool, args: widget.args, result: widget.result);
+  ToolStep get _step => widget.step;
 
-  bool get _isCommand => toolBaseName(widget.tool) == 'bash';
+  bool get _isCommand => toolBaseName(widget.step.tool) == 'bash';
 
   // A command still running starts open; a failed one stays folded like any
   // other step.
@@ -408,8 +393,8 @@ class _DenseToolRowState extends State<DenseToolRow> {
 
 /// The opened body of a tool row without its title, for lists that already name the step.
 Widget? toolRowBody(DenseToolRow r, {Color? fill}) {
-  final step = ToolStep(tool: r.tool, args: r.args, result: r.result);
-  final command = toolBaseName(r.tool) == 'bash';
+  final step = r.step;
+  final command = toolBaseName(step.tool) == 'bash';
   if (!toolHasDetail(step) && !(command && step.running && step.args is Map)) {
     return null;
   }
@@ -820,15 +805,7 @@ class ActivityFold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final steps = [
-      for (final r in rows.whereType<DenseToolRow>())
-        ToolStep(
-            tool: r.tool,
-            args: r.args,
-            result: r.result,
-            startMs: r.startMs,
-            endMs: r.endMs),
-    ];
+    final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
     if (!kMobile) {
       final dense = rows.whereType<DenseToolRow>().toList();
       // Plan and image rows ride along; the sentence is built from tool rows.

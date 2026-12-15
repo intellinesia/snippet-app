@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/tool_activity.dart';
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -48,10 +49,10 @@ void main() {
       theme: buildAppTheme(),
       home: Scaffold(
         body: CollapsedActivity(const [
-          DenseToolRow(
+          DenseToolRow(ToolStep(
               tool: 'read_file',
               args: {'path': 'a.dart'},
-              result: {'status': 'ok'}),
+              result: {'status': 'ok'})),
         ], took: const Duration(seconds: 42)),
       ),
     ));
