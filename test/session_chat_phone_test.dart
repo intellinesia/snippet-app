@@ -56,8 +56,15 @@ Future<_Socket> _pumpSession(WidgetTester tester, Map<String, dynamic> snap,
       onMenu: () {},
     ),
   ));
-  await tester.pump(const Duration(milliseconds: 200));
-  final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
+  _Socket? found;
+  for (var i = 0; i < 50 && found == null; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final s in sockets) {
+      if (s.uri.path.contains('attach')) found = s;
+    }
+  }
+  final attach = found ??
+      sockets.lastWhere((s) => s.uri.path.contains('attach'));
   attach.controller.add(jsonEncode({
     'wire': 'snapshot',
     'session_id': 'sess-r4',
@@ -69,6 +76,10 @@ Future<_Socket> _pumpSession(WidgetTester tester, Map<String, dynamic> snap,
   }
   return attach;
 }
+
+
+Finder _subtitle(String text) => find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.hint == text);
 
 void main() {
   testWidgets('running lanes do not revive the superseded batch pill',
@@ -82,10 +93,10 @@ void main() {
         {'id': 'l3', 'title': 'Old', 'status': 'cancelled', 'started_at': ''},
       ],
     });
-    expect(find.text('Running - proj'), findsOneWidget);
+    expect(_subtitle('Running - proj'), findsOneWidget);
     expect(find.text('2 lanes · 1 done'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -99,7 +110,7 @@ void main() {
     });
     expect(find.textContaining('lane'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -122,13 +133,13 @@ void main() {
         },
       ],
     });
-    expect(find.text('Needs you - proj'), findsOneWidget);
+    expect(_subtitle('Needs you - proj'), findsOneWidget);
     expect(find.text('Rook asks'), findsOneWidget);
     expect(find.text('waiting 2 min'), findsOneWidget);
     expect(find.text('Allow once'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
 }

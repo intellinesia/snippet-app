@@ -799,7 +799,6 @@ class _AccountsScreenState extends State<AccountsScreen> {
       SettingsHeader(
         back: _backTo('Accounts', _cancelAdd),
         title: 'Add ${kind.title} account',
-        subtitle: kind.footer,
         actions: [
           Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
         ],

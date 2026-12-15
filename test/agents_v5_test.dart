@@ -165,7 +165,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
 
-    testWidgets('shows the question, options and Skip/Send',
+    testWidgets('shows the question, options and Skip/answer',
         (t) async {
       final e = qev();
       final client = _QClient();
@@ -180,8 +180,7 @@ void main() {
       expect(find.text('Staging'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
-      expect(find.text('Send'), findsOneWidget);
-      expect(find.text('Answer'), findsNothing);
+      expect(find.text('Answer Staging'), findsOneWidget);
     });
 
     testWidgets('Skip posts the skipped marker for every question', (t) async {

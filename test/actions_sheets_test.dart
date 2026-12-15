@@ -46,6 +46,9 @@ Future<BuildContext> _pump(WidgetTester tester) async {
   return ctx;
 }
 
+Finder _handoffLabel(String label) => find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == label);
+
 void main() {
   testWidgets('toast action fires and dismisses', (tester) async {
     final ctx = await _pump(tester);
@@ -111,11 +114,11 @@ void main() {
     expect(find.text('Hand off'), findsOneWidget);
     await tester.tap(find.text('Hand off'));
     await tester.pump();
-    expect(find.text('Hand to Moss'), findsNothing);
+    expect(_handoffLabel('Hand off to Moss'), findsNothing);
     await tester.tap(find.text('Moss'));
     await tester.pump();
-    expect(find.text('Hand to Moss'), findsOneWidget);
-    expect(find.text('Note for Moss (optional)'), findsOneWidget);
+    expect(_handoffLabel('Hand off to Moss'), findsOneWidget);
+    expect(find.text('Note for Lead'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

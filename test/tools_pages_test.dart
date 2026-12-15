@@ -224,7 +224,8 @@ void main() {
         checkpoints: _cps(), onRewind: (_) {}, onFork: (_) {})));
     expect(find.text('Checkpoints \u00b7 4'), findsOneWidget);
     expect(find.text('Restore'), findsNWidgets(3));
-    expect(find.text('Fork'), findsNWidgets(3));
+    // Phone rows dropped Fork; forking lives on the session actions sheet.
+    expect(find.text('Fork'), findsNothing);
     await _settle(tester);
   });
 
@@ -241,9 +242,9 @@ void main() {
     await _settle(tester);
   });
 
-  testWidgets('task detail: short id and capitalised holder', (tester) async {
+  testWidgets('task detail: title and capitalised holder', (tester) async {
     await _phone(tester, TaskDetailScreen(client: _Daemon(), taskId: 't-244'));
-    expect(find.text('T-244'), findsOneWidget);
+    expect(find.text('Staging probe startup grace'), findsOneWidget);
     expect(find.text('Moss'), findsWidgets);
     await _settle(tester);
   });

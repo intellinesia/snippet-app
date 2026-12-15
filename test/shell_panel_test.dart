@@ -104,7 +104,7 @@ void main() {
       open: (_) => throw StateError('dialog must not dock'),
       child: Builder(builder: (context) { entry = context; return const SizedBox(); }),
     )));
-    presentScreen<void>(entry, purpose: ShellPanelPurpose.generic,
+    presentScreen<void>(entry,
       builder: (_, close) => TextButton(onPressed: close, child: const Text('dialog close')));
     await tester.pumpAndSettle();
     expect(find.byWidgetPredicate((w) => w is ModalBarrier && w.dismissible), findsWidgets);

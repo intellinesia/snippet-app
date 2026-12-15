@@ -78,6 +78,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(attachOpen(), isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
+    // Drain the SessionDiskCache debounce timer.
+    await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
 

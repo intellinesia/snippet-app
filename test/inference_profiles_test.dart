@@ -290,6 +290,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Name this account'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Personal');
+      await tester.pump();
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
 
@@ -299,14 +301,15 @@ void main() {
       );
       expect(find.text('Paste the Devin code'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'mobile-code-7');
+      await tester.pump();
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
 
       expect(
         client.completedCalls,
-        [('devin', 'd1', 'mobile-code-7', null)],
+        [('devin', 'd1', 'mobile-code-7', 'Personal')],
       );
-      expect(find.text('d1'), findsOneWidget);
+      expect(find.text('Personal'), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

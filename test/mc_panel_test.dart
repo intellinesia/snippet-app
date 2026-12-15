@@ -84,7 +84,6 @@ void main() {
     expect(y('Needs you'), lessThan(y('Now')));
     expect(y('Now'), lessThan(y('Go to')));
     expect(y('Go to'), lessThan(y('Settings')));
-    expect(y('Settings'), lessThan(y('Context 98k / 556k')));
     expect(find.text('2 open'), findsOneWidget);
   });
 

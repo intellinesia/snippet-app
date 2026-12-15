@@ -34,8 +34,15 @@ void main() {
       home: SessionScreen(
           client: client, sessionId: 'v', title: 'V', embedded: true),
     ));
-    await tester.pump(const Duration(milliseconds: 400));
-    final s = sockets.lastWhere((s) => s.uri.path.contains('attach'));
+    _Socket? found;
+    for (var i = 0; i < 50 && found == null; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      for (final s in sockets) {
+        if (s.uri.path.contains('attach')) found = s;
+      }
+    }
+    final s = found ??
+        sockets.lastWhere((s) => s.uri.path.contains('attach'));
     s._controller.add(jsonEncode({
       'wire': 'snapshot',
       'session_id': 'v',
@@ -58,6 +65,7 @@ void main() {
     expect(find.byType(ThinkingMarkdown), findsOneWidget);
     expect(find.byKey(const ValueKey('live-text')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('stream without voice flag stays an answer bubble', (tester) async {
@@ -66,6 +74,7 @@ void main() {
     expect(find.byKey(const ValueKey('live-text')), findsOneWidget);
     expect(find.byType(ThinkingMarkdown), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('quiet assistant_text renders dimmed', (tester) async {
@@ -76,6 +85,7 @@ void main() {
     expect(find.byType(QuietAside), findsOneWidget);
     expect(find.byType(ThinkingMarkdown), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 }
 

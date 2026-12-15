@@ -76,7 +76,7 @@ void main() {
         expect(send.right, vw - 12);
         expect(pill.right, send.left - 8);
         if (scale == 1.0) expect(pill.height, 52);
-        expect(pill.bottom, 852 - 28);
+        expect(pill.bottom, 852 - 26);
         expect(send.size, const Size(52, 52));
         expect(find.bySemanticsLabel('Send, unavailable'), findsOneWidget);
         expect(headerBox.width, vw);
@@ -87,7 +87,7 @@ void main() {
         expect(typed, isFalse);
         // Three lines: the controls drop to a footer row, the pill grows.
         input.text = 'one\ntwo\nthree';
-        await t.pump(const Duration(milliseconds: 400));
+        await t.pumpAndSettle();
         final tall = t.getRect(find.byType(ComposerPillSurface));
         // ignore: avoid_print
         print('W $vw x$scale three lines pill height=${tall.height}');

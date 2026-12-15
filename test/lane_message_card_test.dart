@@ -71,9 +71,16 @@ Future<void> _mount(WidgetTester t, List<Map<String, dynamic>> events,
       theme: buildAppTheme(),
       home: SessionScreen(
           client: _Client(), sessionId: 's1', title: 'Parity', onMenu: () {})));
-  await t.pump(const Duration(milliseconds: 200));
-  final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
-  attach.controller.add(jsonEncode({
+  _Socket? attach;
+  for (var i = 0; i < 50 && attach == null; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+    for (final s in sockets) {
+      if (s.uri.path.contains('attach')) attach = s;
+    }
+  }
+  final sock = attach ??
+      sockets.lastWhere((s) => s.uri.path.contains('attach'));
+  sock.controller.add(jsonEncode({
     'wire': 'snapshot',
     'session_id': 's1',
     'workspace': '/tmp/w',
@@ -89,6 +96,8 @@ Future<void> _mount(WidgetTester t, List<Map<String, dynamic>> events,
 
 Future<void> _unmount(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
+  // Drain the SessionDiskCache debounce timer.
+  await t.pump(const Duration(seconds: 3));
   DaemonClient.wsConnector = null;
   debugDefaultTargetPlatformOverride = null;
   t.view.resetPhysicalSize();

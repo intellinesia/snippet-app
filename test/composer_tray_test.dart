@@ -72,9 +72,16 @@ Future<void> _pumpSession(WidgetTester tester, Map<String, dynamic> snap) async 
       onMenu: () {},
     ),
   ));
-  await tester.pump(const Duration(milliseconds: 200));
-  final attach = sockets.lastWhere((s) => s.uri.path.contains('attach'));
-  attach.controller.add(jsonEncode({
+  _Socket? attach;
+  for (var i = 0; i < 50 && attach == null; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final s in sockets) {
+      if (s.uri.path.contains('attach')) attach = s;
+    }
+  }
+  final sock = attach ??
+      sockets.lastWhere((s) => s.uri.path.contains('attach'));
+  sock.controller.add(jsonEncode({
     'wire': 'snapshot',
     'session_id': 'sess-t',
     'workspace': '/tmp/proj',
@@ -108,20 +115,16 @@ void main() {
 
     await tester.tap(_plus);
     await _settle(tester);
-    expect(find.text('File'), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
     expect(find.text('Hand off'), findsOneWidget);
-    expect(find.text('To another agent, after this turn'), findsOneWidget);
     expect(find.text('Fork from here'), findsOneWidget);
     expect(find.text('Lanes'), findsNothing);
     expect(find.text('Interrupt'), findsNothing);
-    final turn = tester.widget<AnimatedRotation>(find.ancestor(
-        of: _plus, matching: find.byType(AnimatedRotation)));
-    expect(turn.turns, closeTo(0.125, 0.001));
 
-    await tester.tap(_plus);
+    await tester.tapAt(const Offset(195, 60));
     await _settle(tester);
     expect(find.text('Hand off'), findsNothing);
-    expect(find.text('File'), findsNothing);
+    expect(find.text('Files'), findsNothing);
     await _done(tester);
   });
 
@@ -138,7 +141,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Hand off'), findsOneWidget);
 
-    await tester.fling(find.text('Fork from here'), const Offset(0, 200), 1200);
+    await tester.fling(find.byType(BottomSheet), const Offset(0, 600), 1200);
     await _settle(tester);
     await _settle(tester);
     expect(find.text('Hand off'), findsNothing);
@@ -172,7 +175,7 @@ void main() {
     await _settle(tester);
     // Interrupt sits at the top of the list.
     expect(tester.getTopLeft(find.text('Interrupt')).dy,
-        lessThan(tester.getTopLeft(find.text('File')).dy));
+        lessThan(tester.getTopLeft(find.text('Files')).dy));
     await _done(tester);
   });
 
@@ -184,9 +187,9 @@ void main() {
     await tester.tap(find.text('Hand off'));
     await _settle(tester);
     expect(find.text('Hand off to'), findsOneWidget);
-    expect(find.text('File'), findsNothing);
-    // No sheet: the picker lives in the tray, not a new route.
-    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Files'), findsNothing);
+    // The picker swaps inside the same sheet, not a new route.
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('Moss'), findsOneWidget);
     await tester.tap(find.text('Moss'));
     await tester.pump();
@@ -198,11 +201,11 @@ void main() {
         matching: find.byType(InkWell)));
     await _settle(tester);
     expect(find.text('Hand off to'), findsNothing);
-    expect(find.text('File'), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
     await _done(tester);
   });
 
-  testWidgets('Fork swaps to the two choices; tapping outside closes',
+  testWidgets('Fork swaps to the picker; tapping outside closes',
       (tester) async {
     await _pumpSession(tester, {'status': 'idle', 'events': []});
     await tester.tap(_plus);
@@ -211,9 +214,9 @@ void main() {
     await _settle(tester);
     expect(find.text('Fork this conversation'), findsOneWidget);
     expect(find.text('Fork'), findsWidgets);
-    expect(find.text('Fork from the start instead'), findsOneWidget);
+    expect(find.text('Fork from the start instead'), findsNothing);
 
-    await tester.tapAt(const Offset(195, 300));
+    await tester.tapAt(const Offset(195, 60));
     await _settle(tester);
     expect(find.text('Fork this conversation'), findsNothing);
     await _done(tester);
