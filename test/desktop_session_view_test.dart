@@ -141,24 +141,20 @@ Future<void> _disposeSession(WidgetTester tester) async {
 
 List<Widget> _activityRows() => [
       for (var i = 0; i < 2; i++)
-        DenseToolRow(
-          tool: 'change_files',
-          args: {
-            'path': 'lib/f$i.dart',
-            'action': 'replace',
-            'find': 'a',
-            'with': 'b',
-          },
-          result: const {'status': 'ok'},
-        ),
+        DenseToolRow(ToolStep(tool: 'change_files', args: {
+          'path': 'lib/f$i.dart',
+          'action': 'replace',
+          'find': 'a',
+          'with': 'b',
+        }, result: const {
+          'status': 'ok'
+        })),
       for (var i = 0; i < 6; i++)
-        DenseToolRow(
-          tool: 'bash',
-          args: {'command': 'echo $i'},
-          result: const {
-            'data': {'exit_code': 0}
-          },
-        ),
+        DenseToolRow(ToolStep(tool: 'bash', args: {
+          'command': 'echo $i'
+        }, result: const {
+          'data': {'exit_code': 0}
+        })),
     ];
 
 void _usePhoneView() {
@@ -220,23 +216,19 @@ void main() {
       theme: buildAppTheme(),
       home: Scaffold(
         body: CollapsedActivity([
-          DenseToolRow(
-            tool: 'change_files',
-            args: const {
-              'path': 'lib/a.dart',
-              'action': 'replace',
-              'find': 'a',
-              'with': 'b',
-            },
-            result: const {'status': 'ok'},
-          ),
-          DenseToolRow(
-            tool: 'bash',
-            args: const {'command': 'echo hi'},
-            result: const {
-              'data': {'exit_code': 0}
-            },
-          ),
+          DenseToolRow(ToolStep(tool: 'change_files', args: const {
+            'path': 'lib/a.dart',
+            'action': 'replace',
+            'find': 'a',
+            'with': 'b',
+          }, result: const {
+            'status': 'ok'
+          })),
+          DenseToolRow(ToolStep(tool: 'bash', args: const {
+            'command': 'echo hi'
+          }, result: const {
+            'data': {'exit_code': 0}
+          })),
         ]),
       ),
     ));
@@ -276,9 +268,7 @@ void main() {
         body: CollapsedActivity(
           [
             DenseToolRow(
-              tool: 'bash',
-              args: {'command': 'flutter test'},
-            ),
+                ToolStep(tool: 'bash', args: {'command': 'flutter test'})),
           ],
           running: true,
         ),
@@ -421,33 +411,28 @@ void main() {
     await _pumpRows(
       tester,
       CollapsedActivity(const [
-        DenseToolRow(
-          tool: 'read_file',
-          args: {'path': 'lib/a.dart'},
-          result: {'status': 'ok'},
-        ),
-        DenseToolRow(
-          tool: 'change_files',
-          args: {
-            'path': 'lib/a.dart',
-            'action': 'replace',
-            'find': 'old',
-            'with': 'new',
+        DenseToolRow(ToolStep(
+            tool: 'read_file',
+            args: {'path': 'lib/a.dart'},
+            result: {'status': 'ok'})),
+        DenseToolRow(ToolStep(tool: 'change_files', args: {
+          'path': 'lib/a.dart',
+          'action': 'replace',
+          'find': 'old',
+          'with': 'new',
+        }, result: {
+          'status': 'ok'
+        })),
+        DenseToolRow(ToolStep(tool: 'bash', args: {
+          'command': 'flutter test test/work_notes_test.dart'
+        }, result: {
+          'status': 'ok',
+          'data': {
+            'exit_code': 0,
+            'duration_ms': 1400,
+            'stdout': '00:01 +7: All tests passed!',
           },
-          result: {'status': 'ok'},
-        ),
-        DenseToolRow(
-          tool: 'bash',
-          args: {'command': 'flutter test test/work_notes_test.dart'},
-          result: {
-            'status': 'ok',
-            'data': {
-              'exit_code': 0,
-              'duration_ms': 1400,
-              'stdout': '00:01 +7: All tests passed!',
-            },
-          },
-        ),
+        })),
       ]),
     );
 

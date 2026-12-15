@@ -19,7 +19,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     _dockRun = null;
     if (dock != null) {
       final startMs = dock.startMs;
-      final batch = ToolBatch(_phoneSteps(dock), running: true);
+      final batch = ToolBatch(dock.steps, running: true);
       _dockRun = DockRun(
           batch,
           startMs != null
@@ -83,12 +83,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     return out;
   }
-
-  // The phone pill and dock show steps without daemon stamps.
-  List<ToolStep> _phoneSteps(ToolRunItem run) => [
-        for (final s in run.steps)
-          ToolStep(tool: s.tool, args: s.args, result: s.result),
-      ];
 
   Widget _transcriptRow(
       TranscriptItem item, List<Map<String, dynamic>> events) {
@@ -349,7 +343,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   Widget _toolRun(ToolRunItem run) {
     if (kMobile && run.steps.isNotEmpty) {
-      final steps = _phoneSteps(run);
+      final steps = run.steps;
       return ActivityPill(
         agentId: _sessionAgentId ?? 'snippet',
         steps: steps,
@@ -389,12 +383,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   DenseToolRow _toolRow(String key, ToolStep step) => DenseToolRow(
+        step,
         key: ValueKey('tool-row-$key'),
-        tool: step.tool,
-        args: step.args,
-        result: step.result,
-        startMs: step.startMs,
-        endMs: step.endMs,
         open: _openToolRows.contains(key),
         onOpenChanged: (next) {
           if (!mounted) return;

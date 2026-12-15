@@ -188,10 +188,8 @@ void main() {
     });
 
     test('become one sentence naming the sender', () {
-      final sig =
-          envelopeSignal(parseCoordinationEnvelope(body)!, 'Lead');
-      expect(signalPlain(sig.text),
-          'Lead cancelled Daily LinkedIn sync');
+      final sig = envelopeSignal(parseCoordinationEnvelope(body)!, 'Lead');
+      expect(signalPlain(sig.text), 'Lead cancelled Daily LinkedIn sync');
       expect(sig.sub, 'Moot: run 3 completed.');
     });
 
@@ -246,8 +244,8 @@ void main() {
       expect(find.text('Rook to Moss'), findsOneWidget);
       expect(find.textContaining('moss'), findsNothing);
       expect(find.textContaining('lead'), findsNothing);
-      expect(find.text('Lead cancelled Sync', findRichText: true),
-          findsOneWidget);
+      expect(
+          find.text('Lead cancelled Sync', findRichText: true), findsOneWidget);
       expect(find.text('Moot.'), findsOneWidget);
     });
 
@@ -270,20 +268,20 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       await t.pumpWidget(wrap(CollapsedActivity(
         [
-          DenseToolRow(tool: 'change_files', args: const {
+          DenseToolRow(ToolStep(tool: 'change_files', args: const {
             'path': 'lib/a.dart',
             'action': 'replace',
             'find': 'a',
             'with': 'b'
           }, result: const {
             'status': 'ok'
-          }),
-          DenseToolRow(tool: 'bash', args: const {
+          })),
+          DenseToolRow(ToolStep(tool: 'bash', args: const {
             'command': 'flutter test test/a_test.dart'
           }, result: const {
             'status': 'ok',
             'data': {'exit_code': 0, 'stdout': '3 passed'}
-          }),
+          })),
         ],
         open: true,
         onOpenChanged: (_) {},
@@ -548,7 +546,8 @@ void main() {
       ToolStep(
           tool: 'bash',
           args: {
-            'command': "python3 - <<'E'\nassert old in s\nopen(p).read()\nE\ngrep -n foo bar"
+            'command':
+                "python3 - <<'E'\nassert old in s\nopen(p).read()\nE\ngrep -n foo bar"
           },
           result: 'ok'),
     ]);

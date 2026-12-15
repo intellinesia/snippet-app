@@ -59,8 +59,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
       );
 
   List<DenseToolRow> _rows(List<ToolStep> steps) => [
-        for (final s in steps)
-          DenseToolRow(tool: s.tool, args: s.args, result: s.result),
+        for (final s in steps) DenseToolRow(s),
       ];
 
   @override
@@ -80,8 +79,8 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
               padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
               child: Row(children: [
                 Text('Activity',
-                    style:
-                        sans(kMobile ? 20 : 16, weight: FontWeight.w600, color: AppColors.fg1)),
+                    style: sans(kMobile ? 20 : 16,
+                        weight: FontWeight.w600, color: AppColors.fg1)),
                 const Spacer(),
                 IconBtn('x',
                     size: 28,
@@ -100,8 +99,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
                     ? all
                     : all.sublist(all.length - _runCap);
                 return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                      gutter, S.s16, gutter, S.s16),
+                  padding: EdgeInsets.fromLTRB(gutter, S.s16, gutter, S.s16),
                   children: [
                     if (live != null && live.running) ...[
                       _label('Now'),

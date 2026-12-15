@@ -337,7 +337,8 @@ Widget _chatCardShell({
 }) {
   final cleanTitle = title?.trim() ?? '';
   final cleanBody = body?.trim() ?? '';
-  final hasBody = cleanTitle.isNotEmpty || cleanBody.isNotEmpty || child != null;
+  final hasBody =
+      cleanTitle.isNotEmpty || cleanBody.isNotEmpty || child != null;
   if (!kMobile) {
     return Container(
       width: double.infinity,
@@ -493,8 +494,7 @@ Widget _chatPill({
       decoration: BoxDecoration(
         color: kMobile && !primary ? AppColors.surface2 : bg,
         borderRadius: BorderRadius.circular(kMobile ? 6 : R.pill),
-        border:
-            kMobile && !primary ? Border.all(color: AppColors.line) : null,
+        border: kMobile && !primary ? Border.all(color: AppColors.line) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1215,10 +1215,11 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
       final res = _resultFor(status);
       if (res != null && res['status'] == 'error') failures++;
       rows.add(DenseToolRow(
+        ToolStep(
+            tool: name.isEmpty ? 'tool' : name,
+            args: _argsFor(name, summary),
+            result: res),
         key: ValueKey('agent-tool-$i-$name'),
-        tool: name.isEmpty ? 'tool' : name,
-        args: _argsFor(name, summary),
-        result: res,
         open: false,
         onOpenChanged: (_) {},
       ));
@@ -1375,10 +1376,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
       if (_s('task_title').isNotEmpty) _s('task_title'),
       if (_s('session_title').isNotEmpty) _s('session_title'),
     ].join(' \u00b7 ');
-    final counter =
-        total != null && total > 1 && index != null
-            ? (kMobile ? '$index of $total' : '$total waiting')
-            : null;
+    final counter = total != null && total > 1 && index != null
+        ? (kMobile ? '$index of $total' : '$total waiting')
+        : null;
     final asked = approvalTitle(widget.approval['title']);
     final reason = _s('reason');
     final ruleLabel = approvalRuleLabel(widget.approval['rule']);
@@ -1416,7 +1416,8 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
                       top: parsed.shownCommand.isNotEmpty ? 8 : 0),
                   child: Text(
                       [reason, context_].where((x) => x.isNotEmpty).join('\n'),
-                      style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
+                      style:
+                          sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
                 ),
               if (parsed.secrets.isNotEmpty)
                 Padding(
