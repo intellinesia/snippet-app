@@ -292,35 +292,94 @@ class _WakesScreenState extends State<WakesScreen> {
                 now: now),
           ]);
         }
+        final byOwner = <String, List<WakeEntry>>{};
+        for (final e in entries) {
+          byOwner.putIfAbsent(e.owner, () => []).add(e);
+        }
+        int rank(WakeEntry e) => e.enabled && e.status.live ? 0 : 1;
+        int time(WakeEntry e) => e.nextAt ?? 1 << 62;
+        int compareRows(WakeEntry x, WakeEntry y) {
+          final r = rank(x).compareTo(rank(y));
+          return r != 0 ? r : time(x).compareTo(time(y));
+        }
+
+        for (final rows in byOwner.values) {
+          rows.sort(compareRows);
+        }
+        final owners = byOwner.keys.toList()
+          ..sort((a, b) {
+            final aa = byOwner[a]!.first;
+            final bb = byOwner[b]!.first;
+            final r = rank(aa).compareTo(rank(bb));
+            return r != 0 ? r : time(aa).compareTo(time(bb));
+          });
         return page([
-          const MkSection('Wakes'),
-          MkList(children: [
-            Builder(
-                builder: (ctx) => MkRow(
-                    key: const Key('wake-new-row'),
-                    title: 'New wake',
-                    leading: AppIcon('plus', size: 18, color: AppColors.accent),
-                    titleColor: AppColors.accent,
-                    onTap: () => _newWake(ctx, agents))),
-            for (final e in entries)
-              WakePhoneRow(
-                  entry: e,
-                  ownerName: _name(e.owner, agents),
-                  actions: actions,
-                  now: now),
-          ]),
+          for (final owner in owners) ...[
+            WakeOwnerSection(_name(owner, agents), byOwner[owner]!.first),
+            MkList(children: [
+              for (final e in byOwner[owner]!)
+                WakePhoneRow(
+                    entry: e,
+                    ownerName: _name(e.owner, agents),
+                    actions: actions,
+                    now: now),
+            ]),
+          ],
         ]);
       },
     );
     final child = kMobile ? CardGroupScope(child: body) : body;
     if (widget.onBack == null) return child;
+    if (kMobile) {
+      final agents = _agents;
+      final page = MkPage(
+        title: title,
+        onBack: widget.onBack,
+        actions: [
+          if (!kAndroidLook && agents != null)
+            MkAction('plus', 'New wake', () => _newWake(context, agents)),
+        ],
+        bottomClearance: false,
+        slivers: [
+          SliverFillRemaining(hasScrollBody: true, child: child),
+        ],
+      );
+      if (!kAndroidLook || agents == null) return page;
+      return Stack(children: [
+        page,
+        Positioned(
+          right: 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
+          child: Builder(
+            builder: (ctx) => GestureDetector(
+              key: const Key('wake-new-fab'),
+              onTap: () => _newWake(ctx, agents),
+              child: Container(
+                width: MK.androidFab,
+                height: MK.androidFab,
+                decoration: BoxDecoration(
+                  color: AppColors.fg1,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [
+                    BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 6)),
+                  ],
+                ),
+                child: Center(
+                  child: AppIcon('plus', size: 24, color: AppColors.pageBg),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (kMobile)
-          SettingsHeader(title: title, compact: true, onBack: widget.onBack!)
-        else
-          NavBackRow(title: title, onBack: widget.onBack!),
+        NavBackRow(title: title, onBack: widget.onBack!),
         Expanded(child: child),
       ],
     );

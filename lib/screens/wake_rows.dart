@@ -118,10 +118,79 @@ Future<void> _runMenu(BuildContext ctx, WakeEntry e, WakeRowActions a,
   }
 }
 
-// ---- Phone: standard mobile-kit rows with wake-specific content ----
+// ---- Phone: owner sections with standard mobile-kit rows ----
 
-/// Phone row: title, type and status chips, then the owner, timetable and
-/// times as quieter lines; actions sit behind the overflow button.
+String wakeNaturalLine(WakeEntry e, DateTime now) {
+  final parts = <String>[];
+  if (e.detail.isNotEmpty) parts.add(e.detail);
+  if (!e.enabled) {
+    parts.add(
+        e.lastAt == null ? 'paused' : 'paused ${wakeTime(e.lastAt!, now)}');
+  } else if (e.lastAt != null) {
+    parts.add('last ran ${wakeTime(e.lastAt!, now)}');
+  }
+  if (parts.isEmpty && e.type == WakeType.once) {
+    parts.add('set by ${e.ownerKind}');
+  }
+  return parts.join(', ');
+}
+
+String wakeTrailingTime(WakeEntry e, DateTime now) {
+  if (!e.status.live) return e.status.label;
+  if (!e.enabled) return 'Paused';
+  final next = e.nextAt;
+  if (next == null) return '';
+  final t = wakeTime(next, now);
+  return t[0].toUpperCase() + t.substring(1);
+}
+
+/// Owner heading: the face or type glyph plus nickname, using MkSection metrics.
+class WakeOwnerSection extends StatelessWidget {
+  const WakeOwnerSection(this.owner, this.entry, {super.key});
+  final String owner;
+  final WakeEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: a
+            ? const EdgeInsets.fromLTRB(28, 20, 28, 8)
+            : const EdgeInsets.fromLTRB(20, 22, 20, 6),
+        child: Row(children: [
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: Center(child: WakeOwnerMark(entry, size: 18)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(owner,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: a
+                    ? sans(14, weight: W.label, color: AppColors.fg2)
+                    : sans(13, color: AppColors.fg3)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+Future<void> _confirmOneOff(
+    BuildContext ctx, WakeEntry e, WakeRowActions a) async {
+  final yes = await confirmAction(ctx,
+      title: 'Cancel this wake?',
+      body:
+          'The one-off wake will not fire. Keeping it leaves the wake unchanged.',
+      confirmLabel: 'Cancel wake');
+  if (yes) a.cancel!(e);
+}
+
+/// Phone row: type glyph, strong title, one natural subtitle and trailing time.
 class WakePhoneRow extends StatelessWidget {
   const WakePhoneRow({
     super.key,
@@ -144,69 +213,52 @@ class WakePhoneRow extends StatelessWidget {
         ? e.title
         : e.type == WakeType.once
             ? 'One-off wake'
-            : ownerName;
-    final meta = [
-      if (title != ownerName) ownerName,
-      if (e.detail.isNotEmpty) e.detail,
-    ].join(' · ');
-    final times = [
-      wakeNextText(e, now),
-      if (e.lastAt != null) 'last fired ${wakeTime(e.lastAt!, now)}',
-    ].where((s) => s.isNotEmpty).join(' · ');
-    final hasMenu = _menuItems(e, actions).isNotEmpty;
+            : 'Default wake';
+    final line = wakeNaturalLine(e, now);
+    final danger = e.error != null;
     return Builder(
       builder: (ctx) => MkRow(
         key: ValueKey(_rowKey(e)),
         title: title,
-        titleColor: live ? null : AppColors.fg3,
-        leading:
-            Opacity(opacity: live ? 1 : 0.5, child: WakeOwnerMark(e, size: 28)),
-        subtitleWidget: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              Tag(e.type.label,
-                  key: ValueKey('wake-type-${e.id}'),
-                  icon: wakeTypeIcon(e.type)),
-              Tag(e.status.label,
-                  key: ValueKey('wake-state-${e.id}'),
-                  tone: wakeStatusTone(e.status),
-                  dot: true),
-            ]),
-            if (meta.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: mkRowSub(color: AppColors.fg2)),
-            ],
-            if (times.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(times,
-                  key: ValueKey('wake-status-${e.id}'),
-                  maxLines: 2,
-                  style: mkRowSub()),
-            ],
-            if (e.error != null) ...[
-              const SizedBox(height: 2),
-              Text(e.error!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: mkRowSub(color: AppColors.danger)),
-            ],
-          ],
+        titleColor: live ? null : AppColors.fg2,
+        leading: Container(
+          width: kAndroidLook ? 40 : 30,
+          height: kAndroidLook ? 40 : 30,
+          decoration: BoxDecoration(
+            color: AppColors.surface3,
+            shape: kAndroidLook ? BoxShape.circle : BoxShape.rectangle,
+            borderRadius: kAndroidLook ? null : BorderRadius.circular(8),
+          ),
+          child: Center(
+            child: AppIcon(wakeTypeIcon(e.type),
+                key: ValueKey('wake-type-${e.id}'),
+                size: kAndroidLook ? 19 : 18,
+                color: live ? AppColors.fg2 : AppColors.fg3),
+          ),
         ),
-        trailing: hasMenu
-            ? IconBtn('more-horizontal',
-                key: ValueKey('wake-more-${e.id}'),
-                size: M.minTarget,
-                iconSize: 20,
-                tooltip: 'Wake actions',
-                onTap: () => _runMenu(ctx, e, actions))
-            : null,
+        subtitleWidget: line.isEmpty
+            ? null
+            : Text.rich(
+                TextSpan(style: mkRowSub(), children: [
+                  if (line.isNotEmpty) TextSpan(text: line),
+                  if (danger) ...[
+                    if (line.isNotEmpty) const TextSpan(text: ' · '),
+                    TextSpan(
+                        text: e.error!,
+                        style: mkRowSub(color: AppColors.danger)),
+                  ],
+                ]),
+                key: ValueKey('wake-status-${e.id}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+        time: wakeTrailingTime(e, now),
         onTap: actions.canOpen(e) ? () => actions.open!(ctx, e) : null,
-        onLongPress: hasMenu ? () => _runMenu(ctx, e, actions) : null,
+        onLongPress: actions.canCancel(e)
+            ? () => _confirmOneOff(ctx, e, actions)
+            : _menuItems(e, actions).isEmpty
+                ? null
+                : () => _runMenu(ctx, e, actions),
       ),
     );
   }

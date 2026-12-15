@@ -230,9 +230,10 @@ void main() {
       ];
       await _pump(tester, WakesScreen(client: c, embedded: true),
           scroll: false);
-      expect(find.text('Once'), findsOneWidget);
-      expect(find.text('Every'), findsOneWidget);
-      expect(find.text('Watch'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wake-type-f-1')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('wake-type-wake-scout')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wake-type-w-1')), findsOneWidget);
       expect(find.text('Schedules'), findsNothing);
       expect(find.textContaining('Scheduled'), findsNothing);
       // Soonest first: the one-off fires before the weekday wake; paused last.
@@ -241,15 +242,14 @@ void main() {
           tester.getTopLeft(find.byKey(ValueKey(k))).dy
       ];
       expect(y[0] < y[1] && y[1] < y[2], isTrue, reason: '$y');
-      // Phone: status is a chip, times sit on a secondary line.
-      expect(find.text('Pending'), findsNWidgets(2));
-      expect(find.text('fires today 10:30'), findsOneWidget);
-      expect(find.text('fires today 11:30 · last fired today 08:00'),
-          findsOneWidget);
+      // Phone: no chips; one natural line and a trailing time.
+      expect(find.text('Today 10:30'), findsOneWidget);
+      expect(find.text('Today 11:30'), findsOneWidget);
+      expect(find.textContaining('last ran today 08:00'), findsOneWidget);
       expect(find.text('Paused'), findsOneWidget);
-      expect(find.byKey(const ValueKey('wake-more-f-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wake-more-f-1')), findsNothing);
       expect(find.text('Lead'), findsOneWidget);
-      expect(find.text('Revenue Scout · poll every 10m'), findsOneWidget);
+      expect(find.text('Revenue Scout'), findsOneWidget);
     });
 
     phone('a cancelled one-off stays in the list as cancelled', (tester) async {
@@ -265,14 +265,14 @@ void main() {
       ];
       await _pump(tester, WakesScreen(client: c, embedded: true),
           scroll: false);
-      // Phone: cancel lives in the row's overflow sheet.
-      await tester.tap(find.byKey(const ValueKey('wake-more-f-2')));
+      // Phone: long-press goes straight to the destructive confirm.
+      await tester.longPress(find.byKey(const ValueKey('once-f-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel wake'));
+      await tester.tap(find.text('Cancel wake').last);
       await tester.pumpAndSettle();
       expect(c.deletedWakes, ['f-2']);
       expect(find.text('Cancelled'), findsOneWidget);
-      // Nothing left to do with it, so no overflow.
+      // Nothing left to do with it, and there is no visible overflow button.
       expect(find.byKey(const ValueKey('wake-more-f-2')), findsNothing);
     });
 
