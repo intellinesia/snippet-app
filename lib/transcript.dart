@@ -19,6 +19,7 @@ import 'models.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'tool_activity.dart';
+import 'chat/model/step.dart';
 import 'tool_views.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
@@ -151,17 +152,8 @@ class WorkLine extends StatelessWidget {
 }
 
 /// Steps that only look something up; a run of them folds into one group row.
-bool isLookupStep(ToolStep s) => switch (toolBaseName(s.tool)) {
-      'read_file' ||
-      'view_file' ||
-      'search_content' ||
-      'grep_search' ||
-      'find_by_name' ||
-      'list_dir' ||
-      'glob' =>
-        true,
-      _ => false,
-    };
+bool isLookupStep(ToolStep s) =>
+    const {StepKind.search, StepKind.read}.contains(stepKind(s));
 
 const double _rowGap = 2;
 
@@ -270,7 +262,8 @@ class _ExploreGroupState extends State<_ExploreGroup> {
                 style: kMobile
                     ? TextStyle(color: AppColors.fg3)
                     : TextStyle(
-                        color: AppColors.fg2, fontWeight: weightFor(FontWeight.w500))),
+                        color: AppColors.fg2,
+                        fontWeight: weightFor(FontWeight.w500))),
           ]),
         ),
         Reveal(
@@ -294,10 +287,7 @@ class _ExploreGroupState extends State<_ExploreGroup> {
   }
 }
 
-bool isSearchStep(ToolStep s) => switch (toolBaseName(s.tool)) {
-      'read_file' || 'view_file' || 'list_dir' => false,
-      _ => true,
-    };
+bool isSearchStep(ToolStep s) => stepKind(s) == StepKind.search;
 
 /// One flat line of the step list: title, trailing meta, live spinner.
 class _FlatRow extends StatelessWidget {
@@ -866,8 +856,7 @@ class ActivityFold extends StatelessWidget {
               open: open,
               onTap: onTap,
               took: took),
-          Reveal(
-              show: open, child: WorkSteps(rows: rows, header: false)),
+          Reveal(show: open, child: WorkSteps(rows: rows, header: false)),
           Reveal(
               show: running && !open,
               child: WorkSteps(rows: [rows.last], header: false)),

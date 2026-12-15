@@ -21,10 +21,6 @@ class DockRun {
   final DateTime startedAt;
 }
 
-/// Whether a finished step failed, by exit status or by what its output says.
-bool stepFailedOut(ToolStep s) =>
-    !s.running && (s.failed || verifyOutputFailed(s));
-
 class RunRing extends StatelessWidget {
   const RunRing({
     super.key,

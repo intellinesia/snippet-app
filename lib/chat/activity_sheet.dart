@@ -15,11 +15,11 @@ import '../platform.dart';
 import '../morph_sheet.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
+import 'model/step.dart';
 import '../tool_sheet.dart' show ToolBatch;
 import '../tool_views.dart';
 import '../transcript.dart' show TerminalBlock, isLookupStep, isSearchStep;
 import '../widgets.dart';
-import 'activity_dock.dart';
 import 'tool_call_row.dart';
 import '../mobile_kit/controls.dart'
     show MkFilter, MkFilterGroup, MkIconButton, MkPill;
@@ -367,15 +367,12 @@ const _kindLabel = {
   'other': 'Other',
 };
 
-String _kindOf(ToolStep s) {
-  final n = toolBaseName(s.tool);
-  if (n == 'bash') return 'cmd';
-  if (n == 'change_files') return 'edit';
-  if (isLookupStep(s) || n == 'view_image' || n == 'present_file') {
-    return 'read';
-  }
-  return 'other';
-}
+String _kindOf(ToolStep s) => switch (stepKind(s)) {
+      StepKind.command => 'cmd',
+      StepKind.edit => 'edit',
+      StepKind.search || StepKind.read => 'read',
+      StepKind.web || StepKind.other => 'other',
+    };
 
 /// The kit's tonal well: a 40 circle on Android, a 30 tile on iPhone.
 Widget _well({required Widget child, bool clip = false}) {
@@ -406,7 +403,7 @@ String _coreCommand(String raw) {
 
 /// The second line of a step row: the command or the path it touched.
 String? _stepSub(ToolStep s, String title) {
-  if (s.failed || stepFailedOut(s)) {
+  if (stepFailed(s)) {
     final e = _errorLines(s);
     if (e.isNotEmpty) return e.first.trim();
   }
@@ -496,7 +493,7 @@ class _Pill extends StatelessWidget {
 
 _Tone _stepTone(ToolStep s) {
   if (s.running) return _Tone.run;
-  if (stepFailedOut(s)) return _Tone.bad;
+  if (stepFailed(s)) return _Tone.bad;
   if (stepChip(s)?.tone == StepChipTone.ok) return _Tone.ok;
   return _Tone.neutral;
 }

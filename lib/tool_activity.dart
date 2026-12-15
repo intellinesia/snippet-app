@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'chat/model/step.dart' show stepFailed;
+
 import 'coordination_tool_views.dart';
 import 'tool_views.dart';
 
@@ -157,10 +159,7 @@ String toolVerb(String tool, {required bool running}) {
     'set_session_title' => ('Titled the chat', 'Titling the chat'),
     'ping_user' => ('Pinged you', 'Pinging you'),
     'update_brief' => ('Updated its brief', 'Updating its brief'),
-    'schedule_wake' || 'schedule_followup' => (
-        'Set a wake',
-        'Setting a wake'
-      ),
+    'schedule_wake' || 'schedule_followup' => ('Set a wake', 'Setting a wake'),
     'search_content' => ('Searched', 'Searching'),
     _ => (
         'Used ${toolTitle(tool).toLowerCase()}',
@@ -1136,16 +1135,14 @@ bool verifyOutputFailed(ToolStep step) {
   return _failureMarker.hasMatch(raw);
 }
 
-bool _stepFailed(ToolStep s) => s.failed || verifyOutputFailed(s);
-
 /// What a run of steps did, as one sentence plus an outcome word.
 WorkSummary describeWork(List<ToolStep> steps) {
   if (steps.isEmpty) return const WorkSummary('');
   final done = steps.where((s) => !s.running).toList();
   // Quiet rule: a failure the run got past is not worth a red word; only a
   // run that ends on a failed step reports it.
-  final rawFailures = done.where(_stepFailed).length;
-  final failures = done.isNotEmpty && !_stepFailed(done.last) ? 0 : rawFailures;
+  final rawFailures = done.where(stepFailed).length;
+  final failures = done.isNotEmpty && !stepFailed(done.last) ? 0 : rawFailures;
   var outcome =
       failures == 0 ? null : (failures == 1 ? 'failed' : '$failures failed');
   final emphasis = <String>[];

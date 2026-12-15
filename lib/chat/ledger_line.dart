@@ -9,11 +9,10 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../tool_activity.dart';
+import 'model/step.dart';
 import '../transcript.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
-
-enum LedgerKind { search, read, web, edit, command, other }
 
 class LedgerPhrase {
   const LedgerPhrase({
@@ -23,7 +22,7 @@ class LedgerPhrase {
     this.failures = 0,
   });
 
-  final LedgerKind kind;
+  final StepKind kind;
 
   /// Positions in the step list this phrase covers.
   final List<int> indices;
@@ -35,32 +34,10 @@ class LedgerPhrase {
   String? get failNote => failures > 0 ? '($failures failed)' : null;
 }
 
-bool _stepFailed(ToolStep s) => s.failed || verifyOutputFailed(s);
-
 /// Group key: the kind, plus the tool name for tools with no kind of their own.
-(LedgerKind, String) _kindOf(ToolStep s) {
-  final name = toolBaseName(s.tool);
-  switch (name) {
-    case 'search_content' ||
-          'grep_search' ||
-          'find_by_name' ||
-          'glob' ||
-          'list_dir':
-      return (LedgerKind.search, '');
-    case 'read_file' || 'view_file' || 'view_image':
-      return (LedgerKind.read, '');
-    case 'web_search' || 'web_read':
-      return (LedgerKind.web, '');
-    case 'change_files':
-      return (LedgerKind.edit, '');
-    case 'bash':
-      return switch (stepCommand(s)?.kind) {
-        CommandKind.search => (LedgerKind.search, ''),
-        CommandKind.read => (LedgerKind.read, ''),
-        _ => (LedgerKind.command, ''),
-      };
-  }
-  return (LedgerKind.other, name);
+(StepKind, String) _groupOf(ToolStep s) {
+  final kind = stepKind(s);
+  return (kind, kind == StepKind.other ? toolBaseName(s.tool) : '');
 }
 
 String _plural(int n, String one, String many) => n == 1 ? one : many;
@@ -78,24 +55,24 @@ String? _pathArg(ToolStep s) {
   return p.isEmpty ? null : p;
 }
 
-String _phraseText(LedgerKind kind, String tool, List<ToolStep> steps) {
+String _phraseText(StepKind kind, String tool, List<ToolStep> steps) {
   final n = steps.length;
   switch (kind) {
-    case LedgerKind.search:
+    case StepKind.search:
       final paths = {for (final s in steps) _pathArg(s)}..remove(null);
       if (n == 1 && paths.length == 1) {
         return 'searched ${_base(paths.single!)}';
       }
       if (n == 1) return 'searched the code';
       return 'searched $n places';
-    case LedgerKind.read:
+    case StepKind.read:
       final paths = {for (final s in steps) _pathArg(s) ?? ''}..remove('');
       if (paths.length == 1) return 'read ${_base(paths.single)}';
       final count = paths.isEmpty ? n : paths.length;
       return count == 1 ? 'read a file' : 'read $count files';
-    case LedgerKind.web:
+    case StepKind.web:
       return 'searched the web';
-    case LedgerKind.edit:
+    case StepKind.edit:
       final paths = <String>{
         for (final s in steps)
           for (final c in s.changes)
@@ -112,7 +89,7 @@ String _phraseText(LedgerKind kind, String tool, List<ToolStep> steps) {
       }
       final count = paths.isEmpty ? n : paths.length;
       return 'edited $count ${_plural(count, 'file', 'files')}';
-    case LedgerKind.command:
+    case StepKind.command:
       final tests =
           steps.where((s) => stepCommand(s)?.kind == CommandKind.test).length;
       if (tests == n) {
@@ -123,7 +100,7 @@ String _phraseText(LedgerKind kind, String tool, List<ToolStep> steps) {
         };
       }
       return n == 1 ? 'ran a command' : 'ran $n commands';
-    case LedgerKind.other:
+    case StepKind.other:
       final label = tool.replaceAll('_', ' ');
       return n == 1 ? 'used $label' : 'used $label $n times';
   }
@@ -132,9 +109,9 @@ String _phraseText(LedgerKind kind, String tool, List<ToolStep> steps) {
 /// Steps of one kind fold into one phrase, in order of first appearance, so
 /// a read-run-read-run loop reads as two phrases rather than four.
 List<LedgerPhrase> ledgerPhrases(List<ToolStep> steps) {
-  final groups = <(LedgerKind, String), List<int>>{};
+  final groups = <(StepKind, String), List<int>>{};
   for (var i = 0; i < steps.length; i++) {
-    groups.putIfAbsent(_kindOf(steps[i]), () => []).add(i);
+    groups.putIfAbsent(_groupOf(steps[i]), () => []).add(i);
   }
   final out = <LedgerPhrase>[];
   for (final e in groups.entries) {
@@ -145,19 +122,19 @@ List<LedgerPhrase> ledgerPhrases(List<ToolStep> steps) {
       kind: e.key.$1,
       indices: e.value,
       text: text,
-      failures: group.where(_stepFailed).length,
+      failures: group.where(stepFailed).length,
     ));
   }
   return out;
 }
 
-String _iconFor(LedgerKind k) => switch (k) {
-      LedgerKind.search => 'search',
-      LedgerKind.read => 'file-text',
-      LedgerKind.web => 'globe',
-      LedgerKind.edit => 'edit',
-      LedgerKind.command => 'terminal',
-      LedgerKind.other => 'activity',
+String _iconFor(StepKind k) => switch (k) {
+      StepKind.search => 'search',
+      StepKind.read => 'file-text',
+      StepKind.web => 'globe',
+      StepKind.edit => 'edit',
+      StepKind.command => 'terminal',
+      StepKind.other => 'activity',
     };
 
 /// The live label of the strip: what is happening now, by kind.
@@ -174,13 +151,13 @@ String ledgerLiveLabel(ToolStep s) {
       default:
     }
   }
-  return switch (_kindOf(s).$1) {
-    LedgerKind.edit => 'Editing',
-    LedgerKind.read => 'Reading',
-    LedgerKind.search => 'Searching',
-    LedgerKind.web => 'Searching the web',
-    LedgerKind.command => 'Running',
-    LedgerKind.other => toolSentenceParts(s, running: true).$1,
+  return switch (_groupOf(s).$1) {
+    StepKind.edit => 'Editing',
+    StepKind.read => 'Reading',
+    StepKind.search => 'Searching',
+    StepKind.web => 'Searching the web',
+    StepKind.command => 'Running',
+    StepKind.other => toolSentenceParts(s, running: true).$1,
   };
 }
 
@@ -557,17 +534,17 @@ class _LedgerGanttState extends State<LedgerGantt> {
           : _clock(Duration(milliseconds: ms));
     }
 
-    final tally = <LedgerKind, int>{};
+    final tally = <StepKind, int>{};
     for (final s in steps) {
-      tally.update(_kindOf(s).$1, (v) => v + 1, ifAbsent: () => 1);
+      tally.update(_groupOf(s).$1, (v) => v + 1, ifAbsent: () => 1);
     }
-    String noun(LedgerKind k, int c) => switch (k) {
-          LedgerKind.read => _plural(c, 'read', 'reads'),
-          LedgerKind.search => _plural(c, 'search', 'searches'),
-          LedgerKind.web => _plural(c, 'web lookup', 'web lookups'),
-          LedgerKind.edit => _plural(c, 'edit', 'edits'),
-          LedgerKind.command => _plural(c, 'command', 'commands'),
-          LedgerKind.other => _plural(c, 'other step', 'other steps'),
+    String noun(StepKind k, int c) => switch (k) {
+          StepKind.read => _plural(c, 'read', 'reads'),
+          StepKind.search => _plural(c, 'search', 'searches'),
+          StepKind.web => _plural(c, 'web lookup', 'web lookups'),
+          StepKind.edit => _plural(c, 'edit', 'edits'),
+          StepKind.command => _plural(c, 'command', 'commands'),
+          StepKind.other => _plural(c, 'other step', 'other steps'),
         };
     final el =
         widget.total ?? (t0 == null ? null : Duration(milliseconds: t1 - t0));
@@ -588,7 +565,7 @@ class _LedgerGanttState extends State<LedgerGantt> {
       final line = Padding(
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
         child: Row(children: [
-          AppIcon(_iconFor(_kindOf(s).$1), size: 14, color: AppColors.fg2),
+          AppIcon(_iconFor(_groupOf(s).$1), size: 14, color: AppColors.fg2),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(

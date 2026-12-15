@@ -2,8 +2,7 @@ import '../../tool_activity.dart';
 
 export '../../tool_activity.dart' show ToolStep;
 
-/// What a step does, for grouping and icons. Replaces `LedgerKind._kindOf`,
-/// the activity sheet's `_kindOf` and `isLookupStep`/`isSearchStep` in step 2.
+/// What a step does, for grouping, icons and the activity sheet filters.
 enum StepKind { search, read, web, edit, command, other }
 
 /// Where a step stands. `pending` is a call whose result never came because
@@ -34,11 +33,12 @@ StepKind stepKind(ToolStep s) {
   return StepKind.other;
 }
 
-/// The one failure predicate: exit status, error status, or a verify command
-/// whose output reports failures despite exiting 0.
 StepStatus stepStatus(ToolStep s, {bool live = true}) {
   if (s.running) return live ? StepStatus.running : StepStatus.pending;
-  return s.failed || verifyOutputFailed(s)
-      ? StepStatus.failed
-      : StepStatus.done;
+  return stepFailed(s) ? StepStatus.failed : StepStatus.done;
 }
+
+/// The one failure predicate: exit status, error status, or a verify command
+/// whose output reports failures despite exiting 0.
+bool stepFailed(ToolStep s) =>
+    !s.running && (s.failed || verifyOutputFailed(s));

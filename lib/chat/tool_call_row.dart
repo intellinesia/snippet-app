@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
+import 'model/step.dart';
 import '../tool_views.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -33,13 +34,11 @@ class ToolCallRow extends StatelessWidget {
   final bool showChevron;
   final EdgeInsetsGeometry? padding;
 
-  static bool failed(ToolStep step) => step.failed || verifyOutputFailed(step);
-
   static Widget stateIcon(ToolStep step, {String? kindIcon}) {
     if (step.running) {
       return Spinner(size: 13, color: AppColors.fg2);
     }
-    if (failed(step)) {
+    if (stepFailed(step)) {
       return AppIcon('x', size: 13, color: AppColors.fg3);
     }
     if (step.result != null) {
@@ -133,8 +132,8 @@ class ToolCallRow extends StatelessWidget {
             titleSpan(step),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: sans(desktop ? 12 : 14,
-                height: desktop ? 17 / 12 : 18.9 / 14),
+            style:
+                sans(desktop ? 12 : 14, height: desktop ? 17 / 12 : 18.9 / 14),
           ),
         ),
         if (meta.isNotEmpty) ...[
@@ -198,7 +197,7 @@ bool isGitTool(String tool) {
 /// One compact result sentence for a tool sub-row.
 String toolCallResultLine(ToolStep step) {
   if (step.running) return 'Running';
-  if (ToolCallRow.failed(step)) return 'Failed';
+  if (stepFailed(step)) return 'Failed';
   final chip = stepChip(step)?.text;
   if (chip != null && chip.isNotEmpty) return chip;
   final output = step.stdout
@@ -386,8 +385,7 @@ class _ToolCallGroupState extends State<ToolCallGroup> {
                 toolGroupSummary(steps, running: running),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12,
-                    color: running ? AppColors.fg1 : AppColors.fg2),
+                style: sans(12, color: running ? AppColors.fg1 : AppColors.fg2),
               ),
             ),
             if (took != null) ...[
