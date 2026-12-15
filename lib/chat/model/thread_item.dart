@@ -14,6 +14,7 @@ enum ThreadCardKind {
   taskResult,
   toolActivity,
   taskThread,
+  openThreads,
 }
 
 /// A forwarded message's origin and text, from the `forwarded_from` payload.

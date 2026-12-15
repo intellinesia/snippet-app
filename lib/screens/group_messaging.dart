@@ -8,6 +8,7 @@ import '../mobile_kit.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../open_threads/track_message.dart';
 import '../chat/choices.dart';
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
@@ -225,11 +226,13 @@ Future<void> openGroupThread(
   BuildContext context, {
   required DaemonClient client,
   required GroupSummary group,
+  String? focusEventId,
 }) async {
   if (kMobile) {
     Widget page(BuildContext _) => GroupThreadScreen(
           client: client,
           group: group,
+          focusEventId: focusEventId,
           onClose: () => Navigator.pop(context),
         );
     await Navigator.of(context).push<void>(AppPageRoute<void>(builder: page));
@@ -259,6 +262,7 @@ Future<void> openGroupThread(
     builder: (_, close) => GroupThreadScreen(
       client: client,
       group: group,
+      focusEventId: focusEventId,
       onClose: close,
       registerGroupReload: (reload) => reloadGroup = reload,
       showBack: false,
@@ -1024,6 +1028,7 @@ class GroupThreadScreen extends StatefulWidget {
     this.registerGroupReload,
     this.embedded = false,
     this.showBack = true,
+    this.focusEventId,
     @visibleForTesting this.voiceController,
     @visibleForTesting this.pickFiles,
   });
@@ -1036,6 +1041,9 @@ class GroupThreadScreen extends StatefulWidget {
   /// Nested under a host that already draws `NavBackRow`.
   final bool embedded;
   final bool showBack;
+
+  /// Scrolls to this message once it is loaded, e.g. from an Open thread.
+  final String? focusEventId;
 
   @visibleForTesting
   final VoiceNoteController? voiceController;
@@ -1151,6 +1159,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     if (_events.isNotEmpty) {
       _markUnreadBoundary();
       _jumpToBottom();
+      _applyFocus();
     }
     _input.addListener(_onInputChanged);
     _inputFocus.addListener(_onInputChanged);
@@ -1290,6 +1299,22 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     if (hadNew && !first && _bottom.stickToBottom) {
       _jumpToBottom(animated: true);
     }
+    _applyFocus();
+  }
+
+  String? _focusPending;
+
+  void _applyFocus() {
+    final id = _focusPending ??= widget.focusEventId;
+    if (id == null || id.isEmpty || !_events.any((e) => e.eventId == id)) {
+      return;
+    }
+    _focusPending = '';
+    // Two frames: the first layout of a new thread settles to the bottom.
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _scrollToMessage(id);
+            }));
   }
 
   String _rowIdFor(CoordinationEvent e) =>
@@ -2151,6 +2176,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     // The daemon allows unsend in archived groups too.
                     onUnsend: canUnsend(e) ? () => _unsend(e) : null,
+                    onTrack: mine && e.eventId.isNotEmpty
+                        ? () => unawaited(trackMessage(context,
+                            client: widget.client,
+                            event: e,
+                            nameOf: _agentName))
+                        : null,
                     onInfo: () => showGroupMessageInfo(
                       context,
                       event: e,

@@ -449,6 +449,7 @@ class RightTab {
           ShellPanelPurpose.pullRequests => 'pull-request',
           ShellPanelPurpose.wakes =>
             'calendar-clock',
+          ShellPanelPurpose.openThreads => 'list-checks',
           ShellPanelPurpose.autonomy => 'activity',
           ShellPanelPurpose.file => 'file',
           ShellPanelPurpose.changes => 'file-diff',
@@ -459,6 +460,7 @@ class RightTab {
               'board' => 'kanban',
               'memory' => 'book',
               'wakes' => 'clock',
+              'threads' => 'list-checks',
               'autonomy' => 'activity',
               'reach' => 'bell',
               'tasks' => 'task',

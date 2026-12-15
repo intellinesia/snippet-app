@@ -63,6 +63,7 @@ import 'mission_board_panel.dart';
 import 'pull_requests.dart';
 import 'session_list_row.dart' show sessionNeedsYou, shellNeedsYouCount;
 import 'artifact_viewer.dart' show SessionDeliverables;
+import 'open_threads_screen.dart';
 import 'wakes_screen.dart';
 import 'workspace_tab.dart';
 import 'settings_overlay.dart';
@@ -1085,6 +1086,8 @@ class _DesktopShellState extends State<DesktopShell>
       cmd('home', 'home', 'Home', _openHomeTab,
           subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount need you' : '',
           keywords: const ['needs you', 'working', 'today']),
+      cmd('open-threads', 'list-checks', 'Open threads', _openThreadsTab,
+          keywords: const ['loose ends', 'follow up', 'tracked', 'asked']),
       cmd('lead', 'layers', 'Lead',
           _openLeadTab,
           subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount need you' : '',

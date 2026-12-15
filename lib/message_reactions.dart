@@ -557,6 +557,7 @@ Future<void> showMessageContextMenu(
   ValueChanged<String>? onReact,
   VoidCallback? onInfo,
   VoidCallback? onUnsend,
+  VoidCallback? onTrack,
 }) async {
   // One menu at a time: a second right-click while open must not stack another.
   if (_messageMenuOpen) return;
@@ -570,6 +571,7 @@ Future<void> showMessageContextMenu(
           if (onReply != null) ('reply', 'reply', 'Reply'),
           if (onInfo != null) ('info', 'info', 'Message info'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
+          if (onTrack != null) ('track', 'list-checks', 'Track'),
           if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
         ]);
   } finally {
@@ -582,6 +584,8 @@ Future<void> showMessageContextMenu(
     onInfo?.call();
   } else if (picked == 'unsend') {
     onUnsend?.call();
+  } else if (picked == 'track') {
+    onTrack?.call();
   } else if (picked == 'copy') {
     await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) toast(context, 'Copied');
@@ -929,6 +933,7 @@ class MessageBubbleInteractive extends StatefulWidget {
     this.onReact,
     this.onInfo,
     this.onUnsend,
+    this.onTrack,
     this.focusBuilder,
     required this.builder,
   });
@@ -941,6 +946,9 @@ class MessageBubbleInteractive extends StatefulWidget {
 
   /// Offered only while the message may still be unsent.
   final VoidCallback? onUnsend;
+
+  /// Offered on the user's own messages that an agent may owe a reply to.
+  final VoidCallback? onTrack;
   final WidgetBuilder? focusBuilder;
   final Widget Function(
           BuildContext context, VoidCallback openActions, GlobalKey bubbleKey)
@@ -1032,6 +1040,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
         onReact: widget.onReact,
         onInfo: widget.onInfo,
         onUnsend: widget.onUnsend,
+        onTrack: widget.onTrack,
       );
     });
   }
@@ -1055,6 +1064,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       onReact: react,
       onInfo: widget.onInfo,
       onUnsend: widget.onUnsend,
+      onTrack: widget.onTrack,
       quickReactions: react != null ? kMessageReactions : const [],
       moreReactions: react != null ? kMoreReactions : const [],
     );

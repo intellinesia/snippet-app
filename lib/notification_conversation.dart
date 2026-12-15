@@ -6,15 +6,17 @@ import 'screens/group_messaging.dart' show openGroupThread;
 Future<bool> openNotificationConversation(
   BuildContext context,
   DaemonClient client,
-  String threadId,
-) async {
+  String threadId, {
+  String? focusEventId,
+}) async {
   if (threadId.startsWith('group:')) {
     final groups = await client.groupsIncludingArchived();
     if (!context.mounted) return false;
     final id = threadId.substring('group:'.length);
     for (final g in groups) {
       if (g.id == id || g.id == threadId) {
-        openGroupThread(context, client: client, group: g);
+        openGroupThread(context,
+            client: client, group: g, focusEventId: focusEventId);
         return true;
       }
     }
@@ -28,7 +30,8 @@ Future<bool> openNotificationConversation(
           client: client,
           agentId: thread.peerId,
           agentName: thread.title,
-          initialUnread: thread.unread);
+          initialUnread: thread.unread,
+          focusEventId: focusEventId);
       return true;
     }
   }

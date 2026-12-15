@@ -65,6 +65,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onOpenAgent,
     this.onOpenLead,
     this.onAllAgents,
+    this.onOpenThreads,
     this.unread = const {},
     this.onArtifacts,
     this.onProfile,
@@ -88,6 +89,9 @@ class QuietHomeScreen extends StatefulWidget {
   final void Function(CoordinationAgent a)? onOpenAgent;
   final VoidCallback? onOpenLead;
   final VoidCallback? onAllAgents;
+
+  /// Opens the Open threads list; the home row shows only with a count.
+  final VoidCallback? onOpenThreads;
 
   /// Agent id to unread messages in your chat with it.
   final Map<String, int> unread;
@@ -359,6 +363,28 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           ));
         }
       }
+    }
+    final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
+    final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
+    if (f == HomeFilter.all && looseOpen + looseAsked > 0 && w.onOpenThreads != null) {
+      body.add(const SizedBox(height: 8));
+      body.add(MarkRow(
+        key: const ValueKey('home-open-threads'),
+        mark: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+              color: AppColors.surface2, shape: BoxShape.circle),
+          child: Center(
+              child: AppIcon('list-checks', size: 20, color: AppColors.fg2)),
+        ),
+        title: 'Open threads',
+        sub: looseAsked > 0
+            ? '${looseOpen + looseAsked} open \u00b7 $looseAsked asked you'
+            : '${looseOpen + looseAsked} open',
+        time: '${looseOpen + looseAsked}',
+        onTap: w.onOpenThreads,
+      ));
     }
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();

@@ -23,6 +23,8 @@ class FocusInfo extends FocusOutcome {}
 
 class FocusUnsend extends FocusOutcome {}
 
+class FocusTrack extends FocusOutcome {}
+
 class FocusReact extends FocusOutcome {
   FocusReact(this.emoji);
   final String emoji;
@@ -40,6 +42,7 @@ Future<void> showMessageFocusOverlay(
   ValueChanged<String>? onReact,
   VoidCallback? onInfo,
   VoidCallback? onUnsend,
+  VoidCallback? onTrack,
   List<String> quickReactions = const [],
   List<(String, String)> moreReactions = const [],
 }) async {
@@ -58,6 +61,7 @@ Future<void> showMessageFocusOverlay(
         showCopy: hasCopy,
         showInfo: onInfo != null,
         showUnsend: onUnsend != null,
+        showTrack: onTrack != null,
         quickReactions: showReactions ? quickReactions : const [],
         showMoreButton: showReactions && moreReactions.isNotEmpty,
         onDismiss: () => Navigator.of(routeContext).pop(),
@@ -75,6 +79,8 @@ Future<void> showMessageFocusOverlay(
       onInfo?.call();
     case FocusUnsend():
       onUnsend?.call();
+    case FocusTrack():
+      onTrack?.call();
     case FocusReact(:final emoji):
       onReact?.call(emoji);
     case FocusMore():
@@ -257,6 +263,7 @@ class MessageFocusOverlay extends StatelessWidget {
     required this.showCopy,
     required this.showInfo,
     this.showUnsend = false,
+    this.showTrack = false,
     required this.quickReactions,
     required this.showMoreButton,
     required this.onDismiss,
@@ -271,6 +278,7 @@ class MessageFocusOverlay extends StatelessWidget {
   final bool showCopy;
   final bool showInfo;
   final bool showUnsend;
+  final bool showTrack;
   final List<String> quickReactions;
   final bool showMoreButton;
   final VoidCallback onDismiss;
@@ -297,6 +305,7 @@ class MessageFocusOverlay extends StatelessWidget {
         (showCopy ? 1 : 0) +
         (showInfo ? 1 : 0) +
         (showUnsend ? 1 : 0) +
+        (showTrack ? 1 : 0) +
         (deskMore ? 1 : 0);
     final hasActions = actionCount > 0;
     final actionsHeight = actionCount == 0
@@ -477,11 +486,13 @@ class MessageFocusOverlay extends StatelessWidget {
                         showCopy: showCopy,
                         showInfo: showInfo,
                         showUnsend: showUnsend,
+                        showTrack: showTrack,
                         showMore: deskMore,
                         onReply: () => onPick(FocusReply()),
                         onCopy: () => onPick(FocusCopy()),
                         onInfo: () => onPick(FocusInfo()),
                         onUnsend: () => onPick(FocusUnsend()),
+                        onTrack: () => onPick(FocusTrack()),
                         onMore: () => onPick(FocusMore()),
                       ),
                     ),
@@ -608,6 +619,8 @@ class _ActionsCard extends StatelessWidget {
     required this.onInfo,
     this.showUnsend = false,
     this.onUnsend,
+    this.showTrack = false,
+    this.onTrack,
     this.showMore = false,
     this.onMore,
   });
@@ -620,6 +633,8 @@ class _ActionsCard extends StatelessWidget {
   final VoidCallback onInfo;
   final bool showUnsend;
   final VoidCallback? onUnsend;
+  final bool showTrack;
+  final VoidCallback? onTrack;
   final bool showMore;
   final VoidCallback? onMore;
 
@@ -644,6 +659,11 @@ class _ActionsCard extends StatelessWidget {
                     label: 'Message info',
                     icon: SolarIcons.info,
                     onTap: onInfo),
+              if (showTrack && onTrack != null)
+                _ActionRow(
+                    label: 'Track',
+                    icon: SolarIcons.listChecks,
+                    onTap: onTrack!),
               if (showMore && onMore != null)
                 _ActionRow(
                     label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
@@ -680,6 +700,12 @@ class _ActionsCard extends StatelessWidget {
           label: 'Message info',
           icon: SolarIcons.info,
           onTap: onInfo,
+        ),
+      if (showTrack && onTrack != null)
+        _ActionRow(
+          label: 'Track',
+          icon: SolarIcons.listChecks,
+          onTap: onTrack!,
         ),
       if (showUnsend && onUnsend != null)
         _ActionRow(

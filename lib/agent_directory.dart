@@ -18,7 +18,8 @@ const coordinationAgentsSwrKey = 'coordination-agents';
 /// SWR already refreshes on cold start, app resume and socket reconnect. Agent
 /// build completion is asynchronous, so creation flows additionally use
 /// [awaitAgentBuild] below; ordinary coordination traffic must not refetch the
-/// whole directory.
+/// whole directory. Open-thread mutations do, because they change the counts
+/// the home and agent badges render.
 Swr<List<CoordinationAgent>> watchCoordinationAgents(
   DaemonClient client, {
   VoidCallback? onChange,
@@ -27,7 +28,7 @@ Swr<List<CoordinationAgent>> watchCoordinationAgents(
       client: client,
       key: coordinationAgentsSwrKey,
       fetch: client.coordinationAgents,
-      revalidateOn: (_) => false,
+      revalidateOn: (event) => event['kind'] == 'open_thread',
       // Resume must never be skipped: closing and reopening the app is the
       // recovery path for an agent that finished building while it was away.
       dedupe: Duration.zero,

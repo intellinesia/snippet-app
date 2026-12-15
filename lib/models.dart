@@ -1385,6 +1385,9 @@ String shortAgentName(String n) {
   return (i > 0 ? n.substring(0, i) : n).trim();
 }
 
+int _looseCount(Object? m, String k) =>
+    m is Map && m[k] is num ? (m[k] as num).toInt() : 0;
+
 /// A specialized worker identity in the SQLite coordination directory.
 class CoordinationAgent {
   final String id;
@@ -1404,6 +1407,10 @@ class CoordinationAgent {
 
   /// Open questions plus tasks awaiting the user's verdict; 0 when absent.
   final int needsYou;
+
+  /// Tracked open threads: waiting on the agent, and chased to the user.
+  final int looseOpen;
+  final int looseAsked;
 
   /// What the UI shows: the nickname when one is set, else the name.
   String get displayName => nickname ?? fullName;
@@ -1482,6 +1489,8 @@ class CoordinationAgent {
         lastMessage = AgentLastMessage.tryParse(j['last_message']),
         presence = AgentPresence.tryParse(j['presence']),
         needsYou = (j['needs_you'] as num?)?.toInt() ?? 0,
+        looseOpen = _looseCount(j['loose_ends'], 'open'),
+        looseAsked = _looseCount(j['loose_ends'], 'asked'),
         taskCounts = j['task_counts'] is Map
             ? {
                 for (final e in (j['task_counts'] as Map).entries)
