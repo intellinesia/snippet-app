@@ -42,7 +42,7 @@ Future<void> _openActions(WidgetTester tester, TargetPlatform platform) async {
   await _pump(tester);
   await tester.tap(find.text('Action session').first);
   await _pump(tester);
-  expect(find.text('Wakes and schedule'), findsOneWidget);
+  expect(find.text('Wakes'), findsOneWidget);
 }
 
 void _sessionUnchanged(WidgetTester tester) {
@@ -91,7 +91,8 @@ void main() {
               find.descendant(
                   of: find.byType(Drawer), matching: find.text('Coordinator')),
               findsOneWidget);
-          expect(find.text('Scheduled'), findsOneWidget);
+          expect(find.text('All wakes'), findsOneWidget);
+          expect(find.text('Scheduled'), findsNothing);
           expect(
               find.descendant(
                   of: find.byType(Drawer), matching: find.text('Tasks')),
@@ -112,7 +113,7 @@ void main() {
     await _openActions(tester, TargetPlatform.android);
     await tester.binding.handlePopRoute();
     await _pump(tester);
-    expect(find.text('Wakes and schedule'), findsNothing);
+    expect(find.text('Wakes'), findsNothing);
     _sessionUnchanged(tester);
     await tester.binding.handlePopRoute();
     await _pump(tester);
@@ -148,15 +149,15 @@ void main() {
       expect(find.byType(ProcessesScreen), findsNothing);
       // Back from Processes lands on the Workspace page, not the root.
       expect(find.text('Git'), findsOneWidget);
-      expect(find.text('Wakes and schedule'), findsNothing);
+      expect(find.text('Wakes'), findsNothing);
       _sessionUnchanged(tester);
       await back(find.byType(Scaffold).last);
       expect(find.text('Git'), findsNothing);
-      expect(find.text('Wakes and schedule'), findsOneWidget);
+      expect(find.text('Wakes'), findsOneWidget);
       _sessionUnchanged(tester);
       await tester.binding.handlePopRoute();
       await _pump(tester);
-      expect(find.text('Wakes and schedule'), findsNothing);
+      expect(find.text('Wakes'), findsNothing);
       _sessionUnchanged(tester);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

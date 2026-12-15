@@ -13,8 +13,7 @@ typedef SettingsPageRow = ({
 });
 
 /// The settings pages in their 4 groups (spec D2): This machine, Models,
-/// Agents, This device. Scheduled is its own row even though its body lives
-/// beside the wakes screens.
+/// Agents, This device.
 const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
   (
     'This machine',
@@ -69,12 +68,6 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
         page: SettingsPage.wakes,
         label: 'Wakes',
         icon: 'repeat',
-        iconData: null,
-      ),
-      (
-        page: SettingsPage.scheduled,
-        label: 'Scheduled',
-        icon: 'scheduled',
         iconData: null,
       ),
       (
@@ -152,13 +145,9 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     'What agents remember between sessions',
     ['remember'],
   ),
-  SettingsPage.scheduled: (
-    'Recurring jobs and when they next run',
-    ['recurring', 'cron'],
-  ),
   SettingsPage.wakes: (
     'When agents wake up on their own',
-    ['wake', 'schedule', 'agents'],
+    ['wake', 'schedule', 'recurring', 'cron', 'once', 'watch', 'agents'],
   ),
   SettingsPage.vault: (
     'Secrets agents use without seeing them',

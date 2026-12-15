@@ -1199,7 +1199,7 @@ class _SessionActionsPanel extends StatefulWidget {
   final VoidCallback onDeliverables;
   final VoidCallback? onPullRequests;
   final VoidCallback onProcesses;
-  final VoidCallback onRecurring;
+  final VoidCallback onAllWakes;
   final VoidCallback? onTasks;
   final VoidCallback onCompact;
   final VoidCallback onCheckpoints;
@@ -1252,7 +1252,7 @@ class _SessionActionsPanel extends StatefulWidget {
     required this.onDeliverables,
     this.onPullRequests,
     required this.onProcesses,
-    required this.onRecurring,
+    required this.onAllWakes,
     this.onTasks,
     required this.onCompact,
     required this.onCheckpoints,
@@ -1451,10 +1451,10 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
         _prow('git-fork', 'Fork from here', 'A new session; this one stays',
             widget.onFork),
       if (widget.onWakes != null)
-        _prow('calendar-clock', 'Wakes and schedule',
-            'Wake times and recurring jobs', widget.onWakes),
-      _prow('scheduled', 'Scheduled', 'Recurring jobs on this machine',
-          widget.onRecurring),
+        _prow('calendar-clock', 'Wakes', 'When this session wakes on its own',
+            widget.onWakes),
+      _prow('repeat', 'All wakes', 'Every wake on this machine',
+          widget.onAllWakes),
     ];
     final auto = _auto;
     final resume = _resume;
@@ -1598,10 +1598,10 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
             detail: 'Work on the board and its reviews',
             onTap: widget.onTasks),
       _row(
-          icon: 'scheduled',
-          label: 'Scheduled',
-          detail: 'Recurring jobs on this machine',
-          onTap: widget.onRecurring),
+          icon: 'repeat',
+          label: 'All wakes',
+          detail: 'Every wake on this machine',
+          onTap: widget.onAllWakes),
     ];
     final historyRows = <Widget>[
       if (!widget.hideCheckpoints)
@@ -1648,7 +1648,7 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
         SessionFaceTile(
             icon: 'calendar-clock',
             label: 'Wakes',
-            detail: 'Schedule',
+            detail: 'This session',
             onTap: widget.onWakes!),
       if (widget.onFork != null)
         SessionFaceTile(

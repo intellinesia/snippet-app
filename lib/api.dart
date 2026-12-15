@@ -2704,7 +2704,8 @@ class DaemonClient {
 
   // ---- Recurring jobs (schedules on /wakes) ----
 
-  /// GET /wakes?kind=every — the schedules, as the Scheduled lists use them.
+  /// GET /wakes?kind=every: the recurring wakes, as the session pane, notch and
+  /// board read them.
   Future<List<RecurringJob>> recurringJobs() async {
     if (_recurringCache != null) return [..._recurringCache!];
     if (_recurringInFlight != null) return _recurringInFlight!;

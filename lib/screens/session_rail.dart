@@ -144,7 +144,7 @@ class SessionRail extends StatefulWidget {
     this.onCompact,
     this.onDeliverables,
     this.onOpenArtifact,
-    this.onRecurring,
+    this.onAllWakes,
     this.onDelete,
     this.onAnswer,
     this.providers = const {},
@@ -204,7 +204,7 @@ class SessionRail extends StatefulWidget {
   final VoidCallback? onCompact;
   final VoidCallback? onDeliverables;
   final void Function(String artifactId)? onOpenArtifact;
-  final VoidCallback? onRecurring;
+  final VoidCallback? onAllWakes;
   final VoidCallback? onDelete;
 
   /// Sends the answer to Lead's pending question.
@@ -756,7 +756,7 @@ class _SessionRailState extends State<SessionRail> {
       if (w.onDeliverables != null)
         ('folder', 'Shared files', w.onDeliverables),
       if (w.onProcesses != null) ('activity', 'Processes', w.onProcesses),
-      if (w.onRecurring != null) ('repeat', 'Scheduled', w.onRecurring),
+      if (w.onAllWakes != null) ('repeat', 'All wakes', w.onAllWakes),
       if (w.onPullRequests != null)
         ('pull-request', 'Pull requests', w.onPullRequests),
     ];

@@ -7,6 +7,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_wake_panel.dart';
 import 'package:snippet/screens/session.dart';
+import 'package:snippet/screens/spec_bar.dart';
 import 'package:snippet/screens/wakes_screen.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/wake_models.dart';
@@ -170,6 +171,22 @@ void main() {
       expect(find.text('Weekdays at 09:00'), findsOneWidget);
     });
 
+    phone('a new wake opens in the editor and keeps a plan file',
+        (tester) async {
+      final c = FakeWakeClient();
+      await _pump(
+          tester,
+          AgentWakePanel(
+              client: c, owner: 'scout', name: 'Revenue Scout', create: true));
+      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Plan file'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'daily 09:00');
+      await tester.enterText(find.byType(TextField).at(2), 'notes/plan.md');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(c.puts.single['plan_path'], 'notes/plan.md');
+    });
+
     test('wake names slug like the daemon', () {
       expect(wakeNameSlug('  LinkedIn Sync! '), 'linkedin-sync');
       expect(wakeNameSlug('--'), '');
@@ -187,35 +204,81 @@ void main() {
       expect(find.textContaining('Session was busy'), findsOneWidget);
     });
 
+    phone('one list carries type, owner and status for every kind',
+        (tester) async {
+      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
+      c.onceList = [
+        OnceWake.fromJson({
+          'id': 'f-1',
+          'kind': 'once',
+          'owner': 'lead',
+          'owner_kind': 'lead',
+          'title': 'Check the deploy',
+          'note': 'Check the deploy',
+          'next_run_at': nowSecs + 1800,
+        }),
+      ];
+      c.watchList = [
+        AgentWatch.fromJson({
+          'id': 'w-1',
+          'owner': 'scout',
+          'name': 'inbox-watch',
+          'mode': 'poll',
+          'interval_minutes': 10,
+          'enabled': false,
+        }),
+      ];
+      await _pump(tester, WakesScreen(client: c, embedded: true),
+          scroll: false);
+      expect(find.text('Once'), findsOneWidget);
+      expect(find.text('Every'), findsOneWidget);
+      expect(find.text('Watch'), findsOneWidget);
+      expect(find.text('Schedules'), findsNothing);
+      expect(find.textContaining('Scheduled'), findsNothing);
+      // Soonest first: the one-off fires before the weekday wake; paused last.
+      final y = [
+        for (final k in ['once-f-1', 'wake-wake-scout', 'watch-w-1'])
+          tester.getTopLeft(find.byKey(ValueKey(k))).dy
+      ];
+      expect(y[0] < y[1] && y[1] < y[2], isTrue, reason: '$y');
+      expect(
+          find.text('Pending · fires today 10:30'),
+          findsOneWidget);
+      expect(
+          find.text('Pending · fires today 11:30 · last fired today 08:00'),
+          findsOneWidget);
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Lead'), findsOneWidget);
+      expect(find.text('Revenue Scout · poll every 10m'), findsOneWidget);
+    });
+
+    phone('a cancelled one-off stays in the list as cancelled',
+        (tester) async {
+      final c = FakeWakeClient();
+      c.onceList = [
+        OnceWake.fromJson({
+          'id': 'f-2',
+          'owner': 'lead',
+          'owner_kind': 'lead',
+          'title': 'Ping the boss',
+          'next_run_at': nowSecs + 600,
+        }),
+      ];
+      await _pump(tester, WakesScreen(client: c, embedded: true),
+          scroll: false);
+      await tester.tap(find.byKey(const ValueKey('once-cancel-f-2')));
+      await tester.pumpAndSettle();
+      expect(c.deletedWakes, ['f-2']);
+      expect(find.byKey(const ValueKey('once-cancel-f-2')), findsNothing);
+      expect(find.textContaining('Cancelled'),
+          findsOneWidget);
+    });
+
     phone('with no schedules the empty state shows', (tester) async {
       final c = FakeWakeClient();
       await _pump(tester, WakesScreen(client: c, embedded: true),
           scroll: false);
       expect(find.text('Nothing wakes on its own yet'), findsOneWidget);
-    });
-  });
-
-  group('desk wakes table', () {
-    testWidgets('the row menu deletes a wake', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      freezeWakeClock();
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1200, 900);
-      addTearDown(tester.view.reset);
-      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
-      await tester.pumpWidget(MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(body: WakesScreen(client: c, embedded: true)),
-      ));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('wake-menu-wake-scout')));
-      await tester.pumpAndSettle();
-      expect(find.text('Pause'), findsOneWidget);
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-      expect(c.deletedIds, ['wake-scout']);
-      expect(find.byKey(const ValueKey('wake-menu-wake-scout')), findsNothing);
-      debugDefaultTargetPlatformOverride = null;
     });
   });
 
@@ -247,12 +310,12 @@ void main() {
 
       await tester.tap(find.text('Feature session').first);
       await _pumpMs(tester);
-      expect(find.text('Wakes and schedule'), findsOneWidget);
-      expect(
-          find.text('Wake times and recurring jobs'), findsOneWidget);
+      expect(find.text('When this session wakes on its own'), findsOneWidget);
+      expect(find.text('All wakes'), findsOneWidget);
+      expect(find.textContaining('Scheduled'), findsNothing);
       expect(find.text('Automated wakes'), findsNothing);
 
-      await tester.tap(find.text('Wakes and schedule'));
+      await tester.tap(find.text('When this session wakes on its own'));
       await _pumpMs(tester);
       final panel = tester.widget<AgentWakePanel>(find.byType(AgentWakePanel));
       expect(panel.owner, 'conv-42');
@@ -265,6 +328,34 @@ void main() {
   });
 
   group('wake models', () {
+    test('wake times read the same everywhere', () {
+      final now = DateTime(2026, 10, 31, 10); // a Saturday
+      int at(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+      expect(wakeTime(at(DateTime(2026, 10, 31, 9, 5)), now), 'today 09:05');
+      expect(wakeTime(at(DateTime(2026, 11, 1, 7)), now), 'tomorrow 07:00');
+      expect(wakeTime(at(DateTime(2026, 10, 30, 23)), now), 'yesterday 23:00');
+      expect(wakeTime(at(DateTime(2026, 11, 4, 18)), now), 'Wed 18:00');
+      expect(wakeTime(at(DateTime(2026, 12, 12, 9)), now), '12 Dec 09:00');
+    });
+
+    test('entries report honest status', () {
+      final now = nowSecs;
+      WakeStatus every(Map<String, dynamic> over) =>
+          WakeEntry.every(WakeSchedule.fromJson({...wakeJson(), ...over}),
+                  now: now)
+              .status;
+      expect(every({}), WakeStatus.pending);
+      expect(every({'enabled': false}), WakeStatus.paused);
+      expect(every({'queued': true}), WakeStatus.queued);
+      expect(every({'last_error': 'busy'}), WakeStatus.failed);
+      expect(every({'next_run_at': now - 60}), WakeStatus.overdue);
+      final once = WakeEntry.once(
+          OnceWake.fromJson({'id': 'o', 'next_run_at': now - 60}),
+          now: now);
+      expect(once.status, WakeStatus.overdue);
+      expect(once.withStatus(WakeStatus.fired).status.live, isFalse);
+    });
+
     test('wake schedule view parses every field', () {
       final w = WakeSchedule.fromJson(wakeJson());
       expect(w.owner, 'scout');

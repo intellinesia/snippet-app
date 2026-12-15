@@ -342,7 +342,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
                 '$notes ${notes == 1 ? 'note' : 'notes'}',
                 () => _openContext(3)),
             _aboutRow('repeat', 'Wakes',
-                wakes == 0 ? 'None scheduled' : '$wakes scheduled', _openWake),
+                wakes == 0 ? 'None' : '$wakes', _openWake),
             if (_reach != null && _reach!.isNotEmpty)
               _aboutRow('bell', 'Reach', _reach!, _openReach),
           ])

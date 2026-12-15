@@ -19,7 +19,6 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'add_instance.dart';
 import 'inference_profiles.dart';
-import 'recurring.dart';
 import 'routing_screen.dart';
 import 'mobile_session_home.dart' show LiveSessionCard, MobileSectionLabel;
 import 'session_list_row.dart' show SessionListRow;
@@ -186,15 +185,14 @@ enum SettingsPage {
   memory,
   usage,
   vault,
-  scheduled,
   wakes,
   voice,
   webSearch,
   accounts,
 }
 
-/// Settings dialog: Zed-style sidebar + content pane. Models / vault /
-/// scheduled swap in-place so they never stack a second dialog.
+/// Settings dialog: Zed-style sidebar + content pane. Models and vault
+/// swap in-place so they never stack a second dialog.
 class SettingsPanel extends StatefulWidget {
   final DaemonClient client;
   final List<Instance> instances;
@@ -277,8 +275,6 @@ class SettingsPanelState extends State<SettingsPanel> {
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
-  final GlobalKey<RecurringScreenState> _recurringKey =
-      GlobalKey<RecurringScreenState>();
   final GlobalKey<SettingsSectionViewState> _deskSectionKey =
       GlobalKey<SettingsSectionViewState>();
 
@@ -337,8 +333,6 @@ class SettingsPanelState extends State<SettingsPanel> {
           _modelsKey.currentState?.addProfile();
         case SettingsPage.vault:
           _vaultKey.currentState?.add();
-        case SettingsPage.scheduled:
-          _recurringKey.currentState?.add();
         case SettingsPage.appearance:
         case SettingsPage.usage:
         case SettingsPage.wakes:
@@ -708,7 +702,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           'Wakes',
           'repeat',
           SettingsPage.wakes,
-          'Scheduled and recurring runs'
+          'Once, recurring and watch wakes'
         ),
         (
           'Agents',
@@ -918,12 +912,6 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
       SettingsPage.vault => VaultScreen(
           client: widget.client,
-          embedded: true,
-          onBack: back,
-        ),
-      SettingsPage.scheduled => RecurringScreen(
-          client: widget.client,
-          listOnly: true,
           embedded: true,
           onBack: back,
         ),
@@ -1487,9 +1475,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
-  final GlobalKey<RecurringScreenState> _recurringKey =
-      GlobalKey<RecurringScreenState>();
-
   bool _addingMachine = false;
   final TextEditingController _addMachinePaste = TextEditingController();
   bool _addMachineBusy = false;
@@ -1497,7 +1482,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
 
   bool _modelsEditing = false;
   bool _vaultAdding = false;
-  bool _recurringAdding = false;
 
   String? _renamingUrl;
   String? _removingUrl;
@@ -1556,7 +1540,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         _addMachineError == null &&
         !_modelsEditing &&
         !_vaultAdding &&
-        !_recurringAdding &&
         _renamingUrl == null) {
       return;
     }
@@ -1565,7 +1548,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       _addMachineError = null;
       _modelsEditing = false;
       _vaultAdding = false;
-      _recurringAdding = false;
       _renamingUrl = null;
     });
   }
@@ -1578,8 +1560,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         _modelsKey.currentState?.addProfile();
       case SettingsPage.vault:
         _vaultKey.currentState?.add();
-      case SettingsPage.scheduled:
-        _recurringKey.currentState?.add();
       case SettingsPage.appearance:
       case SettingsPage.usage:
       case SettingsPage.wakes:
@@ -1789,7 +1769,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.memory => 'Memory',
         SettingsPage.usage => 'Usage',
         SettingsPage.vault => 'Vault',
-        SettingsPage.scheduled => 'Scheduled',
         SettingsPage.wakes => 'Wakes',
         SettingsPage.voice => 'Voice',
         SettingsPage.webSearch => 'Web search',
@@ -1823,10 +1802,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           ? null
           : HeaderAction('Add profile',
               onTap: () => _modelsKey.currentState?.addProfile()),
-      SettingsPage.scheduled => _recurringAdding
-          ? null
-          : HeaderAction('New job',
-              onTap: () => _recurringKey.currentState?.add()),
       _ => null,
     };
   }
@@ -2416,9 +2391,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.vault => _vaultAdding
             ? null
             : _headerAdd('Add secret', () => _vaultKey.currentState?.add()),
-        SettingsPage.scheduled => _recurringAdding
-            ? null
-            : _headerAdd('New job', () => _recurringKey.currentState?.add()),
         _ => null,
       };
 
@@ -2526,13 +2498,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           ),
         SettingsPage.wakes =>
           WakesScreen(client: widget.client, embedded: true),
-        SettingsPage.scheduled => RecurringScreen(
-            key: _recurringKey,
-            client: widget.client,
-            embedded: true,
-            onAddingChanged: (adding) =>
-                setState(() => _recurringAdding = adding),
-          ),
       };
 
 
@@ -2567,13 +2532,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           client: widget.client,
           embedded: true,
           chromeless: widget.chromeless,
-        ),
-      SettingsPage.scheduled => RecurringScreen(
-          key: _recurringKey,
-          client: widget.client,
-          embedded: true,
-          onAddingChanged: (adding) =>
-              setState(() => _recurringAdding = adding),
         ),
       _ => const SizedBox.shrink(),
     };

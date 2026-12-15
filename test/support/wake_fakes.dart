@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/agent_wake_panel.dart';
+import 'package:snippet/swr.dart';
 import 'package:snippet/wake_models.dart';
 
 final _frozen = DateTime(2026, 10, 31, 10);
@@ -80,6 +80,10 @@ class FakeWakeClient extends DaemonClient {
 
   WakeSchedule? wakeState;
 
+  final _events = DeviceEventHub.local();
+  @override
+  DeviceEventHub get deviceEvents => _events;
+
   /// Named wakes beside [wakeState], keyed by name.
   final named = <String, WakeSchedule>{};
   List<GroupSummary> groupList = const [];
@@ -103,12 +107,23 @@ class FakeWakeClient extends DaemonClient {
   Future<WakeSchedule?> wake(String owner, {String? name}) async =>
       name == null ? wakeState : named[name];
 
+  /// Pending one-offs; deleteWake drops them as the daemon does.
+  List<OnceWake> onceList = [];
+  final deletedWakes = <String>[];
+  final patches = <String, Map<String, dynamic>>{};
+
   @override
   Future<WakeBook> wakeBook({String? owner, String? kind}) async => WakeBook(
       [if (wakeState != null) wakeState!, ...named.values],
-      const [],
+      [...onceList],
       watchList,
       const WakeLimits());
+
+
+  @override
+  Future<void> patchWake(String id, Map<String, dynamic> body) async {
+    patches[id] = body;
+  }
 
   @override
   Future<WakeList> wakes() async => WakeList(
@@ -157,6 +172,8 @@ class FakeWakeClient extends DaemonClient {
   @override
   Future<void> deleteWake(String id) async {
     deletedIds.add(id);
+    deletedWakes.add(id);
+    onceList = [for (final w in onceList) if (w.id != id) w];
     if (wakeState?.id == id) wakeState = null;
     named.removeWhere((_, w) => w.id == id);
   }

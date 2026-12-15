@@ -29,6 +29,8 @@ Future<void> showAgentWakeSettings(
   required String name,
   Offset? point,
   VoidCallback? onChanged,
+  String? wakeName,
+  bool create = false,
 }) {
   final nav = DockedInfoNav.maybeOf(context);
   if (nav != null) {
@@ -40,6 +42,8 @@ Future<void> showAgentWakeSettings(
             owner: owner,
             name: name,
             onChanged: onChanged,
+            wakeName: wakeName,
+            create: create,
             edit: edit),
         actions: [
           ListenableBuilder(
@@ -53,7 +57,12 @@ Future<void> showAgentWakeSettings(
     return Future<void>.value();
   }
   final panel = AgentWakePanel(
-      client: client, owner: owner, name: name, onChanged: onChanged);
+      client: client,
+      owner: owner,
+      name: name,
+      onChanged: onChanged,
+      wakeName: wakeName,
+      create: create);
   if (kMobile) {
     return showAppSheet(context, title: name, maxHeight: 640, child: panel);
   }
@@ -70,24 +79,7 @@ Future<void> showAgentWakeSettings(
       ));
 }
 
-/// Overridden in tests so relative times stay stable.
-@visibleForTesting
-DateTime Function() wakeClock = DateTime.now;
-
-String _clock(int unixSec) {
-  final d = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
-  final now = wakeClock();
-  final hm =
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  if (d.year == now.year && d.month == now.month && d.day == now.day) {
-    return 'today $hm';
-  }
-  final t = now.add(const Duration(days: 1));
-  if (d.year == t.year && d.month == t.month && d.day == t.day) {
-    return 'tomorrow $hm';
-  }
-  return '${d.day}/${d.month} $hm';
-}
+String _clock(int unixSec) => wakeTime(unixSec, wakeClock());
 
 /// "in 25m" for a future time, "5m ago" for a past one.
 String wakeWhen(int unixSec, {int? now}) {
@@ -175,12 +167,20 @@ class AgentWakePanel extends StatefulWidget {
     required this.name,
     this.onChanged,
     this.edit,
+    this.wakeName,
+    this.create = false,
   });
 
   final DaemonClient client;
   final String owner;
   final String name;
   final VoidCallback? onChanged;
+
+  /// The named wake to show first; null is the owner's default wake.
+  final String? wakeName;
+
+  /// Opens straight into the editor for a new wake.
+  final bool create;
 
   /// Set when the page header shows Edit, so the panel leaves its own out.
   final AgentWakeEdit? edit;
@@ -219,6 +219,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   bool _onlyOnChange = true;
   final _schedule = TextEditingController();
   final _brief = TextEditingController();
+  final _plan = TextEditingController();
   final _quietStart = TextEditingController();
   final _quietEnd = TextEditingController();
   final _taskId = TextEditingController();
@@ -227,7 +228,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _name = widget.wakeName;
+    _load().then((_) {
+      if (!mounted || !widget.create || _error != null) return;
+      // The owner's first wake is its default; later ones need a name.
+      _wakes.isEmpty ? _startEdit() : _newWake();
+    });
   }
 
   @override
@@ -235,6 +241,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     for (final c in [
       _schedule,
       _brief,
+      _plan,
       _quietStart,
       _quietEnd,
       _taskId,
@@ -351,6 +358,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     final w = _wake;
     _schedule.text = w?.editableSchedule ?? '';
     _brief.text = w?.brief ?? '';
+    _plan.text = w?.planPath ?? '';
     _quietStart.text = w?.quietHours?.start ?? '';
     _quietEnd.text = w?.quietHours?.end ?? '';
     _taskId.text = w?.report.taskId ?? '';
@@ -402,6 +410,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         if (_name != null) 'name': _name,
         'schedule': schedule,
         'brief': _brief.text.trim(),
+        if (_plan.text.trim().isNotEmpty || _wake?.planPath != null)
+          'plan_path': _plan.text.trim(),
         'title': _wake?.title.isNotEmpty == true
             ? _wake!.title
             : _name == null
@@ -744,7 +754,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.edit == null)
         _head('Wakes and reporting',
-            icon: 'scheduled',
+            icon: 'calendar-clock',
             trailing: _editing
                 ? null
                 : _actionLink(
@@ -783,6 +793,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               'Schedule', w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
               key: const ValueKey('wake-schedule'), edit: true),
           if (w.brief.isNotEmpty) _line('Brief', w.brief, edit: true),
+          if (w.planPath != null) _line('Plan file', w.planPath!, edit: true),
           _line('Quiet hours', w.quietHours?.label ?? 'None', edit: true),
           _line('Reports to',
               '${_reportLabel(w.report)}${w.report.onlyOnChange ? ', only on change' : ''}',
@@ -795,7 +806,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                       ? 'Queued behind the current goal'
                       : w.nextRunAt > 0
                           ? _clock(w.nextRunAt)
-                          : 'Not scheduled',
+                          : 'No next run',
               key: const ValueKey('wake-next')),
           _line(
               'Last',
@@ -885,6 +896,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           minLines: 2,
           maxLines: 5,
           hint: 'What to do on each wake'),
+      SizedBox(height: S.s12),
+      AppField(
+          label: 'Plan file',
+          controller: _plan,
+          mono: true,
+          hint: 'notes/plan.md',
+          helper: 'Optional. Reread and added to the brief on every run.'),
       SizedBox(height: S.s12),
       Row(children: [
         Expanded(

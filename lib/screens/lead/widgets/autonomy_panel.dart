@@ -327,7 +327,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
       if (!kMobile) ...[
         SizedBox(height: S.s6),
         Text(
-            'Reports and worker questions wake it at once. A scheduled wake only runs when something changed, so quiet hours cost nothing.',
+            'Reports and worker questions wake it at once. A timed wake only runs when something changed, so quiet hours cost nothing.',
             style: TS.meta().copyWith(height: 1.4)),
       ],
       SizedBox(height: S.s20),
@@ -378,7 +378,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
           Row(children: [
             AppIcon('clock', size: 13, color: AppColors.fg3),
             SizedBox(width: S.s6),
-            Text('Wake-ups it scheduled', style: TS.label(AppColors.fg2)),
+            Text('Wake-ups it set', style: TS.label(AppColors.fg2)),
             const Spacer(),
             Text('${wakes.length}', style: sans(12, color: AppColors.fg4)),
           ]),

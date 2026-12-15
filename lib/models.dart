@@ -2038,7 +2038,7 @@ class ManagedSession {
   bool get isActive => !archived && status == 'active';
 }
 
-/// A scheduled poke that wakes Lead or any conversation.
+/// A recurring wake for Lead or any conversation, read from /wakes?kind=every.
 class RecurringJob {
   final String id;
   final String title;
@@ -2725,6 +2725,9 @@ class AgentWatch {
   final String? lastError;
   final int? lastRunAt;
   final int? lastFiredAt;
+
+  /// Next poll, as GET /wakes reports it; null for stream watches.
+  final int? nextRunAt;
   final int firesLastDay;
   final String scriptPath;
   final int? createdAt;
@@ -2747,6 +2750,7 @@ class AgentWatch {
         lastError = _optText(j['last_error']),
         lastRunAt = _optEpochSeconds(j['last_run_at']),
         lastFiredAt = _optEpochSeconds(j['last_fired_at']),
+        nextRunAt = _optEpochSeconds(j['next_run_at']),
         firesLastDay = (j['fires_last_day'] as num?)?.toInt() ?? 0,
         scriptPath = j['script_path'] as String? ?? '',
         createdAt = _optEpochSeconds(j['created_at']),

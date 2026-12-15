@@ -9,7 +9,6 @@ import 'widgets.dart' show ShellPanelRoot;
 enum ShellPanelPurpose {
   lanes,
   checkpoints,
-  recurring,
   processes,
   files,
   file,
@@ -81,7 +80,6 @@ class ShellPanelRequest {
         ShellPanelPurpose.autonomy => 'Automated wakes',
         ShellPanelPurpose.wakes => 'Wakes',
         ShellPanelPurpose.lanes => id.isEmpty ? 'Delegated lanes' : 'Lane',
-        ShellPanelPurpose.recurring => 'Scheduled jobs',
         ShellPanelPurpose.file => id.split('/').last,
         ShellPanelPurpose.changes => 'Changes',
         ShellPanelPurpose.git => 'Git',

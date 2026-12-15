@@ -328,7 +328,7 @@ SystemNotice? _parseNoticeBody(String text, String kind) {
       return SystemNotice('bell', 'Automated wake', _plain(text));
     case 'wake':
       return SystemNotice(
-          'bell', 'Scheduled wake', note.isNotEmpty ? note : _plain(text));
+          'bell', 'Wake', note.isNotEmpty ? note : _plain(text));
     case 'watch':
     case 'file_watch':
       final name = f('name');

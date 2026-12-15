@@ -598,7 +598,7 @@ class _DeskLanesState extends State<_DeskLanes> {
         ] else
           _card(lanes),
         if (_jobs.isNotEmpty) ...[
-          _paneLabel('Scheduled'),
+          _paneLabel('Wakes'),
           for (final j in _jobs.take(8))
             SizedBox(
               height: 32,

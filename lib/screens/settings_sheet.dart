@@ -48,7 +48,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
     [
       SettingsPage.memory,
       SettingsPage.wakes,
-      SettingsPage.scheduled,
     ]
   ),
   ('Tools', [SettingsPage.vault, SettingsPage.webSearch, SettingsPage.voice]),
@@ -63,7 +62,6 @@ const Map<SettingsPage, String> _phoneSub = {
   SettingsPage.usage: 'Tokens and limits',
   SettingsPage.memory: 'What agents remember',
   SettingsPage.wakes: 'When agents wake on their own',
-  SettingsPage.scheduled: 'Recurring jobs',
   SettingsPage.vault: 'Secrets agents can use',
   SettingsPage.webSearch: 'Let agents read the web',
   SettingsPage.voice: 'Voice notes and transcription',
@@ -77,7 +75,6 @@ const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.usage: 'analytics',
   SettingsPage.memory: 'brain',
   SettingsPage.wakes: 'repeat',
-  SettingsPage.scheduled: 'scheduled',
   SettingsPage.vault: 'lock',
   SettingsPage.webSearch: 'globe',
   SettingsPage.voice: 'mic',
@@ -154,11 +151,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
       final t = u.providers.fold<int>(0, (a, p) => a + p.totalTokens);
       put(SettingsPage.usage, '${_compact(t)} this week');
     }).catchError((_) {});
-    c.wakes().then((w) {
-      put(SettingsPage.wakes, '${w.wakes.length}');
-    }).catchError((_) {});
-    c.recurringJobs().then((j) {
-      put(SettingsPage.scheduled, '${j.length}');
+    c.wakeBook().then((b) {
+      put(SettingsPage.wakes,
+          '${b.every.length + b.once.length + b.watches.length}');
     }).catchError((_) {});
     c.vaultList().then((v) {
       put(SettingsPage.vault, '${v.length}');
