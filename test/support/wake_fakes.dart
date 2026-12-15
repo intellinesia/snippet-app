@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/agent_wake_panel.dart';
+import 'package:snippet/swr.dart';
 import 'package:snippet/wake_models.dart';
 
 final _frozen = DateTime(2026, 10, 31, 10);
@@ -31,11 +31,7 @@ Map<String, dynamic> wakeJson({
       'enabled': enabled,
       'quiet_hours': {'start': '22:00', 'end': '07:00'},
       'utc_offset_minutes': 60,
-      'report': {
-        'to': 'lead',
-        'task_id': null,
-        'only_on_change': true
-      },
+      'report': {'to': 'lead', 'task_id': null, 'only_on_change': true},
       'set_by': 'user',
       'max_runs_per_day': 24,
       'runs_last_day': 1,
@@ -47,31 +43,6 @@ Map<String, dynamic> wakeJson({
       'queued': false,
       'created_at': nowSecs - 86400,
       'updated_at': nowSecs - 3600,
-    };
-
-Map<String, dynamic> keepWarmJson({
-  bool enabled = true,
-  String? skipped,
-  String? provider,
-  String owner = 'scout',
-  String ownerKind = 'agent',
-  String sessionId = 'inbox-scout',
-}) =>
-    {
-      'owner': owner,
-      'owner_kind': ownerKind,
-      'session_id': sessionId,
-      'enabled': enabled,
-      'interval_minutes': 4,
-      'max_idle_hours': 2,
-      'set_by': 'user',
-      'updated_at': nowSecs,
-      'last_warm_at': null,
-      'last_cache_read_tokens': null,
-      'last_cache_creation_tokens': null,
-      'skipped_reason': skipped,
-      'provider_reason': provider,
-      'warms': 0,
     };
 
 List<WakeRun> sampleRuns() => [
@@ -100,11 +71,14 @@ List<WakeRun> sampleRuns() => [
 class FakeWakeClient extends DaemonClient {
   FakeWakeClient({
     this.wakeState,
-    this.warmState,
     this.runs,
   }) : super('https://daemon.invalid', 'test');
 
   WakeSchedule? wakeState;
+
+  final _events = DeviceEventHub.local();
+  @override
+  DeviceEventHub get deviceEvents => _events;
 
   /// Named wakes beside [wakeState], keyed by name.
   final named = <String, WakeSchedule>{};
@@ -119,11 +93,9 @@ class FakeWakeClient extends DaemonClient {
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
       sessionList;
 
-  KeepWarmEntry? warmState;
   List<WakeRun>? runs;
   List<AgentWatch> watchList = const [];
   final puts = <Map<String, dynamic>>[];
-  final warmPuts = <Map<String, dynamic>>[];
   final contexts = <int?>[];
   bool cleared = false;
 
@@ -131,12 +103,22 @@ class FakeWakeClient extends DaemonClient {
   Future<WakeSchedule?> wake(String owner, {String? name}) async =>
       name == null ? wakeState : named[name];
 
+  /// Pending one-offs; deleteWake drops them as the daemon does.
+  List<OnceWake> onceList = [];
+  final deletedWakes = <String>[];
+  final patches = <String, Map<String, dynamic>>{};
+
   @override
   Future<WakeBook> wakeBook({String? owner, String? kind}) async => WakeBook(
       [if (wakeState != null) wakeState!, ...named.values],
-      const [],
+      [...onceList],
       watchList,
       const WakeLimits());
+
+  @override
+  Future<void> patchWake(String id, Map<String, dynamic> body) async {
+    patches[id] = body;
+  }
 
   @override
   Future<WakeList> wakes() async => WakeList(
@@ -148,14 +130,6 @@ class FakeWakeClient extends DaemonClient {
 
   @override
   Future<List<AgentWatch>> agentWatches(String agentId) async => watchList;
-
-  @override
-  Future<KeepWarmEntry?> keepWarmFor(String owner) async => warmState;
-
-  @override
-  Future<KeepWarmList> keepWarm() async =>
-      KeepWarmList([if (warmState != null) warmState!], const KeepWarmLimits(),
-          calls7d: 0);
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => [
@@ -193,19 +167,13 @@ class FakeWakeClient extends DaemonClient {
   @override
   Future<void> deleteWake(String id) async {
     deletedIds.add(id);
+    deletedWakes.add(id);
+    onceList = [
+      for (final w in onceList)
+        if (w.id != id) w
+    ];
     if (wakeState?.id == id) wakeState = null;
     named.removeWhere((_, w) => w.id == id);
-  }
-
-  @override
-  Future<KeepWarmEntry> setKeepWarm(String owner,
-      {required bool enabled, int? intervalMinutes, int? maxIdleHours}) async {
-    warmPuts.add({
-      'enabled': enabled,
-      'interval_minutes': intervalMinutes,
-      'max_idle_hours': maxIdleHours,
-    });
-    return warmState = KeepWarmEntry.fromJson(keepWarmJson(enabled: enabled));
   }
 
   @override

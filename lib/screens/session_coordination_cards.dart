@@ -360,13 +360,13 @@ class MissionEnvelopeCard extends StatelessWidget {
       icon: icon,
       tone: tone,
       kind: envelope.isRecurring
-          ? 'Scheduled run'
+          ? 'Wake run'
           : envelope.isReport
               ? 'Task report'
               : 'Lead',
       reference: envelope.taskId.isEmpty ? null : _short(envelope.taskId),
       title: envelope.title.isEmpty
-          ? (envelope.isRecurring ? 'Scheduled run' : 'Task')
+          ? (envelope.isRecurring ? 'Wake run' : 'Task')
           : envelope.title,
       status: tag,
       body: envelope.summary,
@@ -597,7 +597,7 @@ class _AutonomousRoundCardState extends State<AutonomousRoundCard> {
       ('Due', r.due),
       ('Changed', r.changed),
       ('Open', r.open),
-      ('Scheduled', r.scheduled),
+      ('Next wakes', r.scheduled),
     ].where((s) => s.$2.isNotEmpty).toList();
     final items = [for (final s in sections) ...s.$2.map(_plain)];
     final summary = r.firstRound

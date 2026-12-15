@@ -44,14 +44,6 @@ void main() {
           };
         } else if (p.startsWith('/wakes/')) {
           body = wakeJson();
-        } else if (p == '/keep-warm') {
-          body = {
-            'entries': [keepWarmJson()],
-            'limits': {},
-            'spend_7d': []
-          };
-        } else if (p.startsWith('/keep-warm/')) {
-          body = keepWarmJson();
         } else if (p.endsWith('/context')) {
           body = {'id': 'scout', 'max_context_tokens': null};
         }
@@ -90,13 +82,9 @@ void main() {
       expect(jsonDecode(post), {'owner': 'newcomer', 'schedule': 'daily 09:00'});
     });
 
-    test('keep-warm and context calls', () async {
-      expect((await client.keepWarm()).entries, hasLength(1));
-      await client.setKeepWarm('scout', enabled: true, intervalMinutes: 5);
+    test('context calls', () async {
       await client.setAgentContext('scout', 0);
       await client.setAgentContext('scout', 128000);
-      final put = seen.indexOf('PUT /keep-warm/scout?token=tok');
-      expect(jsonDecode(bodies[put]), {'enabled': true, 'interval_minutes': 5});
       final ctx = [
         for (var i = 0; i < seen.length; i++)
           if (seen[i].startsWith('POST /agents/scout/context')) bodies[i]

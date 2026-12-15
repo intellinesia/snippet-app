@@ -310,7 +310,6 @@ class AgentSidePanel extends StatelessWidget {
     this.contextWindow = 0,
     this.onCompact,
     this.onAutonomy,
-    this.onScheduled,
     this.sessionId,
     this.onModel,
     this.railSessions,
@@ -330,7 +329,6 @@ class AgentSidePanel extends StatelessWidget {
   final int contextWindow;
   final VoidCallback? onCompact;
   final VoidCallback? onAutonomy;
-  final VoidCallback? onScheduled;
   final DaemonClient client;
   final CoordinationAgent? agent;
   final VoidCallback? onHide;
@@ -515,7 +513,6 @@ class AgentSidePanel extends StatelessWidget {
                       contextWindow: contextWindow,
                       onCompact: onCompact,
                       onAutonomy: onAutonomy,
-                      onScheduled: onScheduled,
                       sessionId: sessionId,
                       onModel: onModel,
                     ),

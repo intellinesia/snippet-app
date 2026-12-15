@@ -1174,7 +1174,7 @@ extension _RailPages on _SessionRailState {
             if (!_wakeKnown)
               const SizedBox(height: 26)
             else if (next == null)
-              Text('Nothing scheduled',
+              Text('No wakes set',
                   style: sans(17, weight: W.title, color: AppColors.fg2))
             else ...[
               Text.rich(TextSpan(children: [
@@ -1194,7 +1194,7 @@ extension _RailPages on _SessionRailState {
           ]),
         ),
       ),
-      _groupLabel('Scheduled'),
+      _groupLabel('This session'),
       for (var i = 0; i < list.length; i++) _wakeRow(list[i], i == 0, false),
       _wakeAdd(first: list.isEmpty),
       _navGroup('Behaviour', [
@@ -1204,12 +1204,6 @@ extension _RailPages on _SessionRailState {
               first: f,
               last: l,
               onTap: widget.onAutonomy),
-        if (_warm != null)
-          (f, l) => _navRow('timer', 'Keep warm',
-              first: f,
-              last: l,
-              trailing: SettingsSwitch(value: _warm!, onChanged: _setWarm),
-              onTap: () => _setWarm(!_warm!)),
         (f, l) => _navRow('scheduled', 'All wakes',
             first: f, last: l, onTap: widget.onWakes),
       ]),
@@ -1233,17 +1227,7 @@ extension _RailPages on _SessionRailState {
     return line.isEmpty ? (w.name ?? 'Wake') : line;
   }
 
-  String _wakeWhen(int at) {
-    final d = DateTime.fromMillisecondsSinceEpoch(at * 1000);
-    final n = DateTime.now();
-    final hm =
-        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    if (d.year == n.year && d.month == n.month && d.day == n.day) return hm;
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    return d.difference(n).inDays < 6
-        ? '${days[d.weekday - 1]} $hm'
-        : '${d.day}/${d.month} $hm';
-  }
+  String _wakeWhen(int at) => wakeTime(at, wakeClock());
 
   String _wakeIn(int at) {
     final m = (at * 1000 - DateTime.now().millisecondsSinceEpoch) ~/ 60000;

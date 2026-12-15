@@ -297,16 +297,27 @@ class MkPill extends StatelessWidget {
 /// (50 on iPhone, 56 on Android).
 class MkBigButton extends StatelessWidget {
   const MkBigButton(this.label,
-      {super.key, this.onTap, this.icon, this.secondary = false});
+      {super.key,
+      this.onTap,
+      this.icon,
+      this.secondary = false,
+      this.danger = false});
   final String label;
   final VoidCallback? onTap;
   final String? icon;
   final bool secondary;
 
+  /// A destructive choice that stays visually subordinate to the safe action.
+  final bool danger;
+
   @override
   Widget build(BuildContext context) {
     final h = MK.bigButton;
-    final fg = secondary ? AppColors.fg1 : MK.onPrimary;
+    final fg = danger
+        ? AppColors.danger
+        : secondary
+            ? AppColors.fg1
+            : MK.onPrimary;
     return Semantics(
       button: true,
       label: label,
@@ -319,7 +330,7 @@ class MkBigButton extends StatelessWidget {
           child: Container(
             height: h,
             decoration: BoxDecoration(
-              color: secondary ? AppColors.surface2 : AppColors.fg1,
+              color: secondary || danger ? AppColors.surface2 : AppColors.fg1,
               borderRadius: BorderRadius.circular(h / 2),
             ),
             child: Row(

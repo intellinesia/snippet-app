@@ -447,7 +447,6 @@ class RightTab {
           ShellPanelPurpose.sessions => 'sessions',
           ShellPanelPurpose.memory => 'book-marked',
           ShellPanelPurpose.pullRequests => 'pull-request',
-          ShellPanelPurpose.recurring ||
           ShellPanelPurpose.wakes =>
             'calendar-clock',
           ShellPanelPurpose.autonomy => 'activity',

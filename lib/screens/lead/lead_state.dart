@@ -344,7 +344,7 @@ class AutonomousRound {
     section('Wake-ups due', due);
     section('Changed since last wake', changed);
     section('Open work', open);
-    section('Scheduled', scheduled);
+    section('Next wakes', scheduled);
     if (quiet) {
       out.writeln('_Quiet hours: non-urgent pings wait until morning._');
     }

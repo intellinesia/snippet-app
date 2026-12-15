@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/mobile_home/mobile_home_screen.dart';
 import 'package:snippet/screens/processes.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -28,7 +27,8 @@ Future<void> _openActions(WidgetTester tester, TargetPlatform platform) async {
   DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) => _Socket();
   addTearDown(() => DaemonClient.wsConnector = null);
   SharedPreferences.setMockInitialValues({
-    'instances': '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
+    'instances':
+        '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
   });
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
@@ -38,15 +38,18 @@ Future<void> _openActions(WidgetTester tester, TargetPlatform platform) async {
     home: const DesktopShell(),
   ));
   await _pump(tester);
-  tester.widget<Sidebar>(find.byType(Sidebar)).onOpenSession('actions-test', 'Action session', null);
+  tester
+      .widget<Sidebar>(find.byType(Sidebar))
+      .onOpenSession('actions-test', 'Action session', null);
   await _pump(tester);
   await tester.tap(find.text('Action session').first);
   await _pump(tester);
-  expect(find.text('Wakes and schedule'), findsOneWidget);
+  expect(find.text('Wakes'), findsOneWidget);
 }
 
 void _sessionUnchanged(WidgetTester tester) {
-  final shell = tester.widget<MobileShell>(find.byType(MobileShell, skipOffstage: false));
+  final shell =
+      tester.widget<MobileShell>(find.byType(MobileShell, skipOffstage: false));
   expect(shell.chatsOpen, isFalse);
   expect(shell.canPopRoute, isTrue);
 }
@@ -54,7 +57,8 @@ void _sessionUnchanged(WidgetTester tester) {
 void main() {
   for (final desktop in [false, true]) {
     for (final sessionId in ['lead', 'lead/session.json']) {
-      testWidgets('MC chat $sessionId has no Tasks entry (${desktop ? 'desktop' : 'mobile'})',
+      testWidgets(
+          'MC chat $sessionId has no Tasks entry (${desktop ? 'desktop' : 'mobile'})',
           (tester) async {
         debugDefaultTargetPlatformOverride =
             desktop ? TargetPlatform.linux : TargetPlatform.android;
@@ -91,7 +95,8 @@ void main() {
               find.descendant(
                   of: find.byType(Drawer), matching: find.text('Coordinator')),
               findsOneWidget);
-          expect(find.text('Scheduled'), findsOneWidget);
+          expect(find.text('All wakes'), findsOneWidget);
+          expect(find.text('Scheduled'), findsNothing);
           expect(
               find.descendant(
                   of: find.byType(Drawer), matching: find.text('Tasks')),
@@ -108,11 +113,13 @@ void main() {
     }
   }
 
-  testWidgets('Android back closes root actions without consuming session history', (tester) async {
+  testWidgets(
+      'Android back closes root actions without consuming session history',
+      (tester) async {
     await _openActions(tester, TargetPlatform.android);
     await tester.binding.handlePopRoute();
     await _pump(tester);
-    expect(find.text('Wakes and schedule'), findsNothing);
+    expect(find.text('Wakes'), findsNothing);
     _sessionUnchanged(tester);
     await tester.binding.handlePopRoute();
     await _pump(tester);
@@ -126,7 +133,9 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('${platform.name} nested action returns to parent before closing', (tester) async {
+    testWidgets(
+        '${platform.name} nested action returns to parent before closing',
+        (tester) async {
       await _openActions(tester, platform);
       await tester.ensureVisible(find.text('Workspace'));
       await tester.tap(find.text('Workspace'));
@@ -148,15 +157,15 @@ void main() {
       expect(find.byType(ProcessesScreen), findsNothing);
       // Back from Processes lands on the Workspace page, not the root.
       expect(find.text('Git'), findsOneWidget);
-      expect(find.text('Wakes and schedule'), findsNothing);
+      expect(find.text('Wakes'), findsNothing);
       _sessionUnchanged(tester);
       await back(find.byType(Scaffold).last);
       expect(find.text('Git'), findsNothing);
-      expect(find.text('Wakes and schedule'), findsOneWidget);
+      expect(find.text('Wakes'), findsOneWidget);
       _sessionUnchanged(tester);
       await tester.binding.handlePopRoute();
       await _pump(tester);
-      expect(find.text('Wakes and schedule'), findsNothing);
+      expect(find.text('Wakes'), findsNothing);
       _sessionUnchanged(tester);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

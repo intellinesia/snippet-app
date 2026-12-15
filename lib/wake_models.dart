@@ -1,5 +1,5 @@
-// Wake schedules, one-offs and watches (one /wakes resource), their runs, and
-// prompt-cache keep-warm, as the daemon reports them.
+// Wake schedules, one-offs and watches (one /wakes resource) and their runs,
+// as the daemon reports them.
 
 import 'models.dart' show AgentWatch;
 
@@ -75,6 +75,9 @@ class WakeSchedule {
   final String sessionId;
   final String title;
   final String brief;
+
+  /// A file the daemon appends to the brief on every run.
+  final String? planPath;
   final String schedule;
   final String scheduleText;
   final bool enabled;
@@ -100,6 +103,7 @@ class WakeSchedule {
         sessionId = j['session_id'] as String? ?? '',
         title = j['title'] as String? ?? '',
         brief = j['brief'] as String? ?? '',
+        planPath = _str(j['plan_path']),
         schedule = j['schedule'] is String ? j['schedule'] as String : '',
         scheduleText = _str(j['schedule_text']) ??
             (j['schedule'] is String ? j['schedule'] as String : ''),
@@ -212,6 +216,198 @@ class WakeBook {
   }
 }
 
+/// The clock wake times are read against; tests freeze it.
+DateTime Function() wakeClock = DateTime.now;
+
+/// The one clock format for wake times: "today 09:00", "tomorrow 09:00",
+/// "yesterday 09:00", "Mon 09:00" within a week either side, else "12 Dec 09:00".
+String wakeTime(int unixSec, DateTime now) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
+  final hm =
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  final days = DateTime(t.year, t.month, t.day)
+      .difference(DateTime(now.year, now.month, now.day))
+      .inDays;
+  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  final day = switch (days) {
+    0 => 'today',
+    1 => 'tomorrow',
+    -1 => 'yesterday',
+    _ when days.abs() < 7 => names[t.weekday - 1],
+    _ => '${t.day} ${months[t.month - 1]}',
+  };
+  return '$day $hm';
+}
+
+enum WakeType {
+  once('Once'),
+  every('Every'),
+  watch('Watch');
+
+  const WakeType(this.label);
+  final String label;
+}
+
+/// What the client can honestly say about a wake from what the daemon returns.
+enum WakeStatus {
+  pending('Pending'),
+  queued('Queued'),
+  overdue('Overdue'),
+  watching('Watching'),
+  failed('Failed'),
+  paused('Paused'),
+  // One-offs leave GET /wakes once they fire or are cancelled; the list keeps
+  // the ones it saw go so the change is visible.
+  fired('Fired'),
+  cancelled('Cancelled');
+
+  const WakeStatus(this.label);
+  final String label;
+
+  bool get live => index <= WakeStatus.failed.index;
+}
+
+/// One row of the wake list: a one-off, a recurring wake or a watch.
+class WakeEntry {
+  final WakeType type;
+  final String id;
+  final String owner;
+  final String ownerKind;
+  final String title;
+
+  /// A recurring wake's name in /wakes; null is the owner's default wake.
+  final String? wakeName;
+
+  /// The timetable, note or watch mode under the title.
+  final String detail;
+  final WakeStatus status;
+  final int? nextAt;
+  final int? lastAt;
+  final String? error;
+  final bool enabled;
+
+  const WakeEntry({
+    required this.type,
+    required this.id,
+    required this.owner,
+    required this.ownerKind,
+    required this.title,
+    this.wakeName,
+    required this.detail,
+    required this.status,
+    this.nextAt,
+    this.lastAt,
+    this.error,
+    this.enabled = true,
+  });
+
+  WakeEntry withStatus(WakeStatus s) => WakeEntry(
+      type: type,
+      id: id,
+      owner: owner,
+      ownerKind: ownerKind,
+      title: title,
+      wakeName: wakeName,
+      detail: detail,
+      status: s,
+      nextAt: nextAt,
+      lastAt: lastAt,
+      error: error,
+      enabled: false);
+
+  factory WakeEntry.every(WakeSchedule w, {required int now}) {
+    final next = w.enabled && w.nextRunAt > 0 ? w.nextRunAt : null;
+    final status = !w.enabled
+        ? WakeStatus.paused
+        : w.lastError != null
+            ? WakeStatus.failed
+            : w.queued
+                ? WakeStatus.queued
+                : next != null && next < now
+                    ? WakeStatus.overdue
+                    : WakeStatus.pending;
+    return WakeEntry(
+      type: WakeType.every,
+      id: w.id,
+      owner: w.owner,
+      ownerKind: w.ownerKind,
+      // An agent's default wake carries a generated title; its owner names it.
+      title: w.name ?? (w.legacy ? w.title.trim() : ''),
+      wakeName: w.name,
+      detail: w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
+      status: status,
+      nextAt: next,
+      lastAt: w.lastRunAt,
+      error: w.lastError,
+      enabled: w.enabled,
+    );
+  }
+
+  factory WakeEntry.once(OnceWake w, {required int now}) {
+    final due = w.dueAt;
+    final note = w.note.trim().split('\n').first;
+    return WakeEntry(
+      type: WakeType.once,
+      id: w.id,
+      owner: w.owner,
+      ownerKind: w.ownerKind,
+      title: w.title.trim(),
+      detail: note == w.title.trim() ? '' : note,
+      status: due != null && due < now ? WakeStatus.overdue : WakeStatus.pending,
+      nextAt: due,
+    );
+  }
+
+  factory WakeEntry.watch(AgentWatch w) => WakeEntry(
+        type: WakeType.watch,
+        id: w.id,
+        owner: w.owner,
+        ownerKind: 'agent',
+        title: w.name,
+        detail: w.modeLabel,
+        status: !w.enabled
+            ? WakeStatus.paused
+            : w.lastError != null
+                ? WakeStatus.failed
+                : WakeStatus.watching,
+        nextAt: w.enabled ? w.nextRunAt : null,
+        lastAt: w.lastFiredAt,
+        error: w.lastError,
+        enabled: w.enabled,
+      );
+
+  /// Every wake in one list: live ones by next fire time, then paused, then
+  /// one-offs that went since the list was last loaded.
+  static List<WakeEntry> list(WakeBook book,
+      {required int now, Iterable<WakeEntry> gone = const []}) {
+    final all = [
+      for (final w in book.every) WakeEntry.every(w, now: now),
+      for (final w in book.once) WakeEntry.once(w, now: now),
+      for (final w in book.watches) WakeEntry.watch(w),
+      ...gone,
+    ];
+    int rank(WakeEntry e) => e.status.live
+        ? 0
+        : e.status == WakeStatus.paused
+            ? 1
+            : 2;
+    all.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      if (r != 0) return r;
+      final an = a.nextAt, bn = b.nextAt;
+      if (an != null && bn != null) return an.compareTo(bn);
+      if (an != null) return -1;
+      if (bn != null) return 1;
+      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+    return all;
+  }
+}
+
 class WakeRun {
   final int id;
   final String jobId;
@@ -233,97 +429,6 @@ class WakeRun {
         status = j['status'] as String? ?? '',
         summary = _str(j['summary']),
         reportedTo = _str(j['reported_to']);
-}
-
-class KeepWarmLimits {
-  final int defaultIntervalMinutes;
-  final int minIntervalMinutes;
-  final int maxIntervalMinutes;
-  final int defaultMaxIdleHours;
-  final int maxIdleHoursCeiling;
-
-  const KeepWarmLimits(
-      {this.defaultIntervalMinutes = 4,
-      this.minIntervalMinutes = 1,
-      this.maxIntervalMinutes = 60,
-      this.defaultMaxIdleHours = 2,
-      this.maxIdleHoursCeiling = 24});
-
-  factory KeepWarmLimits.fromJson(dynamic j) => j is! Map
-      ? const KeepWarmLimits()
-      : KeepWarmLimits(
-          defaultIntervalMinutes: _int(j['default_interval_minutes']) ?? 4,
-          minIntervalMinutes: _int(j['min_interval_minutes']) ?? 1,
-          maxIntervalMinutes: _int(j['max_interval_minutes']) ?? 60,
-          defaultMaxIdleHours: _int(j['default_max_idle_hours']) ?? 2,
-          maxIdleHoursCeiling: _int(j['max_idle_hours_ceiling']) ?? 24,
-        );
-}
-
-class KeepWarmEntry {
-  final String owner;
-  final String ownerKind;
-  final String sessionId;
-  final bool enabled;
-  final int intervalMinutes;
-  final int maxIdleHours;
-  final String setBy;
-  final int updatedAt;
-  final int? lastWarmAt;
-  final int? lastCacheReadTokens;
-  final int? lastCacheCreationTokens;
-  final String? skippedReason;
-  final String? providerReason;
-  final int warms;
-
-  KeepWarmEntry.fromJson(Map<String, dynamic> j)
-      : owner = j['owner'] as String? ?? '',
-        ownerKind = j['owner_kind'] as String? ?? 'agent',
-        sessionId = j['session_id'] as String? ?? '',
-        enabled = j['enabled'] as bool? ?? false,
-        intervalMinutes = _int(j['interval_minutes']) ?? 0,
-        maxIdleHours = _int(j['max_idle_hours']) ?? 0,
-        setBy = j['set_by'] as String? ?? '',
-        updatedAt = _int(j['updated_at']) ?? 0,
-        lastWarmAt = _int(j['last_warm_at']),
-        lastCacheReadTokens = _int(j['last_cache_read_tokens']),
-        lastCacheCreationTokens = _int(j['last_cache_creation_tokens']),
-        skippedReason = _str(j['skipped_reason']),
-        providerReason = _str(j['provider_reason']),
-        warms = _int(j['warms']) ?? 0;
-
-  /// The plain-language reason it is not warming, provider first.
-  String? get reason => providerReason ?? skippedReason;
-}
-
-class KeepWarmList {
-  final List<KeepWarmEntry> entries;
-  final KeepWarmLimits limits;
-
-  /// Warm calls in the last 7 days, summed over the ledger rows.
-  final int calls7d;
-  final int cacheReadTokens7d;
-
-  const KeepWarmList(this.entries, this.limits,
-      {this.calls7d = 0, this.cacheReadTokens7d = 0});
-
-  factory KeepWarmList.fromJson(Map<String, dynamic> j) {
-    var calls = 0, read = 0;
-    final spend = j['spend_7d'];
-    if (spend is List) {
-      for (final r in spend) {
-        if (r is Map) {
-          calls += _int(r['calls']) ?? 0;
-          read += _int(r['cache_read_tokens']) ?? 0;
-        }
-      }
-    }
-    return KeepWarmList([
-      for (final e in (j['entries'] as List?) ?? const [])
-        if (e is Map<String, dynamic>) KeepWarmEntry.fromJson(e)
-    ], KeepWarmLimits.fromJson(j['limits']),
-        calls7d: calls, cacheReadTokens7d: read);
-  }
 }
 
 /// Smallest context ceiling the daemon accepts.

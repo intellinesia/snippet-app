@@ -782,26 +782,18 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         client: widget.client, owner: widget.sessionId, name: name);
   }
 
-  void _openRecurring() {
-    // Desktop: the shell owns the panes and opens this as a right-pane readout,
-    // the same shape Tasks/Lanes/Checkpoints get. A session cannot toggle a pane
-    // itself, so it asks. Null on mobile, where there are no panes and the
-    // drawer is the right shape for a phone.
-    final toPane = widget.onOpenScheduled;
-    if (toPane != null && ShellPanelScope.maybeOf(context) == null) {
-      toPane();
-      return;
-    }
+  /// Every wake on this machine, not just this session's.
+  void _openAllWakes() {
     presentScreen(context,
         style: PanelStyle.drawer,
-        purpose: ShellPanelPurpose.recurring,
+        purpose: ShellPanelPurpose.wakes,
+        panelId: 'wakes',
         originClient: widget.client,
         originSessionId: widget.sessionId,
-        builder: (_, close) => RecurringScreen(
+        builder: (_, close) => WakesScreen(
             client: widget.client,
-            onClose: close,
-            sessionId: widget.sessionId,
-            workspace: _state?.workspace));
+            embedded: true,
+            onBack: kMobile ? close : null));
   }
 
   void _setApproval(bool manual) {
@@ -955,7 +947,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
                 client: widget.client, embedded: true, onBack: close));
         return;
       case 'recurring':
-        _openRecurring();
+      case 'wakes':
+        _openAllWakes();
         return;
       case 'approval':
         _setApproval(extra == 'ask');
@@ -1142,7 +1135,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
           originClient: widget.client,
           originSessionId: widget.sessionId,
           builder: (_, close) => _activityPanel(close))),
-      onRecurring: () => run(_openRecurring),
+      onAllWakes: () => run(_openAllWakes),
       onTasks: kMobile && _isLead
           ? () => run(() => openMobileTasksPage(context, widget.client))
           : null,
@@ -1326,7 +1319,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       onDeliverables: mc ? null : _openDeliverables,
       onOpenArtifact:
           mc ? null : (id) => _openDeliverables(initialArtifactId: id),
-      onRecurring: _openRecurring,
+      onAllWakes: _openAllWakes,
       onDelete: mc || widget.readOnly || _inboxAgentId(widget.sessionId) != null
           ? null
           : () => _deleteSession((f) => f()),

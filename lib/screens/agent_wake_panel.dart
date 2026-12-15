@@ -20,7 +20,7 @@ import '../wake_models.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 
-/// Wake schedule and keep-warm for one agent, in a popover on
+/// Wake schedule for one agent, in a popover on
 /// desktop and a sheet on phones.
 Future<void> showAgentWakeSettings(
   BuildContext context, {
@@ -29,6 +29,8 @@ Future<void> showAgentWakeSettings(
   required String name,
   Offset? point,
   VoidCallback? onChanged,
+  String? wakeName,
+  bool create = false,
 }) {
   final nav = DockedInfoNav.maybeOf(context);
   if (nav != null) {
@@ -40,6 +42,8 @@ Future<void> showAgentWakeSettings(
             owner: owner,
             name: name,
             onChanged: onChanged,
+            wakeName: wakeName,
+            create: create,
             edit: edit),
         actions: [
           ListenableBuilder(
@@ -53,7 +57,12 @@ Future<void> showAgentWakeSettings(
     return Future<void>.value();
   }
   final panel = AgentWakePanel(
-      client: client, owner: owner, name: name, onChanged: onChanged);
+      client: client,
+      owner: owner,
+      name: name,
+      onChanged: onChanged,
+      wakeName: wakeName,
+      create: create);
   if (kMobile) {
     return showAppSheet(context, title: name, maxHeight: 640, child: panel);
   }
@@ -70,24 +79,7 @@ Future<void> showAgentWakeSettings(
       ));
 }
 
-/// Overridden in tests so relative times stay stable.
-@visibleForTesting
-DateTime Function() wakeClock = DateTime.now;
-
-String _clock(int unixSec) {
-  final d = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
-  final now = wakeClock();
-  final hm =
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  if (d.year == now.year && d.month == now.month && d.day == now.day) {
-    return 'today $hm';
-  }
-  final t = now.add(const Duration(days: 1));
-  if (d.year == t.year && d.month == t.month && d.day == t.day) {
-    return 'tomorrow $hm';
-  }
-  return '${d.day}/${d.month} $hm';
-}
+String _clock(int unixSec) => wakeTime(unixSec, wakeClock());
 
 /// "in 25m" for a future time, "5m ago" for a past one.
 String wakeWhen(int unixSec, {int? now}) {
@@ -175,12 +167,20 @@ class AgentWakePanel extends StatefulWidget {
     required this.name,
     this.onChanged,
     this.edit,
+    this.wakeName,
+    this.create = false,
   });
 
   final DaemonClient client;
   final String owner;
   final String name;
   final VoidCallback? onChanged;
+
+  /// The named wake to show first; null is the owner's default wake.
+  final String? wakeName;
+
+  /// Opens straight into the editor for a new wake.
+  final bool create;
 
   /// Set when the page header shows Edit, so the panel leaves its own out.
   final AgentWakeEdit? edit;
@@ -209,8 +209,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   List<WakeRun> _runs = const [];
   List<TaskItem> _tasks = const [];
   List<AgentWatch> _watches = const [];
-  KeepWarmEntry? _warm;
-  KeepWarmLimits _warmLimits = const KeepWarmLimits();
   bool _loading = true;
   String? _error;
 
@@ -221,6 +219,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   bool _onlyOnChange = true;
   final _schedule = TextEditingController();
   final _brief = TextEditingController();
+  final _plan = TextEditingController();
   final _quietStart = TextEditingController();
   final _quietEnd = TextEditingController();
   final _taskId = TextEditingController();
@@ -229,7 +228,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _name = widget.wakeName;
+    _load().then((_) {
+      if (!mounted || !widget.create || _error != null) return;
+      // The owner's first wake is its default; later ones need a name.
+      _wakes.isEmpty ? _startEdit() : _newWake();
+    });
   }
 
   @override
@@ -237,6 +241,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     for (final c in [
       _schedule,
       _brief,
+      _plan,
       _quietStart,
       _quietEnd,
       _taskId,
@@ -262,10 +267,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                   if (g.members.any((m) => m.id == widget.owner)) g
               ])
           .catchError((_) => <GroupSummary>[]);
-      final warm = await c.keepWarmFor(widget.owner).catchError((_) => null);
       final lists = await Future.wait<Object?>([
         Future<Object?>.value(list.limits),
-        c.keepWarm().then<Object?>((l) => l.limits).catchError((_) => null),
         c.tasks().then<Object?>((t) => t).catchError((_) => const <TaskItem>[]),
         c.agentWatches(widget.owner).catchError((_) => const <AgentWatch>[]),
       ]);
@@ -276,11 +279,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         _name = _wake?.name;
         _groups = groups;
         _runs = runs;
-        _warm = warm;
         _wakeLimits = lists[0] as WakeLimits? ?? _wakeLimits;
-        _warmLimits = lists[1] as KeepWarmLimits? ?? _warmLimits;
-        _tasks = lists[2] as List<TaskItem>? ?? const [];
-        _watches = lists[3] as List<AgentWatch>? ?? const [];
+        _tasks = lists[1] as List<TaskItem>? ?? const [];
+        _watches = lists[2] as List<AgentWatch>? ?? const [];
         _loading = false;
         _error = null;
       });
@@ -357,6 +358,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     final w = _wake;
     _schedule.text = w?.editableSchedule ?? '';
     _brief.text = w?.brief ?? '';
+    _plan.text = w?.planPath ?? '';
     _quietStart.text = w?.quietHours?.start ?? '';
     _quietEnd.text = w?.quietHours?.end ?? '';
     _taskId.text = w?.report.taskId ?? '';
@@ -408,6 +410,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         if (_name != null) 'name': _name,
         'schedule': schedule,
         'brief': _brief.text.trim(),
+        if (_plan.text.trim().isNotEmpty || _wake?.planPath != null)
+          'plan_path': _plan.text.trim(),
         'title': _wake?.title.isNotEmpty == true
             ? _wake!.title
             : _name == null
@@ -657,63 +661,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     setState(() => _taskId.text = picked);
   }
 
-  Future<void> _setWarm(bool on) async {
-    final before = _warm;
-    try {
-      final entry = await widget.client.setKeepWarm(widget.owner,
-          enabled: on,
-          intervalMinutes:
-              before?.intervalMinutes == 0 ? null : before?.intervalMinutes,
-          maxIdleHours:
-              before?.maxIdleHours == 0 ? null : before?.maxIdleHours);
-      if (mounted) setState(() => _warm = entry);
-      widget.onChanged?.call();
-    } catch (e) {
-      _fail(e);
-    }
-  }
-
-  Future<void> _pickWarmNumber(
-      BuildContext anchor, bool interval, List<int> options) async {
-    final w = _warm;
-    if (w == null) return;
-    final current = interval ? w.intervalMinutes : w.maxIdleHours;
-    final heading = interval ? 'Ping every' : 'Stop after idle for';
-    final picked = await dockedPick<int>(
-      context,
-      title: heading,
-      options: [
-        for (final o in options) (o, interval ? '$o min' : '$o h', 'repeat'),
-      ],
-      selected: current,
-      fallback: () => showAppMenu<int>(
-        context,
-        anchor: anchor,
-        minWidth: 200,
-        maxWidth: 260,
-        items: [
-          appMenuHeading<int>(heading),
-          for (final o in options)
-            appMenuRow<int>(
-                value: o,
-                icon: 'repeat',
-                label: interval ? '$o min' : '$o h',
-                selected: o == current),
-        ],
-      ),
-    );
-    if (picked == null || picked == current) return;
-    try {
-      final entry = await widget.client.setKeepWarm(widget.owner,
-          enabled: w.enabled,
-          intervalMinutes: interval ? picked : w.intervalMinutes,
-          maxIdleHours: interval ? w.maxIdleHours : picked);
-      if (mounted) setState(() => _warm = entry);
-    } catch (e) {
-      _fail(e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     widget.edit?._set(!_loading && !_editing, _wake != null, _startEdit);
@@ -735,8 +682,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: Text(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
-        SizedBox(height: S.s8),
-        _warmSection(),
         if (_watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
@@ -809,7 +754,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.edit == null)
         _head('Wakes and reporting',
-            icon: 'scheduled',
+            icon: 'calendar-clock',
             trailing: _editing
                 ? null
                 : _actionLink(
@@ -848,6 +793,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               'Schedule', w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
               key: const ValueKey('wake-schedule'), edit: true),
           if (w.brief.isNotEmpty) _line('Brief', w.brief, edit: true),
+          if (w.planPath != null) _line('Plan file', w.planPath!, edit: true),
           _line('Quiet hours', w.quietHours?.label ?? 'None', edit: true),
           _line('Reports to',
               '${_reportLabel(w.report)}${w.report.onlyOnChange ? ', only on change' : ''}',
@@ -860,7 +806,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                       ? 'Queued behind the current goal'
                       : w.nextRunAt > 0
                           ? _clock(w.nextRunAt)
-                          : 'Not scheduled',
+                          : 'No next run',
               key: const ValueKey('wake-next')),
           _line(
               'Last',
@@ -950,6 +896,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           minLines: 2,
           maxLines: 5,
           hint: 'What to do on each wake'),
+      SizedBox(height: S.s12),
+      AppField(
+          label: 'Plan file',
+          controller: _plan,
+          mono: true,
+          hint: 'notes/plan.md',
+          helper: 'Optional. Reread and added to the brief on every run.'),
       SizedBox(height: S.s12),
       Row(children: [
         Expanded(
@@ -1067,82 +1020,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         Btn(_saving ? 'Saving' : 'Save',
             small: true, disabled: _saving, onTap: _save),
       ]),
-    ]);
-  }
-
-  Widget _warmSection() {
-    final w = _warm;
-    final on = w?.enabled ?? false;
-    final reason = w?.reason;
-    final ints = {
-      for (final m in [
-        _warmLimits.minIntervalMinutes,
-        _warmLimits.defaultIntervalMinutes,
-        5,
-        10,
-        15,
-        30,
-        _warmLimits.maxIntervalMinutes
-      ])
-        if (m >= _warmLimits.minIntervalMinutes &&
-            m <= _warmLimits.maxIntervalMinutes)
-          m
-    }.toList()
-      ..sort();
-    final idles = {
-      for (final h in [
-        1,
-        _warmLimits.defaultMaxIdleHours,
-        4,
-        8,
-        _warmLimits.maxIdleHoursCeiling
-      ])
-        if (h >= 1 && h <= _warmLimits.maxIdleHoursCeiling) h
-    }.toList()
-      ..sort();
-    final statusText = reason ??
-        (w?.lastWarmAt != null
-            ? 'Warmed ${wakeWhen(w!.lastWarmAt!)}${w.lastCacheReadTokens == null ? '' : ', ${tokensLabel(w.lastCacheReadTokens!)} tokens read from cache'}.'
-            : 'Most providers cannot be warmed. If this one cannot, the reason appears here.');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const AgentPageCaption('Keep warm'),
-      SettingsGroup(children: [
-        AgentPageRow(
-          label: 'Keep prompt cache warm',
-          subtitle:
-              'Pings the idle session so its cached prefix is not re-billed',
-          trailing: SettingsSwitch(value: on, onChanged: _setWarm),
-          onTap: () => _setWarm(!on),
-        ),
-        if (w != null && on) ...[
-          Builder(
-            builder: (ctx) => AgentPageRow(
-              label: 'Ping every',
-              value: '${w.intervalMinutes} min',
-              valueMono: true,
-              onTap: () => _pickWarmNumber(ctx, true, ints),
-            ),
-          ),
-          Builder(
-            builder: (ctx) => AgentPageRow(
-              label: 'Stop after idle for',
-              value: '${w.maxIdleHours} h',
-              valueMono: true,
-              onTap: () => _pickWarmNumber(ctx, false, idles),
-            ),
-          ),
-        ],
-      ]),
-      Padding(
-        key: const ValueKey('warm-reason'),
-        padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
-        child: Text(
-          statusText,
-          style: sans(12,
-              color: reason != null ? AppColors.fg2 : AppColors.fg4,
-              height: 1.4),
-        ),
-      ),
     ]);
   }
 

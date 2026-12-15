@@ -158,8 +158,8 @@ String toolVerb(String tool, {required bool running}) {
     'ping_user' => ('Pinged you', 'Pinging you'),
     'update_brief' => ('Updated its brief', 'Updating its brief'),
     'schedule_wake' || 'schedule_followup' => (
-        'Scheduled a wake-up',
-        'Scheduling a wake-up'
+        'Set a wake',
+        'Setting a wake'
       ),
     'search_content' => ('Searched', 'Searching'),
     _ => (

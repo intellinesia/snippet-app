@@ -7,6 +7,7 @@ import '../page_stack.dart' show PhonePageStack;
 import '../theme.dart';
 import '../widgets.dart';
 import 'settings_overlay.dart';
+import 'settings_panel.dart';
 import 'settings_pages.dart';
 
 /// Phone Settings: a pushed page with the connected machine on top, then
@@ -48,8 +49,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
     [
       SettingsPage.memory,
       SettingsPage.wakes,
-      SettingsPage.scheduled,
-      SettingsPage.keepWarm,
     ]
   ),
   ('Tools', [SettingsPage.vault, SettingsPage.webSearch, SettingsPage.voice]),
@@ -64,8 +63,6 @@ const Map<SettingsPage, String> _phoneSub = {
   SettingsPage.usage: 'Tokens and limits',
   SettingsPage.memory: 'What agents remember',
   SettingsPage.wakes: 'When agents wake on their own',
-  SettingsPage.scheduled: 'Recurring jobs',
-  SettingsPage.keepWarm: 'Keep replies quick',
   SettingsPage.vault: 'Secrets agents can use',
   SettingsPage.webSearch: 'Let agents read the web',
   SettingsPage.voice: 'Voice notes and transcription',
@@ -79,8 +76,6 @@ const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.usage: 'analytics',
   SettingsPage.memory: 'brain',
   SettingsPage.wakes: 'repeat',
-  SettingsPage.scheduled: 'scheduled',
-  SettingsPage.keepWarm: 'timer',
   SettingsPage.vault: 'lock',
   SettingsPage.webSearch: 'globe',
   SettingsPage.voice: 'mic',
@@ -98,6 +93,8 @@ class SettingsSheet extends StatefulWidget {
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
+  final GlobalKey<SettingsSectionViewState> _wakesDetailKey =
+      GlobalKey<SettingsSectionViewState>();
   // Null is the index; a deep link starts on its page.
   late SettingsPage? _page = widget.host.startOnPage ? widget.host.page : null;
   final _query = TextEditingController();
@@ -157,15 +154,9 @@ class _SettingsSheetState extends State<SettingsSheet> {
       final t = u.providers.fold<int>(0, (a, p) => a + p.totalTokens);
       put(SettingsPage.usage, '${_compact(t)} this week');
     }).catchError((_) {});
-    c.wakes().then((w) {
-      put(SettingsPage.wakes, '${w.wakes.length}');
-    }).catchError((_) {});
-    c.recurringJobs().then((j) {
-      put(SettingsPage.scheduled, '${j.length}');
-    }).catchError((_) {});
-    c.keepWarm().then((k) {
-      put(SettingsPage.keepWarm,
-          '${k.entries.where((e) => e.enabled).length} on');
+    c.wakeBook().then((b) {
+      put(SettingsPage.wakes,
+          '${b.every.length + b.once.length + b.watches.length}');
     }).catchError((_) {});
     c.vaultList().then((v) {
       put(SettingsPage.vault, '${v.length}');
@@ -443,6 +434,11 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: _label(page),
       onBack: _back,
       bottomClearance: false,
+      actions: [
+        if (page == SettingsPage.wakes)
+          MkAction('plus', 'New wake',
+              () => _wakesDetailKey.currentState?.triggerCreate(page)),
+      ],
       slivers: [
         if (backLine)
           SliverToBoxAdapter(
@@ -473,7 +469,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
           hasScrollBody: true,
           child: Padding(
             padding: EdgeInsets.only(top: backLine ? 0 : 8),
-            child: widget.host.body(page, onOpenPage: _open),
+            child: widget.host.body(page,
+                onOpenPage: _open,
+                sectionKey:
+                    page == SettingsPage.wakes ? _wakesDetailKey : null),
           ),
         ),
       ],

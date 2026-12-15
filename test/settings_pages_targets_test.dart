@@ -3,14 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/wake_models.dart';
 import 'package:snippet/screens/inference_profiles.dart';
 import 'package:snippet/screens/vault.dart';
-import 'package:snippet/screens/wakes_screen.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 
-import 'support/wake_fakes.dart';
 
 class _Daemon extends DaemonClient {
   _Daemon() : super('https://daemon.invalid', 'test-token');
@@ -118,23 +115,4 @@ void main() {
     expect(find.text('Profiles'), findsNothing);
   });
 
-  desktop('wakes leaves keep warm to its own page', (tester) async {
-    var opened = false;
-    final c = FakeWakeClient(
-      warmState: KeepWarmEntry.fromJson(keepWarmJson()),
-    );
-    await _pump(
-        tester,
-        WakesScreen(
-            client: c,
-            embedded: true,
-            chromeless: true,
-            onOpenKeepWarm: () => opened = true));
-    // Keep warm has its own Settings page (spec_settings D2); Wakes neither
-    // manages nor summarises it.
-    expect(find.byKey(const ValueKey('warm-scout')), findsNothing);
-    expect(find.byType(Switch), findsNothing);
-    expect(find.byKey(const Key('keep-warm-summary')), findsNothing);
-    expect(opened, isFalse);
-  });
 }

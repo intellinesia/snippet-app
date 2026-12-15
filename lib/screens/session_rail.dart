@@ -144,7 +144,7 @@ class SessionRail extends StatefulWidget {
     this.onCompact,
     this.onDeliverables,
     this.onOpenArtifact,
-    this.onRecurring,
+    this.onAllWakes,
     this.onDelete,
     this.onAnswer,
     this.providers = const {},
@@ -204,7 +204,7 @@ class SessionRail extends StatefulWidget {
   final VoidCallback? onCompact;
   final VoidCallback? onDeliverables;
   final void Function(String artifactId)? onOpenArtifact;
-  final VoidCallback? onRecurring;
+  final VoidCallback? onAllWakes;
   final VoidCallback? onDelete;
 
   /// Sends the answer to Lead's pending question.
@@ -307,7 +307,6 @@ class _SessionRailState extends State<SessionRail> {
 
   WakeSchedule? _wake;
   bool _wakeKnown = false;
-  bool? _warm;
   bool? _autonomous;
   List<TaskItem> _tasks = const [];
   // Lead only: every open task and session, for "Needs you".
@@ -386,7 +385,6 @@ class _SessionRailState extends State<SessionRail> {
       _git = null;
       _wake = null;
       _wakeKnown = false;
-      _warm = null;
       _procs = const [];
       _wakes = const [];
       _artifacts = const [];
@@ -442,7 +440,6 @@ class _SessionRailState extends State<SessionRail> {
     final r = await Future.wait<Object?>([
       mc ? Future.value(null) : _try(c.gitStatus(id)),
       _try(c.wake(id)),
-      _try(c.keepWarmFor(id)),
       _try(c.tasks(status: 'in_progress')),
       _try(c.leadAutonomy()),
       mc ? Future.value(null) : _try(c.bgList(id)),
@@ -452,8 +449,8 @@ class _SessionRailState extends State<SessionRail> {
       mc ? Future.value(null) : _try(c.artifacts(id)),
     ]);
     if (!mounted || gen != _gen) return;
-    final auto = r[4] as Map<String, dynamic>?;
-    final allNull = !mc && r[0] == null && r[3] == null && r[5] == null;
+    final auto = r[3] as Map<String, dynamic>?;
+    final allNull = !mc && r[0] == null && r[2] == null && r[4] == null;
     setState(() {
       _loading = false;
       _loadFailed = allNull && widget.state == null;
@@ -463,14 +460,13 @@ class _SessionRailState extends State<SessionRail> {
       _countLines();
       _wakeKnown = true;
       _wake = r[1] as WakeSchedule?;
-      _warm = (r[2] as KeepWarmEntry?)?.enabled ?? false;
-      _tasks = r[3] as List<TaskItem>? ?? const [];
-      _allTasks = r[7] as List<TaskItem>? ?? _allTasks;
-      _sessions = r[8] as List<SessionInfo>? ?? _sessions;
-      _artifacts = r[9] as List<ArtifactInfo>? ?? _artifacts;
+      _tasks = r[2] as List<TaskItem>? ?? const [];
+      _allTasks = r[6] as List<TaskItem>? ?? _allTasks;
+      _sessions = r[7] as List<SessionInfo>? ?? _sessions;
+      _artifacts = r[8] as List<ArtifactInfo>? ?? _artifacts;
       _autonomous = auto == null ? null : auto['on'] == true;
-      _procs = r[5] as List<Map<String, dynamic>>? ?? _procs;
-      final wl = r[6] as WakeList?;
+      _procs = r[4] as List<Map<String, dynamic>>? ?? _procs;
+      final wl = r[5] as WakeList?;
       if (wl != null) {
         _wakes = [
           for (final w in wl.wakes)
@@ -480,18 +476,6 @@ class _SessionRailState extends State<SessionRail> {
     });
   }
 
-  Future<void> _setWarm(bool on) async {
-    final sessionId = widget.sessionId;
-    final before = _warm;
-    setState(() => _warm = on);
-    try {
-      await widget.client.setKeepWarm(sessionId, enabled: on);
-    } catch (_) {
-      if (mounted && widget.sessionId == sessionId) {
-        setState(() => _warm = before);
-      }
-    }
-  }
 
   Future<void> _stopLane(String lane) async {
     try {
@@ -772,7 +756,7 @@ class _SessionRailState extends State<SessionRail> {
       if (w.onDeliverables != null)
         ('folder', 'Shared files', w.onDeliverables),
       if (w.onProcesses != null) ('activity', 'Processes', w.onProcesses),
-      if (w.onRecurring != null) ('repeat', 'Scheduled', w.onRecurring),
+      if (w.onAllWakes != null) ('repeat', 'All wakes', w.onAllWakes),
       if (w.onPullRequests != null)
         ('pull-request', 'Pull requests', w.onPullRequests),
     ];
@@ -1347,13 +1331,6 @@ class _SessionRailState extends State<SessionRail> {
                     : 'Paused',
         onTap: widget.onWakes,
       ),
-      if (_warm != null)
-        _RailRow(
-          icon: 'timer',
-          label: 'Keep warm',
-          trailing: SettingsSwitch(value: _warm!, onChanged: _setWarm),
-          onTap: () => _setWarm(!_warm!),
-        ),
     ];
   }
 
@@ -1770,7 +1747,6 @@ class _RailRow extends StatelessWidget {
     required this.icon,
     required this.label,
     this.value,
-    this.trailing,
     this.chevron = false,
     this.danger = false,
     this.onTap,
@@ -1778,7 +1754,6 @@ class _RailRow extends StatelessWidget {
   final String icon;
   final String label;
   final String? value;
-  final Widget? trailing;
   final bool chevron;
   final bool danger;
   final VoidCallback? onTap;
@@ -1811,10 +1786,6 @@ class _RailRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: sans(12, color: AppColors.fg4, tabular: true)),
             ),
-          ],
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            trailing!,
           ],
           if (chevron) ...[
             const SizedBox(width: 6),

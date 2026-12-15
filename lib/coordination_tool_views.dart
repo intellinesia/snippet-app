@@ -211,7 +211,7 @@ String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
         ''
       );
     case 'create_recurring_job':
-      return (running ? 'Scheduling' : 'Scheduled', arg('title'));
+      return (running ? 'Setting a recurring wake' : 'Set a recurring wake', arg('title'));
     case 'assign_task_agent':
       return (running ? 'Assigning task' : 'Assigned task', arg('agent_id'));
     case 'archive_mission_session':
@@ -295,7 +295,7 @@ String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
       final name = arg('name');
       return switch (arg('action')) {
         'set' => (
-            running ? 'Scheduling' : 'Scheduled',
+            running ? 'Setting wake' : 'Set wake',
             [name, arg('schedule')].where((v) => v.isNotEmpty).join(' · ')
           ),
         'clear' => (running ? 'Clearing wake' : 'Cleared wake', name),

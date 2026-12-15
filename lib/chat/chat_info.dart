@@ -305,7 +305,6 @@ class AgentInfoPanel extends StatefulWidget {
     this.contextWindow = 0,
     this.onCompact,
     this.onAutonomy,
-    this.onScheduled,
     this.sessionId,
     this.onModel,
   });
@@ -320,7 +319,6 @@ class AgentInfoPanel extends StatefulWidget {
   final int contextWindow;
   final VoidCallback? onCompact;
   final VoidCallback? onAutonomy;
-  final VoidCallback? onScheduled;
   final VoidCallback? onOpenInbox;
   final VoidCallback? onOpenBoard;
   final VoidCallback? onOpenDesk;
@@ -495,12 +493,6 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                     subtitle: 'What wakes it without you',
                     icon: 'activity',
                     onTap: widget.onAutonomy),
-              if (mc && widget.onScheduled != null)
-                AgentPageRow(
-                    label: 'Scheduled',
-                    subtitle: 'Recurring goals and messages',
-                    icon: 'scheduled',
-                    onTap: widget.onScheduled),
               if (!mc)
                 AgentPageRow(
                     label: 'Wakes and reporting',
@@ -664,13 +656,6 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                 icon: 'activity',
                 chevron: true,
                 onTap: widget.onAutonomy),
-          if (mc && widget.onScheduled != null)
-            PanelRow(
-                label: 'Scheduled',
-                sub: 'Recurring goals and messages',
-                icon: 'scheduled',
-                chevron: true,
-                onTap: widget.onScheduled),
           if (!mc)
             PanelRow(
                 label: 'Wakes and reporting',
@@ -761,9 +746,6 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       if (mc && widget.onAutonomy != null)
         AgentSettingRow('activity', 'Automated wakes',
             'What wakes it without you', widget.onAutonomy!),
-      if (mc && widget.onScheduled != null)
-        AgentSettingRow('scheduled', 'Scheduled',
-            'Recurring goals and messages', widget.onScheduled!),
       if (!mc)
         AgentSettingRow(
             'repeat',

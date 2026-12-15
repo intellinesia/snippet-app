@@ -81,8 +81,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   List<TaskItem> _tasks = const [];
   List<SessionInfo> _sessions = const [];
   WakeSchedule? _wake;
-  KeepWarmEntry? _warm;
-  bool _warmLoaded = false;
   String? _loadedFor;
 
   @override
@@ -112,31 +110,14 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           .tasks(agentId: mc ? null : id, limit: mc ? 300 : 60)
           .catchError((_) => <TaskItem>[]),
       c.wake(id).catchError((_) => null),
-      c.keepWarmFor(id).catchError((_) => null),
       if (mc) c.sessions().catchError((_) => <SessionInfo>[]),
     ]);
     if (!mounted || _loadedFor != id) return;
     setState(() {
-      if (mc) _sessions = r[3] as List<SessionInfo>;
+      if (mc) _sessions = r[2] as List<SessionInfo>;
       _tasks = r[0] as List<TaskItem>;
       _wake = r[1] as WakeSchedule?;
-      _warm = r[2] as KeepWarmEntry?;
-      _warmLoaded = true;
     });
-  }
-
-  Future<void> _setWarm(bool on) async {
-    final before = _warm;
-    setState(() => _warmLoaded = true);
-    try {
-      final e = await widget.client.setKeepWarm(widget.agentId, enabled: on);
-      if (mounted) setState(() => _warm = e);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _warm = before);
-        toast(context, '$e', danger: true);
-      }
-    }
   }
 
   static String _elapsed(DateTime since) {
@@ -521,7 +502,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     return _Section('On now', meta: '${rows.length}', children: rows);
   }
 
-  Widget _next() {
+  Widget? _next() {
     final w = _wake;
     final rows = <Widget>[
       if (w != null && w.enabled)
@@ -530,15 +511,8 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           title: w.title.isNotEmpty ? w.title : w.scheduleText,
           value: w.nextRunAt > 0 ? _nextAt(w.nextRunAt) : null,
         ),
-      if (_warmLoaded)
-        _Row(
-          icon: 'zap',
-          title: 'Keep warm',
-          trailing: SettingsSwitch(
-              value: _warm?.enabled ?? false, onChanged: _setWarm),
-          onTap: () => _setWarm(!(_warm?.enabled ?? false)),
-        ),
     ];
+    if (rows.isEmpty) return null;
     return _Section('Next', children: rows);
   }
 
@@ -619,14 +593,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
             value: on, onChanged: (_) => wakes?.onTap()),
         onTap: wakes?.onTap,
       ),
-      if (_warmLoaded)
-        _Row(
-          icon: 'zap',
-          title: 'Keep warm',
-          trailing: SettingsSwitch(
-              value: _warm?.enabled ?? false, onChanged: _setWarm),
-          onTap: () => _setWarm(!(_warm?.enabled ?? false)),
-        ),
     ]);
   }
 

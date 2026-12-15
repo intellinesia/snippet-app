@@ -456,7 +456,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                     child: TaskEmptyNote(
                       title: 'All quiet',
                       mood: EmptyMood.done,
-                      body: 'Work your agents pick up, scheduled runs and what finished today land here.',
+                      body: 'Work your agents pick up, wakes that ran and what finished today land here.',
                     ),
                   ),
                 if (_tasks.isNotEmpty) _filterBar(),

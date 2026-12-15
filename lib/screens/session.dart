@@ -96,10 +96,10 @@ import 'processes.dart';
 import 'session_activity.dart';
 import 'git.dart';
 import 'agent_wake_panel.dart';
+import 'wakes_screen.dart';
 import 'lanes.dart';
 import 'memory_screen.dart';
 import 'desk_memory.dart';
-import 'recurring.dart';
 import 'file_changes.dart';
 import 'action_list.dart';
 import '../glass.dart' show GlassTopFrame, TopFadeMask;
@@ -198,14 +198,6 @@ class SessionScreen extends StatefulWidget {
   /// (it is the only side holding the pty). See [TerminalHost].
   final void Function(TerminalHost host, bool open)? onTerminalHost;
 
-  /// Desktop: open Scheduled as a right-pane READOUT instead of the drawer.
-  ///
-  /// The shell owns the panes, so a session cannot open one itself. Scheduled
-  /// is a property of the conversation it governs, so it belongs beside the
-  /// chat — the same treatment Tasks, Lanes and Checkpoints get. Null on mobile,
-  /// where there are no panes and the drawer is the right shape for a phone.
-  final VoidCallback? onOpenScheduled;
-
   /// Desktop: opens a shell right-pane readout ('changes', 'lanes',
   /// 'checkpoints') for the session rail.
   final void Function(String panel)? onOpenRightPanel;
@@ -277,7 +269,6 @@ class SessionScreen extends StatefulWidget {
       this.onGithubReady,
       this.onShowPullRequests,
       this.onTerminalHost,
-      this.onOpenScheduled,
       this.onOpenRightPanel,
       this.onTogglePanel,
       this.chatHeader,
@@ -820,9 +811,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// Desktop: a live ledger strip carries the mascot and elapsed time.
   bool _stripLive = false;
 
-  /// "/" menu: keep warm and hand-off targets, fetched on first use.
-  bool? _warmOn;
-  bool _warmAsked = false;
+  /// "/" menu: hand-off targets, fetched on first use.
   List<(String, String)>? _handoffAgents;
   bool _agentsAsked = false;
   final Map<String, DateTime> _dockSeen = {};
