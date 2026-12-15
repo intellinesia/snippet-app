@@ -131,6 +131,38 @@ void main() {
     resetPlatform();
   });
 
+  for (final ios in [false, true]) {
+    testWidgets(
+        'tool output sheet clears the bottom inset once (${ios ? 'iOS' : 'Android'})',
+        (tester) async {
+      debugDefaultTargetPlatformOverride =
+          ios ? TargetPlatform.iOS : TargetPlatform.android;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: Builder(
+                builder: (c) => TextButton(
+                    onPressed: () => showToolOutputSheet(c,
+                        input: 'cmd', output: 'out', error: ''),
+                    child: const Text('open')))),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final copy = tester.getRect(find
+          .ancestor(of: find.text('Copy'), matching: find.byType(Container))
+          .first);
+      // iPhone: card inset 34 + 8, card pad 14, sheet pad 12. Android: 34 + 12.
+      expect(844 - copy.bottom, ios ? 68 : 46);
+      // Short output sizes the sheet to its content, not a fixed 260 body.
+      expect(copy.top, greaterThan(844 - 260));
+      resetPlatform();
+    });
+  }
+
   testWidgets('phone activity dock is a quiet centred Working line',
       (tester) async {
     usePhone();

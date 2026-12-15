@@ -50,6 +50,14 @@ class PreviewAttachment {
 
   ImageProvider? get image =>
       hasFile ? FileImage(File(localPath!)) : imageProvider;
+
+  /// No inline preview: the body is just the file card.
+  bool get cardOnly => switch (kind) {
+        _ when isPasted => false,
+        MediaKind.image => false,
+        MediaKind.video || MediaKind.text || MediaKind.code => !hasFile,
+        _ => true,
+      };
 }
 
 typedef PreviewAction = void Function(PreviewAttachment a);
@@ -154,6 +162,15 @@ class _PhoneSheet extends StatefulWidget {
 class _PhoneSheetState extends State<_PhoneSheet> {
   bool _full = false;
   double? _drag;
+  double _pull = 0;
+
+  void _endPull(double velocity) {
+    if (velocity > 700 || _pull > 80) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _pull = 0);
+  }
 
   void _end(double velocity, double height, double screen, double full) {
     final collapsed = screen * 0.6;
@@ -192,6 +209,44 @@ class _PhoneSheetState extends State<_PhoneSheet> {
       height = height.clamp(120.0, screen - keyboard - top);
     }
     final calm = reduceMotion(context);
+    final s = widget.session;
+    // A file card has nothing to grow into: size to it, drag down to close.
+    if (s.items[s.index].cardOnly) {
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Transform.translate(
+            offset: Offset(0, _pull),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: full),
+              child: ClipRRect(
+                borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(kAndroidLook ? 28 : 38)),
+                child: ColoredBox(
+                  color: kitSheetFill,
+                  child: _PreviewContent(
+                    session: s,
+                    onRemove: widget.onRemove,
+                    onInsert: widget.onInsert,
+                    bottomInset: media.padding.bottom,
+                    compact: true,
+                    wrapHeader: (header) => TapDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onVerticalDragUpdate: (d) => setState(
+                          () => _pull = (_pull + d.delta.dy).clamp(0.0, full)),
+                      onVerticalDragEnd: (d) =>
+                          _endPull(d.velocity.pixelsPerSecond.dy),
+                      child: header,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
       child: Align(
@@ -287,6 +342,7 @@ class _PreviewContent extends StatefulWidget {
     this.onInsert,
     this.wrapHeader,
     this.bottomInset = 0,
+    this.compact = false,
   });
 
   final _Session session;
@@ -294,6 +350,9 @@ class _PreviewContent extends StatefulWidget {
   final PreviewTextAction? onInsert;
   final Widget Function(Widget header)? wrapHeader;
   final double bottomInset;
+
+  /// Size to the content instead of filling the sheet height.
+  final bool compact;
 
   @override
   State<_PreviewContent> createState() => _PreviewContentState();
@@ -529,13 +588,17 @@ class _PreviewContentState extends State<_PreviewContent> {
     };
 
     final footer = ctl == null ? null : _footer(ctl);
-    final content = Column(mainAxisSize: MainAxisSize.max, children: [
-      header,
-      if (!pasted || desktop) Container(height: 1, color: AppColors.border),
-      Expanded(child: body),
-      if (footer != null) footer,
-      if (_sheet && footer == null) SizedBox(height: widget.bottomInset),
-    ]);
+    final compact = widget.compact;
+    final content = Column(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          header,
+          if (!pasted || desktop) Container(height: 1, color: AppColors.border),
+          // Unbounded, so the card's Center hugs it instead of filling.
+          compact ? body : Expanded(child: body),
+          if (footer != null) footer,
+          if (_sheet && footer == null) SizedBox(height: widget.bottomInset),
+        ]);
 
     final keys = <ShortcutActivator, VoidCallback>{
       const SingleActivator(LogicalKeyboardKey.escape): _close,
@@ -552,18 +615,23 @@ class _PreviewContentState extends State<_PreviewContent> {
       bindings: keys,
       child: Focus(
         autofocus: ctl == null,
-        child: shrink
-            ? SizedBox(height: 360, child: content)
-            : SizedBox(height: desktop ? 640 : double.infinity, child: content),
+        child: compact
+            ? content
+            : shrink
+                ? SizedBox(height: 360, child: content)
+                : SizedBox(
+                    height: desktop ? 640 : double.infinity, child: content),
       ),
     );
   }
 
   Widget _textBody(PreviewAttachment a, TextEditingController c) => Container(
         margin: EdgeInsets.fromLTRB(S.s16, _sheet ? S.s4 : S.s12, S.s16, S.s8),
-        padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s12),
+        padding: EdgeInsets.symmetric(
+            horizontal: _sheet ? S.s12 : S.s16, vertical: S.s12),
         decoration: BoxDecoration(
-            color: AppColors.tint1,
+            // tint1 vanishes on the phone sheet fill; the field needs an edge.
+            color: _sheet ? AppColors.surface2 : AppColors.tint1,
             borderRadius: BorderRadius.circular(R.card)),
         child: TextField(
           controller: c,

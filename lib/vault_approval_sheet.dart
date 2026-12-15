@@ -209,7 +209,6 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
         Flexible(
           child: SingleChildScrollView(
             key: const ValueKey('vault-sheet-scroll'),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -254,8 +253,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
         ),
         if (_failed)
           Padding(
-            padding:
-                const EdgeInsets.only(top: 4, bottom: 12, left: 4, right: 4),
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
             child: Semantics(
               liveRegion: true,
               child: Text(
