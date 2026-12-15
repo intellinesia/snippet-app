@@ -20,7 +20,7 @@ import '../wake_models.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 
-/// Wake schedule and keep-warm for one agent, in a popover on
+/// Wake schedule for one agent, in a popover on
 /// desktop and a sheet on phones.
 Future<void> showAgentWakeSettings(
   BuildContext context, {
@@ -209,8 +209,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   List<WakeRun> _runs = const [];
   List<TaskItem> _tasks = const [];
   List<AgentWatch> _watches = const [];
-  KeepWarmEntry? _warm;
-  KeepWarmLimits _warmLimits = const KeepWarmLimits();
   bool _loading = true;
   String? _error;
 
@@ -262,10 +260,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                   if (g.members.any((m) => m.id == widget.owner)) g
               ])
           .catchError((_) => <GroupSummary>[]);
-      final warm = await c.keepWarmFor(widget.owner).catchError((_) => null);
       final lists = await Future.wait<Object?>([
         Future<Object?>.value(list.limits),
-        c.keepWarm().then<Object?>((l) => l.limits).catchError((_) => null),
         c.tasks().then<Object?>((t) => t).catchError((_) => const <TaskItem>[]),
         c.agentWatches(widget.owner).catchError((_) => const <AgentWatch>[]),
       ]);
@@ -276,11 +272,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         _name = _wake?.name;
         _groups = groups;
         _runs = runs;
-        _warm = warm;
         _wakeLimits = lists[0] as WakeLimits? ?? _wakeLimits;
-        _warmLimits = lists[1] as KeepWarmLimits? ?? _warmLimits;
-        _tasks = lists[2] as List<TaskItem>? ?? const [];
-        _watches = lists[3] as List<AgentWatch>? ?? const [];
+        _tasks = lists[1] as List<TaskItem>? ?? const [];
+        _watches = lists[2] as List<AgentWatch>? ?? const [];
         _loading = false;
         _error = null;
       });
@@ -657,63 +651,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     setState(() => _taskId.text = picked);
   }
 
-  Future<void> _setWarm(bool on) async {
-    final before = _warm;
-    try {
-      final entry = await widget.client.setKeepWarm(widget.owner,
-          enabled: on,
-          intervalMinutes:
-              before?.intervalMinutes == 0 ? null : before?.intervalMinutes,
-          maxIdleHours:
-              before?.maxIdleHours == 0 ? null : before?.maxIdleHours);
-      if (mounted) setState(() => _warm = entry);
-      widget.onChanged?.call();
-    } catch (e) {
-      _fail(e);
-    }
-  }
-
-  Future<void> _pickWarmNumber(
-      BuildContext anchor, bool interval, List<int> options) async {
-    final w = _warm;
-    if (w == null) return;
-    final current = interval ? w.intervalMinutes : w.maxIdleHours;
-    final heading = interval ? 'Ping every' : 'Stop after idle for';
-    final picked = await dockedPick<int>(
-      context,
-      title: heading,
-      options: [
-        for (final o in options) (o, interval ? '$o min' : '$o h', 'repeat'),
-      ],
-      selected: current,
-      fallback: () => showAppMenu<int>(
-        context,
-        anchor: anchor,
-        minWidth: 200,
-        maxWidth: 260,
-        items: [
-          appMenuHeading<int>(heading),
-          for (final o in options)
-            appMenuRow<int>(
-                value: o,
-                icon: 'repeat',
-                label: interval ? '$o min' : '$o h',
-                selected: o == current),
-        ],
-      ),
-    );
-    if (picked == null || picked == current) return;
-    try {
-      final entry = await widget.client.setKeepWarm(widget.owner,
-          enabled: w.enabled,
-          intervalMinutes: interval ? picked : w.intervalMinutes,
-          maxIdleHours: interval ? w.maxIdleHours : picked);
-      if (mounted) setState(() => _warm = entry);
-    } catch (e) {
-      _fail(e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     widget.edit?._set(!_loading && !_editing, _wake != null, _startEdit);
@@ -735,8 +672,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: Text(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
-        SizedBox(height: S.s8),
-        _warmSection(),
         if (_watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
@@ -1067,82 +1002,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         Btn(_saving ? 'Saving' : 'Save',
             small: true, disabled: _saving, onTap: _save),
       ]),
-    ]);
-  }
-
-  Widget _warmSection() {
-    final w = _warm;
-    final on = w?.enabled ?? false;
-    final reason = w?.reason;
-    final ints = {
-      for (final m in [
-        _warmLimits.minIntervalMinutes,
-        _warmLimits.defaultIntervalMinutes,
-        5,
-        10,
-        15,
-        30,
-        _warmLimits.maxIntervalMinutes
-      ])
-        if (m >= _warmLimits.minIntervalMinutes &&
-            m <= _warmLimits.maxIntervalMinutes)
-          m
-    }.toList()
-      ..sort();
-    final idles = {
-      for (final h in [
-        1,
-        _warmLimits.defaultMaxIdleHours,
-        4,
-        8,
-        _warmLimits.maxIdleHoursCeiling
-      ])
-        if (h >= 1 && h <= _warmLimits.maxIdleHoursCeiling) h
-    }.toList()
-      ..sort();
-    final statusText = reason ??
-        (w?.lastWarmAt != null
-            ? 'Warmed ${wakeWhen(w!.lastWarmAt!)}${w.lastCacheReadTokens == null ? '' : ', ${tokensLabel(w.lastCacheReadTokens!)} tokens read from cache'}.'
-            : 'Most providers cannot be warmed. If this one cannot, the reason appears here.');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const AgentPageCaption('Keep warm'),
-      SettingsGroup(children: [
-        AgentPageRow(
-          label: 'Keep prompt cache warm',
-          subtitle:
-              'Pings the idle session so its cached prefix is not re-billed',
-          trailing: SettingsSwitch(value: on, onChanged: _setWarm),
-          onTap: () => _setWarm(!on),
-        ),
-        if (w != null && on) ...[
-          Builder(
-            builder: (ctx) => AgentPageRow(
-              label: 'Ping every',
-              value: '${w.intervalMinutes} min',
-              valueMono: true,
-              onTap: () => _pickWarmNumber(ctx, true, ints),
-            ),
-          ),
-          Builder(
-            builder: (ctx) => AgentPageRow(
-              label: 'Stop after idle for',
-              value: '${w.maxIdleHours} h',
-              valueMono: true,
-              onTap: () => _pickWarmNumber(ctx, false, idles),
-            ),
-          ),
-        ],
-      ]),
-      Padding(
-        key: const ValueKey('warm-reason'),
-        padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
-        child: Text(
-          statusText,
-          style: sans(12,
-              color: reason != null ? AppColors.fg2 : AppColors.fg4,
-              height: 1.4),
-        ),
-      ),
     ]);
   }
 

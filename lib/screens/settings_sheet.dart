@@ -49,7 +49,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
       SettingsPage.memory,
       SettingsPage.wakes,
       SettingsPage.scheduled,
-      SettingsPage.keepWarm,
     ]
   ),
   ('Tools', [SettingsPage.vault, SettingsPage.webSearch, SettingsPage.voice]),
@@ -65,7 +64,6 @@ const Map<SettingsPage, String> _phoneSub = {
   SettingsPage.memory: 'What agents remember',
   SettingsPage.wakes: 'When agents wake on their own',
   SettingsPage.scheduled: 'Recurring jobs',
-  SettingsPage.keepWarm: 'Keep replies quick',
   SettingsPage.vault: 'Secrets agents can use',
   SettingsPage.webSearch: 'Let agents read the web',
   SettingsPage.voice: 'Voice notes and transcription',
@@ -80,7 +78,6 @@ const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.memory: 'brain',
   SettingsPage.wakes: 'repeat',
   SettingsPage.scheduled: 'scheduled',
-  SettingsPage.keepWarm: 'timer',
   SettingsPage.vault: 'lock',
   SettingsPage.webSearch: 'globe',
   SettingsPage.voice: 'mic',
@@ -162,10 +159,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
     }).catchError((_) {});
     c.recurringJobs().then((j) {
       put(SettingsPage.scheduled, '${j.length}');
-    }).catchError((_) {});
-    c.keepWarm().then((k) {
-      put(SettingsPage.keepWarm,
-          '${k.entries.where((e) => e.enabled).length} on');
     }).catchError((_) {});
     c.vaultList().then((v) {
       put(SettingsPage.vault, '${v.length}');

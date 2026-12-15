@@ -1452,7 +1452,7 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
             widget.onFork),
       if (widget.onWakes != null)
         _prow('calendar-clock', 'Wakes and schedule',
-            'Wake times, keep warm, recurring jobs', widget.onWakes),
+            'Wake times and recurring jobs', widget.onWakes),
       _prow('scheduled', 'Scheduled', 'Recurring jobs on this machine',
           widget.onRecurring),
     ];
@@ -1648,7 +1648,7 @@ class _SessionActionsPanelState extends State<_SessionActionsPanel> {
         SessionFaceTile(
             icon: 'calendar-clock',
             label: 'Wakes',
-            detail: 'Schedule, keep warm',
+            detail: 'Schedule',
             onTap: widget.onWakes!),
       if (widget.onFork != null)
         SessionFaceTile(

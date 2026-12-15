@@ -88,10 +88,6 @@ void main() {
         (tester) async {
       final c = FakeWakeClient(
         wakeState: WakeSchedule.fromJson(wakeJson()),
-        warmState: KeepWarmEntry.fromJson(keepWarmJson(
-            enabled: true,
-            provider:
-                'This provider cannot be warmed; its cache is not exposed')),
         runs: sampleRuns(),
       );
       await _pump(tester, _panel(c));
@@ -103,9 +99,6 @@ void main() {
       expect(find.text('Recent runs'), findsOneWidget);
       expect(find.byKey(const ValueKey('run-12')), findsOneWidget);
       expect(find.byKey(const ValueKey('run-11')), findsOneWidget);
-      expect(
-          find.text('This provider cannot be warmed; its cache is not exposed'),
-          findsOneWidget);
       expect(find.text('Context length'), findsNothing);
     });
 
@@ -115,8 +108,6 @@ void main() {
       expect(find.text('Set schedule'), findsOneWidget);
       expect(find.textContaining('No wake schedule'), findsOneWidget);
       expect(find.text('Context length'), findsNothing);
-      expect(find.textContaining('Most providers cannot be warmed'),
-          findsOneWidget);
     });
 
     phone('saving a new schedule sends the wake body', (tester) async {
@@ -136,15 +127,6 @@ void main() {
       expect(body['report'],
           {'to': 'lead', 'task_id': null, 'only_on_change': true});
       expect(find.byKey(const ValueKey('wake-schedule')), findsOneWidget);
-    });
-
-    phone('keep-warm toggle calls the daemon', (tester) async {
-      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
-      await _pump(tester, _panel(c));
-      await tester.tap(find.text('Keep prompt cache warm'));
-      await tester.pumpAndSettle();
-      expect(c.warmPuts.single['enabled'], isTrue);
-      expect(find.text('Ping every'), findsOneWidget);
     });
 
     phone('named wakes switch, save and clear by name', (tester) async {
@@ -197,58 +179,12 @@ void main() {
       final c = FakeWakeClient(
         wakeState:
             WakeSchedule.fromJson(wakeJson(lastError: 'Session was busy')),
-        warmState: KeepWarmEntry.fromJson(keepWarmJson()),
       );
       await _pump(tester, WakesScreen(client: c, embedded: true),
           scroll: false);
       expect(find.text('Revenue Scout'), findsOneWidget);
       expect(find.byKey(const ValueKey('wake-wake-scout')), findsOneWidget);
-      // Keep warm is managed on its own page; Wakes only summarises it.
-      expect(find.byKey(const ValueKey('warm-scout')), findsNothing);
-      expect(find.byKey(const Key('keep-warm-summary')), findsOneWidget);
       expect(find.textContaining('Session was busy'), findsOneWidget);
-    });
-
-    phone('keep warm page lists only warm sessions', (tester) async {
-      final c = FakeWakeClient(
-        wakeState: WakeSchedule.fromJson(wakeJson()),
-        warmState: KeepWarmEntry.fromJson(keepWarmJson()),
-      );
-      await _pump(
-          tester, WakesScreen(client: c, embedded: true, keepWarm: true),
-          scroll: false);
-      expect(find.byKey(const ValueKey('warm-scout')), findsOneWidget);
-      expect(find.byKey(const ValueKey('wake-scout')), findsNothing);
-    });
-
-    phone('a conversation kept warm shows its title and a readable reason',
-        (tester) async {
-      const id = 'snippet-mobile-8f8d/conversations/abc';
-      final c = FakeWakeClient(
-        warmState: KeepWarmEntry.fromJson(keepWarmJson(
-            owner: id,
-            ownerKind: 'session',
-            sessionId: id,
-            skipped: 'quiet hours')),
-      )..sessionList = [
-          SessionInfo.fromJson({'id': id, 'title': 'Wave 2 merge'})
-        ];
-      await _pump(
-          tester, WakesScreen(client: c, embedded: true, keepWarm: true),
-          scroll: false);
-      expect(find.text('Wave 2 merge'), findsOneWidget);
-      expect(find.text('Paused for quiet hours'), findsOneWidget);
-      expect(find.textContaining('snippet-mobile-8f8d'), findsNothing);
-      expect(find.text('0 warms'), findsNothing);
-      expect(find.text('Nothing wakes on its own yet'), findsNothing);
-
-      await tester.tap(find.text('Wave 2 merge'));
-      await tester.pumpAndSettle();
-      // The row action and the menu entry both read Open conversation.
-      expect(find.text('Open conversation'), findsNWidgets(2));
-      await tester.tap(find.text('Stop keeping warm'));
-      await tester.pumpAndSettle();
-      expect(c.warmPuts.single['enabled'], isFalse);
     });
 
     phone('with no schedules the empty state shows', (tester) async {
@@ -285,7 +221,7 @@ void main() {
 
   group('session wakes action', () {
     testWidgets(
-        'session actions list contains Wakes and keep warm for a non-Lead session and opens AgentWakePanel',
+        'session actions list contains Wakes for a non-Lead session and opens AgentWakePanel',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -313,7 +249,7 @@ void main() {
       await _pumpMs(tester);
       expect(find.text('Wakes and schedule'), findsOneWidget);
       expect(
-          find.text('Wake times, keep warm, recurring jobs'), findsOneWidget);
+          find.text('Wake times and recurring jobs'), findsOneWidget);
       expect(find.text('Automated wakes'), findsNothing);
 
       await tester.tap(find.text('Wakes and schedule'));
@@ -365,27 +301,6 @@ void main() {
       expect(l.limits.minAgentIntervalSecs, 1800);
       expect(l.limits.maxRunsPerDayUser, 96);
       expect(l.limits.defaultMaxRunsPerDay, 12);
-    });
-
-    test('keep-warm list sums the seven day spend and keeps reasons', () {
-      final l = KeepWarmList.fromJson({
-        'entries': [
-          keepWarmJson(
-              skipped: 'session is not open',
-              provider: 'This provider does not support caching'),
-        ],
-        'limits': {'min_interval_minutes': 2, 'max_interval_minutes': 30},
-        'spend_7d': [
-          {'calls': 3, 'cache_read_tokens': 1000},
-          {'calls': 2, 'cache_read_tokens': 500},
-        ],
-      });
-      expect(l.entries.single.reason, 'This provider does not support caching');
-      expect(l.entries.single.skippedReason, 'session is not open');
-      expect(l.limits.minIntervalMinutes, 2);
-      expect(l.limits.maxIntervalMinutes, 30);
-      expect(l.calls7d, 5);
-      expect(l.cacheReadTokens7d, 1500);
     });
 
     test('token text round trips', () {

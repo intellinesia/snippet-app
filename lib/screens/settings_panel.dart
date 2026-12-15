@@ -188,7 +188,6 @@ enum SettingsPage {
   vault,
   scheduled,
   wakes,
-  keepWarm,
   voice,
   webSearch,
   accounts,
@@ -343,7 +342,6 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.appearance:
         case SettingsPage.usage:
         case SettingsPage.wakes:
-        case SettingsPage.keepWarm:
         case SettingsPage.memory:
         case SettingsPage.routing:
         case SettingsPage.voice:
@@ -932,12 +930,6 @@ class SettingsPanelState extends State<SettingsPanel> {
       SettingsPage.wakes => WakesScreen(
           client: widget.client,
           embedded: true,
-          onBack: back,
-        ),
-      SettingsPage.keepWarm => WakesScreen(
-          client: widget.client,
-          embedded: true,
-          keepWarm: true,
           onBack: back,
         ),
     };
@@ -1591,7 +1583,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       case SettingsPage.appearance:
       case SettingsPage.usage:
       case SettingsPage.wakes:
-      case SettingsPage.keepWarm:
       case SettingsPage.memory:
       case SettingsPage.routing:
       case SettingsPage.voice:
@@ -1800,7 +1791,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.vault => 'Vault',
         SettingsPage.scheduled => 'Scheduled',
         SettingsPage.wakes => 'Wakes',
-        SettingsPage.keepWarm => 'Keep warm',
         SettingsPage.voice => 'Voice',
         SettingsPage.webSearch => 'Web search',
         SettingsPage.accounts => 'Accounts',
@@ -2534,12 +2524,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             targetId: widget.targetId,
             onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
           ),
-        SettingsPage.wakes => WakesScreen(
-            client: widget.client,
-            embedded: true,
-            onOpenKeepWarm: _openKeepWarm),
-        SettingsPage.keepWarm =>
-          WakesScreen(client: widget.client, embedded: true, keepWarm: true),
+        SettingsPage.wakes =>
+          WakesScreen(client: widget.client, embedded: true),
         SettingsPage.scheduled => RecurringScreen(
             key: _recurringKey,
             client: widget.client,
@@ -2549,9 +2535,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           ),
       };
 
-  VoidCallback? get _openKeepWarm => widget.onSelectPage == null
-      ? null
-      : () => widget.onSelectPage!(SettingsPage.keepWarm);
 
   Widget _pageBody() {
     return switch (widget.page) {
@@ -2584,13 +2567,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           client: widget.client,
           embedded: true,
           chromeless: widget.chromeless,
-          onOpenKeepWarm: _openKeepWarm,
-        ),
-      SettingsPage.keepWarm => WakesScreen(
-          client: widget.client,
-          embedded: true,
-          chromeless: widget.chromeless,
-          keepWarm: true,
         ),
       SettingsPage.scheduled => RecurringScreen(
           key: _recurringKey,

@@ -817,9 +817,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// Desktop: a live ledger strip carries the mascot and elapsed time.
   bool _stripLive = false;
 
-  /// "/" menu: keep warm and hand-off targets, fetched on first use.
-  bool? _warmOn;
-  bool _warmAsked = false;
+  /// "/" menu: hand-off targets, fetched on first use.
   List<(String, String)>? _handoffAgents;
   bool _agentsAsked = false;
   final Map<String, DateTime> _dockSeen = {};

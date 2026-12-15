@@ -11,7 +11,7 @@ import '../tap_detector.dart';
 /// Desktop "/" command popover: pure parse/filter logic, a controller driven
 /// by the composer input, and the popover widget. Phone never mounts it.
 
-enum SlashCmd { compact, fork, handoff, wakes, resume, settle, warm }
+enum SlashCmd { compact, fork, handoff, wakes, resume, settle }
 
 /// A "/query" token found before the caret.
 class SlashQuery {
@@ -47,7 +47,6 @@ List<SlashItem> slashItems({
   required bool isMc,
   required String resumeMode,
   required bool settleOn,
-  bool? warmOn,
 }) =>
     [
       const SlashItem(SlashCmd.compact, 'Compact history', '/compact', 'wrap'),
@@ -67,9 +66,6 @@ List<SlashItem> slashItems({
           drill: true),
       SlashItem(SlashCmd.settle, 'Auto-settle', '/settle', 'clock',
           value: settleOn ? 'On' : 'Off', drill: true),
-      if (warmOn != null)
-        SlashItem(SlashCmd.warm, 'Keep warm', '/warm', 'zap',
-            value: warmOn ? 'On' : 'Off', drill: true),
     ];
 
 List<SlashItem> filterSlash(List<SlashItem> items, String query) {
@@ -94,8 +90,6 @@ class SlashEnv {
     required this.onCommand,
     required this.onResume,
     required this.onSettle,
-    this.warmOn,
-    this.onWarm,
     this.handoffAgents,
     this.onHandOff,
   });
@@ -107,9 +101,6 @@ class SlashEnv {
   final void Function(String mode) onResume;
   final void Function(bool on) onSettle;
 
-  /// Keep warm, once known; null hides the command.
-  final bool? warmOn;
-  final void Function(bool on)? onWarm;
 
   /// (id, name) of agents this session can pass to; null while loading.
   final List<(String, String)>? handoffAgents;
@@ -141,8 +132,7 @@ class SlashController extends ChangeNotifier {
         slashItems(
             isMc: e.isMc,
             resumeMode: e.resumeMode,
-            settleOn: e.settleOn,
-            warmOn: e.warmOn),
+            settleOn: e.settleOn),
         _q!.query);
   }
 
@@ -242,8 +232,6 @@ class SlashController extends ChangeNotifier {
       switch (cmd) {
         case SlashCmd.resume:
           e.onResume(const ['ask', 'lean', 'full'][i - 1]);
-        case SlashCmd.warm:
-          e.onWarm?.call(i == 1);
         case SlashCmd.handoff:
           final a = e.handoffAgents;
           if (a != null && i - 1 < a.length) {
@@ -387,7 +375,6 @@ class SlashMenuView extends StatelessWidget {
         child: Text(
             switch (sub) {
               SlashCmd.resume => '/resume',
-              SlashCmd.warm => '/warm',
               SlashCmd.handoff => '/handoff',
               _ => '/settle',
             },
@@ -403,7 +390,6 @@ class SlashMenuView extends StatelessWidget {
       ));
       rows.add(_group(switch (sub) {
         SlashCmd.resume => 'When this session is cold',
-        SlashCmd.warm => 'Keep the cache warm while idle',
         SlashCmd.handoff => 'Pass to · what you typed goes as the note',
         _ => 'After 12 hours idle',
       }));
@@ -439,11 +425,6 @@ class SlashMenuView extends StatelessWidget {
             rows.add(opt(i + 1, a[i].$2, false));
           }
         }
-      } else if (sub == SlashCmd.warm) {
-        rows.addAll([
-          opt(1, 'On', e.warmOn == true),
-          opt(2, 'Off', e.warmOn != true),
-        ]);
       } else if (isResume) {
         final t = e.resumeTokens;
         rows.addAll([

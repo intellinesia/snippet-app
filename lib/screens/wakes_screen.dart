@@ -6,37 +6,30 @@ import '../api.dart';
 import '../mochi.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
-import '../panel.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../settings_table.dart';
-import '../shell_panel.dart';
 import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import '../settings_target.dart';
 import 'agent_wake_panel.dart';
-import 'session.dart';
 import 'shell_nav.dart';
 import '../tap_detector.dart';
 
-/// Every agent and session wake schedule, or with [keepWarm] the sessions
-/// kept warm.
+/// Every agent and session wake schedule.
 class WakesScreen extends StatefulWidget {
   const WakesScreen({
     super.key,
     required this.client,
     this.embedded = false,
-    this.keepWarm = false,
     this.onBack,
     this.tab = false,
-    this.onOpenKeepWarm,
     this.chromeless = false,
   });
 
   final DaemonClient client;
   final bool embedded;
-  final bool keepWarm;
 
   /// Phone drill-down back action; the screen then draws its own header.
   final VoidCallback? onBack;
@@ -44,8 +37,6 @@ class WakesScreen extends StatefulWidget {
   /// Shown as a workspace tab rather than inside Settings.
   final bool tab;
 
-  /// Opens the dedicated Keep warm page from the summary row.
-  final VoidCallback? onOpenKeepWarm;
 
   /// Hosted in the Settings dialog: no own title, 24 pt side padding.
   final bool chromeless;
@@ -55,7 +46,7 @@ class WakesScreen extends StatefulWidget {
 }
 
 class _WakesScreenState extends State<WakesScreen> {
-  late Future<(WakeBook, KeepWarmList?, List<CoordinationAgent>)> _future;
+  late Future<(WakeBook, List<CoordinationAgent>)> _future;
 
   @override
   void initState() {
@@ -67,21 +58,14 @@ class _WakesScreenState extends State<WakesScreen> {
   List<CoordinationAgent>? _agents;
   int _loadGen = 0;
 
-  Future<(WakeBook, KeepWarmList?, List<CoordinationAgent>)> _load() async {
+  Future<(WakeBook, List<CoordinationAgent>)> _load() async {
     final gen = ++_loadGen;
     final c = widget.client;
     final wakes = await c.wakeBook();
-    final warm = await c
-        .keepWarm()
-        .then<KeepWarmList?>((v) => v)
-        .catchError((_) => null);
     final agents =
         await c.coordinationAgents().catchError((_) => <CoordinationAgent>[]);
-    final needTitles =
-        (warm?.entries.any((e) => e.enabled && e.ownerKind == 'session') ??
-                false) ||
-            wakes.every.any((w) => w.ownerKind == 'session') ||
-            wakes.once.any((w) => w.ownerKind == 'session');
+    final needTitles = wakes.every.any((w) => w.ownerKind == 'session') ||
+        wakes.once.any((w) => w.ownerKind == 'session');
     var titles = const <String, String>{};
     if (needTitles) {
       final sessions = await c.sessions().catchError((_) => <SessionInfo>[]);
@@ -94,7 +78,7 @@ class _WakesScreenState extends State<WakesScreen> {
       _sessionTitles = titles;
       _agents = agents;
     }
-    return (wakes, warm, agents);
+    return (wakes, agents);
   }
 
   void _refresh() {
@@ -131,15 +115,10 @@ class _WakesScreenState extends State<WakesScreen> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final desk = !kMobile && widget.embedded && widget.onBack == null;
-    final warmPage = widget.keepWarm;
-    final title = warmPage ? 'Keep warm' : 'Wakes';
-    final subtitle = warmPage
-        ? (desk
-            ? 'Keep an agent session warm so its next reply starts fast.'
-            : 'Sessions that hold their prompt cache while idle.')
-        : (desk
-            ? 'Agents that wake themselves to check on work.'
-            : 'When each agent wakes on its own.');
+    const title = 'Wakes';
+    final subtitle = desk
+        ? 'Agents that wake themselves to check on work.'
+        : 'When each agent wakes on its own.';
     Widget page(List<Widget> children) => !kMobile && widget.tab
         ? ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             Center(
@@ -166,7 +145,7 @@ class _WakesScreenState extends State<WakesScreen> {
         : desk && widget.chromeless
             ? SettingsChromelessPage(
                 description: subtitle,
-                action: !warmPage && _agents != null
+                action: _agents != null
                     ? Builder(
                         builder: (ctx) => Btn('New wake',
                             small: true,
@@ -178,7 +157,7 @@ class _WakesScreenState extends State<WakesScreen> {
         : desk
             ? SettingsColumn(children: [
                 SettingsHeader(title: title, subtitle: subtitle, actions: [
-                  if (!warmPage && _agents != null)
+                  if (_agents != null)
                     Builder(
                         builder: (ctx) => Btn('New wake',
                             small: true,
@@ -191,7 +170,7 @@ class _WakesScreenState extends State<WakesScreen> {
               ])
             : PageBody(children: children);
     final body =
-        FutureBuilder<(WakeBook, KeepWarmList?, List<CoordinationAgent>)>(
+        FutureBuilder<(WakeBook, List<CoordinationAgent>)>(
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
@@ -215,40 +194,8 @@ class _WakesScreenState extends State<WakesScreen> {
             ]),
           ]);
         }
-        final (book, warm, agents) = snap.data!;
-        final warmOn = [
-          for (final e in warm?.entries ?? const <KeepWarmEntry>[])
-            if (e.enabled) e
-        ];
-        final warmGroup = SettingsGroup(
-          header: 'Keep warm',
-          footer: warm != null && warm.calls7d > 0 && warmOn.isNotEmpty
-              ? '${warm.calls7d} warm calls in the last 7 days, ${tokensLabel(warm.cacheReadTokens7d)} tokens read from cache.'
-              : null,
-          children: [
-            if (warmOn.isEmpty)
-              const SettingsRow(
-                key: Key('keep-warm-empty'),
-                label: 'No session is kept warm',
-                sub:
-                    'A warm session keeps its prompt cache while idle, so the next turn is cheaper.',
-              )
-            else
-              for (final e in warmOn) _warmRow(context, e, agents),
-          ],
-        );
-        if (warmPage && desk) return page(_deskWarm(context, warm, agents));
-        if (warmPage) return page([warmGroup]);
+        final (book, agents) = snap.data!;
         if (desk) return page([_deskWakeTable(context, book, agents)]);
-        final warmSummary = SettingsGroup(children: [
-          SettingsRow(
-            key: const Key('keep-warm-summary'),
-            label: 'Keep warm',
-            value: warm == null ? null : '${warmOn.length} on',
-            chevron: widget.onOpenKeepWarm != null,
-            onTap: widget.onOpenKeepWarm,
-          ),
-        ]);
         if (book.isEmpty) {
           // One empty state that fills the pane; a scrolling column cannot centre it.
           final empty = EmptyState(
@@ -268,7 +215,6 @@ class _WakesScreenState extends State<WakesScreen> {
                 onTap: () => _newWake(context, agents),
               ),
             ]),
-            warmSummary,
           ]);
         }
         return page([
@@ -294,7 +240,6 @@ class _WakesScreenState extends State<WakesScreen> {
             SettingsGroup(header: 'Watches', children: [
               for (final w in book.watches) _watchRow(context, w, agents),
             ]),
-          warmSummary,
         ]);
       },
     );
@@ -549,74 +494,6 @@ class _WakesScreenState extends State<WakesScreen> {
     );
   }
 
-  /// Desktop Keep warm (sc-keepwarm-d): one toggle row per agent, plus any
-  /// session kept warm, then the quota caption.
-  List<Widget> _deskWarm(BuildContext context, KeepWarmList? warm,
-      List<CoordinationAgent> agents) {
-    final entries = {
-      for (final e in warm?.entries ?? const <KeepWarmEntry>[]) e.owner: e
-    };
-    final owners = <String>[
-      'lead',
-      for (final a in agents)
-        if (a.id != 'lead') a.id,
-      for (final e in entries.values)
-        if (e.ownerKind == 'session' && e.enabled) e.owner,
-    ];
-    String sub(KeepWarmEntry? e) {
-      if (e == null || !e.enabled) return 'Not kept warm';
-      final reason = e.reason;
-      if (reason != null) {
-        return reason == 'quiet hours' ? 'Paused for quiet hours' : _cap(reason);
-      }
-      return [
-        'Every ${e.intervalMinutes} min',
-        if (e.maxIdleHours > 0) 'warm for ${e.maxIdleHours} h',
-      ].join(', ');
-    }
-
-    String label(String owner) {
-      final e = entries[owner];
-      if (e != null && e.ownerKind == 'session') {
-        return _sessionTitles[e.owner] ??
-            _sessionTitles[e.sessionId] ??
-            'Untitled conversation';
-      }
-      return _name(owner, agents);
-    }
-
-    // One grouped card like every other settings list, not a card per row.
-    return [
-      SettingsGroup(
-        footer: warm != null && warm.calls7d > 0
-            ? 'Warm sessions use a little quota while idle. ${warm.calls7d} warm calls in the last 7 days, ${tokensLabel(warm.cacheReadTokens7d)} tokens read from cache.'
-            : 'Warm sessions use a little quota while idle.',
-        children: [
-          for (final o in owners)
-            SettingsRow(
-              key: ValueKey('warm-$o'),
-              label: label(o),
-              sub: sub(entries[o]),
-              subMaxLines: 1,
-              trailing: SettingsSwitch(
-                value: entries[o]?.enabled ?? false,
-                onChanged: (on) => unawaited(_setWarm(o, on)),
-              ),
-            ),
-        ],
-      ),
-    ];
-  }
-
-  Future<void> _setWarm(String owner, bool on) async {
-    try {
-      await widget.client.setKeepWarm(owner, enabled: on);
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
-    if (mounted) _refresh();
-  }
-
   /// A new wake starts from its owner: an agent, Lead or a session
   /// is picked, then the owner's wake panel takes the schedule.
   Future<void> _newWake(
@@ -639,95 +516,5 @@ class _WakesScreenState extends State<WakesScreen> {
     if (!mounted || picked == null) return;
     // ignore: use_build_context_synchronously
     _open(ctx, picked, _name(picked, agents), agents);
-  }
-
-  Widget _warmRow(
-      BuildContext context, KeepWarmEntry e, List<CoordinationAgent> agents) {
-    final session = e.ownerKind == 'session';
-    final name = session
-        ? (_sessionTitles[e.owner] ??
-            _sessionTitles[e.sessionId] ??
-            'Untitled conversation')
-        : _name(e.owner, agents);
-    final reason = e.reason;
-    final warmed = e.lastWarmAt == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(e.lastWarmAt! * 1000);
-    final sub = [
-      if (reason != null)
-        reason == 'quiet hours'
-            ? 'Paused for quiet hours'
-            : '${reason[0].toUpperCase()}${reason.substring(1)}'
-      else ...[
-        'Every ${e.intervalMinutes} min',
-        if (warmed != null)
-          'Warmed ${warmed.hour.toString().padLeft(2, '0')}:${warmed.minute.toString().padLeft(2, '0')}',
-      ],
-    ].join(' · ');
-    return Builder(
-      builder: (ctx) => SettingsRow(
-        key: ValueKey('warm-${e.owner}'),
-        label: name,
-        sub: sub,
-        leading: session ? null : const V5IconTile('gauge'),
-        trailing: session
-            ? TapDetector(
-                key: ValueKey('warm-open-${e.owner}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _openConversation(e, name),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: kMobile ? 44 : 32),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text('Open conversation', style: TS.meta()),
-                  ),
-                ),
-              )
-            : (e.warms > 0
-                ? Text('${e.warms} warm${e.warms == 1 ? '' : 's'}',
-                    style: TS.meta())
-                : null),
-        onTap: session
-            ? () => unawaited(_sessionWarmMenu(ctx, e, name))
-            : () => _open(ctx, e.owner, name, agents),
-      ),
-    );
-  }
-
-  void _openConversation(KeepWarmEntry e, String name) {
-    final id = e.sessionId.isNotEmpty ? e.sessionId : e.owner;
-    final tab = openSessionInTab;
-    if (!kMobile && tab != null) {
-      tab(widget.client, id, name);
-      return;
-    }
-    unawaited(presentScreen(context,
-        builder: (_, close) => SessionScreen(
-            client: widget.client, sessionId: id, title: name, onMenu: close)));
-  }
-
-  Future<void> _sessionWarmMenu(
-      BuildContext ctx, KeepWarmEntry e, String name) async {
-    final picked = await showAppMenu<String>(ctx,
-        anchor: ctx,
-        point: kMobile ? null : lastPointerDown,
-        items: [
-          appMenuItem(
-              value: 'open', label: 'Open conversation', icon: 'message'),
-          appMenuItem(
-              value: 'off',
-              label: 'Stop keeping warm',
-              icon: 'gauge',
-              danger: true),
-        ]);
-    if (!mounted || picked == null) return;
-    if (picked == 'open') return _openConversation(e, name);
-    try {
-      await widget.client.setKeepWarm(e.owner, enabled: false);
-    } catch (err) {
-      if (mounted) toast(context, '$err', danger: true);
-      return;
-    }
-    _refresh();
   }
 }

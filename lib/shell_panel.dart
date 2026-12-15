@@ -79,7 +79,7 @@ class ShellPanelRequest {
         ShellPanelPurpose.artifacts => 'Artifacts',
         ShellPanelPurpose.pullRequests => id.isEmpty ? 'Pull requests' : '#$id',
         ShellPanelPurpose.autonomy => 'Automated wakes',
-        ShellPanelPurpose.wakes => 'Wakes and keep warm',
+        ShellPanelPurpose.wakes => 'Wakes',
         ShellPanelPurpose.lanes => id.isEmpty ? 'Delegated lanes' : 'Lane',
         ShellPanelPurpose.recurring => 'Scheduled jobs',
         ShellPanelPurpose.file => id.split('/').last,

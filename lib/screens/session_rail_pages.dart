@@ -1204,12 +1204,6 @@ extension _RailPages on _SessionRailState {
               first: f,
               last: l,
               onTap: widget.onAutonomy),
-        if (_warm != null)
-          (f, l) => _navRow('timer', 'Keep warm',
-              first: f,
-              last: l,
-              trailing: SettingsSwitch(value: _warm!, onChanged: _setWarm),
-              onTap: () => _setWarm(!_warm!)),
         (f, l) => _navRow('scheduled', 'All wakes',
             first: f, last: l, onTap: widget.onWakes),
       ]),

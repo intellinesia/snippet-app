@@ -1,5 +1,5 @@
-// Wake schedules, one-offs and watches (one /wakes resource), their runs, and
-// prompt-cache keep-warm, as the daemon reports them.
+// Wake schedules, one-offs and watches (one /wakes resource) and their runs,
+// as the daemon reports them.
 
 import 'models.dart' show AgentWatch;
 
@@ -233,97 +233,6 @@ class WakeRun {
         status = j['status'] as String? ?? '',
         summary = _str(j['summary']),
         reportedTo = _str(j['reported_to']);
-}
-
-class KeepWarmLimits {
-  final int defaultIntervalMinutes;
-  final int minIntervalMinutes;
-  final int maxIntervalMinutes;
-  final int defaultMaxIdleHours;
-  final int maxIdleHoursCeiling;
-
-  const KeepWarmLimits(
-      {this.defaultIntervalMinutes = 4,
-      this.minIntervalMinutes = 1,
-      this.maxIntervalMinutes = 60,
-      this.defaultMaxIdleHours = 2,
-      this.maxIdleHoursCeiling = 24});
-
-  factory KeepWarmLimits.fromJson(dynamic j) => j is! Map
-      ? const KeepWarmLimits()
-      : KeepWarmLimits(
-          defaultIntervalMinutes: _int(j['default_interval_minutes']) ?? 4,
-          minIntervalMinutes: _int(j['min_interval_minutes']) ?? 1,
-          maxIntervalMinutes: _int(j['max_interval_minutes']) ?? 60,
-          defaultMaxIdleHours: _int(j['default_max_idle_hours']) ?? 2,
-          maxIdleHoursCeiling: _int(j['max_idle_hours_ceiling']) ?? 24,
-        );
-}
-
-class KeepWarmEntry {
-  final String owner;
-  final String ownerKind;
-  final String sessionId;
-  final bool enabled;
-  final int intervalMinutes;
-  final int maxIdleHours;
-  final String setBy;
-  final int updatedAt;
-  final int? lastWarmAt;
-  final int? lastCacheReadTokens;
-  final int? lastCacheCreationTokens;
-  final String? skippedReason;
-  final String? providerReason;
-  final int warms;
-
-  KeepWarmEntry.fromJson(Map<String, dynamic> j)
-      : owner = j['owner'] as String? ?? '',
-        ownerKind = j['owner_kind'] as String? ?? 'agent',
-        sessionId = j['session_id'] as String? ?? '',
-        enabled = j['enabled'] as bool? ?? false,
-        intervalMinutes = _int(j['interval_minutes']) ?? 0,
-        maxIdleHours = _int(j['max_idle_hours']) ?? 0,
-        setBy = j['set_by'] as String? ?? '',
-        updatedAt = _int(j['updated_at']) ?? 0,
-        lastWarmAt = _int(j['last_warm_at']),
-        lastCacheReadTokens = _int(j['last_cache_read_tokens']),
-        lastCacheCreationTokens = _int(j['last_cache_creation_tokens']),
-        skippedReason = _str(j['skipped_reason']),
-        providerReason = _str(j['provider_reason']),
-        warms = _int(j['warms']) ?? 0;
-
-  /// The plain-language reason it is not warming, provider first.
-  String? get reason => providerReason ?? skippedReason;
-}
-
-class KeepWarmList {
-  final List<KeepWarmEntry> entries;
-  final KeepWarmLimits limits;
-
-  /// Warm calls in the last 7 days, summed over the ledger rows.
-  final int calls7d;
-  final int cacheReadTokens7d;
-
-  const KeepWarmList(this.entries, this.limits,
-      {this.calls7d = 0, this.cacheReadTokens7d = 0});
-
-  factory KeepWarmList.fromJson(Map<String, dynamic> j) {
-    var calls = 0, read = 0;
-    final spend = j['spend_7d'];
-    if (spend is List) {
-      for (final r in spend) {
-        if (r is Map) {
-          calls += _int(r['calls']) ?? 0;
-          read += _int(r['cache_read_tokens']) ?? 0;
-        }
-      }
-    }
-    return KeepWarmList([
-      for (final e in (j['entries'] as List?) ?? const [])
-        if (e is Map<String, dynamic>) KeepWarmEntry.fromJson(e)
-    ], KeepWarmLimits.fromJson(j['limits']),
-        calls7d: calls, cacheReadTokens7d: read);
-  }
 }
 
 /// Smallest context ceiling the daemon accepts.

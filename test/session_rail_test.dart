@@ -27,8 +27,6 @@ class _Counting extends DaemonClient {
   @override
   Future<WakeSchedule?> wake(String owner, {String? name}) async => _no('wake');
   @override
-  Future<KeepWarmEntry?> keepWarmFor(String owner) async => _no('warm');
-  @override
   Future<List<TaskItem>> tasks({String? status, String? agentId, int? limit}) async =>
       _no('tasks');
 }
@@ -58,7 +56,7 @@ void main() {
     final client = _Counting();
     await tester.pumpWidget(_rail(client, 'idle'));
     await tester.pump();
-    expect(client.calls.toSet(), {'git', 'bg', 'wake', 'warm', 'tasks'});
+    expect(client.calls.toSet(), {'git', 'bg', 'wake', 'tasks'});
     client.calls.clear();
     await tester.pumpWidget(_rail(client, 'running'));
     await tester.pump();

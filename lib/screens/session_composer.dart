@@ -699,16 +699,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     }
   }
 
-  bool? _slashWarm() {
-    if (!_warmAsked) {
-      _warmAsked = true;
-      widget.client.keepWarmFor(widget.sessionId).then((e) {
-        if (mounted) _setState(() => _warmOn = e?.enabled ?? false);
-      }).catchError((_) {});
-    }
-    return _warmOn;
-  }
-
   List<(String, String)>? _slashAgents() {
     if (!_agentsAsked) {
       _agentsAsked = true;
@@ -736,17 +726,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       resumeMode: _resumeMode,
       settleOn: !_keepAwake,
       resumeTokens: (_cold?['resume_tokens'] as num?)?.toInt(),
-      warmOn: _slashWarm(),
-      onWarm: (on) async {
-        final before = _warmOn;
-        _setState(() => _warmOn = on);
-        _inputFocus.requestFocus();
-        try {
-          await widget.client.setKeepWarm(widget.sessionId, enabled: on);
-        } catch (_) {
-          if (mounted) _setState(() => _warmOn = before);
-        }
-      },
       handoffAgents: _isLead ? null : _slashAgents(),
       onHandOff: (id, name) async {
         final note = _input.text.trim();

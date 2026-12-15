@@ -1921,9 +1921,6 @@ class DaemonClient {
     if (r.statusCode != 200) throw _err('update agent status', r);
   }
 
-  String _ownerPath(String prefix, String owner) =>
-      '$prefix/${owner.split('/').map(Uri.encodeComponent).join('/')}';
-
   /// GET /wakes — every wake (schedules, one-offs, watches) and the limits.
   Future<WakeBook> wakeBook({String? owner, String? kind}) async {
     final r = await _get(_uri('/wakes', {
@@ -2006,35 +2003,6 @@ class DaemonClient {
       for (final e in (body['runs'] as List?) ?? const [])
         if (e is Map<String, dynamic>) WakeRun.fromJson(e)
     ];
-  }
-
-  /// GET /keep-warm — every keep-warm entry, the limits and last week's spend.
-  Future<KeepWarmList> keepWarm() async {
-    final r = await _get(_uri('/keep-warm'));
-    if (r.statusCode != 200) throw _err('list keep-warm', r);
-    return KeepWarmList.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// GET /keep-warm/{owner} — null when none is set.
-  Future<KeepWarmEntry?> keepWarmFor(String owner) async {
-    final r = await _get(_uri(_ownerPath('/keep-warm', owner)));
-    if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw _err('read keep-warm', r);
-    return KeepWarmEntry.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// PUT /keep-warm/{owner}.
-  Future<KeepWarmEntry> setKeepWarm(String owner,
-      {required bool enabled, int? intervalMinutes, int? maxIdleHours}) async {
-    final r = await _put(_uri(_ownerPath('/keep-warm', owner)),
-        headers: _json,
-        body: jsonEncode({
-          'enabled': enabled,
-          if (intervalMinutes != null) 'interval_minutes': intervalMinutes,
-          if (maxIdleHours != null) 'max_idle_hours': maxIdleHours,
-        }));
-    if (r.statusCode != 200) throw _err('save keep-warm', r);
-    return KeepWarmEntry.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   /// The agent's watches: GET /wakes?kind=watch&owner=.
