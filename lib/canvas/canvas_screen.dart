@@ -2054,7 +2054,7 @@ class _CanvasScreenState extends State<CanvasScreen>
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: S.s12,
+                bottom: _phoneDockBottom(context),
                 child: CanvasMobileDock(
                   pinCount: _pins.length,
                   openPins: openPins,
@@ -2176,13 +2176,20 @@ class _CanvasScreenState extends State<CanvasScreen>
         autofocus: true,
         child: Scaffold(
           backgroundColor: AppColors.bg,
+          // Phone: the canvas runs under the home indicator; only the dock
+          // clears it.
           body: SafeArea(
+            bottom: !isPhone,
             child: _buildShellBody(canvasArea, isPhone, isDesktopPanel),
           ),
         ),
       ),
     );
   }
+
+  /// The chat composer's bottom rule, so the dock sits where the pill does.
+  double _phoneDockBottom(BuildContext context) =>
+      math.max(26, MediaQuery.paddingOf(context).bottom - 8);
 
   Widget _buildShellBody(Widget canvasArea, bool isPhone, bool isDesktopPanel) {
     final panel = isDesktopPanel && _panelMode != _SidePanelMode.none
@@ -2346,7 +2353,7 @@ class _CanvasScreenState extends State<CanvasScreen>
             ),
           Positioned(
             left: S.s16,
-            bottom: isPhone ? 84 : 42,
+            bottom: isPhone ? _phoneDockBottom(context) + 72 : 42,
             child: Text('Static skeleton · no motion',
                 style: sans(10, color: AppColors.fg4)),
           ),
