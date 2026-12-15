@@ -18,7 +18,7 @@ import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
 import '../chat/message_info.dart';
-import '../chat/model/thread_item.dart' show ForwardedQuote;
+import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
 import '../chat/group_post.dart';
 import '../chat/signal_row.dart' show prettyModel, prettyProvider, profileMeta;
@@ -46,7 +46,6 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart'
     show AgentRowShell, LitTile, TeamRow, agentRowAgo, agentRowTime;
-import 'agent_questions_card.dart' show isQuestionAnswerEcho;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
@@ -1670,42 +1669,39 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     return (day, '$hour:$minute');
   }
 
-  String? _systemText(CoordinationEvent e) {
-    final body = e.body.trim();
-    if (e.payload['auto'] == 'ack') return body.isEmpty ? null : body;
-    final kind = e.payload['kind'];
-    if (e.actorKind == 'system' ||
-        kind == 'system' ||
-        kind == 'handoff' ||
-        kind == 'handoff_note' ||
-        e.eventType == 'group.system' ||
-        e.eventType == 'group.handoff' ||
-        e.eventType.startsWith('system.')) {
-      return body.isEmpty ? null : body;
+  ({
+    List<CoordinationEvent> source,
+    ThreadView view,
+    Map<CoordinationEvent, Widget> cards
+  })? _threadDerived;
+
+  ({
+    List<CoordinationEvent> source,
+    ThreadView view,
+    Map<CoordinationEvent, Widget> cards
+  }) _derivedThread() {
+    final cached = _threadDerived;
+    if (cached != null && identical(cached.source, _events)) return cached;
+    final view = classifyThread(
+      _events,
+      ThreadCtx(
+        surface: ThreadSurface.group,
+        desktop: !kMobile,
+        agentName: _agentName,
+      ),
+    );
+    final cards = <CoordinationEvent, Widget>{};
+    for (final item in view.items) {
+      if (item is! ThreadCard) continue;
+      final card = agentThreadEventCard(
+        item.event,
+        client: widget.client,
+        agentId: item.event.actorId,
+        events: _events,
+      );
+      if (card != null) cards[item.event] = card;
     }
-    if (e.eventType == 'task.lease_transferred') {
-      if (body.isNotEmpty) return body;
-      final from =
-          _agentName(e.payload['from_agent_id']?.toString() ?? e.actorId);
-      final toId = e.payload['to_agent_id']?.toString() ?? '';
-      return toId.isEmpty
-          ? '$from passed the turn'
-          : '$from passed the turn to ${_agentName(toId)}';
-    }
-    if (e.eventType == 'task.verdict') {
-      final verdict = e.payload['verdict']?.toString() ?? '';
-      final by = e.payload['by']?.toString() ?? e.actorId;
-      final taskId = e.payload['task_id']?.toString() ?? '';
-      final who = by == 'human' || by == 'user' || by == 'local'
-          ? 'You'
-          : _agentName(by);
-      return switch (verdict) {
-        'approved' => '$who approved $taskId',
-        'sent_back' => '$who sent back $taskId',
-        _ => body.isEmpty ? null : body,
-      };
-    }
-    return null;
+    return _threadDerived = (source: _events, view: view, cards: cards);
   }
 
   Widget _body({required bool hideChrome}) {
@@ -1732,30 +1728,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         ),
       );
     }
-    final cards = Map<CoordinationEvent, Widget>.identity();
-    for (final e in _events) {
-      if (isReactionEvent(e) || _systemText(e) != null) continue;
-      if (e.actorKind == 'human') continue;
-      final card = agentThreadEventCard(
-        e,
-        client: widget.client,
-        agentId: e.actorId,
-        events: _events,
-      );
-      if (card != null) cards[e] = card;
-    }
-    final visible = [
-      for (final e in _events)
-        if (!isReactionEvent(e) &&
-            !isQuestionAnswerEcho(e) &&
-            (cards.containsKey(e) ||
-                e.body.isNotEmpty ||
-                _systemText(e) != null ||
-                eventChoices(e).isNotEmpty))
-          e
-    ];
-    final reactionsByTarget = groupMessageReactions(_events);
-    if (visible.isEmpty) {
+    final d = _derivedThread();
+    final items = d.view.items;
+    final cards = d.cards;
+    final reactionsByTarget = d.view.reactions;
+    if (items.isEmpty) {
       final ids = _group.agentIds;
       final names = [for (final id in ids) _agentName(id)];
       final who = names.length <= 1
@@ -1792,7 +1769,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         ),
       );
     }
-    if (visible.isEmpty) {
+    if (items.isEmpty) {
       return PullToRefresh(
         onRefresh: () => _load(silent: true),
         child: ListView(
@@ -1813,31 +1790,19 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         ),
       );
     }
-    final runs = chatRuns<CoordinationEvent>(
-      visible,
-      sender: (e) => e.actorKind == 'human' ? 'human' : e.actorId,
-      at: _eventTime,
-      breaks: (e) =>
-          _systemText(e) != null ||
-          cards.containsKey(e) ||
-          eventChoices(e).isNotEmpty,
-    );
     if (!_rowsSeeded) {
       _rowsSeeded = true;
-      for (final e in visible) {
-        _shownIds.add(_rowIdFor(e));
+      for (final item in items) {
+        _shownIds.add(_rowIdFor(item.event));
       }
     }
     const offset = 0;
-    _visibleRows = visible;
+    _visibleRows = [for (final item in items) item.event];
     _rowOffset = offset;
-    final byId = {
-      for (final e in _events)
-        if (e.eventId.isNotEmpty) e.eventId: e
-    };
+    final byId = d.view.byId;
     final rowIndex = <Key, int>{
-      for (var i = 0; i < visible.length; i++)
-        ValueKey(_rowIdFor(visible[i])): visible.length - 1 - i + offset,
+      for (var i = 0; i < items.length; i++)
+        ValueKey(_rowIdFor(items[i].event)): items.length - 1 - i + offset,
     };
     // Reversed so the thread opens at its newest post with no jump.
     return NotificationListener<ScrollNotification>(
@@ -1847,17 +1812,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         reverse: true,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16),
-        itemCount: visible.length + offset,
+        itemCount: items.length + offset,
         findChildIndexCallback: (key) => rowIndex[key],
         itemBuilder: (_, raw) {
           final index = raw;
-          final i = visible.length - 1 - index;
-          final e = visible[i];
+          final i = items.length - 1 - index;
+          final rowItem = items[i];
+          final e = rowItem.event;
           final rowId = _rowIdFor(e);
           final fresh = _rowsSeeded && _shownIds.add(rowId);
-          final run = runs[i];
           final at = _eventTime(e);
-          final prevAt = i > 0 ? _eventTime(visible[i - 1]) : null;
+          final prevAt = i > 0 ? _eventTime(items[i - 1].event) : null;
           // Desktop marks only the day; each post carries its own time.
           final showStamp =
               at != null && (prevAt == null || !_sameDay(prevAt, at));
@@ -1872,10 +1837,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               e.sequence == _unreadDividerSequence;
           final item = _wideCap(
             _item(
-              e,
+              rowItem,
               card: cards[e],
               index: i,
-              run: run,
               stamp: stamp,
               headerTime: headerTime,
               reactions: reactionsByTarget[e.eventId] ?? const [],
@@ -2044,16 +2008,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   }
 
   Widget _item(
-    CoordinationEvent e, {
+    ThreadItem rowItem, {
     Widget? card,
     required int index,
-    required ({bool first, bool last}) run,
     required (String, String)? stamp,
     bool headerTime = true,
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
   }) {
-    final sys = _systemText(e);
+    final e = rowItem.event;
+    final run = (first: rowItem.first, last: rowItem.last);
+    final sys = rowItem is ThreadSystemLine ? rowItem.text : null;
     // Phone rhythm: 12 post to post, 28 run to run.
     final topGap = index == 0
         ? 0.0
@@ -2063,17 +2028,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     if (sys != null) {
       final at = _eventTime(e);
       final time = at == null ? null : _dayTimeStamp(at).$2;
-      final isVerdict = e.eventType == 'task.verdict';
-      final verdict = e.payload['verdict']?.toString() ?? '';
-      final turn = e.eventType == 'task.lease_transferred';
+      final kind = groupNoticeKind(e);
       final toId = e.payload['to_agent_id']?.toString() ?? '';
-      final kind = isVerdict && verdict == 'approved'
-          ? GroupNoticeKind.approved
-          : isVerdict && verdict == 'sent_back'
-              ? GroupNoticeKind.sentBack
-              : turn && toId.isNotEmpty
-                  ? GroupNoticeKind.turn
-                  : GroupNoticeKind.plain;
       return Padding(
         padding: EdgeInsets.only(top: topGap),
         child: Column(
@@ -2106,13 +2062,16 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             child: SoftBubble(
                 mine: true, first: run.first, last: run.last, child: child),
           );
+    final msg = rowItem is ThreadMessage ? rowItem : null;
     Widget buildContent() =>
         card ??
         ChatMessageWithAttachments(
           client: widget.client,
-          body: stripHarnessEnvelopes(
-              e.payload['body'] is String ? e.payload['body'] as String : ''),
-          forwarded: ForwardedQuote.of(e),
+          body: msg?.text ??
+              stripHarnessEnvelopes(e.payload['body'] is String
+                  ? e.payload['body'] as String
+                  : ''),
+          forwarded: msg?.forwarded,
           mine: mine,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)

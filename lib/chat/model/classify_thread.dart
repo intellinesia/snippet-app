@@ -28,14 +28,13 @@ class ThreadCtx {
 }
 
 /// Classifies an agent DM or group thread into visible rows. One classifier
-/// for both surfaces; their differences are the [ThreadSurface] branches here.
-/// Replaces the filters and card picks in `agent_messaging.dart` and
-/// `group_messaging.dart` in migration step 8, which also applies D4 (group
-/// system lines in DMs).
+/// for both surfaces (D4): acks, system/handoff, lease-transfer and verdict
+/// events read as system lines in DMs too, and only events with a body, a
+/// card, system text or choices are visible. [ThreadSurface] remains only
+/// for sender grouping and reply-quote lookup.
 ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
   final group = ctx.surface == ThreadSurface.group;
-  String? system(CoordinationEvent e) =>
-      group ? threadSystemText(e, ctx.agentName) : null;
+  String? system(CoordinationEvent e) => threadSystemText(e, ctx.agentName);
 
   final cards = Map<CoordinationEvent, ThreadCardKind>.identity();
   for (final e in events) {
@@ -45,8 +44,7 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
   }
   final visible = [
     for (final e in events)
-      if (_visible(e, group: group, card: cards.containsKey(e), system: system))
-        e
+      if (_visible(e, card: cards.containsKey(e), system: system)) e
   ];
   final runs = chatRuns<CoordinationEvent>(
     visible,
@@ -108,26 +106,14 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
 
 bool _visible(
   CoordinationEvent e, {
-  required bool group,
   required bool card,
   required String? Function(CoordinationEvent) system,
 }) {
   if (isReactionEvent(e) || isQuestionAnswerEcho(e)) return false;
-  if (group) {
-    return card ||
-        e.body.isNotEmpty ||
-        system(e) != null ||
-        eventChoices(e).isNotEmpty;
-  }
-  return !isAutoAck(e) && !isProtocolOnly(e);
-}
-
-bool isAutoAck(CoordinationEvent e) => e.payload['auto'] == 'ack';
-
-/// A body made only of harness envelopes: nothing for the user to read.
-bool isProtocolOnly(CoordinationEvent e) {
-  final raw = e.payload['body'];
-  return raw is String && raw.trim().isNotEmpty && e.body.trim().isEmpty;
+  return card ||
+      e.body.isNotEmpty ||
+      system(e) != null ||
+      eventChoices(e).isNotEmpty;
 }
 
 /// The payload card an agent event renders as; null for a text message.
