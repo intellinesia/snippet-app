@@ -521,6 +521,121 @@ class _LinkCardState extends State<_LinkCard> {
   }
 }
 
+class _ForwardedPart {
+  const _ForwardedPart({
+    required this.attribution,
+    required this.text,
+    required this.own,
+  });
+
+  final String attribution;
+  final String text;
+  final String own;
+}
+
+/// Parses the client-side forwarded-message markdown produced by
+/// CoordinationEvent.body. The first blockquote is structure, not a draft.
+_ForwardedPart? _parseForwarded(String shown) {
+  final lines = shown.split('\n');
+  if (lines.length < 3) return null;
+  final first = lines.first.trim();
+  final m = RegExp(r'^\*Forwarded from (.+)\*$').firstMatch(first);
+  if (m == null || lines[1].trim().isNotEmpty) return null;
+  final quoted = <String>[];
+  var i = 2;
+  while (i < lines.length && lines[i].startsWith('>')) {
+    final line = lines[i];
+    quoted.add(line.startsWith('> ') ? line.substring(2) : line.substring(1));
+    i++;
+  }
+  if (quoted.isEmpty) return null;
+  if (i < lines.length && lines[i].trim().isEmpty) i++;
+  return _ForwardedPart(
+    attribution: m.group(1)!,
+    text: quoted.join('\n').trim(),
+    own: lines.skip(i).join('\n').trim(),
+  );
+}
+
+/// A forward is embedded context, not a live draft or card: one contained,
+/// compact quote with attribution. Links and canvas/artifact markdown inside it
+/// stay inline, so embedded cards cannot expand into their full live forms.
+class _ForwardedBlock extends StatelessWidget {
+  const _ForwardedBlock({
+    required this.part,
+    required this.mine,
+    required this.styleSheet,
+    required this.softLineBreak,
+  });
+
+  final _ForwardedPart part;
+  final bool mine;
+  final MarkdownStyleSheet styleSheet;
+  final bool softLineBreak;
+
+  @override
+  Widget build(BuildContext context) {
+    final text =
+        normalizeLiteralNewlines(hideAttachmentMarkers(part.text)).trim();
+    final attachments = parseSentAttachments(part.text);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(width: 2, color: AppColors.fg3),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Forwarded from ${part.attribution}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12,
+                          weight: FontWeight.w500, color: AppColors.fg2)),
+                  if (text.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    MarkdownBody(
+                      data: unwrapCodedLinks(text),
+                      selectable: false,
+                      softLineBreak: softLineBreak,
+                      extensionSet: md.ExtensionSet.gitHubFlavored,
+                      inlineSyntaxes: refInlineSyntaxes,
+                      styleSheet: styleSheet,
+                      builders: <String, MarkdownElementBuilder>{
+                        'pre': PreBlockBuilder(),
+                        ...refBuilders,
+                      },
+                      bulletBuilder: _phoneListBullet,
+                      onTapLink: (txt, href, title) =>
+                          openMarkdownLink(href, context, txt),
+                    ),
+                  ],
+                  for (final a in attachments) ...[
+                    const SizedBox(height: 4),
+                    QuotedReplyLine(
+                      text: a.path.isEmpty ? 'Attachment' : baseName(a.path),
+                      author:
+                          a.kind == MediaKind.image ? 'Image' : 'Attachment',
+                      mine: mine,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Whether a message still has visible text or pasted content after its
 /// attachment markers are hidden.
 bool chatMessageHasTextContent(String body) {
@@ -566,6 +681,32 @@ class ChatMessageBody extends StatelessWidget {
       blockquotePadding: EdgeInsets.zero,
       blockquoteDecoration: const BoxDecoration(),
     );
+    final forwarded = _parseForwarded(shown);
+    if (forwarded != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ForwardedBlock(
+            part: forwarded,
+            mine: mine,
+            styleSheet: chatMarkdownStyle(context, mine: mine),
+            softLineBreak: softLineBreak,
+          ),
+          if (forwarded.own.isNotEmpty) ...[
+            SizedBox(height: S.s6),
+            ChatMessageBody(
+              client: client,
+              body: forwarded.own,
+              mine: mine,
+              markdown: markdown,
+              showAttachments: showAttachments,
+              softLineBreak: softLineBreak,
+            ),
+          ],
+        ],
+      );
+    }
     final builders = <String, MarkdownElementBuilder>{
       'pre': PreBlockBuilder(),
       'blockquote': DraftBlockBuilder(mine: mine),

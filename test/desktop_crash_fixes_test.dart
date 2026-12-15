@@ -25,7 +25,8 @@ void main() {
               onPointerDown: (_) => setState(() => mounted = false),
               child: Pressable(
                 kind: PressKind.row,
-                child: const SizedBox(width: 120, height: 48, child: Text('Go')),
+                child:
+                    const SizedBox(width: 120, height: 48, child: Text('Go')),
               ),
             );
           },
@@ -52,7 +53,7 @@ void main() {
   });
 
   testWidgets(
-      'LedgerStrip preserves OverlayPortalController when steps, clock, and fail banner appear or disappear',
+      'LedgerStrip preserves OverlayPortalController when steps and clock appear or disappear',
       (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     List<ToolStep> steps = const [];
@@ -90,7 +91,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    // 4. A failed step arrives: inserts the failure line BEFORE strip in Column.
+    // 4. A failed step is present but does not become a chat row.
     steps = [
       ToolStep(
         tool: 'bash',
@@ -109,11 +110,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    // 5. Opening the failure line grows the widgets BEFORE strip in Column.
-    expect(find.text('Command failed · exit 1'), findsOneWidget);
-    await tester.tap(find.text('Command failed · exit 1'));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
+    expect(find.text('Command failed · exit 1'), findsNothing);
 
     // 6. Returning to empty steps removes _bar() and _clock() BEFORE OverlayPortal in Row.
     await tester.pumpWidget(build(const []));

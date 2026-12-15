@@ -13,6 +13,7 @@ import '../file_icons.dart';
 import '../media_views.dart';
 import '../mobile_kit/tokens.dart' show kAndroidLook;
 import '../platform.dart';
+import '../preview_canvas.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -26,6 +27,7 @@ class PreviewAttachment {
     this.localPath,
     this.pastedText,
     this.imageProvider,
+    this.remotePath,
   });
 
   final String name;
@@ -36,6 +38,9 @@ class PreviewAttachment {
 
   /// Stands in for the local file, e.g. the uploaded copy of a restored draft.
   final ImageProvider? imageProvider;
+
+  /// The daemon copy of this attachment, once uploaded.
+  final String? remotePath;
 
   MediaKind get kind => pastedText != null
       ? MediaKind.text
@@ -104,32 +109,56 @@ Future<void> showAttachmentPreview(
       ),
     );
   } else {
-    await showGeneralDialog<void>(
-      context: context,
-      useRootNavigator: true,
-      barrierDismissible: true,
-      barrierLabel: 'Close preview',
-      barrierColor: AppColors.modalScrim,
-      transitionDuration: calm ? Motion.quick : Motion.open,
-      pageBuilder: (_, __, ___) => _DesktopPanel(
-        session: session,
-        onRemove: onRemove,
-        onInsert: onInsertText,
-      ),
-      transitionBuilder: (_, animation, __, child) {
-        final curved = CurvedAnimation(parent: animation, curve: Motion.exit);
-        return FadeTransition(
-          opacity: curved,
-          child: calm
-              ? child
-              : SlideTransition(
-                  position:
-                      Tween(begin: const Offset(0, 0.02), end: Offset.zero)
-                          .animate(curved),
-                  child: child),
-        );
-      },
-    );
+    if (current.kind == MediaKind.image) {
+      await showPreviewCanvas(
+        context,
+        client: null,
+        imageItems: [
+          for (final a in group)
+            PreviewCanvasImage(
+              provider: a.image,
+              title: a.name,
+              copyPath: a.remotePath ?? a.localPath,
+              downloadPath: a.remotePath,
+              token: a,
+            ),
+        ],
+        initial: session.index,
+        onRemoveImage: onRemove == null
+            ? null
+            : (image) {
+                final a = image.token;
+                if (a is PreviewAttachment) onRemove(a);
+              },
+      );
+    } else {
+      await showGeneralDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: true,
+        barrierLabel: 'Close preview',
+        barrierColor: AppColors.modalScrim,
+        transitionDuration: calm ? Motion.quick : Motion.open,
+        pageBuilder: (_, __, ___) => _DesktopPanel(
+          session: session,
+          onRemove: onRemove,
+          onInsert: onInsertText,
+        ),
+        transitionBuilder: (_, animation, __, child) {
+          final curved = CurvedAnimation(parent: animation, curve: Motion.exit);
+          return FadeTransition(
+            opacity: curved,
+            child: calm
+                ? child
+                : SlideTransition(
+                    position:
+                        Tween(begin: const Offset(0, 0.02), end: Offset.zero)
+                            .animate(curved),
+                    child: child),
+          );
+        },
+      );
+    }
   }
   if (onEditText != null) {
     for (final entry in session.texts.entries) {

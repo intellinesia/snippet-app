@@ -1874,7 +1874,10 @@ class CoordinationEvent {
     final place = where.startsWith('group:')
         ? ' in a group'
         : (where.startsWith('task:') ? ' in a task room' : '');
-    return '*Forwarded from $from$place*\n\n> $text\n\n$own'.trimRight();
+    final quoted = [
+      for (final line in text.split('\n')) line.isEmpty ? '>' : '> $line',
+    ].join('\n');
+    return '*Forwarded from $from$place*\n\n$quoted\n\n$own'.trimRight();
   }
 
   String? get replyTo => switch (payload['reply_to']) {
