@@ -133,7 +133,8 @@ class SwapText extends StatelessWidget {
         // Out first, then in: a cross-fade stacks two half-visible words.
         transitionBuilder: (child, a) => FadeTransition(
             opacity: CurvedAnimation(
-                parent: a, curve: const Interval(0.5, 1, curve: Curves.easeOut)),
+                parent: a,
+                curve: const Interval(0.5, 1, curve: Curves.easeOut)),
             child: child),
         layoutBuilder: (current, previous) => Stack(
           alignment: AlignmentDirectional.centerStart,
@@ -145,147 +146,6 @@ class SwapText extends StatelessWidget {
             maxLines: maxLines,
             overflow: overflow),
       );
-}
-
-/// Three dots that rise and brighten in a wave: the "still working" mark.
-class WorkingDots extends StatefulWidget {
-  const WorkingDots({super.key, this.color, this.size = 5});
-
-  final Color? color;
-  final double size;
-
-  @override
-  State<WorkingDots> createState() => _WorkingDotsState();
-}
-
-class _WorkingDotsState extends State<WorkingDots> {
-  final _c = AmbientLoop(const Duration(milliseconds: 1200));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _c.bind(context);
-    if (reduceMotion(context)) {
-      _c.stop(at: 0.25);
-    } else {
-      _c.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.color ?? AppColors.accent;
-    final s = widget.size;
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) SizedBox(width: s * 0.7),
-              () {
-                final phase = (_c.value - i * 0.16) % 1.0;
-                final wave = phase < 0.5
-                    ? Curves.easeInOut.transform(phase * 2)
-                    : Curves.easeInOut.transform((1 - phase) * 2);
-                return Transform.translate(
-                  offset: Offset(0, -s * 0.5 * wave),
-                  child: Container(
-                    width: s,
-                    height: s,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.35 + 0.65 * wave),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                );
-              }(),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Four bars pulsing out of phase: the desktop row's "working" mark.
-class WorkingBars extends StatefulWidget {
-  const WorkingBars({super.key, this.color, this.height = 11});
-
-  final Color? color;
-  final double height;
-
-  @override
-  State<WorkingBars> createState() => _WorkingBarsState();
-}
-
-class _WorkingBarsState extends State<WorkingBars> {
-  final _c = AmbientLoop(const Duration(milliseconds: 900));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _c.bind(context);
-    if (reduceMotion(context)) {
-      _c.stop(at: 0.3);
-    } else {
-      _c.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.color ?? AppColors.accent;
-    final h = widget.height;
-    return Semantics(
-      label: 'Working',
-      excludeSemantics: true,
-      child: RepaintBoundary(
-        child: SizedBox(
-          height: h,
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, __) => Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                for (var i = 0; i < 4; i++) ...[
-                  if (i > 0) const SizedBox(width: 2),
-                  () {
-                    final phase = (_c.value - i * 0.13) % 1.0;
-                    final wave = phase < 0.5
-                        ? Curves.easeInOut.transform(phase * 2)
-                        : Curves.easeInOut.transform((1 - phase) * 2);
-                    return Container(
-                      width: 2,
-                      height: h * (0.3 + 0.7 * wave),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.6 + 0.4 * wave),
-                        borderRadius: BorderRadius.circular(1),
-                      ),
-                    );
-                  }(),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// A soft highlight sweeping across its child, for text that is "in progress".

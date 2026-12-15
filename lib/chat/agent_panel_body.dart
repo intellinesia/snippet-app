@@ -92,12 +92,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   @override
   void didUpdateWidget(AgentPanelBody old) {
     super.didUpdateWidget(old);
-    final p = widget.agent?.presence, o = old.agent?.presence;
-    if (old.agentId != widget.agentId ||
-        p?.state != o?.state ||
-        p?.detail != o?.detail) {
-      _load();
-    }
+    if (old.agentId != widget.agentId) _load();
   }
 
   Future<void> _load() async {
@@ -155,9 +150,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     return '${_days[t.weekday - 1]} $hm';
   }
 
-  bool get _mc =>
-      widget.agentId == 'lead' ||
-      (widget.agent?.isLead ?? false);
+  bool get _mc => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
 
   // ---- header ---------------------------------------------------------
 
@@ -166,12 +159,9 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
         widget.onNickname != null ||
         widget.onDelete != null;
     if (!kMobile) return _statusLine(hasMenu);
-    // Mobile has no status line, so a quiet agent says so in the subtitle.
-    final quiet = !(widget.agent?.presence?.active ?? false);
-    final sub =
-        [if (quiet) 'Quiet', if (widget.sub.isNotEmpty) widget.sub].join(' · ');
+    final sub = widget.sub;
     return Semantics(
-      label: '${widget.name}, $sub',
+      label: sub.isEmpty ? widget.name : '${widget.name}, $sub',
       container: true,
       child: GestureDetector(
         onLongPress: widget.onHeroLongPress,
@@ -190,17 +180,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
                         style:
                             sans(15, weight: W.strong, color: AppColors.fg1)),
                     const SizedBox(height: 2),
-                    Text.rich(
-                        TextSpan(children: [
-                          if (quiet)
-                            TextSpan(
-                                text: 'Quiet',
-                                style: sans(12,
-                                    weight: W.label, color: AppColors.fg2)),
-                          if (quiet && widget.sub.isNotEmpty)
-                            const TextSpan(text: ' · '),
-                          TextSpan(text: widget.sub),
-                        ]),
+                    Text.rich(TextSpan(text: widget.sub),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12, color: AppColors.fg3)),
@@ -223,21 +203,12 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   /// Desktop Overview head: state, how long, what it is, then the
   /// agent and its menu at the right end.
   Widget _statusLine(bool hasMenu) {
-    final a = widget.agent;
-    final p = a?.presence;
-    final active = p != null && p.active;
-    final waiting = active &&
-        (const {'waiting', 'blocked'}.contains(p.state) ||
-            (a?.needsYou ?? 0) > 0);
-    final word = active
-        ? p.state[0].toUpperCase() + p.state.substring(1)
-        : 'Quiet';
-    final since = active && p.since != null ? _elapsed(p.since!) : null;
-    final color = waiting
-        ? AppColors.run
-        : active
-            ? AppColors.ok
-            : AppColors.fg4;
+    final p = widget.agent?.presence;
+    final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
+    final word =
+        waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
+    final since = waiting && p.since != null ? _elapsed(p.since!) : null;
+    final color = waiting ? AppColors.run : AppColors.fg4;
     return Semantics(
       label: '${widget.name}, ${widget.sub}',
       container: true,
@@ -246,9 +217,12 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
         child: SizedBox(
           height: 28,
           child: Row(children: [
-            _Dot(color),
-            const SizedBox(width: 8),
-            Text(word, style: sans(12.5, weight: W.label, color: AppColors.fg1)),
+            if (word != null) ...[
+              _Dot(color),
+              const SizedBox(width: 8),
+              Text(word,
+                  style: sans(12.5, weight: W.label, color: AppColors.fg1)),
+            ],
             if (since != null) ...[
               const SizedBox(width: 6),
               Text(since, style: sans(12, color: AppColors.fg3, tabular: true)),
@@ -304,15 +278,16 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
 
   // ---- presence -------------------------------------------------------
 
-  /// Active presence only: a quiet agent's top status already says Quiet,
-  /// so the panel shows no last-message card.
+  /// Waiting and blocked presence are actionable; working or typing presence
+  /// is never shown as a status card.
   Widget? _presence() {
-    final a = widget.agent;
-    final p = a?.presence;
-    if (p == null || !p.active || p.detail.isEmpty) return null;
-    final waiting = const {'waiting', 'blocked'}.contains(p.state) ||
-        (a?.needsYou ?? 0) > 0;
-    final color = waiting ? AppColors.run : AppColors.accent;
+    final p = widget.agent?.presence;
+    if (p == null ||
+        !const {'waiting', 'blocked'}.contains(p.state) ||
+        p.detail.isEmpty) {
+      return null;
+    }
+    final color = AppColors.run;
     final state = p.state[0].toUpperCase() + p.state.substring(1);
     final since = p.since == null ? null : _elapsed(p.since!);
     final line = p.detail;
@@ -326,16 +301,15 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
             borderRadius: BorderRadius.circular(R.of(10)),
             border: Border.all(color: AppColors.line),
           ),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Now', style: sans(11, color: AppColors.fg3)),
-                const SizedBox(height: 4),
-                Text(line,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12.5, height: 1.4, color: AppColors.fg1)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Now', style: sans(11, color: AppColors.fg3)),
+            const SizedBox(height: 4),
+            Text(line,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: sans(12.5, height: 1.4, color: AppColors.fg1)),
+          ]),
         ),
       );
     }
@@ -386,16 +360,15 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           hoverColor: Colors.transparent,
           child: SizedBox(
             height: 54,
-            child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(c.$1, size: 15, color: AppColors.fg3),
-                  const SizedBox(height: 4),
-                  Text(c.$2,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(11.5, color: AppColors.fg3)),
-                ]),
+            child:
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              AppIcon(c.$1, size: 15, color: AppColors.fg3),
+              const SizedBox(height: 4),
+              Text(c.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(11.5, color: AppColors.fg3)),
+            ]),
           ),
         ),
       ));
@@ -409,8 +382,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           type: MaterialType.transparency,
           child: IntrinsicHeight(
             child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: row),
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: row),
           ),
         ),
       ),
@@ -447,7 +419,8 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
                 decoration: BoxDecoration(
                   color: AppColors.surface1,
                   borderRadius: BorderRadius.circular(R.of(7)),
-                  border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+                  border: Border.all(
+                      color: AppColors.paneLine, width: AppColors.hairline),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   AppIcon(c.$1, size: 13, color: AppColors.fg3),
@@ -464,7 +437,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   // ---- sections -------------------------------------------------------
 
   Widget? _onNow() {
-    final p = widget.agent?.presence;
     final rows = <Widget>[];
     final live = _tasks
         .where((t) => const {
@@ -483,19 +455,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
         sub: step.isEmpty ? t.status.label : '${t.status.label} · $step',
         chevron: true,
         onTap: () => openTaskDetail(context, widget.client, t.id),
-      ));
-    }
-    if (p != null && p.active && widget.onDesk != null && !_mc) {
-      rows.add(_Row(
-        icon: 'terminal',
-        title: 'Desk',
-        dot: AppColors.accent,
-        sub: [
-          if (p.detail.isNotEmpty) p.detail,
-          if (p.since != null) _elapsed(p.since!),
-        ].join(' · '),
-        chevron: true,
-        onTap: widget.onDesk,
       ));
     }
     if (rows.isEmpty) return null;
@@ -545,15 +504,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   }
 
   Widget _mcNow() {
-    final p = widget.agent?.presence;
     final w = _wake;
-    final active = p != null && p.active;
-    final lastRun = w?.lastRunAt;
-    final head = active
-        ? p.state[0].toUpperCase() + p.state.substring(1)
-        : lastRun != null && lastRun > 0
-            ? 'Quiet · woke ${mcAge(DateTime.fromMillisecondsSinceEpoch(lastRun * 1000))} ago'
-            : 'Quiet';
     final now = DateTime.now();
     final flight =
         _tasks.where((t) => t.status == TaskStatus.inProgress).length;
@@ -565,7 +516,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           at.month == now.month &&
           at.day == now.day;
     }).length;
-    final action = active && p.detail.isNotEmpty ? p.detail : 'No action';
     final next = w != null && w.enabled && w.nextRunAt > 0
         ? DateTime.fromMillisecondsSinceEpoch(w.nextRunAt * 1000)
         : null;
@@ -574,9 +524,8 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     return _Section('Now', children: [
       _Row(
         icon: 'check',
-        title: head,
-        sub: '$action · $flight in flight · $doneToday done today',
-        dot: active ? AppColors.accent : null,
+        title: 'Activity',
+        sub: '$flight in flight · $doneToday done today',
       ),
       _Row(
         icon: 'calendar-clock',
@@ -589,8 +538,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
       _Row(
         icon: 'activity',
         title: 'Automated wakes',
-        trailing: SettingsSwitch(
-            value: on, onChanged: (_) => wakes?.onTap()),
+        trailing: SettingsSwitch(value: on, onChanged: (_) => wakes?.onTap()),
         onTap: wakes?.onTap,
       ),
     ]);
@@ -825,8 +773,7 @@ class _SectionState extends State<_Section> {
                 Text(widget.meta!,
                     style: sans(12, color: AppColors.fg3, tabular: true)),
               const SizedBox(width: 6),
-              DisclosureChevron(
-                  open: open, size: 11, color: AppColors.fg4),
+              DisclosureChevron(open: open, size: 11, color: AppColors.fg4),
             ]),
           ),
         ),

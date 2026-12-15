@@ -1,19 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/ambient_loop.dart';
-import 'package:snippet/screens/session_list_row.dart';
 
 List<double> _bottoms(WidgetTester tester) => tester
     .widgetList<Positioned>(find.descendant(
-        of: find.byType(WorkingDots), matching: find.byType(Positioned)))
+        of: find.byType(_TestDots), matching: find.byType(Positioned)))
     .map((p) => p.bottom!)
     .toList();
 
+class _TestDots extends StatefulWidget {
+  const _TestDots();
+
+  @override
+  State<_TestDots> createState() => _TestDotsState();
+}
+
+class _TestDotsState extends State<_TestDots> {
+  final _c = AmbientLoop(const Duration(milliseconds: 1200));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c.bind(context);
+    _c.start();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) => SizedBox(
+          width: 20,
+          height: 10,
+          child: Stack(children: [
+            for (var i = 0; i < 3; i++)
+              Positioned(
+                left: i * 6,
+                bottom: 2 + 4 * ((_c.value - i * .16) % 1).abs(),
+                child: const SizedBox(width: 3, height: 3),
+              ),
+          ]),
+        ),
+      );
+}
+
 void main() {
-  testWidgets('WorkingDots advances on the clock without vsync frames',
+  testWidgets('clock-driven animation advances without vsync frames',
       (tester) async {
-    await tester.pumpWidget(
-        const MaterialApp(home: Center(child: WorkingDots())));
+    await tester
+        .pumpWidget(const MaterialApp(home: Center(child: _TestDots())));
     await tester.pump();
     expect(AmbientClock.instance.isRunning, isTrue);
     expect(tester.binding.hasScheduledFrame, isFalse);
@@ -32,8 +72,8 @@ void main() {
 
   testWidgets('a frame drawn for something else carries the tick early',
       (tester) async {
-    await tester.pumpWidget(
-        const MaterialApp(home: Center(child: WorkingDots())));
+    await tester
+        .pumpWidget(const MaterialApp(home: Center(child: _TestDots())));
     await tester.pump();
     final before = _bottoms(tester);
     // 40 ms is short of the 50 ms timer, past the 60% ride threshold.
@@ -49,8 +89,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ValueListenableBuilder<bool>(
         valueListenable: enabled,
-        builder: (_, on, __) => TickerMode(
-            enabled: on, child: const Center(child: WorkingDots())),
+        builder: (_, on, __) =>
+            TickerMode(enabled: on, child: const Center(child: _TestDots())),
       ),
     ));
     expect(AmbientClock.instance.isRunning, isTrue);

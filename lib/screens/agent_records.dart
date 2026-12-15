@@ -408,7 +408,8 @@ class AgentActionsState extends State<AgentActions> {
               Text(widget.agentName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(kMobile ? 20 : 16, weight: W.title, color: AppColors.fg1)),
+                  style: sans(kMobile ? 20 : 16,
+                      weight: W.title, color: AppColors.fg1)),
               if (model != null && model.isNotEmpty)
                 Text(model,
                     maxLines: 1,
@@ -470,7 +471,6 @@ class AgentActionsState extends State<AgentActions> {
     final agent = _agent;
     final profile = (agent?.profile ?? '').trim();
     final inbox = _unread;
-    final presence = agent?.presence;
     final open = agent?.taskCounts == null
         ? null
         : agent!.tasksIn({'in_progress', 'todo'});
@@ -504,11 +504,6 @@ class AgentActionsState extends State<AgentActions> {
       _WorkTile(
           icon: 'message-circle',
           label: 'Desk',
-          sub: presence == null
-              ? null
-              : presence.active
-                  ? '${presence.state[0].toUpperCase()}${presence.state.substring(1)}'
-                  : 'Idle',
           onTap: () => _run(
               (host) => _openSession(host, client, 'inbox-$id', '$name desk'),
               'desk')),
@@ -1098,8 +1093,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         child: SizedBox(
           width: 18,
           height: 18,
-          child:
-              Spinner(size: 18),
+          child: Spinner(size: 18),
         ),
       );
     }

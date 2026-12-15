@@ -10,7 +10,6 @@ class CrewEntry {
     required this.state,
     required this.sessions,
     required this.lead,
-    this.presence,
   });
 
   final CoordinationAgent agent;
@@ -20,38 +19,8 @@ class CrewEntry {
   final List<SessionInfo> sessions;
 
   /// The session that decided [state]: the one asking, else the first active
-  /// one. Standing by falls back to the latest; presence-only work has none.
+  /// one. Standing by falls back to the latest.
   final SessionInfo? lead;
-
-  final Presence? presence;
-
-  /// Presence word for a working agent: Thinking, Typing, Running, Working,
-  /// or Waiting.
-  String? get presenceWord {
-    final p = presence;
-    if (p == null || state != CrewState.working) return null;
-    return switch (p.state) {
-      'thinking' => 'Thinking',
-      'typing' => 'Typing',
-      'tool' => 'Running',
-      'running' => 'Running',
-      'working' => 'Working',
-      'waiting' => p.detail == 'user' || p.detail.isEmpty
-          ? 'Waiting on you'
-          : 'Waiting on ${p.detail}',
-      _ => null,
-    };
-  }
-
-  String? get presenceDetail {
-    final p = presence;
-    if (p == null || p.state != 'tool' || p.detail.isEmpty) return null;
-    return p.detail;
-  }
-
-  bool get presenceDots =>
-      presence != null &&
-      (presence!.state == 'thinking' || presence!.state == 'typing');
 
   int get extra => sessions.length > 1 ? sessions.length - 1 : 0;
 
@@ -60,14 +29,11 @@ class CrewEntry {
 
   bool get isApproval => attention?['type'] == 'approval';
 
-  /// One line for the row: the question, else active work or its presence
-  /// detail, else the last message or what it last finished.
+  /// One line for the row: the question, else active work, else the last
+  /// message or what it last finished.
   String get line => switch (state) {
         CrewState.needsYou => _askText,
-        CrewState.working => presenceWord == null
-            ? _workText
-            : [presenceWord!, if (presenceDetail != null) presenceDetail!]
-                .join(' '),
+        CrewState.working => _workText,
         CrewState.standingBy => _lastText ??
             (lead == null ? 'Standing by' : 'Finished ${_title(lead)}'),
       };
@@ -93,20 +59,6 @@ class CrewEntry {
   String get _workText {
     final s = lead;
     if (s != null && s.isWorking) return _title(s);
-    final p = agent.presence;
-    if (p != null && p.live) {
-      final detail = p.detail.trim();
-      if (detail.isNotEmpty) return detail;
-      return switch (p.state) {
-        'thinking' => 'Thinking',
-        'typing' => 'Typing',
-        'tool' || 'running' => 'Running',
-        'waiting' => p.detail == 'user' || p.detail.isEmpty
-            ? 'Waiting on you'
-            : 'Waiting on ${p.detail}',
-        _ => 'Working',
-      };
-    }
     return 'Working';
   }
 
@@ -124,23 +76,6 @@ String? crewOwner(SessionInfo s) {
   // count as crew, or idle chats would all read as Snippet's work.
   if (id == 'snippet' && !s.isWorking && !s.needsInput) return null;
   return id;
-}
-
-/// Live work presence, either realtime tagged to the agent or the daemon's
-/// rollup. Task counts are deliberately absent here: they count open work,
-/// not active execution.
-bool _workPresenceState(String state) =>
-    state.isNotEmpty &&
-    state != 'idle' &&
-    state != 'waiting' &&
-    state != 'blocked';
-
-bool agentHasLiveWorkPresence(CoordinationAgent agent, {Presence? presence}) {
-  final realtime = presence != null && _workPresenceState(presence.state);
-  final rollup = agent.presence != null &&
-      agent.presence!.live &&
-      _workPresenceState(agent.presence!.state);
-  return realtime || rollup;
 }
 
 bool _presenceWaitsOnUser(String state, String detail) =>
@@ -174,8 +109,8 @@ Presence? _latestPresence(Presence? a, Presence? b) {
   return b.since >= a.since ? b : a;
 }
 
-/// Any waiting -> needs you, else active sessions/lanes or live presence ->
-/// working, else standing by. Desktop surfaces that mirror the sidebar can opt
+/// Any waiting -> needs you, else active sessions/lanes -> working, else
+/// standing by. Desktop surfaces that mirror the sidebar can opt
 /// into the daemon's agent-level open-ask count.
 List<CrewEntry> deriveCrew(
     List<CoordinationAgent> agents, List<SessionInfo> sessions,
@@ -198,8 +133,7 @@ List<CrewEntry> deriveCrew(
         (p != null && _presenceWaitsOnUser(p.state, p.detail)) ||
             _agentPresenceWaitsOnUser(a.presence);
     final agentNeedsYou = includeAgentNeedsYou && a.needsYou > 0;
-    final working =
-        workingSession != null || agentHasLiveWorkPresence(a, presence: p);
+    final working = workingSession != null;
     final state = asking != null || waitingOnUser || agentNeedsYou
         ? CrewState.needsYou
         : working
@@ -212,7 +146,6 @@ List<CrewEntry> deriveCrew(
       lead: asking ??
           workingSession ??
           (state == CrewState.standingBy ? ss.firstOrNull : null),
-      presence: p,
     ));
   }
   return out;

@@ -4,7 +4,6 @@ import 'package:snippet/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
-import 'package:snippet/mochi.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/models.dart';
@@ -103,17 +102,6 @@ Future<_Client> _open(
   return client;
 }
 
-void _presence(_Client client, String state, {String detail = ''}) {
-  client.presence.handle({
-    'kind': 'agent_presence',
-    'session': 'session-1',
-    'agent': 'growth',
-    'state': state,
-    'detail': detail,
-    'since': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-  });
-}
-
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -152,13 +140,13 @@ void main() {
     expect(page.deliveries, isEmpty);
   });
 
-  test('PresenceStore.chatWord maps chat states', () {
-    expect(PresenceStore.chatWord(const Presence(state: 'running')), 'working');
+  test('PresenceStore.chatWord only exposes waits on people', () {
+    expect(PresenceStore.chatWord(const Presence(state: 'running')), '');
     expect(
       PresenceStore.chatWord(
         const Presence(state: 'tool', detail: 'Running view_task_board'),
       ),
-      'working',
+      '',
     );
     expect(
       PresenceStore.chatWord(const Presence(state: 'waiting')),
@@ -315,72 +303,6 @@ void main() {
     final rows = t.widgetList<SoftLane>(find.byType(SoftLane)).toList();
     expect(rows, hasLength(3));
     expect(rows.every((r) => r.first && r.last), isTrue);
-    await t.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('typing row needs a read human message and running presence', (
-    t,
-  ) async {
-    final deliveries = {
-      'h1': MessageDelivery(readAt: DateTime(2026, 11, 12, 10, 0, 2)),
-    };
-    final client = await _open(
-      t,
-      DirectThreadPage(
-        events: [_ev('h1', 1, 'human', 'hi')],
-        deliveries: deliveries,
-      ),
-    );
-    expect(find.byKey(const Key('agentTypingRow')), findsNothing);
-
-    _presence(client, 'running');
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.byKey(const Key('agentTypingRow')), findsOneWidget);
-    expect(find.byKey(const Key('agentTypingDots')), findsOneWidget);
-    // Phone typing is an avatar, a 74 x 28 pill and a line, not a bubble.
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('agentTypingRow')),
-        matching: find.byType(AgentMochi),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('agentTypingRow')),
-        matching: find.text('Growth'),
-      ),
-      findsNothing,
-    );
-
-    client.page = DirectThreadPage(
-      events: [_ev('h1', 1, 'human', 'hi'), _ev('a1', 2, 'agent', 'on it')],
-      deliveries: deliveries,
-    );
-    client.deviceEvents.add({'kind': 'coordination_event'});
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.byKey(const Key('agentTypingRow')), findsNothing);
-    await t.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('typing row stays hidden before the human message is read', (
-    t,
-  ) async {
-    final client = await _open(
-      t,
-      DirectThreadPage(
-        events: [_ev('h1', 1, 'human', 'hi')],
-        deliveries: {
-          'h1': MessageDelivery(deliveredAt: DateTime(2026, 11, 12, 10, 0, 2)),
-        },
-      ),
-    );
-    _presence(client, 'running');
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 100));
-    expect(find.byKey(const Key('agentTypingRow')), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

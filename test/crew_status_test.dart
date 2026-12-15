@@ -129,8 +129,7 @@ void main() {
     expect(crew.line, 'Continue?');
   });
 
-  test('active desk presence works without rewriting an idle chat as active',
-      () {
+  test('working desk presence alone does not count as work', () {
     final now = DateTime.now().toUtc().toIso8601String();
     final agent = a('w', presence: {
       'state': 'working',
@@ -141,9 +140,8 @@ void main() {
 
     final crew = deriveCrew([agent], [s('old-chat', agent: 'w')]).single;
 
-    expect(crew.state, CrewState.working);
-    expect(crew.line, 'Triaging the desk');
-    expect(crew.lead, isNull);
+    expect(crew.state, CrewState.standingBy);
+    expect(crew.line, isNot('Triaging the desk'));
   });
 
   test('presence-only needs-you does not invent an untitled session', () {
@@ -204,20 +202,21 @@ void main() {
     expect(crew.state, CrewState.needsYou);
   });
 
-  test('realtime presence reaches a desk missing from the session list', () {
+  test('realtime waiting reaches a desk missing from the session list', () {
     final now = DateTime.fromMillisecondsSinceEpoch(1010 * 1000);
     final presence = PresenceStore(null, () => now)
       ..handle({
         'kind': 'agent_presence',
         'agent': 'w',
         'session': 'inbox-w',
-        'state': 'running',
+        'state': 'waiting',
+        'detail': 'user',
         'since': 1005,
       });
 
     final crew = deriveCrew([a('w')], const [], presence: presence).single;
 
-    expect(crew.state, CrewState.working);
+    expect(crew.state, CrewState.needsYou);
   });
 }
 
@@ -226,14 +225,12 @@ void presenceCases() {
   PresenceStore store(Map<String, dynamic> f) => PresenceStore(null, () => now)
     ..handle({'kind': 'agent_presence', 'agent': 'w', 'since': 1005, ...f});
 
-  test('tool presence shows Running with detail on a working agent', () {
+  test('tool presence never replaces the session title', () {
     final p = store({'session': 's2', 'state': 'tool', 'detail': 'bash'});
     final e =
         deriveCrew([a('w')], [s('s2', worker: 'w', run: true)], presence: p)
             .single;
-    expect(e.presenceWord, 'Running');
-    expect(e.presenceDetail, 'bash');
-    expect(e.line, 'Running bash');
+    expect(e.line, 's2');
   });
 
   test('waiting on user presence makes the agent needsYou', () {
@@ -247,6 +244,5 @@ void presenceCases() {
   test('without presence the line is the session title', () {
     final e = deriveCrew([a('w')], [s('s2', worker: 'w', run: true)]).single;
     expect(e.line, 's2');
-    expect(e.presenceWord, isNull);
   });
 }

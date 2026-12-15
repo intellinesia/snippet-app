@@ -22,9 +22,6 @@ class LeadCard extends StatefulWidget {
   final AgentLastMessage? lastMessage;
   final bool selected;
 
-  /// Desktop: the agent's presence detail, preferred over its last message.
-  final String? presenceDetail;
-
   const LeadCard({
     super.key,
     required this.client,
@@ -32,7 +29,6 @@ class LeadCard extends StatefulWidget {
     required this.onOpen,
     this.lastMessage,
     this.selected = false,
-    this.presenceDetail,
   });
 
   @override
@@ -121,12 +117,9 @@ class _LeadCardState extends State<LeadCard> {
       final waiting = status == 'waiting_for_input';
       final working = !waiting && sessionIsActive(status);
       final last = widget.lastMessage;
-      final detail = widget.presenceDetail?.trim() ?? '';
-      final line = detail.isNotEmpty
-          ? detail
-          : last != null
-              ? (last.fromUser ? 'You: ${last.text}' : last.text)
-              : _statusLine();
+      final line = last != null
+          ? (last.fromUser ? 'You: ${last.text}' : last.text)
+          : _statusLine();
       return AgentRowShell(
         key: const ValueKey('mc-card-open'),
         selected: widget.selected,

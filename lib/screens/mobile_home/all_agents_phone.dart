@@ -100,10 +100,8 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
     String model(CoordinationAgent a) =>
         profileMeta(_profiles, a.deskProfile ?? a.profile).label.toLowerCase();
     final leadBusy = lead != null &&
-        (widget.sessions.any((s) =>
-                s.displayAgentId == 'lead' && !s.settled && sessionBusy(s)) ||
-            agentHasLiveWorkPresence(lead,
-                presence: widget.client.presence.presenceForAgentId(lead.id)));
+        widget.sessions.any(
+            (s) => s.displayAgentId == 'lead' && !s.settled && sessionBusy(s));
     final everyone = <_Line>[
       for (final r in [...rows.needs, ...rows.working, ...rows.asleep])
         _Line(r.agent, r.state, r.line, model(r.agent)),

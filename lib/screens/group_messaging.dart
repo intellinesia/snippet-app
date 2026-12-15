@@ -26,7 +26,6 @@ import '../chat/anchored_scroll.dart';
 import '../chat/message_enter.dart';
 import '../chat/send_flight.dart';
 import '../mochi.dart';
-import '../motion.dart';
 import '../panel.dart';
 import '../platform.dart';
 import '../pull_refresh.dart';
@@ -39,8 +38,6 @@ import '../chat/chat_style.dart';
 import '../chat/group_notice.dart';
 import '../chat/stage_bar.dart';
 import '../chat/draft_sink.dart';
-import '../chat/runs_dock.dart';
-import 'agent_messaging.dart' show openAgentThread;
 import '../chat/stage_header.dart';
 import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
@@ -1462,73 +1459,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     return n.isEmpty ? _agentName(id) : n;
   }
 
-  List<RunLine> _runLines() {
-    final store = widget.client.presence;
-    return [
-      for (final id in _group.agentIds)
-        if (store.presenceForAgentId(id) case final p?)
-          if (p.state == 'running' ||
-              p.state == 'typing' ||
-              p.state == 'thinking' ||
-              p.state == 'error' ||
-              p.state == 'failed')
-            RunLine(
-                id,
-                _agentName(id),
-                p.state == 'error' || p.state == 'failed'
-                    ? 'Failed'
-                    : 'Working',
-                _group.title,
-                failed: p.state == 'error' || p.state == 'failed'),
-    ];
-  }
-
-  /// Phone: the working members as a dock; tap opens the Activity sheet.
-  Widget _runsDock() => ListenableBuilder(
-        listenable: widget.client.presence,
-        builder: (_, __) {
-          final runs = _runLines();
-          if (runs.isEmpty) return const SizedBox.shrink();
-          return RunsDock(
-            runs: runs,
-            onOpen: () => showAppSheet<void>(
-              context,
-              title: 'Activity',
-              child: RunsSheet(
-                runs: runs,
-                onOpenChat: (id) => openAgentThread(context,
-                    client: widget.client,
-                    agentId: id,
-                    agentName: _agentName(id)),
-              ),
-            ),
-          );
-        },
-      );
-
-  /// The member a working line shows, from the live presence store only.
-  String? _typingAgentId() {
-    final store = widget.client.presence;
-    for (final id in _group.agentIds) {
-      final p = store.presenceForAgentId(id);
-      if (p != null && (p.state == 'typing' || p.state == 'thinking')) {
-        return id;
-      }
-    }
-    return null;
-  }
-
-  String? _typingStatus() {
-    final store = widget.client.presence;
-    for (final id in _group.agentIds) {
-      final p = store.presenceForAgentId(id);
-      if (p != null && (p.state == 'typing' || p.state == 'thinking')) {
-        return '${_agentName(id)} is typing';
-      }
-    }
-    return null;
-  }
-
   // The scene sits outside the SafeArea so the header frost can reach
   // up behind the status bar, as on the session screen.
   Widget _chrome(Widget body, bool hideChrome) => kMobile
@@ -1649,19 +1579,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   /// Desktop: the group's identity pinned over the conversation, like an
   /// agent page: stacked faces, name, one meta line, a dots menu.
 
-  /// Who is typing or holding the turn stands first on the stage.
+  /// The explicit turn holder stands first on the stage.
   List<String> _activeIds() {
-    final store = widget.client.presence;
-    final out = <String>[];
     final turn = _group.turnAgent;
-    if (turn != null && turn.isNotEmpty) out.add(turn);
-    for (final id in _group.agentIds) {
-      final p = store.presenceForAgentId(id);
-      if (p != null && (p.state == 'typing' || p.state == 'thinking')) {
-        out.add(id);
-      }
-    }
-    return out;
+    return turn == null || turn.isEmpty ? const [] : [turn];
   }
 
   List<StageMember> _stageMembers() {
@@ -1683,12 +1604,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     ];
   }
 
-  /// Who is typing or holds the turn, else the member count.
+  /// Who holds the turn, else the member count.
   String _stageSubtitle() {
     final status = groupActivityStatus(_group, _agentName);
     if (status != null) return status;
-    final typing = _typingStatus();
-    if (typing != null) return typing;
     // Members by name: "X Scout, Buddy and you".
     final names = [for (final id in _group.agentIds) _agentName(id)];
     if (_group.members.any((m) => m.kind == 'human')) names.add('you');
@@ -1901,14 +1820,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           cards.containsKey(e) ||
           eventChoices(e).isNotEmpty,
     );
-    final typing = _typingStatus() != null;
     if (!_rowsSeeded) {
       _rowsSeeded = true;
       for (final e in visible) {
         _shownIds.add(_rowIdFor(e));
       }
     }
-    final offset = typing ? 1 : 0;
+    const offset = 0;
     _visibleRows = visible;
     _rowOffset = offset;
     final byId = {
@@ -1930,90 +1848,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         itemCount: visible.length + offset,
         findChildIndexCallback: (key) => rowIndex[key],
         itemBuilder: (_, raw) {
-          if (typing && raw == 0 && !kMobile) {
-            final id = _typingAgentId();
-            return _wideCap(Padding(
-              padding: EdgeInsets.only(top: ChatColors.groupGap),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: id == null
-                    ? const WorkingBars()
-                    : SoftLane(
-                        agentId: id,
-                        child: SoftBubble(
-                            child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 3),
-                                child: const WorkingBars()))),
-              ),
-            ));
-          }
-          if (typing && raw == 0) {
-            // Text first and static: the working row is the last item.
-            final id = _typingAgentId();
-            final who = id == null ? '' : _agentFullName(id);
-            return _wideCap(Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Semantics(
-                liveRegion: true,
-                label: who.isEmpty ? 'Working' : '$who is working',
-                excludeSemantics: true,
-                child: kMobile
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 5),
-                          decoration: BoxDecoration(
-                              color: AppColors.surface2,
-                              borderRadius: BorderRadius.circular(20)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            AgentMochi(id ?? '', size: 22),
-                            const SizedBox(width: 8),
-                            Text(
-                                who.isEmpty
-                                    ? 'Someone is typing'
-                                    : '$who is typing',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sans(14, color: AppColors.fg2)),
-                            const SizedBox(width: 8),
-                            const WorkingBars(),
-                          ]),
-                        ),
-                      )
-                    : SizedBox(
-                        height: 48,
-                        child: Row(children: [
-                          SizedBox.square(
-                            dimension: 16,
-                            child: Center(
-                              child: Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                    color: AppColors.fg2,
-                                    shape: BoxShape.circle),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text('Working',
-                              style: sans(14,
-                                  weight: W.label, color: AppColors.fg1)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(who,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sans(14, color: AppColors.fg2)),
-                          ),
-                        ]),
-                      ),
-              ),
-            ));
-          }
-          final index = typing ? raw - 1 : raw;
+          final index = raw;
           final i = visible.length - 1 - index;
           final e = visible[i];
           final rowId = _rowIdFor(e);
@@ -2561,7 +2396,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [
-                if (kMobile) _runsDock(),
                 if (_mention != null && _mentionCandidates.isNotEmpty)
                   _mentionList(),
               ],

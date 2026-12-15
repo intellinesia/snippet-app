@@ -10,7 +10,6 @@ import 'package:snippet/screens/session_rail.dart'
 import 'package:snippet/chat/activity_dock.dart';
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/motion.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart';
@@ -249,7 +248,6 @@ void main() {
     expect(find.text('Show'), findsNothing);
     expect(find.text('Hide'), findsNothing);
     expect(find.byType(DenseToolRow), findsNothing);
-    expect(find.byType(WorkingDots), findsNothing);
     // The leading status icon toggles every step.
     final summary = find
         .descendant(of: find.byType(LedgerLine), matching: find.byType(AppIcon))
@@ -293,7 +291,6 @@ void main() {
     expect(find.textContaining('Running tests'), findsOneWidget);
     expect(find.textContaining('flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
-    expect(find.byType(WorkingDots), findsNothing);
     // Peek with its Space key; Stop only appears when the session can stop.
     expect(find.text('Peek'), findsOneWidget);
     expect(find.text('Space'), findsOneWidget);
