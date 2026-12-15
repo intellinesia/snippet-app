@@ -6,8 +6,7 @@ import 'package:snippet/crew_status.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session_handoff.dart';
 import 'package:snippet/screens/session_list_row.dart';
-import 'package:snippet/screens/sidebar.dart';
-import 'package:snippet/screens/shell_models.dart';
+import 'package:snippet/screens/mobile_home/sessions_group.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/transcript.dart';
 
@@ -222,75 +221,50 @@ void main() {
       await tester.pump(const Duration(minutes: 2));
     }
 
-    Widget sidebar(List<SessionInfo> sessions) {
-      return MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-          body: SizedBox(
-            width: 800,
-            height: 900,
-            child: Sidebar(
-              instances: const [],
-              active: null,
-              client: DaemonClient('https://daemon.invalid', 'test'),
-              selectedSessionId: null,
-              sessions: sessions,
-              sessionsLoading: false,
-              onRefreshSessions: () {},
-              onNewSession: () {},
-              onSelectInstance: (_) {},
-              onOpenLead: () {},
-              onOpenSession: (_, __, ___) {},
-              onAddInstance: () {},
-              onRenameInstance: (_, __) {},
-              onRemoveInstance: (_) {},
-              onSessionDeleted: (_) {},
-              health: const {},
-              onRefreshHealth: () {},
-              topInset: false,
-              onOpenPalette: null,
-              mobileHome: MobileHome.chats,
-              onMobileHome: (_) {},
-              agent: null,
-              onAgent: (_) {},
+    Widget rows(List<SessionInfo> sessions) => MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(children: [
+                for (final x in sessions) ...[
+                  SessionTile(session: x, onOpen: () {}),
+                  SessionListRow(session: x, onTap: () {}),
+                ],
+              ]),
             ),
           ),
-        ),
-      );
-    }
+        );
 
-    testWidgets('came-back rows group under Completed with their summary',
+    testWidgets('came-back rows show Completed with their summary',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      await tester.pumpWidget(sidebar([
-        s('done',
-            cameBack: true,
-            finishedAt: 100,
-            summary: 'Shipped the fix',
-            at: 100),
-        s('live', run: true, status: 'running', at: 200),
-        s('ask', status: 'waiting_for_input', at: 300),
-      ]));
+      final done = s('done',
+          cameBack: true,
+          finishedAt: 100,
+          summary: 'Shipped the fix',
+          at: 100);
+      await tester.pumpWidget(rows([done]));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Completed'), findsOneWidget);
-      expect(find.text('Needs you'), findsOneWidget);
+      expect(find.text('Shipped the fix'), findsOneWidget);
       await drain(tester);
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('markSeen drops the row from Completed', (tester) async {
+    testWidgets('markSeen drops the came-back Completed mark',
+        (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      final sessions = [
-        s('done', cameBack: true, finishedAt: 100, summary: 'Shipped', at: 100),
-      ];
-      await tester.pumpWidget(sidebar(sessions));
+      final done = s('done',
+          cameBack: true, finishedAt: 100, summary: 'Shipped', at: 100);
+      await tester.pumpWidget(rows([done]));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('Shipped'), findsOneWidget);
       // Simulate the optimistic patch the shell applies on sessionSeen.
-      await tester.pumpWidget(sidebar(
-          [for (final x in sessions) x.id == 'done' ? x.markSeen() : x]));
+      await tester.pumpWidget(rows([done.markSeen()]));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Completed'), findsNothing);
+      expect(find.text('Shipped'), findsNothing);
       await drain(tester);
       debugDefaultTargetPlatformOverride = null;
     });

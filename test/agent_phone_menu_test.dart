@@ -96,14 +96,13 @@ void main() {
     await t.tap(find.text('Board'));
     await _settle(t);
 
-    // Board stacks on the agent page as its own page with filter chips.
-    expect(find.text('By task'), findsOneWidget);
-    expect(client.boardCalls.last, (null, false, null));
+    // Board opens the agent's work page on its Board tab.
+    expect(find.text('Work'), findsWidgets);
+    expect(find.text('No tasks yet'), findsOneWidget);
 
     // Back returns to the agent page, not the agent list.
     await t.binding.handlePopRoute();
     await _settle(t);
-    expect(find.text('By task'), findsNothing);
     for (final row in ['Inbox', 'Board', 'Desk session']) {
       expect(find.text(row), findsOneWidget, reason: row);
     }

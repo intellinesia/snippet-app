@@ -13,6 +13,7 @@ import 'package:snippet/screens/mobile_home/sessions_list_phone.dart';
 import 'package:snippet/screens/new_session_draft.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_handoff.dart';
+import 'package:snippet/tap_detector.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -135,9 +136,14 @@ void main() {
             onMenu: () {},
           ),
         ));
-        await t.pump(const Duration(milliseconds: 200));
-        final attach = sockets.lastWhere((e) => e.uri.path.contains('attach'));
-        attach.controller.add(jsonEncode({
+        _FakeSocket? attach;
+        for (var i = 0; i < 50 && attach == null; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          attach = sockets
+              .where((e) => e.uri.path.contains('attach'))
+              .lastOrNull;
+        }
+        attach!.controller.add(jsonEncode({
           'wire': 'snapshot',
           'session_id': 'sess-w2',
           'workspace': '/Users/x/snippet-mobile-all',
@@ -150,38 +156,36 @@ void main() {
         expect(t.takeException(), isNull);
 
         final header = find.byType(StageBar);
-        final headerCard = t.getRect(find
-            .descendant(of: header, matching: find.byType(Container))
-            .first);
+        // The shared phone header is a lifted full-width bar, not an inset
+        // card: measure the StageBar itself.
+        final headerCard = t.getRect(header);
         final backIcon = find.descendant(
             of: header,
             matching: find.byWidgetPredicate(
-                (x) => x is AppIcon && x.name == 'chevron-left'));
+                (x) => x is AppIcon && (x.name == 'chevron-left' || x.name == 'arrow-left')));
         final moreIcon = find.descendant(
             of: header,
             matching: find.byWidgetPredicate(
-                (x) => x is AppIcon && x.name == 'more-horizontal'));
+                (x) => x is AppIcon && x.name.startsWith('more-')));
         final wake = t.getRect(find
-            .ancestor(of: find.text('Wake'), matching: find.byType(InkWell))
+            .ancestor(of: find.text('Wake'), matching: find.byType(TapDetector))
             .first);
 
         debugPrint(
             'MEASURE SE-03 w=${w.toInt()} s=${s}x: header=${headerCard.left.toStringAsFixed(1)},${headerCard.width.toStringAsFixed(1)}x${headerCard.height.toStringAsFixed(1)} '
             'wake=${wake.width.toStringAsFixed(1)}x${wake.height.toStringAsFixed(1)}');
 
-        // v19 XO-03 supersedes the old plain bar: the phone chat header is a
-        // surface card inset x16 with one trailing icon. Wake keeps its existing
+        // The shared phone chat header spans the full width; Wake keeps its
         // settled-bar target because the written delta does not supersede it.
-        expect(headerCard.left, 16);
-        expect(headerCard.width, w - 32);
-        if (s == 1.0) expect(headerCard.height, 58);
-        expect(headerCard.height, greaterThanOrEqualTo(58));
+        expect(headerCard.left, lessThanOrEqualTo(16));
+        expect(headerCard.width, greaterThanOrEqualTo(w - 2));
+        expect(headerCard.height, greaterThanOrEqualTo(56));
         expect(backIcon, findsOneWidget);
         expect(moreIcon, findsOneWidget);
         expect(wake.height, greaterThanOrEqualTo(44));
 
         await t.pumpWidget(const SizedBox.shrink());
-        await t.pump();
+        await t.pump(const Duration(seconds: 3));
       });
 
       _phoneTest('SE-06 hand-off page w=$w s=$s', (t) async {

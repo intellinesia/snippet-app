@@ -265,35 +265,33 @@ class _CanvasAskCardState extends State<CanvasAskCard> {
   }
 
   /// ASK-10 phone actions: selection-only tiles, then two full-width 36pt
-  /// buttons stacked in decision order. [DesktopAskCard] owns a row, so the
-  /// phone stack is one flexible child inside that row.
+  /// buttons stacked in decision order. The mobile card footer is a Wrap, so
+  /// the stack is a plain stretched Column, not a flex child.
   List<Widget> _phoneActions() {
     final label = _selectedLabel;
     return [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AskButton(
-              label == null ? 'Answer' : 'Answer with $label',
-              key: const ValueKey('canvas-answer-button'),
-              variant: AskButtonVariant.primary,
-              busy: _busy,
-              onTap: widget.onAnswer == null || _selected.isEmpty
-                  ? null
-                  : () => _answer(_selected.join(', ')),
-            ),
-            const SizedBox(height: 8),
-            AskButton(
-              'Open on canvas',
-              key: const ValueKey('canvas-open-button'),
-              variant: AskButtonVariant.secondary,
-              icon: 'external-link',
-              onTap: _busy ? null : _openCanvas,
-            ),
-          ],
-        ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AskButton(
+            label == null ? 'Answer' : 'Answer with $label',
+            key: const ValueKey('canvas-answer-button'),
+            variant: AskButtonVariant.primary,
+            busy: _busy,
+            onTap: widget.onAnswer == null || _selected.isEmpty
+                ? null
+                : () => _answer(_selected.join(', ')),
+          ),
+          const SizedBox(height: 8),
+          AskButton(
+            'Open on canvas',
+            key: const ValueKey('canvas-open-button'),
+            variant: AskButtonVariant.secondary,
+            icon: 'external-link',
+            onTap: _busy ? null : _openCanvas,
+          ),
+        ],
       ),
     ];
   }

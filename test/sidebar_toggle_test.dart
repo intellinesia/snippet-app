@@ -81,12 +81,13 @@ void main() {
     expect(agentsPanel, findsOneWidget);
     expect(find.text('Automations'), findsNothing);
 
-    // The footer band is pinned in the sidebar column, under the body.
+    // The footer band is pinned in the sidebar column, under the body; the
+    // settings tool lives in the sidebar's own footer row.
+    expect(find.byKey(const ValueKey('shell-sidebar-footer')),
+        findsOneWidget);
     expect(
-        find.descendant(
-            of: find.byKey(const ValueKey('shell-sidebar-footer')),
-            matching: find.byWidgetPredicate((w) =>
-                w is Tooltip && (w.message ?? '').startsWith('Settings'))),
+        find.byWidgetPredicate((w) =>
+            w is Tooltip && (w.message ?? '').startsWith('Settings')),
         findsWidgets);
     expect(tester.state(find.byType(ShellSplitView)), same(before));
 

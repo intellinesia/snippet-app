@@ -109,7 +109,11 @@ Future<_FakeSocket> _pumpSession(
   debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   final socket = _FakeSocket();
-  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) => socket;
+  final uris = <Uri>[];
+  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+    uris.add(uri);
+    return socket;
+  };
   addTearDown(() => DaemonClient.wsConnector = null);
   SharedPreferences.setMockInitialValues({});
   // Rail state is global; these cases were written against the docked panel.
@@ -128,6 +132,11 @@ Future<_FakeSocket> _pumpSession(
       onTogglePanel: onTogglePanel,
     ),
   ));
+  // The attach socket only opens after the disk-cache probe; wait for it or
+  // the broadcast stream drops the first snapshot.
+  for (var i = 0; i < 50 && !uris.any((u) => u.path.contains('attach')); i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await tester.pump();
   return socket;
 }
@@ -135,7 +144,9 @@ Future<_FakeSocket> _pumpSession(
 Future<void> _disposeSession(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.pump();
+  // SessionDiskCache debounces saves on a static 2s timer; drain it so the
+  // tree can be disposed without a pending timer.
+  await tester.pump(const Duration(seconds: 3));
   debugDefaultTargetPlatformOverride = null;
 }
 
@@ -365,27 +376,29 @@ void main() {
         expect(find.text('Steps so far'), findsOneWidget);
         expect(find.text('1 command'), findsOneWidget);
       } else {
-        // Phone v19: the finished run is one pill, the live run is a compact
-        // content-sized dock that reads state in words rather than embedding
-        // the command line from the superseded CH-12 bar.
+        // Phone: the finished run is one pill, the live run is a quiet
+        // full-width 'Working' meta line rather than embedding the command
+        // line from the superseded CH-12 bar.
         expect(find.byType(WorkLine), findsNothing);
         expect(find.byType(DenseToolRow), findsNothing);
         expect(find.byType(ActivityPill), findsOneWidget);
         expect(find.byType(ActivityDock), findsOneWidget);
         final dock = tester.getRect(find.byType(ActivityDock));
-        expect(dock.height, 36);
-        expect(dock.width, lessThanOrEqualTo(236));
+        expect(dock.height, 44);
+        expect(dock.width, 390);
         expect(
             find.descendant(
                 of: find.byType(ActivityDock),
-                matching: find.textContaining('running', findRichText: true)),
+                matching: find.textContaining('Working', findRichText: true)),
             findsOneWidget);
 
         await tester.tap(find.byType(ActivityPill));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 600));
-        expect(find.text('Activity'), findsOneWidget);
-        expect(find.text('Edited 3 files'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 800));
+        // Phone fold expands in place to one quiet line per finished step.
+        expect(find.byType(QuietStepLine), findsWidgets);
+        expect(find.textContaining('a.dart', findRichText: true),
+            findsWidgets);
       }
 
       await _disposeSession(tester);

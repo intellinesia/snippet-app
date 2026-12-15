@@ -19,6 +19,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     await t.enterText(find.byType(TextField), 'Zed');
+    await t.pump();
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(out, 'Zed');

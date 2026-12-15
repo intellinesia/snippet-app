@@ -141,7 +141,7 @@ void main() {
       expect(find.text('Session Title 0'), findsNothing);
       await tester.enterText(find.byType(TextField), 'Session Title 99');
       await tester.pumpAndSettle();
-      expect(find.text('No sessions here.'), findsOneWidget);
+      expect(find.textContaining('No results for'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');
       await tester.pumpAndSettle();
 
@@ -162,7 +162,7 @@ void main() {
       // Empty sessions
       await tester.pumpWidget(buildWidget([]));
       await tester.pumpAndSettle();
-      expect(find.text('No sessions yet'), findsOneWidget);
+      expect(find.text('No sessions'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

@@ -12,6 +12,7 @@ import 'package:snippet/notifications.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/screens/desktop_shell.dart';
+import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/mobile_chrome.dart';
 import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -81,8 +82,6 @@ void main() {
       await pump();
       sidebar.onOpenSession('target', 'Target session', null);
       await pump();
-      final before = tester.widget<MobileShell>(find.byType(MobileShell));
-      final targetBody = before.activeTabBody;
       sidebar.onOpenSession('old', 'Old session', null);
       await pump();
 
@@ -93,8 +92,10 @@ void main() {
           });
       notify('http://127.0.0.1:9090');
       await pump();
-      expect(tester.widget<MobileShell>(find.byType(MobileShell)).activeTabBody?.key,
-          targetBody?.key);
+      // The notification resolves to the saved machine and reopens the session.
+      var shown = tester.widget<SessionScreen>(find.byType(SessionScreen));
+      expect(shown.sessionId, 'target');
+      expect(shown.client.baseUrl, 'http://127.0.0.1:9090');
       notify('http://127.0.0.1:9090');
       await pump();
       await tester.binding.handlePopRoute();
@@ -108,7 +109,10 @@ void main() {
       await pump();
       shell = tester.widget<MobileShell>(find.byType(MobileShell));
       expect(shell.chatsOpen, isFalse);
-      expect(shell.activeTabBody?.key, isNot(targetBody?.key));
+      // The other machine's session is a different tab body.
+      shown = tester.widget<SessionScreen>(find.byType(SessionScreen));
+      expect(shown.sessionId, 'target');
+      expect(shown.client.baseUrl, 'http://127.0.0.1:9091');
       await tester.binding.handlePopRoute();
       await pump();
       expect(tester.widget<MobileShell>(find.byType(MobileShell)).chatsOpen, isTrue);

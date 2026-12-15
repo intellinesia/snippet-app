@@ -79,8 +79,10 @@ Iterable<String> _semanticsLabels(SemanticsNode node) sync* {
 }
 
 bool _hasSemanticsLabel(WidgetTester tester, String label) {
-  final root = RendererBinding
-      .instance.rootPipelineOwner.semanticsOwner?.rootSemanticsNode;
+  final view = tester.view;
+  final rv = tester.binding.renderViews
+      .firstWhere((r) => r.flutterView == view);
+  final root = rv.owner?.semanticsOwner?.rootSemanticsNode;
   return root != null && _semanticsLabels(root).contains(label);
 }
 
@@ -107,6 +109,8 @@ void main() {
       (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpCanvasState(tester, PinStateCanvasClient());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(
       _hasSemanticsLabel(tester,

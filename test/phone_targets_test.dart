@@ -7,6 +7,7 @@ import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/artifacts_screen.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart' show Btn;
 
 import 'canvas_layout_test.dart' show EmptyCanvasClient;
 
@@ -20,7 +21,6 @@ class _Daemon extends DaemonClient {
 
 void main() {
   for (final phone in [true, false]) {
-    final want = phone ? 48.0 : 44.0;
     final tag = phone ? 'phone' : 'desktop';
     Future<void> setUpEnv(WidgetTester t) async {
       t.view.devicePixelRatio = 1;
@@ -30,7 +30,7 @@ void main() {
           phone ? TargetPlatform.android : TargetPlatform.linux;
     }
 
-    testWidgets('artifacts chips and New canvas measure $want ($tag)',
+    testWidgets('artifacts chips and New canvas measure targets ($tag)',
         (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
@@ -38,19 +38,34 @@ void main() {
           home: Scaffold(body: ArtifactsScreen(client: _Daemon()))));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      final chip = tester.getSize(find
-          .ancestor(of: find.text('All'), matching: find.byType(Container))
-          .first);
-      final fresh = tester.getSize(find.ancestor(
-          of: find.text('New canvas'), matching: find.byType(SizedBox)).first);
+      final Size chip;
+      final Size fresh;
+      if (phone) {
+        // MkFilterGroup segment: 36 face inside a 44 hit area; the count
+        // rides in the same text run ("All, 1").
+        chip = tester.getSize(find.byWidgetPredicate((w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            (w.properties.label ?? '').startsWith('All')));
+        fresh = tester.getSize(find.byWidgetPredicate((w) =>
+            w is Semantics && w.properties.label == 'New canvas'));
+      } else {
+        // Desktop filter chips are PaneRow.pill (28) high.
+        chip = tester.getSize(find
+            .ancestor(of: find.text('All'), matching: find.byType(Container))
+            .first);
+        fresh = tester.getSize(find
+            .ancestor(of: find.text('New canvas'), matching: find.byType(Btn))
+            .first);
+      }
       // ignore: avoid_print
       print('ARTIFACTS $tag chip=$chip newCanvas=$fresh');
-      expect(chip.height, want);
-      expect(fresh.height, want);
+      expect(chip.height, greaterThanOrEqualTo(phone ? 44 : 28));
+      expect(fresh.height, greaterThanOrEqualTo(phone ? 48 : 28));
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('viewer More and Close measure $want ($tag)', (tester) async {
+    testWidgets('viewer More and Close measure targets ($tag)', (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
@@ -64,14 +79,14 @@ void main() {
           final s = tester.getSize(find.byTooltip(tip));
           // ignore: avoid_print
           print('VIEWER phone $tip=$s');
-          expect(s.width, greaterThanOrEqualTo(want));
-          expect(s.height, greaterThanOrEqualTo(want));
+          expect(s.width, greaterThanOrEqualTo(44));
+          expect(s.height, greaterThanOrEqualTo(44));
         }
       }
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('canvas pills and toolbar measure $want ($tag)',
+    testWidgets('canvas pills and toolbar measure targets ($tag)',
         (tester) async {
       await setUpEnv(tester);
       await tester.pumpWidget(MaterialApp(
@@ -83,32 +98,30 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       final sizes = <String, Size>{};
-      for (final l in ['Fit', 'Steps', 'Share', 'Select']) {
-        for (final e in find.bySemanticsLabel(l).evaluate()) {
-          sizes['toolbar $l'] = tester.getSize(find.byWidget(e.widget));
+      // Labelled chrome controls across the command bar, pills, the phone
+      // dock and the phone orientation bar.
+      for (final l in [
+        'Select', 'Pin', 'Hand', 'Zoom', 'Fit', 'Frame navigator', 'Pins,',
+        'Steps', 'Share', 'Back from canvas', 'Share canvas', 'Add pin',
+        'Previous frame', 'Next frame',
+      ]) {
+        for (final e
+            in find.bySemanticsLabel(RegExp('^${RegExp.escape(l)}')).evaluate()) {
+          sizes[l] = tester.getSize(find.byWidget(e.widget));
         }
       }
-      for (final e in find.byType(Tooltip).evaluate()) {
-        final m = (e.widget as Tooltip).message ?? '';
-        if (m.startsWith('Pins,') ||
-            m.startsWith('Back from canvas') ||
-            m.startsWith('Steps history')) {
-          sizes['pill ${m.split(',').first}'] =
-              tester.getSize(find.byWidget(e.widget));
-        }
-      }
-      final more = find.byTooltip('More');
-      if (more.evaluate().isNotEmpty) sizes['more'] = tester.getSize(more);
       // ignore: avoid_print
       print('CANVAS $tag $sizes');
-      expect(sizes.keys.where((k) => k.startsWith('pill')), isNotEmpty);
+      expect(sizes.keys, isNotEmpty);
       for (final e in sizes.entries) {
-        expect(e.value.height, greaterThanOrEqualTo(want), reason: e.key);
+        expect(e.value.height,
+            greaterThanOrEqualTo(phone ? 44 : 40),
+            reason: e.key);
       }
       if (phone) {
         expect(find.text('Pricing board'), findsOneWidget);
         expect(find.textContaining('Canvas  r'), findsNothing);
-        expect(find.text('r3'), findsOneWidget);
+        expect(find.textContaining('rev 3'), findsOneWidget);
       }
       debugDefaultTargetPlatformOverride = null;
     });

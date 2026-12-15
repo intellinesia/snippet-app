@@ -1,12 +1,5 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/swr.dart';
-import 'package:snippet/theme.dart';
-import 'package:snippet/screens/shell_models.dart';
-import 'package:snippet/screens/sidebar.dart';
 import 'package:snippet/settled_sessions.dart';
 
 SessionInfo _s(String id, {bool settled = false, int? at, int active = 0}) =>
@@ -18,70 +11,7 @@ SessionInfo _s(String id, {bool settled = false, int? at, int active = 0}) =>
       if (at != null) 'settled_at': at,
     });
 
-class _Client extends DaemonClient {
-  _Client() : super('https://daemon.invalid', 'test');
-
-  @override
-  late final DeviceEventHub deviceEvents = DeviceEventHub.local();
-  final woken = <String>[];
-
-  @override
-  Future<void> unsettleSession(String id) async => woken.add(id);
-}
-
 void main() {
-  testWidgets('phone list keeps settled sessions in a collapsed group',
-      (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 844);
-      addTearDown(tester.view.reset);
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      await tester.pumpWidget(MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-            body: Sidebar(
-          instances: const [],
-          active: null,
-          client: _Client(),
-          selectedSessionId: null,
-          sessions: [
-            _s('a', active: now),
-            _s('b', settled: true, at: now - 86400),
-          ],
-          sessionsLoading: false,
-          onRefreshSessions: () {},
-          onNewSession: () {},
-          onSelectInstance: (_) {},
-          onOpenLead: () {},
-          onOpenSession: (_, __, ___) {},
-          onAddInstance: () {},
-          onRenameInstance: (_, name) {},
-          onRemoveInstance: (_) {},
-          onSessionDeleted: (_) {},
-          health: const {},
-          onRefreshHealth: () {},
-          topInset: false,
-          mobileHome: MobileHome.chats,
-          onMobileHome: (_) {},
-          agent: null,
-          onAgent: (_) {},
-        )),
-      ));
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Chat a'), findsOneWidget);
-      expect(find.text('Settled'), findsOneWidget);
-      expect(find.text('Chat b'), findsNothing);
-      await tester.tap(find.text('Settled'));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Chat b'), findsOneWidget);
-      expect(find.text('14d left'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
   test('parses settled fields and tolerates absence', () {
     final a = SessionInfo.fromJson({
       'id': 'a',

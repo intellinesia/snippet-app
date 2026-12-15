@@ -79,6 +79,9 @@ void main() {
           findsWidgets);
       expect(identical(rowOf('first reply'), before), isTrue,
           reason: 'the earlier row was remounted');
+      // Drain the SessionDiskCache debounce timer before the tree is checked.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
       debugDefaultTargetPlatformOverride = null;
     });
   }

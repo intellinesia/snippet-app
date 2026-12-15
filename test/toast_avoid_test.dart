@@ -117,7 +117,7 @@ void main() {
       () => {
             'NewSessionPill': find.ancestor(
                 of: find.text('New session'),
-                matching: find.byType(TapDetector)),
+                matching: find.byType(InkWell)),
           },
     ),
     'artifacts': (
@@ -135,11 +135,8 @@ void main() {
       () => CanvasScreen(
           client: EmptyCanvasClient(), title: 'Pricing board', onClose: () {}),
       () => {
-            'Pins': find.byWidgetPredicate(
-                (w) => w is Tooltip && (w.message ?? '').startsWith('Pins,')),
-            'BackFromCanvas': find.byWidgetPredicate((w) =>
-                w is Tooltip &&
-                (w.message ?? '').startsWith('Back from canvas')),
+            'Pins': find.bySemanticsLabel(RegExp('^Pins,')),
+            'BackFromCanvas': find.bySemanticsLabel('Back from canvas'),
           },
     ),
     'viewer': (
