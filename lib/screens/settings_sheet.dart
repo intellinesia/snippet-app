@@ -7,6 +7,7 @@ import '../page_stack.dart' show PhonePageStack;
 import '../theme.dart';
 import '../widgets.dart';
 import 'settings_overlay.dart';
+import 'settings_panel.dart';
 import 'settings_pages.dart';
 
 /// Phone Settings: a pushed page with the connected machine on top, then
@@ -92,6 +93,8 @@ class SettingsSheet extends StatefulWidget {
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
+  final GlobalKey<SettingsSectionViewState> _wakesDetailKey =
+      GlobalKey<SettingsSectionViewState>();
   // Null is the index; a deep link starts on its page.
   late SettingsPage? _page = widget.host.startOnPage ? widget.host.page : null;
   final _query = TextEditingController();
@@ -431,6 +434,11 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: _label(page),
       onBack: _back,
       bottomClearance: false,
+      actions: [
+        if (page == SettingsPage.wakes)
+          MkAction('plus', 'New wake',
+              () => _wakesDetailKey.currentState?.triggerCreate(page)),
+      ],
       slivers: [
         if (backLine)
           SliverToBoxAdapter(
@@ -461,7 +469,10 @@ class _SettingsSheetState extends State<SettingsSheet> {
           hasScrollBody: true,
           child: Padding(
             padding: EdgeInsets.only(top: backLine ? 0 : 8),
-            child: widget.host.body(page, onOpenPage: _open),
+            child: widget.host.body(page,
+                onOpenPage: _open,
+                sectionKey:
+                    page == SettingsPage.wakes ? _wakesDetailKey : null),
           ),
         ),
       ],

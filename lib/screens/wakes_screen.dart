@@ -45,10 +45,10 @@ class WakesScreen extends StatefulWidget {
   final bool chromeless;
 
   @override
-  State<WakesScreen> createState() => _WakesScreenState();
+  State<WakesScreen> createState() => WakesScreenState();
 }
 
-class _WakesScreenState extends State<WakesScreen> {
+class WakesScreenState extends State<WakesScreen> {
   late Future<(WakeBook, List<CoordinationAgent>)> _future;
   StreamSubscription<Map<String, dynamic>>? _events;
   Timer? _debounce;
@@ -119,6 +119,7 @@ class _WakesScreenState extends State<WakesScreen> {
       _pendingOnce = once;
       _sessionTitles = titles;
       _agents = agents;
+      if (mounted) setState(() {});
     }
     return (wakes, agents);
   }
@@ -225,7 +226,9 @@ class _WakesScreenState extends State<WakesScreen> {
                     SizedBox(height: S.s8),
                     ...children,
                   ])
-                : PageBody(children: children);
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: children);
     final body = FutureBuilder<(WakeBook, List<CoordinationAgent>)>(
       future: _future,
       builder: (context, snap) {
@@ -296,7 +299,11 @@ class _WakesScreenState extends State<WakesScreen> {
         for (final e in entries) {
           byOwner.putIfAbsent(e.owner, () => []).add(e);
         }
-        int rank(WakeEntry e) => e.enabled && e.status.live ? 0 : 1;
+        int rank(WakeEntry e) => !e.enabled || !e.status.live
+            ? 2
+            : e.type == WakeType.watch
+                ? 1
+                : 0;
         int time(WakeEntry e) => e.nextAt ?? 1 << 62;
         int compareRows(WakeEntry x, WakeEntry y) {
           final r = rank(x).compareTo(rank(y));
@@ -383,6 +390,12 @@ class _WakesScreenState extends State<WakesScreen> {
         Expanded(child: child),
       ],
     );
+  }
+
+  /// Starts the owner picker for a new wake when the machine list is loaded.
+  void createWake() {
+    final agents = _agents;
+    if (agents != null) _newWake(context, agents);
   }
 
   Future<void> _setEnabled(String id, bool on) async {

@@ -1475,6 +1475,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
+  final GlobalKey<WakesScreenState> _wakesKey = GlobalKey<WakesScreenState>();
   bool _addingMachine = false;
   final TextEditingController _addMachinePaste = TextEditingController();
   bool _addMachineBusy = false;
@@ -1563,6 +1564,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       case SettingsPage.appearance:
       case SettingsPage.usage:
       case SettingsPage.wakes:
+        _wakesKey.currentState?.createWake();
       case SettingsPage.memory:
       case SettingsPage.routing:
       case SettingsPage.voice:
@@ -2529,6 +2531,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
         ),
       SettingsPage.wakes => WakesScreen(
+          key: _wakesKey,
           client: widget.client,
           embedded: true,
           chromeless: widget.chromeless,
@@ -3008,6 +3011,7 @@ Future<void> _runThemeUpdate(
 }
 
 class _ThemeCardCarousel extends StatefulWidget {
+  // ignore: unused_element_parameter
   const _ThemeCardCarousel({this.client});
   final DaemonClient? client;
 

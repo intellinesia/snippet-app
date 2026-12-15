@@ -144,6 +144,7 @@ class SettingsHost {
   final void Function(Instance)? onAdd;
   final SettingsPage page;
   final ValueChanged<SettingsPage> onPage;
+
   /// The caller named a page (phone: open on it at large, not the index).
   final bool startOnPage;
   final bool deepLink;
@@ -157,11 +158,12 @@ class SettingsHost {
     SettingsPage page, {
     ValueChanged<SettingsPage>? onOpenPage,
     SettingsBreadcrumbController? breadcrumb,
+    Key? sectionKey,
   }) =>
       SettingsChromeScope(
           breadcrumb: breadcrumb,
           child: SettingsSectionView(
-        key: ValueKey('settings-body-${page.name}'),
+        key: sectionKey ?? ValueKey('settings-body-${page.name}'),
         client: client,
         instances: instances,
         active: active,

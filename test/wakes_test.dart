@@ -268,6 +268,13 @@ void main() {
       // Phone: long-press goes straight to the destructive confirm.
       await tester.longPress(find.byKey(const ValueKey('once-f-2')));
       await tester.pumpAndSettle();
+      expect(find.text('Keep wake'), findsOneWidget);
+      await tester.tap(find.text('Keep wake'));
+      await tester.pumpAndSettle();
+      expect(c.deletedWakes, isEmpty);
+
+      await tester.longPress(find.byKey(const ValueKey('once-f-2')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel wake').last);
       await tester.pumpAndSettle();
       expect(c.deletedWakes, ['f-2']);

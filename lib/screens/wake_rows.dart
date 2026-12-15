@@ -123,6 +123,7 @@ Future<void> _runMenu(BuildContext ctx, WakeEntry e, WakeRowActions a,
 String wakeNaturalLine(WakeEntry e, DateTime now) {
   final parts = <String>[];
   if (e.detail.isNotEmpty) parts.add(e.detail);
+  if (e.error != null) return parts.join(', ');
   if (!e.enabled) {
     parts.add(
         e.lastAt == null ? 'paused' : 'paused ${wakeTime(e.lastAt!, now)}');
@@ -180,14 +181,91 @@ class WakeOwnerSection extends StatelessWidget {
   }
 }
 
-Future<void> _confirmOneOff(
-    BuildContext ctx, WakeEntry e, WakeRowActions a) async {
-  final yes = await confirmAction(ctx,
+String _wakeRowTitle(WakeEntry e, String ownerName) => e.title.isNotEmpty
+    ? e.title
+    : e.type == WakeType.once
+        ? 'One-off wake'
+        : e.type == WakeType.every
+            ? 'Default wake'
+            : ownerName;
+
+Future<void> _phoneWakeActions(BuildContext ctx, WakeEntry e, WakeRowActions a,
+    String ownerName, DateTime now) async {
+  final title = _wakeRowTitle(e, ownerName);
+  final subtitle = [
+    ownerName,
+    if (e.detail.isNotEmpty) e.detail,
+    if (e.nextAt != null) 'next ${wakeTime(e.nextAt!, now)}',
+  ].join(' · ');
+  await showAppSheet<void>(ctx,
+      title: title,
+      child: Builder(
+        builder: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+              child: Text(subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13.5, color: AppColors.fg3)),
+            ),
+            MkGroup(flush: true, children: [
+              if (a.canOpen(e))
+                MkGroupRow(
+                    icon: 'edit',
+                    label: 'Edit',
+                    chevron: false,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      a.open!(ctx, e);
+                    }),
+              if (a.canToggle(e))
+                MkGroupRow(
+                    icon: e.enabled ? 'pause' : 'play',
+                    label: e.enabled ? 'Pause' : 'Resume',
+                    chevron: false,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      a.toggle!(e, !e.enabled);
+                    }),
+            ]),
+            if (a.canToggle(e))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+                child: Text(
+                    'Paused wakes keep their schedule and move to Paused.',
+                    style: sans(13.5, color: AppColors.fg3)),
+              ),
+          ],
+        ),
+      ));
+}
+
+Future<void> _confirmOneOff(BuildContext ctx, WakeEntry e, WakeRowActions a,
+    String ownerName, DateTime now) async {
+  final title = _wakeRowTitle(e, ownerName);
+  final when = e.nextAt == null ? '' : ' on ${wakeTime(e.nextAt!, now)}';
+  final yes = await showAppSheet<bool>(ctx,
       title: 'Cancel this wake?',
-      body:
-          'The one-off wake will not fire. Keeping it leaves the wake unchanged.',
-      confirmLabel: 'Cancel wake');
-  if (yes) a.cancel!(e);
+      child: Builder(
+        builder: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+                '$ownerName will not wake$when for “$title”. This cannot be undone.',
+                style: sans(14, height: 1.35, color: AppColors.fg2)),
+            const SizedBox(height: 22),
+            MkBigButton('Cancel wake',
+                danger: true, onTap: () => Navigator.pop(sheet, true)),
+            const SizedBox(height: 10),
+            MkBigButton('Keep wake', onTap: () => Navigator.pop(sheet, false)),
+          ],
+        ),
+      ));
+  if (yes == true) a.cancel!(e);
 }
 
 /// Phone row: type glyph, strong title, one natural subtitle and trailing time.
@@ -209,11 +287,7 @@ class WakePhoneRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = entry;
     final live = e.status.live;
-    final title = e.title.isNotEmpty
-        ? e.title
-        : e.type == WakeType.once
-            ? 'One-off wake'
-            : 'Default wake';
+    final title = _wakeRowTitle(e, ownerName);
     final line = wakeNaturalLine(e, now);
     final danger = e.error != null;
     return Builder(
@@ -255,10 +329,10 @@ class WakePhoneRow extends StatelessWidget {
         time: wakeTrailingTime(e, now),
         onTap: actions.canOpen(e) ? () => actions.open!(ctx, e) : null,
         onLongPress: actions.canCancel(e)
-            ? () => _confirmOneOff(ctx, e, actions)
+            ? () => _confirmOneOff(ctx, e, actions, ownerName, now)
             : _menuItems(e, actions).isEmpty
                 ? null
-                : () => _runMenu(ctx, e, actions),
+                : () => _phoneWakeActions(ctx, e, actions, ownerName, now),
       ),
     );
   }
