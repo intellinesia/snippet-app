@@ -24,7 +24,7 @@ class MkSection extends StatelessWidget {
       header: true,
       child: Padding(
         padding: a
-            ? const EdgeInsets.fromLTRB(28, 20, 28, 8)
+            ? const EdgeInsets.fromLTRB(MK.edge, 20, MK.edge, MK.gap)
             : const EdgeInsets.fromLTRB(20, 22, 20, 6),
         child: Row(children: [
           Expanded(child: Text(label, style: style)),
@@ -115,14 +115,14 @@ class MkRow extends StatelessWidget {
     final body = Row(children: [
       if (leading != null) ...[
         SizedBox(
-            width: MK.rowAvatar,
-            height: MK.rowAvatar,
+            width: a ? MK.rail : MK.rowAvatar,
+            height: a ? MK.rail : MK.rowAvatar,
             child: Center(child: leading)),
-        SizedBox(width: a ? 14 : 12),
+        SizedBox(width: a ? MK.railGap : 12),
       ],
       Expanded(
         child: Container(
-          constraints: BoxConstraints(minHeight: a ? 68 : MK.rowMin),
+          constraints: BoxConstraints(minHeight: a ? MK.rowTwoLine : MK.rowMin),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             border: !a && divider
@@ -146,7 +146,7 @@ class MkRow extends StatelessWidget {
         splashFactory: a ? InkRipple.splashFactory : NoSplash.splashFactory,
         highlightColor: AppColors.fg1.withValues(alpha: 0.04),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: a ? 16 : MK.gutter),
+          padding: EdgeInsets.symmetric(horizontal: a ? MK.rowPad : MK.gutter),
           child: body,
         ),
       ),
@@ -165,7 +165,7 @@ class MkList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!kAndroidLook) return Column(children: children);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: MK.edge),
       child: Column(children: [
         for (var i = 0; i < children.length; i++) ...[
           if (i > 0) const SizedBox(height: 2),
@@ -206,7 +206,7 @@ class MkGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
-    final m = flush ? 0.0 : 16.0;
+    final m = flush ? 0.0 : MK.edge;
     final rows = <Widget>[
       for (var i = 0; i < children.length; i++)
         _GroupIndex(last: i == children.length - 1, child: children[i]),
@@ -219,7 +219,7 @@ class MkGroup extends StatelessWidget {
         if (header != null)
           Padding(
             padding: a
-                ? EdgeInsets.fromLTRB(m + 12, 20, m + 12, 8)
+                ? EdgeInsets.fromLTRB(m, 20, m, MK.gap)
                 : EdgeInsets.fromLTRB(m + 16, 20, m + 16, 6),
             child: Text(header!,
                 style: a
@@ -250,8 +250,8 @@ class MkGroup extends StatelessWidget {
           ),
         if (footer != null)
           Padding(
-            padding:
-                EdgeInsets.fromLTRB(m + (a ? 12 : 16), 8, m + (a ? 12 : 16), 0),
+            padding: EdgeInsets.fromLTRB(
+                m + (a ? 0 : 16), MK.gap, m + (a ? 0 : 16), 0),
             child: Text(footer!, style: sans(13, color: AppColors.fg4)),
           ),
       ],
@@ -346,7 +346,7 @@ class MkGroupRow extends StatelessWidget {
     final Widget content;
     if (a) {
       content = Row(children: [
-        if (iconBox != null) ...[iconBox, const SizedBox(width: 14)],
+        if (iconBox != null) ...[iconBox, const SizedBox(width: MK.railGap)],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,7 +459,7 @@ class MkGroupRow extends StatelessWidget {
         highlightColor: AppColors.fg1.withValues(alpha: 0.04),
         child: Padding(
           padding: a
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+              ? const EdgeInsets.symmetric(horizontal: MK.rowPad, vertical: 12)
               : const EdgeInsets.only(left: 16, right: 14),
           child: content,
         ),
