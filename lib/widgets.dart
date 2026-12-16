@@ -393,6 +393,7 @@ MarkdownStyleSheet markdownStyle(BuildContext context) {
     listBullet: TS.body(AppColors.fg3),
     tableBody: TS.ui(),
     tableHead: TS.ui(AppColors.fg1).copyWith(fontWeight: weightFor(W.label)),
+    tableHeadAlign: TextAlign.left,
     // FlexColumnWidth stretches every markdown table to the full message width.
     // Intrinsic columns keep phone tables content-sized; the markdown package
     // supplies horizontal scrolling when a long URL or code value needs it.

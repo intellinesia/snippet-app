@@ -107,6 +107,89 @@ class PreBlockBuilder extends MarkdownElementBuilder {
   }
 }
 
+class _HorizontalFadeScrollView extends StatefulWidget {
+  const _HorizontalFadeScrollView({
+    required this.child,
+    this.padding,
+    this.fade = true,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
+  final bool fade;
+
+  @override
+  State<_HorizontalFadeScrollView> createState() =>
+      _HorizontalFadeScrollViewState();
+}
+
+class _HorizontalFadeScrollViewState extends State<_HorizontalFadeScrollView> {
+  late final ScrollController _controller = ScrollController()
+    ..addListener(_syncFade);
+  bool _showFade = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _syncFade() {
+    var show = false;
+    if (widget.fade && _controller.hasClients) {
+      final pos = _controller.position;
+      show =
+          pos.hasContentDimensions &&
+          pos.maxScrollExtent > 1 &&
+          pos.pixels < pos.maxScrollExtent - 1;
+    }
+    if (mounted && show != _showFade) {
+      setState(() => _showFade = show);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncFade();
+    });
+    final scroll = NotificationListener<ScrollNotification>(
+      onNotification: (_) {
+        _syncFade();
+        return true;
+      },
+      child: SingleChildScrollView(
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: widget.padding,
+        child: widget.child,
+      ),
+    );
+    if (!widget.fade) return scroll;
+    // Keep the mask in the tree even when inactive: inserting/removing it
+    // would remount the scroller and snap the horizontal position back to zero.
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        if (!_showFade) {
+          return const LinearGradient(colors: [Colors.white, Colors.white])
+              .createShader(bounds);
+        }
+        final edge = bounds.width <= 0
+            ? 1.0
+            : (1 - 28 / bounds.width).clamp(0.0, 1.0).toDouble();
+        return LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          stops: [0, edge, 1],
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+        ).createShader(bounds);
+      },
+      child: scroll,
+    );
+  }
+}
+
 enum _MdDiffKind { hunk, meta, add, del, ctx }
 
 class _MdDiffLine {
@@ -353,14 +436,11 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
                 child: SizeEase(child: buildRows(wrapped: true)),
               )
             else
-              NotificationListener<ScrollNotification>(
-                onNotification: (_) => true,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(vertical: S.s4),
-                  child: IntrinsicWidth(
-                      child: SizeEase(child: buildRows(wrapped: false))),
-                ),
+              _HorizontalFadeScrollView(
+                padding: EdgeInsets.symmetric(vertical: S.s4),
+                fade: !kMobile,
+                child: IntrinsicWidth(
+                    child: SizeEase(child: buildRows(wrapped: false))),
               ),
             if (canCollapse) ...[
               Divider(
@@ -613,16 +693,12 @@ extension on _MdCodeBlockState {
                     language: widget.language,
                     fontSize: 12.5,
                     height: 20 / 12.5))
-                : NotificationListener<ScrollNotification>(
-                    onNotification: (_) => true,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SelectableText.rich(highlightedCodeSpan(
-                          widget.code,
-                          language: widget.language,
-                          fontSize: 12.5,
-                          height: 20 / 12.5)),
-                    ),
+                : _HorizontalFadeScrollView(
+                    child: SelectableText.rich(highlightedCodeSpan(
+                        widget.code,
+                        language: widget.language,
+                        fontSize: 12.5,
+                        height: 20 / 12.5)),
                   ),
           ),
         ]),

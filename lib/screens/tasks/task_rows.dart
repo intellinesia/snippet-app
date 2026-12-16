@@ -121,11 +121,11 @@ class TaskGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        // Same 22pt mark column and left edge as DenseTaskRow, so the heading
+        // Same 24pt mark column and left edge as DenseTaskRow, so the heading
         // mark and the row marks share one centre line.
         padding: EdgeInsets.fromLTRB(kTaskRowInset, first ? 8 : 18, 14, 6),
         child: Row(children: [
-          SizedBox(width: 22, child: Center(child: TaskStatusIcon(status))),
+          SizedBox(width: 24, child: Center(child: TaskStatusIcon(status))),
           const SizedBox(width: 4),
           Text(status.label,
               style: sans(12.5, weight: W.label, color: AppColors.fg2)),
@@ -199,7 +199,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                     ? widget.onTap
                     : () => widget.onStatus!(anchor),
                 child: SizedBox(
-                    width: 22,
+                    width: 24,
                     height: 32,
                     child: Center(child: TaskStatusIcon(t.status))),
               ),

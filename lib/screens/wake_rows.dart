@@ -24,7 +24,7 @@ class WakeRowActions {
 }
 
 Tone wakeStatusTone(WakeStatus s) => switch (s) {
-      WakeStatus.pending => Tone.accent,
+      WakeStatus.pending => Tone.neutral,
       WakeStatus.watching => Tone.ok,
       WakeStatus.queued || WakeStatus.overdue => Tone.run,
       WakeStatus.failed => Tone.danger,
@@ -32,7 +32,7 @@ Tone wakeStatusTone(WakeStatus s) => switch (s) {
     };
 
 Color wakeStatusInk(WakeStatus s) => switch (s) {
-      WakeStatus.pending => AppColors.accent,
+      WakeStatus.pending => AppColors.fg2,
       WakeStatus.watching => AppColors.ok,
       WakeStatus.queued || WakeStatus.overdue => AppColors.run,
       WakeStatus.failed => AppColors.danger,

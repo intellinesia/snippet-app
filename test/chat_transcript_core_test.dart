@@ -221,13 +221,13 @@ void main() {
     expect(cleared, isTrue);
   });
 
-  testWidgets('MSG-11/12 notice: 28 line, icon x+7, text x+22, expands',
+  testWidgets('MSG-11/12 notice: 28 line, icon x+7, text x+27, expands',
       (t) async {
     final n = parseSystemNotice(
         '<session_stopped session="s1" title="Visual QA" status="stopped" /> · <last_said>Capturing light frames</last_said> · <note>quota hit</note>')!;
     await pump(t, SystemNoticeLine(notice: n));
     final text = find.text('Visual QA stopped');
-    expect(t.getRect(text).left, 22);
+    expect(t.getRect(text).left, 27);
     final icon = find.byType(Icon).first;
     expect(t.getRect(icon).left, 7);
     expect(t.getSize(icon).width, 14);

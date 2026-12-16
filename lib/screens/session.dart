@@ -2099,10 +2099,8 @@ class _SessionScreenState extends State<SessionScreen>
                                                               return _deskHeader
                                                                   // Scrolled rows vanish before the strip hairline; the ramp ends at the list's top pad.
                                                                   ? TopFadeMask(
-                                                                      clear: 6,
-                                                                      fade: _deskHeaderHeight +
-                                                                          S.s8 -
-                                                                          6,
+                                                                      clear: 0,
+                                                                      fade: 24,
                                                                       child:
                                                                           list)
                                                                   : list;

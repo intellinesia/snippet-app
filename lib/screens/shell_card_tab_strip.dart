@@ -216,8 +216,8 @@ class CardTabChip extends StatelessWidget {
                     onTap: onClose,
                     behavior: HitTestBehavior.opaque,
                     child: Container(
-                      width: 18,
-                      height: 18,
+                      width: 24,
+                      height: 24,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(R.xs),

@@ -233,8 +233,8 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
                         child: SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 24,
+                          height: 24,
                           child: Center(
                             child: AppIcon('x', size: 10, color: AppColors.fg3),
                           ),

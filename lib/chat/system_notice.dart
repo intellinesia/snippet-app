@@ -428,7 +428,7 @@ IconData _deskIcon(SystemNotice n) => switch (n.kind) {
 
 /// The notice in a transcript; tap opens the full note when there is one.
 /// Desktop (MSG-11): min 28 high, icon 14 fg3 at x+7, text 12/400 fg2 lh17
-/// at x+22; a notice with detail adds a chevron and expands in place.
+/// at x+27; a notice with detail adds a chevron and expands in place.
 class SystemNoticeLine extends StatefulWidget {
   const SystemNoticeLine({super.key, required this.notice});
   final SystemNotice notice;
@@ -524,7 +524,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             padding: const EdgeInsets.only(top: 1.5),
             child: Icon(_deskIcon(notice), size: 14, color: AppColors.fg3),
           ),
-          const SizedBox(width: 1),
+          const SizedBox(width: 6),
           if (notice.memberId != null) ...[
             Padding(
               padding: const EdgeInsets.only(right: 6),
