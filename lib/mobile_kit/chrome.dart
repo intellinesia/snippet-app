@@ -11,9 +11,57 @@ import '../widgets.dart';
 import 'controls.dart';
 import 'tokens.dart';
 
+/// Compact tab header (quiet mobile L1): the 20 semibold title on the same
+/// row as the right-side controls, vertically centred. List content starts
+/// ~112pt below the top of the screen. [trailing] is pre-composed by the
+/// caller (an action cluster or capsule).
+class MkCompactHeader extends StatelessWidget {
+  const MkCompactHeader({
+    super.key,
+    required this.title,
+    this.leading,
+    this.trailing,
+  });
+  final String title;
+  final Widget? leading;
+  final Widget? trailing;
+
+  /// Row height under the status bar: 52 on iPhone, 56 on Android.
+  static double height(BuildContext context) => kAndroidLook ? 56 : 52;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    // Grows with large text rather than clipping the title.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height(context)),
+      child: Padding(
+        padding: EdgeInsets.only(
+            left: leading == null ? (a ? 16 : 20) : 4,
+            right: trailing == null ? (a ? 16 : 20) : (a ? 4 : 8)),
+        child: Row(children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 8)],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mkCompactTitle()),
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      ),
+    );
+  }
+}
+
 /// A top-level phone page: large title with header actions, an optional
 /// filter row, then content. Scrolling folds the title into a compact bar
-/// (blurred with a hairline on iPhone, a tonal app bar on Android).
+/// (blurred with a hairline on iPhone, a tonal app bar on Android). With
+/// [compact] the page pins the quiet compact header instead: no large
+/// title, no fold.
 class MkPage extends StatefulWidget {
   const MkPage({
     super.key,
@@ -26,6 +74,7 @@ class MkPage extends StatefulWidget {
     this.controller,
     this.onRefresh,
     this.bottomClearance = true,
+    this.compact = false,
   });
   final String title;
   final List<Widget> slivers;
@@ -42,6 +91,10 @@ class MkPage extends StatefulWidget {
 
   /// Leave room for the floating tab bar under the last row.
   final bool bottomClearance;
+
+  /// Quiet compact header (spec L1): 20 semibold title beside the controls,
+  /// content starting ~112pt down. Used by the Settings index.
+  final bool compact;
 
   @override
   State<MkPage> createState() => _MkPageState();
@@ -74,6 +127,7 @@ class _MkPageState extends State<MkPage> {
             label: 'Back',
             onTap: widget.onBack,
           );
+    if (widget.compact) return _compact(context, top, trailing, back);
     Widget scroll = CustomScrollView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(
@@ -198,6 +252,48 @@ class _MkPageState extends State<MkPage> {
           Positioned(left: 0, right: 0, top: 0, child: bar),
         ],
       ),
+    );
+  }
+
+  /// The quiet compact header (spec L1): status strip, then the 20 semibold
+  /// title beside the controls, then content starting ~112pt down.
+  Widget _compact(
+      BuildContext context, double top, Widget? trailing, Widget? back) {
+    final a = kAndroidLook;
+    Widget scroll = CustomScrollView(
+      controller: widget.controller,
+      physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics()),
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: a ? 10 : 8)),
+        if (widget.filters != null) SliverToBoxAdapter(child: widget.filters!),
+        ...widget.slivers,
+        if (widget.bottomClearance)
+          SliverToBoxAdapter(
+              child: SizedBox(height: MK.bottomClearance(context))),
+      ],
+    );
+    if (widget.onRefresh != null) {
+      scroll = RefreshIndicator(
+        onRefresh: widget.onRefresh!,
+        color: AppColors.fg1,
+        backgroundColor: AppColors.surface2,
+        edgeOffset: top + MkCompactHeader.height(context),
+        child: scroll,
+      );
+    }
+    scroll = MediaQuery.removePadding(
+      context: context,
+      removeTop: true,
+      child: scroll,
+    );
+    return ColoredBox(
+      color: AppColors.bg,
+      child: Column(children: [
+        SizedBox(height: top),
+        MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
+        Expanded(child: scroll),
+      ]),
     );
   }
 }

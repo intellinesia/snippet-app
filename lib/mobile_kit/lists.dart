@@ -224,7 +224,7 @@ class MkGroup extends StatelessWidget {
             child: Text(header!,
                 style: a
                     ? sans(14, weight: W.label, color: AppColors.fg2)
-                    : sans(13, color: AppColors.fg3)),
+                    : mkSectionHead()),
           ),
         if (a)
           Padding(
@@ -314,7 +314,9 @@ class MkGroupRow extends StatelessWidget {
     final ink = destructive ? AppColors.danger : AppColors.fg1;
     final valueStyle = valueMono
         ? mono(12.5, color: AppColors.fg3)
-        : sans(a ? 13.5 : 14.5, color: AppColors.fg3);
+        : a
+            ? sans(13.5, color: AppColors.fg3)
+            : mkGroupValue();
     final iconBox = leading ??
         (icon == null
             ? null
@@ -341,7 +343,9 @@ class MkGroupRow extends StatelessWidget {
     final hasValue = value != null && value!.isNotEmpty;
     final subStyle = subtitleMono
         ? mono(12.5, height: 1.45, color: AppColors.fg3)
-        : sans(a ? 13.5 : 13, color: AppColors.fg3);
+        : a
+            ? sans(13.5, color: AppColors.fg3)
+            : mkRowSub();
     final subLines = subtitleMono ? 1 : 2;
     final Widget content;
     if (a) {
@@ -389,7 +393,7 @@ class MkGroupRow extends StatelessWidget {
         if (iconBox != null) ...[iconBox, const SizedBox(width: 12)],
         Expanded(
           child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 56),
             decoration: BoxDecoration(
               border: last
                   ? null
@@ -403,7 +407,7 @@ class MkGroupRow extends StatelessWidget {
                       ? Text(label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(15.5, color: ink))
+                          style: mkGroupLabel(color: ink))
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
@@ -411,7 +415,7 @@ class MkGroupRow extends StatelessWidget {
                             Text(label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: sans(15.5, color: ink)),
+                                style: mkGroupLabel(color: ink)),
                             const SizedBox(height: 2),
                             Text(sub,
                                 maxLines: subLines,

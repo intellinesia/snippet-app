@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/mobile_kit.dart' show MkFilterGroup, MkFilter;
-import 'package:snippet/screens/mobile_home/collapsing_root.dart';
 import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/wake_models.dart';
@@ -10,28 +9,6 @@ import 'package:snippet/wake_models.dart';
 import 'support/wake_fakes.dart';
 
 void main() {
-
-  testWidgets('large title scales down instead of wrapping mid-word',
-      (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(393, 852);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: MediaQuery(
-        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-        child: const Scaffold(body: LargeTitle('Sessions')),
-      ),
-    ));
-    await tester.pump();
-    final title = tester.widget<Text>(find.text('Sessions'));
-    expect(title.maxLines, 1);
-    expect(title.softWrap, isFalse);
-    // One line at 200%: well under the two lines an unscaled wrap needs.
-    expect(tester.getSize(find.text('Sessions')).height, lessThan(90));
-    debugDefaultTargetPlatformOverride = null;
-  });
 
   testWidgets('wake row gives the failure reason two lines', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

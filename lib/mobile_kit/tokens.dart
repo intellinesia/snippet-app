@@ -95,20 +95,62 @@ TextStyle mkLargeTitle() {
       .copyWith(letterSpacing: -0.02 * size);
 }
 
+/// Compact tab header title: 20 semibold, the same row as the right-side
+/// controls (quiet mobile L1; was the 32 large title).
+TextStyle mkCompactTitle({Color? color}) => TextStyle(
+      fontFamily: kSansFamily,
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      height: 26 / 20,
+      letterSpacing: -0.02 * 20,
+      color: color ?? AppColors.fg1,
+    );
+
+/// Quiet type scale (spec L1): labels 17/500 on 24, values 15/400 on 22,
+/// section heads 14/400 on 20, meta 13/400 on 18, timestamps 12/400 on 16.
+/// Raw weights: the phone 400 cap in [weightFor] does not apply to the
+/// scale's medium labels.
+TextStyle mkGroupLabel({Color? color}) => TextStyle(
+      fontFamily: kSansFamily,
+      fontSize: 17,
+      fontWeight: FontWeight.w500,
+      height: 24 / 17,
+      color: color ?? AppColors.fg1,
+    );
+
+/// Right-edge values in a group row: 15 on a 22 line, third ink.
+TextStyle mkGroupValue({Color? color}) => TextStyle(
+      fontFamily: kSansFamily,
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      height: 22 / 15,
+      color: color ?? AppColors.fg3,
+    );
+
+/// Group and section heads: 14 on a 20 line, third ink.
+TextStyle mkSectionHead({Color? color}) => TextStyle(
+      fontFamily: kSansFamily,
+      fontSize: 14,
+      fontWeight: FontWeight.w400,
+      height: 20 / 14,
+      color: color ?? AppColors.fg3,
+    );
+
 /// Row title, 15.5 medium.
 TextStyle mkRowTitle({Color? color}) =>
     sans(15.5, weight: W.label, height: 1.4, color: color ?? AppColors.fg1);
 
-/// Row subtitle, 13.5 in the third ink.
+/// Row meta line: 13 on an 18 line, third ink.
 TextStyle mkRowSub({Color? color}) =>
-    sans(13.5, height: 1.4, color: color ?? AppColors.fg3);
+    sans(13, height: 18 / 13, color: color ?? AppColors.fg3);
 
 /// Branches, paths and commands under a row: Geist Mono 12.
 TextStyle mkMonoSub({Color? color}) =>
     mono(12, height: 1.4, color: color ?? AppColors.fg3);
 
-/// Timestamps on the right of a row.
-TextStyle mkTime() => sans(12.5, color: AppColors.fg4, tabular: true);
+/// Timestamps on the right of a row: 12 on a 16 line.
+TextStyle mkTime() =>
+    sans(12, height: 16 / 12, color: AppColors.fg4, tabular: true);
 
 /// Asks and questions read as prose: Geist 500 at 18.5.
 TextStyle mkAskProse({double size = 18.5}) => TextStyle(

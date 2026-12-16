@@ -12,7 +12,7 @@ import 'task_phone.dart';
 
 enum TaskScope { all, mine, agents }
 
-/// The phone Tasks root (TK-01): large title with the New task split button,
+/// The phone Tasks root (TK-01): compact header, then
 /// the All / Mine / Agents filter group, then Needs you, Open and Completed
 /// sections of state-led rows.
 class PhoneTasksRoot extends StatefulWidget {
@@ -106,10 +106,7 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     final showChips = widget.stateBody == null && all.isNotEmpty;
     // The scope capsule lives in search; a narrowed scope stays visible.
     final children = <Widget>[
-      if (!_searching) ...[
-        LargeTitle(widget.title),
-        if (showChips && _scope != TaskScope.all) _chips(all),
-      ],
+      if (!_searching && showChips && _scope != TaskScope.all) _chips(all),
     ];
     Widget? empty;
     if (widget.stateBody != null) {

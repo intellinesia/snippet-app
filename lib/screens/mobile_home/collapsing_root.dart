@@ -5,12 +5,10 @@ import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../mobile_kit.dart';
 
-/// Scroll distance after which the large title hands over to the inline one.
-const double kTitleCollapseAt = 24;
-
-/// SH-10 D and E: a pinned bar over a list whose first row is [LargeTitle].
-/// Past 24 px of scroll the bar gains surface1 and a hairline and its inline
-/// 16/500 title fades in (instant with reduced motion).
+/// Quiet mobile L1: a compact header (the 20 semibold title on the same
+/// row as the right-side controls — over a list that starts ~112pt down.
+/// Setting [searchBar] swaps the header for the search field and its pinned
+/// filter context until it closes (instant with reduced motion).
 class CollapsingRoot extends StatefulWidget {
   const CollapsingRoot(
       {super.key,
@@ -41,7 +39,6 @@ class CollapsingRoot extends StatefulWidget {
 
 class _CollapsingRootState extends State<CollapsingRoot>
     with SingleTickerProviderStateMixin {
-  bool _collapsed = false;
   // The list's position, so closing search returns where the user was.
   final _scroll = ScrollController();
   double _beforeSearch = 0;
@@ -91,7 +88,6 @@ class _CollapsingRootState extends State<CollapsingRoot>
     if (open) {
       if (_bar == null) {
         _beforeSearch = _scroll.hasClients ? _scroll.offset : 0;
-        _collapsed = false;
         _jumpAfterFrame(0);
       }
       _bar = widget.searchBar;
@@ -128,13 +124,6 @@ class _CollapsingRootState extends State<CollapsingRoot>
     super.dispose();
   }
 
-  bool _onScroll(ScrollNotification n) {
-    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
-    final c = n.metrics.pixels >= kTitleCollapseAt;
-    if (c != _collapsed) setState(() => _collapsed = c);
-    return false;
-  }
-
   // Chips settle just behind the field; reduced motion keeps only the fade.
   Widget _chips(BuildContext context, Widget chips) {
     final faded = FadeTransition(
@@ -150,84 +139,36 @@ class _CollapsingRootState extends State<CollapsingRoot>
 
   @override
   Widget build(BuildContext context) {
-    final d = reduceMotion(context)
-        ? Duration.zero
-        : Motion.quick;
     final a = kAndroidLook;
     // iPhone groups header actions in one glass capsule; Android keeps bare
     // 48 icon buttons on the app bar.
     final actions = widget.actions.isEmpty
-        ? const <Widget>[]
+        ? null
         : a
-            ? widget.actions
-            : [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: MkGlass(
-                    radius: 22,
-                    child: SizedBox(
-                      height: 44,
-                      child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: widget.actions),
-                    ),
+            ? Row(mainAxisSize: MainAxisSize.min, children: widget.actions)
+            : Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: MkGlass(
+                  radius: 22,
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.actions),
                   ),
                 ),
-              ];
+              );
     final bar = ToastAvoid(
-      child: AnimatedContainer(
-        duration: d,
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: BoxDecoration(
-          color: _collapsed
-              ? (a ? AppColors.surface2 : AppColors.bg)
-              : (a ? AppColors.bg : Colors.transparent),
-          border: Border(
-              bottom: BorderSide(
-                  width: 0.5,
-                  color: _collapsed && !a
-                      ? AppColors.fg1.withValues(alpha: 0.10)
-                      : Colors.transparent)),
-        ),
-        padding: EdgeInsets.only(
-            left: widget.leading == null ? (a ? 16 : 20) : 4, right: 4),
-        child: Stack(alignment: Alignment.center, children: [
-          Row(children: [
-            if (widget.leading != null) widget.leading!,
-            const Spacer(),
-            ...actions,
-          ]),
-          Positioned.fill(
-            left: a ? (widget.leading == null ? 0 : 52) : 96,
-            right: a ? 104 : 96,
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                duration: d,
-                opacity: _collapsed ? 1 : 0,
-                child: ExcludeSemantics(
-                  excluding: !_collapsed,
-                  child: Align(
-                    alignment: a ? Alignment.centerLeft : Alignment.center,
-                    child: Text(widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: a
-                            ? sans(22, weight: W.label, color: AppColors.fg1)
-                            : sans(16.5,
-                                weight: FontWeight.w600, color: AppColors.fg1)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ]),
+      child: MkCompactHeader(
+        title: widget.title,
+        leading: widget.leading,
+        trailing: actions,
       ),
     );
     final list = PrimaryScrollController(
       controller: _scroll,
       automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-      child: NotificationListener<ScrollNotification>(
-          onNotification: _onScroll, child: widget.child),
+      child: widget.child,
     );
     // Search mode: one pinned block, search row then filter context, on the
     // page colour with a hairline; the list gets the rest.
@@ -269,7 +210,7 @@ class _CollapsingRootState extends State<CollapsingRoot>
     }
     // Closing: the resting layout sits underneath so nothing jumps.
     return Stack(fit: StackFit.expand, children: [
-      FadeTransition(opacity: _restFade, child: _rest(context, a, bar, list, d)),
+      FadeTransition(opacity: _restFade, child: _rest(bar, list)),
       if (header != null)
         Positioned(
             top: 0,
@@ -280,104 +221,8 @@ class _CollapsingRootState extends State<CollapsingRoot>
     ]);
   }
 
-  Widget _rest(
-      BuildContext context, bool a, Widget bar, Widget list, Duration d) {
-    if (a) {
-      // Board: the tonal fill runs up behind the status bar, which the host
-      // SafeArea has already consumed, so paint that strip above the bar.
-      final inset = StatusInset.of(context);
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Stack(clipBehavior: Clip.none, children: [
-          Positioned(
-            top: -inset,
-            height: inset,
-            left: 0,
-            right: 0,
-            child: AnimatedContainer(
-                duration: d,
-                color: _collapsed ? AppColors.surface2 : AppColors.bg),
-          ),
-          bar,
-        ]),
-        Expanded(child: list),
-      ]);
-    }
-    // iPhone at rest: no bar, the actions share the large title's row and the
-    // list starts under the status bar. The bar only appears once collapsed.
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(
-        child: Stack(children: [
-          Positioned.fill(child: list),
-          Positioned(top: 0, left: 0, right: 0, child: bar),
-        ]),
-      ),
-    ]);
-  }
-}
-
-/// The large title that heads a tab-root list.
-class LargeTitle extends StatelessWidget {
-  const LargeTitle(this.title, {super.key, this.tagline});
-  final String title;
-  final String? tagline;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        // Board: iPhone title row centres on the 56 action row; Android sits
-        // 4 under the app bar. Room on the right for the iPhone actions.
-        padding: kAndroidLook
-            ? const EdgeInsets.fromLTRB(20, 10, 20, 4)
-            : const EdgeInsets.fromLTRB(20, 4, 120, 5),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(
-            header: true,
-            child: _FittedTitle(title),
-          ),
-          if (tagline != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(tagline!, style: sans(13, color: AppColors.fg3)),
-            ),
-        ]),
+  Widget _rest(Widget bar, Widget list) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [bar, Expanded(child: list)],
       );
-}
-
-/// The large title on one line. At large text scales a single word can
-/// outgrow the row and wrap mid-word ('Session' / 's'), so the title shrinks
-/// to fit instead; titles too long for one line even scaled down keep the
-/// normal word wrap.
-class _FittedTitle extends StatelessWidget {
-  const _FittedTitle(this.title);
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = mkLargeTitle();
-    return LayoutBuilder(builder: (context, constraints) {
-      final scaler = MediaQuery.textScalerOf(context);
-      final painter = TextPainter(
-        text: TextSpan(text: title, style: style),
-        maxLines: 1,
-        textScaler: scaler,
-        textDirection: Directionality.of(context),
-      )..layout();
-      final room = constraints.maxWidth;
-      // Shrink only while the result stays readable; below that, wrap.
-      if (painter.width <= room ||
-          painter.width <= 0 ||
-          room / painter.width < 0.55) {
-        return Text(title, style: style);
-      }
-      final factor = room / painter.width;
-      final base = style.fontSize ?? 16;
-      return Text(
-        title,
-        maxLines: 1,
-        softWrap: false,
-        style: style,
-        textScaler:
-            TextScaler.linear(scaler.scale(base) / base * factor),
-      );
-    });
-  }
 }
