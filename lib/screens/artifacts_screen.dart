@@ -513,7 +513,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         if (all.isNotEmpty && _kind != null) _phoneFilters(all.length),
       ],
     ];
-    final composerGap = MK.bottomClearance(context) + 140;
+    final composerGap = MkIndexComposer.clearance(context);
     final Widget list;
     if (_error != null || _all == null || shown.isEmpty) {
       list = MkScrollList(
@@ -544,7 +544,9 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     final sheet = MkIndexSheet(
       child: Stack(fit: StackFit.expand, children: [
         list,
-        MkIndexComposerDock(
+        // An empty page offers its one extended FAB instead (section 7).
+        if (_all?.isEmpty != true)
+          MkIndexComposerDock(
           child: MkIndexComposer(
               hint: 'Start a canvas',
               enabled: !_creating,

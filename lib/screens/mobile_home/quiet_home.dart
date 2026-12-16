@@ -619,8 +619,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       else
         SliverToBoxAdapter(
             child: SizedBox(
-                height: MK.bottomClearance(context) +
-                    (w.onOpenLead != null ? 150 : 16))),
+                height: w.onOpenLead != null
+                    ? MkIndexComposer.clearance(context)
+                    : MK.bottomClearance(context) + 16)),
     ]), composer: true);
   }
 }

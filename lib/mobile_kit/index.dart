@@ -185,6 +185,10 @@ class MkIndexComposer extends StatelessWidget {
     this.enabled = true,
   });
 
+  /// Room a list leaves at its foot so its last row clears the composer.
+  static double clearance(BuildContext context) =>
+      MediaQuery.paddingOf(context).bottom + 80;
+
   /// The prompt inside the capsule ("Message Lead", "Start a session").
   final String hint;
   final VoidCallback? onTap;
@@ -242,8 +246,8 @@ class MkIndexComposer extends StatelessWidget {
   }
 }
 
-/// Positions [MkIndexComposer] above the floating tab bar: 8 side margin,
-/// floating over the sheet with the bar's clearance underneath.
+/// Positions [MkIndexComposer] just above the floating tab bar.
+/// Lists under it leave [MkIndexComposer.clearance] at their foot.
 class MkIndexComposerDock extends StatelessWidget {
   const MkIndexComposerDock({super.key, required this.child});
 
@@ -251,13 +255,13 @@ class MkIndexComposerDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The shell's Scaffold extends the body under the floating bar, so the
+    // bottom padding already holds the bar's height.
     final bottom = MediaQuery.paddingOf(context).bottom;
-    // The floating bar is ~70 tall including its own padding; keep the
-    // composer above it with the same gap the lists leave.
     return Positioned(
       left: 12,
       right: 12,
-      bottom: bottom + 76,
+      bottom: bottom + 8,
       child: child,
     );
   }

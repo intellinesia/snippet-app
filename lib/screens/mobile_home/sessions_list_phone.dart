@@ -260,7 +260,8 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
     } else {
       children.add(_rows(shown, names));
     }
-    final composer = widget.onNew == null || widget.selecting
+    // An empty page offers its one extended FAB instead (section 7).
+    final composer = widget.onNew == null || widget.selecting || all.isEmpty
         ? null
         : MkIndexComposerDock(
             child: MkIndexComposer(
@@ -287,7 +288,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
               empty: empty,
               bottom: composer == null
                   ? null
-                  : MK.bottomClearance(context) + 140,
+                  : MkIndexComposer.clearance(context),
               children: children),
           if (composer != null) composer,
         ]),

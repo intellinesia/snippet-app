@@ -186,13 +186,15 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
             onRefresh: widget.onRefresh,
             child: MkScrollList(
                 empty: empty,
-                bottom: MK.bottomClearance(context) + 140,
+                bottom: MkIndexComposer.clearance(context),
                 children: children),
           ),
-          MkIndexComposerDock(
-            child: MkIndexComposer(
-                hint: 'File a task for Lead', onTap: widget.onNew),
-          ),
+          // An empty page offers its one extended FAB instead (section 7).
+          if (all.isNotEmpty || widget.stateBody != null)
+            MkIndexComposerDock(
+              child: MkIndexComposer(
+                  hint: 'File a task for Lead', onTap: widget.onNew),
+            ),
         ]),
       ),
     );
