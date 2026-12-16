@@ -172,8 +172,11 @@ class WakeOwnerSection extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: a
-                    ? sans(14, weight: W.label, color: AppColors.fg2)
-                    : sans(13, color: AppColors.fg3)),
+                    ? sans(14,
+                        weight: W.label,
+                        color: MK.light ? AppColors.fg1 : AppColors.fg2)
+                    : sans(13,
+                        color: MK.light ? AppColors.fg1 : AppColors.fg3)),
           ),
         ]),
       ),
