@@ -162,7 +162,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final w = widget;
     final names = {for (final a in w.agents) a.id: a.shortName};
     final asks = needsYouItems(w.sessions);
-    final rows = agentRows(w.agents, w.sessions);
+    final rows = agentRows(w.agents, w.sessions, presence: w.client.presence);
     final lead = w.agents.where((a) => a.isLead).firstOrNull;
     final nowS = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 

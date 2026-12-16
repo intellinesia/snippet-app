@@ -200,6 +200,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   /// Every wake this owner holds, the default (unnamed) one first.
   List<WakeSchedule> _wakes = const [];
 
+  /// One-offs and watches beside the schedules, so the page shows the same
+  /// failures Settings does.
+  List<WakeEntry> _entries = const [];
+
   /// The wake shown and edited; null is the owner's default wake.
   String? _name;
   WakeSchedule? _wake;
@@ -255,8 +259,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   Future<void> _load() async {
     final c = widget.client;
     try {
-      final list = await c.wakes();
+      final book = await c.wakeBook(owner: widget.owner);
+      final now = wakeClock().millisecondsSinceEpoch ~/ 1000;
+      final list = WakeList(book.every, book.limits);
       final mine = _sorted(list.wakes.where((w) => w.owner == widget.owner));
+      final entries = WakeEntry.list(book, now: now)
+          .where((e) => e.owner == widget.owner)
+          .toList();
       final runs = await c
           .wakeRuns(owner: widget.owner, limit: 20)
           .catchError((_) => <WakeRun>[]);
@@ -275,6 +284,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       if (!mounted) return;
       setState(() {
         _wakes = mine;
+        _entries = entries;
         _wake = _pick(mine, _name);
         _name = _wake?.name;
         _groups = groups;

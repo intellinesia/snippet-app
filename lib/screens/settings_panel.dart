@@ -275,6 +275,7 @@ class SettingsPanelState extends State<SettingsPanel> {
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
+  final GlobalKey<WakesScreenState> _wakesKey = GlobalKey<WakesScreenState>();
   final GlobalKey<SettingsSectionViewState> _deskSectionKey =
       GlobalKey<SettingsSectionViewState>();
 
@@ -334,8 +335,9 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.vault:
           _vaultKey.currentState?.add();
         case SettingsPage.appearance:
-        case SettingsPage.usage:
         case SettingsPage.wakes:
+          _wakesKey.currentState?.createWake();
+        case SettingsPage.usage:
         case SettingsPage.memory:
         case SettingsPage.routing:
         case SettingsPage.voice:
@@ -916,6 +918,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           onBack: back,
         ),
       SettingsPage.wakes => WakesScreen(
+          key: _wakesKey,
           client: widget.client,
           embedded: true,
           onBack: back,
