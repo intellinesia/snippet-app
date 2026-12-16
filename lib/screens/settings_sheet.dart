@@ -234,6 +234,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
                           child: _pageView(_page!),
                         ),
                   onBack: () => setState(() => _page = null),
+                  // WHY: the PopScope above already closes the page on back.
+                  holdsSystemBack: false,
                 ),
         ),
       ),

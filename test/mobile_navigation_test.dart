@@ -6,12 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:snippet/screens/mobile_home/mobile_home_screen.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/notifications.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/screens/desktop_shell.dart';
+import 'package:snippet/screens/group_messaging.dart';
+import 'package:snippet/screens/lead/coordination_agent_detail.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/mobile_chrome.dart';
 import 'package:snippet/theme.dart';
@@ -200,6 +201,145 @@ void main() {
       expect(shell.mobileHome, MobileHome.home);
       expect(find.byType(PhoneAgentPage), findsNothing);
       expect(find.byType(QuietHomeScreen), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+  }
+
+  Future<void> openScout(WidgetTester tester) async {
+    DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) =>
+        _FakeWebSocketChannel();
+    addTearDown(() => DaemonClient.wsConnector = null);
+    SharedPreferences.setMockInitialValues({
+      'instances':
+          '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
+    });
+    await _pumpShell(tester);
+    tester.widget<Sidebar>(find.byType(Sidebar)).onAgent(
+        CoordinationAgent.fromJson(
+            {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
+    await settle(tester);
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
+  }
+
+  void expectOnProfile(WidgetTester tester) {
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
+    expect(find.byType(CoordinationAgentDetail), findsNothing);
+    expect(_visible(find.bySemanticsLabel('Message')), findsOneWidget);
+    expect(tester.widget<MobileShell>(find.byType(MobileShell)).mobileHome,
+        MobileHome.agents);
+  }
+
+  testWidgets('back from an agent conversation lands on its profile',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await openScout(tester);
+      await tester.tap(find.bySemanticsLabel('Message'));
+      await settle(tester);
+      expect(find.byType(CoordinationAgentDetail), findsOneWidget);
+
+      // System back (predictive back commits the same pop) closes the
+      // conversation only; the profile stays.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expectOnProfile(tester);
+
+      // The next back leaves the profile for the home it came from.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(PhoneAgentPage), findsNothing);
+      expect(find.byType(QuietHomeScreen), findsOneWidget);
+
+      // Reopening and closing from the page's own back leaves no stale back
+      // entry: one system back then leaves the profile.
+      tester.widget<Sidebar>(find.byType(Sidebar)).onAgent(
+          CoordinationAgent.fromJson(
+              {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Message'));
+      await settle(tester);
+      tester
+          .widget<CoordinationAgentDetail>(
+              find.byType(CoordinationAgentDetail))
+          .onClose!();
+      await settle(tester);
+      expectOnProfile(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(PhoneAgentPage), findsNothing);
+      expect(find.byType(QuietHomeScreen), findsOneWidget);
+
+      // Leaving the agent with its conversation open releases the hold.
+      tester.widget<Sidebar>(find.byType(Sidebar)).onAgent(
+          CoordinationAgent.fromJson(
+              {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel('Message'));
+      await settle(tester);
+      tester.widget<MobileShell>(find.byType(MobileShell))
+          .onMobileHome(MobileHome.home);
+      await settle(tester);
+      expect(find.byType(PhoneAgentPage), findsNothing);
+      expect(
+          ModalRoute.of(tester.element(find.byType(MobileShell)))!
+              .willHandlePopInternally,
+          isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('back from a group chat opened on a profile lands on it',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await openScout(tester);
+      final page = tester.widget<PhoneAgentPage>(find.byType(PhoneAgentPage));
+      unawaited(openGroupThread(tester.element(find.byType(PhoneAgentPage)),
+          client: page.client,
+          group: GroupSummary.fromJson({
+            'id': 'g1',
+            'title': 'Harness',
+            'members': [
+              {'kind': 'agent', 'id': 'scout'}
+            ],
+          })));
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsNothing);
+      expectOnProfile(tester);
+
+      // Group chat over an open conversation: back peels one layer at a time.
+      await tester.tap(find.bySemanticsLabel('Message'));
+      await settle(tester);
+      unawaited(openGroupThread(
+          tester.element(find.byType(CoordinationAgentDetail)),
+          client: page.client,
+          group: GroupSummary.fromJson({'id': 'g1', 'title': 'Harness'})));
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsNothing);
+      expect(find.byType(CoordinationAgentDetail), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expectOnProfile(tester);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
