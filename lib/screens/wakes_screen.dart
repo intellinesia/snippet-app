@@ -138,7 +138,7 @@ class WakesScreenState extends State<WakesScreen> {
     if (title != null) return title;
     for (final a in agents) {
       if (a.id == owner) {
-        return a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+        return a.humanName;
       }
     }
     // Ids are lowercase; a bare id still reads as a name.
@@ -436,7 +436,7 @@ class WakesScreenState extends State<WakesScreen> {
           for (final a in agents)
             appMenuItem(
                 value: a.id,
-                label: a.displayName.trim().isEmpty ? a.id : a.displayName,
+                label: a.humanName,
                 icon: 'agent'),
         ]);
     if (!mounted || picked == null) return;

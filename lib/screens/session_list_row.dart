@@ -84,6 +84,9 @@ bool sessionCameBack(SessionInfo s) => s.cameBack && !sessionNeedsYou(s);
   if (type == 'in_review' || type == 'review' || s.status == 'in_review') {
     return (label: 'In review', icon: 'list');
   }
+  if (s.attention == null && sessionStoppedStatus(s.status)) {
+    return (label: 'Stopped', icon: 'alert-circle');
+  }
   return (label: 'Needs input', icon: 'message');
 }
 

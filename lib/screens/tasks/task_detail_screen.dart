@@ -242,7 +242,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     SizedBox(width: S.of(10)),
                     Expanded(
                       child: Text(
-                          a.displayName.trim().isEmpty ? a.id : a.displayName,
+                          a.humanName,
                           style: sans(13, color: AppColors.fg1)),
                     ),
                   ]),

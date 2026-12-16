@@ -45,9 +45,7 @@ class CoordinationAgentDetail extends StatelessWidget {
       // Phone headers and hints use the short name; the role lives on the profile.
       agentName: kMobile && agent.shortName.isNotEmpty
           ? agent.shortName
-          : (agent.displayName.trim().isEmpty
-              ? agent.id
-              : agent.displayName.trim()),
+          : agent.humanName,
       onClose: onClose,
       embedded: embedded,
       tabHeader: tabHeader,
@@ -67,9 +65,7 @@ class _NoConnection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = agent.displayName.trim().isEmpty
-        ? agent.id
-        : agent.displayName.trim();
+    final name = agent.humanName;
     return Material(
       color: kMobile ? AppColors.pageBg : AppColors.bg,
       child: Column(

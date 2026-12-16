@@ -140,7 +140,7 @@ Future<void> runCrewAgentAction(
   VoidCallback? onDeleted,
 }) async {
   final name =
-      agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
+      agent.humanName;
   if (picked == 'nickname') {
     final next = await promptText(context,
         title:

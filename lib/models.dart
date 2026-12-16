@@ -1385,6 +1385,14 @@ String shortAgentName(String n) {
   return (i > 0 ? n.substring(0, i) : n).trim();
 }
 
+/// A person's name for a bare agent id when no display name is known:
+/// `market-scout` reads as Market Scout, `lead` as Lead.
+String agentIdTitle(String id) => id
+    .split(RegExp(r'[-_\s]+'))
+    .where((w) => w.isNotEmpty)
+    .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+    .join(' ');
+
 int _looseCount(Object? m, String k) =>
     m is Map && m[k] is num ? (m[k] as num).toInt() : 0;
 
@@ -1417,6 +1425,14 @@ class CoordinationAgent {
 
   /// The name without the " | role" suffix, for narrow phone surfaces.
   String get shortName => shortAgentName(displayName);
+
+  /// What every surface titles this agent by: never the raw id slug.
+  String get humanName {
+    final n = displayName.trim();
+    return n.isEmpty ? agentIdTitle(id) : n;
+  }
+
+  String get humanShortName => shortAgentName(humanName);
 
   /// The " | role" suffix of the name, or empty.
   String get nameRole {

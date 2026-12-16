@@ -398,9 +398,9 @@ class _DesktopHomeState extends State<DesktopHome> {
     if (id == null || id == 'lead') return 'Lead';
     // The default agent has its own name; never fold it into Lead.
     for (final a in _agents) {
-      if (a.id == id) return a.displayName.trim().isEmpty ? id : a.displayName;
+      if (a.id == id) return a.humanName;
     }
-    return id;
+    return agentIdTitle(id);
   }
 
   Widget _recentRow(SessionInfo s) {

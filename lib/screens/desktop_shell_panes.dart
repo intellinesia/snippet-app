@@ -276,9 +276,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     final readout = t.readout;
     final agent = readout?.agent ?? (t.isLead ? _mcAgent : null);
     if (agent != null) {
-      final name = agent.displayName.trim().isEmpty
-          ? agent.id
-          : agent.displayName.trim();
+      final name = agent.humanName;
       final sessions = [
         for (final s in _sessions ?? const <SessionInfo>[])
           if (s.displayAgentId == agent.id) s
@@ -773,9 +771,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         agent: agent,
         onHide: _togglePanel,
         agentId: agent.id,
-        agentName: agent.displayName.trim().isEmpty
-            ? agent.id
-            : agent.displayName.trim(),
+        agentName: agent.humanName,
         onAction: _agentAction,
         readouts: tabReadouts,
         activeReadout: _activeKey[_Pane.right],

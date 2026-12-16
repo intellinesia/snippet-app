@@ -136,7 +136,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
   }
 
   CoordinationAgent get a => widget.agent;
-  String get _name => a.shortName.trim().isEmpty ? a.id : a.shortName.trim();
+  String get _name => a.humanShortName;
   bool get _isPaused => _paused ?? a.status == 'paused';
 
   List<SessionInfo> get _mine => [
@@ -242,7 +242,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
 
   Future<void> _deleteAgent() async {
     final name =
-        a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+        a.humanName;
     final ok = await confirmAction(context,
         title: 'Delete $name?',
         body: 'Its sessions stay; the agent, its desk and memory go.',

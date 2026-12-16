@@ -297,7 +297,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
   Future<void> _deleteAgent(CoordinationAgent agent) async {
     final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
+        agent.humanName;
     final ok = await confirmAction(context,
         title: 'Delete $name?',
         body:
@@ -705,10 +705,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
     String agentName(String id) {
       for (final a in agents) {
-        if (a.id == id) {
-          final name = a.displayName.trim();
-          return name.isEmpty ? id : name;
-        }
+        if (a.id == id) return a.humanName;
       }
       return id;
     }
@@ -1380,7 +1377,7 @@ class _TeamHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
+        agent.humanName;
     final (state, word) = !agent.available
         ? (AgentCharacterState.sleeping, 'paused')
         : switch (group) {

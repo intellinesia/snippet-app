@@ -406,7 +406,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     final agent = widget.agent;
     if (agent == null) return;
     final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName.trim();
+        agent.humanName;
     final ok = await confirmAction(ctx,
         title: 'Delete $name?',
         body:
@@ -1355,9 +1355,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (kind == 'human') return 'You';
     if (id == 'lead') return 'Lead';
     final a = _byId[id];
-    if (a == null) return id;
-    final n = a.displayName.trim();
-    return n.isEmpty ? id : n;
+    return a?.humanName ?? agentIdTitle(id);
   }
 
   Future<void> _rename() async {
@@ -1384,7 +1382,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       'Add member',
       [
         for (final a in addable)
-          _PickItem(a.id, a.displayName.trim().isEmpty ? a.id : a.displayName,
+          _PickItem(a.id, a.humanName,
               a.id, false),
       ],
       !kMobile,

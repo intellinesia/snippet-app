@@ -261,9 +261,7 @@ class _AgentCardState extends State<AgentCard> {
   }
 
   Future<void> _actions(Offset? point) async {
-    final name = widget.agent.displayName.trim().isEmpty
-        ? widget.agent.id
-        : widget.agent.displayName.trim();
+    final name = widget.agent.humanName;
     final pinned = _isPinned;
     if (kMobile) {
       showAppSheet(context,
@@ -404,7 +402,7 @@ class _AgentCardState extends State<AgentCard> {
   Widget build(BuildContext context) {
     final agent = widget.agent;
     final name =
-        agent.displayName.trim().isEmpty ? agent.id : agent.displayName;
+        agent.humanName;
     final working = _count({TaskStatus.inProgress}, {'in_progress'});
     final last = agent.lastMessage;
     if (kMobile) {
@@ -1060,7 +1058,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
                             TextSpan(
                                 text: ' ${widget.timeDetail}',
                                 style: sans(10,
-                                    color: AppColors.fg4.withValues(alpha: 0.7),
+                                    color: AppColors.fg4,
                                     tabular: true)),
                         ]),
                         maxLines: 1,

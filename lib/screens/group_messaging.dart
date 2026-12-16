@@ -202,10 +202,7 @@ String groupMarkdownWithMentions(String body, Set<String> memberIds) {
 
 String groupMemberName(GroupMember m, Map<String, CoordinationAgent> agents) {
   if (m.isHuman) return 'You';
-  final a = agents[m.id];
-  if (a == null) return m.id;
-  final name = a.displayName.trim();
-  return name.isEmpty ? m.id : name;
+  return agents[m.id]?.humanName ?? agentIdTitle(m.id);
 }
 
 /// The one-line status a group header or sidebar row shows for live work:
@@ -550,10 +547,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
     }
   }
 
-  String _name(CoordinationAgent a) {
-    final n = a.displayName.trim();
-    return n.isEmpty ? a.id : n;
-  }
+  String _name(CoordinationAgent a) => a.humanName;
 
   Future<void> _create() async {
     final title = _title.text.trim();
@@ -910,10 +904,7 @@ class _GroupMembersSheetState extends State<GroupMembersSheet> {
 
   String _name(String id, String kind) {
     if (kind == 'human') return 'You';
-    final a = _byId[id];
-    if (a == null) return id;
-    final n = a.displayName.trim();
-    return n.isEmpty ? id : n;
+    return _byId[id]?.humanName ?? agentIdTitle(id);
   }
 
   List<CoordinationAgent> get _addable => [
@@ -982,10 +973,7 @@ class _GroupMembersSheetState extends State<GroupMembersSheet> {
               for (final a in _addable)
                 _AgentPickChip(
                   agent: a,
-                  name: () {
-                    final n = a.displayName.trim();
-                    return n.isEmpty ? a.id : n;
-                  }(),
+                  name: a.humanName,
                   selected: false,
                   onTap: _busy
                       ? () {}
@@ -1232,9 +1220,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
     for (final m in _group.members) {
       if (!m.isAgent) continue;
-      final a = _agents[m.id];
-      final display = a?.displayName.trim() ?? '';
-      add(m.id, display.isEmpty ? m.id : display, m.id);
+      add(m.id, _agents[m.id]?.humanName ?? agentIdTitle(m.id), m.id);
     }
     add('everyone', 'everyone', 'the whole group');
     return out.take(8).toList();

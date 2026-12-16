@@ -119,7 +119,7 @@ Future<CoordinationAgent?> pickAgentId(
         appMenuRow<String>(
           value: a.id,
           icon: 'agent',
-          label: a.displayName.trim().isEmpty ? a.id : a.displayName,
+          label: a.humanName,
           description: '@${a.handle} · ${a.status}',
           selected: a.id == currentAgentId,
         ),
@@ -194,7 +194,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
         // open otherwise.
         for (final a in agents) {
           if (a.id == _agentId) {
-            _agentName = a.displayName.trim().isEmpty ? a.id : a.displayName;
+            _agentName = a.humanName;
           }
         }
       });
@@ -213,7 +213,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     setState(() {
       _agentId = picked.id;
       _agentName =
-          picked.displayName.trim().isEmpty ? picked.id : picked.displayName;
+          picked.humanName;
     });
   }
 

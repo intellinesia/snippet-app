@@ -107,7 +107,7 @@ class _GroupRailState extends State<GroupRail> {
 
   Widget _member(String id, CoordinationAgent? a) {
     final name =
-        a == null || a.displayName.trim().isEmpty ? id : a.displayName.trim();
+        a?.humanName ?? agentIdTitle(id);
     final needs = (a?.needsYou ?? 0) > 0;
     final working = !needs &&
         _sessions.any((s) =>

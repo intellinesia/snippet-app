@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
+import '../../needs_you.dart' show modelErrorIsLatest;
 import '../../notification_text.dart' show ApprovalSummary;
 import '../../screens/lead/lead_state.dart';
 import '../../screens/session_coordination_cards.dart' show LaneNote;
@@ -352,11 +353,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           break;
         }
         // Only the latest stop still needs the user; older ones were got past.
-        final latest = !events.skip(idx + 1).any((x) => const {
-              'user_input',
-              'assistant_text',
-              'tool_call'
-            }.contains(x['kind']));
+        final latest = modelErrorIsLatest(events, idx);
         add(ErrorRunItem(key, curIdx,
             message: msg, count: count, latest: latest));
       case 'profile_switched':

@@ -498,7 +498,7 @@ class _DesktopShellState extends State<DesktopShell>
     final tab = _activeTab;
     final a = _activeAgent;
     if (tab == null || a == null) return;
-    final name = a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+    final name = a.humanName;
     if (action == 'delete' && a.id == 'lead') return;
     if (action == 'desk') {
       setAgentWorkView(a.id, true);
@@ -1229,7 +1229,7 @@ class _DesktopShellState extends State<DesktopShell>
                 id: 'agent:${a.id}',
                 kind: PaletteKind.agent,
                 icon: 'agent',
-                title: a.displayName.trim().isEmpty ? a.id : a.displayName,
+                title: a.humanName,
                 subtitle: a.handle.isNotEmpty ? '@${a.handle}' : '',
                 keywords: [a.handle],
                 run: () => _openRightAgent(a),
