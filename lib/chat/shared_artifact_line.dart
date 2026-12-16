@@ -156,21 +156,32 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
         excludeSemantics: true,
         child: TapDetector(
           onTap: onTap,
-          child: Container(
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: primary ? AppColors.accent : AppColors.surface3,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Text(label,
-                style: sans(12,
-                    weight: W.label,
-                    height: 1,
-                    color: primary ? AppColors.accentFg : AppColors.fg1)),
-          ),
+          // Variant C / a11y gate: the visual pill stays compact, the hit
+          // area grows to the 48pt target on phones.
+          child: kMobile
+              ? Container(
+                  constraints:
+                      const BoxConstraints(minHeight: 48, minWidth: 48),
+                  alignment: Alignment.center,
+                  child: _pillVisual(label, primary),
+                )
+              : _pillVisual(label, primary),
         ),
+      );
+
+  Widget _pillVisual(String label, bool primary) => Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: primary ? AppColors.accent : AppColors.surface3,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Text(label,
+            style: sans(12,
+                weight: W.label,
+                height: 1,
+                color: primary ? AppColors.accentFg : AppColors.fg1)),
       );
 
   Widget _chip() {

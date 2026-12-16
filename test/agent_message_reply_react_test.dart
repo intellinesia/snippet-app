@@ -237,8 +237,8 @@ void main() {
       await _open(t, client);
 
       // Only the 2 real messages render as ChatBubble widgets; the 2 reactions fold.
-      // v19: agent prose is flat; only the human reply keeps a bubble.
-      expect(find.byType(ChatBubble), findsOneWidget);
+      // Variant C: both sides are bubbles (agent left, yours right).
+      expect(find.byType(ChatBubble), findsNWidgets(2));
 
       // The reply renders a QuotedReplyLine with the target message text.
       final quoted = find.byType(QuotedReplyLine);
@@ -533,7 +533,7 @@ void main() {
       expect(
         find.ancestor(
           of: find.text('Initial spec note at top of thread.'),
-          matching: find.byType(SoftLane),
+          matching: find.byType(ChatBubble),
         ),
         findsOneWidget,
       );

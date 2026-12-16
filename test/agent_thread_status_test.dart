@@ -166,16 +166,18 @@ void main() {
     expect(PresenceStore.chatWord(const Presence(state: 'thinking')), '');
   });
 
-  testWidgets('sent-only human bubble shows one compact tick', (t) async {
+  // Variant C drops read ticks; "Seen" under your last bubble replaces them.
+  testWidgets('sent-only human bubble shows no tick and no Seen', (t) async {
     await _open(t, DirectThreadPage(events: [_ev('h1', 1, 'human', 'hi')]));
-    expect(find.byIcon(SolarIcons.check), findsOneWidget);
+    expect(find.byIcon(SolarIcons.check), findsNothing);
     expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.text('Seen'), findsNothing);
     expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('delivered human bubbles show compact double ticks', (t) async {
+  testWidgets('read run shows one Seen under its last bubble', (t) async {
     await _open(
       t,
       DirectThreadPage(
@@ -192,14 +194,15 @@ void main() {
         },
       ),
     );
-    expect(find.byIcon(SolarIcons.checks), findsNWidgets(2));
+    // h2 closes the run but is only delivered, so nothing shows yet.
+    expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.text('Seen'), findsNothing);
     expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('read human bubble still shows only compact double ticks',
-      (t) async {
+  testWidgets('read human bubble shows Seen, no ticks', (t) async {
     await _open(
       t,
       DirectThreadPage(
@@ -212,7 +215,8 @@ void main() {
         },
       ),
     );
-    expect(find.byIcon(SolarIcons.checks), findsOneWidget);
+    expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.text('Seen'), findsOneWidget);
     expect(find.text('Read 10:00 am'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
@@ -247,7 +251,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('flat agent prose groups runs with stamps', (t) async {
+  testWidgets('agent bubbles group runs with stamps', (t) async {
     await _open(
       t,
       DirectThreadPage(events: [
@@ -258,16 +262,11 @@ void main() {
     expect(find.text('10:00'), findsNothing);
     expect(find.byType(ChatSystemLine), findsOneWidget);
     // The list is reversed, so build order runs newest first.
-    final rows = t
-        .widgetList<SoftLane>(find.byType(SoftLane))
-        .toList()
-        .reversed
-        .toList();
-    expect(rows, hasLength(2));
-    expect(rows[0].first, isTrue);
-    expect(rows[0].last, isFalse);
-    expect(rows[1].first, isFalse);
-    expect(rows[1].last, isTrue);
+    ChatBubble of(String text) => t.widget<ChatBubble>(
+        find.ancestor(of: find.text(text), matching: find.byType(ChatBubble)));
+    expect(of('hello').mine, isFalse);
+    expect(of('hello').tail, isFalse);
+    expect(of('second').tail, isTrue);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -300,9 +299,9 @@ void main() {
     expect(find.text('Yesterday 10:15 pm'), findsOneWidget);
     expect(find.text('Today 9:00 am'), findsOneWidget);
     expect(find.text('Today 9:20 am'), findsOneWidget);
-    final rows = t.widgetList<SoftLane>(find.byType(SoftLane)).toList();
+    final rows = t.widgetList<ChatBubble>(find.byType(ChatBubble)).toList();
     expect(rows, hasLength(3));
-    expect(rows.every((r) => r.first && r.last), isTrue);
+    expect(rows.every((r) => r.tail), isTrue);
     await t.pumpWidget(const SizedBox());
   });
 

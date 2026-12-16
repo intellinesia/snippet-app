@@ -1363,6 +1363,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             members: [
               StageMember(widget.agentId, state: AgentCharacterState.idle),
             ],
+            // Variant C: a 1:1 chat shows no avatar, header included.
+            hideAvatar: true,
             title: widget.agentName,
             subtitleProvider: _agent?.deskProfile ?? _agent?.profile,
             subtitle: _view == AgentView.thread
@@ -1741,6 +1743,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
+  /// Variant C: the quiet "Seen" line under your last bubble once the peer
+  /// has read it; nothing while it is only delivered or still sending.
+  Widget _seenLine(CoordinationEvent e) {
+    if (_deliveries[e.eventId]?.readAt == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Text('Seen',
+            style: sans(12, color: AppColors.fg3, tabular: true)),
+      ),
+    );
+  }
+
   Widget _systemRow(ThreadSystemLine item, {required bool showStamp}) {
     final e = item.event;
     final at = _eventTime(e);
@@ -1857,6 +1875,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
 
+    final hugBody = !mine && kMobile
+        ? chatHugText(item is ThreadMessage && item.forwarded == null
+            ? item.text
+            : stripHarnessEnvelopes(e.payload['body'] is String
+                ? e.payload['body'] as String
+                : ''))
+        : null;
     final Widget content = MessageBubbleInteractive(
       text: e.body,
       mine: mine,
@@ -1881,8 +1906,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           return _messageContent(
             item,
             mine: mine,
-            wrapText: (child) =>
-                ChatBubble(mine: mine, tail: tail, child: child),
+            wrapText: (child) => ChatBubble(
+                mine: mine, tail: tail, hug: hugBody, child: child),
           );
         }
         return _messageContent(
@@ -2003,28 +2028,33 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         }
         final reading = false;
         if (!mine) {
-          final prose = _messageContent(item, mine: false);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (quotedLine != null)
-                Padding(
-                  padding: EdgeInsets.only(bottom: S.s2, left: kSoftIndent),
-                  child: quotedLine,
+          // Variant C: a 1:1 has no avatar or name; the agent's turn is a
+          // left bubble and the title bar names the peer.
+          return ChatBubbleRow(
+            mine: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (quotedLine != null)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: S.s2),
+                    child: quotedLine,
+                  ),
+                _withTapback(
+                  KeyedSubtree(
+                    key: bubbleKey,
+                    child: _messageContent(
+                      item,
+                      mine: false,
+                      wrapText: (child) => ChatBubble(
+                          mine: false, tail: tail, hug: hugBody, child: child),
+                    ),
+                  ),
+                  chips,
+                  mine: false,
                 ),
-              _withTapback(
-                SoftLane(
-                  agentId: widget.agentId,
-                  name: widget.agentName,
-                  time: at == null ? null : _clockLabel(at),
-                  first: head,
-                  last: tail,
-                  child: KeyedSubtree(key: bubbleKey, child: prose),
-                ),
-                chips,
-                mine: false,
-              ),
-            ],
+              ],
+            ),
           );
         }
         return ChatBubbleRow(
@@ -2051,13 +2081,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 chips,
                 mine: mine,
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: ReceiptTicks(
-                  delivered: receiptDelivered,
-                  sending: receiptSending,
+              // Variant C drops read ticks; only an in-flight send shows.
+              if (receiptSending)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: ReceiptTicks(delivered: false, sending: true),
                 ),
-              ),
+              // Variant C: "Seen" under the last bubble of your run.
+              if (mine && tail) _seenLine(e),
             ],
           ),
         );
@@ -2313,6 +2344,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         fieldKey: _inputFieldKey,
         hint: 'Message ${widget.agentName}',
         highlight: _kit.dragging.value,
+        quietCapsule: true,
         shortcuts:
             _kit.shortcuts(canSend: canSend, onSend: () => unawaited(_send())),
         contentInsertion: _kit.keyboardContent,

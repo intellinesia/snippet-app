@@ -188,22 +188,39 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         final who =
             (_meAgentName ?? '').trim().isEmpty ? 'The agent' : _meAgentName!;
         return Builder(
-          builder: (ctx) => latest
+          builder: (ctx) => latest && kMobile
               ? Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: QuietNeedsYou(
+                  child: TranscriptStateCard(
+                    // Stopped: the square glyph, amber because it needs you.
+                    glyph: 'stop',
+                    glyphColor: quietAmber,
                     title: '$who stopped and needs you',
-                    detail: '${shortMsg.isEmpty ? 'Model error' : shortMsg}'
-                        '${count > 1 ? ' ×$count' : ''}',
-                    action: 'Retry',
-                    onAction: _retryAfterError,
-                    secondary: 'Details',
-                    onSecondary: () => showSignalDetails(ctx,
-                        title: 'Model error', body: message),
+                    detail:
+                        '${message.trim().isEmpty ? 'Model error' : message.trim()}'
+                        '${count > 1 ? ' (×$count)' : ''}',
+                    actions: [
+                      StateCardAction('Retry',
+                          primary: true, onTap: _retryAfterError),
+                    ],
                   ),
                 )
-              : QuietRecoveredLine(
-                  summary: 'Model error, then carried on', detail: message),
+              : latest
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: QuietNeedsYou(
+                        title: '$who stopped and needs you',
+                        detail: '${shortMsg.isEmpty ? 'Model error' : shortMsg}'
+                            '${count > 1 ? ' ×$count' : ''}',
+                        action: 'Retry',
+                        onAction: _retryAfterError,
+                        secondary: 'Details',
+                        onSecondary: () => showSignalDetails(ctx,
+                            title: 'Model error', body: message),
+                      ),
+                    )
+                  : QuietRecoveredLine(
+                      summary: 'Model error, then carried on', detail: message),
         );
       case SignalItem(:final kind, :final event):
         final time = formatEventTime(event['at'] ?? event['created_at']);
@@ -256,8 +273,30 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           options: l.options,
           settled: l.settled,
         );
+      case NoticeItem n when n.error && kMobile:
+        final limit = RegExp(r'(session|usage|rate) limit')
+            .hasMatch(n.text.toLowerCase());
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: TranscriptStateCard(
+            glyph: limit ? 'clock' : 'alert-circle',
+            title:
+                n.label ?? (limit ? 'Limit reached' : 'Something went wrong'),
+            detail: n.text,
+          ),
+        );
       case NoticeItem n:
         return NoteLine(n.text, icon: n.icon, error: n.error, label: n.label);
+      case SystemLineItem s when kMobile && s.step == 'runtime_reseeded':
+        // Variant C: a resume is a session state, so it joins the card family.
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: TranscriptStateCard(
+            glyph: 'play',
+            title: 'Resumed in a fresh conversation',
+            detail: s.reasoning,
+          ),
+        );
       case SystemLineItem s:
         return SystemRow(
             step: s.step, reasoning: s.reasoning, time: formatEventTime(s.at));

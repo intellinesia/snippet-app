@@ -195,11 +195,16 @@ class ChatBubble extends StatelessWidget {
     this.color,
     this.flat = false,
     this.reading = false,
+    this.hug,
   });
 
   final bool mine;
   final bool tail;
   final Widget child;
+
+  /// Variant C: a plain one-block body the agent bubble hugs to its text
+  /// width instead of the run cap. See [chatHugText].
+  final String? hug;
 
   /// Desktop: a plain 8 px card with no tail, 7/11 padding.
   final bool flat;
@@ -214,8 +219,9 @@ class ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Agent replies are plain prose on the canvas; yours sits on s2.
-    if (!mine && color == null) {
+    // Desktop: agent replies are plain prose on the canvas; yours sits on s2.
+    // Phone variant C: the agent's turn is a left bubble like yours on the right.
+    if (!kMobile && !mine && color == null) {
       return ChatBubbleFill(
         fill: AppColors.bg,
         child: Builder(
@@ -276,6 +282,47 @@ class ChatBubble extends StatelessWidget {
         ),
       );
     }
+    if (kMobile) {
+      // Variant C: agent left on s2 with a hairline edge, user right on s3
+      // with a squared tail corner on the run's last bubble.
+      return ChatBubbleFill(
+        fill: fill,
+        child: Builder(
+          builder: (bubbleCtx) {
+            final agent = !mine && color == null;
+            final prose = chatText(mine: mine, context: bubbleCtx);
+            Widget body = Container(
+              padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+              decoration: BoxDecoration(
+                color: fill,
+                border: agent
+                    ? Border.all(color: AppColors.border2, width: 1)
+                    : null,
+                borderRadius: agent
+                    ? BorderRadius.circular(16)
+                    : BorderRadius.only(
+                        topLeft: const Radius.circular(16),
+                        topRight: const Radius.circular(16),
+                        bottomLeft: const Radius.circular(16),
+                        bottomRight: Radius.circular(tail ? 4 : 16),
+                      ),
+              ),
+              child: DefaultTextStyle.merge(
+                style: prose,
+                textWidthBasis: TextWidthBasis.parent,
+                child: child,
+              ),
+            );
+            final hugText = hug;
+            if (agent && hugText != null) {
+              body = _ChatHugBubble(
+                  text: hugText, style: prose, child: body);
+            }
+            return body;
+          },
+        ),
+      );
+    }
     return ChatBubbleFill(
       fill: fill,
       child: Builder(
@@ -285,16 +332,14 @@ class ChatBubble extends StatelessWidget {
               color: fill,
               mine: mine,
               tail: false,
-              radius: kMobile ? 22 : ChatColors.radius,
+              radius: ChatColors.radius,
               tailW: tailPad),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
                 h + (!mine ? tailPad : 0), v, h + (mine ? tailPad : 0), v),
             child: DefaultTextStyle.merge(
               style: chatText(mine: mine, context: bubbleCtx),
-              // A wrapped bubble fills its cap, not the longest line.
-              textWidthBasis:
-                  kMobile ? TextWidthBasis.parent : TextWidthBasis.longestLine,
+              textWidthBasis: TextWidthBasis.longestLine,
               child: child,
             ),
           ),
@@ -302,6 +347,46 @@ class ChatBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Sizes an agent bubble to its plain text when the text fits on one line;
+/// wrapped or multi-line text keeps the run cap.
+class _ChatHugBubble extends StatelessWidget {
+  const _ChatHugBubble(
+      {required this.text, required this.style, required this.child});
+
+  final String text;
+  final TextStyle style;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final max = box.maxWidth;
+        if (!max.isFinite) return child;
+        final inner = max - 28;
+        if (inner <= 0) return child;
+        final p = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: inner);
+        final w = p.width + 28;
+        return w >= max - 0.5 ? child : SizedBox(width: w, child: child);
+      });
+}
+
+/// Variant C: the body a left bubble may hug to its text width — one plain
+/// paragraph with no lists, quotes, tables, code fences or blank lines.
+String? chatHugText(String body) {
+  final t = body.trim();
+  if (t.isEmpty || t.contains('\n\n') || t.contains('```')) return null;
+  for (final line in t.split('\n')) {
+    if (RegExp(r'^\s*(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|>\s?|\|)')
+        .hasMatch(line)) {
+      return null;
+    }
+  }
+  return t;
 }
 
 class _BubblePainter extends CustomPainter {
@@ -424,7 +509,10 @@ class ChatBubbleRow extends StatelessWidget {
             ? 520.0
             : !kMobile && mine && !fill
                 ? userBubbleCap(box.maxWidth)
-                : box.maxWidth * share;
+                // Variant C: the agent's bubble leaves a 24pt right gutter.
+                : kMobile && !mine && !fill
+                    ? math.max(box.maxWidth - 24, 0.0)
+                    : box.maxWidth * share;
         final bubble = fill
             ? SizedBox(width: max, child: child)
             : ConstrainedBox(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/state_card.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/screens/limit_card.dart';
 import 'package:snippet/state_cards.dart';
@@ -46,24 +47,16 @@ void main() {
                 options: const ['A', 'B'],
                 settled: false));
         expect(t.takeException(), isNull);
+        // Variant C: the shared outlined state card, flush with the bubbles
+        // (the transcript list owns the side gutter).
         final card = t.getRect(find.byKey(const ValueKey('limit-card')));
-        expect(card.left, 16);
-        expect(card.width, w - 32);
-        expect(card.height, greaterThanOrEqualTo(206));
-        final track = t.getRect(find.byKey(const ValueKey('limit-track')));
-        expect(track.height, 4);
-        expect(track.width, w - 64);
-        final b = find.byType(PanelButton);
+        expect(card.left, 0);
+        expect(card.width, w);
+        final b = find.byType(StateCardAction);
         expect(b, findsNWidgets(2));
         for (final i in [0, 1]) {
-          expect(t.getSize(b.at(i)).width, w - 64);
           expect(t.getSize(b.at(i)).height, greaterThanOrEqualTo(48));
-        }
-        if (s == 1.0) {
-          expect(card.height, 206 > card.height ? 206 : card.height);
-          expect(t.getSize(b.at(0)).height, 48);
-          expect(t.getRect(b.at(1)).top - t.getRect(b.at(0)).bottom, 8);
-          expect(t.getRect(b.at(0)).top - track.bottom, 12);
+          expect(t.getRect(b.at(i)).bottom, lessThanOrEqualTo(card.bottom));
         }
       });
       testWidgets('error panel at $w x$s', (t) async {

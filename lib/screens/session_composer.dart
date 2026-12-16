@@ -918,6 +918,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       recipient: (_meAgentName ?? '').trim(),
       attentionExclude: widget.sessionId,
       highlight: _draggingFiles,
+      quietCapsule: true,
       shortcuts: _composerShortcuts,
       contentInsertion: _keyboardContent,
       fieldWrapper: (field) => SlashKeys(controller: _slash, child: field),

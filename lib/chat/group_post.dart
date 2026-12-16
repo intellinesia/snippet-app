@@ -46,22 +46,22 @@ class GroupPostHeader extends StatelessWidget {
         child: kMobile ? _phone() : _desk(),
       );
 
+  // Variant C: an 18pt avatar inline with the sender's name and time, once
+  // per sender group; the bubbles below are not indented.
   Widget _phone() => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(children: [
-          ClipRRect(
-              borderRadius: BorderRadius.circular(R.of(6)),
-              child: AgentMochi(agentId, size: face)),
-          const SizedBox(width: 8),
+          AgentMochi(agentId, size: 18),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(13, weight: W.label, color: AppColors.fg1)),
+                style: sans(13, weight: FontWeight.w500, color: AppColors.fg2)),
           ),
           if (time != null) ...[
-            const SizedBox(width: 8),
-            Text(time!, style: sans(11.5, color: AppColors.fg3, tabular: true)),
+            const SizedBox(width: 6),
+            Text(time!, style: sans(13, color: AppColors.fg3, tabular: true)),
           ],
         ]),
       );
