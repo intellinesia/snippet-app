@@ -7,7 +7,6 @@ import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/mobile_kit.dart';
-import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/mobile_home/quiet_lists.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/sidebar.dart';
@@ -104,171 +103,99 @@ void main() {
         expect(tester.widget<Text>(find.text('Tasks').last).style!.fontSize,
             mkLargeTitle().fontSize);
         expect(title.dx, inInclusiveRange(16, 20));
-        // connected filter group: 48 targets on Android, 4 apart
-        final chips = [
-          for (final k in ['All', 'Mine', 'Agents'])
-            tester.getRect(find.bySemanticsLabel(RegExp('^$k, ')))
-        ];
-        for (final c in chips) {
-          expect(c.height, kAndroidLook ? 48 : 44);
-        }
-        expect(chips[0].left, 16);
-        expect(chips[1].left - chips[0].right, 4);
-        expect(chips[2].left - chips[1].right, 4);
-        // New task button beside the large title
-        final plus = tester.getRect(find.bySemanticsLabel('New task'));
-        expect(plus.height, kAndroidLook ? 48 : 40);
-        expect(plus.right, w - 16);
-        expect(plus.bottom, lessThanOrEqualTo(chips[0].top));
-        // rows sit in the segmented list (16 inset on Android)
-        final cards = find.byType(PhoneTaskCard);
+        // All carries no capsule; search holds it.
+        expect(find.bySemanticsLabel(RegExp('^Mine, ')), findsNothing);
+        // The composer replaces the New task button.
+        final composer =
+            tester.getRect(find.bySemanticsLabel('File a task for Lead'));
+        expect(composer.height, greaterThanOrEqualTo(48));
+        // Quiet index rows, full width, title at the 20 gutter.
+        final cards = find.byType(TaskIndexRow);
         expect(cards, findsWidgets);
         for (final e in cards.evaluate()) {
           final r = tester.getRect(find.byElementPredicate((x) => x == e));
-          expect(r.width, w - 32);
+          expect(r.width, w);
           expect(r.height, greaterThanOrEqualTo(64));
         }
-        // v19 amber discipline: AppColors.run only on the needs-you dot
-        // (at most one per row), AppColors.danger nowhere, and Text never uses run.
-        const amberIds = {'t-r1', 't-b1'};
-        final amberSeen = <String>{};
+        // Amber discipline: amber only as the hand on rows the user must
+        // act on, never as text; red nowhere.
+        const needIds = {'t-r1', 't-b1', 't-f1'};
         void checkColours() {
-          for (final e in find.byType(PhoneTaskCard).evaluate()) {
+          for (final e in find.byType(TaskIndexRow).evaluate()) {
             final cardFinder = find.byElementPredicate((x) => x == e);
             final key = (e.widget.key as ValueKey?)?.value;
-            var runDots = 0;
-            for (final i in find
-                .descendant(of: cardFinder, matching: find.byType(Icon))
-                .evaluate()) {
-              final c = (i.widget as Icon).color;
-              expect(c, isNot(AppColors.danger), reason: 'red icon in $key');
-              expect(c, isNot(AppColors.run), reason: 'amber icon in $key');
-            }
+            final hands = <String>[];
             for (final a in find
                 .descendant(of: cardFinder, matching: find.byType(AppIcon))
                 .evaluate()) {
               final w2 = a.widget as AppIcon;
               expect(w2.color, isNot(AppColors.danger),
                   reason: 'red AppIcon in $key');
-              expect(w2.color, isNot(AppColors.run),
-                  reason: 'amber AppIcon in $key');
+              if (w2.color == AppColors.run) hands.add(w2.name);
             }
-            for (final c in find
-                .descendant(of: cardFinder, matching: find.byType(Container))
-                .evaluate()) {
-              final w2 = c.widget as Container;
-              final deco = w2.decoration;
-              if (deco is BoxDecoration &&
-                  deco.color == AppColors.run &&
-                  deco.shape == BoxShape.circle) {
-                runDots++;
-              }
-            }
+            expect(hands, needIds.contains(key) ? ['hand'] : isEmpty,
+                reason: 'amber glyph in $key');
             for (final t in find
                 .descendant(of: cardFinder, matching: find.byType(Text))
                 .evaluate()) {
-              final w2 = t.widget as Text;
-              final colours = <Color?>[w2.style?.color];
+              final colours = <Color?>[(t.widget as Text).style?.color];
               void walk(InlineSpan? s) {
                 if (s is! TextSpan) return;
                 colours.add(s.style?.color);
                 s.children?.forEach(walk);
               }
-              walk(w2.textSpan);
+              walk((t.widget as Text).textSpan);
               expect(colours, isNot(contains(AppColors.run)),
                   reason: 'amber text in $key');
               expect(colours, isNot(contains(AppColors.danger)),
                   reason: 'red text in $key');
             }
-            expect(runDots, lessThanOrEqualTo(1),
-                reason: 'more than one amber dot in $key');
-            if (runDots > 0) {
-              expect(amberIds.contains(key), isTrue,
-                  reason: 'amber dot in unexpected row $key');
-              amberSeen.add('$key');
-            }
           }
         }
         checkColours();
-        // groups: Needs you (in_review, blocked, failed), Open, Completed
+        // Needs you leads; review and failure sit above In progress.
         expect(find.byKey(const ValueKey('group-Needs you')), findsOneWidget);
-        // Large text pushes Open below the fold of the lazy list.
         await tester.scrollUntilVisible(
-            find.byKey(const ValueKey('group-Open')), 100,
+            find.byKey(const ValueKey('group-In progress')), 100,
             scrollable: find.byType(Scrollable).first);
-        expect(find.byKey(const ValueKey('group-Open')), findsOneWidget);
-        expect(find.text('In progress'), findsNothing);
-        final r1Rect = tester.getRect(find.byKey(const ValueKey('t-r1')));
-        final f1Rect = tester.getRect(find.byKey(const ValueKey('t-f1')));
-        final doingY = tester.getTopLeft(find.byKey(const ValueKey('group-Open'))).dy;
-        expect(r1Rect.top, lessThan(doingY));
-        expect(f1Rect.top, lessThan(doingY));
-        // State marks: in_review & blocked use the 9 px amber dot; failed -> x.
-        Finder amberDot(String key) => find.descendant(
-            of: find.byKey(ValueKey(key)),
-            matching: find.byWidgetPredicate((w) =>
-                w is Container &&
-                w.decoration is BoxDecoration &&
-                (w.decoration as BoxDecoration).color == AppColors.run &&
-                (w.decoration as BoxDecoration).shape == BoxShape.circle));
-        String iconOf(String key) => tester
-            .widget<AppIcon>(find.descendant(
-                of: find.byKey(ValueKey(key)), matching: find.byType(AppIcon)))
-            .name;
-        expect(amberDot('t-r1'), findsOneWidget);
-        expect(amberDot('t-b1'), findsOneWidget);
-        expect(tester.getSize(amberDot('t-r1')), const Size(9, 9));
-        expect(tester.getSize(amberDot('t-b1')), const Size(9, 9));
-        expect(iconOf('t-f1'), 'x');
-        // priority word & time in sub line
-        final r1Rich = tester.widget<Text>(find.descendant(
-            of: find.byKey(const ValueKey('t-r1')),
-            matching: find.byWidgetPredicate((w) => w is Text && w.textSpan != null)));
-        final r1Sub = r1Rich.textSpan!.toPlainText();
-        expect(r1Sub, contains('Review'));
-        expect(r1Sub, contains('Buddy'));
-        expect(r1Sub, contains('High'));
-        expect(r1Sub, contains('4m'));
-        final titleX = tester.getTopLeft(find.descendant(
-            of: find.byKey(const ValueKey('t-r1')),
-            matching: find.textContaining('Task r1'))).dx;
-        // 16 tile inset + 16 + 40 mark slot + 14 gap
-        expect(titleX, 86);
-        final av = tester.getRect(find.descendant(
-            of: find.byKey(const ValueKey('t-r1')),
-            matching: find.byType(AgentMochi)));
-        expect(av.right, closeTo(w - 32, 0.5));
-        // ignore: avoid_print
-        print('MEASURE w=$w s=$scale titleX=${title.dx} '
-            'plus=${plus.left}..${plus.right} '
-            'chipH=${chips[0].height} row=${r1Rect.width}x${r1Rect.height} '
-            'textX=$titleX owner=${av.size.width}x${av.size.height}@R${av.right}');
-        // Todo sits in Open after Doing, with the open ring
+        final doingY = tester
+            .getTopLeft(find.byKey(const ValueKey('group-In progress')))
+            .dy;
+        expect(tester.getRect(find.byKey(const ValueKey('t-r1'))).top,
+            lessThan(doingY));
+        expect(tester.getRect(find.byKey(const ValueKey('t-f1'))).top,
+            lessThan(doingY));
+        String meta(String key) => [
+              for (final e in find
+                  .descendant(
+                      of: find.byKey(ValueKey(key)),
+                      matching: find.byType(RichText))
+                  .evaluate())
+                (e.widget as RichText).text.toPlainText()
+            ].join('|');
+        // Owner + reason + age; High shows, the constant Low never does.
+        final r1 = meta('t-r1');
+        expect(r1, contains('Buddy'));
+        expect(r1, contains('waiting on your approval'));
+        expect(r1, contains('High'));
+        expect(r1, contains('4m'));
+        expect(tester.getTopLeft(find.descendant(
+                of: find.byKey(const ValueKey('t-r1')),
+                matching: find.textContaining('Task r1'))).dx,
+            20);
         await tester.scrollUntilVisible(find.byKey(const ValueKey('t-t1')), 200,
             scrollable: find.byType(Scrollable).first);
-        expect(
-            tester
-                .widget<MkStateMark>(find.descendant(
-                    of: find.byKey(const ValueKey('t-t1')),
-                    matching: find.byType(MkStateMark)))
-                .state,
-            MkState.open);
+        expect(meta('t-t1'), isNot(contains('Low')));
         expect(tester.getTopLeft(find.byKey(const ValueKey('t-t1'))).dy,
             greaterThan(tester.getTopLeft(find.byKey(const ValueKey('t-p1'))).dy));
-        // every loaded done task shows, no fold; done uses check, cancelled x
-        await tester.scrollUntilVisible(find.byKey(const ValueKey('t-d0')), 300,
-            scrollable: find.byType(Scrollable).first);
-        expect(iconOf('t-d0'), 'check');
+        // Every loaded done task shows, no fold.
         await tester.scrollUntilVisible(find.byKey(const ValueKey('t-d6')), 300,
             scrollable: find.byType(Scrollable).first);
         expect(find.textContaining('more'), findsNothing);
         await tester.scrollUntilVisible(find.byKey(const ValueKey('t-c1')), 300,
             scrollable: find.byType(Scrollable).first);
         expect(find.byKey(const ValueKey('t-c1')), findsOneWidget);
-        expect(iconOf('t-c1'), 'x');
         checkColours();
-        // ignore: avoid_print
-        print('AMBER w=$w s=$scale rows=${amberSeen.toList()..sort()}');
         expect(tester.takeException(), isNull);
       });
     }
@@ -315,8 +242,7 @@ void main() {
     }
     expect(find.byType(PhoneTasksRoot), findsOneWidget);
     expect(find.byType(QuietTasksScreen), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^All, ')), findsOneWidget);
-    expect(find.bySemanticsLabel('New task'), findsOneWidget);
+    expect(find.bySemanticsLabel('File a task for Lead'), findsOneWidget);
     expect(find.byKey(const ValueKey('group-Needs you')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -330,6 +256,10 @@ void main() {
         1, Scaffold(body: TasksPanel(client: FakeTasks([task('a', 'todo')])))));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.bySemanticsLabel('Search'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
     }
     await tester.tap(find.bySemanticsLabel(RegExp('^Mine, ')));
     await tester.pump();
@@ -345,6 +275,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('No tasks yet'), findsOneWidget);
-    expect(find.text('New task'), findsWidgets);
+    expect(find.byType(MkExtendedFab), findsOneWidget);
+    expect(find.text('File a task'), findsOneWidget);
   });
 }

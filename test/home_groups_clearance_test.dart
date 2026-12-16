@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/notification_popovers.dart';
 import 'package:snippet/notification_sync.dart';
@@ -76,7 +77,7 @@ void main() {
         ));
         await tester.pump(const Duration(milliseconds: 700));
         final row = tester.getRect(find
-            .ancestor(of: find.text('Canvas review'), matching: find.byType(MarkRow))
+            .ancestor(of: find.text('Canvas review'), matching: find.byType(MkIndexRow))
             .first);
         final tab = tester.getRect(find.byType(QuietTabBar));
         // ignore: avoid_print

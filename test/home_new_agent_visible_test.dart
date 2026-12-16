@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/agents_home.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
@@ -56,7 +57,7 @@ Future<List<String>> _pump(WidgetTester tester,
 List<String> _recentIds(WidgetTester tester) => [
       for (final e in find
           .byWidgetPredicate((w) =>
-              w is MarkRow &&
+              w is MkIndexRow &&
               (w.key as ValueKey?)
                       ?.value
                       .toString()

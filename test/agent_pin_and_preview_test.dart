@@ -138,6 +138,16 @@ void _spec(String name, Future<void> Function(WidgetTester) body) {
 
 bool _pinned(String id) => Pins.instance.isPinned(Pins.agent, id, host: _host);
 
+
+Finder _rowsKeyed(String prefix) => find.byWidgetPredicate((w) =>
+    w is MkIndexRow &&
+    (w.key as ValueKey?)?.value.toString().startsWith(prefix) == true);
+
+List<String> _rowIds(WidgetTester t, String prefix) => [
+      for (final e in _rowsKeyed(prefix).evaluate())
+        (e.widget.key! as ValueKey<String>).value.substring(prefix.length)
+    ];
+
 void main() {
   group('Press and hold to pin', () {
     _spec('a Recent row offers Pin, then Unpin, and drives Pinned', (t) async {
@@ -155,11 +165,11 @@ void main() {
       expect(_pinned('ana'), isTrue);
 
       await _filter(t, HomeFilter.pinned);
-      expect(find.text('Pinned  1'), findsOneWidget);
+      expect(find.text('Pinned  1', findRichText: true), findsOneWidget);
       expect(find.text('ana'), findsOneWidget);
 
-      // The pinned tile carries the same hold menu, now as Unpin.
-      await _hold(t, find.byType(MkWorkingTile));
+      // The pinned row carries the same hold menu, now as Unpin.
+      await _hold(t, _rowsKeyed('home-pinned-'));
       expect(find.text('Unpin'), findsOneWidget);
       await t.tap(find.text('Unpin'));
       await _settle(t);
@@ -178,7 +188,7 @@ void main() {
     _spec('Working tile and Needs you row pin; exact-once and badges hold',
         (t) async {
       await _pump(t, _home(unread: {'shop-shop': 2, 'runner': 1}));
-      await _hold(t, find.byType(MkWorkingTile));
+      await _hold(t, _rowsKeyed('home-working-'));
       await t.tap(find.text('Pin'));
       await _settle(t);
       expect(_pinned('runner'), isTrue);
@@ -197,16 +207,13 @@ void main() {
           find.byKey(const ValueKey('home-unread-shop-shop')), findsOneWidget);
       expect(
           find.descendant(
-              of: find.byType(MkWorkingTile), matching: find.text('1')),
+              of: _rowsKeyed('home-working-'), matching: find.text('1')),
           findsOneWidget);
 
       // Pinned lists most recently pinned first.
       await _filter(t, HomeFilter.pinned);
-      expect(find.text('Pinned  2'), findsOneWidget);
-      final xs = [
-        for (final e in find.byType(MkWorkingTile).evaluate())
-          (e.widget as MkWorkingTile).name
-      ];
+      expect(find.text('Pinned  2', findRichText: true), findsOneWidget);
+      final xs = _rowIds(t, 'home-pinned-');
       expect(xs.toSet(), {'shop-shop', 'runner'});
     });
 

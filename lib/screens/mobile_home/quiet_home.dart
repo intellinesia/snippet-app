@@ -2,6 +2,8 @@ import 'collapsing_root.dart';
 export 'sessions_list_phone.dart';
 import 'package:flutter/material.dart';
 
+import '../../markdown_preview.dart';
+
 import '../../chat/agent_cluster.dart' show GroupGlyph;
 import '../../crew_status.dart';
 import '../../models.dart';
@@ -280,31 +282,40 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         .length;
 
     const bar = LargeTitle('Agents');
-    Widget root(Widget list) => CollapsingRoot(
+    Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
         actions: [
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),
         ],
-        child: list);
+        child: MkIndexSheet(
+          child: Stack(fit: StackFit.expand, children: [
+            list,
+            if (composer && w.onOpenLead != null)
+              MkIndexComposerDock(
+                child: MkIndexComposer(
+                    hint: 'Message Lead', onTap: w.onOpenLead),
+              ),
+          ]),
+        ));
     if (all.isEmpty && w.groups.isEmpty) {
       final Widget empty;
       if (w.agentsLoading) {
         empty = const Center(child: DelayedSpinner(size: 20));
       } else if (w.agentsError != null) {
-        empty = EmptyState(
-            icon: 'alert-circle',
+        empty = MkIndexEmpty(
+            mood: EmptyMood.error,
             title: "Couldn't load agents",
             body: 'Check that your Mac is on, then try again.',
-            action: StateButton('Retry', onTap: w.onRetryAgents));
+            actionLabel: 'Retry',
+            onAction: w.onRetryAgents);
       } else {
-        empty = EmptyState(
-            icon: 'agents',
+        empty = MkIndexEmpty(
             title: 'No agents yet',
             body: 'Create one to start delegating work.',
-            action: StateButton('New agent',
-                key: const ValueKey('empty-new-agent'),
-                onTap: w.onNewAgent ?? w.onNew));
+            actionLabel: 'New agent',
+            actionKey: const ValueKey('empty-new-agent'),
+            onAction: w.onNewAgent ?? w.onNew);
       }
       return root(MkScrollList(
         empty: empty,
@@ -321,23 +332,63 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
 
     int unreadOf(CoordinationAgent a) => w.unread[a.id] ?? 0;
-    AgentCardData card(_HomeAgent a) =>
-        AgentCardData(a.agent, status(a), a.line,
-            working: a.state == CrewState.working, unread: unreadOf(a.agent));
-    // Press and hold an agent row or tile to pin or unpin it.
+    // Press and hold an agent row to pin or unpin it.
     VoidCallback? hold(CoordinationAgent a) => w.pinHost == null
         ? null
         : () => showAgentPinSheet(context, a, host: w.pinHost!);
-    final holdTile = w.pinHost == null
-        ? null
-        : (CoordinationAgent a) =>
-            showAgentPinSheet(context, a, host: w.pinHost!);
     void open(CoordinationAgent a) {
       if (a.isLead && w.onOpenLead != null) {
         w.onOpenLead!();
       } else {
         w.onOpenAgent?.call(a);
       }
+    }
+
+    // One quiet index row per agent: face, name, one meta line, the state
+    // glyph (or unread badge) at the right edge.
+    Widget agentRow(_HomeAgent a,
+        {required Key rowKey,
+        required String meta,
+        required MkState state,
+        int unread = 0,
+        Key? unreadKey}) {
+      final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
+      final line = a.line.trim();
+      return MkIndexRow(
+        key: rowKey,
+        leading: agentFace(a.agent.id, 36),
+        title: a.agent.shortName,
+        // The line goes through the preview on its own so a leading
+        // heading or list mark still reads as markdown.
+        metaWidget: TextSpan(children: [
+          for (final (i, part) in [
+            if (time.isNotEmpty) time,
+            if (line.isNotEmpty) line,
+            if (meta.isNotEmpty) meta,
+          ].indexed) ...[
+            if (i > 0) const TextSpan(text: ' \u00b7 '),
+            part == line
+                ? markdownPreviewSpan(
+                    line, sans(13.5, height: 1.35, color: AppColors.fg3))
+                : TextSpan(text: part),
+          ],
+        ]),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (unread > 0) ...[
+            MkUnreadBadge(count: unread, badgeKey: unreadKey),
+            const SizedBox(width: 8),
+          ],
+          MkStateMark(state, size: 20),
+        ]),
+        semanticLabel: [
+          a.agent.shortName,
+          if (line.isNotEmpty)
+            markdownPreviewSpan(line, const TextStyle()).toPlainText(),
+          status(a),
+        ].join(', '),
+        onTap: () => open(a.agent),
+        onLongPress: hold(a.agent),
+      );
     }
 
     final f = _filter;
@@ -360,7 +411,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     // A whole-list empty state, centred in the space under the filters.
     Widget? empty = f == HomeFilter.needs && needsCount == 0
-        ? const EmptyState(
+        ? const MkIndexEmpty(
+            mood: EmptyMood.done,
             title: 'Nothing needs you',
             body: 'Questions and approvals will appear here.',
           )
@@ -371,20 +423,14 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         body.add(AskPager(items: pager));
       }
       if (needsAgents.isNotEmpty) {
-        body.add(const HomeLabel('Needs you'));
+        body.add(const MkIndexLabel('Needs you'));
         for (final a in needsAgents) {
-          body.add(MarkRow(
-            key: ValueKey('home-needs-${a.agent.id}'),
-            mark: agentFace(a.agent.id, 40),
-            title: a.agent.shortName,
-            time: a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
-            sub: a.line,
-            subColor: AppColors.fg2,
-            unread: unreadOf(a.agent),
-            unreadKey: ValueKey('home-unread-${a.agent.id}'),
-            onTap: () => open(a.agent),
-            onLongPress: hold(a.agent),
-          ));
+          body.add(agentRow(a,
+              rowKey: ValueKey('home-needs-${a.agent.id}'),
+              meta: 'Needs you',
+              state: MkState.needsYou,
+              unread: unreadOf(a.agent),
+              unreadKey: ValueKey('home-unread-${a.agent.id}')));
         }
       }
     }
@@ -392,58 +438,66 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
     if (f == HomeFilter.all && looseOpen + looseAsked > 0 && w.onOpenThreads != null) {
       body.add(const SizedBox(height: 8));
-      body.add(MarkRow(
+      body.add(MkIndexRow(
         key: const ValueKey('home-open-threads'),
-        mark: Container(
-          width: 40,
-          height: 40,
+        leading: Container(
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
               color: AppColors.surface2, shape: BoxShape.circle),
           child: Center(
-              child: AppIcon('list-checks', size: 20, color: AppColors.fg2)),
+              child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
         ),
         title: 'Open threads',
-        sub: looseAsked > 0
+        meta: looseAsked > 0
             ? '${looseOpen + looseAsked} open \u00b7 $looseAsked asked you'
             : '${looseOpen + looseAsked} open',
-        time: '${looseOpen + looseAsked}',
         onTap: w.onOpenThreads,
       ));
     }
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();
       if (tiles.isNotEmpty) {
-        body.add(HomeLabel('Working'));
+        body.add(const MkIndexLabel('Working'));
         final shown = _showAllWorking || f == HomeFilter.working
             ? tiles
             : tiles.take(4).toList();
-        body.add(AgentGrid(
-            cards: [for (final a in shown) card(a)],
-            onOpen: open,
-            onHold: holdTile));
+        for (final a in shown) {
+          body.add(agentRow(a,
+              rowKey: ValueKey('home-working-${a.agent.id}'),
+              meta: status(a),
+              state: MkState.working,
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
+        }
         if (shown.length < tiles.length) {
           body.add(TextLink('Show ${tiles.length - shown.length} more',
               () => setState(() => _showAllWorking = true)));
         }
       } else if (f == HomeFilter.working) {
-        empty = const EmptyState(
+        empty = const MkIndexEmpty(
+            mood: EmptyMood.resting,
             title: 'No agents working',
-            body: 'Agents show here while they work on something.',
-            mood: EmptyMood.resting);
+            body: 'Agents show here while they work on something.');
       }
     }
     if (f == HomeFilter.pinned) {
       if (pinned.isEmpty) {
-        empty = const EmptyState(
+        empty = const MkIndexEmpty(
             title: 'Nothing pinned yet',
-            body: 'Press and hold an agent to pin it here.',
-            mood: EmptyMood.fresh);
+            body: 'Press and hold an agent to pin it here.');
       } else {
-        body.add(HomeLabel('Pinned  ${pinned.length}'));
-        body.add(AgentGrid(
-            cards: [for (final a in pinned) card(a)],
-            onOpen: open,
-            onHold: holdTile));
+        body.add(MkIndexLabel('Pinned', count: pinned.length));
+        for (final a in pinned) {
+          body.add(agentRow(a,
+              rowKey: ValueKey('home-pinned-${a.agent.id}'),
+              meta: status(a),
+              state: a.state == CrewState.working
+                  ? MkState.working
+                  : a.state == CrewState.needsYou
+                      ? MkState.needsYou
+                      : MkState.idle,
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
+        }
       }
     }
     if (f == HomeFilter.all) {
@@ -463,20 +517,15 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       ];
       final rows = [
         for (final a in shownRecent)
-          MarkRow(
-            key: ValueKey('home-recent-${a.agent.id}'),
-            mark: agentFace(a.agent.id, 40),
-            title: a.agent.shortName,
-            time: a.activityMs == 0 ? null : relativeTime(a.activityMs ~/ 1000),
-            sub: a.line,
-            unread: a.agent.isLead ? 0 : unreadOf(a.agent),
-            unreadKey: ValueKey('home-unread-${a.agent.id}'),
-            onTap: () => open(a.agent),
-            onLongPress: hold(a.agent),
-          ),
+          agentRow(a,
+              rowKey: ValueKey('home-recent-${a.agent.id}'),
+              meta: '',
+              state: MkState.idle,
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent),
+              unreadKey: ValueKey('home-unread-${a.agent.id}')),
       ];
       if (rows.isNotEmpty) {
-        body.add(HomeLabel('Recent',
+        body.add(MkIndexLabel('Recent',
             trailing: finished > 0
                 ? Semantics(
                     button: true,
@@ -504,7 +553,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
-        body.add(const HomeLabel('Groups'));
+        body.add(const MkIndexLabel('Groups'));
         for (final g in groups) {
           final n = g.members.length;
           final active =
@@ -513,15 +562,23 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               DateTime.tryParse(g.lastEventAt ?? '')?.millisecondsSinceEpoch ??
                   0;
           final preview = (g.preview ?? '').trim();
-          body.add(MarkRow(
-            mark: GroupGlyph(size: 40, ids: g.faceIds, count: n),
+          final ago = at == 0 ? '' : relativeTime(at ~/ 1000);
+          body.add(MkIndexRow(
+            key: ValueKey('home-group-${g.id}'),
+            leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
-            time: at == 0 ? null : relativeTime(at ~/ 1000),
-            sub: preview.isNotEmpty
-                ? preview
-                : '$n ${n == 1 ? 'member' : 'members'} · $active active',
-            unread: g.unread,
-            unreadKey: ValueKey('group-unread-${g.id}'),
+            meta: [
+              if (ago.isNotEmpty) ago,
+              preview.isNotEmpty
+                  ? preview
+                  : '$n ${n == 1 ? 'member' : 'members'} · $active active',
+            ].join(' \u00b7 '),
+            trailing: g.unread > 0
+                ? MkUnreadBadge(
+                    count: g.unread, badgeKey: ValueKey('group-unread-${g.id}'))
+                : null,
+            semanticLabel:
+                '${g.title.isEmpty ? 'Group' : g.title}, ${g.unread} unread',
             onTap: w.onOpenGroup == null ? null : () => w.onOpenGroup!(g),
           ));
         }
@@ -554,7 +611,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         MkFillEmpty(child: empty)
       else
         SliverToBoxAdapter(
-            child: SizedBox(height: MK.bottomClearance(context) + 16)),
-    ]));
+            child: SizedBox(
+                height: MK.bottomClearance(context) +
+                    (w.onOpenLead != null ? 150 : 16))),
+    ]), composer: true);
   }
 }
