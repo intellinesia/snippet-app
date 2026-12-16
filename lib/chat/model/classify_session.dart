@@ -236,7 +236,11 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           lastDay = when;
           add(DayItem('$key-day', idx, when));
         }
-        add(UserTurnItem(key, idx, visibleText));
+        // A desk "now:" status ping is harness bookkeeping, not something the
+        // user said; show it as a quiet aside instead of a user bubble.
+        add(isDeskStatusPing(visibleText)
+            ? AgentReplyItem(key, idx, visibleText, quiet: true)
+            : UserTurnItem(key, idx, visibleText));
       case 'assistant_text':
         var reply = _s(e['text']).trim();
         if (idx + 1 < events.length &&
@@ -560,6 +564,14 @@ SharedArtifactItem? _sharedArtifact(
       kind: _s(artifact['kind']),
       url: _s(artifact['url']),
       to: _s(data?['to']));
+}
+
+/// The desk's periodic `now:` status steer: slots, open events, work sessions
+/// and the active-session list with message previews. It is transport state
+/// for the agent, so the transcript shows it dimmed rather than as a user turn.
+bool isDeskStatusPing(String text) {
+  final t = text.trimLeft();
+  return t.startsWith('now:') && t.contains('active_sessions');
 }
 
 String _s(dynamic v) => v?.toString() ?? '';
