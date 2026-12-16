@@ -705,9 +705,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     ));
   }
 
+  // Watches have their own section with status and error; listing failed
+  // ones here too rendered every failing watch twice.
   List<WakeEntry> get _wakeAttentionEntries => [
         for (final e in _entries)
-          if (e.type == WakeType.once || e.status == WakeStatus.failed) e
+          if (e.type != WakeType.watch &&
+              (e.type == WakeType.once || e.status == WakeStatus.failed))
+            e
       ];
 
   Widget _wakeAttentionSection() => Column(

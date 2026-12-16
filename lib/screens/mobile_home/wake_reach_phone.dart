@@ -48,7 +48,10 @@ class _PhoneWakePageState extends State<PhoneWakePage> {
             for (final x in book.once)
               if (x.owner == widget.owner) x
           ];
-          _watches = book.watches;
+          _watches = [
+            for (final x in book.watches)
+              if (x.owner == widget.owner) x
+          ];
         });
       }
     } catch (_) {}
