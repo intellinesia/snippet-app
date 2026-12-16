@@ -794,8 +794,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
         ),
       );
     }
-    final titleLine = SizedBox(
-      height: compact ? 22 : 16,
+    final titleLine = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: compact ? 22 : 16),
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Expanded(
           child: Text(widget.name,
@@ -872,8 +872,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
                     : Column(mainAxisSize: MainAxisSize.min, children: [
                         titleLine,
                         const SizedBox(height: 3),
-                        SizedBox(
-                          height: 15,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 15),
                           child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: statusChildren),

@@ -736,9 +736,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         AppIcon('folder', size: 12, color: AppColors.fg4),
         const SizedBox(width: 5),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 260),
+          constraints: BoxConstraints(
+              maxWidth:
+                  MediaQuery.textScalerOf(context).scale(1) > 1.5 ? 420 : 260),
           child: Text(text,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: sans(12, color: AppColors.fg3)),
         ),

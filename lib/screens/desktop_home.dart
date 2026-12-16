@@ -307,8 +307,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                 child: TapDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onAction,
-                  child: Text(action,
-                      style: sans(11.5, color: AppColors.fg3)),
+                  child: Text(action, style: sans(11.5, color: AppColors.fg3)),
                 ),
               ),
           ]),
@@ -467,17 +466,19 @@ class _HomeRowState extends State<_HomeRow> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            height: 54,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: _hover ? AppColors.hoverPlate : Colors.transparent,
               borderRadius: BorderRadius.circular(R.md),
             ),
             child: Row(children: [
-              SizedBox.square(dimension: 24, child: ClipOval(child: widget.leading)),
+              SizedBox.square(
+                  dimension: 24, child: ClipOval(child: widget.leading)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

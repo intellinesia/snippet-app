@@ -654,6 +654,13 @@ class _DesktopShellState extends State<DesktopShell>
   );
 
   bool _handleGlobalShortcuts(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _drawerOpen &&
+        !settingsOverlayOpen) {
+      _scaffoldKey.currentState?.closeDrawer();
+      return true;
+    }
     // The app behind the Settings modal stays inert; only its toggle passes.
     if (settingsOverlayOpen &&
         event.logicalKey != LogicalKeyboardKey.comma) {

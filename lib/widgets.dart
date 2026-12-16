@@ -2139,7 +2139,7 @@ class Bubble extends StatelessWidget {
                       ? const EdgeInsets.fromLTRB(15, 10, 15, 10)
                       : const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   decoration: BoxDecoration(
-                    color: kMobile ? AppColors.surface3 : AppColors.surface2,
+                    color: AppColors.surface3,
                     borderRadius: kMobile
                         ? BorderRadius.circular(22)
                         : BorderRadius.circular(R.of(8)),
