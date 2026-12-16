@@ -1949,7 +1949,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: health == true ? AppColors.diffAddFg : AppColors.fg4,
+                    color: health == true ? AppColors.ok : AppColors.fg4,
                     border: Border.all(color: AppColors.bg, width: 2),
                   ),
                 ),
@@ -1980,7 +1980,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                       child: Text('Active',
                           style: sans(11,
                               weight: FontWeight.w500,
-                              color: AppColors.diffAddFg)),
+                              color: AppColors.ok)),
                     ),
                   ],
                 ),
@@ -1996,7 +1996,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                     Text(status,
                         style: sans(11.5,
                             color: health == true
-                                ? AppColors.diffAddFg
+                                ? AppColors.ok
                                 : AppColors.fg3)),
                   ],
                 ),
@@ -2087,7 +2087,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: health == true ? AppColors.diffAddFg : AppColors.fg4,
+                color: health == true ? AppColors.ok : AppColors.fg4,
               ),
             ),
           ),
@@ -2112,7 +2112,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                     Text(status,
                         style: sans(11.5,
                             color: health == true
-                                ? AppColors.diffAddFg
+                                ? AppColors.ok
                                 : AppColors.fg3)),
                   ],
                 ),

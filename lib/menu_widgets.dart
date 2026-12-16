@@ -4,7 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import 'app_popover.dart';
-import 'mobile_kit/tokens.dart' show kAndroidLook;
+import 'mobile_kit/tokens.dart' show kAndroidLook, MK;
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -364,7 +364,7 @@ class AppSheetSurface extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
           child: ColoredBox(
-            color: color ?? const Color(0xB830302D),
+            color: color ?? MK.sheetFill,
             // The card already clears the home indicator.
             child: MediaQuery.removePadding(
               context: context,

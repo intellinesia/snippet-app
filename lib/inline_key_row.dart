@@ -57,8 +57,6 @@ class _InlineKeyRowState extends State<InlineKeyRow> {
         label: widget.label,
         icon: widget.icon,
         value: widget.keySet ? 'Set' : 'Not set',
-        valueColor:
-            widget.keySet || widget.optional ? null : AppColors.danger,
         enabled: !widget.busy,
         onTap: () => setState(() => _editing = true),
       );

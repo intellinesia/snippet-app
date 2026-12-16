@@ -176,7 +176,9 @@ class Pills<T> extends StatelessWidget {
         ]);
 }
 
-const _linkColor = Color(0xFF8AB4FF);
+// Palette link ink: the theme accent, same as ChatColors.action — never a
+// fixed hue, so it stays readable and on-palette in every theme.
+Color get _linkColor => AppColors.accent;
 
 final _codedLink = RegExp(
     r'`(\[[^\]`]+\]\((?:session|artifact|agent|thread|task|canvas):[^)\s`]+\))`');
