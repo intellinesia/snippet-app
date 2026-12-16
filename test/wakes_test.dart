@@ -252,6 +252,36 @@ void main() {
       expect(find.text('Revenue Scout'), findsOneWidget);
     });
 
+    phone('a watch with the soonest fire leads its owner section',
+        (tester) async {
+      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
+      c.named['hunt'] = WakeSchedule.fromJson(
+          wakeJson(owner: 'scout', name: 'hunt')..['next_run_at'] = nowSecs + 3600);
+      c.watchList = [
+        AgentWatch.fromJson({
+          'id': 'w-1',
+          'owner': 'scout',
+          'name': 'pin-scan',
+          'mode': 'poll',
+          'interval_minutes': 5,
+          'enabled': true,
+          'next_run_at': nowSecs + 300,
+        }),
+      ];
+      await _pump(tester, WakesScreen(client: c, embedded: true),
+          scroll: false);
+      final watchY =
+          tester.getTopLeft(find.byKey(const ValueKey('watch-w-1'))).dy;
+      final huntY = tester
+          .getTopLeft(find.byKey(const ValueKey('wake-wake-scout-hunt')))
+          .dy;
+      final defY = tester
+          .getTopLeft(find.byKey(const ValueKey('wake-wake-scout')))
+          .dy;
+      expect(watchY < huntY && huntY < defY, isTrue,
+          reason: 'watch=$watchY hunt=$huntY default=$defY');
+    });
+
     phone('a cancelled one-off stays in the list as cancelled', (tester) async {
       final c = FakeWakeClient();
       c.onceList = [

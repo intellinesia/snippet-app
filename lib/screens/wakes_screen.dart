@@ -299,15 +299,21 @@ class WakesScreenState extends State<WakesScreen> {
         for (final e in entries) {
           byOwner.putIfAbsent(e.owner, () => []).add(e);
         }
-        int rank(WakeEntry e) => !e.enabled || !e.status.live
-            ? 2
-            : e.type == WakeType.watch
+        // Same order as WakeEntry.list: live wakes by next fire, then
+        // paused, then ones that went; watches interleave with wakes.
+        int rank(WakeEntry e) => e.status.live
+            ? 0
+            : e.status == WakeStatus.paused
                 ? 1
-                : 0;
-        int time(WakeEntry e) => e.nextAt ?? 1 << 62;
+                : 2;
         int compareRows(WakeEntry x, WakeEntry y) {
           final r = rank(x).compareTo(rank(y));
-          return r != 0 ? r : time(x).compareTo(time(y));
+          if (r != 0) return r;
+          final an = x.nextAt, bn = y.nextAt;
+          if (an != null && bn != null) return an.compareTo(bn);
+          if (an != null) return -1;
+          if (bn != null) return 1;
+          return x.title.toLowerCase().compareTo(y.title.toLowerCase());
         }
 
         for (final rows in byOwner.values) {
@@ -317,8 +323,7 @@ class WakesScreenState extends State<WakesScreen> {
           ..sort((a, b) {
             final aa = byOwner[a]!.first;
             final bb = byOwner[b]!.first;
-            final r = rank(aa).compareTo(rank(bb));
-            return r != 0 ? r : time(aa).compareTo(time(bb));
+            return compareRows(aa, bb);
           });
         return page([
           for (final owner in owners) ...[

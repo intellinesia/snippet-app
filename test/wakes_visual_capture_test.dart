@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -164,5 +165,49 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       });
     }
+  }
+
+  // Desktop right-click menu on a wake row; the boundary wraps the whole
+  // app so the popup route is inside the shot.
+  for (final light in [false, true]) {
+    testWidgets('wakes desktop context menu capture', (t) async {
+      final now = DateTime(2026, 11, 26, 11, 44);
+      wakeClock = () => now;
+      addTearDown(() => wakeClock = DateTime.now);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1280, 800);
+      addTearDown(t.view.reset);
+      await t.runAsync(() => CharacterRoster.load());
+      await t.pumpWidget(RepaintBoundary(
+        key: const ValueKey('shot'),
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: WakesScreen(
+                client: _client(now.millisecondsSinceEpoch ~/ 1000),
+                embedded: true,
+                onBack: () {}),
+          ),
+        ),
+      ));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 150));
+      }
+      final row = find.byKey(const ValueKey('watch-pin'));
+      expect(row, findsOneWidget);
+      final gesture = await t.startGesture(t.getCenter(row),
+          buttons: kSecondaryMouseButton);
+      await gesture.up();
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Pause'), findsOneWidget);
+      await _shot(t,
+          'wakes-context-menu-desktop-${light ? 'light' : 'dark'}');
+      debugDefaultTargetPlatformOverride = null;
+    });
   }
 }
