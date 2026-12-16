@@ -2443,6 +2443,9 @@ class _PrFileDiffState extends State<PrFileDiff>
       _collapsed = true;
       _bodyFade.value = 0;
     }
+    if (!identical(old.lines, widget.lines)) {
+      _spans.clear();
+    }
   }
 
   void _toggleCollapsed() {

@@ -158,12 +158,14 @@ class _DialogActions extends StatelessWidget {
     required this.onConfirm,
     required this.onCancel,
     this.danger = false,
+    this.confirmEnabled = true,
   });
 
   final String confirmLabel;
   final VoidCallback onConfirm;
   final VoidCallback onCancel;
   final bool danger;
+  final bool confirmEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +187,7 @@ class _DialogActions extends StatelessWidget {
               confirmLabel,
               full: true,
               variant: variant,
+              disabled: !confirmEnabled,
               onTap: onConfirm,
             ),
           ),
@@ -196,7 +199,11 @@ class _DialogActions extends StatelessWidget {
         const Spacer(),
         Btn('Cancel', variant: BtnVariant.ghost, small: true, onTap: onCancel),
         SizedBox(width: S.s8),
-        Btn(confirmLabel, variant: variant, small: true, onTap: onConfirm),
+        Btn(confirmLabel,
+            variant: variant,
+            small: true,
+            disabled: !confirmEnabled,
+            onTap: onConfirm),
       ],
     );
   }
@@ -222,54 +229,104 @@ Future<bool> confirmAction(
       typedName: typedName,
     );
   }
-  Widget content(BuildContext ctx) => Column(
+  final result = await showPointPopover<bool>(
+    context,
+    point: lastPointerDown,
+    width: typedName == null ? 320 : 340,
+    maxHeight: typedName == null ? 220 : 280,
+    child: _ConfirmPopover(
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
+      danger: danger,
+      typedName: typedName,
+    ),
+  );
+  return result == true;
+}
+
+class _ConfirmPopover extends StatefulWidget {
+  const _ConfirmPopover({
+    required this.title,
+    required this.body,
+    required this.confirmLabel,
+    required this.danger,
+    this.typedName,
+  });
+
+  final String title;
+  final String body;
+  final String confirmLabel;
+  final bool danger;
+  final String? typedName;
+
+  @override
+  State<_ConfirmPopover> createState() => _ConfirmPopoverState();
+}
+
+class _ConfirmPopoverState extends State<_ConfirmPopover> {
+  final _c = TextEditingController();
+
+  bool get _ok =>
+      widget.typedName == null || _c.text.trim() == widget.typedName!.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    if (_ok) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = widget.typedName;
+    return Padding(
+      padding: EdgeInsets.all(S.s12),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.zero,
-            child: Text(body, style: TS.ui()),
+          Text(
+            widget.title,
+            style: sans(13, weight: FontWeight.w500, color: AppColors.fg1),
           ),
-          SizedBox(height: kMobile ? S.s20 : 18),
+          SizedBox(height: S.s4),
+          Text(widget.body, style: TS.ui()),
+          if (typed != null) ...[
+            SizedBox(height: S.s12),
+            Text(
+              'Type $typed to confirm',
+              style: sans(12.5, color: AppColors.fg2),
+            ),
+            SizedBox(height: S.s8),
+            AppField(
+              controller: _c,
+              hint: typed,
+              autofocus: true,
+              onSubmitted: (_) => _confirm(),
+            ),
+          ],
+          SizedBox(height: typed == null ? 18 : 14),
           _DialogActions(
-            confirmLabel: confirmLabel,
-            danger: danger,
-            onCancel: () => Navigator.pop(ctx, false),
-            onConfirm: () => Navigator.pop(ctx, true),
+            confirmLabel: widget.confirmLabel,
+            danger: widget.danger,
+            confirmEnabled: _ok,
+            onCancel: () => Navigator.pop(context, false),
+            onConfirm: _confirm,
           ),
         ],
-      );
-  final bool? result;
-  if (kMobile) {
-    result = await showAppSheet<bool>(
-      context,
-      title: title,
-      child: Builder(builder: content),
-    );
-  } else {
-    result = await showPointPopover<bool>(
-      context,
-      point: lastPointerDown,
-      width: 320,
-      maxHeight: 220,
-      child: Padding(
-        padding: EdgeInsets.all(S.s12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: sans(13, weight: FontWeight.w500, color: AppColors.fg1),
-            ),
-            SizedBox(height: S.s4),
-            Builder(builder: content),
-          ],
-        ),
       ),
     );
   }
-  return result == true;
 }
 
 /// A single-field text prompt (rename, etc.): a dialog on desktop, a bottom

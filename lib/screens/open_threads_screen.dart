@@ -109,21 +109,53 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
 
   List<String> get _states => _closed ? _closedStates : _activeStates;
 
+  Future<OpenThreadPage> _loadBucket(
+      String state, int wanted, String? owner, String? threadId) async {
+    final items = <OpenThread>[];
+    final seen = <String>{};
+    String? cursor;
+    OpenThreadCounts counts = const OpenThreadCounts();
+    var first = true;
+    while (items.length < wanted) {
+      final remaining = wanted - items.length;
+      final page = await widget.client.openThreads(
+        owner: owner,
+        threadId: threadId,
+        state: state,
+        cursor: cursor,
+        limit: remaining.clamp(1, 100),
+      );
+      if (first) {
+        counts = page.counts;
+        first = false;
+      }
+      for (final item in page.items) {
+        if (seen.add(item.id)) items.add(item);
+      }
+      cursor = page.nextCursor;
+      if (page.items.isEmpty || cursor == null) break;
+    }
+    return OpenThreadPage(items: items, nextCursor: cursor, counts: counts);
+  }
+
   Future<void> _load() async {
     final gen = ++_gen;
+    final states = _states;
+    final owner = _owner;
+    final threadId = _thread;
+    final wanted = {
+      for (final s in states)
+        s: (_buckets[s]?.items.length ?? 0) < 50
+            ? 50
+            : _buckets[s]!.items.length,
+    };
     try {
       final pages = await Future.wait([
-        for (final s in _states)
-          widget.client.openThreads(
-            owner: _owner,
-            threadId: _thread,
-            state: s,
-            limit: (_buckets[s]?.items.length ?? 0).clamp(50, 100),
-          )
+        for (final s in states) _loadBucket(s, wanted[s]!, owner, threadId),
       ]);
       if (!mounted || gen != _gen) return;
       setState(() {
-        for (final (i, s) in _states.indexed) {
+        for (final (i, s) in states.indexed) {
           final b = _buckets.putIfAbsent(s, _Bucket.new);
           b.items = pages[i].items;
           b.cursor = pages[i].nextCursor;
