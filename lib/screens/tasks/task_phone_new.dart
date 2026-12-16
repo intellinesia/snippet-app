@@ -94,12 +94,19 @@ class NewTaskController extends ChangeNotifier {
   }
 
   /// The session the chosen agent works in; Lead's for "Lead picks".
+  /// Prefers a live session over a settled one, then the most recent.
   String? _session() {
     final want = agentId ?? 'lead';
+    SessionInfo? best;
     for (final s in sessions) {
-      if (s.agentId == want) return s.id;
+      if (s.agentId != want) continue;
+      if (best == null ||
+          (!s.settled && best.settled) ||
+          (s.settled == best.settled && s.lastActive > best.lastActive)) {
+        best = s;
+      }
     }
-    return null;
+    return best?.id;
   }
 
   /// Files the task; true on success.

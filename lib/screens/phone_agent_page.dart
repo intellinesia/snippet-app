@@ -21,7 +21,6 @@ import 'mobile_home/agent_board_phone.dart';
 import 'mobile_home/agent_context_phone.dart';
 import 'mobile_home/wake_reach_phone.dart';
 import 'mobile_home/agents_home.dart';
-import 'agent_profile_sheet.dart';
 import 'group_messaging.dart' show openGroupThread, groupMemberName;
 import 'lead/coordination_agent_detail.dart';
 import 'session_list_row.dart' show projectLabel, sessionNeedsYou;
@@ -78,7 +77,8 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
   Map<String, InferenceProfile> _profiles = const {};
   List<GroupSummary> _groups = const [];
   Map<String, CoordinationAgent> _agents = const {};
-  int? _memory;
+  int _memory = 0;
+  bool _memoryReady = false;
   String? _reach;
 
   @override
@@ -98,11 +98,22 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
       }
     }).catchError((_) {});
     widget.client.memoryScopes().then((scopes) {
+      // The agent's own scope is the exact 'agent:<id>' key; a substring
+      // match pulls in unrelated project scopes.
       final m = scopes
-          .where((x) => x.kind == 'agent' && x.key.contains(a.id))
+          .where((x) =>
+              x.kind == 'agent' &&
+              (x.key == 'agent:${a.id}' || x.key == a.id))
           .firstOrNull;
-      if (mounted && m != null) setState(() => _memory = m.entries);
-    }).catchError((_) {});
+      if (mounted) {
+        setState(() {
+          _memory = m?.entries ?? 0;
+          _memoryReady = true;
+        });
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _memoryReady = true);
+    });
     widget.client.wakes().then((l) {
       final mine = l.wakes.where((w) => w.owner == a.id && w.enabled).toList();
       if (!mounted || mine.isEmpty) return;
@@ -128,24 +139,6 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
         for (final s in widget.sessions)
           if (s.displayAgentId == a.id) s
       ]..sort((x, y) => y.lastActive.compareTo(x.lastActive));
-
-  String get _machine {
-    final host = Uri.tryParse(widget.client.baseUrl)?.host ?? '';
-    return host.isEmpty ? 'This machine' : host;
-  }
-
-  void _openProfile() => unawaited(showAgentProfileSheet(
-        context,
-        client: widget.client,
-        agent: a,
-        sessions: _mine,
-        groups: _groups.length,
-        machine: _machine,
-        paused: _isPaused,
-        onAllSessions: widget.onAllSessions,
-        onPauseChanged: (p) => setState(() => _paused = p),
-        onDeleted: widget.onClose,
-      ));
 
   void _openContext(int tab) =>
       unawaited(Navigator.of(context).push(AppPageRoute(
@@ -223,8 +216,42 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
             client: widget.client, agent: a, name: _name));
       case 'pause':
         unawaited(_togglePause());
-      case 'rename' || 'delete':
-        _openProfile();
+      case 'rename':
+        unawaited(_rename());
+      case 'delete':
+        unawaited(_deleteAgent());
+    }
+  }
+
+  Future<void> _rename() async {
+    final full = a.fullName.trim().isEmpty ? a.id : a.fullName.trim();
+    final next = await promptText(context,
+        title: 'Nickname for $full',
+        initial: a.nickname ?? '',
+        hint: 'Leave empty to use the name');
+    if (next == null || next == (a.nickname ?? '') || !mounted) return;
+    try {
+      await widget.client
+          .setAgentNickname(a.id, next.isEmpty ? null : next);
+    } catch (e) {
+      if (mounted) toast(context, '$e', danger: true);
+    }
+  }
+
+  Future<void> _deleteAgent() async {
+    final name =
+        a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+    final ok = await confirmAction(context,
+        title: 'Delete $name?',
+        body: 'Its sessions stay; the agent, its desk and memory go.',
+        confirmLabel: 'Delete agent',
+        typedName: name.isEmpty ? null : name);
+    if (!ok || !mounted) return;
+    try {
+      await widget.client.deleteAgent(a.id);
+      widget.onClose();
+    } catch (e) {
+      if (mounted) toast(context, '$e', danger: true);
     }
   }
 
@@ -299,7 +326,9 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
         : (profile ?? '').isNotEmpty
             ? profile!
             : 'Default';
-    final notes = _memory ?? 0;
+    final notes = _memory;
+    final notesText =
+        _memoryReady ? '$notes ${notes == 1 ? 'note' : 'notes'}' : '…';
     final wakes = _wakeCount;
     final barH = an ? 64.0 : 56.0;
     // Board: the Message button sits 22 above the Android inset, the ask bar
@@ -349,11 +378,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
 
     final about = an
         ? MkList(children: [
-            _aboutRow(
-                'brain',
-                'Memory',
-                '$notes ${notes == 1 ? 'note' : 'notes'}',
-                () => _openContext(3)),
+            _aboutRow('brain', 'Memory', notesText, () => _openContext(3)),
             _aboutRow('repeat', 'Wakes',
                 wakes == 0 ? 'None' : '$wakes', _openWake),
             if (_reach != null && _reach!.isNotEmpty)
@@ -363,7 +388,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
             MkGroupRow(
                 icon: 'brain',
                 label: 'Memory',
-                value: '$notes ${notes == 1 ? 'note' : 'notes'}',
+                value: notesText,
                 onTap: () => _openContext(3)),
             MkGroupRow(
                 icon: 'repeat',

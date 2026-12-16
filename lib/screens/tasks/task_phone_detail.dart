@@ -71,35 +71,65 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       final r = await Future.wait<Object?>([
         _try(c.taskLog(widget.taskId)),
         _try(c.taskLinks(widget.taskId)),
-        _try(c.tasks()),
         _try(c.coordinationAgents()),
-        _try(c.sessions()),
         if (t.sessionId.isNotEmpty) _try(c.artifacts(t.sessionId)),
       ]);
       if (!mounted) return;
-      final tasks = (r[2] as List<TaskItem>?) ?? const [];
-      final agents = (r[3] as List<CoordinationAgent>?) ?? const [];
-      final ss = (r[4] as List<SessionInfo>?) ?? const [];
+      final lnk = (r[1] as TaskLinks?) ?? const TaskLinks();
+      // Only the blockers' titles are rendered; fetch each one instead of
+      // scanning the whole board for a titles map.
+      final blocked = lnk.blockedBy;
+      final blockerTitles = await Future.wait([
+        for (final b in blocked) _try(c.getTask(b).then((x) => x.title)),
+      ]);
+      if (!mounted) return;
+      final agents = (r[2] as List<CoordinationAgent>?) ?? const [];
       setState(() {
         task = t;
         log = (r[0] as List<BoardEntry>?) ?? const [];
-        links = (r[1] as TaskLinks?) ?? const TaskLinks();
-        titles = {for (final x in tasks) x.id: x.title};
+        links = lnk;
+        titles = {
+          for (var i = 0; i < blocked.length; i++)
+            blocked[i]: blockerTitles[i] ?? blocked[i],
+        };
         agentNames = {
           for (final a in agents)
             if (a.displayName.trim().isNotEmpty) a.id: a.displayName.trim(),
         };
-        sessions = {for (final s in ss) s.id: s};
-        results = r.length > 5
-            ? ((r[5] as List<ArtifactInfo>?) ?? const [])
-            : const [];
+        results = r.length > 3
+            ? ((r[3] as List<ArtifactInfo>?) ?? const <ArtifactInfo>[])
+            : const <ArtifactInfo>[];
         error = null;
       });
+      unawaited(_loadSessionRow());
     } catch (e) {
       if (mounted) setState(() => error = e);
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  /// The session row and owner name need one SessionInfo; take it from the
+  /// shared cache when warm and otherwise fetch the list without holding
+  /// the detail's first paint.
+  Future<void> _loadSessionRow() async {
+    final id = task?.sessionId ?? '';
+    if (id.isEmpty) return;
+    final known = knownSessions[id];
+    if (known != null) {
+      if (mounted) setState(() => sessions = {id: known});
+      return;
+    }
+    try {
+      final all = await widget.client.sessions();
+      if (!mounted) return;
+      for (final s in all) {
+        if (s.id == id) {
+          setState(() => sessions = {id: s});
+          return;
+        }
+      }
+    } catch (_) {}
   }
 
   bool get _canComplete => const {

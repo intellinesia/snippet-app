@@ -200,6 +200,9 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
           if (!mounted) return;
         }
       }
+    } catch (_) {
+      // A failed page ends the sweep; rows already loaded stay on screen.
+      if (mounted) toast(context, 'Could not load more tasks', danger: true);
     } finally {
       if (mounted) setState(() => _loadingAll = false);
     }

@@ -57,12 +57,15 @@ void main() {
         expect(find.text(shortPath('/home/me/proj')), findsOneWidget);
         await t.tap(find.text('Tasks'));
         await t.pump();
-        expect(find.text('Loading'), findsOneWidget);
+        // The stub client cannot reach a daemon, so the tab shows its
+        // error state with a retry instead of loading forever.
+        expect(find.text("Couldn't load tasks"), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
         await t.ensureVisible(find.text('Memory'));
         await t.pump();
         await t.tap(find.text('Memory'));
         await t.pump();
-        expect(find.text('No memory yet'), findsOneWidget);
+        expect(find.text("Couldn't load memory"), findsOneWidget);
         hmExpectTargets(t);
       });
     }

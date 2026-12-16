@@ -6,8 +6,10 @@ import '../../models.dart';
 import '../../motion_routes.dart';
 import '../memory_screen.dart' show MemoryScreen;
 import '../../theme.dart';
+import '../../widgets.dart';
 import '../phone_agent_page.dart' show shortPath;
 import '../shell_nav.dart' show sessionBusy;
+import '../tasks/task_phone_detail.dart' show openTaskPhoneDetail;
 import '../tasks/task_phone_list.dart' show PhoneTaskCard;
 import 'sessions_list_phone.dart' show SessionRowPhone;
 
@@ -35,24 +37,32 @@ class AgentContextPage extends StatefulWidget {
 class _AgentContextPageState extends State<AgentContextPage> {
   late int _tab = widget.initialTab;
   List<TaskItem>? _tasks;
+  bool _tasksFailed = false;
   List<MemoryScope> _memory = const [];
+  bool _memoryFailed = false;
   List<String> _wakes = const [];
 
   @override
   void initState() {
     super.initState();
+    _loadTasks();
     final c = widget.client, id = widget.agent.id;
-    c.tasks(agentId: id).then((t) {
-      if (mounted) setState(() => _tasks = t);
-    }).catchError((_) {});
     c.memoryScopes().then((m) {
       if (mounted) {
-        setState(() => _memory = [
-              for (final x in m)
-                if (x.key.contains(id)) x
-            ]);
+        setState(() {
+          // Agent memory lives under the exact 'agent:<id>' scope key; a
+          // substring match pulls in unrelated project scopes.
+          _memory = [
+            for (final x in m)
+              if (x.kind == 'agent' &&
+                  (x.key == 'agent:$id' || x.key == id)) x
+          ];
+          _memoryFailed = false;
+        });
       }
-    }).catchError((_) {});
+    }).catchError((_) {
+      if (mounted) setState(() => _memoryFailed = true);
+    });
     c.wakes().then((l) {
       if (mounted) {
         setState(() => _wakes = [
@@ -61,6 +71,15 @@ class _AgentContextPageState extends State<AgentContextPage> {
             ]);
       }
     }).catchError((_) {});
+  }
+
+  void _loadTasks() {
+    setState(() => _tasksFailed = false);
+    widget.client.tasks(agentId: widget.agent.id).then((t) {
+      if (mounted) setState(() => _tasks = t);
+    }).catchError((_) {
+      if (mounted) setState(() => _tasksFailed = true);
+    });
   }
 
   List<SessionInfo> get _mine => [
@@ -151,9 +170,18 @@ class _AgentContextPageState extends State<AgentContextPage> {
         return [f.isEmpty ? _note('No files yet') : _folderRows(f)];
       case 2:
         final t = _tasks;
-        if (t == null || t.isEmpty) {
-          return [_note(t == null ? 'Loading' : 'No tasks yet')];
+        if (t == null) {
+          return _tasksFailed
+              ? [
+                  EmptyState(
+                      icon: 'alert-circle',
+                      title: "Couldn't load tasks",
+                      body: 'Check that your Mac is on, then try again.',
+                      action: StateButton('Retry', onTap: _loadTasks))
+                ]
+              : [_note('Loading')];
         }
+        if (t.isEmpty) return [_note('No tasks yet')];
         return [
           MkList(children: [
             for (var i = 0; i < t.length; i++)
@@ -161,10 +189,12 @@ class _AgentContextPageState extends State<AgentContextPage> {
                   task: t[i],
                   owner: null,
                   last: i == t.length - 1,
-                  onTap: () {}),
+                  onTap: () =>
+                      openTaskPhoneDetail(context, widget.client, t[i].id)),
           ]),
         ];
       case 3:
+        if (_memoryFailed) return [_note("Couldn't load memory")];
         if (_memory.isEmpty) return [_note('No memory yet')];
         return [
           MkGroup(children: [
