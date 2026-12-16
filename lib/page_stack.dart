@@ -57,6 +57,7 @@ class PhonePageStack extends StatefulWidget {
     this.page,
     this.onBack,
     this.pageColor,
+    this.holdsSystemBack = true,
   });
 
   final Widget base;
@@ -69,6 +70,12 @@ class PhonePageStack extends StatefulWidget {
   final VoidCallback? onBack;
 
   final Color? pageColor;
+
+  /// While a page is open, hold a local history entry on the enclosing route
+  /// so system back (Android back, predictive back) closes the page through
+  /// [onBack] before anything below it pops. Turn off only when the owner
+  /// already routes system back to this page itself.
+  final bool holdsSystemBack;
 
   /// Outgoing base offset and dim at full cover, as in the motion spec.
   static const double parallax = 0.25;
@@ -85,10 +92,54 @@ class _PhonePageStackState extends State<PhonePageStack>
   late Widget? _shown = widget.page;
   double? _commitVelocity;
   bool _opening = true;
+  LocalHistoryEntry? _backEntry;
+  ModalRoute<Object?>? _backRoute;
+  bool _backSyncQueued = false;
+
+  bool get _wantsBack =>
+      widget.holdsSystemBack && widget.page != null && widget.onBack != null;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _queueBackSync();
+  }
+
+  // WHY: adding or removing an entry rebuilds the route, which must not
+  // happen while this subtree builds.
+  void _queueBackSync() {
+    if (_backSyncQueued) return;
+    _backSyncQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _backSyncQueued = false;
+      if (mounted) _syncBack();
+    });
+  }
+
+  void _syncBack() {
+    final held = _backEntry;
+    if (_wantsBack && held == null) {
+      final route = ModalRoute.of(context);
+      if (route == null) return;
+      late final LocalHistoryEntry entry;
+      entry = LocalHistoryEntry(onRemove: () {
+        if (!identical(_backEntry, entry)) return;
+        _backEntry = null;
+        if (mounted && widget.page != null) widget.onBack?.call();
+      });
+      _backEntry = entry;
+      _backRoute = route;
+      route.addLocalHistoryEntry(entry);
+    } else if (!_wantsBack && held != null) {
+      _backEntry = null;
+      held.remove();
+    }
+  }
 
   @override
   void didUpdateWidget(PhonePageStack old) {
     super.didUpdateWidget(old);
+    _queueBackSync();
     final page = widget.page;
     if (page != null) {
       _shown = page;
@@ -147,6 +198,18 @@ class _PhonePageStackState extends State<PhonePageStack>
 
   @override
   void dispose() {
+    final held = _backEntry;
+    final route = _backRoute;
+    _backEntry = null;
+    // WHY: a stale entry would swallow the next back; the route may itself
+    // be gone by the next frame.
+    if (held != null && route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive && (route.navigator?.mounted ?? false)) {
+          held.remove();
+        }
+      });
+    }
     _v.dispose();
     super.dispose();
   }

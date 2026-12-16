@@ -681,6 +681,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final agent = widget.agent;
     final inDetail = widget.mobileHome == MobileHome.agents && agent != null;
     return PhonePageStack(
+      // WHY: the shell's route history owns system back for the agent page.
+      holdsSystemBack: false,
       onBack: () => widget.onAgent(null),
       base: _selecting
           ? Column(
