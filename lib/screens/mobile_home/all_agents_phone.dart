@@ -152,12 +152,7 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
             onSelect: (f) => setState(() => _filter = f),
           );
     final children = <Widget>[
-      if (!_searching) ...[
-        // iPhone: the back button needs its own row above the large title.
-        if (!a) const SizedBox(height: 50),
-        const LargeTitle('All agents'),
-        chips,
-      ],
+      if (!_searching) chips,
     ];
     Widget? empty;
     void clear() => setState(_q.clear);

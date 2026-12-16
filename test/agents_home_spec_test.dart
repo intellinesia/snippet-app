@@ -174,7 +174,7 @@ void main() {
           for (final e in find.text('Agents').evaluate())
             (e.widget as Text).style!.fontSize
         ];
-        expect(sizes, contains(kAndroidLook ? 34 : 32));
+        expect(sizes, contains(mkCompactTitle().fontSize));
         report.add(
             'HOME w=$w s=$scale ask=$ask footer=$foot search=$search');
         sem.dispose();

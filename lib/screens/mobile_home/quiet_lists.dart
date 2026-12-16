@@ -48,9 +48,7 @@ class _QuietTasksScreenState extends State<QuietTasksScreen> {
   @override
   Widget build(BuildContext context) {
     final tasks = _tasks;
-    final children = <Widget>[
-      const LargeTitle('Tasks'),
-    ];
+    final children = <Widget>[];
     if (tasks == null) {
       children.add(_error == null
           ? Padding(

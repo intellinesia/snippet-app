@@ -9,7 +9,6 @@ import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/artifacts_screen.dart';
 import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
-import 'package:snippet/screens/mobile_home/collapsing_root.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -113,17 +112,17 @@ void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   group('search mode', () {
-    testWidgets('replaces the large title, autofocuses, keeps the chips',
+    testWidgets('replaces the compact header, autofocuses, keeps the chips',
         (t) async {
       await _pump(t, _sessionsScreen());
-      expect(find.byType(LargeTitle), findsOneWidget);
+      expect(find.byType(MkCompactHeader), findsOneWidget);
       expect(_input, findsNothing);
 
       await t.tap(find.bySemanticsLabel('Search'));
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
 
-      expect(find.byType(LargeTitle), findsNothing);
+      expect(find.byType(MkCompactHeader), findsNothing);
       expect(_input, findsOneWidget);
       expect(_focused(t), isTrue);
       // The filter in force stays pinned under the field.
@@ -164,7 +163,7 @@ void main() {
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
       expect(_input, findsNothing);
-      expect(find.byType(LargeTitle), findsOneWidget);
+      expect(find.byType(MkCompactHeader), findsOneWidget);
       // The filter chosen before searching is still the one in force.
       final sel = t.getSemantics(_chip('Working').first);
       expect(sel.flagsCollection.isSelected, Tristate.isTrue);
@@ -178,7 +177,7 @@ void main() {
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
       expect(_input, findsNothing);
-      expect(find.byType(LargeTitle), findsOneWidget);
+      expect(find.byType(MkCompactHeader), findsOneWidget);
     });
 
     testWidgets('closing search returns to the scroll position', (t) async {
@@ -260,7 +259,7 @@ void main() {
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
       expect(_input, findsNothing);
-      expect(find.byType(LargeTitle), findsOneWidget);
+      expect(find.byType(MkCompactHeader), findsOneWidget);
     });
 
     testWidgets('reopening mid-close focuses the field again', (t) async {
@@ -312,7 +311,7 @@ void main() {
               onOpenLead: () {}));
       await t.tap(find.bySemanticsLabel('Search'));
       await _keyboard(t);
-      expect(find.byType(LargeTitle), findsNothing);
+      expect(find.byType(MkCompactHeader), findsNothing);
       await t.enterText(_input, 'nobody');
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;

@@ -507,11 +507,9 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       MkAction('sliders-horizontal', 'Show', _openShow),
     ];
     final head = <Widget>[
-      if (!_searchOpen) ...[
-        const LargeTitle('Artifacts'),
-        // The kind capsule lives in search; a narrowed kind stays visible.
-        if (all.isNotEmpty && _kind != null) _phoneFilters(all.length),
-      ],
+      // The kind capsule lives in search; a narrowed kind stays visible.
+      if (!_searchOpen && all.isNotEmpty && _kind != null)
+        _phoneFilters(all.length),
     ];
     final composerGap = MkIndexComposer.clearance(context);
     final Widget list;

@@ -58,6 +58,10 @@ void main() {
         await tester.pumpWidget(_wrap(scale, _screen(_sessions)));
         await tester.pump();
         expect(tester.takeException(), isNull);
+        final t = tester.widget<Text>(find.text('Sessions').last);
+        expect(t.style!.fontSize, mkCompactTitle().fontSize);
+        expect(tester.getTopLeft(find.text('Sessions').last).dx,
+            inInclusiveRange(16, 20));
         for (final l in ['Filter', 'Search']) {
           final r = tester.getRect(find.bySemanticsLabel(l));
           expect(r.width, greaterThanOrEqualTo(kAndroidLook ? 48 : 44));

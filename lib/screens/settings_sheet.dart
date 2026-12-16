@@ -316,6 +316,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     return MkPage(
       title: 'Settings',
       onBack: _close,
+      compact: true,
       actions: [
         MkAction(_searchOpen ? 'x' : 'search',
             _searchOpen ? 'Close search' : 'Search settings', _toggleSearch),

@@ -99,9 +99,9 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         final title = tester.getTopLeft(find.text('Tasks').last);
-        // Title follows the kit's large title (size and inset owned there).
+        // Title follows the kit's compact header (size and inset owned there).
         expect(tester.widget<Text>(find.text('Tasks').last).style!.fontSize,
-            mkLargeTitle().fontSize);
+            mkCompactTitle().fontSize);
         expect(title.dx, inInclusiveRange(16, 20));
         // All carries no capsule; search holds it.
         expect(find.bySemanticsLabel(RegExp('^Mine, ')), findsNothing);

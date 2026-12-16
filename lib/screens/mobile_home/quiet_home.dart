@@ -286,7 +286,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             !sessionBusy(s) && !sessionNeedsYou(s) && s.lastActive >= dayStart)
         .length;
 
-    const bar = LargeTitle('Agents');
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
         actions: [
@@ -324,7 +323,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
       return root(MkScrollList(
         empty: empty,
-        children: [bar, if (w.offline != null) w.offline!],
+        children: [if (w.offline != null) w.offline!],
       ));
     }
 
@@ -595,7 +594,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     return root(CustomScrollView(slivers: [
       SliverList(
         delegate: SliverChildListDelegate([
-          bar,
           if (w.offline != null) w.offline!,
           // Board: the shared filter group, counts on Working and Needs you.
           MkFilterGroup<HomeFilter>(

@@ -212,9 +212,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
               ),
             ),
           ]),
-        )
-      else if (!_searching)
-        const LargeTitle('Sessions'),
+        ),
       // The capsule filter lives in search mode; a non-All pick stays
       // visible so the narrowing is never hidden.
       if (all.isNotEmpty &&
