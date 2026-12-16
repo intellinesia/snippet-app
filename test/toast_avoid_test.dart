@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
 import 'package:snippet/mochi.dart';
@@ -102,9 +103,9 @@ void main() {
             'Settings': find.bySemanticsLabel('Settings'),
             'Avatar': find.ancestor(
                 of: find.byType(AgentMochi).first,
-                matching: find.byType(MarkRow)),
+                matching: find.byType(MkIndexRow)),
             'CanvasReview': find.ancestor(
-                of: find.text('Canvas review'), matching: find.byType(MarkRow)),
+                of: find.text('Canvas review'), matching: find.byType(MkIndexRow)),
           },
     ),
     'sessions': (
@@ -115,9 +116,7 @@ void main() {
             onNew: () {},
           ),
       () => {
-            'NewSessionPill': find.ancestor(
-                of: find.text('New session'),
-                matching: find.byType(InkWell)),
+            'StartSession': find.bySemanticsLabel('Start a session'),
           },
     ),
     'artifacts': (
@@ -125,7 +124,7 @@ void main() {
       () => {
             'Search': find.bySemanticsLabel('Search'),
             'Show': find.bySemanticsLabel('Show'),
-            'AllChip': find.bySemanticsLabel(RegExp('^All, ')),
+            'Composer': find.bySemanticsLabel('Start a canvas'),
             'Back': find.byTooltip('Back'),
             'Row1': find.text('Pricing board'),
             'Row2': find.text('QA doc'),

@@ -17,7 +17,6 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../mobile_kit.dart';
-import 'artifact_placeholder.dart';
 import 'artifact_viewer.dart' show ArtifactViewer;
 import 'tasks/task_common.dart' show TaskEmptyNote;
 
@@ -59,6 +58,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   String? _kind;
   bool _creating = false;
   bool _searchOpen = false;
+  final _openFolds = <String>{};
   // Phone search text; the desktop field keeps its own.
   final _phoneQ = TextEditingController();
   // Desktop: the previewed artifact, and whether its pane takes the width.
@@ -505,49 +505,55 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     final actions = [
       MkAction('search', 'Search', () => setState(() => _searchOpen = true)),
       MkAction('sliders-horizontal', 'Show', _openShow),
-      MkAction('plus', 'New canvas', () {
-        if (!_creating) _newCanvas();
-      }),
     ];
     final head = <Widget>[
       if (!_searchOpen) ...[
         const LargeTitle('Artifacts'),
-        if (all.isNotEmpty) _phoneFilters(all.length),
+        // The kind capsule lives in search; a narrowed kind stays visible.
+        if (all.isNotEmpty && _kind != null) _phoneFilters(all.length),
       ],
     ];
+    final composerGap = MkIndexComposer.clearance(context);
     final Widget list;
     if (_error != null || _all == null || shown.isEmpty) {
-      list = MkScrollList(empty: _body(shown), children: head);
+      list = MkScrollList(
+          empty: _body(shown), bottom: composerGap, children: head);
     } else {
-      final rows = (shown.length + 1) ~/ 2;
-      list = ListView.builder(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.only(bottom: MK.bottomClearance(context)),
-        itemCount: rows + 1,
-        itemBuilder: (_, i) {
-          if (i == 0) {
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [...head, SizedBox(height: a ? 8 : 6)]);
+      final body = <Widget>[...head];
+      for (final (label, items) in _sections(shown)) {
+        body.add(MkIndexLabel(label));
+        for (final run in _folds(items)) {
+          if (run.length == 1) {
+            body.add(_artifactRow(run.first));
+            continue;
           }
-          final l = shown[(i - 1) * 2];
-          final r =
-              (i - 1) * 2 + 1 < shown.length ? shown[(i - 1) * 2 + 1] : null;
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: IntrinsicHeight(
-              child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _card(l)),
-                    const SizedBox(width: 12),
-                    Expanded(child: r == null ? const SizedBox() : _card(r)),
-                  ]),
-            ),
-          );
-        },
+          final key = '${run.first.kind}|${run.first.session}|${run.first.id}';
+          final open = _openFolds.contains(key);
+          body.add(_foldRow(run, open: open, onTap: () => setState(() {
+                if (!_openFolds.remove(key)) _openFolds.add(key);
+              })));
+          if (open) body.addAll([for (final c in run) _artifactRow(c)]);
+        }
+      }
+      list = ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.only(bottom: composerGap),
+        children: body,
       );
     }
+    final sheet = MkIndexSheet(
+      child: Stack(fit: StackFit.expand, children: [
+        list,
+        // An empty page offers its one extended FAB instead (section 7).
+        if (_all?.isEmpty != true)
+          MkIndexComposerDock(
+          child: MkIndexComposer(
+              hint: 'Start a canvas',
+              enabled: !_creating,
+              onTap: _newCanvas),
+        ),
+      ]),
+    );
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -579,10 +585,179 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               MkIconButton(
                   icon: x.icon, label: x.label, onTap: x.onTap, bare: !a)
           ],
-          child: list,
+          child: sheet,
         ),
       ),
     );
+  }
+
+  /// Time sections for the phone list, newest first.
+  static List<(String, List<ArtifactCard>)> _sections(List<ArtifactCard> l) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    String bucket(ArtifactCard c) {
+      final t = c.updatedAt?.toLocal();
+      if (t == null) return 'Older';
+      if (now.difference(t).inMinutes < 60) return 'Last hour';
+      if (!t.isBefore(today)) return 'Earlier today';
+      if (!t.isBefore(today.subtract(const Duration(days: 1)))) {
+        return 'Yesterday';
+      }
+      return 'Older';
+    }
+
+    final out = <(String, List<ArtifactCard>)>[];
+    for (final c in l) {
+      final b = bucket(c);
+      if (out.isEmpty || out.last.$1 != b) out.add((b, []));
+      out.last.$2.add(c);
+    }
+    return out;
+  }
+
+  /// Repeat renders fold: three or more same-kind artifacts from one
+  /// session in a row become one stacked row.
+  static List<List<ArtifactCard>> _folds(List<ArtifactCard> l) {
+    final out = <List<ArtifactCard>>[];
+    for (final c in l) {
+      final last = out.isEmpty ? null : out.last;
+      if (last != null &&
+          !c.isCanvas &&
+          c.session != null &&
+          last.first.session == c.session &&
+          last.first.kind == c.kind) {
+        last.add(c);
+      } else {
+        out.add([c]);
+      }
+    }
+    return [
+      for (final run in out)
+        if (run.length >= 3) run else ...[for (final c in run) [c]]
+    ];
+  }
+
+  static String _author(ArtifactCard c) =>
+      c.author == null ? '' : (c.author == 'user' ? 'You' : c.author!);
+
+  static String _tileIcon(ArtifactCard c) => switch (c.kind) {
+        'canvas' => 'grid',
+        'image' => 'image',
+        'pdf' => 'pdf',
+        'document' => 'file-text',
+        _ => switch (c.subkind) {
+            'video' => 'play',
+            'code' || 'html' => 'file-code',
+            _ => 'file',
+          },
+      };
+
+  /// The 46 preview tile: the thumbnail when there is one, else the kind
+  /// glyph on a tonal square.
+  Widget _tile(ArtifactCard c) {
+    final glyph = Center(
+        child: AppIcon(_tileIcon(c), size: 22, color: AppColors.fg2));
+    return Container(
+      width: 46,
+      height: 46,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+          color: AppColors.surface2, borderRadius: BorderRadius.circular(12)),
+      child: (c.thumbUrl ?? '').isEmpty
+          ? glyph
+          : Image(
+              image: widget.client.canvasImage(c.thumbUrl!, rev: c.rev),
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              errorBuilder: (_, __, ___) => glyph,
+            ),
+    );
+  }
+
+  Widget _artifactRow(ArtifactCard c) {
+    final meta = [
+      c.kindLabel,
+      if (_author(c).isNotEmpty) _author(c),
+      if (c.updatedAt != null) _ago(c.updatedAt!),
+    ].join(' \u00b7 ');
+    return MkIndexRow(
+      key: ValueKey('artifact-${c.id}'),
+      leading: SizedBox(width: 46, height: 46, child: _tile(c)),
+      title: c.displayTitle,
+      meta: meta,
+      semanticLabel: 'Open ${c.kindLabel.toLowerCase()} ${c.displayTitle}, '
+          '$meta',
+      onTap: () => openArtifactCard(context, widget.client, c),
+    );
+  }
+
+  /// A folded run: the tile stacked over a second, "7 videos", the run's
+  /// author and age span, a chevron that opens it in place.
+  Widget _foldRow(List<ArtifactCard> run,
+      {required bool open, required VoidCallback onTap}) {
+    final first = run.first;
+    final noun = switch (_tileIcon(first)) {
+      'play' => 'videos',
+      'image' => 'images',
+      'pdf' => 'PDFs',
+      'file-text' => 'documents',
+      _ => 'files',
+    };
+    final times = [
+      for (final c in run)
+        if (c.updatedAt != null) _ago(c.updatedAt!)
+    ];
+    final span = times.isEmpty
+        ? ''
+        : times.first == times.last
+            ? times.first
+            : '${times.first}\u2013${times.last}';
+    final meta = [
+      '${run.length} $noun',
+      if (_author(first).isNotEmpty) _author(first),
+      if (span.isNotEmpty) span,
+    ].join(' \u00b7 ');
+    final title = _runTitle(run);
+    return MkIndexRow(
+      key: ValueKey('artifact-fold-${first.id}'),
+      leading: SizedBox(
+        width: 46,
+        height: 46,
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: 5,
+            right: 5,
+            top: -5,
+            height: 20,
+            child: Container(
+                decoration: BoxDecoration(
+                    color: AppColors.surface3,
+                    borderRadius: BorderRadius.circular(10))),
+          ),
+          _tile(first),
+        ]),
+      ),
+      title: title,
+      meta: meta,
+      trailing: AppIcon(open ? 'chevron-down' : 'chevron-right',
+          size: 18, color: AppColors.fg3),
+      semanticLabel: '$title, $meta, ${open ? 'expanded' : 'collapsed'}',
+      onTap: onTap,
+    );
+  }
+
+  /// The shared title of a run: the common word prefix, else the newest.
+  static String _runTitle(List<ArtifactCard> run) {
+    final words = [for (final c in run) c.displayTitle.split(' ')];
+    var n = 0;
+    while (words.every((w) => w.length > n && w[n] == words.first[n])) {
+      n++;
+    }
+    final common = words.first
+        .take(n)
+        .join(' ')
+        .replaceAll(RegExp(r'[\s\-\u2013\u2014:\u00b7]+$'), '');
+    return common.length >= 4 ? common : run.first.displayTitle;
   }
 
   // The board shows All, Documents, Images and Canvases; PDFs and Files are
@@ -647,81 +822,6 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     return '${d.inDays}d';
   }
 
-  /// One grid card: a 150 preview, the title over two lines, kind and age.
-  /// Android wraps it in a tonal container with 24 corners.
-  Widget _card(ArtifactCard c) {
-    final a = kAndroidLook;
-    final meta = [
-      c.kindLabel,
-      if (c.updatedAt != null) _ago(c.updatedAt!),
-    ].join(' · ');
-    final detail = [
-      c.kindLabel,
-      if (c.rev > 0) 'r${c.rev}',
-      if (c.author != null) c.author == 'user' ? 'You' : c.author!,
-      if (c.updatedAt != null) formatCanvasRelativeTime(c.updatedAt!),
-    ].join(' · ');
-    final fallback =
-        c.kind == 'document' ? const _DocLines() : _placeholder(c);
-    final thumb = (c.thumbUrl ?? '').isEmpty
-        ? fallback
-        : Image(
-            image: widget.client.canvasImage(c.thumbUrl!, rev: c.rev),
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            errorBuilder: (_, __, ___) => fallback,
-          );
-    final pad = EdgeInsets.symmetric(horizontal: a ? 6 : 0);
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 150,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(a ? 18 : 16)),
-          child: thumb,
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: pad,
-          child: Text(c.displayTitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: sans(13.5,
-                  weight: W.label, height: 1.3, color: AppColors.fg1)),
-        ),
-        const SizedBox(height: 3),
-        Padding(
-          padding: pad,
-          child: Text(meta,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12, color: AppColors.fg4, tabular: true)),
-        ),
-      ],
-    );
-    return Semantics(
-      button: true,
-      label: 'Open ${c.kindLabel.toLowerCase()} ${c.displayTitle}, $detail',
-      excludeSemantics: true,
-      child: TapDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openArtifactCard(context, widget.client, c),
-        child: a
-            ? Container(
-                padding: const EdgeInsets.fromLTRB(6, 6, 6, 12),
-                decoration: BoxDecoration(
-                    color: AppColors.surface1,
-                    borderRadius: BorderRadius.circular(MK.cardRadius)),
-                child: body,
-              )
-            : body,
-      ),
-    );
-  }
-
   Widget _quietNote(String icon, String title, String body, {Widget? action}) {
     return Center(
       child: Padding(
@@ -755,38 +855,37 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                 _query = '';
               }));
     }
-    final create = StateButton('New canvas',
-        key: const ValueKey('empty-new-canvas'),
-        onTap: _creating ? null : _newCanvas);
     if (_all!.isEmpty) {
-      return EmptyState(
-          icon: 'layers',
+      return MkIndexEmpty(
           title: 'No artifacts yet',
-          body: 'Canvases, documents and files agents share will gather here.',
-          action: create);
+          body: 'Canvases, documents and files agents share gather here.',
+          actionLabel: 'Start a canvas',
+          actionKey: const ValueKey('empty-new-canvas'),
+          onAction: _creating ? null : _newCanvas);
     }
     return switch (_kind) {
-      'canvas' => EmptyState(
+      'canvas' => MkIndexEmpty(
           title: 'No canvases yet',
           body: 'Start one to sketch a plan or a board, or ask an agent.',
-          mood: EmptyMood.fresh,
-          action: create),
-      'document' => const EmptyState(
+          actionLabel: 'Start a canvas',
+          actionKey: const ValueKey('empty-new-canvas'),
+          onAction: _creating ? null : _newCanvas),
+      'document' => const MkIndexEmpty(
+          mood: EmptyMood.resting,
           title: 'No documents yet',
-          body: 'Documents agents write will appear here.',
-          mood: EmptyMood.fresh),
-      'image' => const EmptyState(
+          body: 'Documents agents write will appear here.'),
+      'image' => const MkIndexEmpty(
+          mood: EmptyMood.resting,
           title: 'No images yet',
-          body: 'Screenshots and images agents share will appear here.',
-          mood: EmptyMood.fresh),
-      'pdf' => const EmptyState(
+          body: 'Screenshots and images agents share will appear here.'),
+      'pdf' => const MkIndexEmpty(
+          mood: EmptyMood.resting,
           title: 'No PDFs yet',
-          body: 'PDFs agents share will appear here.',
-          mood: EmptyMood.fresh),
-      _ => EmptyState(
+          body: 'PDFs agents share will appear here.'),
+      _ => MkIndexEmpty(
+          mood: EmptyMood.resting,
           title: 'No ${label.toLowerCase()} yet',
-          body: 'Files agents share will appear here.',
-          mood: EmptyMood.fresh),
+          body: 'Files agents share will appear here.'),
     };
   }
 
@@ -977,49 +1076,6 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       ),
     );
   }
-}
-
-/// A document without a rendered page: a few quiet text lines.
-class _DocLines extends StatelessWidget {
-  const _DocLines();
-  @override
-  Widget build(BuildContext context) {
-    Widget bar(double f, {Color? c}) => FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: f,
-          child: Container(
-            height: 6,
-            margin: const EdgeInsets.only(bottom: 7),
-            decoration: BoxDecoration(
-                color: c ?? AppColors.surface3,
-                borderRadius: BorderRadius.circular(3)),
-          ),
-        );
-    return Container(
-      color: Color.lerp(AppColors.bg, AppColors.surface1, 0.5),
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        bar(0.6, c: Color.lerp(AppColors.surface3, AppColors.fg4, 0.25)),
-        bar(1),
-        bar(0.85),
-        bar(1),
-        bar(0.7),
-        bar(0.9),
-      ]),
-    );
-  }
-}
-
-/// A card with no picture: the folded-page placeholder carrying its type.
-/// Files record their path as the author, which names the extension.
-Widget _placeholder(ArtifactCard c) {
-  final author = c.author ?? '';
-  final name = author.contains('/') ? author : c.title;
-  return Center(
-      child: ArtifactPlaceholder(
-          kind: c.subkind.isNotEmpty ? c.subkind : c.kind,
-          name: name,
-          width: 60));
 }
 
 /// Phone: the New canvas sheet. It rides on the keyboard, name field first

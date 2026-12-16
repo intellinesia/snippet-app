@@ -306,6 +306,9 @@ void main() {
         ));
         await t.pump();
         expect(t.takeException(), isNull);
+        // The capsule filter lives in search mode.
+        await t.tap(find.bySemanticsLabel('Search'));
+        await t.pump();
         expect(find.textContaining('Needs you'), findsNothing);
         final allChip = t.getRect(find.bySemanticsLabel('All, 1'));
         final doneChip = t.getRect(find.bySemanticsLabel('Done, 1'));

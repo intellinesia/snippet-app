@@ -97,6 +97,16 @@ void _spec(String name, Future<void> Function(WidgetTester) body) {
   });
 }
 
+
+Finder _rowsKeyed(String prefix) => find.byWidgetPredicate((w) =>
+    w is MkIndexRow &&
+    (w.key as ValueKey?)?.value.toString().startsWith(prefix) == true);
+
+List<String> _rowIds(WidgetTester t, String prefix) => [
+      for (final e in _rowsKeyed(prefix).evaluate())
+        (e.widget.key! as ValueKey<String>).value.substring(prefix.length)
+    ];
+
 void main() {
   final report = <String>[];
   tearDownAll(() {
@@ -127,11 +137,9 @@ void main() {
             scale);
         hmExpectTargets(t);
         final content = w - 32;
-        // Working agents scroll sideways as 150 wide tiles.
-        final cards = find.byType(MkWorkingTile);
+        // Working agents are quiet index rows, four before the expander.
+        final cards = _rowsKeyed('home-working-');
         expect(cards, findsNWidgets(4));
-        final c0 = t.getSize(cards.first);
-        expect(c0.width, 150);
         // Board: one connected filter group, four options, 44 targets
         // (48 on Android, which this harness runs as).
         final group = find.byType(MkFilterGroup<HomeFilter>);
@@ -155,19 +163,20 @@ void main() {
         expect(search, Size(icon, icon));
         expect(settings, Size(icon, icon));
         final foot = 'none';
-        for (final r in find.byType(MarkRow).evaluate()) {
+        for (final r in find.byType(MkIndexRow).evaluate()) {
           expect(t.getSize(find.byWidget(r.widget)).height,
               greaterThanOrEqualTo(60));
           expect(t.getSize(find.byWidget(r.widget)).width, w);
         }
-        expect(find.byType(MarkRow).evaluate().length, lessThanOrEqualTo(4));
+        expect(_rowsKeyed('home-recent-').evaluate().length,
+            lessThanOrEqualTo(4));
         final sizes = [
           for (final e in find.text('Agents').evaluate())
             (e.widget as Text).style!.fontSize
         ];
         expect(sizes, contains(kAndroidLook ? 34 : 32));
         report.add(
-            'HOME w=$w s=$scale card=$c0 ask=$ask footer=$foot search=$search');
+            'HOME w=$w s=$scale ask=$ask footer=$foot search=$search');
         sem.dispose();
       });
 
@@ -245,7 +254,7 @@ void main() {
       await t.tap(find.bySemanticsLabel('Needs you'));
       await t.pumpAndSettle(const Duration(milliseconds: 500));
       expect(t.takeException(), isNull);
-      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.byType(MkIndexEmpty), findsOneWidget);
       expect(find.byType(EmptyMochi), findsOneWidget);
       expect(find.byType(MkEmpty), findsNothing);
       expect(find.text('Nothing needs you'), findsOneWidget);

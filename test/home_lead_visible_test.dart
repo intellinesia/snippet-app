@@ -59,6 +59,16 @@ Future<List<String>> _pump(WidgetTester tester,
   return opened;
 }
 
+
+Finder _rowsKeyed(String prefix) => find.byWidgetPredicate((w) =>
+    w is MkIndexRow &&
+    (w.key as ValueKey?)?.value.toString().startsWith(prefix) == true);
+
+List<String> _rowIds(WidgetTester t, String prefix) => [
+      for (final e in _rowsKeyed(prefix).evaluate())
+        (e.widget.key! as ValueKey<String>).value.substring(prefix.length)
+    ];
+
 void main() {
   const workers = ['ana', 'bo', 'cy', 'di'];
 
@@ -72,7 +82,7 @@ void main() {
     ]);
     expect(find.text('lead'), findsOneWidget);
     final rows = find.byWidgetPredicate((w) =>
-        w is MarkRow &&
+        w is MkIndexRow &&
         (w.key as ValueKey?)?.value.toString().startsWith('home-recent-') ==
             true);
     final ids = [
@@ -99,19 +109,15 @@ void main() {
     ]);
     expect(find.text('lead'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-recent-lead')), findsNothing);
-    final grid = find.byType(AgentGrid);
-    expect(grid, findsOneWidget);
-    final cards = tester.widget<AgentGrid>(grid).cards;
-    expect(cards.first.agent.id, 'lead');
-    expect(cards.length, 4);
+    final ids = _rowIds(tester, 'home-working-');
+    expect(ids.first, 'lead');
+    expect(ids.length, 4);
     await tester.tap(find.text('lead'));
     expect(opened, ['lead-session']);
     debugDefaultTargetPlatformOverride = null;
   });
-  Iterable<String> gridIds(WidgetTester tester) => [
-        for (final g in tester.widgetList<AgentGrid>(find.byType(AgentGrid)))
-          for (final c in g.cards) c.agent.id
-      ];
+  Iterable<String> gridIds(WidgetTester tester) =>
+      _rowIds(tester, 'home-working-');
 
   testWidgets('delegating: the hero card is Lead\'s only surface on All',
       (tester) async {

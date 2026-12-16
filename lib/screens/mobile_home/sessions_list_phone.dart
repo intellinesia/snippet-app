@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,7 +6,8 @@ import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
-import '../session_list_row.dart' show projectLabel, sessionNeedsYou;
+import '../session_list_row.dart'
+    show projectLabel, sessionNeedsYou;
 import '../shell_nav.dart' show sessionBusy;
 import 'collapsing_root.dart';
 
@@ -41,7 +40,6 @@ String _sub(SessionInfo s) {
 
 class SessionsListPrefs {
   static const sortKey = 'sessions_sort_name';
-  static const groupKey = 'sessions_group_folder';
 }
 
 class QuietSessionsScreen extends StatefulWidget {
@@ -79,7 +77,6 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
   SessionsFilter _filter = SessionsFilter.all;
   bool _searching = false;
   bool _byName = false;
-  bool _group = true;
   final _q = TextEditingController();
 
   @override
@@ -89,7 +86,6 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
       if (!mounted) return;
       setState(() {
         _byName = p.getBool(SessionsListPrefs.sortKey) ?? false;
-        _group = p.getBool(SessionsListPrefs.groupKey) ?? true;
       });
     }).catchError((_) {});
   }
@@ -104,7 +100,6 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(SessionsListPrefs.sortKey, _byName);
-      await p.setBool(SessionsListPrefs.groupKey, _group);
     } catch (_) {}
   }
 
@@ -136,15 +131,9 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
                   opt('Name', _byName, () => _byName = true),
                 ]),
                 MkGroup(flush: true, header: 'Show', children: [
-                  MkGroupRow(
-                    label: 'Group by folder',
-                    chevron: false,
-                    trailing: MkToggle(
-                        value: _group,
-                        label: 'Group by folder',
-                        onChanged: (v) => apply(() => _group = v)),
-                    onTap: () => apply(() => _group = !_group),
-                  ),
+                  for (final f in SessionsFilter.values)
+                    opt(_filterLabel(f), _filter == f,
+                        () => _filter = f),
                 ]),
               ]);
             }));
@@ -161,6 +150,17 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         SessionsFilter.needs => sessionNeedsYou(s),
         SessionsFilter.done => sessionDone(s),
       };
+
+  /// Day bucket for the All sections: today, yesterday, then older.
+  static String _dayBucket(int lastActive) {
+    final d = DateTime.fromMillisecondsSinceEpoch(lastActive * 1000);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    if (day == today) return 'Earlier today';
+    if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
+    return 'Older';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +215,11 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         )
       else if (!_searching)
         const LargeTitle('Sessions'),
-      if (all.isNotEmpty && !_searching) chips,
+      // The capsule filter lives in search mode; a non-All pick stays
+      // visible so the narrowing is never hidden.
+      if (all.isNotEmpty &&
+          (_filter != SessionsFilter.all || _searching))
+        chips,
     ];
 
     Widget? empty;
@@ -234,30 +238,34 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
               filter: _filter,
               onNew: widget.onNew,
             );
-    } else if (_group) {
-      final groups = <String, List<SessionInfo>>{};
-      for (final s in shown) {
-        groups.putIfAbsent(projectLabel(s), () => []).add(s);
+    } else if (_filter == SessionsFilter.all) {
+      // All: needs-you first, then working, then the day buckets.
+      void section(String label, List<SessionInfo> items) {
+        if (items.isEmpty) return;
+        children.add(MkIndexLabel(label, count: items.length));
+        children.add(_rows(items, names));
       }
-      final keys = groups.keys.toList()
-        ..sort((a, b) => groups[b]!
-            .map((s) => s.lastActive)
-            .reduce(math.max)
-            .compareTo(groups[a]!.map((s) => s.lastActive).reduce(math.max)));
-      for (final k in keys) {
-        children.add(MkSection(k));
-        final rows = groups[k]!;
-        children.add(MkList(children: [
-          for (var i = 0; i < rows.length; i++)
-            _row(rows[i], names, last: i == rows.length - 1),
-        ]));
+
+      section('Needs you',
+          [for (final s in shown) if (sessionNeedsYou(s)) s]);
+      section('Working',
+          [for (final s in shown) if (sessionBusy(s) && !sessionNeedsYou(s)) s]);
+      final rest = [
+        for (final s in shown)
+          if (!sessionBusy(s) && !sessionNeedsYou(s)) s
+      ];
+      for (final b in ['Earlier today', 'Yesterday', 'Older']) {
+        section(b, [for (final s in rest) if (_dayBucket(s.lastActive) == b) s]);
       }
     } else {
-      children.add(MkList(children: [
-        for (var i = 0; i < shown.length; i++)
-          _row(shown[i], names, last: i == shown.length - 1),
-      ]));
+      children.add(_rows(shown, names));
     }
+    // An empty page offers its one extended FAB instead (section 7).
+    final composer = widget.onNew == null || widget.selecting || all.isEmpty
+        ? null
+        : MkIndexComposerDock(
+            child: MkIndexComposer(
+                hint: 'Start a session', onTap: widget.onNew));
     return CollapsingRoot(
       title: 'Sessions',
       searchBar: _searching && !widget.selecting
@@ -274,7 +282,17 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
           MkIconTap('search', 'Search', () => setState(() => _searching = true)),
         ],
       ],
-      child: MkScrollList(empty: empty, children: children),
+      child: MkIndexSheet(
+        child: Stack(fit: StackFit.expand, children: [
+          MkScrollList(
+              empty: empty,
+              bottom: composer == null
+                  ? null
+                  : MkIndexComposer.clearance(context),
+              children: children),
+          if (composer != null) composer,
+        ]),
+      ),
     );
   }
 
@@ -284,13 +302,18 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         _q.clear();
       });
 
-  Widget _row(SessionInfo s, Map<String, String> names, {required bool last}) {
+  // A section's rows build together, as the folder groups did.
+  Widget _rows(List<SessionInfo> l, Map<String, String> names) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final s in l) _row(s, names)]);
+
+  Widget _row(SessionInfo s, Map<String, String> names) {
     final sel = widget.selecting && widget.selected.contains(s.id);
-    return SessionRowPhone(
+    return SessionIndexRow(
       session: s,
+      owner: _agentName(s, names),
       selecting: widget.selecting,
       selected: sel,
-      last: last,
       onTap: () =>
           widget.selecting ? widget.onToggle?.call(s) : widget.onOpenSession(s),
       onLongPress: widget.onSessionActions == null || widget.selecting
@@ -340,6 +363,107 @@ class _ChipRow extends StatelessWidget {
         ],
         selected: filter,
         onSelect: onSelect,
+      ),
+    );
+  }
+}
+
+/// Index-family session row (spec section 3): title, then owner, mono
+/// branch and the +/- diff in the diff tokens, with one status glyph at the
+/// right edge. Amber only when the user must act.
+class SessionIndexRow extends StatelessWidget {
+  const SessionIndexRow({
+    super.key,
+    required this.session,
+    required this.owner,
+    required this.onTap,
+    this.onLongPress,
+    this.selecting = false,
+    this.selected = false,
+  });
+  final SessionInfo session;
+  final String owner;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool selecting, selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session;
+    final needs = sessionNeedsYou(s);
+    final busy = sessionBusy(s) && !needs;
+    final failed = sessionFailed(s) && !needs && !busy;
+    final title = sessionRowTitle(s);
+    final branch = (s.branch ?? '').trim();
+    final where = branch.isNotEmpty ? branch : projectLabel(s);
+    final ch = s.changes ?? s.totalChanges;
+    final hasDiff = ch != null && (ch.added > 0 || ch.removed > 0);
+    final dot = TextSpan(
+        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg4));
+    String n(int v) => v.toString().replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+    final meta = TextSpan(children: [
+      TextSpan(text: owner),
+      dot,
+      TextSpan(
+          text: where,
+          style: branch.isNotEmpty ? mono(13, color: AppColors.fg3) : null),
+      if (needs) ...[
+        dot,
+        TextSpan(text: 'needs you', style: TextStyle(color: MK.amber)),
+      ] else if (failed) ...[
+        dot,
+        const TextSpan(text: 'stopped, needs a restart'),
+      ] else if (hasDiff) ...[
+        if (ch.added > 0) ...[
+          dot,
+          TextSpan(
+              text: '+${n(ch.added)}',
+              style: TextStyle(color: AppColors.diffAddFg)),
+        ],
+        if (ch.removed > 0) ...[
+          dot,
+          TextSpan(
+              text: '\u2212${n(ch.removed)}',
+              style: TextStyle(color: AppColors.diffDelFg)),
+        ],
+      ] else if (busy) ...[
+        dot,
+        const TextSpan(text: 'no changes yet'),
+      ],
+    ]);
+
+    final Widget glyph = selecting
+        ? AppIcon(selected ? 'check-circle' : 'circle',
+            size: 22,
+            color: selected ? AppColors.fg1 : AppColors.fg3,
+            filled: selected)
+        : MkStateMark(
+            needs
+                ? MkState.needsYou
+                : busy
+                    ? MkState.working
+                    : failed
+                        ? MkState.failed
+                        : MkState.done,
+            size: 20);
+    final stateWord = needs
+        ? 'Needs you'
+        : busy
+            ? 'Working'
+            : failed
+                ? 'Failed'
+                : 'Completed';
+    return Semantics(
+      selected: selected,
+      child: MkIndexRow(
+        title: title,
+        metaWidget: meta,
+        trailing: glyph,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        semanticLabel: '$title, $stateWord, $owner, $where',
       ),
     );
   }
@@ -525,14 +649,13 @@ class _Empty extends StatelessWidget {
               ),
             SessionsFilter.all => ('Nothing here', 'No sessions to show.'),
           };
-    return EmptyState(
+    return MkIndexEmpty(
       title: head,
       mood: none ? EmptyMood.fresh : EmptyMood.resting,
       character: none ? '01' : '14',
       body: sub,
-      action: none && onNew != null
-          ? StateButton('New session', onTap: onNew)
-          : null,
+      actionLabel: none && onNew != null ? 'Start a session' : null,
+      onAction: onNew,
     );
   }
 }

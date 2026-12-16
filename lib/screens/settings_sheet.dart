@@ -55,20 +55,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
   ('This device', [SettingsPage.appearance]),
 ];
 
-// Android rows carry one short line; iPhone rows stay single-line.
-const Map<SettingsPage, String> _phoneSub = {
-  SettingsPage.models: 'Models and their keys',
-  SettingsPage.routing: 'Which model does which work',
-  SettingsPage.accounts: 'Subscriptions and rotation',
-  SettingsPage.usage: 'Tokens and limits',
-  SettingsPage.memory: 'What agents remember',
-  SettingsPage.wakes: 'When agents wake on their own',
-  SettingsPage.vault: 'Secrets agents can use',
-  SettingsPage.webSearch: 'Let agents read the web',
-  SettingsPage.voice: 'Voice notes and transcription',
-  SettingsPage.appearance: 'Theme, accent and fonts',
-};
-
 const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.models: 'bot',
   SettingsPage.routing: 'zap',
@@ -149,10 +135,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
       put(SettingsPage.accounts, '$n');
     }).catchError((_) {});
     c
-        .getUsage(since: DateTime.now().subtract(const Duration(days: 7)))
+        .getUsage(
+            since: DateTime(DateTime.now().year, DateTime.now().month,
+                DateTime.now().day))
         .then((u) {
       final t = u.providers.fold<int>(0, (a, p) => a + p.totalTokens);
-      put(SettingsPage.usage, '${_compact(t)} this week');
+      put(SettingsPage.usage, '${_compact(t)} today');
     }).catchError((_) {});
     c.wakeBook().then((b) {
       put(SettingsPage.wakes,
@@ -162,6 +150,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
       put(SettingsPage.vault, '${v.length}');
     }).catchError((_) {});
   }
+
+  // Only values that say something real sit at the row's right edge.
+  static const _shownValues = {
+    SettingsPage.usage,
+    SettingsPage.vault,
+    SettingsPage.appearance,
+  };
 
   static String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
@@ -303,15 +298,15 @@ class _SettingsSheetState extends State<SettingsSheet> {
         container: true,
         explicitChildNodes: true,
         label: group,
-        child: MkGroup(
+        child: MkSeamBlock(
           header: group,
           children: [
             for (final p in pages)
-              MkGroupRow(
+              MkSeamRow(
                 key: Key('settings-sheet-row-${p.name}'),
                 label: _label(p),
-                subtitle: kAndroidLook ? _phoneSub[p] : null,
                 icon: _phoneIcon[p] ?? settingsPageIcon(p),
+                value: _shownValues.contains(p) ? _values[p] : null,
                 onTap: () => _open(p),
               ),
           ],
@@ -489,67 +484,14 @@ class _MachineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = active;
-    final name = m == null ? 'No machine' : m.label;
-    // The address lives on the Machines page.
-    final sub = m == null ? 'Connect a machine' : 'Connected';
-    return Semantics(
-      button: true,
-      label: 'Machines, $name, $sub',
-      excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Material(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(MK.groupRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            splashFactory:
-                kAndroidLook ? InkRipple.splashFactory : NoSplash.splashFactory,
-            highlightColor: AppColors.fg1.withValues(alpha: 0.04),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-                child: Row(children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface3,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                        child: AppIcon('monitor',
-                            size: 20, color: AppColors.fg2)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: mkRowTitle()),
-                        const SizedBox(height: 2),
-                        Text(sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(13, color: AppColors.fg3)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  AppIcon('chevron-right', size: 14, color: AppColors.fg4),
-                ]),
-              ),
-            ),
-          ),
-        ),
+    return MkSeamBlock(children: [
+      MkSeamRow(
+        label: m == null ? 'No machine' : m.label,
+        icon: 'monitor',
+        value: m == null ? 'Connect' : 'Connected',
+        onTap: onTap,
       ),
-    );
+    ]);
   }
 }
 

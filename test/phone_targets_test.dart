@@ -41,14 +41,18 @@ void main() {
       final Size chip;
       final Size fresh;
       if (phone) {
-        // MkFilterGroup segment: 36 face inside a 44 hit area; the count
-        // rides in the same text run ("All, 1").
+        // The kind capsule lives in search; open it to measure a segment.
+        await tester.tap(find.bySemanticsLabel('Search'));
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
         chip = tester.getSize(find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.button == true &&
             (w.properties.label ?? '').startsWith('All')));
+        // The composer is the page's one creation.
         fresh = tester.getSize(find.byWidgetPredicate((w) =>
-            w is Semantics && w.properties.label == 'New canvas'));
+            w is Semantics && w.properties.label == 'Start a canvas'));
       } else {
         // Desktop filter chips are PaneRow.pill (28) high.
         chip = tester.getSize(find

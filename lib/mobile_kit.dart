@@ -3,6 +3,7 @@ library;
 
 export 'mobile_kit/cards.dart';
 export 'mobile_kit/chrome.dart';
+export 'mobile_kit/index.dart';
 export 'mobile_kit/controls.dart';
 export 'mobile_kit/lists.dart';
 export 'mobile_kit/morph.dart';

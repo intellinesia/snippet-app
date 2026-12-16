@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/screens/mobile_home/sessions_list_phone.dart';
 import 'package:snippet/theme.dart';
 
@@ -33,6 +32,21 @@ Widget _wrap(double scale, Widget home) => MaterialApp(
 Widget _screen(List<SessionInfo> l) => QuietSessionsScreen(
     sessions: l, agents: const [], onOpenSession: (_) {}, onNew: () {});
 
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _pick(WidgetTester tester, String filter) async {
+  await tester.tap(find.bySemanticsLabel('Filter'));
+  await _frames(tester);
+  await tester.tap(find.text(filter).last);
+  await _frames(tester);
+  await tester.tapAt(const Offset(5, 5));
+  await _frames(tester);
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final w in [360.0, 393.0, 430.0]) {
@@ -44,57 +58,59 @@ void main() {
         await tester.pumpWidget(_wrap(scale, _screen(_sessions)));
         await tester.pump();
         expect(tester.takeException(), isNull);
-        final t = tester.widget<Text>(find.text('Sessions').last);
-        expect(t.style!.fontSize, 34);
-        expect(tester.getTopLeft(find.text('Sessions').last).dx, 20);
-        // Connected filter group: segments at least 44 high, tight gaps.
-        final chipAll = tester.getRect(find.bySemanticsLabel('All, 4'));
-        expect(chipAll.height, greaterThanOrEqualTo(44));
-        final chipW = tester.getRect(find.bySemanticsLabel('Working, 1'));
-        expect(chipW.left - chipAll.right, lessThanOrEqualTo(4));
         for (final l in ['Filter', 'Search']) {
           final r = tester.getRect(find.bySemanticsLabel(l));
           expect(r.width, greaterThanOrEqualTo(kAndroidLook ? 48 : 44));
           expect(r.height, greaterThanOrEqualTo(kAndroidLook ? 48 : 44));
         }
-        expect(tester.getRect(find.bySemanticsLabel('Search')).right, w - 4);
-        expect(tester.getRect(find.bySemanticsLabel('Filter')).right, w - 52);
-        // Rows.
-        final rows = find.byType(SessionRowPhone);
+        // All carries no chips: needs-you, working, then day sections.
+        expect(find.byType(MkFilterGroup<SessionsFilter>), findsNothing);
+        expect(find.text('Needs you  1', findRichText: true), findsOneWidget);
+        expect(find.text('Working  1', findRichText: true), findsOneWidget);
+        // Rows: quiet index rows, title at the 20 gutter, one glyph.
+        final rows = find.byType(SessionIndexRow);
         expect(rows, findsNWidgets(4));
         for (final e in rows.evaluate()) {
           final r = tester.getRect(find.byElementPredicate((x) => x == e));
-          expect(r.height, greaterThanOrEqualTo(60));
-          expect(r.width, kAndroidLook ? w - 32 : w);
+          expect(r.height, greaterThanOrEqualTo(64));
+          expect(r.width, w);
         }
+        expect(tester.getTopLeft(find.text('Wire the wake')).dx, 20);
         // Title never "Untitled session"; fallback names the folder.
         expect(find.text('Untitled session'), findsNothing);
         expect(find.text('New session in snippet-mobile-all'), findsOneWidget);
-        // Board: title after the state mark, iPhone gutter + 24 slot + 12
-        // gap, Android tile inset 32 + 40 slot + 14 gap.
-        expect(tester.getTopLeft(find.text('Wire the wake')).dx,
-            kAndroidLook ? 32 + 40 + 14 : MK.gutter + 24 + 12);
-        // Group label.
-        expect(find.text('snippet-mobile-all'), findsNWidgets(2)); // group label + sub
-        // Needs you row: amber word only; failed row carries the word.
-        expect(find.text('Needs you'), findsOneWidget); // row; the chip is rich text
-        expect(find.text('Failed - feat/wake'), findsOneWidget);
+        // Meta: owner, mono branch; failed rows say what to do.
+        String meta(String title) => tester
+            .widgetList<RichText>(find.descendant(
+                of: find.ancestor(
+                    of: find.text(title), matching: find.byType(MkIndexRow)),
+                matching: find.byType(RichText)))
+            .map((r) => r.text.toPlainText())
+            .join('|');
+        expect(meta('Wire the wake'), contains('snippet · feat/wake'));
+        expect(meta('Broke'), contains('stopped, needs a restart'));
+        expect(meta('Ask me'), contains('needs you'));
+        // The composer replaces the New session pill.
+        expect(find.bySemanticsLabel('Start a session'), findsOneWidget);
       });
     }
   }
 
-  testWidgets('chip counts and filters', (tester) async {
+  testWidgets('filter sheet narrows and shows the capsule', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 852);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_wrap(1, _screen(_sessions)));
     await tester.pump();
+    await _pick(tester, 'Done');
+    expect(find.byType(SessionIndexRow), findsNWidgets(2));
+    // A narrowed list keeps its capsule visible, with counts.
     expect(find.bySemanticsLabel('Working, 1'), findsOneWidget);
     expect(find.bySemanticsLabel('Needs you, 1'), findsOneWidget);
-    expect(find.bySemanticsLabel('Done, 2'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Done, 2'));
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^All, 4')));
     await tester.pump();
-    expect(find.byType(SessionRowPhone), findsNWidgets(2));
+    expect(find.byType(SessionIndexRow), findsNWidgets(4));
+    expect(find.byType(MkFilterGroup<SessionsFilter>), findsNothing);
   });
 
   testWidgets('empty states', (tester) async {
@@ -105,30 +121,13 @@ void main() {
     await tester.pump();
     expect(find.text('No sessions'), findsOneWidget);
     expect(find.text('Start one from a folder on your Mac.'), findsOneWidget);
+    expect(find.byType(MkIndexEmpty), findsOneWidget);
+    expect(find.byType(MkExtendedFab), findsOneWidget);
     await tester.pumpWidget(_wrap(1, _screen([_sessions[1]])));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Working, 0'));
-    await tester.pump();
+    await _pick(tester, 'Working');
     expect(find.text('Nothing working'), findsOneWidget);
     expect(find.text('Sessions show here while an agent is on them.'),
         findsOneWidget);
-  });
-
-  testWidgets('filter sheet persists group by folder', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(393, 852);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_wrap(1, _screen(_sessions)));
-    await tester.pump();
-    await tester.tap(find.bySemanticsLabel('Filter'));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Recent activity'), findsOneWidget);
-    expect(find.text('Group by folder'), findsOneWidget);
-    tester.widget<MkToggle>(find.byType(MkToggle)).onChanged!(false);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pump(const Duration(milliseconds: 400));
-    // Grouping off: the folder label is gone, only the sub line remains.
-    expect(find.text('snippet-mobile-all'), findsOneWidget);
   });
 }

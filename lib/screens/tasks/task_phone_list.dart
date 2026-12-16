@@ -95,7 +95,7 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     final groups = <(String, List<TaskItem>)>[
       ('Needs you', [for (final t in shown) if (taskWaitsOnUser(t.status)) t]),
       (
-        'Open',
+        'In progress',
         [
           ...of({TaskStatus.inProgress}),
           ...of({TaskStatus.todo})
@@ -104,21 +104,22 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     ];
 
     final showChips = widget.stateBody == null && all.isNotEmpty;
+    // The scope capsule lives in search; a narrowed scope stays visible.
     final children = <Widget>[
       if (!_searching) ...[
-        _head(),
-        if (showChips) _chips(all),
+        LargeTitle(widget.title),
+        if (showChips && _scope != TaskScope.all) _chips(all),
       ],
     ];
     Widget? empty;
     if (widget.stateBody != null) {
       empty = widget.stateBody;
     } else if (all.isEmpty) {
-      empty = EmptyState(
-        icon: 'list',
+      empty = MkIndexEmpty(
         title: 'No tasks yet',
-        body: 'Ask an agent to create one, or add your own.',
-        action: StateButton('New task', onTap: widget.onNew),
+        body: 'Ask an agent to file one, or add your own.',
+        actionLabel: 'File a task',
+        onAction: widget.onNew,
       );
     } else if (shown.isEmpty) {
       empty = _q.text.trim().isNotEmpty
@@ -130,8 +131,8 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
                 TaskScope.agents => 'Agents',
               },
               onClear: () => setState(_q.clear))
-          : EmptyState(
-              icon: 'list',
+          : MkIndexEmpty(
+              mood: EmptyMood.resting,
               title: 'Nothing here',
               body: _scope == TaskScope.agents
                   ? 'No tasks created by agents.'
@@ -141,11 +142,11 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
       for (final (label, items) in groups) {
         if (items.isEmpty) continue;
         children.add(_label(label, items.length));
-        children.add(_rows(items));
+        children.addAll(_rows(items));
       }
       if (done.isNotEmpty) {
         children.add(_label('Completed', done.length));
-        children.add(_rows(done));
+        children.addAll(_rows(done));
       }
       final more = [
         for (final s in TaskStatus.values)
@@ -176,14 +177,25 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
       searchContext: showChips ? _chips(all) : null,
       actions: [
         ...widget.actions,
-        // Board: Android carries search in the top bar; iPhone has none.
-        if (kAndroidLook)
-          MkIconTap(
-              'search', 'Search', () => setState(() => _searching = true)),
+        // Search carries the scope capsule, so both platforms need it.
+        MkIconTap('search', 'Search', () => setState(() => _searching = true)),
       ],
-      child: PullToRefresh(
-        onRefresh: widget.onRefresh,
-        child: MkScrollList(empty: empty, children: children),
+      child: MkIndexSheet(
+        child: Stack(fit: StackFit.expand, children: [
+          PullToRefresh(
+            onRefresh: widget.onRefresh,
+            child: MkScrollList(
+                empty: empty,
+                bottom: MkIndexComposer.clearance(context),
+                children: children),
+          ),
+          // An empty page offers its one extended FAB instead (section 7).
+          if (all.isNotEmpty || widget.stateBody != null)
+            MkIndexComposerDock(
+              child: MkIndexComposer(
+                  hint: 'File a task for Lead', onTap: widget.onNew),
+            ),
+        ]),
       ),
     );
   }
@@ -208,30 +220,10 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     }
   }
 
-  // Title row: the large title with the New task split button beside it.
-  Widget _head() => Padding(
-        padding: const EdgeInsets.only(right: 16),
-        child: Row(children: [
-          Expanded(child: LargeTitle(widget.title)),
-          // Board: the split button sits 2 off the title centre, below on
-          // Android and above on iPhone.
-          Padding(
-            padding: kAndroidLook
-                ? const EdgeInsets.only(top: 4)
-                : const EdgeInsets.only(bottom: 4),
-            child: MkSplitButton(
-              label: 'New task',
-              icon: 'plus',
-              onTap: widget.onNew,
-            ),
-          ),
-        ]),
-      );
-
-  // Only Completed carries a count on the board.
   Widget _label(String t, int n) => KeyedSubtree(
         key: ValueKey('group-$t'),
-        child: MkSection(t, trailing: t == 'Completed' ? '$n' : null),
+        child: MkIndexLabel(t,
+            count: n, dot: t == 'Needs you' ? MK.amber : null),
       );
 
   Widget _chips(List<TaskItem> all) {
@@ -251,19 +243,15 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     );
   }
 
-  Widget _rows(List<TaskItem> items) => MkList(children: [
-        for (var i = 0; i < items.length; i++)
-          _row(items[i], last: i == items.length - 1),
-      ]);
+  List<Widget> _rows(List<TaskItem> items) => [for (final t in items) _row(t)];
 
-  Widget _row(TaskItem t, {bool last = false}) {
+  Widget _row(TaskItem t) {
     final o = taskOwnerAgent(t, widget.sessions, widget.agentNames);
-    return PhoneTaskCard(
+    return TaskIndexRow(
       key: ValueKey('t-${t.id}'),
       task: t,
       owner: o?.name,
       ownerId: o?.id,
-      last: last,
       onTap: () => widget.onOpen(t),
     );
   }
@@ -305,6 +293,81 @@ class _FoldRow extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Index-family task row (spec section 3): title, then the owner's face,
+/// owner, the reason it sits where it does and its age. One right-edge
+/// glyph: the amber hand only where the user must act. Priority shows only
+/// when it is High, so the constant Low is gone.
+class TaskIndexRow extends StatelessWidget {
+  const TaskIndexRow(
+      {super.key,
+      required this.task,
+      required this.owner,
+      required this.onTap,
+      this.ownerId});
+  final TaskItem task;
+  final String? owner;
+  final String? ownerId;
+  final VoidCallback onTap;
+
+  static String reason(TaskStatus s, {required bool owned}) => switch (s) {
+        TaskStatus.inReview => 'waiting on your approval',
+        TaskStatus.blocked => 'blocked on you',
+        TaskStatus.failed => 'failed, needs your call',
+        TaskStatus.inProgress => 'working',
+        TaskStatus.todo => owned ? 'up next' : 'unassigned',
+        TaskStatus.done => 'done',
+        TaskStatus.cancelled => 'cancelled',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final t = task;
+    final needs = taskWaitsOnUser(t.status);
+    final time = shortAgo(t.updatedAt);
+    final finished =
+        t.status == TaskStatus.done || t.status == TaskStatus.cancelled;
+    final why = reason(t.status, owned: owner != null);
+    final id = ownerId;
+    final dot = TextSpan(
+        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg4));
+    final parts = <InlineSpan>[];
+    void add(InlineSpan sp) {
+      if (parts.isNotEmpty) parts.add(dot);
+      parts.add(sp);
+    }
+
+    if (t.status == TaskStatus.todo && owner == null) {
+      add(const TextSpan(text: 'Up next'));
+    }
+    if (owner != null) add(TextSpan(text: owner));
+    add(TextSpan(text: why));
+    if (!finished && t.priority >= 2) {
+      add(TextSpan(text: 'High', style: TextStyle(color: AppColors.fg2)));
+    }
+    if (time.isNotEmpty) add(TextSpan(text: time));
+    final meta = TextSpan(children: [
+      if (id != null && id.isNotEmpty) ...[
+        WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: ExcludeSemantics(child: AgentMochi(id, size: 16))),
+        dot,
+      ],
+      ...parts,
+    ]);
+    final glyph = needs
+        ? AppIcon('hand', size: 22, color: MK.amber)
+        : TaskGlyph(t.status, size: 20);
+    return MkIndexRow(
+      title: t.title,
+      metaWidget: meta,
+      trailing: glyph,
+      onTap: onTap,
+      semanticLabel: '${t.title}, '
+          '${needs ? 'needs you, ' : ''}${owner == null ? '' : '$owner, '}$why',
+    );
+  }
 }
 
 /// One task row, built like a session row: the state mark leads, title

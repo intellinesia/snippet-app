@@ -140,9 +140,10 @@ void main() {
     testWidgets('clear empties the query and keeps focus; close restores',
         (t) async {
       await _pump(t, _sessionsScreen());
-      await t.tap(_chip('Working').first);
-      await _settle(t);
+      // The capsule filter lives in search mode.
       await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
+      await t.tap(_chip('Working').first);
       await _settle(t);
 
       expect(_clear, findsNothing);
@@ -381,6 +382,8 @@ void main() {
 
     testWidgets('Sessions filter empty names the filter', (t) async {
       await _pump(t, _sessionsScreen([_session('a', 'Done thing')]));
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
       await t.tap(_chip('Working').first);
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
@@ -412,6 +415,8 @@ void main() {
               client: _Client([
             {'id': 'd1', 'kind': 'document', 'title': 'Notes'}
           ])));
+      await t.tap(find.bySemanticsLabel('Search'));
+      await _settle(t);
       await t.tap(find.text('Canvases'));
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
@@ -441,7 +446,7 @@ void main() {
         (t) async {
       final client = _Client(const []);
       await _pump(t, ArtifactsScreen(client: client));
-      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await t.tap(find.bySemanticsLabel('Start a canvas').first);
       await _settle(t);
       await _keyboard(t);
       expect(find.byType(AlertDialog), findsNothing);
@@ -465,12 +470,12 @@ void main() {
     testWidgets('typed name is used; Cancel creates nothing', (t) async {
       final client = _Client(const []);
       await _pump(t, ArtifactsScreen(client: client));
-      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await t.tap(find.bySemanticsLabel('Start a canvas').first);
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('new-canvas-cancel')));
       await _settle(t);
       expect(client.created, isEmpty);
-      await t.tap(find.bySemanticsLabel('New canvas').first);
+      await t.tap(find.bySemanticsLabel('Start a canvas').first);
       await _settle(t);
       await t.enterText(
           find.byKey(const ValueKey('new-canvas-name')), 'Launch plan');

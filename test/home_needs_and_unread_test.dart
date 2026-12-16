@@ -157,6 +157,16 @@ CoordinationEvent _event(String peer, String actorKind, String body) =>
       'payload': {'body': body},
     });
 
+
+Finder _rowsKeyed(String prefix) => find.byWidgetPredicate((w) =>
+    w is MkIndexRow &&
+    (w.key as ValueKey?)?.value.toString().startsWith(prefix) == true);
+
+List<String> _rowIds(WidgetTester t, String prefix) => [
+      for (final e in _rowsKeyed(prefix).evaluate())
+        (e.widget.key! as ValueKey<String>).value.substring(prefix.length)
+    ];
+
 void main() {
   group('Home Needs you: agent-level asks', () {
     _spec('Shop Shop shows on All and Needs you, once', (t) async {
@@ -164,7 +174,8 @@ void main() {
       expect(find.byKey(_needsShop), findsOneWidget);
       expect(
           find.descendant(
-              of: find.byKey(_needsShop), matching: find.text('Needs you')),
+              of: find.byKey(_needsShop),
+              matching: find.textContaining('Needs you', findRichText: true)),
           findsOneWidget);
       expect(
           find.descendant(
@@ -192,7 +203,7 @@ void main() {
       await _filter(t, HomeFilter.working);
       expect(find.byKey(_needsShop), findsNothing);
       expect(find.byType(MkAskCard), findsNothing);
-      expect(find.byType(MkWorkingTile), findsOneWidget);
+      expect(_rowsKeyed('home-working-'), findsOneWidget);
 
       await _filter(t, HomeFilter.pinned);
       expect(find.byKey(_needsShop), findsNothing);
@@ -222,7 +233,7 @@ void main() {
       expect(badgeText('ana').data, '3');
       expect(badgeText('shop-shop').data, '1');
       expect(find.byKey(const ValueKey('home-unread-lead')), findsNothing);
-      final tile = find.byType(MkWorkingTile);
+      final tile = _rowsKeyed('home-working-');
       expect(find.descendant(of: tile, matching: find.text('99+')),
           findsOneWidget);
       // No badge for zero.
