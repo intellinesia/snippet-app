@@ -137,20 +137,24 @@ class SidebarSectionHeader extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: toggle,
                   // A plain bold title; collapse by clicking it.
-                  child: Row(children: [
-                    Flexible(
-                      child: Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13,
-                              weight: W.label, color: sidebarTitleInk())),
-                    ),
-                    // Show no count; it stays as a hint once collapsed.
-                    if (count != null && collapsed) ...[
-                      const SizedBox(width: 6),
-                      Text('$count', style: sans(11.5, color: sidebarMetaInk())),
-                    ],
-                  ]),
+                  child: SizedBox(
+                    height: 24,
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(13,
+                                weight: W.label, color: sidebarTitleInk())),
+                      ),
+                      // Show no count; it stays as a hint once collapsed.
+                      if (count != null && collapsed) ...[
+                        const SizedBox(width: 6),
+                        Text('$count',
+                            style: sans(11.5, color: sidebarMetaInk())),
+                      ],
+                    ]),
+                  ),
                 ),
               ),
             ),
@@ -254,8 +258,10 @@ class _SectionLinkState extends State<_SectionLink> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              alignment: Alignment.centerLeft,
               child: Text(widget.label,
                   maxLines: 1,
                   style: sans(11.5,

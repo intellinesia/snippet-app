@@ -410,6 +410,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         : '$total ${total == 1 ? 'artifact' : 'artifacts'}';
     Widget panes(double width) {
       final narrow = tabRoot && width < kShellCompact;
+      if (_all != null && _all!.isEmpty) return master;
       if (narrow) return sel == null ? master : detail;
       final detailW = (width * 0.42).clamp(360.0, 560.0).toDouble();
       final wide = _expanded && sel != null;

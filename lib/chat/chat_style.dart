@@ -153,6 +153,8 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
     code: base.code?.copyWith(
         fontSize: kMobile ? 12 : null,
         backgroundColor: kMobile ? AppColors.surface3 : null),
+    // Desktop transcript blocks sit on a 16pt rhythm; the package default is 8.
+    blockSpacing: kMobile ? base.blockSpacing : 16,
     // RC-14 phone tables: full-width hairline rows, tonal header plate, 40 h rows.
     tableHead:
         sans(kMobile ? 13.5 : 12.5, weight: W.label, color: AppColors.fg2),
