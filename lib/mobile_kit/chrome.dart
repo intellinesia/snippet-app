@@ -809,13 +809,20 @@ class MkTileGrid extends StatelessWidget {
         children: [
           for (var i = 0; i < tiles.length; i += 2) ...[
             if (i > 0) const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: tiles[i]),
-              const SizedBox(width: 8),
-              Expanded(
-                  child:
-                      i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
-            ]),
+            // Both tiles in a row take the taller one's height, so a wrapped
+            // or stacked label never stretches past its neighbour.
+            IntrinsicHeight(
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: tiles[i]),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: i + 1 < tiles.length
+                            ? tiles[i + 1]
+                            : const SizedBox()),
+                  ]),
+            ),
           ],
         ],
       );

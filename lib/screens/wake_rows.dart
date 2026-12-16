@@ -297,7 +297,6 @@ class WakePhoneRow extends StatelessWidget {
       builder: (ctx) => MkRow(
         key: ValueKey(_rowKey(e)),
         title: title,
-        titleColor: live ? null : AppColors.fg2,
         leading: Container(
           width: kAndroidLook ? 40 : 30,
           height: kAndroidLook ? 40 : 30,
@@ -313,22 +312,36 @@ class WakePhoneRow extends StatelessWidget {
                 color: live ? AppColors.fg2 : AppColors.fg3),
           ),
         ),
-        subtitleWidget: line.isEmpty
+        titleWidget: Text(title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: mkRowTitle(color: live ? null : AppColors.fg2)),
+        subtitleWidget: line.isEmpty && !danger
             ? null
-            : Text.rich(
-                TextSpan(style: mkRowSub(), children: [
-                  if (line.isNotEmpty) TextSpan(text: line),
-                  if (danger) ...[
-                    if (line.isNotEmpty) const TextSpan(text: ' · '),
-                    TextSpan(
-                        text: e.error!,
-                        style: mkRowSub(color: AppColors.danger)),
-                  ],
-                ]),
-                key: ValueKey('wake-status-${e.id}'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            : danger
+                // The failure reason is the point of the row: give it two
+                // lines instead of clipping it to an ellipsis.
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (line.isNotEmpty)
+                        Text(line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mkRowSub()),
+                      Text(e.error!,
+                          key: ValueKey('wake-status-${e.id}'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: mkRowSub(color: AppColors.danger)),
+                    ],
+                  )
+                : Text(line,
+                    key: ValueKey('wake-status-${e.id}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mkRowSub()),
         time: wakeTrailingTime(e, now),
         onTap: actions.canOpen(e) ? () => actions.open!(ctx, e) : null,
         onLongPress: actions.canCancel(e)

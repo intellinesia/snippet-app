@@ -357,8 +357,10 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
             ]),
           );
 
-    // Android: 12 plus the 4 hit margin puts the filter face 16 below the hero.
-    final viewsTop = an ? 12.0 : 16.0;
+    // Android: the pad plus the hit margin puts the filter face 16 below
+    // the hero, however tall the target grows.
+    final hitV = MK.filterHitV;
+    final viewsTop = (an ? 16.0 : 20.0) - hitV;
     final views = MkFilterGroup<String>(
       padding: an
           ? EdgeInsets.fromLTRB(MK.edge, viewsTop, MK.edge, 0)
@@ -422,12 +424,13 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
             top: mq.padding.top + barH - lift, bottom: bottom + 56 + 24),
         children: [
           hero,
-          // The group's 4 px hit margin should not push the next section down.
+          // The group's bottom hit margin should not push the next
+          // section down.
           SizedBox(
-            height: viewsTop + 40,
+            height: viewsTop + 36 + hitV,
             child: OverflowBox(
                 alignment: Alignment.topCenter,
-                maxHeight: viewsTop + 44,
+                maxHeight: viewsTop + 36 + hitV * 2,
                 child: views),
           ),
           if (ask != null)
@@ -583,7 +586,11 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           String icon, String label, String value, VoidCallback onTap) =>
       MkRow(
         title: label,
-        subtitle: value,
+        // Room for the value to wrap to two lines (Reach lists every channel).
+        subtitleWidget: Text(value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: mkRowSub()),
         leading: AppIcon(icon, size: 22, color: AppColors.fg2),
         onTap: onTap,
       );

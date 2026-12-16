@@ -1058,10 +1058,14 @@ class AgentPageRow extends StatelessWidget {
     this.checked = false,
     this.selected = false,
     this.chevron,
+    this.subtitleMaxLines = 1,
   });
 
   final String label;
   final String? subtitle;
+
+  /// Lines the subtitle may take; explanatory rows get 2.
+  final int subtitleMaxLines;
   final String? icon;
   final IconData? iconData;
   final String? value;
@@ -1086,7 +1090,7 @@ class AgentPageRow extends StatelessWidget {
       return SettingsRow(
         label: label,
         sub: subtitle,
-        subMaxLines: 1,
+        subMaxLines: subtitleMaxLines,
         icon: icon,
         iconData: iconData,
         value: value,
@@ -1129,7 +1133,7 @@ class AgentPageRow extends StatelessWidget {
               title,
               if (sub != null)
                 Text(sub,
-                    maxLines: 1,
+                    maxLines: subtitleMaxLines,
                     overflow: TextOverflow.ellipsis,
                     style: sans(12, color: AppColors.fg3)),
             ],
@@ -1143,7 +1147,7 @@ class AgentPageRow extends StatelessWidget {
                   SizedBox(width: S.s8),
                   Flexible(
                     child: Text(sub,
-                        maxLines: 1,
+                        maxLines: subtitleMaxLines,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12, color: AppColors.fg3)),
                   ),

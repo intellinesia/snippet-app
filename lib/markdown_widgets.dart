@@ -5,6 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'highlight.dart';
 import 'chat/desktop_rich_cards.dart';
 import 'screens/artifact_viewer.dart' show MermaidDiagram, canRenderMermaid;
+import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -514,7 +515,7 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: 36,
+              height: kAndroidLook ? 48 : 44,
               child: Padding(
                 padding: const EdgeInsets.only(left: 12, right: 4),
                 child: Row(children: [
@@ -524,7 +525,7 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
                   const Spacer(),
                   IconBtn(
                     'copy',
-                    size: 36,
+                    size: kAndroidLook ? 48 : 44,
                     iconSize: 14,
                     tooltip: 'Copy',
                     onTap: () {

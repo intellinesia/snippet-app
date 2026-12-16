@@ -132,11 +132,13 @@ void main() {
         expect(cards, findsNWidgets(4));
         final c0 = t.getSize(cards.first);
         expect(c0.width, 150);
-        // Board: one connected filter group, four options, 44 targets.
+        // Board: one connected filter group, four options, 44 targets
+        // (48 on Android, which this harness runs as).
         final group = find.byType(MkFilterGroup<HomeFilter>);
         expect(group, findsOneWidget);
         expect(t.widget<MkFilterGroup<HomeFilter>>(group).options.length, 4);
-        expect(t.getSize(find.bySemanticsLabel(RegExp(r'^All'))).height, 44);
+        expect(t.getSize(find.bySemanticsLabel(RegExp(r'^All'))).height,
+            kAndroidLook ? 48 : 44);
         // Asks are never folded: both show in full, one under another.
         expect(find.byType(MkAskCard), findsNWidgets(2));
         final ask = t.getSize(find.byKey(const ValueKey('ask-card')).first);

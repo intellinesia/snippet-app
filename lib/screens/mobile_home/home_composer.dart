@@ -8,6 +8,7 @@ import '../../composer/composer_attachments.dart';
 import '../../composer/composer_card.dart' show ComposerIconButton;
 import '../../composer/voice_note.dart';
 import '../../drafts.dart';
+import '../../mobile_kit.dart' show kAndroidLook;
 import '../../mochi.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
@@ -160,8 +161,8 @@ class _HomeComposerState extends State<HomeComposer> {
               _openChat();
             },
             child: SizedBox(
-              width: 44,
-              height: 44,
+              width: kAndroidLook ? 48 : 44,
+              height: kAndroidLook ? 48 : 44,
               child: Center(child: AgentMochi(widget.agentId, size: 30)),
             ),
           ),

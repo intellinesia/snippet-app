@@ -193,9 +193,9 @@ class MkFilterGroup<T> extends StatelessWidget {
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(o.value),
-        // 36 face inside a 44 target.
+        // 36 face inside a 44 target (48 on Android).
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
           child: AnimatedContainer(
             duration: Motion.fast,
             curve: Motion.enter,
@@ -384,7 +384,7 @@ class MkSplitButton extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: tap,
             child: Container(
-              height: 40,
+              height: kAndroidLook ? 48 : 40,
               padding: pad,
               decoration: BoxDecoration(color: AppColors.fg1, borderRadius: r),
               child: child,

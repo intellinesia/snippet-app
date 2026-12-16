@@ -104,20 +104,20 @@ void main() {
         expect(tester.widget<Text>(find.text('Tasks').last).style!.fontSize,
             mkLargeTitle().fontSize);
         expect(title.dx, inInclusiveRange(16, 20));
-        // connected filter group: 44 targets, 4 apart on Android
+        // connected filter group: 48 targets on Android, 4 apart
         final chips = [
           for (final k in ['All', 'Mine', 'Agents'])
             tester.getRect(find.bySemanticsLabel(RegExp('^$k, ')))
         ];
         for (final c in chips) {
-          expect(c.height, 44);
+          expect(c.height, kAndroidLook ? 48 : 44);
         }
         expect(chips[0].left, 16);
         expect(chips[1].left - chips[0].right, 4);
         expect(chips[2].left - chips[1].right, 4);
         // New task button beside the large title
         final plus = tester.getRect(find.bySemanticsLabel('New task'));
-        expect(plus.height, 40);
+        expect(plus.height, kAndroidLook ? 48 : 40);
         expect(plus.right, w - 16);
         expect(plus.bottom, lessThanOrEqualTo(chips[0].top));
         // rows sit in the segmented list (16 inset on Android)

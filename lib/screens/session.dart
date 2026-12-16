@@ -353,7 +353,8 @@ class _SessionScreenState extends State<SessionScreen>
             customBorder: const StadiumBorder(),
             onTap: jump,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
+              constraints: BoxConstraints(
+                  minHeight: kAndroidLook ? 48 : 44),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1351,6 +1352,8 @@ class _SessionScreenState extends State<SessionScreen>
       _state = cached?.$1;
       _transcriptStart = cached?.$2 ?? 0;
       _transcriptDirty = true;
+      _lastItemKey = null;
+      _unseenBelow = false;
       unawaited(_startSession());
     }
     if (widget.inboundShare != null &&
@@ -1522,6 +1525,11 @@ class _SessionScreenState extends State<SessionScreen>
   bool get _stickToBottom => _bottom.stickToBottom;
   set _stickToBottom(bool v) => _bottom.stickToBottom = v;
 
+  /// Newest transcript row seen, and whether rows arrived while scrolled up.
+  /// The jump pill only shows for the second case — never over plain history.
+  String? _lastItemKey;
+  bool _unseenBelow = false;
+
   // Always keep one Scrollable attached to _scroll (no ListView/CustomScrollView swaps).
   Widget _transcriptList({
     required EdgeInsets padding,
@@ -1665,6 +1673,13 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptDirty = false;
     }
     final items = _transcriptCache!;
+    final viewItems = _view.items;
+    final newestKey = viewItems.isEmpty ? null : viewItems.last.key;
+    if (newestKey != _lastItemKey) {
+      if (_lastItemKey != null && !_stickToBottom) _unseenBelow = true;
+      _lastItemKey = newestKey;
+    }
+    if (_stickToBottom) _unseenBelow = false;
     // The mobile end-drawer is the ONLY host for the action list on a phone, so
     // the scaffold needs a key (Navigator.pop cannot close a drawer) and the
     // drawer itself. Desktop keeps the pull-up sheet.
@@ -2167,8 +2182,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                         ),
                                                       ),
                                                     // Painted over the fade so the controls are never veiled.
-                                                    if (!_stickToBottom &&
-                                                        s != null)
+                                                    if (_unseenBelow && s != null)
                                                       Positioned(
                                                         left:
                                                             kMobile ? null : 0,

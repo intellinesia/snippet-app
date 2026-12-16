@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/app_dialog.dart';
 import 'package:snippet/chat/stage_bar.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/sessions_list_phone.dart';
 import 'package:snippet/screens/new_session_draft.dart';
@@ -313,8 +314,8 @@ void main() {
             'MEASURE SE-02 w=${w.toInt()} s=${s}x: needsHidden=true all=${allChip.width.toStringAsFixed(1)}x${allChip.height.toStringAsFixed(1)} '
             'done=${doneChip.width.toStringAsFixed(1)}x${doneChip.height.toStringAsFixed(1)}');
 
-        expect(allChip.height, 44);
-        expect(doneChip.height, 44);
+        expect(allChip.height, kAndroidLook ? 48 : 44);
+        expect(doneChip.height, kAndroidLook ? 48 : 44);
       });
 
       _phoneTest('DL-01 confirm actions are end-aligned text buttons w=$w s=$s',

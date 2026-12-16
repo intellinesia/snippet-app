@@ -143,6 +143,9 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
                 MkGroupRow(
                   icon: 'sliders',
                   label: 'Inference profile',
+                  subtitle: _profiles.isEmpty
+                      ? 'No inference profiles yet — add one in Settings'
+                      : null,
                   value: pk == null ? 'Default' : _profileLabel(pk),
                   onTap: _profiles.isEmpty ? null : _pickProfile,
                 ),
