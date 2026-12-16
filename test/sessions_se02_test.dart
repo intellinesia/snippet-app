@@ -69,7 +69,8 @@ void main() {
         }
         // All carries no chips: needs-you, working, then day sections.
         expect(find.byType(MkFilterGroup<SessionsFilter>), findsNothing);
-        expect(find.text('Needs you  1', findRichText: true), findsOneWidget);
+        // A failed turn waits on a restart, so it joins Needs you.
+        expect(find.text('Needs you  2', findRichText: true), findsOneWidget);
         expect(find.text('Working  1', findRichText: true), findsOneWidget);
         // Rows: quiet index rows, title at the 20 gutter, one glyph.
         final rows = find.byType(SessionIndexRow);
@@ -107,10 +108,10 @@ void main() {
     await tester.pumpWidget(_wrap(1, _screen(_sessions)));
     await tester.pump();
     await _pick(tester, 'Done');
-    expect(find.byType(SessionIndexRow), findsNWidgets(2));
+    expect(find.byType(SessionIndexRow), findsNWidgets(1));
     // A narrowed list keeps its capsule visible, with counts.
     expect(find.bySemanticsLabel('Working, 1'), findsOneWidget);
-    expect(find.bySemanticsLabel('Needs you, 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Needs you, 2'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(RegExp(r'^All, 4')));
     await tester.pump();
     expect(find.byType(SessionIndexRow), findsNWidgets(4));

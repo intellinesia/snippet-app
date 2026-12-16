@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models.dart';
+import '../../needs_you.dart' show sessionStoppedStatus;
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -16,8 +17,7 @@ enum SessionsFilter { all, working, needs, done }
 
 /// Failed is shown only when the payload says so; today the daemon reports
 /// status 'failed' or 'error' for a turn that ended badly.
-bool sessionFailed(SessionInfo s) =>
-    s.status == 'failed' || s.status == 'error';
+bool sessionFailed(SessionInfo s) => sessionStoppedStatus(s.status);
 
 /// Done = settled, completed or failed (and not needing the user).
 bool sessionDone(SessionInfo s) => !sessionNeedsYou(s) && !sessionBusy(s);
@@ -390,7 +390,7 @@ class SessionIndexRow extends StatelessWidget {
     final s = session;
     final needs = sessionNeedsYou(s);
     final busy = sessionBusy(s) && !needs;
-    final failed = sessionFailed(s) && !needs && !busy;
+    final failed = sessionFailed(s) && !busy;
     final title = sessionRowTitle(s);
     final branch = (s.branch ?? '').trim();
     final where = branch.isNotEmpty ? branch : projectLabel(s);
@@ -407,12 +407,15 @@ class SessionIndexRow extends StatelessWidget {
       TextSpan(
           text: where,
           style: branch.isNotEmpty ? mono(13, color: AppColors.fg3) : null),
-      if (needs) ...[
+      // A failed turn also needs you; its reason says what to do.
+      if (failed) ...[
+        dot,
+        TextSpan(
+            text: 'stopped, needs a restart',
+            style: needs ? TextStyle(color: MK.amber) : null),
+      ] else if (needs) ...[
         dot,
         TextSpan(text: 'needs you', style: TextStyle(color: MK.amber)),
-      ] else if (failed) ...[
-        dot,
-        const TextSpan(text: 'stopped, needs a restart'),
       ] else if (hasDiff) ...[
         if (ch.added > 0) ...[
           dot,
