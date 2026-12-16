@@ -376,7 +376,8 @@ class WakeDeskTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth < _Cols.stackBelow) {
+        final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+        if (c.maxWidth < _Cols.stackBelow || largeText) {
           return SettingsGroup(children: [
             for (final e in entries)
               WakePhoneRow(

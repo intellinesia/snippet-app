@@ -566,54 +566,74 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
-  /// Under 800 wide the list folds into a picker row under the header (D7).
+  Widget _narrowNavChip(SettingsPageRow row) {
+    final selected = row.page == _page && !_searching;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: row.label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: Key('settings-nav-chip-${row.page.name}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            _open(row.page);
+            _listFocus.requestFocus();
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.surface3 : AppColors.surface1,
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                  color: selected ? AppColors.border2 : AppColors.border),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              settingsRowIcon(
+                  row, 14, selected ? AppColors.fg1 : AppColors.fg2),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Text(row.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(12,
+                        weight: selected ? W.label : W.body,
+                        color: selected ? AppColors.fg1 : AppColors.fg2)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Under 800 wide the list becomes visible page navigation: search plus a
+  /// horizontal strip of named pages, rather than a dropdown that reads like a
+  /// machine picker.
   Widget _pickerRow() => Padding(
         key: const Key('settings-picker-row'),
         padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-        child: Row(children: [
-          _searchField(width: 210),
-          const SizedBox(width: 8),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [Expanded(child: _searchField())]),
+          const SizedBox(height: 8),
           _order(
             2,
-            Builder(
-              builder: (ctx) => _TonalButton(
-                key: const Key('settings-picker'),
-                label: settingsPageGroup(_page),
-                semanticLabel: 'Settings pages, ${settingsPageLabel(_page)}',
-                trailing: SolarIcons.caretDown,
-                onTap: () => _showPicker(ctx),
-              ),
+            SingleChildScrollView(
+              key: const Key('settings-nav-chips'),
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final (_, rows) in kSettingsGroups)
+                  for (final row in rows) _narrowNavChip(row),
+              ]),
             ),
           ),
         ]),
       );
-
-  // X2.3: the shared app menu, grouped like the list.
-  Future<void> _showPicker(BuildContext anchor) async {
-    final picked = await showAppMenu<SettingsPage>(
-      context,
-      anchor: anchor,
-      below: true,
-      minWidth: 240,
-      items: [
-        for (final (group, rows) in kSettingsGroups) ...[
-          appMenuHeading<SettingsPage>(group),
-          for (final r in rows)
-            appMenuRow<SettingsPage>(
-              value: r.page,
-              icon: r.icon ?? 'laptop',
-              leading: r.iconData == null
-                  ? null
-                  : Icon(r.iconData, size: 16, color: AppColors.fg3),
-              label: r.label,
-              selected: r.page == _page,
-              height: 28,
-            ),
-        ],
-      ],
-    );
-    if (picked != null) _open(picked);
-  }
 
   /// Spec D1: 48-high header (title, Esc hint, Close), hairline, then the
   /// page, the search results or the no-results state.
@@ -1115,13 +1135,10 @@ class _TonalButton extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.hint,
-    this.trailing,
-    this.semanticLabel,
   });
   final String label;
   final VoidCallback onTap;
-  final String? hint, semanticLabel;
-  final IconData? trailing;
+  final String? hint;
 
   @override
   State<_TonalButton> createState() => _TonalButtonState();
@@ -1133,7 +1150,7 @@ class _TonalButtonState extends State<_TonalButton> {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: widget.semanticLabel ?? widget.label,
+        label: widget.label,
         excludeSemantics: true,
         onTap: widget.onTap,
         child: FocusableActionDetector(
@@ -1162,10 +1179,6 @@ class _TonalButtonState extends State<_TonalButton> {
                 if (widget.hint != null) ...[
                   const SizedBox(width: 8),
                   Text(widget.hint!, style: sans(11, color: AppColors.fg3)),
-                ],
-                if (widget.trailing != null) ...[
-                  const SizedBox(width: 6),
-                  Icon(widget.trailing, size: 12, color: AppColors.fg2),
                 ],
               ]),
             ),

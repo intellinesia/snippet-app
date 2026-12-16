@@ -69,8 +69,8 @@ class GroupPostHeader extends StatelessWidget {
   // MSG-03: avatar 24, name 13/500 fg1 at x+36, time 11/400 fg3 after it.
   Widget _desk() => Padding(
         padding: const EdgeInsets.only(bottom: 2),
-        child: SizedBox(
-          height: face,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: face),
           child: Row(children: [
             ClipRRect(
                 borderRadius: BorderRadius.circular(6),

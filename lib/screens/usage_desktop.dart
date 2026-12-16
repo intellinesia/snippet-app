@@ -579,9 +579,13 @@ class _Breakdown extends StatelessWidget {
               ? sans(13, weight: FontWeight.w500, color: AppColors.fg1)
               : sans(13, color: AppColors.fg2);
       final num = header ? style : mono(13, color: group ? AppColors.fg1 : AppColors.fg2);
+      final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+      final tokensW = largeText ? 128.0 : (kMobile ? 64.0 : 96.0);
+      final callsW = largeText ? 88.0 : (kMobile ? 44.0 : 72.0);
+      final shareW = largeText ? 92.0 : (kMobile ? 48.0 : 64.0);
       return Container(
-        height: header ? 32 : 36,
-        padding: EdgeInsets.only(left: group || header ? S.s12 : S.s24, right: S.s12),
+        constraints: BoxConstraints(minHeight: header ? 32 : 36),
+        padding: EdgeInsets.only(left: group || header ? S.s12 : S.s24, right: S.s12, top: 6, bottom: 6),
         decoration: BoxDecoration(
           color: group ? AppColors.tint1 : null,
           border: header ? null : Border(top: BorderSide(color: AppColors.line)),
@@ -590,9 +594,9 @@ class _Breakdown extends StatelessWidget {
           Expanded(
             child: Text(item, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
           ),
-          SizedBox(width: kMobile ? 64 : 96, child: Text(header ? 'Tokens' : fmtSi(tokens), textAlign: TextAlign.right, style: num)),
-          SizedBox(width: kMobile ? 44 : 72, child: Text(header ? 'Calls' : '$calls', textAlign: TextAlign.right, style: num)),
-          SizedBox(width: kMobile ? 48 : 64, child: Text(header ? 'Share' : share(tokens), textAlign: TextAlign.right, style: num)),
+          SizedBox(width: tokensW, child: Text(header ? 'Tokens' : fmtSi(tokens), textAlign: TextAlign.right, style: num)),
+          SizedBox(width: callsW, child: Text(header ? 'Calls' : '$calls', textAlign: TextAlign.right, style: num)),
+          SizedBox(width: shareW, child: Text(header ? 'Share' : share(tokens), textAlign: TextAlign.right, style: num)),
         ]),
       );
     }

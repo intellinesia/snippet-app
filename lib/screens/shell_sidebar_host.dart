@@ -266,6 +266,7 @@ class ShellSidebarHost extends StatelessWidget {
       onOpenPullRequests: onOpenPullRequests,
       onOpenArtifacts: onOpenArtifacts,
       onOpenWakes: onOpenWakes,
+      onAfterPick: onAfterPick,
       desktopFooter: desktopFooter,
       onOpenAgent: onOpenRightAgent,
       instances: instances,

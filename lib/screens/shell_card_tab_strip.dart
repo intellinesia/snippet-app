@@ -86,6 +86,7 @@ class CardTabChip extends StatelessWidget {
   final VoidCallback onLongPress;
   final VoidCallback onClose;
   final GlobalKey chipKey;
+  final double width;
 
   const CardTabChip({
     super.key,
@@ -97,6 +98,7 @@ class CardTabChip extends StatelessWidget {
     required this.onLongPress,
     required this.onClose,
     required this.chipKey,
+    this.width = 220,
   });
 
   @override
@@ -160,7 +162,7 @@ class CardTabChip extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: S.of(3), vertical: S.s4),
         child: SizedBox(
-          width: 220,
+          width: width,
           child: AnimatedContainer(
             duration: Motion.press,
             curve: Motion.enter,
@@ -276,10 +278,19 @@ class CardTabStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final compact = kMobile ? M.tabStripHeight : 42.0;
-    return Container(
-      height: compact,
-      color: AppColors.paneBg,
-      child: Row(children: [
+    return LayoutBuilder(builder: (context, stripBox) {
+      final fixed = (onMenu == null ? 0.0 : 36.0) +
+          28.0 +
+          18.0 +
+          (!kMobile && isFileActive ? 64.0 : 0.0);
+      final share = stripBox.maxWidth.isFinite && tabs.isNotEmpty
+          ? (stripBox.maxWidth - fixed - 6 * tabs.length) / tabs.length
+          : 220.0;
+      final tabWidth = share.clamp(148.0, 220.0).toDouble();
+      return Container(
+        height: compact,
+        color: AppColors.paneBg,
+        child: Row(children: [
         if (onMenu != null)
           IconBtn('sidebar',
               size: kMobile ? M.tabActionSize : 36,
@@ -307,6 +318,7 @@ class CardTabStrip extends StatelessWidget {
                     },
                     onClose: () => onCloseTab(i),
                     chipKey: chipKeyFor(tabs[i].key),
+                    width: tabWidth,
                   ),
                 SizedBox(width: S.s4),
                 IconBtn(
@@ -331,7 +343,8 @@ class CardTabStrip extends StatelessWidget {
             IconBtn('edit',
                 size: 32, iconSize: 14, tooltip: 'Edit', onTap: onEditFile),
         ],
-      ]),
-    );
+        ]),
+      );
+    });
   }
 }

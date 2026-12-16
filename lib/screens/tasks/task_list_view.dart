@@ -324,11 +324,47 @@ class _TaskListViewState extends State<TaskListView> {
                     )
                   : LayoutBuilder(builder: (context, c) {
                       final pane = c.maxWidth > 900 ? 470.0 : c.maxWidth * 0.45;
+                      if (c.maxWidth < 760) {
+                        final open = _creating || _selected != null;
+                        if (!open) return _list(groups);
+                        return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(
+                                height: 40,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 8),
+                                decoration: BoxDecoration(
+                                    border: Border(
+                                        bottom: BorderSide(
+                                            color: AppColors.paneLine,
+                                            width: AppColors.hairline))),
+                                child: Row(children: [
+                                  IconBtn('chevron-left',
+                                      size: 30,
+                                      iconSize: 15,
+                                      tooltip: 'Back to tasks',
+                                      onTap: () => setState(() {
+                                            _selected = null;
+                                            _creating = false;
+                                          })),
+                                  const SizedBox(width: 4),
+                                  Text(_creating ? 'New task' : 'Task',
+                                      style: sans(13,
+                                          weight: W.label,
+                                          color: taskTitleInk)),
+                                ]),
+                              ),
+                              Expanded(child: _pane()),
+                            ]);
+                      }
                       return Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(child: _list(groups)),
-                            Container(width: AppColors.hairline, color: AppColors.paneLine),
+                            Container(
+                                width: AppColors.hairline,
+                                color: AppColors.paneLine),
                             SizedBox(width: pane, child: _pane()),
                           ]);
                     }),
@@ -341,8 +377,7 @@ class _TaskListViewState extends State<TaskListView> {
         height: PaneRow.height,
         padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
         child: Row(children: [
-          Text('Tasks',
-              style: sans(13, weight: W.label, color: taskTitleInk)),
+          Text('Tasks', style: sans(13, weight: W.label, color: taskTitleInk)),
           const SizedBox(width: 8),
           Text('${openTaskCount(_feed.tasks)} open',
               style: sans(12, color: AppColors.fg4)),
@@ -483,8 +518,10 @@ class _TaskListViewState extends State<TaskListView> {
         key: _bulkKey,
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        decoration:
-            BoxDecoration(border: Border(top: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+        decoration: BoxDecoration(
+            border: Border(
+                top: BorderSide(
+                    color: AppColors.paneLine, width: AppColors.hairline))),
         child: Row(children: [
           Text('${_checked.length} selected',
               style: sans(12.5, weight: W.label, color: AppColors.fg1)),
@@ -508,8 +545,10 @@ class _TaskListViewState extends State<TaskListView> {
         height: 32,
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        decoration:
-            BoxDecoration(border: Border(top: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+        decoration: BoxDecoration(
+            border: Border(
+                top: BorderSide(
+                    color: AppColors.paneLine, width: AppColors.hairline))),
         child: Text(
             'J / K move   Enter open   X select   S status   A assign   C new   / search',
             style: sans(11.5, color: AppColors.fg4)),
@@ -567,7 +606,8 @@ class _BarBtn extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: BorderRadius.circular(PaneRow.radius),
-          border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+          border:
+              Border.all(color: AppColors.paneLine, width: AppColors.hairline),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 12.5, color: fg),

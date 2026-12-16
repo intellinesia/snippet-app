@@ -158,6 +158,9 @@ class Sidebar extends StatefulWidget {
   final VoidCallback? onOpenPullRequests;
   final VoidCallback? onOpenArtifacts;
   final VoidCallback? onOpenWakes;
+
+  /// Runs after any destination-level sidebar navigation in the narrow drawer.
+  final VoidCallback? onAfterPick;
   final Widget? desktopFooter;
   final void Function(String id, String title, String? profile) onOpenSession;
   final VoidCallback onAddInstance;
@@ -207,6 +210,7 @@ class Sidebar extends StatefulWidget {
     this.onOpenPullRequests,
     this.onOpenArtifacts,
     this.onOpenWakes,
+    this.onAfterPick,
     this.desktopFooter,
     required this.onOpenSession,
     required this.onAddInstance,
@@ -742,7 +746,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onOpenAgent: widget.onAgent,
         onOpenLead: widget.onOpenLead,
         onAllAgents: () => widget.onMobileHome(MobileHome.agents),
-        onOpenThreads: () => Navigator.of(context).push<void>(AppPageRoute<void>(
+        onOpenThreads: () => Navigator.of(context).push<void>(
+            AppPageRoute<void>(
             builder: (ctx) => OpenThreadsScreen(
                 client: client, onBack: () => Navigator.pop(ctx)))),
         onArtifacts:
@@ -1283,6 +1288,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   void _openSessionsPage() {
     final c = widget.client;
     if (c == null) return;
+    widget.onAfterPick?.call();
     openSessionsInbox(context,
         client: c,
         initial: widget.sessions ?? const <SessionInfo>[],
@@ -1304,14 +1310,19 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           Widget b(String icon, String tip, bool on, VoidCallback tap) =>
               IconBtn(icon,
                   size: 28, iconSize: 15, active: on, tooltip: tip, onTap: tap);
+          void nav(VoidCallback open) {
+            widget.onAfterPick?.call();
+            open();
+          }
+
           return Row(mainAxisSize: MainAxisSize.min, children: [
             b('home', 'Home', place == 'home',
-                () => _selectPlace(QuietPlace.home)),
+                () => nav(() => _selectPlace(QuietPlace.home))),
             b('sessions', 'Sessions', place == 'sessions', _openSessionsPage),
             b('list-checks', 'Tasks', place == 'tasks',
-                () => _selectPlace(QuietPlace.tasks)),
+                () => nav(() => _selectPlace(QuietPlace.tasks))),
             b('artifacts', 'Artifacts', place == 'artifacts',
-                () => openArtifactsList(context)),
+                () => nav(() => openArtifactsList(context))),
           ]);
         },
       );
