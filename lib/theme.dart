@@ -277,7 +277,7 @@ final _quiet = _palette(
   fg1: const Color(0xFFEDEDEA),
   fg2: const Color(0xFFB5B5B0),
   fg3: const Color(0xFF93938D),
-  fg4: const Color(0xFF8A8A84),
+  fg4: const Color(0xFF8E8E88),
   ok: const Color(0xFFB5B5B0),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
