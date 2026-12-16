@@ -2,22 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../chat/model/session_view.dart';
 import '../chat/ledger_line.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
-import '../tool_sheet.dart';
 import '../transcript.dart';
 import '../widgets.dart';
 import 'processes.dart';
-
-/// One finished run of tool steps, as the transcript folded it.
-class ActivityRun {
-  const ActivityRun(this.key, this.steps, this.took);
-  final String key;
-  final List<ToolStep> steps;
-  final Duration? took;
-}
 
 /// Desktop right-pane Activity: tool steps first, then background jobs.
 class SessionActivityPanel extends StatefulWidget {
@@ -25,8 +17,7 @@ class SessionActivityPanel extends StatefulWidget {
     super.key,
     required this.client,
     required this.sessionId,
-    required this.runs,
-    required this.live,
+    required this.view,
     required this.onClose,
     this.onOpenFile,
     this.showBackground = true,
@@ -34,8 +25,9 @@ class SessionActivityPanel extends StatefulWidget {
 
   final DaemonClient client;
   final String sessionId;
-  final ValueListenable<List<ActivityRun>> runs;
-  final ValueListenable<ToolBatch?> live;
+
+  /// The session's classified transcript: its live run and finished runs.
+  final ValueListenable<SessionView> view;
   final VoidCallback onClose;
   final void Function(String path)? onOpenFile;
 
@@ -91,17 +83,17 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
             ),
           Expanded(
             child: ListenableBuilder(
-              listenable: Listenable.merge([widget.runs, widget.live]),
+              listenable: widget.view,
               builder: (context, _) {
-                final live = widget.live.value;
-                final all = widget.runs.value;
+                final live = widget.view.value.liveRun;
+                final all = widget.view.value.finishedRuns;
                 final shown = _all || all.length <= _runCap
                     ? all
                     : all.sublist(all.length - _runCap);
                 return ListView(
                   padding: EdgeInsets.fromLTRB(gutter, S.s16, gutter, S.s16),
                   children: [
-                    if (live != null && live.running) ...[
+                    if (live != null) ...[
                       _label('Now'),
                       LedgerStrip(rows: _rows(live.steps), steps: live.steps),
                       SizedBox(height: S.s20),

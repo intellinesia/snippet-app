@@ -15,21 +15,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       ),
     );
 
-    final dock = view.dock;
-    _dockRun = null;
-    if (dock != null) {
-      final startMs = dock.startMs;
-      final batch = ToolBatch(dock.steps, running: true);
-      _dockRun = DockRun(
-          batch,
-          startMs != null
-              ? DateTime.fromMillisecondsSinceEpoch(startMs)
-              : _dockSeen.putIfAbsent(dock.key, DateTime.now));
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _dockBatch.value = batch;
-      });
-    }
-    _stripLive = view.liveRun != null;
+    _view = view;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _viewFeed.value = view;
+    });
 
     final out = <Widget>[];
     for (final item in view.items) {
@@ -45,29 +34,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       ));
     }
 
-    if (!kMobile) {
-      final activityRuns = [
-        for (final r in view.finishedRuns) ActivityRun(r.key, r.steps, r.took)
-      ];
-      final live = view.liveRun;
-      final activityLive =
-          live == null ? null : ToolBatch(live.steps, running: true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        // Only notify on change: the panel listens, and this runs every build.
-        final cur = _activityRuns.value;
-        if (cur.length != activityRuns.length ||
-            (cur.isNotEmpty && cur.last.key != activityRuns.last.key)) {
-          _activityRuns.value = activityRuns;
-        }
-        final was = _activityLive.value;
-        if ((was == null) != (activityLive == null) ||
-            (activityLive != null &&
-                was!.steps.length != activityLive.steps.length)) {
-          _activityLive.value = activityLive;
-        }
-      });
-    }
     if (kMobile && isDedicatedLeadSession(widget.sessionId)) {
       final delegations = [
         for (final s in knownSessions.values)
@@ -759,11 +725,23 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 }
 
 extension _SessionActivityExt on _SessionScreenState {
+  /// Phone: the run in flight, shown as the dock above the composer.
+  DockRun? get _dockRun {
+    final dock = _view.dock;
+    if (dock == null) return null;
+    final startMs = dock.startMs;
+    return DockRun(
+        ToolBatch(dock.steps, running: true),
+        startMs != null
+            ? DateTime.fromMillisecondsSinceEpoch(startMs)
+            : _dockSeen.putIfAbsent(dock.key, DateTime.now));
+  }
+
   void _openLiveActivity(int? index) {
     final run = _dockRun;
     showActivitySheet(context,
         client: widget.client,
-        batch: _dockBatch,
+        batch: _LiveBatch(_viewFeed),
         initial: index,
         startedAt: run?.startedAt,
         onOpenFile: _openChangedFile);
@@ -877,4 +855,25 @@ class _PhoneDayLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The live sheet's steps: the dock run while it is in flight, then its last
+/// steps once the turn ends.
+class _LiveBatch implements ValueListenable<ToolBatch> {
+  _LiveBatch(this.view);
+  final ValueListenable<SessionView> view;
+  ToolBatch _last = const ToolBatch([]);
+
+  @override
+  ToolBatch get value {
+    final dock = view.value.dock;
+    if (dock != null) _last = ToolBatch(dock.steps, running: true);
+    return dock != null ? _last : ToolBatch(_last.steps);
+  }
+
+  @override
+  void addListener(VoidCallback listener) => view.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => view.removeListener(listener);
 }
