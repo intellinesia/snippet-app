@@ -331,7 +331,7 @@ class LargeTitle extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Semantics(
             header: true,
-            child: Text(title, style: mkLargeTitle()),
+            child: _FittedTitle(title),
           ),
           if (tagline != null)
             Padding(
@@ -340,4 +340,44 @@ class LargeTitle extends StatelessWidget {
             ),
         ]),
       );
+}
+
+/// The large title on one line. At large text scales a single word can
+/// outgrow the row and wrap mid-word ('Session' / 's'), so the title shrinks
+/// to fit instead; titles too long for one line even scaled down keep the
+/// normal word wrap.
+class _FittedTitle extends StatelessWidget {
+  const _FittedTitle(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = mkLargeTitle();
+    return LayoutBuilder(builder: (context, constraints) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final painter = TextPainter(
+        text: TextSpan(text: title, style: style),
+        maxLines: 1,
+        textScaler: scaler,
+        textDirection: Directionality.of(context),
+      )..layout();
+      final room = constraints.maxWidth;
+      // Shrink only while the result stays readable; below that, wrap.
+      if (painter.width <= room ||
+          painter.width <= 0 ||
+          room / painter.width < 0.55) {
+        return Text(title, style: style);
+      }
+      final factor = room / painter.width;
+      final base = style.fontSize ?? 16;
+      return Text(
+        title,
+        maxLines: 1,
+        softWrap: false,
+        style: style,
+        textScaler:
+            TextScaler.linear(scaler.scale(base) / base * factor),
+      );
+    });
+  }
 }

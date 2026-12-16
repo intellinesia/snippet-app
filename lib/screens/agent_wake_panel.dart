@@ -14,6 +14,7 @@ import '../chat/chat_info.dart'
 import '../models.dart';
 import '../platform.dart';
 import '../inline_flow.dart';
+import '../mobile_kit.dart' show MkFilter, MkFilterGroup, kAndroidLook;
 import '../settings_form.dart';
 import '../theme.dart';
 import '../wake_models.dart';
@@ -710,7 +711,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Padding(
-          padding: EdgeInsets.symmetric(vertical: S.s2, horizontal: S.s4),
+          // Phones need a full target; the link stays visually quiet.
+          padding: EdgeInsets.symmetric(
+              vertical: kMobile ? (kAndroidLook ? 15.0 : 13.5) : S.s2,
+              horizontal: kMobile ? 10.0 : S.s4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[
               AppIcon(icon, size: 12, color: AppColors.accent),
@@ -765,14 +769,28 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       if (_wakes.length > 1 && !_editing)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
-          child: Pills<String>(
-            key: const ValueKey('wake-switcher'),
-            items: [
-              for (final x in _wakes) (x.name ?? '', x.name ?? 'Default'),
-            ],
-            selected: _name ?? '',
-            onSelect: (v) => _select(v.isEmpty ? null : v),
-          ),
+          // The wake picker is a filter, not a chip row: the kit's segmented
+          // control on phones, the quiet pills on desktop.
+          child: kMobile
+              ? MkFilterGroup<String>(
+                  key: const ValueKey('wake-switcher'),
+                  padding: EdgeInsets.symmetric(vertical: S.s4),
+                  options: [
+                    for (final x in _wakes)
+                      MkFilter(x.name ?? '', x.name ?? 'Default'),
+                  ],
+                  selected: _name ?? '',
+                  onSelect: (v) => _select(v.isEmpty ? null : v),
+                )
+              : Pills<String>(
+                  key: const ValueKey('wake-switcher'),
+                  items: [
+                    for (final x in _wakes)
+                      (x.name ?? '', x.name ?? 'Default'),
+                  ],
+                  selected: _name ?? '',
+                  onSelect: (v) => _select(v.isEmpty ? null : v),
+                ),
         ),
       if (_editing && _name != null && w == null)
         Padding(

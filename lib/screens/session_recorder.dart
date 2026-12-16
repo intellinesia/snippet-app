@@ -16,23 +16,49 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   }
 
   /// The board's "+" grid, shared by the Lead sheet and the session tray.
-  Widget _plusTiles(void Function(VoidCallback) run) => MkTileGrid(tiles: [
-        MkSheetTile(
-            icon: 'image', label: 'Photos', onTap: () => run(_pickPhotos)),
-        MkSheetTile(
-            icon: 'camera', label: 'Camera', onTap: () => run(_pickCamera)),
-        MkSheetTile(icon: 'file', label: 'Files', onTap: () => run(_pickFiles)),
-        MkSheetTile(
-            icon: 'audio-lines',
-            label: 'Voice',
-            onTap: () => run(() => _voice.start())),
-        MkSheetTile(
-            icon: 'columns-3',
-            label: 'Canvas',
-            onTap: () => run(_newCanvasFromComposer)),
-        MkSheetTile(
-            icon: 'clock', label: 'Schedule', onTap: () => run(_openWakes)),
+  /// Large text stacks each tile's icon above its label, like the New sheet,
+  /// so no action name is cut short.
+  Widget _plusTiles(void Function(VoidCallback) run) {
+    const entries = [
+      ('image', 'Photos'),
+      ('camera', 'Camera'),
+      ('file', 'Files'),
+      ('audio-lines', 'Voice'),
+      ('columns-3', 'Canvas'),
+      ('clock', 'Schedule'),
+    ];
+    VoidCallback pick(int i) => switch (i) {
+          0 => () => run(_pickPhotos),
+          1 => () => run(_pickCamera),
+          2 => () => run(_pickFiles),
+          3 => () => run(() => _voice.start()),
+          4 => () => run(_newCanvasFromComposer),
+          _ => () => run(_openWakes),
+        };
+    return LayoutBuilder(builder: (context, c) {
+      final tileW = (c.maxWidth - 8) / 2;
+      final scaler = MediaQuery.textScalerOf(context);
+      double widest(String l) => (TextPainter(
+            text: TextSpan(text: l, style: MkSheetTile.labelStyle),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout())
+              .width;
+      final stacked = entries.any((e) =>
+          widest(e.$2) > tileW - MkSheetTile.inlineChrome);
+      return MkTileGrid(tiles: [
+        for (var i = 0; i < entries.length; i++)
+          MkSheetTile(
+              key: ValueKey('plus-tile-$i'),
+              icon: entries[i].$1,
+              label: entries[i].$2,
+              wrap: true,
+              stacked: stacked,
+              onTap: pick(i)),
       ]);
+    });
+  }
 
   Future<void> _attachVoiceTake(Uint8List bytes, String name) =>
       _ingest([(name: name, localPath: null, readBytes: () async => bytes)]);

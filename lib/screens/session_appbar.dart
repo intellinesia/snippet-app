@@ -510,7 +510,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         behavior: HitTestBehavior.opaque,
         onTap: stuck ? _retryNow : () => _openActionsDrawer(s),
         child: SizedBox(
-          width: 36,
+          width: kAndroidLook ? 48 : 44,
           height: 48,
           child: Center(
             child: AppIcon('more-horizontal', size: 20, color: AppColors.fg2),

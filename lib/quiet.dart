@@ -275,15 +275,11 @@ class QuietNeedsYou extends StatelessWidget {
                     padding: EdgeInsets.only(top: S.s12),
                     child: Row(children: [
                       Btn(action!,
-                          small: true,
-                          variant: BtnVariant.secondary,
-                          onTap: onAction),
+                          variant: BtnVariant.secondary, onTap: onAction),
                       if (secondary != null) ...[
                         SizedBox(width: S.s8),
                         Btn(secondary!,
-                            small: true,
-                            variant: BtnVariant.ghost,
-                            onTap: onSecondary),
+                            variant: BtnVariant.ghost, onTap: onSecondary),
                       ],
                     ]),
                   ),

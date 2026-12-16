@@ -484,6 +484,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
             label: 'Separate desk model',
             subtitle:
                 'Keep the desk on its own model while tasks use the one above',
+            subtitleMaxLines: 2,
             icon: 'layers',
             trailing:
                 SettingsSwitch(value: _separate, onChanged: _toggleSeparate),

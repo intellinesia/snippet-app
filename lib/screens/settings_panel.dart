@@ -2297,7 +2297,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
               MkGroupRow(
                 label: 'Ask before running commands',
                 subtitle:
-                    'Off lets agents run commands and edit files without asking, in every session here.',
+                    'Off lets agents run commands and edit files without asking.',
                 icon: 'shield',
                 onTap: _manual == null ? null : () => _setManual(!_manual!),
                 trailing: MkToggle(
