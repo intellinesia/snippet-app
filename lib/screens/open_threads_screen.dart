@@ -232,12 +232,9 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
 
   String _name(String id) {
     for (final a in _agents) {
-      if (a.id == id) {
-        final n = a.shortName;
-        return n.isEmpty ? id : n;
-      }
+      if (a.id == id) return a.humanShortName;
     }
-    return id.isEmpty ? id : id[0].toUpperCase() + id.substring(1);
+    return agentIdTitle(id);
   }
 
   Future<void> _act(OpenThread t, String action) async {
@@ -483,7 +480,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 for (final a in _agents)
                   appMenuItem(
                       value: a.id,
-                      label: a.shortName.isEmpty ? a.id : a.shortName,
+                      label: a.humanShortName,
                       icon: 'agent'),
               ]);
               if (picked != null) _setFilter(owner: picked);

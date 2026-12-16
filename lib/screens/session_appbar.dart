@@ -1062,7 +1062,9 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     final me = _me;
     final agentId = me?.displayAgentId ?? 'snippet';
     final agentName =
-        (_meAgentName ?? '').trim().isEmpty ? agentId : _meAgentName!.trim();
+        (_meAgentName ?? '').trim().isEmpty
+            ? agentIdTitle(agentId)
+            : _meAgentName!.trim();
     final changedCount = fileChanges(changeSteps).length + shell.length;
     return _SessionActionsPanel(
       session: s,
@@ -1498,13 +1500,19 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   Widget _deskHeaderBarWith(HarnessState? s, bool running,
       {required bool actions}) {
     final mc = _isLead;
-    final status = s?.pendingQuestion != null
-        ? 'needs_you'
-        : running
-            ? 'running'
-            : (s?.status ?? 'idle');
+    final attention = s == null || running
+        ? null
+        : UserAttention.transcript(
+            status: s.status,
+            events: s.events,
+            asking: s.pendingQuestion != null);
     // Only a wait on the user earns a pill; the sidebar dot shows working.
-    final live = status == 'needs_you' || status == 'waiting_for_input';
+    final live = attention != null && needsUserAttention(attention);
+    final status = !live
+        ? (running ? 'running' : (s?.status ?? 'idle'))
+        : attention.stoppedAtError
+            ? 'failed'
+            : 'needs_you';
     return Row(mainAxisSize: MainAxisSize.min, children: [
       if (live) ...[
         SessionStatusPill(

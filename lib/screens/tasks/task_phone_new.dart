@@ -62,7 +62,7 @@ class NewTaskController extends ChangeNotifier {
   }
 
   static String _name(CoordinationAgent a) =>
-      a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+      a.humanName;
 
   String agentName(CoordinationAgent a) => _name(a);
 

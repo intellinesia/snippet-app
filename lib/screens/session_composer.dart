@@ -536,7 +536,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _setState(() {
       _recipientAgentId = picked.id;
       _recipientAgentName =
-          picked.displayName.trim().isEmpty ? picked.id : picked.displayName;
+          picked.humanName;
     });
     // Pin it to the session so the composer shows WHO can be reached without
     // walking the directory again next time.
@@ -806,7 +806,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _mentionQuery = null;
       _recipientAgentId = agent.id;
       _recipientAgentName =
-          agent.displayName.trim().isEmpty ? agent.id : agent.displayName;
+          agent.humanName;
     });
     _pinSessionAgent(agent.id);
     _inputFocus.requestFocus();
@@ -875,9 +875,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                         ],
                         Flexible(
                           child: Text(
-                              matches[i].displayName.trim().isEmpty
-                                  ? matches[i].id
-                                  : matches[i].displayName,
+                              matches[i].humanName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: sans(kMobile ? 14 : 13,

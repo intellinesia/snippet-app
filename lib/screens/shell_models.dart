@@ -436,7 +436,7 @@ class RightTab {
     if (tools != null) return 'Activity';
     final a = agent;
     if (a == null) return panel.label;
-    return a.displayName.trim().isEmpty ? a.id : a.displayName;
+    return a.humanName;
   }
 
   String get icon => request != null

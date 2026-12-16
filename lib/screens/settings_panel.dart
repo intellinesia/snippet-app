@@ -3055,7 +3055,7 @@ class _ThemeCardCarouselState extends State<_ThemeCardCarousel> {
       setState(() {
         _agentNames = {
           for (final a in all)
-            a.id: a.displayName.trim().isEmpty ? a.id : a.displayName,
+            a.id: a.humanName,
         };
       });
     }, onError: (_) {}));

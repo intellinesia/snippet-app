@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart' show DaemonClient;
-import '../models.dart' show InferenceProfile;
+import '../models.dart' show InferenceProfile, agentIdTitle;
 import '../envelope.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -186,12 +186,6 @@ class _LineTarget extends StatelessWidget {
 /// Display names the app has learned from the coordination agent list.
 final agentNames = ValueNotifier<Map<String, String>>(const {});
 
-String _titleCaseWords(String id) => id
-    .split(RegExp(r'[-_\s]+'))
-    .where((w) => w.isNotEmpty)
-    .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
-    .join(' ');
-
 /// A person's name for an agent id: the coordination display name when known,
 /// else the id title-cased (`lead` is Lead).
 String agentDisplayName(String raw, [Map<String, String>? known]) {
@@ -205,7 +199,7 @@ String agentDisplayName(String raw, [Map<String, String>? known]) {
   if (id == 'lead') {
     return 'Lead';
   }
-  return _titleCaseWords(id);
+  return agentIdTitle(id);
 }
 
 final _namesLoadedFor = <DaemonClient, DateTime>{};

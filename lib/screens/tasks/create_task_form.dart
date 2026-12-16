@@ -57,7 +57,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
   }
 
   String _name(CoordinationAgent a) =>
-      a.displayName.trim().isEmpty ? a.id : a.displayName.trim();
+      a.humanName;
 
   Future<void> _submit() async {
     final title = _title.text.trim();
