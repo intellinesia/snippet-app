@@ -693,6 +693,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: Text(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
+        if (_wakeAttentionEntries.isNotEmpty) ...[
+          _panelDivider(),
+          _wakeAttentionSection(),
+        ],
         if (_watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
@@ -700,6 +704,32 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       ],
     ));
   }
+
+  List<WakeEntry> get _wakeAttentionEntries => [
+        for (final e in _entries)
+          if (e.type == WakeType.once || e.status == WakeStatus.failed) e
+      ];
+
+  Widget _wakeAttentionSection() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _head('One-offs and failures', icon: 'alert-circle'),
+          SettingsGroup(children: [
+            for (final e in _wakeAttentionEntries)
+              SettingsRow(
+                key: ValueKey('wake-entry-${e.id}'),
+                label: e.title.isEmpty ? 'Wake' : e.title,
+                sub: e.error?.isNotEmpty == true ? e.error : e.detail,
+                trailing: Text(e.status.label,
+                    style: sans(13,
+                        color: e.status == WakeStatus.failed
+                            ? AppColors.danger
+                            : AppColors.fg3)),
+                chevron: false,
+              ),
+          ]),
+        ],
+      );
 
   Widget _head(String text, {String? icon, Widget? trailing}) => Padding(
         padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
@@ -795,8 +825,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               : Pills<String>(
                   key: const ValueKey('wake-switcher'),
                   items: [
-                    for (final x in _wakes)
-                      (x.name ?? '', x.name ?? 'Default'),
+                    for (final x in _wakes) (x.name ?? '', x.name ?? 'Default'),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -1317,7 +1346,8 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
                   borderRadius: BorderRadius.circular(R.md),
                   child: InlineConfirmStrip(
                     title: 'Delete ${widget.watch.name}?',
-                    body: 'Stops the watch and removes its script and event history.',
+                    body:
+                        'Stops the watch and removes its script and event history.',
                     confirmLabel: 'Delete',
                     onCancel: () {
                       if (mounted) setState(() => _confirmingDelete = false);

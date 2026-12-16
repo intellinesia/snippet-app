@@ -142,15 +142,14 @@ class AgentRow {
         {PresenceStore? presence}) {
   final crew = deriveCrew(
       [for (final a in agents) if (a.id != 'lead') a], sessions,
-      presence: presence);
+      presence: presence, includeAgentNeedsYou: true);
   final working = <AgentRow>[], needs = <AgentRow>[], asleep = <AgentRow>[];
   final at = <String, int>{};
   for (final e in crew) {
     at[e.agent.id] = agentActivityMs(e);
   }
   for (final e in crew) {
-    final asks = e.state == CrewState.needsYou ||
-        (e.agent.available && e.agent.needsYou > 0);
+    final asks = e.state == CrewState.needsYou;
     if (asks) {
       needs.add(AgentRow(e.agent, CrewState.needsYou, _needsYouLine(e)));
     } else if (e.state == CrewState.working) {

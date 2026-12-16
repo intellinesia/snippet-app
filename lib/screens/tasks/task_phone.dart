@@ -3,17 +3,12 @@ import 'package:flutter/material.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
 import '../../models.dart';
+import '../../needs_you.dart';
 import '../../theme.dart';
 import '../../tap_detector.dart';
 
-/// Statuses that wait on the user (spec TK-01 "Needs you").
-const taskNeedsYou = {
-  TaskStatus.inReview,
-  TaskStatus.blocked,
-  TaskStatus.failed,
-};
-
-bool taskWaitsOnUser(TaskStatus s) => taskNeedsYou.contains(s);
+bool taskWaitsOnUser(TaskStatus s) =>
+    needsUserAttention(UserAttention.task(s));
 
 /// The daemon stores priority as an integer: 2 and above High, 1 Med, else Low.
 String priorityWord(int p) => p >= 2 ? 'High' : (p == 1 ? 'Med' : 'Low');

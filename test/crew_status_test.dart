@@ -184,7 +184,7 @@ void main() {
     expect(crew.map((e) => e.state), [
       CrewState.standingBy,
       CrewState.standingBy,
-      CrewState.standingBy,
+      CrewState.needsYou,
     ]);
   });
 

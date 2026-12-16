@@ -2396,6 +2396,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.vault => _vaultAdding
             ? null
             : _headerAdd('Add secret', () => _vaultKey.currentState?.add()),
+        SettingsPage.wakes =>
+          _headerAdd('New wake', () => _wakesKey.currentState?.createWake()),
         _ => null,
       };
 
@@ -2501,8 +2503,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             targetId: widget.targetId,
             onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
           ),
-        SettingsPage.wakes =>
-          WakesScreen(client: widget.client, embedded: true),
+        SettingsPage.wakes => WakesScreen(
+            key: _wakesKey, client: widget.client, embedded: true),
       };
 
 
