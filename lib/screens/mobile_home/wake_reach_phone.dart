@@ -6,6 +6,7 @@ import '../../models.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
+import '../../widgets.dart';
 
 /// Wakes (HM-12): schedules and watches as kit rows with switches; a schedule
 /// opens a sheet to edit its timing. Watches (event and poll rules) are made
@@ -275,13 +276,27 @@ class PhoneReachPage extends StatefulWidget {
 
 class _PhoneReachPageState extends State<PhoneReachPage> {
   AgentReach? _reach;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    widget.client.agentReach(widget.agentId).then((r) {
-      if (mounted) setState(() => _reach = r);
-    }).catchError((_) {});
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final r = await widget.client.agentReach(widget.agentId);
+      if (mounted) {
+        setState(() {
+          _reach = r;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _set(String ch, bool on) async {
@@ -290,7 +305,11 @@ class _PhoneReachPageState extends State<PhoneReachPage> {
         ch: {'enabled': on}
       });
       if (mounted) setState(() => _reach = r);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        toast(context, 'Could not update reach', danger: true);
+      }
+    }
   }
 
   @override
@@ -334,7 +353,15 @@ class _PhoneReachPageState extends State<PhoneReachPage> {
                         ),
                       ),
                   ],
-                ),
+                )
+              else if (_loading)
+                const MkEmpty('Loading', mochi: false)
+              else
+                EmptyState(
+                    icon: 'alert-circle',
+                    title: "Couldn't load reach",
+                    body: 'Check that your Mac is on, then try again.',
+                    action: StateButton('Retry', onTap: _load)),
               const SizedBox(height: 24),
             ]),
           ),

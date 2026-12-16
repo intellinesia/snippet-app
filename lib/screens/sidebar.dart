@@ -750,6 +750,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onProfile: (a) => showAgentProfileSettings(context,
             client: client, agent: a, name: a.displayName),
         onDecide: _decideHero,
+        agentsLoading: (_heroAgentFeed?.loading ?? false) ||
+            (_heroGroupFeed?.loading ?? false),
+        agentsError: _heroAgentFeed?.error?.toString(),
+        onRetryAgents: () {
+          unawaited(refreshCoordinationAgents(client));
+          unawaited(_heroGroupFeed?.revalidate(force: true));
+        },
         offline: widget.sessionsError == null
             ? null
             : QuietOfflineBanner(

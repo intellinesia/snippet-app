@@ -71,6 +71,9 @@ class QuietHomeScreen extends StatefulWidget {
     this.onProfile,
     this.onDecide,
     this.offline,
+    this.agentsLoading = false,
+    this.agentsError,
+    this.onRetryAgents,
     this.groups = const [],
     this.onOpenGroup,
     this.pinHost,
@@ -100,6 +103,15 @@ class QuietHomeScreen extends StatefulWidget {
   final List<GroupSummary> groups;
   final void Function(GroupSummary g)? onOpenGroup;
   final Future<bool> Function(SessionInfo s, bool approve)? onDecide;
+
+  /// The agent/group directory is still loading: the empty state must not
+  /// claim there are no agents yet.
+  final bool agentsLoading;
+
+  /// The directory failed with nothing cached; shows a retry instead of
+  /// the empty state.
+  final String? agentsError;
+  final VoidCallback? onRetryAgents;
 
   /// Host the pins are stored under; null means nothing is pinned.
   final String? pinHost;
@@ -276,14 +288,26 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         ],
         child: list);
     if (all.isEmpty && w.groups.isEmpty) {
-      return root(MkScrollList(
-        empty: EmptyState(
+      final Widget empty;
+      if (w.agentsLoading) {
+        empty = const Center(child: DelayedSpinner(size: 20));
+      } else if (w.agentsError != null) {
+        empty = EmptyState(
+            icon: 'alert-circle',
+            title: "Couldn't load agents",
+            body: 'Check that your Mac is on, then try again.',
+            action: StateButton('Retry', onTap: w.onRetryAgents));
+      } else {
+        empty = EmptyState(
             icon: 'agents',
             title: 'No agents yet',
             body: 'Create one to start delegating work.',
             action: StateButton('New agent',
                 key: const ValueKey('empty-new-agent'),
-                onTap: w.onNewAgent ?? w.onNew)),
+                onTap: w.onNewAgent ?? w.onNew));
+      }
+      return root(MkScrollList(
+        empty: empty,
         children: [bar, if (w.offline != null) w.offline!],
       ));
     }
