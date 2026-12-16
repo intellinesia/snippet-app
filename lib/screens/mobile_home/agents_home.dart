@@ -61,9 +61,9 @@ class StateChip extends StatelessWidget {
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          // 44 target around the 36 segment.
+          // Platform-aware hit margin around the 36 face: 44 iOS, 48 Android.
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
             child: AnimatedContainer(
               duration: Motion.fast,
               curve: Motion.enter,
