@@ -277,7 +277,7 @@ final _quiet = _palette(
   fg1: const Color(0xFFEDEDEA),
   fg2: const Color(0xFFB5B5B0),
   fg3: const Color(0xFF93938D),
-  fg4: const Color(0xFF6A6A65),
+  fg4: const Color(0xFF8A8A84),
   ok: const Color(0xFFB5B5B0),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
@@ -298,12 +298,19 @@ final _quietDesk = _palette(
   border: const Color(0xFF1A1A1A),
   border2: const Color(0xFF2A2A2A),
   accent: const Color(0xFF6A8CF8),
-  accentFg: const Color(0xFFFFFFFF),
+  // Bright accent fill takes dark ink, like the ink/navy/graphite themes —
+  // white on #6A8CF8 was 3.13:1.
+  accentFg: const Color(0xFF08090E),
   fg1: const Color(0xFFDADADA),
   fg2: const Color(0xFFA6A6A6),
-  fg3: const Color(0xFF767676),
-  fg4: const Color(0xFF4E4E4E),
-  ok: const Color(0xFF4CC38A),
+  // fg3 and fg4 both failed AA on desktop surfaces (3.95/2.15 worst); fg4
+  // cannot pass 4.5 while staying dimmer than the old fg3, so the ladder
+  // moves together and keeps its separation: fg2 7.4 > fg3 5.8 > fg4 4.8.
+  fg3: const Color(0xFF929292),
+  fg4: const Color(0xFF848484),
+  // Quiet is neutral plus amber: ok tracks fg2 like the other quiet themes
+  // instead of green.
+  ok: const Color(0xFFA6A6A6),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
   diffAddFg: const Color(0xFF6CC48C),
@@ -326,7 +333,7 @@ final _quietLight = _palette(
   fg1: const Color(0xFF1C1C1A),
   fg2: const Color(0xFF55554F),
   fg3: const Color(0xFF6B6B65),
-  fg4: const Color(0xFFA8A8A0),
+  fg4: const Color(0xFF6D6D63),
   ok: const Color(0xFF55554F),
   run: const Color(0xFF8A5A00),
   danger: const Color(0xFFB3261E),

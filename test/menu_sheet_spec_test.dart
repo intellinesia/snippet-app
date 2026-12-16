@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/menu_widgets.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/theme.dart';
 
 void _spec(String name, Future<void> Function(WidgetTester) body) {
@@ -16,6 +18,8 @@ void _spec(String name, Future<void> Function(WidgetTester) body) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
   for (final w in [360.0, 393.0, 430.0]) {
     for (final s in [1.0, 1.35, 2.0]) {
       _spec('menu sheet $w x $s', (t) async {
@@ -68,5 +72,31 @@ void main() {
             greaterThan(t.getTopLeft(find.text('Stop session')).dy));
       });
     }
+  }
+
+  // Regression: the floating phone sheet must take the theme-aware glass
+  // fill — quiet light renders light glass, not the old dark 0xB830302D.
+  for (final light in [false, true]) {
+    _spec('phone sheet fill ${light ? 'light' : 'dark'} theme', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+      addTearDown(() => ThemeManager.instance.setName('quiet'));
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(
+          body: Center(child: AppSheetSurface(child: Text('sheet'))),
+        ),
+      ));
+      await t.pumpAndSettle();
+      final box = t.widget<ColoredBox>(find.descendant(
+          of: find.byType(AppSheetSurface),
+          matching: find.byType(ColoredBox)));
+      expect(box.color, MK.sheetFill);
+      if (light) {
+        expect(box.color.computeLuminance(), greaterThan(0.5));
+      }
+    });
   }
 }

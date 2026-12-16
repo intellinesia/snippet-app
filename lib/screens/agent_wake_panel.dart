@@ -812,8 +812,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               'Last',
               w.lastRunAt == null
                   ? 'Never run'
-                  : '${_clock(w.lastRunAt!)}${w.lastStatus == null ? '' : ' · ${w.lastStatus}'}',
-              color: w.lastError != null ? AppColors.danger : null),
+                  : '${_clock(w.lastRunAt!)}${w.lastStatus == null ? '' : ' · ${w.lastStatus}'}'),
           if (w.lastError != null)
             _line('Error', w.lastError!, color: AppColors.danger),
         ]),
