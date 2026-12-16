@@ -335,11 +335,11 @@ class WakeEntry {
       id: w.id,
       owner: w.owner,
       ownerKind: w.ownerKind,
-      // Named wakes carry a human title; only a missing title falls back to
-      // the slug so owner rows still have a label.
-      title: w.title.trim().isNotEmpty
-          ? w.title.trim()
-          : (w.name ?? (w.legacy ? w.title.trim() : '')),
+      // Named wakes carry a human title, else their slug; a default wake's
+      // title is generated, so it stays empty and the row says "Default wake".
+      title: w.name != null
+          ? (w.title.trim().isNotEmpty ? w.title.trim() : w.name!)
+          : (w.legacy ? w.title.trim() : ''),
       wakeName: w.name,
       detail: w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
       status: status,

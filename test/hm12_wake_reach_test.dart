@@ -11,7 +11,11 @@ import 'hm_pump.dart';
 class _C extends DaemonClient {
   _C() : super('http://127.0.0.1:9', 'tok');
   @override
-  Future<WakeList> wakes() async => WakeList.fromJson({
+  Future<WakeBook> wakeBook({String? owner, String? kind}) async =>
+      WakeBook.fromJson(_book);
+  @override
+  Future<WakeList> wakes() async => WakeList.fromJson(_book);
+  static const _book = {
         'wakes': [
           {
             'id': 'w1',
@@ -34,7 +38,7 @@ class _C extends DaemonClient {
             'enabled': false,
           },
         ]
-      });
+      };
   @override
   Future<List<AgentWatch>> agentWatches(String agentId) async => [];
   @override
