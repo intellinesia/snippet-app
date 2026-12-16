@@ -8,6 +8,7 @@ import '../screens/session.dart';
 import '../screens/session_list_row.dart'
     show sessionAttentionState, sessionNeedsYou;
 import '../screens/tasks/task_common.dart' show openTaskDetail;
+import '../screens/tasks/task_phone.dart' show taskWaitsOnUser;
 import '../shell_panel.dart' show openSessionInTab;
 import '../settings_form.dart' show Grouped;
 import '../theme.dart';
@@ -55,9 +56,7 @@ List<McNeed> mcNeeds(
     DaemonClient client, List<TaskItem> tasks, List<SessionInfo> sessions) {
   final out = <McNeed>[];
   for (final t in tasks) {
-    if (t.status != TaskStatus.inReview && t.status != TaskStatus.blocked) {
-      continue;
-    }
+    if (!taskWaitsOnUser(t.status)) continue;
     final review = t.status == TaskStatus.inReview;
     final at = DateTime.tryParse(t.updatedAt)?.toLocal() ?? DateTime.now();
     out.add(McNeed(

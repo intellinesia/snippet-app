@@ -10,6 +10,7 @@ import '../platform.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
 import '../shell_panel.dart';
+import '../chat/signal_row.dart' show agentDisplayName, ensureAgentNames;
 import '../theme.dart';
 import '../desktop_layout.dart';
 import '../widgets.dart';
@@ -55,6 +56,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
     super.initState();
     _scopes = widget.client.cachedMemoryScopes();
     _open = widget.initialKey;
+    ensureAgentNames(widget.client);
     _load();
   }
 
@@ -426,7 +428,7 @@ String scopeTitle(MemoryScope? s, String key) {
   return switch (s.kind) {
     'global' => 'You',
     'session' => sessionScopeTitle(s.label),
-    'agent' => _capFirst(s.label),
+    'agent' => agentDisplayName(s.key),
     _ => s.label,
   };
 }

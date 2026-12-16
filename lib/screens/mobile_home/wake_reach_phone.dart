@@ -26,6 +26,7 @@ class PhoneWakePage extends StatefulWidget {
 
 class _PhoneWakePageState extends State<PhoneWakePage> {
   List<WakeSchedule> _wakes = const [];
+  List<OnceWake> _once = const [];
   List<AgentWatch> _watches = const [];
 
   @override
@@ -36,17 +37,18 @@ class _PhoneWakePageState extends State<PhoneWakePage> {
 
   Future<void> _load() async {
     try {
-      final l = await widget.client.wakes();
-      final w = await widget.client
-          .agentWatches(widget.owner)
-          .catchError((_) => <AgentWatch>[]);
+      final book = await widget.client.wakeBook(owner: widget.owner);
       if (mounted) {
         setState(() {
           _wakes = [
-            for (final x in l.wakes)
+            for (final x in book.every)
               if (x.owner == widget.owner) x
           ];
-          _watches = w;
+          _once = [
+            for (final x in book.once)
+              if (x.owner == widget.owner) x
+          ];
+          _watches = book.watches;
         });
       }
     } catch (_) {}
@@ -117,11 +119,25 @@ class _PhoneWakePageState extends State<PhoneWakePage> {
                       _row(
                           id: w.id,
                           icon: 'clock',
-                          name: w.name ?? (w.title.isEmpty ? 'Wake' : w.title),
-                          line: w.scheduleText,
+                          name: w.title.isNotEmpty ? w.title : (w.name ?? 'Wake'),
+                          line: w.lastError == null
+                              ? w.scheduleText
+                              : '${w.scheduleText} · failed: ${w.lastError}',
                           action: w.brief,
                           enabled: w.enabled,
                           wake: w),
+                  ]),
+                if (_once.isNotEmpty)
+                  MkGroup(header: 'One-offs', children: [
+                    for (final w in _once)
+                      MkGroupRow(
+                          key: ValueKey('rule-${w.id}'),
+                          icon: 'clock',
+                          label: w.title.isEmpty ? 'One-off wake' : w.title,
+                          subtitle: w.dueAt == null
+                              ? w.note
+                              : '${wakeTime(w.dueAt!, DateTime.now())} — ${w.note}',
+                          chevron: false),
                   ]),
                 if (_watches.isNotEmpty)
                   MkGroup(header: 'Watches', children: [
@@ -136,7 +152,7 @@ class _PhoneWakePageState extends State<PhoneWakePage> {
                           action: w.filter ?? '',
                           enabled: w.enabled),
                   ]),
-                if (_wakes.isEmpty && _watches.isEmpty)
+                if (_wakes.isEmpty && _once.isEmpty && _watches.isEmpty)
                   const MkGroup(children: [
                     MkGroupRow(
                         icon: 'clock',

@@ -10,6 +10,7 @@ import '../chat/signal_row.dart' show prettyModel;
 import '../mobile_kit.dart';
 import '../mochi.dart';
 import '../models.dart';
+import '../wake_models.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -114,10 +115,13 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
     }).catchError((_) {
       if (mounted) setState(() => _memoryReady = true);
     });
-    widget.client.wakes().then((l) {
-      final mine = l.wakes.where((w) => w.owner == a.id && w.enabled).toList();
-      if (!mounted || mine.isEmpty) return;
-      setState(() => _wakeCount = mine.length);
+    widget.client.wakeBook(owner: a.id).then((book) {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final count = WakeEntry.list(book, now: now)
+          .where((e) => e.owner == a.id && e.status.live)
+          .length;
+      if (!mounted || count == 0) return;
+      setState(() => _wakeCount = count);
     }).catchError((_) {});
     widget.client.agentReach(a.id).then((r) {
       final on = [
@@ -184,31 +188,29 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
       builder: (_) =>
           PhoneReachPage(client: widget.client, agentId: a.id, name: _name))));
 
-  Future<void> _more() async {
-    MkSheetAction action(String v, String icon, String label,
-            {bool destructive = false}) =>
-        MkSheetAction(
-            icon: icon,
-            label: label,
-            destructive: destructive,
-            onTap: () => Navigator.of(context).pop(v));
-    final role = a.role.trim().isNotEmpty ? a.role.trim() : a.nameRole;
-    final pick = await showMkSheet<String>(context,
-        builder: (_) => MkSheetActions(
-              header: MkSheetHeader(
-                  title: _name,
-                  subtitle: role,
-                  leading: AgentMochi(a.id, size: 40)),
-              actions: [
-                action('model', 'sliders', 'Model'),
-                action('pause', _isPaused ? 'play' : 'pause',
-                    _isPaused ? 'Resume' : 'Pause'),
-                action('rename', 'edit', 'Rename'),
-              ],
-              danger: [
-                action('delete', 'trash', 'Delete', destructive: true),
-              ],
-            ));
+  /// The anchored overflow menu (spec section 8): grouped rows dropping
+  /// from the More button, Delete agent divided at the bottom in danger
+  /// ink — no jump to a settings page.
+  Future<void> _more(BuildContext anchor) async {
+    AnchoredMenuItem<String> action(String v, String icon, String label) =>
+        AnchoredMenuItem(value: v, icon: icon, label: label);
+    final pick = await showAnchoredMenu<String>(
+      context,
+      anchor: anchor,
+      title: _name,
+      sections: [
+        AnchoredMenuSection(items: [
+          action('model', 'sliders', 'Model'),
+          action('pause', _isPaused ? 'play' : 'pause',
+              _isPaused ? 'Resume' : 'Pause'),
+          action('rename', 'edit', 'Rename'),
+        ]),
+        AnchoredMenuSection(danger: true, items: [
+          AnchoredMenuItem(
+              value: 'delete', icon: 'trash', label: 'Delete agent'),
+        ]),
+      ],
+    );
     if (!mounted) return;
     switch (pick) {
       case 'model':
@@ -500,11 +502,11 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
               size: an ? null : 44,
               onTap: widget.onClose),
           const Spacer(),
-          MkIconButton(
+          Builder(builder: (more) => MkIconButton(
               icon: an ? 'more-vertical' : 'more-horizontal',
               label: 'More',
               size: an ? null : 44,
-              onTap: _more),
+              onTap: () => _more(more))),
         ]),
       ),
     );

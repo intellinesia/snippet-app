@@ -201,6 +201,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   /// Every wake this owner holds, the default (unnamed) one first.
   List<WakeSchedule> _wakes = const [];
 
+  /// One-offs and watches beside the schedules, so the page shows the same
+  /// failures Settings does.
+  List<WakeEntry> _entries = const [];
+
   /// The wake shown and edited; null is the owner's default wake.
   String? _name;
   WakeSchedule? _wake;
@@ -256,8 +260,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   Future<void> _load() async {
     final c = widget.client;
     try {
-      final list = await c.wakes();
+      final book = await c.wakeBook(owner: widget.owner);
+      final now = wakeClock().millisecondsSinceEpoch ~/ 1000;
+      final list = WakeList(book.every, book.limits);
       final mine = _sorted(list.wakes.where((w) => w.owner == widget.owner));
+      final entries = WakeEntry.list(book, now: now)
+          .where((e) => e.owner == widget.owner)
+          .toList();
       final runs = await c
           .wakeRuns(owner: widget.owner, limit: 20)
           .catchError((_) => <WakeRun>[]);
@@ -276,6 +285,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       if (!mounted) return;
       setState(() {
         _wakes = mine;
+        _entries = entries;
         _wake = _pick(mine, _name);
         _name = _wake?.name;
         _groups = groups;
@@ -683,6 +693,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: Text(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
+        if (_wakeAttentionEntries.isNotEmpty) ...[
+          _panelDivider(),
+          _wakeAttentionSection(),
+        ],
         if (_watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
@@ -690,6 +704,32 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       ],
     ));
   }
+
+  List<WakeEntry> get _wakeAttentionEntries => [
+        for (final e in _entries)
+          if (e.type == WakeType.once || e.status == WakeStatus.failed) e
+      ];
+
+  Widget _wakeAttentionSection() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _head('One-offs and failures', icon: 'alert-circle'),
+          SettingsGroup(children: [
+            for (final e in _wakeAttentionEntries)
+              SettingsRow(
+                key: ValueKey('wake-entry-${e.id}'),
+                label: e.title.isEmpty ? 'Wake' : e.title,
+                sub: e.error?.isNotEmpty == true ? e.error : e.detail,
+                trailing: Text(e.status.label,
+                    style: sans(13,
+                        color: e.status == WakeStatus.failed
+                            ? AppColors.danger
+                            : AppColors.fg3)),
+                chevron: false,
+              ),
+          ]),
+        ],
+      );
 
   Widget _head(String text, {String? icon, Widget? trailing}) => Padding(
         padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
@@ -785,8 +825,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               : Pills<String>(
                   key: const ValueKey('wake-switcher'),
                   items: [
-                    for (final x in _wakes)
-                      (x.name ?? '', x.name ?? 'Default'),
+                    for (final x in _wakes) (x.name ?? '', x.name ?? 'Default'),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -1307,7 +1346,8 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
                   borderRadius: BorderRadius.circular(R.md),
                   child: InlineConfirmStrip(
                     title: 'Delete ${widget.watch.name}?',
-                    body: 'Stops the watch and removes its script and event history.',
+                    body:
+                        'Stops the watch and removes its script and event history.',
                     confirmLabel: 'Delete',
                     onCancel: () {
                       if (mounted) setState(() => _confirmingDelete = false);

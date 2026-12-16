@@ -93,7 +93,7 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     final done = of({TaskStatus.done, TaskStatus.cancelled})
       ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final groups = <(String, List<TaskItem>)>[
-      ('Needs you', of(taskNeedsYou)),
+      ('Needs you', [for (final t in shown) if (taskWaitsOnUser(t.status)) t]),
       (
         'In progress',
         [

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../crew_status.dart';
 import '../models.dart';
+import '../needs_you.dart';
 import '../notification_text.dart' show approvalOf;
 import '../platform.dart';
 import '../settled_sessions.dart';
@@ -48,10 +49,7 @@ String projectLabel(SessionInfo s) {
 }
 
 bool sessionNeedsYou(SessionInfo s) =>
-    !s.settled &&
-    (s.status == 'waiting_for_input' ||
-        s.status == 'in_review' ||
-        s.attention != null);
+    needsUserAttention(UserAttention.session(s));
 
 /// Status-bar attention count: waiting sessions plus agents the daemon says
 /// have open asks. An agent already represented by a waiting session is not

@@ -335,8 +335,11 @@ class WakeEntry {
       id: w.id,
       owner: w.owner,
       ownerKind: w.ownerKind,
-      // An agent's default wake carries a generated title; its owner names it.
-      title: w.name ?? (w.legacy ? w.title.trim() : ''),
+      // Named wakes carry a human title; only a missing title falls back to
+      // the slug so owner rows still have a label.
+      title: w.title.trim().isNotEmpty
+          ? w.title.trim()
+          : (w.name ?? (w.legacy ? w.title.trim() : '')),
       wakeName: w.name,
       detail: w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
       status: status,

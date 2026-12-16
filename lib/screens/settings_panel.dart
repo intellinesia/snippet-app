@@ -275,6 +275,7 @@ class SettingsPanelState extends State<SettingsPanel> {
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
+  final GlobalKey<WakesScreenState> _wakesKey = GlobalKey<WakesScreenState>();
   final GlobalKey<SettingsSectionViewState> _deskSectionKey =
       GlobalKey<SettingsSectionViewState>();
 
@@ -334,8 +335,9 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.vault:
           _vaultKey.currentState?.add();
         case SettingsPage.appearance:
-        case SettingsPage.usage:
         case SettingsPage.wakes:
+          _wakesKey.currentState?.createWake();
+        case SettingsPage.usage:
         case SettingsPage.memory:
         case SettingsPage.routing:
         case SettingsPage.voice:
@@ -916,6 +918,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           onBack: back,
         ),
       SettingsPage.wakes => WakesScreen(
+          key: _wakesKey,
           client: widget.client,
           embedded: true,
           onBack: back,
@@ -2393,6 +2396,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.vault => _vaultAdding
             ? null
             : _headerAdd('Add secret', () => _vaultKey.currentState?.add()),
+        SettingsPage.wakes =>
+          _headerAdd('New wake', () => _wakesKey.currentState?.createWake()),
         _ => null,
       };
 
@@ -2498,8 +2503,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             targetId: widget.targetId,
             onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
           ),
-        SettingsPage.wakes =>
-          WakesScreen(client: widget.client, embedded: true),
+        SettingsPage.wakes => WakesScreen(
+            key: _wakesKey, client: widget.client, embedded: true),
       };
 
 

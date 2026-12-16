@@ -36,10 +36,20 @@ void main() {
             .descendant(
                 of: find.byType(QuietTabBar), matching: find.byType(Container))
             .first);
+        // Icon-only tabs: find each tab by its semantics label.
         final tabs = [
-          for (final l in ['Agents', 'Sessions', 'Artifacts', 'Tasks'])
+          for (final (i, l) in [
+            'Agents',
+            'Sessions',
+            'Artifacts',
+            'Tasks'
+          ].indexed)
             tester.getRect(find
-                .ancestor(of: find.text(l), matching: find.byType(Container))
+                .descendant(
+                    of: find.byWidgetPredicate((w) =>
+                        w is Semantics &&
+                        w.properties.label == '$l tab, ${i + 1} of 4'),
+                    matching: find.byType(Container))
                 .first)
         ];
         final plus = tester.getRect(find
