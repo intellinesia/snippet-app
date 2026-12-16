@@ -62,7 +62,8 @@ class _MkPageState extends State<MkPage> {
     final top = MediaQuery.paddingOf(context).top;
     final a = kAndroidLook;
     final barH = a ? 64.0 : 50.0;
-    final trailing = widget.headerTrailing ??
+    final trailing =
+        widget.headerTrailing ??
         (widget.actions.isEmpty
             ? null
             : MkActionCluster(actions: widget.actions));
@@ -71,11 +72,13 @@ class _MkPageState extends State<MkPage> {
         : MkIconButton(
             icon: a ? 'arrow-left' : 'chevron-left',
             label: 'Back',
-            onTap: widget.onBack);
+            onTap: widget.onBack,
+          );
     Widget scroll = CustomScrollView(
       controller: widget.controller,
-      physics:
-          const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       slivers: [
         SliverToBoxAdapter(child: SizedBox(height: top + barH)),
         SliverToBoxAdapter(
@@ -83,10 +86,12 @@ class _MkPageState extends State<MkPage> {
             header: true,
             child: Padding(
               padding: EdgeInsets.fromLTRB(a ? 16 : 20, 0, 20, 8),
-              child: Text(widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: mkLargeTitle()),
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mkLargeTitle(),
+              ),
             ),
           ),
         ),
@@ -94,7 +99,8 @@ class _MkPageState extends State<MkPage> {
         ...widget.slivers,
         if (widget.bottomClearance)
           SliverToBoxAdapter(
-              child: SizedBox(height: MK.bottomClearance(context))),
+            child: SizedBox(height: MK.bottomClearance(context)),
+          ),
       ],
     );
     if (widget.onRefresh != null) {
@@ -116,67 +122,82 @@ class _MkPageState extends State<MkPage> {
     );
     final bar = SizedBox(
       height: top + barH,
-      child: Stack(children: [
-        Positioned.fill(
-          child: AnimatedOpacity(
-            opacity: _folded ? 1 : 0,
-            duration: Motion.fast,
-            child: a
-                ? ColoredBox(color: AppColors.surface1)
-                : ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.bg.withValues(alpha: 0.72),
-                          border: Border(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedOpacity(
+              opacity: _folded ? 1 : 0,
+              duration: Motion.fast,
+              child: a
+                  ? ColoredBox(color: AppColors.surface1)
+                  : ClipRect(
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.bg.withValues(alpha: 0.72),
+                            border: Border(
                               bottom: BorderSide(
-                                  color: AppColors.fg1.withValues(alpha: 0.10),
-                                  width: 0.5)),
+                                color: AppColors.fg1.withValues(alpha: 0.10),
+                                width: 0.5,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: top,
+            height: barH,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: a ? 4 : 12),
+              child: Row(
+                children: [
+                  if (back != null) back else SizedBox(width: a ? 12 : 4),
+                  Expanded(
+                    child: AnimatedOpacity(
+                      opacity: _folded ? 1 : 0,
+                      duration: Motion.fast,
+                      child: Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: a ? TextAlign.start : TextAlign.center,
+                        style: a
+                            ? sans(22, weight: W.label, color: AppColors.fg1)
+                            : sans(
+                                16.5,
+                                weight: FontWeight.w600,
+                                color: AppColors.fg1,
+                              ),
+                      ),
+                    ),
                   ),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          top: top,
-          height: barH,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: a ? 4 : 12),
-            child: Row(children: [
-              if (back != null) back else SizedBox(width: a ? 12 : 4),
-              Expanded(
-                child: AnimatedOpacity(
-                  opacity: _folded ? 1 : 0,
-                  duration: Motion.fast,
-                  child: Text(widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: a ? TextAlign.start : TextAlign.center,
-                      style: a
-                          ? sans(22, weight: W.label, color: AppColors.fg1)
-                          : sans(16.5,
-                              weight: FontWeight.w600, color: AppColors.fg1)),
-                ),
+                  if (trailing != null) trailing else const SizedBox(width: 44),
+                ],
               ),
-              if (trailing != null) trailing else const SizedBox(width: 44),
-            ]),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
     return ColoredBox(
       color: AppColors.bg,
-      child: Stack(children: [
-        Positioned.fill(
-          child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll, child: scroll),
-        ),
-        Positioned(left: 0, right: 0, top: 0, child: bar),
-      ]),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: scroll,
+            ),
+          ),
+          Positioned(left: 0, right: 0, top: 0, child: bar),
+        ],
+      ),
     );
   }
 }
@@ -269,33 +290,37 @@ class _MkTabBarState extends State<MkTabBar> {
     required double radius,
     required Color color,
     required Widget Function(int i, bool on) cell,
-  }) =>
-      LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth;
-        final cw = w / tabs.length;
-        final reduced = reduceMotion(context);
-        final shown = _shown;
-        final centre = _dragX != null
-            ? _dragX!.clamp(cw / 2, w - cw / 2)
-            : shown == null
-                ? null
-                : cw * shown + cw / 2;
-        return GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
-          onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
-          onHorizontalDragEnd: (_) => _release(),
-          onHorizontalDragCancel: _release,
-          child: Stack(children: [
+  }) => LayoutBuilder(
+    builder: (context, c) {
+      final w = c.maxWidth;
+      final cw = w / tabs.length;
+      final reduced = reduceMotion(context);
+      final shown = _shown;
+      final centre = _dragX != null
+          ? _dragX!.clamp(cw / 2, w - cw / 2)
+          : shown == null
+          ? null
+          : cw * shown + cw / 2;
+      // The plate centres vertically inside the track.
+      final top = (c.maxHeight - pill.height) / 2;
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
+        onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
+        onHorizontalDragEnd: (_) => _release(),
+        onHorizontalDragCancel: _release,
+        child: Stack(
+          children: [
             if (centre != null)
               AnimatedPositioned(
                 key: const ValueKey('tab-indicator'),
-                top: 0,
+                top: top,
                 duration: _dragX != null || reduced
                     ? Duration.zero
                     : (kAndroidLook ? Motion.base : Motion.open),
-                curve:
-                    kAndroidLook ? Easing.emphasizedDecelerate : Motion.enter,
+                curve: kAndroidLook
+                    ? Easing.emphasizedDecelerate
+                    : Motion.enter,
                 left: centre - pill.width / 2,
                 width: pill.width,
                 height: pill.height,
@@ -306,39 +331,47 @@ class _MkTabBarState extends State<MkTabBar> {
                   curve: Motion.enter,
                   child: Container(
                     decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(radius)),
+                      color: color,
+                      borderRadius: BorderRadius.circular(radius),
+                    ),
                   ),
                 ),
               ),
-            Row(children: [
-              for (var i = 0; i < tabs.length; i++)
-                Expanded(child: _tabSemantics(i, cell(i, i == shown))),
-            ]),
-          ]),
-        );
-      });
-
-  Widget _fab(double d, BorderRadius r, List<BoxShadow> shadow) => Semantics(
-        button: true,
-        label: widget.composeLabel,
-        hint: 'Session, agent, group, shell or task',
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onCompose,
-          onLongPress: widget.onComposeLong,
-          child: Container(
-            width: d,
-            height: d,
-            decoration: BoxDecoration(
-                color: AppColors.fg1, borderRadius: r, boxShadow: shadow),
-            child: Center(
-                child:
-                    AppIcon(widget.composeIcon, size: 24, color: MK.onPrimary)),
-          ),
+            Row(
+              children: [
+                for (var i = 0; i < tabs.length; i++)
+                  Expanded(child: _tabSemantics(i, cell(i, i == shown))),
+              ],
+            ),
+          ],
         ),
       );
+    },
+  );
+
+  Widget _fab(double d, BorderRadius r, List<BoxShadow> shadow) => Semantics(
+    button: true,
+    label: widget.composeLabel,
+    hint: 'Session, agent, group, shell or task',
+    excludeSemantics: true,
+    child: TapDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onCompose,
+      onLongPress: widget.onComposeLong,
+      child: Container(
+        width: d,
+        height: d,
+        decoration: BoxDecoration(
+          color: AppColors.fg1,
+          borderRadius: r,
+          boxShadow: shadow,
+        ),
+        child: Center(
+          child: AppIcon(widget.composeIcon, size: 24, color: MK.onPrimary),
+        ),
+      ),
+    ),
+  );
 
   Widget _icon(int i, bool on, double size) {
     final badges = widget.badges;
@@ -349,15 +382,18 @@ class _MkTabBarState extends State<MkTabBar> {
           scale: on ? 1.0 : 0.94,
           duration: Motion.fast,
           curve: Motion.enter,
-          child: AppIcon(tabs[i].icon,
-              size: size,
-              color: on ? AppColors.fg1 : AppColors.fg2,
-              filled: on),
+          // Quiet v4 is outline-only: the active state is the inverted
+          // plate behind the glyph, never a glyph fill.
+          child: AppIcon(
+            tabs[i].icon,
+            size: size,
+            color: on ? AppColors.bg : AppColors.fg2,
+          ),
         ),
         if ((badges[i] ?? 0) > 0)
           Positioned(
-            right: -10,
-            top: -5,
+            right: -9,
+            top: -6,
             child: Container(
               key: ValueKey('tab-badge-$i'),
               constraints: const BoxConstraints(minWidth: 17),
@@ -365,9 +401,13 @@ class _MkTabBarState extends State<MkTabBar> {
               padding: const EdgeInsets.symmetric(horizontal: 5),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                  color: MK.amber, borderRadius: BorderRadius.circular(9)),
-              child: Text(badges[i]! > 99 ? '99+' : '${badges[i]}',
-                  style: sans(11, height: 1, color: MK.onPrimary)),
+                color: MK.amber,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Text(
+                badges[i]! > 99 ? '99+' : '${badges[i]}',
+                style: sans(11, height: 1, color: MK.onPrimary),
+              ),
             ),
           )
         else if (widget.attention.contains(i))
@@ -375,115 +415,97 @@ class _MkTabBarState extends State<MkTabBar> {
             right: -3,
             top: -1,
             child: Container(
-                width: 7,
-                height: 7,
-                decoration:
-                    BoxDecoration(color: MK.amber, shape: BoxShape.circle)),
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: MK.amber,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
       ],
     );
   }
 
   Widget _tabSemantics(int i, Widget child) => Semantics(
-        button: true,
-        selected: i == widget.selected,
-        label: '${tabs[i].label} tab, ${i + 1} of ${tabs.length}',
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onSelect(i),
-          child: child,
-        ),
-      );
+    button: true,
+    selected: i == widget.selected,
+    label: '${tabs[i].label} tab, ${i + 1} of ${tabs.length}',
+    excludeSemantics: true,
+    child: TapDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => widget.onSelect(i),
+      child: child,
+    ),
+  );
 
-  Widget _label(int i, bool on, double size, TextScaler clamp) =>
-      AnimatedDefaultTextStyle(
-        duration: Motion.fast,
-        style: sans(size,
-            height: 1.2,
-            weight: W.label,
-            color: on ? AppColors.fg1 : AppColors.fg2),
-        child: Text(tabs[i].label,
-            maxLines: 1, overflow: TextOverflow.clip, textScaler: clamp),
-      );
+  /// The wide tonal pill the tabs sit in: frosted glass on iPhone, a flat
+  /// surface2 capsule on Android (MkGlass picks the fill per platform).
+  Widget _capsule(double height) => MkGlass(
+    radius: height / 2,
+    child: SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final cw = c.maxWidth / tabs.length;
+            return _track(
+              // The active tab's inverted near-white plate, sized to the
+              // glyph with a little air, centred in its cell.
+              pill: Size((cw - 16).clamp(44.0, 72.0), 48),
+              radius: 24,
+              color: AppColors.fg1,
+              cell: (i, on) => Center(child: _icon(i, on, 24)),
+            );
+          },
+        ),
+      ),
+    ),
+  );
 
   Widget _ios(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final clamp = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom - 10 : 16),
-      child: Row(children: [
-        Expanded(
-          child: MkGlass(
-            radius: MK.tabBar / 2,
-            child: SizedBox(
-              height: MK.tabBar,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: LayoutBuilder(
-                  builder: (context, c) => _track(
-                    pill: Size(c.maxWidth / tabs.length, 52),
-                    radius: 26,
-                    color: MK.selectedTab,
-                    cell: (i, on) => SizedBox(
-                      height: 52,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _icon(i, on, 22),
-                          const SizedBox(height: 2),
-                          _label(i, on, 10.5, clamp),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+      child: Row(
+        children: [
+          Expanded(child: _capsule(MK.tabBar)),
+          const SizedBox(width: 8),
+          _fab(MK.fab, BorderRadius.circular(MK.fab / 2), const [
+            BoxShadow(
+              color: Color(0x73000000),
+              blurRadius: 24,
+              offset: Offset(0, 8),
             ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        _fab(MK.fab, BorderRadius.circular(MK.fab / 2), const [
-          BoxShadow(
-              color: Color(0x73000000), blurRadius: 24, offset: Offset(0, 8)),
-        ]),
-      ]),
+          ]),
+        ],
+      ),
     );
   }
 
   Widget _android(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final clamp = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        if (widget.androidFab)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 16, 16),
-            child: _fab(MK.androidFab, BorderRadius.circular(16), const [
-              BoxShadow(
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom + 4 : 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (widget.androidFab)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: _fab(MK.androidFab, BorderRadius.circular(16), const [
+                BoxShadow(
                   color: Color(0x66000000),
                   blurRadius: 18,
-                  offset: Offset(0, 6)),
-            ]),
-          ),
-        Container(
-          color: AppColors.surface1,
-          padding: EdgeInsets.fromLTRB(8, 12, 8, bottom + 16),
-          // The indicator rides the icon band at the top of each cell.
-          child: _track(
-            pill: const Size(56, 32),
-            radius: 16,
-            color: MK.tonal,
-            cell: (i, on) => Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(height: 32, child: Center(child: _icon(i, on, 22))),
-              const SizedBox(height: 4),
-              _label(i, on, 12, clamp),
-            ]),
-          ),
-        ),
-      ],
+                  offset: Offset(0, 6),
+                ),
+              ]),
+            ),
+          _capsule(64),
+        ],
+      ),
     );
   }
 }
@@ -512,37 +534,45 @@ class MkChatHeader extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top;
     final a = kAndroidLook;
     final back = MkIconButton(
-        icon: a ? 'arrow-left' : 'chevron-left',
-        label: 'Back',
-        size: a ? 48 : 44,
-        onTap: onBack ?? () => Navigator.maybePop(context));
+      icon: a ? 'arrow-left' : 'chevron-left',
+      label: 'Back',
+      size: a ? 48 : 44,
+      onTap: onBack ?? () => Navigator.maybePop(context),
+    );
     final titleText = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          a ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      crossAxisAlignment: a
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
-        Text(title,
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: a
+              ? sans(18, weight: W.label, color: AppColors.fg1)
+              : sans(15, weight: FontWeight.w600, color: AppColors.fg1),
+        ),
+        if (subtitle != null && subtitle!.isNotEmpty)
+          Text(
+            subtitle!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: a
-                ? sans(18, weight: W.label, color: AppColors.fg1)
-                : sans(15, weight: FontWeight.w600, color: AppColors.fg1)),
-        if (subtitle != null && subtitle!.isNotEmpty)
-          Text(subtitle!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12, color: AppColors.fg3)),
+            style: sans(12, color: AppColors.fg3),
+          ),
       ],
     );
     final Widget middle;
     if (a) {
-      middle = Row(children: [
-        if (avatar != null) ...[
-          SizedBox.square(dimension: 36, child: avatar),
-          const SizedBox(width: 10),
+      middle = Row(
+        children: [
+          if (avatar != null) ...[
+            SizedBox.square(dimension: 36, child: avatar),
+            const SizedBox(width: 10),
+          ],
+          Flexible(child: titleText),
         ],
-        Flexible(child: titleText),
-      ]);
+      );
     } else {
       middle = Center(
         child: MkGlass(
@@ -550,13 +580,16 @@ class MkChatHeader extends StatelessWidget {
           child: Container(
             height: 44,
             padding: EdgeInsets.fromLTRB(avatar == null ? 16 : 6, 0, 16, 0),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (avatar != null) ...[
-                SizedBox.square(dimension: 32, child: avatar),
-                const SizedBox(width: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (avatar != null) ...[
+                  SizedBox.square(dimension: 32, child: avatar),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(child: titleText),
               ],
-              Flexible(child: titleText),
-            ]),
+            ),
           ),
         ),
       );
@@ -564,7 +597,11 @@ class MkChatHeader extends StatelessWidget {
     final trailing = [
       for (final x in actions)
         MkIconButton(
-            icon: x.icon, label: x.label, onTap: x.onTap, size: a ? 48 : 44)
+          icon: x.icon,
+          label: x.label,
+          onTap: x.onTap,
+          size: a ? 48 : 44,
+        ),
     ];
     return Padding(
       padding: EdgeInsets.only(top: top),
@@ -572,23 +609,28 @@ class MkChatHeader extends StatelessWidget {
         height: a ? 64 : 56,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: a ? 4 : 14),
-          child: Row(children: [
-            back,
-            SizedBox(width: a ? 4 : 8),
-            Expanded(
-              child: Semantics(
-                button: onTitle != null,
-                label: title,
-                child: TapDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTitle,
-                  child: middle,
+          child: Row(
+            children: [
+              back,
+              SizedBox(width: a ? 4 : 8),
+              Expanded(
+                child: Semantics(
+                  button: onTitle != null,
+                  label: title,
+                  child: TapDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTitle,
+                    child: middle,
+                  ),
                 ),
               ),
-            ),
-            SizedBox(width: a ? 4 : 8),
-            if (trailing.isEmpty) SizedBox(width: a ? 48 : 44) else ...trailing,
-          ]),
+              SizedBox(width: a ? 4 : 8),
+              if (trailing.isEmpty)
+                SizedBox(width: a ? 48 : 44)
+              else
+                ...trailing,
+            ],
+          ),
         ),
       ),
     );
@@ -602,9 +644,9 @@ class MkThreadSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        child: ColoredBox(color: AppColors.surface1, child: child),
-      );
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+    child: ColoredBox(color: AppColors.surface1, child: child),
+  );
 }
 
 /// Height of the phone chat header under the status bar (board: 56 / 64).
@@ -619,13 +661,19 @@ double get _threadGap => (kAndroidLook ? 4 : 6) - mkChatHeaderLift;
 
 /// Lifts a phone chat header by [mkChatHeaderLift].
 Widget mkLiftHeader(Widget header) => Transform.translate(
-    offset: const Offset(0, -mkChatHeaderLift), child: header);
+  offset: const Offset(0, -mkChatHeaderLift),
+  child: header,
+);
 
 /// The rounded thread surface behind a phone chat: page ground above, a
 /// surface1 sheet with 28 top corners starting just under the header.
 class MkThreadBackdrop extends StatelessWidget {
-  const MkThreadBackdrop(
-      {super.key, required this.child, this.enabled = true, this.statusTop});
+  const MkThreadBackdrop({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.statusTop,
+  });
   final Widget child;
   final bool enabled;
 
@@ -635,31 +683,36 @@ class MkThreadBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
-    final top = (statusTop ?? MediaQuery.paddingOf(context).top) +
+    final top =
+        (statusTop ?? MediaQuery.paddingOf(context).top) +
         mkChatHeaderHeight +
         _threadGap;
     final status = statusTop ?? MediaQuery.paddingOf(context).top;
-    return Stack(fit: StackFit.expand, children: [
-      ColoredBox(color: AppColors.bg),
-      Positioned(
-        top: top,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          child: ColoredBox(color: AppColors.surface1),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: AppColors.bg),
+        Positioned(
+          top: top,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: ColoredBox(color: AppColors.surface1),
+          ),
         ),
-      ),
-      child,
-      // Nothing scrolls into the status bar either.
-      Positioned(
+        child,
+        // Nothing scrolls into the status bar either.
+        Positioned(
           top: 0,
           left: 0,
           right: 0,
           height: status,
-          child: IgnorePointer(child: ColoredBox(color: AppColors.bg))),
-    ]);
+          child: IgnorePointer(child: ColoredBox(color: AppColors.bg)),
+        ),
+      ],
+    );
   }
 }
 
@@ -683,11 +736,13 @@ class _CapPainter extends CustomPainter {
     final corners = Path.combine(
       PathOperation.difference,
       Path()..addRect(Rect.fromLTWH(0, edge, size.width, 28)),
-      Path()
-        ..addRRect(RRect.fromRectAndCorners(
-            Rect.fromLTWH(0, edge, size.width, 56),
-            topLeft: const Radius.circular(28),
-            topRight: const Radius.circular(28))),
+      Path()..addRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(0, edge, size.width, 56),
+          topLeft: const Radius.circular(28),
+          topRight: const Radius.circular(28),
+        ),
+      ),
     );
     canvas.drawPath(band, Paint()..color = color);
     canvas.drawPath(corners, Paint()..color = color);
@@ -754,12 +809,13 @@ Future<T?> showMkSheet<T>(
           if (title != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Text(title,
-                  textAlign: a ? TextAlign.start : TextAlign.center,
-                  style: a
-                      ? sans(22, weight: W.label, color: AppColors.fg1)
-                      : sans(17,
-                          weight: FontWeight.w600, color: AppColors.fg1)),
+              child: Text(
+                title,
+                textAlign: a ? TextAlign.start : TextAlign.center,
+                style: a
+                    ? sans(22, weight: W.label, color: AppColors.fg1)
+                    : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+              ),
             ),
           Flexible(child: builder(ctx)),
         ],
@@ -767,32 +823,42 @@ Future<T?> showMkSheet<T>(
       if (a) {
         // The fill runs under the keyboard inset too, so nothing behind the
         // sheet (the tab strip) shows through while the keyboard moves.
-        return lockable(Container(
-          decoration: BoxDecoration(
-            color: Color.lerp(AppColors.surface1, AppColors.surface2, 0.5),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        return lockable(
+          Container(
+            decoration: BoxDecoration(
+              color: Color.lerp(AppColors.surface1, AppColors.surface2, 0.5),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
+            ),
+            padding: EdgeInsets.fromLTRB(16, 14, 16, max(inset, bottom) + 20),
+            child: body,
           ),
-          padding: EdgeInsets.fromLTRB(16, 14, 16, max(inset, bottom) + 20),
-          child: body,
-        ));
+        );
       }
       // The card floats 8 off the screen edge and carries the home-indicator
       // inset inside it, so it fully covers the floating composer beneath.
-      return lockable(Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, inset > 0 ? inset + 8 : 8),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(38),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-            child: Container(
-              color: MK.sheetFill,
-              padding: EdgeInsets.fromLTRB(
-                  16, 10, 16, inset > 0 ? 22 : max(22.0, bottom)),
-              child: body,
+      return lockable(
+        Padding(
+          padding: EdgeInsets.fromLTRB(8, 0, 8, inset > 0 ? inset + 8 : 8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(38),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+              child: Container(
+                color: MK.sheetFill,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  10,
+                  16,
+                  inset > 0 ? 22 : max(22.0, bottom),
+                ),
+                child: body,
+              ),
             ),
           ),
         ),
-      ));
+      );
     },
   );
 }
@@ -804,39 +870,40 @@ class MkTileGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < tiles.length; i += 2) ...[
-            if (i > 0) const SizedBox(height: 8),
-            // Both tiles in a row take the taller one's height, so a wrapped
-            // or stacked label never stretches past its neighbour.
-            IntrinsicHeight(
-              child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: tiles[i]),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: i + 1 < tiles.length
-                            ? tiles[i + 1]
-                            : const SizedBox()),
-                  ]),
-            ),
-          ],
-        ],
-      );
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < tiles.length; i += 2) ...[
+        if (i > 0) const SizedBox(height: 8),
+        // Both tiles in a row take the taller one's height, so a wrapped
+        // or stacked label never stretches past its neighbour.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 8),
+              Expanded(
+                child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox(),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
 }
 
 /// A grid pill inside a sheet (Photos, Files, Camera): 56 high, 28 corners.
 class MkSheetTile extends StatelessWidget {
-  const MkSheetTile(
-      {super.key,
-      required this.icon,
-      required this.label,
-      this.onTap,
-      this.wrap = false,
-      this.stacked = false});
+  const MkSheetTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.wrap = false,
+    this.stacked = false,
+  });
   final String icon;
   final String label;
   final VoidCallback? onTap;
@@ -858,12 +925,14 @@ class MkSheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(label,
-        maxLines: wrap ? null : 1,
-        softWrap: wrap,
-        overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
-        textAlign: stacked ? TextAlign.center : TextAlign.start,
-        style: labelStyle);
+    final text = Text(
+      label,
+      maxLines: wrap ? null : 1,
+      softWrap: wrap,
+      overflow: wrap ? TextOverflow.visible : TextOverflow.ellipsis,
+      textAlign: stacked ? TextAlign.center : TextAlign.start,
+      style: labelStyle,
+    );
     return Semantics(
       button: true,
       label: label,
@@ -893,11 +962,13 @@ class MkSheetTile extends StatelessWidget {
                     text,
                   ],
                 )
-              : Row(children: [
-                  AppIcon(icon, size: 21, color: AppColors.fg2),
-                  const SizedBox(width: 12),
-                  Expanded(child: text),
-                ]),
+              : Row(
+                  children: [
+                    AppIcon(icon, size: 21, color: AppColors.fg2),
+                    const SizedBox(width: 12),
+                    Expanded(child: text),
+                  ],
+                ),
         ),
       ),
     );
@@ -935,28 +1006,36 @@ class MkSheetAction extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
-          splashFactory:
-              kAndroidLook ? InkRipple.splashFactory : NoSplash.splashFactory,
+          splashFactory: kAndroidLook
+              ? InkRipple.splashFactory
+              : NoSplash.splashFactory,
           highlightColor: AppColors.fg1.withValues(alpha: 0.06),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: height),
-            child: Row(children: [
-              SizedBox(
-                width: MK.rowAvatar,
-                child: Center(
-                    child: AppIcon(icon,
-                        size: 22,
-                        color: destructive ? ink : AppColors.fg2)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(label,
-                      style: sans(16, weight: W.label, color: ink)),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: MK.rowAvatar,
+                  child: Center(
+                    child: AppIcon(
+                      icon,
+                      size: 22,
+                      color: destructive ? ink : AppColors.fg2,
+                    ),
+                  ),
                 ),
-              ),
-            ]),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      label,
+                      style: sans(16, weight: W.label, color: ink),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -967,8 +1046,12 @@ class MkSheetAction extends StatelessWidget {
 /// A vertical sheet menu: optional context header, neutral actions, then
 /// destructive actions set apart by a hairline.
 class MkSheetActions extends StatelessWidget {
-  const MkSheetActions(
-      {super.key, required this.actions, this.danger = const [], this.header});
+  const MkSheetActions({
+    super.key,
+    required this.actions,
+    this.danger = const [],
+    this.header,
+  });
   final List<MkSheetAction> actions;
   final List<MkSheetAction> danger;
 
@@ -977,59 +1060,70 @@ class MkSheetActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (header != null) ...[header!, const SizedBox(height: 8)],
-          ...actions,
-          if (danger.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Container(height: 1, color: MK.hairline),
-            ),
-            ...danger,
-          ],
-        ],
-      );
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (header != null) ...[header!, const SizedBox(height: 8)],
+      ...actions,
+      if (danger.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Container(height: 1, color: MK.hairline),
+        ),
+        ...danger,
+      ],
+    ],
+  );
 }
 
 /// The context line atop an action sheet: a 40 mark, a title and an
 /// optional subtitle.
 class MkSheetHeader extends StatelessWidget {
-  const MkSheetHeader(
-      {super.key, required this.title, this.subtitle, this.leading});
+  const MkSheetHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+  });
   final String title;
   final String? subtitle;
   final Widget? leading;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(children: [
-          if (leading != null) ...[
-            SizedBox(
-                width: MK.rowAvatar,
-                height: MK.rowAvatar,
-                child: Center(child: leading)),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(17, weight: FontWeight.w600, color: AppColors.fg1)),
-                if (subtitle != null && subtitle!.isNotEmpty)
-                  Text(subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mkRowSub(color: AppColors.fg2)),
-              ],
-            ),
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Row(
+      children: [
+        if (leading != null) ...[
+          SizedBox(
+            width: MK.rowAvatar,
+            height: MK.rowAvatar,
+            child: Center(child: leading),
           ),
-        ]),
-      );
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mkRowSub(color: AppColors.fg2),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

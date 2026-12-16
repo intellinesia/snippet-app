@@ -26,10 +26,12 @@ class AppMenuHeading extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Text(label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: sans(12.5, weight: FontWeight.w500, color: AppColors.fg3));
+  Widget build(BuildContext context) => Text(
+    label,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: sans(12.5, weight: FontWeight.w500, color: AppColors.fg3),
+  );
 }
 
 /// The one desktop popover surface: flat solid fill, hairline, 4pt padding.
@@ -48,8 +50,9 @@ class AppPopoverSurface extends StatelessWidget {
         // The menu fill is its #15 plate, one step below surface2.
         color: kMobile ? AppColors.surface2 : PaneRow.tabPlate,
         shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: AppColors.panelOutline)),
+          borderRadius: radius,
+          side: BorderSide(color: AppColors.panelOutline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: padding ?? EdgeInsets.all(S.s4), child: child),
       ),
@@ -86,58 +89,72 @@ class AppPopoverRowBody extends StatelessWidget {
     final color = disabled
         ? AppColors.fg3
         : danger
-            ? AppColors.danger
-            : AppColors.fg1;
-    final lead = leading ??
+        ? AppColors.danger
+        : AppColors.fg1;
+    final lead =
+        leading ??
         (icon == null
             ? null
-            : AppIcon(icon!,
-                size: 16, color: danger ? AppColors.danger : AppColors.fg3));
+            : AppIcon(
+                icon!,
+                size: 16,
+                color: danger ? AppColors.danger : AppColors.fg3,
+              ));
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: S.s8),
-      child: Row(children: [
-        if (lead != null) ...[
-          SizedBox(width: 16, child: Center(child: lead)),
-          SizedBox(width: S.of(10)),
-        ],
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label,
+      child: Row(
+        children: [
+          if (lead != null) ...[
+            SizedBox(width: 16, child: Center(child: lead)),
+            SizedBox(width: S.of(10)),
+          ],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(13,
-                      weight: selected ? FontWeight.w500 : FontWeight.w400,
-                      color: color)),
-              if (detail != null)
-                Text(detail!,
+                  style: sans(
+                    13,
+                    weight: selected ? FontWeight.w500 : FontWeight.w400,
+                    color: color,
+                  ),
+                ),
+                if (detail != null)
+                  Text(
+                    detail!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(11.5,
-                        weight: FontWeight.w400,
-                        color: AppColors.fg2)),
-            ],
+                    style: sans(
+                      11.5,
+                      weight: FontWeight.w400,
+                      color: AppColors.fg2,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        if (trailingWidget != null) ...[
-          SizedBox(width: S.s8),
-          trailingWidget!,
-        ],
-        if (trailing != null) ...[
-          SizedBox(width: S.s8),
-          Text(trailing!,
+          if (trailingWidget != null) ...[
+            SizedBox(width: S.s8),
+            trailingWidget!,
+          ],
+          if (trailing != null) ...[
+            SizedBox(width: S.s8),
+            Text(
+              trailing!,
               maxLines: 1,
-              style: sans(12,
-                  weight: FontWeight.w400,
-                  color: AppColors.fg2)),
+              style: sans(12, weight: FontWeight.w400, color: AppColors.fg2),
+            ),
+          ],
+          if (selected) ...[
+            SizedBox(width: S.s8),
+            AppIcon('check', size: 14, color: AppColors.fg1),
+          ],
         ],
-        if (selected) ...[
-          SizedBox(width: S.s8),
-          AppIcon('check', size: 14, color: AppColors.fg1),
-        ],
-      ]),
+      ),
     );
   }
 }
@@ -175,8 +192,10 @@ Offset popoverPosition(AppPopoverAnchor anchor, Size size, Size child) {
   final x = anchor.alignEnd
       ? anchor.control.right - child.width
       : anchor.control.left;
-  return Offset(x.clamp(edge, size.width - child.width - edge),
-      y.clamp(edge, size.height - child.height - edge));
+  return Offset(
+    x.clamp(edge, size.width - child.width - edge),
+    y.clamp(edge, size.height - child.height - edge),
+  );
 }
 
 class _PopoverLayout extends SingleChildLayoutDelegate {
@@ -196,13 +215,15 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
     final room = _spaceBelow(c.biggest) > _spaceAbove(c.biggest)
         ? _spaceBelow(c.biggest)
         : _spaceAbove(c.biggest);
-    final preferred =
-        anchor.below ? _spaceBelow(c.biggest) : _spaceAbove(c.biggest);
+    final preferred = anchor.below
+        ? _spaceBelow(c.biggest)
+        : _spaceAbove(c.biggest);
     final h = (preferred >= 160 ? preferred : room).clamp(80.0, 560.0);
     return BoxConstraints(
-        minWidth: minWidth.clamp(0, c.maxWidth - 2 * _edge),
-        maxWidth: maxWidth.clamp(0, c.maxWidth - 2 * _edge),
-        maxHeight: h);
+      minWidth: minWidth.clamp(0, c.maxWidth - 2 * _edge),
+      maxWidth: maxWidth.clamp(0, c.maxWidth - 2 * _edge),
+      maxHeight: h,
+    );
   }
 
   @override
@@ -221,6 +242,26 @@ Future<T?> showAppPopoverMenu<T>(
   double minWidth = 280,
   double maxWidth = 360,
 }) {
+  return showAnchoredPopover<T>(
+    context,
+    anchor: anchor,
+    minWidth: minWidth,
+    maxWidth: maxWidth,
+    child: _PopoverMenu<T>(items: items),
+  );
+}
+
+/// The anchored popover shell without the desktop menu chrome: positions
+/// [child] beside [anchor] with the same flip-and-clamp rules as
+/// [showAppPopoverMenu]. Phone menus (the Quiet overflow) build their own
+/// grouped rows on top of this.
+Future<T?> showAnchoredPopover<T>(
+  BuildContext context, {
+  required AppPopoverAnchor anchor,
+  required Widget child,
+  double minWidth = 200,
+  double maxWidth = 320,
+}) {
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
@@ -229,10 +270,14 @@ Future<T?> showAppPopoverMenu<T>(
     transitionDuration: Motion.quick,
     pageBuilder: (ctx, _, __) => CustomSingleChildLayout(
       delegate: _PopoverLayout(anchor, minWidth, maxWidth),
-      child: IntrinsicWidth(child: _PopoverMenu<T>(items: items)),
+      child: IntrinsicWidth(child: child),
     ),
     transitionBuilder: (_, animation, __, child) {
-      final curve = CurvedAnimation(parent: animation, curve: Motion.enter, reverseCurve: Motion.reverse);
+      final curve = CurvedAnimation(
+        parent: animation,
+        curve: Motion.enter,
+        reverseCurve: Motion.reverse,
+      );
       return FadeTransition(
         opacity: curve,
         child: ScaleTransition(
@@ -240,8 +285,8 @@ Future<T?> showAppPopoverMenu<T>(
           alignment: anchor.below
               ? (anchor.alignEnd ? Alignment.topRight : Alignment.topLeft)
               : (anchor.alignEnd
-                  ? Alignment.bottomRight
-                  : Alignment.bottomLeft),
+                    ? Alignment.bottomRight
+                    : Alignment.bottomLeft),
           child: child,
         ),
       );
@@ -278,7 +323,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
     if (q.isEmpty) return widget.items;
     return [
       for (final e in widget.items)
-        if (e is PopupMenuItem<T> && e.enabled && _searchText(e).contains(q)) e
+        if (e is PopupMenuItem<T> && e.enabled && _searchText(e).contains(q)) e,
     ];
   }
 
@@ -286,7 +331,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
     final shown = _shown;
     return [
       for (var i = 0; i < shown.length; i++)
-        if (_selectable(shown[i])) i
+        if (_selectable(shown[i])) i,
     ];
   }
 
@@ -294,7 +339,8 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   void initState() {
     super.initState();
     _search.addListener(
-        () => setState(() => _active = _rows.isEmpty ? -1 : _rows.first));
+      () => setState(() => _active = _rows.isEmpty ? -1 : _rows.first),
+    );
   }
 
   @override
@@ -308,8 +354,9 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
     final rows = _rows;
     if (rows.isEmpty) return;
     final at = rows.indexOf(_active);
-    final next =
-        at < 0 ? (delta > 0 ? 0 : rows.length - 1) : (at + delta) % rows.length;
+    final next = at < 0
+        ? (delta > 0 ? 0 : rows.length - 1)
+        : (at + delta) % rows.length;
     _setActive(rows[next < 0 ? next + rows.length : next]);
   }
 
@@ -358,14 +405,17 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    if (widget.items
-        .any((e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider)) {
+    if (widget.items.any(
+      (e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider,
+    )) {
       // Custom entries (reaction strip) draw their own surface.
       return Material(
-          type: MaterialType.transparency,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final e in widget.items) e,
-          ]));
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [for (final e in widget.items) e],
+        ),
+      );
     }
     PopupMenuItem<T>? leadingHeading;
     if (!kMobile && _hasSearch && widget.items.isNotEmpty) {
@@ -382,21 +432,30 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
       final e = shown[i];
       if (leadingHeading != null && identical(e, leadingHeading)) continue;
       if (e is PopupMenuDivider) {
-        children.add(Container(
+        children.add(
+          Container(
             height: 1,
             margin: EdgeInsets.symmetric(vertical: kMobile ? S.s4 : 3),
             color: kMobile
                 ? AppColors.line
-                : Color.lerp(AppColors.line, AppColors.lineStrong, 0.5)));
+                : Color.lerp(AppColors.line, AppColors.lineStrong, 0.5),
+          ),
+        );
         continue;
       }
       if (e is! PopupMenuItem<T>) continue;
       if (!e.enabled && e.child is AppMenuHeading) {
-        children.add(Padding(
-          padding: EdgeInsets.fromLTRB(
-              S.s8, firstGroup ? S.s4 : S.s8 + S.s2, S.s8, S.s4),
-          child: e.child,
-        ));
+        children.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              S.s8,
+              firstGroup ? S.s4 : S.s8 + S.s2,
+              S.s8,
+              S.s4,
+            ),
+            child: e.child,
+          ),
+        );
         firstGroup = false;
         continue;
       }
@@ -409,38 +468,44 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
       final body = pad != null && pad != EdgeInsets.zero
           ? Padding(padding: pad, child: e.child)
           : (!e.enabled && !bare
-              ? Padding(
-                  padding: EdgeInsets.symmetric(horizontal: S.s8),
-                  child: e.child)
-              : e.child);
+                ? Padding(
+                    padding: EdgeInsets.symmetric(horizontal: S.s8),
+                    child: e.child,
+                  )
+                : e.child);
       if (!e.enabled) {
-        children.add(ConstrainedBox(
+        children.add(
+          ConstrainedBox(
             constraints: BoxConstraints(minHeight: height),
-            child: Align(alignment: Alignment.centerLeft, child: body)));
+            child: Align(alignment: Alignment.centerLeft, child: body),
+          ),
+        );
         continue;
       }
       final active = i == _active;
-      children.add(KeyedSubtree(
-        key: _keys.putIfAbsent(i, GlobalKey.new),
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _active = i),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _pick(i),
-            child: Container(
-              constraints: BoxConstraints(minHeight: height),
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: active
-                    ? AppColors.fg1.withValues(alpha: 0.07)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(R.md),
+      children.add(
+        KeyedSubtree(
+          key: _keys.putIfAbsent(i, GlobalKey.new),
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _active = i),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _pick(i),
+              child: Container(
+                constraints: BoxConstraints(minHeight: height),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppColors.fg1.withValues(alpha: 0.07)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(R.md),
+                ),
+                child: body,
               ),
-              child: body,
             ),
           ),
         ),
-      ));
+      );
     }
     return AppPopoverSurface(
       child: Focus(
@@ -471,16 +536,18 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
                     border: InputBorder.none,
                     hintText: 'Search',
                     hintStyle: sans(12.5, color: AppColors.fg4),
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
                   ),
                 ),
               ),
               Container(
-                  height: 1,
-                  margin: EdgeInsets.only(bottom: S.s4),
-                  color: Color.lerp(
-                      AppColors.line, AppColors.lineStrong, 0.5)),
+                height: 1,
+                margin: EdgeInsets.only(bottom: S.s4),
+                color: Color.lerp(AppColors.line, AppColors.lineStrong, 0.5),
+              ),
             ],
             if (_hasSearch && kMobile)
               Padding(
@@ -490,8 +557,11 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
                   child: TextField(
                     controller: _search,
                     autofocus: true,
-                    style:
-                        sans(13, weight: FontWeight.w400, color: AppColors.fg1),
+                    style: sans(
+                      13,
+                      weight: FontWeight.w400,
+                      color: AppColors.fg1,
+                    ),
                     cursorColor: AppColors.fg1,
                     textAlignVertical: TextAlignVertical.center,
                     decoration: InputDecoration(
@@ -499,23 +569,35 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
                       filled: true,
                       fillColor: AppColors.surface1,
                       hintText: 'Search',
-                      hintStyle: sans(13,
-                          weight: FontWeight.w400, color: AppColors.fg3),
+                      hintStyle: sans(
+                        13,
+                        weight: FontWeight.w400,
+                        color: AppColors.fg3,
+                      ),
                       prefixIcon: Padding(
                         padding: EdgeInsets.only(left: S.s8, right: S.s8),
-                        child:
-                            AppIcon('search', size: 14, color: AppColors.fg3),
+                        child: AppIcon(
+                          'search',
+                          size: 14,
+                          color: AppColors.fg3,
+                        ),
                       ),
-                      prefixIconConstraints:
-                          const BoxConstraints(minWidth: 0, minHeight: 0),
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: S.s8, vertical: 8),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 0,
+                        minHeight: 0,
+                      ),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: S.s8,
+                        vertical: 8,
+                      ),
                       enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(R.md),
-                          borderSide: BorderSide(color: AppColors.line)),
+                        borderRadius: BorderRadius.circular(R.md),
+                        borderSide: BorderSide(color: AppColors.line),
+                      ),
                       focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(R.md),
-                          borderSide: BorderSide(color: AppColors.lineStrong)),
+                        borderRadius: BorderRadius.circular(R.md),
+                        borderSide: BorderSide(color: AppColors.lineStrong),
+                      ),
                     ),
                   ),
                 ),
@@ -523,9 +605,10 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
               ),
             ),
           ],
