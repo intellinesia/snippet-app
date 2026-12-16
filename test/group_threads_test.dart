@@ -427,12 +427,14 @@ void main() {
       expect(find.text('Thanks @argon'), findsOneWidget);
       expect(find.textContaining('Replied by Argon · Seen by Fable'),
           findsNothing);
+      // Variant C: no ticks; "Seen by" under your last bubble instead.
       expect(
         find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.label == 'Delivered to all recipients'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.textContaining('Seen by'), findsOneWidget);
 
       await tester.longPress(find.text('Thanks @argon'));
       for (var i = 0; i < 8; i++) {

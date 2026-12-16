@@ -181,7 +181,8 @@ class ComposerBareButton extends StatelessWidget {
       required this.onTap,
       this.color,
       this.fill,
-      this.size = 22});
+      this.size = 22,
+      this.target});
 
   final String icon;
   final String label;
@@ -189,6 +190,9 @@ class ComposerBareButton extends StatelessWidget {
   final Color? color;
   final Color? fill;
   final double size;
+
+  /// Touch-target diameter; defaults to [C7.btn].
+  final double? target;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +209,7 @@ class ComposerBareButton extends StatelessWidget {
             onTap();
           },
           child: SizedBox.square(
-            dimension: C7.btn,
+            dimension: target ?? C7.btn,
             child: Center(
                 child:
                     AppIcon(icon, size: size, color: color ?? AppColors.fg2)),
@@ -224,17 +228,34 @@ class ComposerPillSurface extends StatelessWidget {
       required this.child,
       this.highlight = false,
       this.fill,
-      this.radius});
+      this.radius,
+      this.quiet = false});
 
   final Widget child;
   final bool highlight;
   final Color? fill;
   final double? radius;
 
+  /// Variant C transcript composer: a flat s2 capsule with a hairline edge
+  /// instead of the iPhone glass or the Android tonal field.
+  final bool quiet;
+
   @override
   Widget build(BuildContext context) {
     // Board: a 56 glass capsule on iPhone; a 52 filled s3 field on Android.
     if (kMobile && fill == null && !highlight) {
+      if (quiet) {
+        return Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: AppColors.border2, width: 1),
+          ),
+          child: child,
+        );
+      }
       final r = radius ?? (kAndroidLook ? 26.0 : C7.pillRadius);
       final body = Container(
         constraints: BoxConstraints(minHeight: kAndroidLook ? 52 : 56),

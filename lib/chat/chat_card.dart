@@ -355,9 +355,9 @@ class _ChatCardPill extends StatelessWidget {
             opacity: enabled ? 1 : 0.45,
             child: Container(
               height: h,
-              // A 40 pill in a 44 target.
+              // A 40 pill in a 48 target (a11y gate).
               margin: kMobile
-                  ? const EdgeInsets.symmetric(vertical: 2)
+                  ? const EdgeInsets.symmetric(vertical: 4)
                   : EdgeInsets.zero,
               alignment: kMobile ? Alignment.center : null,
               padding:

@@ -201,12 +201,14 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       LaneThreadItem() => {'LaneMessageCard'},
       AgentMessageItem() => {'AgentMessageCard'},
       ErrorRunItem(:final latest) =>
-        latest ? {'QuietNeedsYou'} : {'QuietRecoveredLine'},
+        latest
+            ? {'QuietNeedsYou', 'TranscriptStateCard'}
+            : {'QuietRecoveredLine'},
       SignalItem(:final kind) =>
         kind == SignalKind.handoff ? {'HandoffNotice'} : {'SignalRow'},
       LimitItem() => {'LimitCard'},
-      NoticeItem() => {'NoteLine'},
-      SystemLineItem() => {'SystemRow'},
+      NoticeItem() => {'NoteLine', 'TranscriptStateCard'},
+      SystemLineItem() => {'SystemRow', 'TranscriptStateCard'},
       TurnChangesItem() => {'TurnChangesCard'},
       PresentedFilesItem() => {'PresentedFiles'},
       ArtifactItem(:final newest, :final kind, :final display) =>

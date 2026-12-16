@@ -146,7 +146,8 @@ void main() {
                     reading: true,
                     child: Container(height: 40, color: Colors.red))),
           ));
-      final r = t.getRect(find.byType(Container).last);
+      // Variant C: reading text sits inside the full-width agent bubble.
+      final r = t.getRect(find.byType(ChatBubble));
       expect(r.left, 16);
       expect(r.width, vw - 32);
       debugDefaultTargetPlatformOverride = null;

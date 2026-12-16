@@ -56,6 +56,7 @@ class ChatComposer extends StatelessWidget {
     this.attentionExclude,
     this.besideCard,
     this.hintColor,
+    this.quietCapsule = false,
   });
 
   final TextEditingController input;
@@ -117,6 +118,10 @@ class ChatComposer extends StatelessWidget {
   final Widget? besideCard;
   final Color? hintColor;
 
+  /// Variant C transcript capsule (agent/group chats): flat s2 with a
+  /// hairline edge, tonal attach and mic, a bright 48pt send end-cap.
+  final bool quietCapsule;
+
   Map<ShortcutActivator, VoidCallback> get _bindings =>
       shortcuts ??
       {
@@ -133,6 +138,7 @@ class ChatComposer extends StatelessWidget {
 
   Widget _phoneCard() => ComposerCard(
         highlight: highlight,
+        quiet: quietCapsule,
         text: input,
         banner: banner,
         field: CallbackShortcuts(
@@ -160,16 +166,26 @@ class ChatComposer extends StatelessWidget {
           ),
         ),
         attach: attach ??
-            ComposerIconButton('plus', tooltip: 'Attach', onTap: onAttach),
+            ComposerIconButton('plus',
+                tooltip: 'Attach',
+                onTap: onAttach,
+                fill: _tonal ? AppColors.surface3 : null,
+                target: _tonal ? 48 : null,
+                color: _tonal ? AppColors.fg1 : null),
         trailing: trailing,
         mic: kCanRecord
             ? ComposerBareButton('mic',
                 label: 'Record',
                 onTap: () => unawaited(voice.toggleRecording()),
-                size: 21)
+                size: _tonal ? 20 : 21,
+                fill: _tonal ? AppColors.surface3 : null,
+                color: _tonal ? AppColors.fg1 : null,
+                target: _tonal ? 48 : null)
             : null,
         send: _phoneAction(),
       );
+
+  bool get _tonal => quietCapsule;
 
   /// One button that is mic, send or stop, with a bare mic beside stop so
   /// voice stays one tap away while the agent runs.
@@ -184,6 +200,7 @@ class ChatComposer extends StatelessWidget {
         sending: sending,
         stop: stop,
         onTap: stop ? onStop : (canSend() ? onSend : null),
+        quiet: quietCapsule,
       ),
     );
   }

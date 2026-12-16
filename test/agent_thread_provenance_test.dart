@@ -94,10 +94,8 @@ void main() {
     ]);
     expect(find.text('from a task'), findsOneWidget);
     expect(find.text('from a work session'), findsOneWidget);
-    // Flat v19 agent rows name the sender at each run head: the grouped
-    // pair contributes one row head, the split provenance row another, plus
-    // the direct-chat header.
-    expect(find.text('Growth'), findsNWidgets(3));
+    // Variant C: a 1:1 names the peer only in the title bar.
+    expect(find.text('Growth'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });

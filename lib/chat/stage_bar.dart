@@ -30,6 +30,7 @@ class StageBar extends StatelessWidget {
     this.subtitleHand = false,
     this.avatarSize = 32,
     this.titleSize = 16,
+    this.hideAvatar = false,
   });
 
   final List<StageMember> members;
@@ -42,6 +43,9 @@ class StageBar extends StatelessWidget {
   /// Phone: avatar and title size (session chats use 30 and 15).
   final double avatarSize;
   final double titleSize;
+
+  /// Variant C: a 1:1 chat shows no avatar anywhere, header included.
+  final bool hideAvatar;
 
   /// Phone: the amber needs-you hand before the subtitle.
   final bool subtitleHand;
@@ -78,7 +82,7 @@ class StageBar extends StatelessWidget {
     final sub = (subtitle ?? '').trim();
     final android = kAndroidLook;
     final face = android ? 36.0 : 32.0;
-    final avatar = members.isEmpty
+    final avatar = hideAvatar || members.isEmpty
         ? null
         : members.length > 1
             ? Container(

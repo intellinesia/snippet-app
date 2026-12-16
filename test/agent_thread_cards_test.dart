@@ -347,7 +347,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('plain body uses a user bubble and flat agent prose',
+  testWidgets('plain body uses a user bubble and an agent bubble',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await _open(t, [
@@ -355,13 +355,19 @@ void main() {
       _ev(2, 'agent', 'All clear, no errors found.'),
     ]);
 
-    expect(find.byType(ChatBubble), findsOneWidget);
-    expect(find.byType(SoftLane), findsWidgets);
+    // Variant C: both sides bubble; the agent's sits left, yours right.
+    expect(find.byType(ChatBubble), findsNWidgets(2));
+    expect(find.byType(SoftLane), findsNothing);
     expect(find.text('Can you check the logs?'), findsOneWidget);
     expect(find.text('All clear, no errors found.'), findsOneWidget);
-    // The list is reversed, so build order runs newest first.
-    final bubble = t.widget<ChatBubble>(find.byType(ChatBubble));
-    expect(bubble.mine, isTrue);
+    final mine = t.widget<ChatBubble>(find.ancestor(
+        of: find.text('Can you check the logs?'),
+        matching: find.byType(ChatBubble)));
+    expect(mine.mine, isTrue);
+    final theirs = t.widget<ChatBubble>(find.ancestor(
+        of: find.text('All clear, no errors found.'),
+        matching: find.byType(ChatBubble)));
+    expect(theirs.mine, isFalse);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -394,9 +400,8 @@ void main() {
       tasksById: {'t-100': task},
     );
 
-    // Earlier event is flat agent prose; latest event is the task card.
-    expect(find.byType(ChatBubble), findsNothing);
-    expect(find.byType(SoftLane), findsWidgets);
+    // Earlier event is an agent bubble; latest event is the task card.
+    expect(find.byType(ChatBubble), findsOneWidget);
     expect(find.text('Started working on it.'), findsOneWidget);
     expect(find.text('XDR+ISE demo: fix TTS acronyms'), findsOneWidget);
     expect(find.textContaining('Task in review'), findsOneWidget);

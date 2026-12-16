@@ -235,9 +235,11 @@ class _ThreadCard extends StatelessWidget {
           : EdgeInsets.symmetric(vertical: S.s8),
       // The phone chat sheet is surface1, so cards sit one step up.
       decoration: kMobile
+          // Variant C: an agent's message wears the agent bubble chrome.
           ? BoxDecoration(
               color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(12))
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border2, width: 1))
           : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

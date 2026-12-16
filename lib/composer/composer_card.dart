@@ -25,6 +25,7 @@ class ComposerCard extends StatefulWidget {
     this.trailing,
     this.mic,
     this.highlight = false,
+    this.quiet = false,
   });
 
   final Widget field;
@@ -39,6 +40,9 @@ class ComposerCard extends StatefulWidget {
   final Widget Function(bool compact)? trailing;
   final Widget? mic;
   final bool highlight;
+
+  /// Variant C transcript capsule: flat s2 with a hairline edge, send inside.
+  final bool quiet;
 
   static double get radius => C7.pillRadius;
 
@@ -106,6 +110,7 @@ class _ComposerCardState extends State<ComposerCard> {
         highlight = _w.highlight;
     final pill = ComposerPillSurface(
       highlight: highlight,
+      quiet: _w.quiet,
       child: _grow(LayoutBuilder(
         builder: (context, box) => ValueListenableBuilder<TextEditingValue>(
           valueListenable: text ?? ValueNotifier(TextEditingValue.empty),
@@ -182,7 +187,7 @@ class _ComposerCardState extends State<ComposerCard> {
     ]);
   }
 
-  bool get _sendOutside => kMobile && kAndroidLook;
+  bool get _sendOutside => kMobile && kAndroidLook && !_w.quiet;
 
   // Phone: each new line, and the drop to the two-row layout, eases in from
   // the docked bottom edge instead of jumping.
@@ -198,17 +203,28 @@ class _ComposerCardState extends State<ComposerCard> {
 
 class ComposerIconButton extends StatelessWidget {
   const ComposerIconButton(this.icon,
-      {super.key, required this.tooltip, required this.onTap, this.color});
+      {super.key,
+      required this.tooltip,
+      required this.onTap,
+      this.color,
+      this.fill,
+      this.target});
 
   final String icon;
   final String tooltip;
   final VoidCallback onTap;
   final Color? color;
 
+  /// Tonal plate behind the glyph (variant C attach/mic).
+  final Color? fill;
+
+  /// Touch-target diameter; defaults to [C7.btn].
+  final double? target;
+
   @override
   Widget build(BuildContext context) {
     final w = Material(
-      color: Colors.transparent,
+      color: fill ?? Colors.transparent,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: () {
@@ -217,7 +233,7 @@ class ComposerIconButton extends StatelessWidget {
         },
         customBorder: const CircleBorder(),
         child: SizedBox.square(
-          dimension: C7.btn,
+          dimension: target ?? C7.btn,
           child: Center(
               child: AppIcon(icon,
                   size: kMobile ? 21 : 22, color: color ?? AppColors.fg2)),
@@ -234,12 +250,16 @@ class ComposerSendButton extends StatelessWidget {
       required this.enabled,
       this.sending = false,
       this.stop = false,
-      this.onTap});
+      this.onTap,
+      this.quiet = false});
 
   final bool enabled;
   final bool sending;
   final bool stop;
   final VoidCallback? onTap;
+
+  /// Variant C transcript composer: a 48pt end-cap, bright when armed.
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -305,23 +325,28 @@ class ComposerSendButton extends StatelessWidget {
   }
 
   // Board: a 44 s3 circle inside the iPhone capsule; a 52 tonal square
-  // beside the Android field.
+  // beside the Android field. Variant C: a 48 end-cap, accent when armed.
   Widget _phone() {
-    final android = kAndroidLook;
+    // Variant C overrides the Android square: one round end-cap on both.
+    final android = kAndroidLook && !quiet;
     final ink = stop
         ? AppColors.bg
-        : enabled
-            ? AppColors.fg1
-            : (android ? AppColors.fg2 : AppColors.fg3);
+        : quiet && enabled
+            ? AppColors.accentFg
+            : enabled
+                ? AppColors.fg1
+                : (android ? AppColors.fg2 : AppColors.fg3);
     final fill = stop
         ? AppColors.fg1
-        : android
-            ? const Color(0xFF3A3A37)
-            : AppColors.surface3;
+        : quiet
+            ? (enabled ? AppColors.accentFill : AppColors.surface3)
+            : android
+                ? const Color(0xFF3A3A37)
+                : AppColors.surface3;
     final ShapeBorder shape = android
         ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
         : const CircleBorder();
-    final size = android ? 52.0 : 44.0;
+    final size = quiet ? 48.0 : (android ? 52.0 : 44.0);
     return Semantics(
       button: true,
       enabled: enabled,

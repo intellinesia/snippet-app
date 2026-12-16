@@ -2073,17 +2073,20 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final mine = e.actorKind == 'human';
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
-    // Agents speak in full prose, no bubble and no collapse; the human side
-    // keeps the agent chat's bubbles with attachments on the canvas above them.
+    // Variant C: both sides bubble on the phone — the agent's turn sits left
+    // on s2, yours right on s3; desktop keeps prose and soft bubbles.
+    final msg = rowItem is ThreadMessage ? rowItem : null;
+    final bodyText = msg?.text ??
+        stripHarnessEnvelopes(
+            e.payload['body'] is String ? e.payload['body'] as String : '');
     Widget wrapMine(Widget child) => kMobile
-        ? _yourBubble(child)
+        ? _yourBubble(child, tail: run.last)
         : ConstrainedBox(
             constraints: BoxConstraints(
                 maxWidth: MediaQuery.sizeOf(context).width * 0.5),
             child: SoftBubble(
                 mine: true, first: run.first, last: run.last, child: child),
           );
-    final msg = rowItem is ThreadMessage ? rowItem : null;
     Widget buildContent() =>
         card ??
         ChatMessageWithAttachments(
@@ -2097,7 +2100,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
-          wrapText: mine ? wrapMine : null,
+          wrapText: (child) {
+            if (!kMobile) return mine ? wrapMine(child) : child;
+            return mine
+                ? _yourBubble(child, tail: run.last)
+                : ChatBubble(
+                    mine: false, hug: chatHugText(bodyText), child: child);
+          },
           softLineBreak: kMobile,
         );
     final at = _eventTime(e);
@@ -2209,14 +2218,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                             ),
                     ),
                   ))),
-          if (mine && kMobile)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: ReceiptTicks(
-                delivered: receiptDelivered,
-                sending: receiptSending,
-              ),
+          // Variant C drops read ticks; only an in-flight send shows.
+          if (mine && kMobile && receiptSending)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: ReceiptTicks(delivered: false, sending: true),
             ),
+          // Variant C: "Seen by …" under the last bubble of your run.
+          if (mine && kMobile && run.last) _seenByLine(e),
           if (mineAt != null)
             SentMeta(
               time: _dayTimeStamp(mineAt).$2,
@@ -2250,15 +2259,50 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     );
   }
 
-  /// Your post on the phone: s2, radius 18, at most 80 percent of the width.
-  Widget _yourBubble(Widget body) => ConstrainedBox(
+  /// Variant C: who has seen your message, under the run's last bubble.
+  /// Names the agents whose receipt says seen (or replied); nothing until
+  /// someone has actually read it.
+  Widget _seenByLine(CoordinationEvent e) {
+    final receipts = e.receipts;
+    if (receipts == null) return const SizedBox.shrink();
+    final names = <String>[
+      for (final r in receipts.agents)
+        if (r.seenAt != null ||
+            r.bestState == 'seen' ||
+            r.bestState == 'replied')
+          _agentName(r.agentId),
+    ];
+    if (names.isEmpty) return const SizedBox.shrink();
+    final unique = names.toSet().toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Text(
+          unique.length == 1
+              ? 'Seen by ${unique.first}'
+              : 'Seen by ${unique.join(', ')}',
+          style: sans(12, color: AppColors.fg3, tabular: true),
+        ),
+      ),
+    );
+  }
+
+  /// Your post on the phone, variant C: s3, radius 16, a squared tail corner
+  /// on the run's last bubble, at most 80 percent of the width.
+  Widget _yourBubble(Widget body, {bool tail = true}) => ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: (MediaQuery.sizeOf(context).width - 32) * 0.8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.of(18)),
+            color: AppColors.surface3,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(16),
+              topRight: const Radius.circular(16),
+              bottomLeft: const Radius.circular(16),
+              bottomRight: Radius.circular(tail ? 4 : 16),
+            ),
           ),
           child: DefaultTextStyle.merge(
               style: sans(15, height: 22 / 15, color: AppColors.fg1),
@@ -2287,7 +2331,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       !mine
           ? Padding(
               padding: EdgeInsets.only(left: _agentIndent),
-              child: Align(alignment: Alignment.centerLeft, child: child))
+              child: kMobile
+                  // Variant C: the agent's bubble lane, capped like the DM's.
+                  ? ChatBubbleRow(mine: false, fill: card != null, child: child)
+                  : Align(alignment: Alignment.centerLeft, child: child))
           : ChatBubbleRow(
               mine: mine,
               avatar: avatar,
@@ -2369,6 +2416,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   ? 'Reply to $_title'
                   : 'Message $_title, @ to address one',
               highlight: dragging,
+              quietCapsule: true,
               shortcuts: _kit.shortcuts(
                   canSend: _canSend,
                   onSend: () => unawaited(_send()),

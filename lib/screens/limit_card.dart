@@ -2,16 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../chat/ask_kit.dart';
+import '../chat/state_card.dart';
 import '../platform.dart';
-import '../state_cards.dart';
 import '../theme.dart';
-import '../toast.dart';
 import '../widgets.dart';
 import 'routing_screen.dart' show limitLabel;
-
-/// The limit window is not sent with the event, so the progress track assumes
-/// the common five hour window.
-const _window = Duration(hours: 5);
 
 class LimitCard extends StatefulWidget {
   const LimitCard({
@@ -83,8 +78,6 @@ class _LimitCardState extends State<LimitCard> {
         ? DateTime.fromMillisecondsSinceEpoch(widget.resetsAt * 1000)
             .difference(DateTime.now())
         : Duration.zero;
-    final share =
-        has ? (1 - left.inSeconds / _window.inSeconds).clamp(0.0, 1.0) : 0.0;
     final one = widget.options.length == 1;
     final busy = _busy != null;
     final switchLabel = _busy == 'switch'
@@ -124,77 +117,27 @@ class _LimitCardState extends State<LimitCard> {
         ],
       );
     }
-    return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Container(
-          key: const ValueKey('limit-card'),
-          padding: const EdgeInsets.all(16),
-          constraints: const BoxConstraints(minHeight: 206),
-          decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(12)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: AppIcon('clock', size: 16, color: AppColors.fg2)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text('${widget.profile} usage limit reached',
-                            style: sans(15,
-                                weight: FontWeight.w500, color: AppColors.fg1)),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                          has
-                              ? 'Resets at $reset, in ${_in(left.isNegative ? Duration.zero : left)}.'
-                              : 'It resets later. Continue on another model now, or wait.',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              sans(13, height: 18 / 13, color: AppColors.fg2)),
-                    ]),
-              ),
-            ]),
-            if (has) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: SizedBox(
-                  key: const ValueKey('limit-track'),
-                  height: 4,
-                  width: double.infinity,
-                  child: Stack(children: [
-                    Positioned.fill(
-                        child: ColoredBox(color: AppColors.surface3)),
-                    Positioned.fill(
-                        child: FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: share,
-                            child: ColoredBox(color: AppColors.fg2))),
-                  ]),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (widget.options.isNotEmpty)
-              PanelButton(switchLabel,
-                  primary: true,
-                  onTap: busy
-                      ? null
-                      : (one
-                          ? () => _act('switch', profile: widget.options.first)
-                          : _pickProfile)),
-            if (widget.options.isNotEmpty) const SizedBox(height: 8),
-            PanelButton(_busy == 'wait' ? 'Waiting...' : 'Wait for reset',
-                primary: false, onTap: busy ? null : () => _act('wait')),
-          ]),
-        ));
+    // Variant C: the shared outlined state card, flush with the bubbles.
+    return TranscriptStateCard(
+      key: const ValueKey('limit-card'),
+      glyph: 'clock',
+      title: '${widget.profile} usage limit reached',
+      detail: has
+          ? 'Resets at $reset, in ${_in(left.isNegative ? Duration.zero : left)}.'
+          : 'It resets later. Continue on another model now, or wait.',
+      actions: [
+        if (widget.options.isNotEmpty)
+          StateCardAction(switchLabel,
+              primary: true,
+              busy: _busy == 'switch',
+              onTap: busy
+                  ? null
+                  : (one
+                      ? () => _act('switch', profile: widget.options.first)
+                      : _pickProfile)),
+        StateCardAction(_busy == 'wait' ? 'Waiting' : 'Wait for reset',
+            busy: _busy == 'wait', onTap: busy ? null : () => _act('wait')),
+      ],
+    );
   }
 }
