@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/chat/run_head.dart';
@@ -193,12 +194,13 @@ void main() {
         (tester) async {
       addTearDown(tester.view.reset);
       await _pumpScene(tester, _listAndMenuRows(), light);
+      // 'check' is a Quiet v4 glyph: an SvgPicture inside the AppIcon box.
       final tiled = tester.getRect(find.descendant(
           of: find.byKey(const ValueKey('group-tiled')),
-          matching: find.byType(Icon)));
+          matching: find.byType(SvgPicture)));
       final bare = tester.getRect(find.descendant(
           of: find.byKey(const ValueKey('group-bare')),
-          matching: find.byType(Icon)));
+          matching: find.byType(SvgPicture)));
       expect(bare.center.dx, closeTo(tiled.center.dx, 0.01));
       final menuIcon = tester.getCenter(find.byType(AppIcon).last);
       final receiptRects = [

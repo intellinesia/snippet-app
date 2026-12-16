@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/mobile_kit.dart';
@@ -76,7 +77,8 @@ void main() {
       ),
     );
     final slot = tester.getRect(find.byKey(const ValueKey('wide-slot')));
-    final glyph = tester.getRect(find.byType(Icon));
+    // 'check' is a Quiet v4 glyph now: an SvgPicture, still centred.
+    final glyph = tester.getRect(find.byType(SvgPicture));
     expect(glyph.center.dx, closeTo(slot.center.dx, 0.01));
   });
 
@@ -131,7 +133,7 @@ void main() {
       ),
     );
     Rect iconRect(String row) => tester.getRect(find.descendant(
-        of: find.byKey(ValueKey(row)), matching: find.byType(Icon)));
+        of: find.byKey(ValueKey(row)), matching: find.byType(SvgPicture)));
     Rect labelRect(String row, String label) => tester.getRect(find.descendant(
         of: find.byKey(ValueKey(row)), matching: find.text(label)));
 

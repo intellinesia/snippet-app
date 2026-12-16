@@ -28,8 +28,11 @@ void main() {
           ),
         ),
       ));
-      final from = t.getCenter(find.text('Agents'));
-      final to = t.getCenter(find.text('Artifacts'));
+      // Icon-only tabs: locate cells by their semantics labels.
+      Finder tab(String label, int i) => find.byWidgetPredicate((w) =>
+          w is Semantics && w.properties.label == '$label tab, $i of 4');
+      final from = t.getCenter(tab('Agents', 1));
+      final to = t.getCenter(tab('Artifacts', 3));
       final g = await t.startGesture(from);
       await g.moveBy(const Offset(20, 0));
       await t.pump();

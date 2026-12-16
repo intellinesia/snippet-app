@@ -24,15 +24,23 @@ class QuietSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(S.s16, S.s20, S.s16, S.s8),
-        child: Row(children: [
-          Text(count == null ? label : '$label $count',
-              style: sans(13,
-                  height: 18 / 13, weight: W.label, color: AppColors.fg2)),
-          const Spacer(),
-          if (trailing != null) trailing!,
-        ]),
-      );
+    padding: EdgeInsets.fromLTRB(S.s16, S.s20, S.s16, S.s8),
+    child: Row(
+      children: [
+        Text(
+          count == null ? label : '$label $count',
+          style: sans(
+            13,
+            height: 18 / 13,
+            weight: W.label,
+            color: AppColors.fg2,
+          ),
+        ),
+        const Spacer(),
+        if (trailing != null) trailing!,
+      ],
+    ),
+  );
 }
 
 /// A list row: leading mark, one-line title, quiet second line, trailing meta.
@@ -89,60 +97,75 @@ class _QuietRowState extends State<QuietRow> {
       constraints: BoxConstraints(minHeight: quietRowHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
-        child: Row(children: [
-          if (leading != null) ...[leading!, SizedBox(width: S.s12)],
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, SizedBox(width: S.s12)],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
                     maxLines: titleLines,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(kQuietRowSize,
-                        height: 20 / kQuietRowSize,
-                        weight: widget.selected ? FontWeight.w500 : null,
-                        color: fg)),
-                if (sub != null && sub!.isNotEmpty)
-                  Text(sub!,
+                    style: sans(
+                      kQuietRowSize,
+                      height: 20 / kQuietRowSize,
+                      weight: widget.selected ? FontWeight.w500 : null,
+                      color: fg,
+                    ),
+                  ),
+                  if (sub != null && sub!.isNotEmpty)
+                    Text(
+                      sub!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(13, height: 18 / 13, color: AppColors.fg3)),
-              ],
+                      style: sans(13, height: 18 / 13, color: AppColors.fg3),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (meta != null) ...[
-            SizedBox(width: S.s8),
-            Text(meta!, style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+            if (meta != null) ...[
+              SizedBox(width: S.s8),
+              Text(
+                meta!,
+                style: sans(12, height: 16 / 12, color: AppColors.fg3),
+              ),
+            ],
+            if (trailing != null) ...[SizedBox(width: S.s8), trailing!],
           ],
-          if (trailing != null) ...[SizedBox(width: S.s8), trailing!],
-        ]),
+        ),
       ),
     );
     // One surface step on hover, two on press or selection.
     final fill = widget.selected || _pressed
         ? AppColors.surface3
         : _hover
-            ? AppColors.surface2
-            : Colors.transparent;
+        ? AppColors.surface2
+        : Colors.transparent;
     final body = AnimatedContainer(
-        duration: Motion.press,
-        margin: EdgeInsets.symmetric(horizontal: S.s4),
-        decoration:
-            BoxDecoration(color: fill, borderRadius: BorderRadius.circular(14)),
-        child: row);
+      duration: Motion.press,
+      margin: EdgeInsets.symmetric(horizontal: S.s4),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: row,
+    );
     if (onTap == null && onLongPress == null) return body;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: body),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: body,
+      ),
     );
   }
 }
@@ -166,8 +189,10 @@ class QuietHand extends StatelessWidget {
             child: Container(
               width: 6,
               height: 6,
-              decoration:
-                  BoxDecoration(color: quietAmber, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: quietAmber,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         );
@@ -199,24 +224,34 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
           onTap: expandable ? () => setState(() => _open = !_open) : null,
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: S.s6),
-            child: Row(children: [
-              Expanded(
-                child: Text(widget.summary,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.summary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(13, height: 18 / 13, color: AppColors.fg3)),
-              ),
-              if (expandable)
-                DisclosureChevron(open: _open, size: 14, color: AppColors.fg4),
-            ]),
+                    style: sans(13, height: 18 / 13, color: AppColors.fg3),
+                  ),
+                ),
+                if (expandable)
+                  DisclosureChevron(
+                    open: _open,
+                    size: 14,
+                    color: AppColors.fg4,
+                  ),
+              ],
+            ),
           ),
         ),
         Reveal(
           show: _open,
           child: Padding(
             padding: EdgeInsets.only(bottom: S.s6),
-            child: SelectableText(detail,
-                style: codeMono(12, height: 18 / 12, color: AppColors.fg3)),
+            child: SelectableText(
+              detail,
+              style: codeMono(12, height: 18 / 12, color: AppColors.fg3),
+            ),
           ),
         ),
       ],
@@ -227,14 +262,15 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
 /// A failure that cannot recover on its own: the amber hand, what happened in
 /// one sentence, and the one action that gets it going again.
 class QuietNeedsYou extends StatelessWidget {
-  const QuietNeedsYou(
-      {super.key,
-      required this.title,
-      this.detail,
-      this.action,
-      this.onAction,
-      this.secondary,
-      this.onSecondary});
+  const QuietNeedsYou({
+    super.key,
+    required this.title,
+    this.detail,
+    this.action,
+    this.onAction,
+    this.secondary,
+    this.onSecondary,
+  });
   final String? secondary;
   final VoidCallback? onSecondary;
   final String title;
@@ -244,57 +280,80 @@ class QuietNeedsYou extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.all(S.s12),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.of(14)),
+    padding: EdgeInsets.all(S.s12),
+    decoration: BoxDecoration(
+      color: AppColors.surface1,
+      borderRadius: BorderRadius.circular(R.of(14)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: S.s2),
+          child: const QuietHand(),
         ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-              padding: EdgeInsets.only(top: S.s2), child: const QuietHand()),
-          SizedBox(width: S.s12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: sans(15,
-                        height: 20 / 15,
-                        weight: W.label,
-                        color: AppColors.fg1)),
-                if (detail != null && detail!.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: S.s2),
-                    child: Text(detail!,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13, height: 18 / 13, color: AppColors.fg3)),
+        SizedBox(width: S.s12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: sans(
+                  15,
+                  height: 20 / 15,
+                  weight: W.label,
+                  color: AppColors.fg1,
+                ),
+              ),
+              if (detail != null && detail!.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(top: S.s2),
+                  child: Text(
+                    detail!,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13, height: 18 / 13, color: AppColors.fg3),
                   ),
-                if (action != null)
-                  Padding(
-                    padding: EdgeInsets.only(top: S.s12),
-                    child: Row(children: [
-                      Btn(action!,
-                          variant: BtnVariant.secondary, onTap: onAction),
+                ),
+              if (action != null)
+                Padding(
+                  padding: EdgeInsets.only(top: S.s12),
+                  child: Row(
+                    children: [
+                      Btn(
+                        action!,
+                        variant: BtnVariant.secondary,
+                        onTap: onAction,
+                      ),
                       if (secondary != null) ...[
                         SizedBox(width: S.s8),
-                        Btn(secondary!,
-                            variant: BtnVariant.ghost, onTap: onSecondary),
+                        Btn(
+                          secondary!,
+                          variant: BtnVariant.ghost,
+                          onTap: onSecondary,
+                        ),
                       ],
-                    ]),
+                    ],
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        ]),
-      );
+        ),
+      ],
+    ),
+  );
 }
 
 /// Cannot reach the machine: what is on screen is the last copy, replies queue.
 /// A neutral glyph, no amber: a failed load is not a request for a decision.
 class QuietOfflineBanner extends StatefulWidget {
-  const QuietOfflineBanner(
-      {super.key, required this.machine, this.since, this.onRetry});
+  const QuietOfflineBanner({
+    super.key,
+    required this.machine,
+    this.since,
+    this.onRetry,
+  });
   final String machine;
   final String? since;
   final FutureOr<void> Function()? onRetry;
@@ -393,8 +452,10 @@ class QuietTabBar extends StatelessWidget {
 
   /// 56, plus 8 per scale unit above 1, clamped at 1.35.
   static double _barHeight(BuildContext context) {
-    final scale =
-        (MediaQuery.textScalerOf(context).scale(10.5) / 10.5).clamp(1.0, 1.35);
+    final scale = (MediaQuery.textScalerOf(context).scale(10.5) / 10.5).clamp(
+      1.0,
+      1.35,
+    );
     return 56 + 8 * (scale - 1);
   }
 
@@ -411,41 +472,44 @@ class QuietTabBar extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(4),
-          child: Row(children: [
-            for (var i = 0; i < places.length; i++)
-              Expanded(
-                child: _Tab(
-                  place: places[i],
-                  index: i,
-                  count: places.length,
-                  selected: places[i] == selected,
-                  dot: attention.contains(places[i]),
-                  onTap: () => onSelect(places[i]),
-                ),
-              ),
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              label: 'New',
-              hint: 'Session, agent, group, shell or task',
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onNew,
-                onLongPress: onNewLong,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.fg1,
-                    shape: BoxShape.circle,
+          child: Row(
+            children: [
+              for (var i = 0; i < places.length; i++)
+                Expanded(
+                  child: _Tab(
+                    place: places[i],
+                    index: i,
+                    count: places.length,
+                    selected: places[i] == selected,
+                    dot: attention.contains(places[i]),
+                    onTap: () => onSelect(places[i]),
                   ),
-                  child: Center(
-                      child: AppIcon('edit', size: 22, color: AppColors.bg)),
+                ),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'New',
+                hint: 'Session, agent, group, shell or task',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onNew,
+                  onLongPress: onNewLong,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.fg1,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: AppIcon('edit', size: 22, color: AppColors.bg),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ),
       ),
     );
@@ -453,13 +517,14 @@ class QuietTabBar extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab(
-      {required this.place,
-      required this.index,
-      required this.count,
-      required this.selected,
-      required this.dot,
-      required this.onTap});
+  const _Tab({
+    required this.place,
+    required this.index,
+    required this.count,
+    required this.selected,
+    required this.dot,
+    required this.onTap,
+  });
   final QuietPlace place;
   final int index, count;
   final bool selected, dot;
@@ -467,9 +532,8 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.fg1 : AppColors.fg2;
-    final clamped =
-        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35);
+    // Icon-only tab: the selected state is the inverted near-white plate
+    // with a dark glyph; Quiet v4 glyphs never fill.
     return Semantics(
       button: true,
       selected: selected,
@@ -481,14 +545,18 @@ class _Tab extends StatelessWidget {
         child: Container(
           height: 48,
           decoration: BoxDecoration(
-            color: selected ? AppColors.surface3 : Colors.transparent,
+            color: selected ? AppColors.fg1 : Colors.transparent,
             borderRadius: BorderRadius.circular(24),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Stack(clipBehavior: Clip.none, children: [
-                AppIcon(place.icon, size: 22, color: color, filled: selected),
+          child: Center(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AppIcon(
+                  place.icon,
+                  size: 22,
+                  color: selected ? AppColors.bg : AppColors.fg2,
+                ),
                 if (dot)
                   Positioned(
                     right: -3,
@@ -497,20 +565,13 @@ class _Tab extends StatelessWidget {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                          color: quietAmber, shape: BoxShape.circle),
+                        color: quietAmber,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
-              ]),
-              const SizedBox(height: 2),
-              Text(place.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textScaler: clamped,
-                  style: sans(10.5,
-                      height: 13 / 10.5,
-                      weight: selected ? W.label : W.body,
-                      color: color)),
-            ],
+              ],
+            ),
           ),
         ),
       ),

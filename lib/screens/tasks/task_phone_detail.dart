@@ -186,23 +186,27 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     if (t == null) return;
     final closed =
         t.status == TaskStatus.done || t.status == TaskStatus.cancelled;
-    final picked = await showAppMenu<String>(context,
-        anchor: anchor,
-        below: true,
-        alignEnd: true,
-        items: [
-          appMenuItem(value: 'copy', icon: 'link', label: 'Copy link'),
+    // Anchored grouped menu (spec section 8): cancel sits divided at the
+    // bottom in danger ink.
+    final picked = await showAnchoredMenu<String>(
+      context,
+      anchor: anchor,
+      sections: [
+        AnchoredMenuSection(items: [
+          const AnchoredMenuItem(value: 'copy', icon: 'link', label: 'Copy link'),
           if (t.sessionId.isNotEmpty)
-            appMenuItem(
+            const AnchoredMenuItem(
                 value: 'session', icon: 'terminal', label: 'Open session'),
-          if (!closed)
-            appMenuItem(value: 'cancel', icon: 'x', label: 'Cancel task'),
           if (closed)
-            appMenuItem(
-                value: 'reopen',
-                icon: 'rotate',
-                label: 'Reopen'),
-        ]);
+            const AnchoredMenuItem(
+                value: 'reopen', icon: 'rotate', label: 'Reopen'),
+        ]),
+        if (!closed)
+          const AnchoredMenuSection(danger: true, items: [
+            AnchoredMenuItem(value: 'cancel', icon: 'x', label: 'Cancel task'),
+          ]),
+      ],
+    );
     if (picked == null || !mounted) return;
     switch (picked) {
       case 'copy':

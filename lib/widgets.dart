@@ -1,4 +1,5 @@
 import 'app_icons.dart';
+import 'quiet_icons.dart';
 import 'dart:async';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -70,110 +71,132 @@ class Pills<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T>? onSelect;
   final String? Function(T)? iconFor;
-  const Pills(
-      {super.key,
-      required this.items,
-      required this.selected,
-      this.onSelect,
-      this.iconFor});
+  const Pills({
+    super.key,
+    required this.items,
+    required this.selected,
+    this.onSelect,
+    this.iconFor,
+  });
 
   Widget _label(T val, String label, TextStyle style) {
     final icon = iconFor?.call(val);
     final text = Text(label, style: style);
     if (icon == null) return text;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      AppIcon(icon, size: (style.fontSize ?? 13) + 1, color: style.color),
-      SizedBox(width: S.s6),
-      text,
-    ]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(icon, size: (style.fontSize ?? 13) + 1, color: style.color),
+        SizedBox(width: S.s6),
+        text,
+      ],
+    );
   }
 
   Widget _segmented() => Container(
-        padding: EdgeInsets.all(S.s4),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.of(22)),
-          boxShadow: [
-            BoxShadow(
-                color: AppColors.fg1.withValues(alpha: 0.08), spreadRadius: 1),
-          ],
+    padding: EdgeInsets.all(S.s4),
+    decoration: BoxDecoration(
+      color: AppColors.surface1,
+      borderRadius: BorderRadius.circular(R.of(22)),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.fg1.withValues(alpha: 0.08),
+          spreadRadius: 1,
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (val, label) in items)
-              TapDetector(
-                onTap: onSelect == null
-                    ? null
-                    : () {
-                        HapticFeedback.selectionClick();
-                        onSelect!(val);
-                      },
-                child: AnimatedContainer(
-                  duration: Motion.quick,
-                  padding: EdgeInsets.symmetric(
-                      horizontal: S.of(13), vertical: S.s8),
-                  decoration: BoxDecoration(
-                    color: selected == val
-                        ? AppColors.surface3
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(R.of(18)),
+      ],
+    ),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (val, label) in items)
+            TapDetector(
+              onTap: onSelect == null
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      onSelect!(val);
+                    },
+              child: AnimatedContainer(
+                duration: Motion.quick,
+                padding: EdgeInsets.symmetric(
+                  horizontal: S.of(13),
+                  vertical: S.s8,
+                ),
+                decoration: BoxDecoration(
+                  color: selected == val
+                      ? AppColors.surface3
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(R.of(18)),
+                ),
+                child: _label(
+                  val,
+                  label,
+                  sans(
+                    14,
+                    color: selected == val ? AppColors.fg1 : AppColors.fg3,
                   ),
-                  child: _label(
-                      val,
-                      label,
-                      sans(14,
-                          color:
-                              selected == val ? AppColors.fg1 : AppColors.fg3)),
                 ),
               ),
-          ]),
-        ),
-      );
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => kMobile
       ? _segmented()
-      : Wrap(spacing: 7, runSpacing: 7, children: [
-          for (final (val, label) in items)
-            Pressable(
-              enabled: onSelect != null,
-              child: TapDetector(
-                onTap: onSelect == null
-                    ? null
-                    : () {
-                        HapticFeedback.selectionClick();
-                        onSelect!(val);
-                      },
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: S.of(10), vertical: S.s4),
-                  decoration: BoxDecoration(
-                    // Selection is a NEUTRAL surface step, not the accent. The
-                    // accent is reserved for STATE (running, needs-attention), so
-                    // an accent-filled chip reads as an alert rather than "this is
-                    // on" — and it collides with the same hue already meaning
-                    // status elsewhere. Matches IconBtn.active and the nav rows.
-                    color: selected == val
-                        ? AppColors.surface3
-                        : AppColors.surface2,
-                    borderRadius: BorderRadius.circular(R.sm),
-                    border: Border.all(
+      : Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: [
+            for (final (val, label) in items)
+              Pressable(
+                enabled: onSelect != null,
+                child: TapDetector(
+                  onTap: onSelect == null
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          onSelect!(val);
+                        },
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: S.of(10),
+                      vertical: S.s4,
+                    ),
+                    decoration: BoxDecoration(
+                      // Selection is a NEUTRAL surface step, not the accent. The
+                      // accent is reserved for STATE (running, needs-attention), so
+                      // an accent-filled chip reads as an alert rather than "this is
+                      // on" — and it collides with the same hue already meaning
+                      // status elsewhere. Matches IconBtn.active and the nav rows.
+                      color: selected == val
+                          ? AppColors.surface3
+                          : AppColors.surface2,
+                      borderRadius: BorderRadius.circular(R.sm),
+                      border: Border.all(
                         color: selected == val
                             ? AppColors.border2
-                            : AppColors.border),
-                  ),
-                  child: _label(
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: _label(
                       val,
                       label,
-                      sans(12,
-                          weight: W.label,
-                          color:
-                              selected == val ? AppColors.fg1 : AppColors.fg2)),
+                      sans(
+                        12,
+                        weight: W.label,
+                        color: selected == val ? AppColors.fg1 : AppColors.fg2,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-        ]);
+          ],
+        );
 }
 
 // Palette link ink: the theme accent, same as ChatColors.action — never a
@@ -181,7 +204,8 @@ class Pills<T> extends StatelessWidget {
 Color get _linkColor => AppColors.accent;
 
 final _codedLink = RegExp(
-    r'`(\[[^\]`]+\]\((?:session|artifact|agent|thread|task|canvas):[^)\s`]+\))`');
+  r'`(\[[^\]`]+\]\((?:session|artifact|agent|thread|task|canvas):[^)\s`]+\))`',
+);
 final _diffFenceOpenRe = RegExp(r'^([ \t]{0,3})(`{3,})(diff|patch)\s*$');
 final _innerBacktickLineRe = RegExp(r'^[ +\-]?[ \t]*`{3,}');
 
@@ -216,7 +240,8 @@ String _widenDiffFences(String text) {
             .skip(j + 1)
             .map((l) => l.trimRight())
             .firstWhere((l) => l.isNotEmpty, orElse: () => '');
-        final looksLikeMoreDiff = nextNonEmpty.startsWith('@@ ') ||
+        final looksLikeMoreDiff =
+            nextNonEmpty.startsWith('@@ ') ||
             nextNonEmpty.startsWith('diff --git ') ||
             nextNonEmpty.startsWith('+') ||
             nextNonEmpty.startsWith('-');
@@ -247,11 +272,13 @@ void openMarkdownLink(String? href, [BuildContext? context, String? text]) {
   if (href == null || href.isEmpty) return;
   if (parseCanvasRef(href) case final ref?) {
     if (context == null) return;
-    openCanvas(context,
-        canvasId: ref.canvasId,
-        frameId: ref.frameId,
-        elId: ref.elId,
-        rev: ref.rev);
+    openCanvas(
+      context,
+      canvasId: ref.canvasId,
+      frameId: ref.frameId,
+      elId: ref.elId,
+      rev: ref.rev,
+    );
     return;
   }
   if (parseChatLink(href) case final link?) {
@@ -282,8 +309,9 @@ void openMarkdownLink(String? href, [BuildContext? context, String? text]) {
 }
 
 void _openFileLink(BuildContext context, Uri uri) {
-  final raw =
-      uri.scheme == 'file' ? uri.toFilePath() : Uri.decodeComponent(uri.path);
+  final raw = uri.scheme == 'file'
+      ? uri.toFilePath()
+      : Uri.decodeComponent(uri.path);
   if (raw.isEmpty) return;
   final client = DaemonScope.maybeOf(context) ?? DaemonScope.current;
   if (client == null) {
@@ -311,13 +339,17 @@ void _openSessionLink(BuildContext context, Uri uri, String? text) {
   final id = Uri.decodeComponent(uri.path).trim();
   final client = DaemonScope.maybeOf(context) ?? DaemonScope.current;
   if (client == null || id.isEmpty) {
-    toast(context, 'Connect to the machine to open this session.',
-        danger: true);
+    toast(
+      context,
+      'Connect to the machine to open this session.',
+      danger: true,
+    );
     return;
   }
   final title = (text ?? '').trim();
-  final open =
-      context.findAncestorWidgetOfExactType<SessionScreen>()?.onOpenSession;
+  final open = context
+      .findAncestorWidgetOfExactType<SessionScreen>()
+      ?.onOpenSession;
   if (open != null) {
     open(id, title, null);
     return;
@@ -327,9 +359,15 @@ void _openSessionLink(BuildContext context, Uri uri, String? text) {
     tab(client, id, title);
     return;
   }
-  presentScreen(context,
-      builder: (_, close) => SessionScreen(
-          client: client, sessionId: id, title: title, onMenu: close));
+  presentScreen(
+    context,
+    builder: (_, close) => SessionScreen(
+      client: client,
+      sessionId: id,
+      title: title,
+      onMenu: close,
+    ),
+  );
 }
 
 void _openArtifactLink(BuildContext context, Uri uri) {
@@ -343,12 +381,20 @@ void _openArtifactLink(BuildContext context, Uri uri) {
   final version = at > 0 ? int.tryParse(tail.substring(at + 1)) : null;
   final client = DaemonScope.maybeOf(context) ?? DaemonScope.current;
   if (client == null || id.isEmpty) {
-    toast(context, 'Connect to the machine to open this artifact.',
-        danger: true);
+    toast(
+      context,
+      'Connect to the machine to open this artifact.',
+      danger: true,
+    );
     return;
   }
-  openArtifact(context,
-      client: client, session: session, id: id, version: version);
+  openArtifact(
+    context,
+    client: client,
+    session: session,
+    id: id,
+    version: version,
+  );
 }
 
 /// Themed markdown stylesheet for agent messages.
@@ -364,15 +410,17 @@ MarkdownStyleSheet markdownStyle(BuildContext context) {
     return _cachedMarkdownStyle!;
   }
   _cachedMarkdownThemeIndex = themeIndex;
-  _cachedMarkdownStyle =
-      MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+  _cachedMarkdownStyle = MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
     p: TS.body(),
     pPadding: EdgeInsets.zero,
     strong: TS.body(AppColors.fg1).copyWith(fontWeight: weightFor(W.strong)),
     em: TS.body().copyWith(fontStyle: FontStyle.italic),
-    a: TS.body(_linkColor).copyWith(
-        decoration: TextDecoration.underline,
-        decorationColor: _linkColor.withValues(alpha: 0.5)),
+    a: TS
+        .body(_linkColor)
+        .copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: _linkColor.withValues(alpha: 0.5),
+        ),
     h1: TS.sectionTitle(),
     h1Padding: EdgeInsets.only(top: S.s12, bottom: S.s4),
     h2: TS.rowTitle().copyWith(fontWeight: weightFor(W.strong)),
@@ -381,8 +429,12 @@ MarkdownStyleSheet markdownStyle(BuildContext context) {
     h3Padding: EdgeInsets.only(top: S.s8, bottom: S.s2),
     listIndent: 20,
     listBulletPadding: EdgeInsets.only(right: S.s6),
-    code: TS.code(AppColors.fg1).copyWith(
-        fontSize: kMobile ? 14 : 13, backgroundColor: AppColors.hover),
+    code: TS
+        .code(AppColors.fg1)
+        .copyWith(
+          fontSize: kMobile ? 14 : 13,
+          backgroundColor: AppColors.hover,
+        ),
     codeblockPadding: EdgeInsets.zero,
     codeblockDecoration: const BoxDecoration(),
     blockquote: TS.body(AppColors.fg3),
@@ -397,10 +449,12 @@ MarkdownStyleSheet markdownStyle(BuildContext context) {
     // FlexColumnWidth stretches every markdown table to the full message width.
     // Intrinsic columns keep phone tables content-sized; the markdown package
     // supplies horizontal scrolling when a long URL or code value needs it.
-    tableColumnWidth:
-        kMobile ? const IntrinsicColumnWidth() : const FlexColumnWidth(),
-    horizontalRuleDecoration:
-        BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+    tableColumnWidth: kMobile
+        ? const IntrinsicColumnWidth()
+        : const FlexColumnWidth(),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(top: BorderSide(color: AppColors.border)),
+    ),
   );
   return _cachedMarkdownStyle!;
 }
@@ -425,25 +479,29 @@ MarkdownStyleSheet agentMarkdownStyle(BuildContext context) {
       : reading.copyWith(
           fontSize: 13,
           height: 19 / 13,
-          color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.35));
+          color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.35),
+        );
   _cachedAgentMarkdownStyle = base.copyWith(
     p: prose,
     strong: prose.copyWith(fontWeight: weightFor(W.strong)),
     em: prose.copyWith(fontStyle: FontStyle.italic),
     a: prose.copyWith(
-        color: _linkColor,
-        decoration: TextDecoration.underline,
-        decorationColor: _linkColor.withValues(alpha: 0.5)),
+      color: _linkColor,
+      decoration: TextDecoration.underline,
+      decorationColor: _linkColor.withValues(alpha: 0.5),
+    ),
     listBullet: prose.copyWith(color: AppColors.fg3),
-    blockquote:
-        prose.copyWith(color: AppColors.fg3, fontStyle: FontStyle.italic),
+    blockquote: prose.copyWith(
+      color: AppColors.fg3,
+      fontStyle: FontStyle.italic,
+    ),
     code: kMobile
         ? TS
-            .code(Color.lerp(AppColors.fg1, AppColors.run, 0.3))
-            .copyWith(fontSize: 13, backgroundColor: AppColors.surface2)
+              .code(Color.lerp(AppColors.fg1, AppColors.run, 0.3))
+              .copyWith(fontSize: 13, backgroundColor: AppColors.surface2)
         : TS
-            .code(AppColors.fg1)
-            .copyWith(fontSize: 13, backgroundColor: AppColors.surface1),
+              .code(AppColors.fg1)
+              .copyWith(fontSize: 13, backgroundColor: AppColors.surface1),
   );
   return _cachedAgentMarkdownStyle!;
 }
@@ -474,38 +532,44 @@ MarkdownStyleSheet thinkingMarkdownStyle(BuildContext context) {
   _cachedThinkingMarkdownThemeIndex = themeIndex;
   final dim = AppColors.fg3;
   final dim2 = AppColors.fg4;
-  _cachedThinkingMarkdownStyle =
-      MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-    p: sans(13, height: 1.45, color: dim),
-    pPadding: EdgeInsets.zero,
-    em: sans(13, height: 1.45, color: dim)
-        .copyWith(fontStyle: FontStyle.italic),
-    strong: sans(13, height: 1.45, color: dim, weight: W.label),
-    a: sans(13, height: 1.45, color: _linkColor).copyWith(
-        decoration: TextDecoration.underline,
-        decorationColor: _linkColor.withValues(alpha: 0.5)),
-    h1: sans(kMobile ? 16 : 14, weight: W.label, height: 1.3, color: dim),
-    h1Padding: EdgeInsets.only(top: S.s4, bottom: S.s2),
-    h2: sans(kMobile ? 14 : 13, weight: W.label, height: 1.3, color: dim),
-    h2Padding: EdgeInsets.only(top: S.s4, bottom: S.s2),
-    h3: sans(kMobile ? 14 : 13, weight: W.label, height: 1.3, color: dim),
-    h3Padding: EdgeInsets.only(top: S.s2, bottom: S.of(1)),
-    code: mono(12, color: dim2),
-    codeblockPadding: EdgeInsets.zero,
-    codeblockDecoration: const BoxDecoration(),
-    blockquote: sans(13, height: 1.45, color: dim2),
-    blockquoteDecoration: BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(R.xs),
-      border: Border(left: BorderSide(color: AppColors.border, width: 2)),
-    ),
-    listBullet: sans(13, height: 1.45, color: dim),
-    tableBody: sans(12, color: dim),
-    tableColumnWidth:
-        kMobile ? const IntrinsicColumnWidth() : const FlexColumnWidth(),
-    horizontalRuleDecoration:
-        BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
-  );
+  _cachedThinkingMarkdownStyle = MarkdownStyleSheet.fromTheme(Theme.of(context))
+      .copyWith(
+        p: sans(13, height: 1.45, color: dim),
+        pPadding: EdgeInsets.zero,
+        em: sans(
+          13,
+          height: 1.45,
+          color: dim,
+        ).copyWith(fontStyle: FontStyle.italic),
+        strong: sans(13, height: 1.45, color: dim, weight: W.label),
+        a: sans(13, height: 1.45, color: _linkColor).copyWith(
+          decoration: TextDecoration.underline,
+          decorationColor: _linkColor.withValues(alpha: 0.5),
+        ),
+        h1: sans(kMobile ? 16 : 14, weight: W.label, height: 1.3, color: dim),
+        h1Padding: EdgeInsets.only(top: S.s4, bottom: S.s2),
+        h2: sans(kMobile ? 14 : 13, weight: W.label, height: 1.3, color: dim),
+        h2Padding: EdgeInsets.only(top: S.s4, bottom: S.s2),
+        h3: sans(kMobile ? 14 : 13, weight: W.label, height: 1.3, color: dim),
+        h3Padding: EdgeInsets.only(top: S.s2, bottom: S.of(1)),
+        code: mono(12, color: dim2),
+        codeblockPadding: EdgeInsets.zero,
+        codeblockDecoration: const BoxDecoration(),
+        blockquote: sans(13, height: 1.45, color: dim2),
+        blockquoteDecoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(R.xs),
+          border: Border(left: BorderSide(color: AppColors.border, width: 2)),
+        ),
+        listBullet: sans(13, height: 1.45, color: dim),
+        tableBody: sans(12, color: dim),
+        tableColumnWidth: kMobile
+            ? const IntrinsicColumnWidth()
+            : const FlexColumnWidth(),
+        horizontalRuleDecoration: BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+      );
   return _cachedThinkingMarkdownStyle!;
 }
 
@@ -551,28 +615,58 @@ class AppIcon extends StatelessWidget {
 
   /// Fill weight for selected or active states.
   final bool filled;
-  const AppIcon(this.name,
-      {super.key,
-      this.size = 18,
-      this.color,
-      this.visualScale = 1.0,
-      this.filled = false});
+  const AppIcon(
+    this.name, {
+    super.key,
+    this.size = 18,
+    this.color,
+    this.visualScale = 1.0,
+    this.filled = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (name.startsWith('provider:')) {
-      return ProviderLogo(name.substring(9),
-          size: size * visualScale, color: color);
+      return ProviderLogo(
+        name.substring(9),
+        size: size * visualScale,
+        color: color,
+      );
+    }
+    // Quiet v4 glyphs are outline-only SVGs; `filled` does not apply —
+    // selected states come from plates and tonal fills, never glyph fill.
+    final quiet = quietIconFor(name);
+    if (quiet != null) {
+      final ink = color ?? AppColors.fg2;
+      return SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: SvgPicture.asset(
+            quietIconAsset(quiet),
+            width: size * visualScale,
+            height: size * visualScale,
+            colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
+            // A missing asset falls back to the Solar glyph rather than
+            // leaving a hole (e.g. tests without the asset bundle).
+            errorBuilder: (_, __, ___) => Icon(
+              appIcons[name] ?? appIcons['circle']!,
+              size: iconStep(size) * visualScale * _iconOptical,
+              color: ink,
+            ),
+          ),
+        ),
+      );
     }
     return SizedBox.square(
       dimension: size,
       child: Center(
         child: Icon(
-            (filled ? appIconsFilled[name] : null) ??
-                appIcons[name] ??
-                appIcons['circle']!,
-            size: iconStep(size) * visualScale * _iconOptical,
-            color: color ?? AppColors.fg2),
+          (filled ? appIconsFilled[name] : null) ??
+              appIcons[name] ??
+              appIcons['circle']!,
+          size: iconStep(size) * visualScale * _iconOptical,
+          color: color ?? AppColors.fg2,
+        ),
       ),
     );
   }
@@ -583,8 +677,12 @@ class StatusDot extends StatefulWidget {
   final String status; // online | running | offline | checking
   final double size;
   final Color? color;
-  const StatusDot(
-      {super.key, this.status = 'online', this.size = 9, this.color});
+  const StatusDot({
+    super.key,
+    this.status = 'online',
+    this.size = 9,
+    this.color,
+  });
   @override
   State<StatusDot> createState() => _StatusDotState();
 }
@@ -604,7 +702,9 @@ class _StatusDotState extends State<StatusDot>
   void initState() {
     super.initState();
     _c = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1200));
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
   }
 
   /// Reduced motion stops the breath but keeps the lit dot: the state is still
@@ -662,16 +762,19 @@ class _StatusDotState extends State<StatusDot>
             ? null
             : [
                 BoxShadow(
-                    color: c.withValues(alpha: 0.6),
-                    blurRadius: 8,
-                    spreadRadius: 1)
+                  color: c.withValues(alpha: 0.6),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
               ],
       ),
     );
     if (_pulses) {
       return RepaintBoundary(
         child: FadeTransition(
-            opacity: Tween(begin: 0.45, end: 1.0).animate(_c), child: dot),
+          opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
+          child: dot,
+        ),
       );
     }
     return dot;
@@ -703,7 +806,9 @@ class AppCard extends StatelessWidget {
                 },
           borderRadius: BorderRadius.circular(R.card),
           child: Padding(
-              padding: padding ?? EdgeInsets.all(S.of(14)), child: child),
+            padding: padding ?? EdgeInsets.all(S.of(14)),
+            child: child,
+          ),
         ),
       ),
     );
@@ -734,15 +839,17 @@ class Btn extends StatelessWidget {
   final String? icon;
   final String? iconRight;
   final VoidCallback? onTap;
-  const Btn(this.label,
-      {super.key,
-      this.variant = BtnVariant.primary,
-      this.small = false,
-      this.full = false,
-      this.disabled = false,
-      this.icon,
-      this.iconRight,
-      this.onTap});
+  const Btn(
+    this.label, {
+    super.key,
+    this.variant = BtnVariant.primary,
+    this.small = false,
+    this.full = false,
+    this.disabled = false,
+    this.icon,
+    this.iconRight,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -750,31 +857,31 @@ class Btn extends StatelessWidget {
     final (Color bg, Color fg, Color? bd) = disabled
         ? switch (variant) {
             BtnVariant.outline => (
-                Colors.transparent,
-                AppColors.fg3,
-                AppColors.border
-              ),
+              Colors.transparent,
+              AppColors.fg3,
+              AppColors.border,
+            ),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg3, null),
             _ => (AppColors.surface3, AppColors.fg2, null),
           }
         : switch (variant) {
             BtnVariant.primary => (
-                AppColors.accentFill,
-                AppColors.accentFg,
-                null
-              ),
+              AppColors.accentFill,
+              AppColors.accentFg,
+              null,
+            ),
             BtnVariant.secondary => (
-                AppColors.surface2,
-                AppColors.fg1,
-                AppColors.border
-              ),
+              AppColors.surface2,
+              AppColors.fg1,
+              AppColors.border,
+            ),
             // Ladder, not a line: the fill is the separation.
             BtnVariant.surface => (AppColors.surface3, AppColors.fg2, null),
             BtnVariant.outline => (
-                Colors.transparent,
-                AppColors.fg1,
-                AppColors.border
-              ),
+              Colors.transparent,
+              AppColors.fg1,
+              AppColors.border,
+            ),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg2, null),
             // Fill alone, like the other quiet buttons; no red outline.
             BtnVariant.danger => (AppColors.dangerBg, AppColors.danger, null),
@@ -800,17 +907,19 @@ class Btn extends StatelessWidget {
       children: [
         if (icon != null) ...[
           AppIcon(icon!, size: small ? 15 : 17, color: fg),
-          SizedBox(width: S.s8)
+          SizedBox(width: S.s8),
         ],
         Flexible(
-          child: Text(label,
-              style: kMobile
-                  ? sans(small ? 13 : 15, weight: W.strong, color: fg)
-                  : sans(small ? 12 : 13, weight: W.label, color: fg)),
+          child: Text(
+            label,
+            style: kMobile
+                ? sans(small ? 13 : 15, weight: W.strong, color: fg)
+                : sans(small ? 12 : 13, weight: W.label, color: fg),
+          ),
         ),
         if (iconRight != null) ...[
           SizedBox(width: S.s8),
-          AppIcon(iconRight!, size: small ? 15 : 17, color: fg)
+          AppIcon(iconRight!, size: small ? 15 : 17, color: fg),
         ],
       ],
     );
@@ -835,13 +944,15 @@ class Btn extends StatelessWidget {
             width: full ? double.infinity : null,
             alignment: full ? Alignment.center : null,
             padding: EdgeInsets.symmetric(
-                horizontal: small ? S.s12 : S.s16, vertical: 4),
+              horizontal: small ? S.s12 : S.s16,
+              vertical: 4,
+            ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
               border:
                   bd != null && !(kMobile && variant == BtnVariant.secondary)
-                      ? Border.all(color: bd)
-                      : null,
+                  ? Border.all(color: bd)
+                  : null,
             ),
             child: child,
           ),
@@ -877,18 +988,30 @@ class PillBtn extends StatelessWidget {
             borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md),
             child: Container(
               height: kMobile ? 48 : 28,
-              padding:
-                  EdgeInsets.symmetric(horizontal: kMobile ? S.s20 : S.s12),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[
-                  AppIcon(icon!,
-                      size: kMobile ? 18 : 16, color: AppColors.accentFg),
-                  SizedBox(width: S.s8),
+              padding: EdgeInsets.symmetric(
+                horizontal: kMobile ? S.s20 : S.s12,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    AppIcon(
+                      icon!,
+                      size: kMobile ? 18 : 16,
+                      color: AppColors.accentFg,
+                    ),
+                    SizedBox(width: S.s8),
+                  ],
+                  Text(
+                    label,
+                    style: sans(
+                      kMobile ? 14 : 13,
+                      weight: W.label,
+                      color: AppColors.accentFg,
+                    ),
+                  ),
                 ],
-                Text(label,
-                    style: sans(kMobile ? 14 : 13,
-                        weight: W.label, color: AppColors.accentFg)),
-              ]),
+              ),
             ),
           ),
         ),
@@ -945,10 +1068,16 @@ class Pressable extends StatefulWidget {
   static const _pressIn = Duration(milliseconds: 90);
   static const _pressOut = Duration(milliseconds: 220);
   static const _down = SpringDescription(mass: 1, stiffness: 1100, damping: 66);
-  static const _spring =
-      SpringDescription(mass: 1, stiffness: 600, damping: 40);
-  static const _liftSpring =
-      SpringDescription(mass: 1, stiffness: 520, damping: 36);
+  static const _spring = SpringDescription(
+    mass: 1,
+    stiffness: 600,
+    damping: 40,
+  );
+  static const _liftSpring = SpringDescription(
+    mass: 1,
+    stiffness: 520,
+    damping: 36,
+  );
   static const _liftDelay = Duration(milliseconds: 420);
   static const liftScale = 1.03;
 
@@ -972,12 +1101,17 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _scale = AnimationController(
-        vsync: this, value: 1, lowerBound: 0.5, upperBound: 1.5);
+      vsync: this,
+      value: 1,
+      lowerBound: 0.5,
+      upperBound: 1.5,
+    );
     _tint = AnimationController(
-        vsync: this,
-        duration: Pressable._pressIn,
-        reverseDuration: Pressable._pressOut,
-        upperBound: 2);
+      vsync: this,
+      duration: Pressable._pressIn,
+      reverseDuration: Pressable._pressOut,
+      upperBound: 2,
+    );
   }
 
   // Phone rows keep the press scale but no square tint (radius 0 showed a rectangle).
@@ -1006,8 +1140,13 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
   void _lift() {
     if (_disposed || !mounted) return;
     if (!reduceMotion(context)) {
-      springTo(_scale, Pressable.liftScale, _scale.velocity,
-          spring: Pressable._liftSpring, epsilon: 0.001);
+      springTo(
+        _scale,
+        Pressable.liftScale,
+        _scale.velocity,
+        spring: Pressable._liftSpring,
+        epsilon: 0.001,
+      );
     }
     if (_tints) _tint.animateTo(2, duration: Pressable._pressIn);
   }
@@ -1066,22 +1205,25 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     Widget out = widget.child;
     if (_tints) {
-      out = Stack(fit: StackFit.passthrough, children: [
-        out,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _tint,
-              builder: (_, __) => DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.fg1.withValues(alpha: 0.05 * _tint.value),
-                  borderRadius: BorderRadius.circular(widget.radius),
+      out = Stack(
+        fit: StackFit.passthrough,
+        children: [
+          out,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _tint,
+                builder: (_, __) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.fg1.withValues(alpha: 0.05 * _tint.value),
+                    borderRadius: BorderRadius.circular(widget.radius),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ]);
+        ],
+      );
     }
     return Listener(
       onPointerDown: _press,
@@ -1117,8 +1259,10 @@ class SpringExpand extends StatefulWidget {
 
 class _SpringExpandState extends State<SpringExpand>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController.unbounded(vsync: this, value: widget.open ? 1 : 0);
+  late final AnimationController _c = AnimationController.unbounded(
+    vsync: this,
+    value: widget.open ? 1 : 0,
+  );
 
   @override
   void didUpdateWidget(SpringExpand old) {
@@ -1128,8 +1272,13 @@ class _SpringExpandState extends State<SpringExpand>
     if (reduceMotion(context)) {
       _c.value = to;
     } else {
-      springTo(_c, to, _c.velocity,
-          spring: SpringExpand.spring, epsilon: 0.001);
+      springTo(
+        _c,
+        to,
+        _c.velocity,
+        spring: SpringExpand.spring,
+        epsilon: 0.001,
+      );
     }
   }
 
@@ -1141,30 +1290,29 @@ class _SpringExpandState extends State<SpringExpand>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        child: widget.child,
-        builder: (context, child) {
-          final h = _c.value.clamp(0.0, 1.0);
-          if (h == 0 && !widget.open) {
-            return const SizedBox(width: double.infinity);
-          }
-          final fade =
-              widget.open ? ((h - 0.25) / 0.75).clamp(0.0, 1.0) : h * h;
-          return ClipRect(
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: h,
-              child: Opacity(
-                opacity: fade,
-                child: Transform.translate(
-                  offset: Offset(0, widget.open ? -4 * (1 - fade) : 0),
-                  child: child,
-                ),
-              ),
+    animation: _c,
+    child: widget.child,
+    builder: (context, child) {
+      final h = _c.value.clamp(0.0, 1.0);
+      if (h == 0 && !widget.open) {
+        return const SizedBox(width: double.infinity);
+      }
+      final fade = widget.open ? ((h - 0.25) / 0.75).clamp(0.0, 1.0) : h * h;
+      return ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: h,
+          child: Opacity(
+            opacity: fade,
+            child: Transform.translate(
+              offset: Offset(0, widget.open ? -4 * (1 - fade) : 0),
+              child: child,
             ),
-          );
-        },
+          ),
+        ),
       );
+    },
+  );
 }
 
 /// The one expand and collapse: the size eases open on [Motion.enter] over
@@ -1192,21 +1340,26 @@ class Reveal extends StatefulWidget {
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    value: widget.show ? 1 : 0,
-    duration: Motion.base,
-    reverseDuration: Motion.close,
-  )..addStatusListener((s) {
-      if (s == AnimationStatus.dismissed && mounted) setState(() {});
-    });
+  late final AnimationController _c =
+      AnimationController(
+        vsync: this,
+        value: widget.show ? 1 : 0,
+        duration: Motion.base,
+        reverseDuration: Motion.close,
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.dismissed && mounted) setState(() {});
+      });
   late final CurvedAnimation _size = CurvedAnimation(
-      parent: _c, curve: Motion.enter, reverseCurve: Motion.enter.flipped);
+    parent: _c,
+    curve: Motion.enter,
+    reverseCurve: Motion.enter.flipped,
+  );
   // In behind the size on open, out in the first half on close.
   late final CurvedAnimation _fade = CurvedAnimation(
-      parent: _c,
-      curve: const Interval(0.25, 1, curve: Curves.easeOut),
-      reverseCurve: const Interval(0.5, 1, curve: Curves.easeIn));
+    parent: _c,
+    curve: const Interval(0.25, 1, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.5, 1, curve: Curves.easeIn),
+  );
 
   @override
   void didUpdateWidget(Reveal old) {
@@ -1255,12 +1408,12 @@ class SizeEase extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedSize(
-        duration: reduceMotion(context) ? Duration.zero : Motion.base,
-        reverseDuration: reduceMotion(context) ? Duration.zero : Motion.close,
-        curve: Motion.enter,
-        alignment: AlignmentDirectional.topStart,
-        child: child,
-      );
+    duration: reduceMotion(context) ? Duration.zero : Motion.base,
+    reverseDuration: reduceMotion(context) ? Duration.zero : Motion.close,
+    curve: Motion.enter,
+    alignment: AlignmentDirectional.topStart,
+    child: child,
+  );
 }
 
 /// The disclosure arrow for anything that expands: a right chevron turning
@@ -1281,12 +1434,15 @@ class DisclosureChevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedRotation(
-        turns: open ? (down ? 0.5 : 0.25) : 0,
-        duration: reduceMotion(context) ? Duration.zero : Motion.fast,
-        curve: Motion.enter,
-        child: AppIcon(down ? 'chevron-down' : 'chevron-right',
-            size: size, color: color ?? AppColors.fg3),
-      );
+    turns: open ? (down ? 0.5 : 0.25) : 0,
+    duration: reduceMotion(context) ? Duration.zero : Motion.fast,
+    curve: Motion.enter,
+    child: AppIcon(
+      down ? 'chevron-down' : 'chevron-right',
+      size: size,
+      color: color ?? AppColors.fg3,
+    ),
+  );
 }
 
 /// A tappable row or tile whose fill eases between rest, hover and selected,
@@ -1333,81 +1489,89 @@ class _HoverSurfaceState extends State<HoverSurface> {
     final color = widget.selected
         ? (widget.selectedColor ?? AppColors.surface2)
         : _hover && widget.onTap != null
-            ? (widget.hoverColor ?? AppColors.surface1)
-            : rest;
+        ? (widget.hoverColor ?? AppColors.surface1)
+        : rest;
     final r = BorderRadius.circular(widget.radius);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (v) => setState(() => _focus = v &&
-          FocusManager.instance.highlightMode ==
-              FocusHighlightMode.traditional),
-      child:
-          Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
-        MouseRegion(
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: Listener(
-            onPointerDown: widget.onTap == null
-                ? null
-                : (e) {
-                    if (e.kind == PointerDeviceKind.mouse &&
-                        e.buttons & kMiddleMouseButton != 0) {
-                      middleClickOpen = true;
-                      widget.onTap!();
-                      middleClickOpen = false;
-                    }
-                  },
-            child: Pressable(
-              kind: PressKind.row,
-              radius: widget.radius,
-              lift: widget.onLongPress != null,
-              enabled: widget.onTap != null || widget.onLongPress != null,
-              child: AnimatedContainer(
-                duration: reduceMotion(context) ? Duration.zero : Motion.quick,
-                curve: Curves.easeOut,
-                decoration: BoxDecoration(color: color, borderRadius: r),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: r,
-                    hoverColor: Colors.transparent,
-                    onTap: widget.onTap == null
-                        ? null
-                        : () {
-                            tapHaptic();
-                            widget.onTap!();
-                          },
-                    onLongPress: widget.onLongPress == null
-                        ? null
-                        : () {
-                            holdHaptic();
-                            widget.onLongPress!();
-                          },
-                    onSecondaryTapDown: widget.onSecondaryTapDown,
-                    child: widget.child,
+      onFocusChange: (v) => setState(
+        () => _focus =
+            v &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional,
+      ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: [
+          MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: Listener(
+              onPointerDown: widget.onTap == null
+                  ? null
+                  : (e) {
+                      if (e.kind == PointerDeviceKind.mouse &&
+                          e.buttons & kMiddleMouseButton != 0) {
+                        middleClickOpen = true;
+                        widget.onTap!();
+                        middleClickOpen = false;
+                      }
+                    },
+              child: Pressable(
+                kind: PressKind.row,
+                radius: widget.radius,
+                lift: widget.onLongPress != null,
+                enabled: widget.onTap != null || widget.onLongPress != null,
+                child: AnimatedContainer(
+                  duration: reduceMotion(context)
+                      ? Duration.zero
+                      : Motion.quick,
+                  curve: Curves.easeOut,
+                  decoration: BoxDecoration(color: color, borderRadius: r),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: r,
+                      hoverColor: Colors.transparent,
+                      onTap: widget.onTap == null
+                          ? null
+                          : () {
+                              tapHaptic();
+                              widget.onTap!();
+                            },
+                      onLongPress: widget.onLongPress == null
+                          ? null
+                          : () {
+                              holdHaptic();
+                              widget.onLongPress!();
+                            },
+                      onSecondaryTapDown: widget.onSecondaryTapDown,
+                      child: widget.child,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        if (_focus)
-          Positioned(
-            left: -4,
-            top: -4,
-            right: -4,
-            bottom: -4,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(widget.radius + 2),
-                  border: Border.all(color: AppColors.fg1, width: 2),
+          if (_focus)
+            Positioned(
+              left: -4,
+              top: -4,
+              right: -4,
+              bottom: -4,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(widget.radius + 2),
+                    border: Border.all(color: AppColors.fg1, width: 2),
+                  ),
                 ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -1419,13 +1583,15 @@ class IconBtn extends StatelessWidget {
   final double iconSize;
   final bool active;
   final String? tooltip;
-  const IconBtn(this.name,
-      {super.key,
-      this.onTap,
-      this.size = 38,
-      this.iconSize = 19,
-      this.active = false,
-      this.tooltip});
+  const IconBtn(
+    this.name, {
+    super.key,
+    this.onTap,
+    this.size = 38,
+    this.iconSize = 19,
+    this.active = false,
+    this.tooltip,
+  });
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
@@ -1469,9 +1635,11 @@ class IconBtn extends StatelessWidget {
             width: box,
             height: box,
             child: Center(
-              child: AppIcon(name,
-                  size: iconSize,
-                  color: active ? AppColors.fg1 : AppColors.fg2),
+              child: AppIcon(
+                name,
+                size: iconSize,
+                color: active ? AppColors.fg1 : AppColors.fg2,
+              ),
             ),
           ),
         ),
@@ -1512,15 +1680,16 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
     final fill = _down
         ? AppColors.surface3
         : widget.active || ((_hover || _focus) && enabled)
-            ? AppColors.surface2
-            : Colors.transparent;
+        ? AppColors.surface2
+        : Colors.transparent;
     final lit = widget.active || (_hover && enabled);
     return FocusableActionDetector(
       enabled: enabled,
       mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) => widget.onTap?.call()),
+          onInvoke: (_) => widget.onTap?.call(),
+        ),
       },
       onShowHoverHighlight: (v) => setState(() => _hover = v),
       onShowFocusHighlight: (v) => setState(() => _focus = v),
@@ -1548,10 +1717,12 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
                     borderRadius: BorderRadius.circular(R.sm),
                   ),
                   child: Center(
-                    child: AppIcon(widget.name,
-                        size: widget.iconSize,
-                        // Keep resting icons quiet; they light on hover.
-                        color: lit ? AppColors.fg1 : AppColors.fg3),
+                    child: AppIcon(
+                      widget.name,
+                      size: widget.iconSize,
+                      // Keep resting icons quiet; they light on hover.
+                      color: lit ? AppColors.fg1 : AppColors.fg3,
+                    ),
                   ),
                 ),
               ),
@@ -1565,8 +1736,10 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
 
 /// Internal attachment and transcription markers are agent-facing metadata, not
 /// user-facing chat text.
-final RegExp _attachMarkerRe =
-    RegExp(r'\[attached (image|file) —([^\]]*)\]', multiLine: true);
+final RegExp _attachMarkerRe = RegExp(
+  r'\[attached (image|file) —([^\]]*)\]',
+  multiLine: true,
+);
 final RegExp _audioTranscriptHeaderRe = RegExp(
   r'\[Audio transcript for ([^\]\r\n]+)\]\r?\n',
   multiLine: true,
@@ -1645,26 +1818,35 @@ class AttachmentPill extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     Widget pill(String icon, String label, {bool isAudio = false}) => Container(
-          padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(3)),
-          decoration: BoxDecoration(
-            color: isAudio ? AppColors.accentBg : AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.sm),
-            border: Border.all(
-                color: isAudio ? AppColors.accentLine : AppColors.border),
+      padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(3)),
+      decoration: BoxDecoration(
+        color: isAudio ? AppColors.accentBg : AppColors.surface2,
+        borderRadius: BorderRadius.circular(R.sm),
+        border: Border.all(
+          color: isAudio ? AppColors.accentLine : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(
+            icon,
+            size: 11,
+            color: isAudio ? AppColors.accent : AppColors.fg3,
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon(icon,
-                size: 11, color: isAudio ? AppColors.accent : AppColors.fg3),
-            SizedBox(width: S.s4),
-            Text(label,
-                style: sans(11,
-                    color: isAudio ? AppColors.accent : AppColors.fg2)),
-          ]),
-        );
+          SizedBox(width: S.s4),
+          Text(
+            label,
+            style: sans(11, color: isAudio ? AppColors.accent : AppColors.fg2),
+          ),
+        ],
+      ),
+    );
     final pills = <Widget>[];
     if (audio > 0) {
       pills.add(
-          pill('mic', audio == 1 ? 'audio' : '$audio audio', isAudio: true));
+        pill('mic', audio == 1 ? 'audio' : '$audio audio', isAudio: true),
+      );
     }
     if (images > 0) {
       pills.add(pill('image', images == 1 ? 'image' : '$images images'));
@@ -1723,78 +1905,101 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(8),
           ),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: SizedBox(
-                height: 48,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(children: [
-                    AppIcon('file-text', size: 14, color: AppColors.fg2),
-                    const SizedBox(width: 8),
-                    Text('Voice transcript',
-                        style: sans(13.5,
-                            weight: FontWeight.w500, color: AppColors.fg1)),
-                    const Spacer(),
-                    AppIcon(_expanded ? 'chevron-up' : 'chevron-down',
-                        size: 14, color: AppColors.fg2),
-                  ]),
-                ),
-              ),
-            ),
-            if (!_expanded)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text('"$quote"',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13, color: AppColors.fg2)),
-              )
-            else
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: SingleChildScrollView(
-                    child: Text(body,
-                        style: sans(15, height: 1.45, color: AppColors.fg1)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: SizedBox(
+                  height: 48,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        AppIcon('file-text', size: 14, color: AppColors.fg2),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Voice transcript',
+                          style: sans(
+                            13.5,
+                            weight: FontWeight.w500,
+                            color: AppColors.fg1,
+                          ),
+                        ),
+                        const Spacer(),
+                        AppIcon(
+                          _expanded ? 'chevron-up' : 'chevron-down',
+                          size: 14,
+                          color: AppColors.fg2,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            if (_expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Material(
-                    color: AppColors.surface2,
-                    borderRadius: BorderRadius.circular(6),
-                    child: InkWell(
+              if (!_expanded)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Text(
+                    '"$quote"',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13, color: AppColors.fg2),
+                  ),
+                )
+              else
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: SingleChildScrollView(
+                      child: Text(
+                        body,
+                        style: sans(15, height: 1.45, color: AppColors.fg1),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_expanded)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Material(
+                      color: AppColors.surface2,
                       borderRadius: BorderRadius.circular(6),
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: body));
-                        toast(context, 'Copied');
-                      },
-                      child: SizedBox(
-                        height: 36,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            AppIcon('copy', size: 14, color: AppColors.fg1),
-                            const SizedBox(width: 6),
-                            Text('Copy text',
-                                style: sans(13,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: body));
+                          toast(context, 'Copied');
+                        },
+                        child: SizedBox(
+                          height: 36,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon('copy', size: 14, color: AppColors.fg1),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Copy text',
+                                  style: sans(
+                                    13,
                                     weight: FontWeight.w500,
-                                    color: AppColors.fg1)),
-                          ]),
+                                    color: AppColors.fg1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
       );
     }
@@ -1813,39 +2018,50 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (!_expanded)
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(
-                      child: Text(
-                        _preview.isEmpty ? 'Transcript' : _preview,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: kMobile
-                            ? sans(13, height: 18 / 12.5, color: AppColors.fg2)
-                            : sans(12, height: 1.4, color: AppColors.fg2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _preview.isEmpty ? 'Transcript' : _preview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: kMobile
+                              ? sans(
+                                  13,
+                                  height: 18 / 12.5,
+                                  color: AppColors.fg2,
+                                )
+                              : sans(12, height: 1.4, color: AppColors.fg2),
+                        ),
                       ),
-                    ),
-                    if (_canExpand) ...[
-                      SizedBox(width: S.s8),
-                      AppIcon('chevron-down', size: 13, color: AppColors.fg4),
+                      if (_canExpand) ...[
+                        SizedBox(width: S.s8),
+                        AppIcon('chevron-down', size: 13, color: AppColors.fg4),
+                      ],
                     ],
-                  ])
+                  )
                 else ...[
                   for (var i = 0; i < widget.items.length; i++) ...[
                     if (i > 0) SizedBox(height: S.s6),
                     Text(
                       _lineFor(widget.items[i]),
-                      style: sans(kMobile ? 13 : 12,
-                          height: kMobile ? 19 / 13 : 1.4,
-                          color: widget.items[i].unavailable
-                              ? AppColors.fg3
-                              : AppColors.fg2),
+                      style: sans(
+                        kMobile ? 13 : 12,
+                        height: kMobile ? 19 / 13 : 1.4,
+                        color: widget.items[i].unavailable
+                            ? AppColors.fg3
+                            : AppColors.fg2,
+                      ),
                     ),
                   ],
                   SizedBox(height: S.s4),
-                  Row(children: [
-                    const Spacer(),
-                    AppIcon('chevron-up', size: 13, color: AppColors.fg4),
-                  ]),
+                  Row(
+                    children: [
+                      const Spacer(),
+                      AppIcon('chevron-up', size: 13, color: AppColors.fg4),
+                    ],
+                  ),
                 ],
               ],
             ),
@@ -1862,34 +2078,39 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
 /// A reply's long-press sheet on phones: copy it whole, or open it to select.
 void _messageActions(BuildContext context, String text) {
   final preview = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  showAppSheet(context,
-      title: 'Message',
-      subtitle:
-          preview.length > 60 ? '${preview.substring(0, 60)}\u2026' : preview,
-      child: SheetActions([
-        SheetAction('clipboard', 'Copy', () {
-          Navigator.pop(context);
-          Clipboard.setData(ClipboardData(text: text));
-          toast(context, 'Copied');
-        }, detail: 'Copy the whole message'),
-        SheetAction('edit', 'Select text', () {
-          Navigator.pop(context);
-          showAppSheet(context,
-              title: 'Select text',
-              maxWidth: 620,
-              maxHeight: 640,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: S.s4),
-                child: SelectionArea(
-                  child: MarkdownBody(
-                    data: unwrapCodedLinks(text),
-                    styleSheet: markdownStyle(context),
-                    builders: {'pre': PreBlockBuilder()},
-                  ),
-                ),
-              ));
-        }, detail: 'Open it to select part of the text'),
-      ]));
+  showAppSheet(
+    context,
+    title: 'Message',
+    subtitle: preview.length > 60
+        ? '${preview.substring(0, 60)}\u2026'
+        : preview,
+    child: SheetActions([
+      SheetAction('clipboard', 'Copy', () {
+        Navigator.pop(context);
+        Clipboard.setData(ClipboardData(text: text));
+        toast(context, 'Copied');
+      }, detail: 'Copy the whole message'),
+      SheetAction('edit', 'Select text', () {
+        Navigator.pop(context);
+        showAppSheet(
+          context,
+          title: 'Select text',
+          maxWidth: 620,
+          maxHeight: 640,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: S.s4),
+            child: SelectionArea(
+              child: MarkdownBody(
+                data: unwrapCodedLinks(text),
+                styleSheet: markdownStyle(context),
+                builders: {'pre': PreBlockBuilder()},
+              ),
+            ),
+          ),
+        );
+      }, detail: 'Open it to select part of the text'),
+    ]),
+  );
 }
 
 /// Draws a transcript's replies and sent messages as chat bubbles, the way
@@ -1946,8 +2167,9 @@ class Bubble extends StatelessWidget {
           child: PastedTextCard(text: block),
         ),
     ];
-    final audio =
-        matches.where((m) => isAudioAttachmentPath(m.group(2) ?? '')).length;
+    final audio = matches
+        .where((m) => isAudioAttachmentPath(m.group(2) ?? ''))
+        .length;
     final images = matches.where((m) => m.group(1) == 'image').length;
     final files = matches.length - images - audio;
     Widget buildMarkdown(
@@ -1976,29 +2198,29 @@ class Bubble extends StatelessWidget {
           for (var i = 0; i < segments.length; i++) ...[
             if (i > 0)
               SizedBox(
-                height: !kMobile &&
+                height:
+                    !kMobile &&
                         (segments[i] is! CanvasTextSegment ||
                             segments[i - 1] is! CanvasTextSegment)
                     ? (segments[i] is! CanvasTextSegment &&
-                            segments[i - 1] is! CanvasTextSegment
-                        ? 8
-                        : 10)
+                              segments[i - 1] is! CanvasTextSegment
+                          ? 8
+                          : 10)
                     : S.s6,
               ),
             switch (segments[i]) {
               CanvasTextSegment(:final text) => MarkdownBody(
-                  data: text,
-                  selectable: false,
-                  extensionSet: extensionSet,
-                  inlineSyntaxes: refInlineSyntaxes,
-                  styleSheet: styleSheet,
-                  builders: {'pre': PreBlockBuilder(), ...refBuilders},
-                  onTapLink: (txt, href, title) =>
-                      openMarkdownLink(href, context, txt),
-                ),
+                data: text,
+                selectable: false,
+                extensionSet: extensionSet,
+                inlineSyntaxes: refInlineSyntaxes,
+                styleSheet: styleSheet,
+                builders: {'pre': PreBlockBuilder(), ...refBuilders},
+                onTapLink: (txt, href, title) =>
+                    openMarkdownLink(href, context, txt),
+              ),
               CanvasCardSegment() ||
-              ArtifactCardSegment() =>
-                linkCardFor(segments[i], client),
+              ArtifactCardSegment() => linkCardFor(segments[i], client),
             },
           ],
         ],
@@ -2013,25 +2235,31 @@ class Bubble extends StatelessWidget {
               shown,
               // Your message reads in the primary ink, not the body grey.
               styleSheet: markdownStyle(context).copyWith(
-                  p: markdownStyle(context).p?.copyWith(color: AppColors.fg1)),
-            ))
+                p: markdownStyle(context).p?.copyWith(color: AppColors.fg1),
+              ),
+            ),
+          )
         : null;
     final voice = <Widget>[
       if (audio > 0) AttachmentPill(audio: audio, images: 0, files: 0),
       if (transcripts.isNotEmpty) AudioTranscriptCard(items: transcripts),
       if (audio > 0 && transcripts.isEmpty)
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIcon('activity', size: 12, color: AppColors.fg3),
-          SizedBox(width: S.s6),
-          Text('Transcribing audio…', style: TS.meta()),
-        ]),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon('activity', size: 12, color: AppColors.fg3),
+            SizedBox(width: S.s6),
+            Text('Transcribing audio…', style: TS.meta()),
+          ],
+        ),
     ];
     final extras = <Widget>[
       if (images > 0 || files > 0)
         AttachmentPill(audio: 0, images: images, files: files),
     ];
-    final media =
-        client == null ? null : _sentMedia(context, client!, transcripts);
+    final media = client == null
+        ? null
+        : _sentMedia(context, client!, transcripts);
     final mineText = textBody == null
         ? const SizedBox.shrink()
         : (selectable ? SelectionArea(child: textBody) : textBody);
@@ -2041,8 +2269,9 @@ class Bubble extends StatelessWidget {
       styleSheet: agentMarkdownStyle(context),
     );
 
-    final agent =
-        selectable ? SelectionArea(child: agentContent) : agentContent;
+    final agent = selectable
+        ? SelectionArea(child: agentContent)
+        : agentContent;
 
     final chatBubbles = ChatBubbleScope.of(context);
     if (chatBubbles && !mine && shown.isNotEmpty) {
@@ -2056,14 +2285,16 @@ class Bubble extends StatelessWidget {
       final bubble = shown.length > 600 || plain
           ? SizedBox(width: double.infinity, child: body)
           : ChatBubbleRow(
-              mine: false, child: ChatBubble(mine: false, child: body));
+              mine: false,
+              child: ChatBubble(mine: false, child: body),
+            );
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s2),
         child: onLongPress != null
             ? GestureDetector(onLongPress: onLongPress, child: bubble)
             : (selectable
-                ? _LongPressCopy(text: shown, child: bubble)
-                : bubble),
+                  ? _LongPressCopy(text: shown, child: bubble)
+                  : bubble),
       );
     }
 
@@ -2084,11 +2315,11 @@ class Bubble extends StatelessWidget {
                     onLongPress!();
                   }
                 : (shown.isEmpty
-                    ? null
-                    : () {
-                        holdHaptic();
-                        _messageActions(context, shown);
-                      }),
+                      ? null
+                      : () {
+                          holdHaptic();
+                          _messageActions(context, shown);
+                        }),
             child: agentContent,
           ),
         ),
@@ -2103,83 +2334,85 @@ class Bubble extends StatelessWidget {
           child: onLongPress != null
               ? GestureDetector(onLongPress: onLongPress, child: agent)
               : (selectable && shown.isNotEmpty
-                  ? _LongPressCopy(text: shown, child: agent)
-                  : agent),
+                    ? _LongPressCopy(text: shown, child: agent)
+                    : agent),
         ),
       );
     }
 
-    return LayoutBuilder(builder: (context, box) {
-      final inset = kMobile
-          ? 48.0
-          : (box.maxWidth.isFinite ? box.maxWidth * 0.18 : 140.0)
-              .clamp(24.0, 140.0);
-      return Padding(
-        padding: EdgeInsets.only(left: inset, top: S.s4, bottom: S.s4),
-        child: SizedBox(
-          width: double.infinity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (media != null)
-                for (final m in media) ...[
-                  m,
-                  SizedBox(height: S.s6),
-                ],
-              if (shown.isNotEmpty && chatBubbles)
-                ChatBubble(
-                  mine: true,
-                  child: buildMarkdown(
-                    shown,
-                    styleSheet: chatMarkdownStyle(context, mine: true),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final inset = kMobile
+            ? 48.0
+            : (box.maxWidth.isFinite ? box.maxWidth * 0.18 : 140.0).clamp(
+                24.0,
+                140.0,
+              );
+        return Padding(
+          padding: EdgeInsets.only(left: inset, top: S.s4, bottom: S.s4),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (media != null)
+                  for (final m in media) ...[m, SizedBox(height: S.s6)],
+                if (shown.isNotEmpty && chatBubbles)
+                  ChatBubble(
+                    mine: true,
+                    child: buildMarkdown(
+                      shown,
+                      styleSheet: chatMarkdownStyle(context, mine: true),
+                    ),
+                  )
+                else if (shown.isNotEmpty)
+                  Container(
+                    padding: kMobile
+                        ? const EdgeInsets.fromLTRB(15, 10, 15, 10)
+                        : const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface3,
+                      borderRadius: kMobile
+                          ? BorderRadius.circular(22)
+                          : BorderRadius.circular(R.of(8)),
+                    ),
+                    child: DefaultTextStyle.merge(
+                      textWidthBasis: TextWidthBasis.longestLine,
+                      child: mineText,
+                    ),
                   ),
-                )
-              else if (shown.isNotEmpty)
-                Container(
-                  padding: kMobile
-                      ? const EdgeInsets.fromLTRB(15, 10, 15, 10)
-                      : const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface3,
-                    borderRadius: kMobile
-                        ? BorderRadius.circular(22)
-                        : BorderRadius.circular(R.of(8)),
-                  ),
-                  child: DefaultTextStyle.merge(
-                    textWidthBasis: TextWidthBasis.longestLine,
-                    child: mineText,
-                  ),
-                ),
-              if (media == null || media.isEmpty) ...[
-                for (final v in voice) ...[
-                  SizedBox(height: S.s6),
-                  v,
+                if (media == null || media.isEmpty) ...[
+                  for (final v in voice) ...[SizedBox(height: S.s6), v],
+                  for (final extra in extras) ...[
+                    SizedBox(height: S.s6),
+                    extra,
+                  ],
                 ],
-                for (final extra in extras) ...[
-                  SizedBox(height: S.s6),
-                  extra,
-                ],
+                ...pastedCards,
               ],
-              ...pastedCards,
-            ],
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 }
 
 extension on Bubble {
   /// The attachments of a sent message as media, in the order images, files,
   /// voice notes; empty when the message has none.
-  List<Widget> _sentMedia(BuildContext context, DaemonClient client,
-      List<AudioTranscriptItem> transcripts) {
+  List<Widget> _sentMedia(
+    BuildContext context,
+    DaemonClient client,
+    List<AudioTranscriptItem> transcripts,
+  ) {
     if (!SentAttachmentMedia.hasAttachments(text)) return const [];
     return [
       SentAttachmentMedia(
-          client: client,
-          text: text,
-          crossAxisAlignment: CrossAxisAlignment.end)
+        client: client,
+        text: text,
+        crossAxisAlignment: CrossAxisAlignment.end,
+      ),
     ];
   }
 }
@@ -2213,8 +2446,14 @@ class NoteLine extends StatelessWidget {
   /// What went wrong, as the card's header (errors only).
   final String? label;
   final int count;
-  const NoteLine(this.text,
-      {super.key, this.error = false, this.icon, this.label, this.count = 1});
+  const NoteLine(
+    this.text, {
+    super.key,
+    this.error = false,
+    this.icon,
+    this.label,
+    this.count = 1,
+  });
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
@@ -2222,28 +2461,37 @@ class NoteLine extends StatelessWidget {
       // Phone spec: icon 16 at x21, text 12 fg2 at x48, rows at least 40.
       return ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),
-        child: Row(children: [
-          const SizedBox(width: 5),
-          AppIcon(icon!, size: 16, color: AppColors.fg3),
-          const SizedBox(width: 11),
-          Flexible(
-            child: Text(text,
+        child: Row(
+          children: [
+            const SizedBox(width: 5),
+            AppIcon(icon!, size: 16, color: AppColors.fg3),
+            const SizedBox(width: 11),
+            Flexible(
+              child: Text(
+                text,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12, height: 1.4, color: AppColors.fg2)),
-          ),
-        ]),
+                style: sans(12, height: 1.4, color: AppColors.fg2),
+              ),
+            ),
+          ],
+        ),
       );
     }
     if (!error) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.of(3)),
         child: icon == null
-            ? Text(text,
+            ? Text(
+                text,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    sans(kMobile ? 13 : 13, height: 1.4, color: AppColors.fg3))
+                style: sans(
+                  kMobile ? 13 : 13,
+                  height: 1.4,
+                  color: AppColors.fg3,
+                ),
+              )
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2254,17 +2502,23 @@ class NoteLine extends StatelessWidget {
                   ),
                   SizedBox(width: S.of(7)),
                   Flexible(
-                    child: Text(text,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(kMobile ? 13 : 13,
-                            height: 1.4, color: AppColors.fg3)),
+                    child: Text(
+                      text,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(
+                        kMobile ? 13 : 13,
+                        height: 1.4,
+                        color: AppColors.fg3,
+                      ),
+                    ),
                   ),
                 ],
               ),
       );
     }
-    final limit = text.toLowerCase().contains('session limit') ||
+    final limit =
+        text.toLowerCase().contains('session limit') ||
         text.toLowerCase().contains('usage limit') ||
         text.toLowerCase().contains('rate limit');
     // Quiet: a stop that needs the user is amber, never red.
@@ -2290,42 +2544,63 @@ class NoteLine extends StatelessWidget {
                     ? SizedBox.square(
                         dimension: 14,
                         child: Center(
-                            child: Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                    color: tone, shape: BoxShape.circle))))
-                    : AppIcon(limit ? 'clock' : 'hand',
-                        size: 14, color: tone, filled: !limit),
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: tone,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      )
+                    : AppIcon(
+                        limit ? 'clock' : 'hand',
+                        size: 14,
+                        color: tone,
+                        filled: !limit,
+                      ),
               ),
               SizedBox(width: S.s8),
               Flexible(
                 child: SelectableText.rich(
-                    TextSpan(children: [
+                  TextSpan(
+                    children: [
                       if (label != null)
                         TextSpan(
-                            text: '$label  ',
-                            style: TextStyle(
-                                color: AppColors.fg1,
-                                fontWeight: weightFor(W.label))),
+                          text: '$label  ',
+                          style: TextStyle(
+                            color: AppColors.fg1,
+                            fontWeight: weightFor(W.label),
+                          ),
+                        ),
                       TextSpan(text: text),
-                    ]),
-                    minLines: 1,
-                    maxLines: 5,
-                    style: sans(kMobile ? 13 : 13,
-                        height: 1.4, color: AppColors.fg2)),
+                    ],
+                  ),
+                  minLines: 1,
+                  maxLines: 5,
+                  style: sans(
+                    kMobile ? 13 : 13,
+                    height: 1.4,
+                    color: AppColors.fg2,
+                  ),
+                ),
               ),
               if (count > 1) ...[
                 SizedBox(width: S.s8),
                 Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: S.s6, vertical: S.of(1)),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: S.s6,
+                    vertical: S.of(1),
+                  ),
                   decoration: BoxDecoration(
                     color: tone.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(R.pill),
                   ),
-                  child: Text('×$count',
-                      style: mono(11, weight: W.label, color: tone)),
+                  child: Text(
+                    '×$count',
+                    style: mono(11, weight: W.label, color: tone),
+                  ),
                 ),
               ],
             ],
@@ -2377,9 +2652,9 @@ class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s2),
-        child: Text(text.toUpperCase(), style: TS.overline()),
-      );
+    padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s2),
+    child: Text(text.toUpperCase(), style: TS.overline()),
+  );
 }
 
 /// The one empty, filtered or failed block: a grey mochi on a disc, a title,
@@ -2395,14 +2670,15 @@ class EmptyState extends StatelessWidget {
   final Widget? action;
   final EmptyMood? mood;
   final String? character;
-  const EmptyState(
-      {super.key,
-      this.icon = '',
-      required this.title,
-      this.body,
-      this.action,
-      this.mood,
-      this.character});
+  const EmptyState({
+    super.key,
+    this.icon = '',
+    required this.title,
+    this.body,
+    this.action,
+    this.mood,
+    this.character,
+  });
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
@@ -2416,7 +2692,8 @@ class EmptyState extends StatelessWidget {
       // Text and action need roughly this much at the reader's text size
       // (the action clamps at 1.35x); the disc takes what is left.
       final ts = MediaQuery.textScalerOf(context);
-      final textH = ts.scale(phone ? 150.0 : 110.0) +
+      final textH =
+          ts.scale(phone ? 150.0 : 110.0) +
           (action != null ? 60 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
       var disc = full;
       if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
@@ -2427,46 +2704,58 @@ class EmptyState extends StatelessWidget {
       if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
       if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
       final inner = Padding(
-          padding: EdgeInsets.symmetric(
-              vertical: phone ? 32 : 28, horizontal: phone ? 32 : 24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+        padding: EdgeInsets.symmetric(
+          vertical: phone ? 32 : 28,
+          horizontal: phone ? 32 : 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             if (disc > 0) ...[
               Container(
                 width: disc,
                 height: disc,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: AppColors.surface1, shape: BoxShape.circle),
+                  color: AppColors.surface1,
+                  shape: BoxShape.circle,
+                ),
                 child: EmptyMochi(character: cid, size: disc * 0.68, mood: m),
               ),
               SizedBox(height: phone ? 24 : 18),
             ],
             Semantics(
               header: true,
-              child: Text(title,
-                  textAlign: TextAlign.center,
-                  style: phone
-                      ? sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1)
-                      : sans(15,
-                          weight: FontWeight.w500, color: AppColors.fg1)),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: phone
+                    ? sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1)
+                    : sans(15, weight: FontWeight.w500, color: AppColors.fg1),
+              ),
             ),
             if (body != null) ...[
               SizedBox(height: phone ? 8 : 6),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
-                child: Text(body!,
-                    textAlign: TextAlign.center,
-                    style: phone
-                        ? sans(15, height: 1.4, color: AppColors.fg3)
-                        : sans(13, height: 17.6 / 13, color: AppColors.fg3)),
+                child: Text(
+                  body!,
+                  textAlign: TextAlign.center,
+                  style: phone
+                      ? sans(15, height: 1.4, color: AppColors.fg3)
+                      : sans(13, height: 17.6 / 13, color: AppColors.fg3),
+                ),
               ),
             ],
             if (action != null) ...[SizedBox(height: phone ? 24 : 16), action!],
-          ]));
+          ],
+        ),
+      );
       if (!bounded) return Center(child: inner);
       return Align(
-          alignment: const Alignment(0, -0.18),
-          child: SingleChildScrollView(child: inner));
+        alignment: const Alignment(0, -0.18),
+        child: SingleChildScrollView(child: inner),
+      );
     }
 
     return LayoutBuilder(builder: (_, c) => block(c));
@@ -2476,8 +2765,14 @@ class EmptyState extends StatelessWidget {
 /// A one-line empty note for a section inside a list: a small grey mochi
 /// beside the text, with an optional trailing action.
 class EmptyRow extends StatelessWidget {
-  const EmptyRow(this.text,
-      {super.key, this.character, this.mood, this.action, this.size});
+  const EmptyRow(
+    this.text, {
+    super.key,
+    this.character,
+    this.mood,
+    this.action,
+    this.size,
+  });
   final String text;
   final String? character;
   final EmptyMood? mood;
@@ -2488,19 +2783,26 @@ class EmptyRow extends StatelessWidget {
     final s = size ?? (kMobile ? 40.0 : 28.0);
     return Padding(
       padding: EdgeInsets.symmetric(
-          horizontal: kMobile ? 20 : 12, vertical: kMobile ? 10 : 6),
-      child: Row(children: [
-        EmptyMochi(
+        horizontal: kMobile ? 20 : 12,
+        vertical: kMobile ? 10 : 6,
+      ),
+      child: Row(
+        children: [
+          EmptyMochi(
             character: character ?? emptyCharacterFor(text),
             size: s,
-            mood: mood ?? emptyMoodFor('', text)),
-        SizedBox(width: kMobile ? 14 : 10),
-        Expanded(
-          child:
-              Text(text, style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
-        ),
-        if (action != null) ...[const SizedBox(width: 8), action!],
-      ]),
+            mood: mood ?? emptyMoodFor('', text),
+          ),
+          SizedBox(width: kMobile ? 14 : 10),
+          Expanded(
+            child: Text(
+              text,
+              style: sans(kMobile ? 15 : 13, color: AppColors.fg3),
+            ),
+          ),
+          if (action != null) ...[const SizedBox(width: 8), action!],
+        ],
+      ),
     );
   }
 }
@@ -2508,11 +2810,12 @@ class EmptyRow extends StatelessWidget {
 /// An image that would not load, sized to the box it replaces: a grey mochi,
 /// a short line and Try again when there is room, a quiet glyph when not.
 class ImageFailed extends StatelessWidget {
-  const ImageFailed(
-      {super.key,
-      this.message = 'Couldn\u2019t load image',
-      this.onRetry,
-      this.fill});
+  const ImageFailed({
+    super.key,
+    this.message = 'Couldn\u2019t load image',
+    this.onRetry,
+    this.fill,
+  });
   final String message;
   final VoidCallback? onRetry;
 
@@ -2526,40 +2829,57 @@ class ImageFailed extends StatelessWidget {
       label: message,
       child: ColoredBox(
         color: fill ?? AppColors.surface1,
-        child: LayoutBuilder(builder: (_, c) {
-          final w = c.maxWidth, h = c.maxHeight;
-          if (h < 64 || w < 72) {
+        child: LayoutBuilder(
+          builder: (_, c) {
+            final w = c.maxWidth, h = c.maxHeight;
+            if (h < 64 || w < 72) {
+              return Center(
+                child: AppIcon(
+                  'image',
+                  size: h < 36 ? 13 : 18,
+                  color: AppColors.fg4,
+                ),
+              );
+            }
+            final roomy = h >= 150 && w >= 150;
+            final retry = onRetry != null && h >= (roomy ? 150 : 104);
+            final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
             return Center(
-                child: AppIcon('image',
-                    size: h < 36 ? 13 : 18, color: AppColors.fg4));
-          }
-          final roomy = h >= 150 && w >= 150;
-          final retry = onRetry != null && h >= (roomy ? 150 : 104);
-          final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
-          return Center(
-            child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(8),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (mochi > 0)
-                  EmptyMochi(
-                      character: '36', size: mochi, mood: EmptyMood.error)
-                else
-                  AppIcon('image', size: 20, color: AppColors.fg4),
-                SizedBox(height: mochi > 0 ? 10 : 6),
-                Text(roomy ? message : 'Couldn\u2019t load',
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: sans(phone ? 14 : 12.5,
-                        height: 1.3, color: AppColors.fg3)),
-                if (retry) ...[
-                  SizedBox(height: phone ? 10 : 8),
-                  _RetryPill(onTap: onRetry!),
-                ],
-              ]),
-            ),
-          );
-        }),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (mochi > 0)
+                      EmptyMochi(
+                        character: '36',
+                        size: mochi,
+                        mood: EmptyMood.error,
+                      )
+                    else
+                      AppIcon('image', size: 20, color: AppColors.fg4),
+                    SizedBox(height: mochi > 0 ? 10 : 6),
+                    Text(
+                      roomy ? message : 'Couldn\u2019t load',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: sans(
+                        phone ? 14 : 12.5,
+                        height: 1.3,
+                        color: AppColors.fg3,
+                      ),
+                    ),
+                    if (retry) ...[
+                      SizedBox(height: phone ? 10 : 8),
+                      _RetryPill(onTap: onRetry!),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -2587,12 +2907,13 @@ class _RetryPill extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 12),
             child: Center(
               widthFactor: 1,
-              child: Text('Try again',
-                  maxLines: 1,
-                  style: phone
-                      ? sans(14, color: AppColors.fg1)
-                      : sans(12.5,
-                          weight: FontWeight.w500, color: AppColors.fg1)),
+              child: Text(
+                'Try again',
+                maxLines: 1,
+                style: phone
+                    ? sans(14, color: AppColors.fg1)
+                    : sans(12.5, weight: FontWeight.w500, color: AppColors.fg1),
+              ),
             ),
           ),
         ),
@@ -2636,12 +2957,17 @@ class StateButton extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: phone ? 24 : 14),
                 child: Center(
                   widthFactor: 1,
-                  child: Text(label,
-                      maxLines: 1,
-                      style: phone
-                          ? sans(15.5, color: AppColors.fg1)
-                          : sans(13,
-                              weight: FontWeight.w500, color: AppColors.fg1)),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: phone
+                        ? sans(15.5, color: AppColors.fg1)
+                        : sans(
+                            13,
+                            weight: FontWeight.w500,
+                            color: AppColors.fg1,
+                          ),
+                  ),
                 ),
               ),
             ),
@@ -2659,15 +2985,29 @@ class HeaderAction extends StatelessWidget {
   final String label;
   final String icon;
   final VoidCallback? onTap;
-  const HeaderAction(this.label,
-      {super.key, this.icon = 'plus', required this.onTap});
+  const HeaderAction(
+    this.label, {
+    super.key,
+    this.icon = 'plus',
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => kMobile
       ? RoundBtn(
-          icon: icon, size: 34, iconSize: 15, tooltip: label, onTap: onTap)
-      : Btn(label,
-          icon: icon, small: true, variant: BtnVariant.secondary, onTap: onTap);
+          icon: icon,
+          size: 34,
+          iconSize: 15,
+          tooltip: label,
+          onTap: onTap,
+        )
+      : Btn(
+          label,
+          icon: icon,
+          small: true,
+          variant: BtnVariant.secondary,
+          onTap: onTap,
+        );
 }
 
 class ShellPanelRoot extends InheritedWidget {
@@ -2704,8 +3044,12 @@ class ShellPanelRoot extends InheritedWidget {
 /// The page head at the root of a desktop tab: start-aligned title, optional
 /// meta line and actions on the right, matching the rail tab pages (Wakes).
 class DeskTabHeader extends StatelessWidget {
-  const DeskTabHeader(
-      {super.key, this.title = '', this.subtitle, this.actions = const []});
+  const DeskTabHeader({
+    super.key,
+    this.title = '',
+    this.subtitle,
+    this.actions = const [],
+  });
   final String title;
   final String? subtitle;
   final List<Widget> actions;
@@ -2716,29 +3060,40 @@ class DeskTabHeader extends StatelessWidget {
     final sub = subtitle?.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 16, 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(
-          child: Column(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (title.isNotEmpty)
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(16,
-                          weight: FontWeight.w600, color: AppColors.fg1)),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(
+                      16,
+                      weight: FontWeight.w600,
+                      color: AppColors.fg1,
+                    ),
+                  ),
                 if (sub.isNotEmpty) ...[
                   if (title.isNotEmpty) const SizedBox(height: 4),
-                  Text(sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12.5, color: AppColors.fg4)),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(12.5, color: AppColors.fg4),
+                  ),
                 ],
-              ]),
-        ),
-        if (actions.isNotEmpty) ...[const SizedBox(width: 8), ...actions],
-      ]),
+              ],
+            ),
+          ),
+          if (actions.isNotEmpty) ...[const SizedBox(width: 8), ...actions],
+        ],
+      ),
     );
   }
 }
@@ -2766,33 +3121,37 @@ class SnAppBar extends StatelessWidget {
   /// where the hairline is currently the only separation they have. Removing it
   /// for them is a follow-up, not something to fold into one page's fix.
   final bool bordered;
-  const SnAppBar(
-      {super.key,
-      required this.title,
-      this.subtitle,
-      this.onBack,
-      this.keepBack = false,
-      this.leading,
-      this.actions = const [],
-      this.titleSize,
-      this.compact = false,
-      this.background,
-      this.bordered = true});
+  const SnAppBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.onBack,
+    this.keepBack = false,
+    this.leading,
+    this.actions = const [],
+    this.titleSize,
+    this.compact = false,
+    this.background,
+    this.bordered = true,
+  });
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     final onBack =
         this.onBack != null && !kMobile && ShellPanelRoot.isRoot(context)
-            ? null
-            : this.onBack;
+        ? null
+        : this.onBack;
     final actions = ShellPanelRoot.inPanel(context)
-        ? this
-            .actions
-            .where((a) => !(a is IconBtn &&
-                ShellPanelRoot.hides(context, a.name, a.tooltip)))
-            .toList()
+        ? this.actions
+              .where(
+                (a) =>
+                    !(a is IconBtn &&
+                        ShellPanelRoot.hides(context, a.name, a.tooltip)),
+              )
+              .toList()
         : this.actions;
-    final repeats = subtitle == null &&
+    final repeats =
+        subtitle == null &&
         onBack == null &&
         leading == null &&
         ShellPanelRoot.repeatsLabel(context, title);
@@ -2815,7 +3174,10 @@ class SnAppBar extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.only(left: S.s8),
                 child: RoundBtn(
-                    icon: a.name, tooltip: a.tooltip ?? a.name, onTap: a.onTap),
+                  icon: a.name,
+                  tooltip: a.tooltip ?? a.name,
+                  onTap: a.onTap,
+                ),
               )
             else
               a,
@@ -2825,12 +3187,13 @@ class SnAppBar extends StatelessWidget {
     return Container(
       height: repeats ? 44 : (compact ? 52 : 64),
       padding: EdgeInsets.fromLTRB(
-          onBack != null || leading != null
-              ? (kMobile ? S.s6 : S.s4)
-              : (kMobile ? M.gutter : S.s12),
-          0,
-          kMobile ? S.of(10) : S.s8,
-          0),
+        onBack != null || leading != null
+            ? (kMobile ? S.s6 : S.s4)
+            : (kMobile ? M.gutter : S.s12),
+        0,
+        kMobile ? S.of(10) : S.s8,
+        0,
+      ),
       decoration: BoxDecoration(
         // Follows the ambient shell surface — desktop panels re-theme this to
         // surface1 so the bar never reads as a darker strip (mobile: still bg).
@@ -2839,43 +3202,54 @@ class SnAppBar extends StatelessWidget {
             ? Border(bottom: BorderSide(color: AppColors.border))
             : null,
       ),
-      child: Row(children: [
-        if (leading != null)
-          leading!
-        else if (onBack != null)
-          IconBtn('chevron-left',
+      child: Row(
+        children: [
+          if (leading != null)
+            leading!
+          else if (onBack != null)
+            IconBtn(
+              'chevron-left',
               size: kMobile ? M.minTarget : 36,
               iconSize: kMobile ? 22 : 20,
               tooltip: 'Back',
-              onTap: onBack),
-        if (leading != null || onBack != null) SizedBox(width: S.s2),
-        Expanded(
-          child: Column(
+              onTap: onBack,
+            ),
+          if (leading != null || onBack != null) SizedBox(width: S.s2),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (!repeats)
-                  Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kMobile && (titleSize ?? 0) >= 22
-                          ? TS.pageTitle()
-                          : kMobile
-                              ? sans(titleSize ?? 18,
-                                  spacing: -0.3, color: AppColors.fg1)
-                              : display(
-                                  (titleSize ?? 15).clamp(0, 15).toDouble())),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kMobile && (titleSize ?? 0) >= 22
+                        ? TS.pageTitle()
+                        : kMobile
+                        ? sans(
+                            titleSize ?? 18,
+                            spacing: -0.3,
+                            color: AppColors.fg1,
+                          )
+                        : display((titleSize ?? 15).clamp(0, 15).toDouble()),
+                  ),
                 if (subtitle != null)
-                  Text(subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: kMobile
-                          ? sans(12, color: AppColors.fg3)
-                          : TS.codeSmall()),
-              ]),
-        ),
-        ...actions,
-      ]),
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kMobile
+                        ? sans(12, color: AppColors.fg3)
+                        : TS.codeSmall(),
+                  ),
+              ],
+            ),
+          ),
+          ...actions,
+        ],
+      ),
     );
   }
 }
@@ -2938,10 +3312,11 @@ class AppSwitch extends StatelessWidget {
                     width: thumb,
                     height: thumb,
                     decoration: BoxDecoration(
-                        color: on
-                            ? AppColors.accentFg
-                            : (kMobile ? AppColors.fg4 : Colors.white),
-                        shape: BoxShape.circle),
+                      color: on
+                          ? AppColors.accentFg
+                          : (kMobile ? AppColors.fg4 : Colors.white),
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
               ),
@@ -2961,13 +3336,14 @@ class AppToggle extends StatelessWidget {
 
   /// A row inside a grouped card, without a card of its own.
   final bool flat;
-  const AppToggle(
-      {super.key,
-      required this.on,
-      required this.onChanged,
-      required this.label,
-      this.sub,
-      this.flat = false});
+  const AppToggle({
+    super.key,
+    required this.on,
+    required this.onChanged,
+    required this.label,
+    this.sub,
+    this.flat = false,
+  });
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
@@ -2984,35 +3360,42 @@ class AppToggle extends StatelessWidget {
           padding: flat
               ? EdgeInsets.symmetric(vertical: S.of(10))
               : kMobile
-                  ? EdgeInsets.symmetric(horizontal: S.s4, vertical: S.s12)
-                  : EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s12),
+              ? EdgeInsets.symmetric(horizontal: S.s4, vertical: S.s12)
+              : EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s12),
           decoration: flat || kMobile
               ? null
               : BoxDecoration(
                   color: AppColors.surface2,
                   borderRadius: BorderRadius.circular(R.md),
                 ),
-          child: Row(children: [
-            Expanded(
-              child: Column(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label,
-                        style: kMobile
-                            ? sans(15, height: 20 / 15, color: AppColors.fg1)
-                            : TS.label(AppColors.fg1)),
+                    Text(
+                      label,
+                      style: kMobile
+                          ? sans(15, height: 20 / 15, color: AppColors.fg1)
+                          : TS.label(AppColors.fg1),
+                    ),
                     if (sub != null) ...[
                       SizedBox(height: S.of(3)),
-                      Text(sub!,
-                          style: kMobile
-                              ? sans(13, height: 18 / 13, color: AppColors.fg3)
-                              : TS.caption())
+                      Text(
+                        sub!,
+                        style: kMobile
+                            ? sans(13, height: 18 / 13, color: AppColors.fg3)
+                            : TS.caption(),
+                      ),
                     ],
-                  ]),
-            ),
-            SizedBox(width: S.s12),
-            AppSwitch(on: on, onChanged: onChanged),
-          ]),
+                  ],
+                ),
+              ),
+              SizedBox(width: S.s12),
+              AppSwitch(on: on, onChanged: onChanged),
+            ],
+          ),
         ),
       ),
     );
@@ -3082,16 +3465,20 @@ class ProviderLogo extends StatelessWidget {
         dimension: size,
         child: Center(
           child: asset.endsWith('.png')
-              ? Image.asset(asset,
+              ? Image.asset(
+                  asset,
                   width: inner,
                   height: inner,
                   color: tint,
                   colorBlendMode: BlendMode.srcIn,
-                  filterQuality: FilterQuality.high)
-              : SvgPicture.asset(asset,
+                  filterQuality: FilterQuality.high,
+                )
+              : SvgPicture.asset(
+                  asset,
                   width: inner,
                   height: inner,
-                  colorFilter: ColorFilter.mode(tint, BlendMode.srcIn)),
+                  colorFilter: ColorFilter.mode(tint, BlendMode.srcIn),
+                ),
         ),
       ),
     );
@@ -3102,9 +3489,9 @@ class ProviderLogo extends StatelessWidget {
 ({String letter, Color color})? fsGitStatusMeta(String? status) =>
     switch (status) {
       'modified' => (
-          letter: 'M',
-          color: kMobile ? AppColors.fg2 : AppColors.run
-        ),
+        letter: 'M',
+        color: kMobile ? AppColors.fg2 : AppColors.run,
+      ),
       'added' => (letter: 'A', color: AppColors.ok),
       'untracked' => (letter: 'U', color: AppColors.fg4),
       'deleted' => (letter: 'D', color: AppColors.danger),

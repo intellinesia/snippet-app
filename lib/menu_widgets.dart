@@ -36,13 +36,14 @@ PopupMenuItem<T> appMenuItem<T>({
       height: M.minTarget + 8,
       padding: EdgeInsets.zero,
       child: _SheetRowBody(
-          icon: icon,
-          leading: leading,
-          label: label,
-          trailing: detail,
-          danger: danger,
-          selected: selected,
-          disabled: !enabled),
+        icon: icon,
+        leading: leading,
+        label: label,
+        trailing: detail,
+        danger: danger,
+        selected: selected,
+        disabled: !enabled,
+      ),
     );
   }
   return AppMenuItem<T>(
@@ -52,12 +53,13 @@ PopupMenuItem<T> appMenuItem<T>({
     padding: EdgeInsets.zero,
     searchText: '$label ${detail ?? ''}',
     child: AppPopoverRowBody(
-        label: label,
-        icon: icon,
-        trailing: detail,
-        danger: danger,
-        selected: selected,
-        disabled: !enabled),
+      label: label,
+      icon: icon,
+      trailing: detail,
+      danger: danger,
+      selected: selected,
+      disabled: !enabled,
+    ),
   );
 }
 
@@ -83,14 +85,15 @@ PopupMenuItem<T> appMenuRow<T>({
       height: M.minTarget + 8,
       padding: EdgeInsets.zero,
       child: _SheetRowBody(
-          icon: icon,
-          leading: leading,
-          label: label,
-          detail: description,
-          trailing: trailing,
-          trailingWidget: trailingWidget,
-          selected: selected,
-          disabled: !enabled),
+        icon: icon,
+        leading: leading,
+        label: label,
+        detail: description,
+        trailing: trailing,
+        trailingWidget: trailingWidget,
+        selected: selected,
+        disabled: !enabled,
+      ),
     );
   }
   return AppMenuItem<T>(
@@ -100,14 +103,15 @@ PopupMenuItem<T> appMenuRow<T>({
     padding: EdgeInsets.zero,
     searchText: '$label ${description ?? ''}',
     child: AppPopoverRowBody(
-        label: label,
-        icon: leading == null ? icon : null,
-        leading: leading,
-        detail: description,
-        trailing: trailing,
-        trailingWidget: trailingWidget,
-        selected: selected,
-        disabled: !enabled),
+      label: label,
+      icon: leading == null ? icon : null,
+      leading: leading,
+      detail: description,
+      trailing: trailing,
+      trailingWidget: trailingWidget,
+      selected: selected,
+      disabled: !enabled,
+    ),
   );
 }
 
@@ -126,8 +130,10 @@ class _MenuHeading extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Text(label,
-      style: sans(13, weight: FontWeight.w500, color: AppColors.fg3));
+  Widget build(BuildContext context) => Text(
+        label,
+        style: sans(13, weight: FontWeight.w500, color: AppColors.fg3),
+      );
 }
 
 /// The row body shared by every phone menu entry: the session Actions row
@@ -161,13 +167,15 @@ class _SheetRowBody extends StatelessWidget {
     final lead = leading ??
         (icon == null
             ? null
-            : AppIcon(icon!,
+            : AppIcon(
+                icon!,
                 size: 20,
                 color: disabled
                     ? AppColors.fg4
                     : danger
                         ? AppColors.danger
-                        : AppColors.fg1));
+                        : AppColors.fg1,
+              ));
     final reason = trailing;
     return Semantics(
       hint: detail,
@@ -177,46 +185,54 @@ class _SheetRowBody extends StatelessWidget {
         // row with no mark starts its label at x24, with no empty slot.
         child: Padding(
           padding: EdgeInsets.fromLTRB(lead == null ? 24 : 26, 8, 20, 8),
-          child: Row(children: [
-            if (leading != null) ...[
-              SizedBox(width: 28, child: Center(child: leading)),
-              const SizedBox(width: 10),
-            ] else if (lead != null) ...[
-              SizedBox(width: 28, child: Center(child: lead)),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Text(label,
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                SizedBox(width: 28, child: Center(child: leading)),
+                const SizedBox(width: 10),
+              ] else if (lead != null) ...[
+                SizedBox(width: 28, child: Center(child: lead)),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(15,
-                      weight: FontWeight.w400,
-                      color: disabled
-                          ? AppColors.fg3
-                          : danger
-                              ? AppColors.danger
-                              : AppColors.fg1)),
-            ),
-            if (trailingWidget != null) ...[
-              const SizedBox(width: 8),
-              trailingWidget!,
-            ],
-            if (reason != null) ...[
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 140),
-                child: Text(reason,
+                  style: sans(
+                    15,
+                    weight: FontWeight.w400,
+                    color: disabled
+                        ? AppColors.fg3
+                        : danger
+                            ? AppColors.danger
+                            : AppColors.fg1,
+                  ),
+                ),
+              ),
+              if (trailingWidget != null) ...[
+                const SizedBox(width: 8),
+                trailingWidget!,
+              ],
+              if (reason != null) ...[
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    reason,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: sans(12, color: AppColors.fg3)),
-              ),
+                    style: sans(12, color: AppColors.fg3),
+                  ),
+                ),
+              ],
+              if (selected) ...[
+                const SizedBox(width: 10),
+                AppIcon('check', size: 18, color: AppColors.fg1),
+              ],
             ],
-            if (selected) ...[
-              const SizedBox(width: 10),
-              AppIcon('check', size: 18, color: AppColors.fg1),
-            ],
-          ]),
+          ),
         ),
       ),
     );
@@ -235,11 +251,13 @@ class _SheetTitle extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(24, a ? 4 : 2, 24, a ? 12 : 10),
       child: Semantics(
         header: true,
-        child: Text(text,
-            textAlign: a ? TextAlign.start : TextAlign.center,
-            style: a
-                ? sans(22, weight: W.label, color: AppColors.fg1)
-                : sans(17, weight: FontWeight.w600, color: AppColors.fg1)),
+        child: Text(
+          text,
+          textAlign: a ? TextAlign.start : TextAlign.center,
+          style: a
+              ? sans(22, weight: W.label, color: AppColors.fg1)
+              : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+        ),
       ),
     );
   }
@@ -266,8 +284,9 @@ class SheetGrabHandle extends StatelessWidget {
             width: a ? 32 : 36,
             height: a ? 4 : 5,
             decoration: BoxDecoration(
-                color: a ? AppColors.fg4 : Colors.white.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(3)),
+              color: a ? AppColors.fg4 : Colors.white.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
         ),
       );
@@ -281,8 +300,9 @@ class SheetGrabHandle extends StatelessWidget {
           width: 36,
           height: 4,
           decoration: BoxDecoration(
-              color: AppColors.surface3,
-              borderRadius: BorderRadius.circular(2)),
+            color: AppColors.surface3,
+            borderRadius: BorderRadius.circular(2),
+          ),
         ),
       ),
     );
@@ -297,12 +317,13 @@ Color get kitSheetFill => kAndroidLook
 /// The one phone sheet surface: [R.sheetTop] top corners, raised fill, grab
 /// handle. [child] gets the remaining height.
 class AppSheetSurface extends StatelessWidget {
-  const AppSheetSurface(
-      {super.key,
-      required this.child,
-      this.color,
-      this.expand = false,
-      this.handle = true});
+  const AppSheetSurface({
+    super.key,
+    required this.child,
+    this.color,
+    this.expand = false,
+    this.handle = true,
+  });
 
   /// False when the child draws [SheetGrabHandle] itself (inside a target).
   final bool handle;
@@ -322,12 +343,13 @@ class AppSheetSurface extends StatelessWidget {
         color: fill, // spec G: opaque, no backdrop blur
       ),
       child: Column(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (handle) const SheetGrabHandle(),
-            expand ? Expanded(child: child) : Flexible(child: child)
-          ]),
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (handle) const SheetGrabHandle(),
+          expand ? Expanded(child: child) : Flexible(child: child),
+        ],
+      ),
     );
     return ClipRRect(
       borderRadius: BorderRadius.vertical(top: Radius.circular(R.sheetTop)),
@@ -341,17 +363,17 @@ class AppSheetSurface extends StatelessWidget {
   Widget _phone(BuildContext context) {
     final a = kAndroidLook;
     Widget column(Widget c) => Column(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (handle) const SheetGrabHandle(),
-              expand ? Expanded(child: c) : Flexible(child: c)
-            ]);
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (handle) const SheetGrabHandle(),
+            expand ? Expanded(child: c) : Flexible(child: c),
+          ],
+        );
     final fill = color ?? kitSheetFill;
     if (a || expand) {
       return ClipRRect(
-        borderRadius:
-            BorderRadius.vertical(top: Radius.circular(a ? 28 : 38)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(a ? 28 : 38)),
         child: ColoredBox(color: fill, child: column(child)),
       );
     }
@@ -438,18 +460,20 @@ Future<T?> showAppMenu<T>(
           color: color,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-                maxHeight: media.size.height * (sheetHeightFactor ?? 0.85)),
+              maxHeight: media.size.height * (sheetHeightFactor ?? 0.85),
+            ),
             child: SingleChildScrollView(
               padding: EdgeInsets.only(bottom: media.padding.bottom),
               child: Material(
                 color: Colors.transparent,
                 child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (title != null) _SheetTitle(title),
-                      ..._appMenuSheetEntries(sheet, items),
-                    ]),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (title != null) _SheetTitle(title),
+                    ..._appMenuSheetEntries(sheet, items),
+                  ],
+                ),
               ),
             ),
           ),
@@ -504,10 +528,11 @@ Future<T?> showAppMenu<T>(
       minWidth: effMin,
       maxWidth: effMax,
       anchor: AppPopoverAnchor(
-          control: control,
-          vertical: vertical,
-          below: below || point != null,
-          alignEnd: alignEnd),
+        control: control,
+        vertical: vertical,
+        below: below || point != null,
+        alignEnd: alignEnd,
+      ),
     ),
   );
 }
@@ -515,7 +540,9 @@ Future<T?> showAppMenu<T>(
 /// The phone menu sheet's rows: headings as group labels, hairlines between
 /// consecutive rows (as ActionGroup draws them), dividers as group gaps.
 List<Widget> _appMenuSheetEntries<T>(
-    BuildContext sheet, List<PopupMenuEntry<T>> items) {
+  BuildContext sheet,
+  List<PopupMenuEntry<T>> items,
+) {
   final out = <Widget>[];
   var prevRow = false;
   var first = true;
@@ -523,16 +550,20 @@ List<Widget> _appMenuSheetEntries<T>(
   bool marked(Widget? c) =>
       c is! _SheetRowBody || c.leading != null || c.icon != null;
   Widget hairline([Widget? next]) => Container(
-      height: 1,
-      margin: EdgeInsets.only(left: marked(next) ? 64 : 24, right: 16),
-      color: AppColors.line);
+        height: 1,
+        margin: EdgeInsets.only(left: marked(next) ? 64 : 24, right: 16),
+        color: AppColors.line,
+      );
   for (var i = 0; i < items.length; i++) {
     final entry = items[i];
     if (entry is PopupMenuDivider) {
-      out.add(Container(
+      out.add(
+        Container(
           height: 1,
           margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          color: AppColors.line));
+          color: AppColors.line,
+        ),
+      );
       prevRow = false;
       continue;
     }
@@ -545,24 +576,25 @@ List<Widget> _appMenuSheetEntries<T>(
         prevRow = true;
         continue;
       }
-      out.add(Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-        child: child,
-      ));
+      out.add(
+        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: child),
+      );
       prevRow = false;
       continue;
     }
     if (prevRow) out.add(hairline(entry.child));
-    out.add(InkWell(
-      autofocus: first,
-      onTap: () => Navigator.pop(sheet, entry.value),
-      splashFactory: NoSplash.splashFactory,
-      hoverColor: Colors.transparent,
-      highlightColor: AppColors.surface2,
-      // Autofocus is for keyboards; a touch-opened sheet shows no preselection.
-      focusColor: Colors.transparent,
-      child: entry.child,
-    ));
+    out.add(
+      InkWell(
+        autofocus: first,
+        onTap: () => Navigator.pop(sheet, entry.value),
+        splashFactory: NoSplash.splashFactory,
+        hoverColor: Colors.transparent,
+        highlightColor: AppColors.surface2,
+        // Autofocus is for keyboards; a touch-opened sheet shows no preselection.
+        focusColor: Colors.transparent,
+        child: entry.child,
+      ),
+    );
     first = false;
     prevRow = true;
   }
@@ -573,8 +605,9 @@ List<Widget> _appMenuSheetEntries<T>(
 /// Compact relative time like "now", "5m", "3h", "2d", "4mo" (empty for 0).
 String relativeTime(int unixSec) {
   if (unixSec == 0) return '';
-  final d = DateTime.now()
-      .difference(DateTime.fromMillisecondsSinceEpoch(unixSec * 1000));
+  final d = DateTime.now().difference(
+    DateTime.fromMillisecondsSinceEpoch(unixSec * 1000),
+  );
   if (d.inMinutes < 1) return 'now';
   if (d.inMinutes < 60) return '${d.inMinutes}m';
   if (d.inHours < 24) return '${d.inHours}h';
@@ -598,3 +631,210 @@ String lastPathSegment(String path, {String ifEmpty = ''}) {
 }
 
 /// A row of selectable rounded pills. [items] maps each value to its label;
+
+/// One row in an anchored phone menu: icon, label, optional quiet detail.
+class AnchoredMenuItem<T> {
+  const AnchoredMenuItem({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.leading,
+    this.detail,
+    this.danger = false,
+    this.enabled = true,
+  });
+
+  final T value;
+  final String label;
+  final String? icon;
+  final Widget? leading;
+  final String? detail;
+  final bool danger;
+  final bool enabled;
+}
+
+/// A group of rows inside [showAnchoredMenu]. [danger] marks the trailing
+/// destructive group: it is divided from the rest by a hairline and drawn in
+/// danger ink.
+class AnchoredMenuSection<T> {
+  const AnchoredMenuSection({
+    this.label,
+    required this.items,
+    this.danger = false,
+  });
+
+  final String? label;
+  final List<AnchoredMenuItem<T>> items;
+  final bool danger;
+}
+
+/// The Quiet overflow menu (spec section 8): an anchored grouped menu that
+/// drops from the control it belongs to instead of a bottom sheet or a jump
+/// to a settings page. The destructive group sits divided at the bottom in
+/// danger ink.
+Future<T?> showAnchoredMenu<T>(
+  BuildContext context, {
+  required BuildContext anchor,
+  required List<AnchoredMenuSection<T>> sections,
+  String? title,
+  double minWidth = 220,
+  double maxWidth = 320,
+}) {
+  final overlay = Overlay.of(context, rootOverlay: true)
+      .context
+      .findRenderObject() as RenderBox?;
+  final box = anchor.findRenderObject() as RenderBox?;
+  final Rect control;
+  if (overlay != null && box != null && box.attached) {
+    control = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+  } else {
+    control = const Rect.fromLTWH(16, 80, 0, 0);
+  }
+  return showAnchoredPopover<T>(
+    context,
+    anchor: AppPopoverAnchor(
+      control: control,
+      vertical: control,
+      below: true,
+      alignEnd: true,
+    ),
+    minWidth: minWidth,
+    maxWidth: maxWidth,
+    child: _AnchoredMenu<T>(
+      sections: sections,
+      title: title,
+      onPick: (v) => Navigator.of(context).pop(v),
+    ),
+  );
+}
+
+class _AnchoredMenu<T> extends StatelessWidget {
+  const _AnchoredMenu(
+      {required this.sections, required this.onPick, this.title});
+  final List<AnchoredMenuSection<T>> sections;
+  final String? title;
+  final ValueChanged<T> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppPopoverSurface(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      // Scrolls instead of overflowing when the anchor leaves little room.
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13, weight: W.label, color: AppColors.fg2),
+                  ),
+                ),
+              ),
+            for (var s = 0; s < sections.length; s++) ...[
+              if (s > 0 || title != null)
+                Container(height: 1, color: AppColors.line),
+              if (sections[s].label != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: _MenuHeading(sections[s].label!),
+                ),
+              for (final item in sections[s].items)
+                _AnchoredRow<T>(
+                  item: item,
+                  danger: sections[s].danger || item.danger,
+                  onPick: onPick,
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnchoredRow<T> extends StatelessWidget {
+  const _AnchoredRow({
+    required this.item,
+    required this.danger,
+    required this.onPick,
+  });
+  final AnchoredMenuItem<T> item;
+  final bool danger;
+  final ValueChanged<T> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = !item.enabled
+        ? AppColors.fg4
+        : danger
+            ? AppColors.danger
+            : AppColors.fg1;
+    final lead = item.leading ??
+        (item.icon == null
+            ? null
+            : AppIcon(
+                item.icon!,
+                size: 20,
+                color: !item.enabled
+                    ? AppColors.fg4
+                    : danger
+                        ? AppColors.danger
+                        : AppColors.fg2,
+              ));
+    return Semantics(
+      button: true,
+      enabled: item.enabled,
+      label: item.label,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: item.enabled ? () => onPick(item.value) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  if (lead != null) ...[
+                    SizedBox(width: 24, child: Center(child: lead)),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(15, weight: W.label, color: ink),
+                        ),
+                        if (item.detail != null)
+                          Text(
+                            item.detail!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(12, color: AppColors.fg3),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

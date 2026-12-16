@@ -45,47 +45,38 @@ Future<Rect?> _openMore(WidgetTester t, TargetPlatform plat) async {
 void main() {
   SharedPreferences.setMockInitialValues({});
 
-  for (final light in [false, true]) {
-    testWidgets('iPhone More sheet covers the ask bar (light: $light)',
-        (t) async {
-      await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
-      final ask = await _openMore(t, TargetPlatform.iOS);
-      final card = t.getRect(find.byType(BackdropFilter).last);
-      // The floating ask bar under the sheet is fully covered, no crescent.
-      expect(ask, isNotNull);
-      expect(card.contains(ask!.topLeft) && card.contains(ask.bottomRight),
-          isTrue);
-      // 8 off the screen edges, down to 8 above the bottom.
-      expect(card.left, 8);
-      expect(card.right, 390 - 8);
-      expect(card.bottom, 844 - 8);
-      final rows = find.byType(MkSheetAction);
-      expect(rows, findsNWidgets(4));
-      for (var i = 0; i < 4; i++) {
-        expect(t.getSize(rows.at(i)).height, 52);
-      }
-      final delete = t.widget<MkSheetAction>(rows.last);
-      expect(delete.label, 'Delete');
-      expect(delete.destructive, isTrue);
-      final ink = t.widget<Text>(find.text('Delete')).style!.color;
-      expect(ink, AppColors.danger);
-      // Delete sits below the neutral run, set apart by the hairline gap.
-      expect(t.getRect(rows.last).top - t.getRect(rows.at(2)).bottom, 17);
-      expect(MK.sheetFill.computeLuminance() > 0.5, light);
-      debugDefaultTargetPlatformOverride = null;
-    });
-  }
+  // Spec section 8: More opens an anchored grouped menu, not a sheet, with
+  // Delete agent divided at the bottom in danger ink.
+  for (final plat in [TargetPlatform.iOS, TargetPlatform.android]) {
+    for (final light in [false, true]) {
+      testWidgets('More opens the anchored menu ($plat, light: $light)',
+          (t) async {
+        await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+        await _openMore(t, plat);
+        final more = t.getRect(find.bySemanticsLabel('More').first);
+        expect(find.byType(MkSheetAction), findsNothing);
 
-  testWidgets('Android More rows are 56 with a 40 rail', (t) async {
-    await ThemeManager.instance.setName('quiet');
-    await _openMore(t, TargetPlatform.android);
-    final rows = find.byType(MkSheetAction);
-    expect(rows, findsNWidgets(4));
-    expect(t.getSize(rows.first).height, 56);
-    final icon = t.getRect(find.descendant(
-        of: rows.first, matching: find.byType(SizedBox)).first);
-    expect(icon.width, 40);
-    expect(find.text('Moss'), findsWidgets);
-    debugDefaultTargetPlatformOverride = null;
-  });
+        final labels = ['Model', 'Pause', 'Rename', 'Delete agent'];
+        final rows = [
+          for (final l in labels) t.getRect(find.bySemanticsLabel(l).last)
+        ];
+        for (final r in rows) {
+          expect(r.height, greaterThanOrEqualTo(48));
+          // Drops from the More button, end-aligned, inside the screen.
+          expect(r.top, greaterThan(more.bottom));
+          expect(r.right, lessThanOrEqualTo(390 - 8));
+        }
+        for (var i = 1; i < rows.length; i++) {
+          expect(rows[i].top, greaterThanOrEqualTo(rows[i - 1].bottom));
+        }
+        // The hairline sets the destructive row apart from the neutral run.
+        expect(rows.last.top - rows[2].bottom, greaterThanOrEqualTo(1));
+        expect(t.widget<Text>(find.text('Delete agent').last).style!.color,
+            AppColors.danger);
+        expect(t.widget<Text>(find.text('Model').last).style!.color,
+            isNot(AppColors.danger));
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+  }
 }
