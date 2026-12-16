@@ -1621,8 +1621,7 @@ class _DesktopFiles extends StatefulWidget {
 }
 
 class _DesktopFilesState extends State<_DesktopFiles> {
-  late final Map<String, List<DiffLine>> _parsed =
-      parseUnifiedDiff(widget.diff);
+  late Map<String, List<DiffLine>> _parsed = parseUnifiedDiff(widget.diff);
   final Map<String, GlobalKey> _keys = {};
 
   @override
@@ -1631,6 +1630,14 @@ class _DesktopFilesState extends State<_DesktopFiles> {
     final to = widget.scrollTo;
     if (to != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _jump(to));
+    }
+  }
+
+  @override
+  void didUpdateWidget(_DesktopFiles oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.diff != widget.diff) {
+      _parsed = parseUnifiedDiff(widget.diff);
     }
   }
 
