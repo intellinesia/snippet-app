@@ -245,12 +245,16 @@ void main() {
     final ctx = await _host(t, 760, 700);
     await _open(t, ctx, page: SettingsPage.general);
     expect(find.byKey(const Key('settings-list')), findsNothing);
-    expect(find.byKey(const Key('settings-picker')), findsOneWidget);
+    final row = t.getRect(find.byKey(const Key('settings-picker-row')));
     final search = t.getRect(find.byKey(const Key('settings-search')));
-    expect(search.width, 210);
-    await t.tap(find.byKey(const Key('settings-picker')));
+    expect(search.width, row.width - 48);
+    final chip = find.descendant(
+        of: find.byKey(const Key('settings-nav-chips')),
+        matching: find.text('Routing'));
+    expect(chip, findsOneWidget);
+    await t.ensureVisible(chip);
     await t.pumpAndSettle();
-    await t.tap(find.text('Routing').last);
+    await t.tap(chip);
     await t.pumpAndSettle();
     expect(t.widget<Text>(find.byKey(const Key('settings-title'))).data,
         'Routing');
