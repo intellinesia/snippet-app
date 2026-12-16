@@ -726,6 +726,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         sessions: list,
         agents: _heroAgents,
         groups: _heroGroups,
+        presence: client.presence,
         onOpenGroup: (g) => openGroupThread(context, client: client, group: g),
         onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
         onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
@@ -748,8 +749,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onAllAgents: () => widget.onMobileHome(MobileHome.agents),
         onOpenThreads: () => Navigator.of(context).push<void>(
             AppPageRoute<void>(
-            builder: (ctx) => OpenThreadsScreen(
-                client: client, onBack: () => Navigator.pop(ctx)))),
+                builder: (ctx) => OpenThreadsScreen(
+                    client: client, onBack: () => Navigator.pop(ctx)))),
         onArtifacts:
             widget.client == null ? null : () => openArtifactsList(context),
         onProfile: (a) => showAgentProfileSettings(context,

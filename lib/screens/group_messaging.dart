@@ -1479,11 +1479,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       GroupMember.fromJson({'kind': 'agent', 'id': id}), _agents);
 
   /// The agent's own name, shown on post headers; the mascot is the face.
-  String _agentFullName(String id) {
-    final a = _agents[id];
-    final n = a?.fullName.trim() ?? '';
-    return n.isEmpty ? _agentName(id) : n;
-  }
+  String _agentFullName(String id) => _agentName(id);
 
   // The scene sits outside the SafeArea so the header frost can reach
   // up behind the status bar, as on the session screen.

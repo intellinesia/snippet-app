@@ -10,6 +10,7 @@ import '../chat/signal_row.dart' show prettyModel;
 import '../mobile_kit.dart';
 import '../mochi.dart';
 import '../models.dart';
+import '../wake_models.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -114,10 +115,13 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
     }).catchError((_) {
       if (mounted) setState(() => _memoryReady = true);
     });
-    widget.client.wakes().then((l) {
-      final mine = l.wakes.where((w) => w.owner == a.id && w.enabled).toList();
-      if (!mounted || mine.isEmpty) return;
-      setState(() => _wakeCount = mine.length);
+    widget.client.wakeBook(owner: a.id).then((book) {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final count = WakeEntry.list(book, now: now)
+          .where((e) => e.owner == a.id && e.status.live)
+          .length;
+      if (!mounted || count == 0) return;
+      setState(() => _wakeCount = count);
     }).catchError((_) {});
     widget.client.agentReach(a.id).then((r) {
       final on = [

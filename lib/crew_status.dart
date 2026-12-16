@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'needs_you.dart';
 import 'presence.dart';
 import 'screens/lead/lead_state.dart' show isDedicatedLeadSession;
 
@@ -32,11 +33,11 @@ class CrewEntry {
   /// One line for the row: the question, else active work, else the last
   /// message or what it last finished.
   String get line => switch (state) {
-        CrewState.needsYou => _askText,
-        CrewState.working => _workText,
-        CrewState.standingBy => _lastText ??
-            (lead == null ? 'Standing by' : 'Finished ${_title(lead)}'),
-      };
+    CrewState.needsYou => _askText,
+    CrewState.working => _workText,
+    CrewState.standingBy =>
+      _lastText ?? (lead == null ? 'Standing by' : 'Finished ${_title(lead)}'),
+  };
 
   String? get _lastText {
     final m = agent.lastMessage;
@@ -78,14 +79,6 @@ String? crewOwner(SessionInfo s) {
   return id;
 }
 
-bool _presenceWaitsOnUser(String state, String detail) =>
-    state == 'waiting' && (detail.isEmpty || detail == 'user');
-
-/// The daemon's agent rollup uses `waiting` only for input awaiting the user;
-/// unlike a realtime event, its detail is often the question itself.
-bool _agentPresenceWaitsOnUser(AgentPresence? presence) =>
-    presence?.state == 'waiting';
-
 /// The crew owners a session can make active: its responsible owner, plus the
 /// agents of its running lane summaries. `/sessions` sends only running lanes
 /// in `items` (capped there), while `running` is the full count.
@@ -113,8 +106,11 @@ Presence? _latestPresence(Presence? a, Presence? b) {
 /// standing by. Desktop surfaces that mirror the sidebar can opt
 /// into the daemon's agent-level open-ask count.
 List<CrewEntry> deriveCrew(
-    List<CoordinationAgent> agents, List<SessionInfo> sessions,
-    {PresenceStore? presence, bool includeAgentNeedsYou = false}) {
+  List<CoordinationAgent> agents,
+  List<SessionInfo> sessions, {
+  PresenceStore? presence,
+  bool includeAgentNeedsYou = false,
+}) {
   final by = <String, List<SessionInfo>>{};
   for (final s in sessions) {
     for (final id in crewWorkOwners(s)) {
@@ -125,28 +121,40 @@ List<CrewEntry> deriveCrew(
   for (final a in agents) {
     final ss = (by[a.id] ?? const <SessionInfo>[]).toList()
       ..sort((x, y) => y.lastActive.compareTo(x.lastActive));
-    final asking = ss.where((s) => s.needsInput).firstOrNull;
+    final asking = ss
+        .where((s) => needsUserAttention(UserAttention.session(s)))
+        .firstOrNull;
     final workingSession = ss.where((s) => s.isWorking).firstOrNull;
-    final p = _latestPresence(presence?.presenceForAgent(a.id, ss),
-        presence?.presenceForAgentId(a.id));
+    final p = _latestPresence(
+      presence?.presenceForAgent(a.id, ss),
+      presence?.presenceForAgentId(a.id),
+    );
     final waitingOnUser =
-        (p != null && _presenceWaitsOnUser(p.state, p.detail)) ||
-            _agentPresenceWaitsOnUser(a.presence);
-    final agentNeedsYou = includeAgentNeedsYou && a.needsYou > 0;
+        (p != null &&
+            needsUserAttention(UserAttention.agent(presenceState: p.state))) ||
+        needsUserAttention(
+          UserAttention.agent(presenceState: a.presence?.state),
+        );
+    final agentNeedsYou =
+        includeAgentNeedsYou &&
+        needsUserAttention(UserAttention.agent(openCount: a.needsYou));
     final working = workingSession != null;
     final state = asking != null || waitingOnUser || agentNeedsYou
         ? CrewState.needsYou
         : working
-            ? CrewState.working
-            : CrewState.standingBy;
-    out.add(CrewEntry(
-      agent: a,
-      state: state,
-      sessions: ss,
-      lead: asking ??
-          workingSession ??
-          (state == CrewState.standingBy ? ss.firstOrNull : null),
-    ));
+        ? CrewState.working
+        : CrewState.standingBy;
+    out.add(
+      CrewEntry(
+        agent: a,
+        state: state,
+        sessions: ss,
+        lead:
+            asking ??
+            workingSession ??
+            (state == CrewState.standingBy ? ss.firstOrNull : null),
+      ),
+    );
   }
   return out;
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../chat/agent_cluster.dart' show GroupGlyph;
 import '../../crew_status.dart';
 import '../../models.dart';
+import '../../presence.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -77,6 +78,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.groups = const [],
     this.onOpenGroup,
     this.pinHost,
+    this.presence,
   });
 
   final Widget? offline;
@@ -115,6 +117,9 @@ class QuietHomeScreen extends StatefulWidget {
 
   /// Host the pins are stored under; null means nothing is pinned.
   final String? pinHost;
+
+  /// Live presence events, when the host has a client store to pass through.
+  final PresenceStore? presence;
   int get groupCount => groups.length;
 
   @override
@@ -162,7 +167,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final w = widget;
     final names = {for (final a in w.agents) a.id: a.shortName};
     final asks = needsYouItems(w.sessions);
-    final rows = agentRows(w.agents, w.sessions);
+    final rows = agentRows(w.agents, w.sessions, presence: w.presence);
     final lead = w.agents.where((a) => a.isLead).firstOrNull;
     final nowS = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -390,15 +395,17 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
     final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
-    if (f == HomeFilter.all && looseOpen + looseAsked > 0 && w.onOpenThreads != null) {
+    if (f == HomeFilter.all &&
+        looseOpen + looseAsked > 0 &&
+        w.onOpenThreads != null) {
       body.add(const SizedBox(height: 8));
       body.add(MarkRow(
         key: const ValueKey('home-open-threads'),
         mark: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(
-              color: AppColors.surface2, shape: BoxShape.circle),
+          decoration:
+              BoxDecoration(color: AppColors.surface2, shape: BoxShape.circle),
           child: Center(
               child: AppIcon('list-checks', size: 20, color: AppColors.fg2)),
         ),
