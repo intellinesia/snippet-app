@@ -291,6 +291,45 @@ class TopFadeMask extends StatelessWidget {
       );
 }
 
+/// A [TopFadeMask] that ramps only while its scrollable child has content
+/// hidden above, so a line sliced by the pane's top edge reads as softened and
+/// the first row is untouched at rest.
+class ScrolledTopFadeMask extends StatefulWidget {
+  const ScrolledTopFadeMask({super.key, this.fade = 32, required this.child});
+
+  final double fade;
+  final Widget child;
+
+  @override
+  State<ScrolledTopFadeMask> createState() => _ScrolledTopFadeMaskState();
+}
+
+class _ScrolledTopFadeMaskState extends State<ScrolledTopFadeMask> {
+  bool _hidden = false;
+
+  bool _sync(ScrollMetrics m) {
+    if (m.axis != Axis.vertical) return false;
+    // A reversed list grows upward, so what sits above is "after".
+    final above =
+        m.axisDirection == AxisDirection.up ? m.extentAfter : m.extentBefore;
+    final hidden = m.hasContentDimensions && above > 0.5;
+    if (hidden != _hidden && mounted) setState(() => _hidden = hidden);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => n.depth == 0 && _sync(n.metrics),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) => n.depth == 0 && _sync(n.metrics),
+          // Keep the mask mounted so toggling it never remounts the list.
+          child: TopFadeMask(
+              clear: 0, fade: _hidden ? widget.fade : 0, child: widget.child),
+        ),
+      );
+}
+
 /// Blurs the window behind a centred desktop modal, fading with its route.
 class ModalGlass extends StatelessWidget {
   const ModalGlass({super.key, required this.child});

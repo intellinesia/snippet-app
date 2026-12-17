@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:markdown/markdown.dart' as md;
 
 import '../glass.dart';
 import '../mochi.dart';
@@ -9,6 +10,28 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'agent_cluster.dart';
 import '../tap_detector.dart';
+
+/// GitHub markdown for chat; desktop tables leave a block gap after them so a
+/// table sits as far from the next paragraph as a code block does.
+md.ExtensionSet get chatMarkdownExtensions =>
+    kMobile ? md.ExtensionSet.gitHubFlavored : _deskChatExtensions;
+
+final _deskChatExtensions = md.ExtensionSet([
+  for (final s in md.ExtensionSet.gitHubFlavored.blockSyntaxes)
+    s is md.TableSyntax ? const _SpacedTableSyntax() : s,
+], md.ExtensionSet.gitHubFlavored.inlineSyntaxes);
+
+class _SpacedTableSyntax extends md.TableSyntax {
+  const _SpacedTableSyntax();
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final table = super.parse(parser);
+    if (table == null) return null;
+    // Flex tables skip tablePadding; an empty trailing block adds one gap.
+    return md.Element('section', [table, md.Element('section', [])]);
+  }
+}
 
 /// Provides the active peer agent colour to descendant [ChatBubble]s when
 /// `chat.sent` is `"agent"`.

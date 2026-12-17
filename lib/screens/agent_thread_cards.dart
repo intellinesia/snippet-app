@@ -922,6 +922,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
           : MarkdownBody(
               data: unwrapCodedLinks(body),
               selectable: false,
+              extensionSet: chatMarkdownExtensions,
               styleSheet: chatMarkdownStyle(context, mine: false),
               inlineSyntaxes: refInlineSyntaxes,
               builders: {'pre': PreBlockBuilder(), ...refBuilders},

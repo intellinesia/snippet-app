@@ -107,6 +107,10 @@ class PreBlockBuilder extends MarkdownElementBuilder {
   }
 }
 
+/// Width of the overflow fade on unwrapped code: wide enough to read as
+/// "continues" rather than a clipped glyph.
+const double _kCodeFade = 48;
+
 class _HorizontalFadeScrollView extends StatefulWidget {
   const _HorizontalFadeScrollView({
     required this.child,
@@ -126,7 +130,9 @@ class _HorizontalFadeScrollView extends StatefulWidget {
 class _HorizontalFadeScrollViewState extends State<_HorizontalFadeScrollView> {
   late final ScrollController _controller = ScrollController()
     ..addListener(_syncFade);
-  bool _showFade = false;
+  // Which edges hide content: the end while more is to the right, the start
+  // once scrolled.
+  bool _fadeStart = false, _fadeEnd = false;
 
   @override
   void dispose() {
@@ -135,16 +141,19 @@ class _HorizontalFadeScrollViewState extends State<_HorizontalFadeScrollView> {
   }
 
   void _syncFade() {
-    var show = false;
+    var start = false, end = false;
     if (widget.fade && _controller.hasClients) {
       final pos = _controller.position;
-      show =
-          pos.hasContentDimensions &&
-          pos.maxScrollExtent > 1 &&
-          pos.pixels < pos.maxScrollExtent - 1;
+      if (pos.hasContentDimensions && pos.maxScrollExtent > 1) {
+        start = pos.pixels > 1;
+        end = pos.pixels < pos.maxScrollExtent - 1;
+      }
     }
-    if (mounted && show != _showFade) {
-      setState(() => _showFade = show);
+    if (mounted && (start != _fadeStart || end != _fadeEnd)) {
+      setState(() {
+        _fadeStart = start;
+        _fadeEnd = end;
+      });
     }
   }
 
@@ -171,18 +180,22 @@ class _HorizontalFadeScrollViewState extends State<_HorizontalFadeScrollView> {
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) {
-        if (!_showFade) {
+        if (!_fadeStart && !_fadeEnd) {
           return const LinearGradient(colors: [Colors.white, Colors.white])
               .createShader(bounds);
         }
-        final edge = bounds.width <= 0
-            ? 1.0
-            : (1 - 28 / bounds.width).clamp(0.0, 1.0).toDouble();
+        final w = bounds.width <= 0 ? 1.0 : bounds.width;
+        final ramp = (_kCodeFade / w).clamp(0.0, 0.5).toDouble();
         return LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          stops: [0, edge, 1],
-          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, ramp, 1 - ramp, 1],
+          colors: [
+            _fadeStart ? Colors.transparent : Colors.white,
+            Colors.white,
+            Colors.white,
+            _fadeEnd ? Colors.transparent : Colors.white,
+          ],
         ).createShader(bounds);
       },
       child: scroll,
@@ -687,13 +700,17 @@ extension on _MdCodeBlockState {
           ),
           Container(height: 1, color: AppColors.border),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            // Unwrapped code scrolls to the block edge so the fade meets it.
+            padding: _wrap
+                ? const EdgeInsets.fromLTRB(10, 8, 10, 10)
+                : const EdgeInsets.only(top: 8, bottom: 10),
             child: _wrap
                 ? SelectableText.rich(highlightedCodeSpan(widget.code,
                     language: widget.language,
                     fontSize: 12.5,
                     height: 20 / 12.5))
                 : _HorizontalFadeScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: SelectableText.rich(highlightedCodeSpan(
                         widget.code,
                         language: widget.language,

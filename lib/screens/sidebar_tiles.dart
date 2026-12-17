@@ -125,8 +125,9 @@ class SidebarSectionHeader extends StatelessWidget {
       final toggle = onToggle;
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 11, 6, 0),
-        child: SizedBox(
-          height: 30,
+        // Min heights keep the targets yet let 200% text grow the row.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 30),
           child: Row(children: [
             Expanded(
               child: MouseRegion(
@@ -137,8 +138,8 @@ class SidebarSectionHeader extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: toggle,
                   // A plain bold title; collapse by clicking it.
-                  child: SizedBox(
-                    height: 24,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 24),
                     child: Row(children: [
                       Flexible(
                         child: Text(title,
@@ -184,8 +185,8 @@ class SidebarSectionHeader extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: SizedBox(
-        height: 24,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 24),
         child: Row(children: [
           if (collapsible) ...[
             _SectionBtn(

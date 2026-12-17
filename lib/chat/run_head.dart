@@ -159,8 +159,8 @@ class SoftLane extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (head)
-                  SizedBox(
-                    height: _avatar,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: _avatar),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Flexible(
                         child: Text(name!,

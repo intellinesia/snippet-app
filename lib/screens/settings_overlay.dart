@@ -312,11 +312,16 @@ class _SettingsDialogState extends State<SettingsDialog> {
       onKeyEvent: _onKey,
       child: LayoutBuilder(builder: (context, c) {
         // Spec D1: min(960, 90% width) x min(640, 90% height), centred.
-        final w = math.min(960.0, c.maxWidth * 0.9);
-        final h = math.min(640.0, c.maxHeight * 0.9);
+        // Large text grows the card and the page list (up to 1.5x) so page
+        // names stay on one line and more of the list fits above the fold.
+        final grow =
+            MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+        final w = math.min(960.0 * grow, c.maxWidth * 0.9);
+        final h = math.min(640.0 * grow, c.maxHeight * 0.9);
         // The list column collapses under 800; it narrows under 1100 (D7).
-        final listW =
-            c.maxWidth < 800 ? 0.0 : (c.maxWidth < 1100 ? 208.0 : 240.0);
+        final listW = c.maxWidth < 800
+            ? 0.0
+            : math.min((c.maxWidth < 1100 ? 208.0 : 240.0) * grow, w * 0.4);
         return Center(
           child: SizedBox(
             key: const Key('settings-card'),
@@ -547,6 +552,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   focusNode: _listFocus,
                   child: RawScrollbar(
                     controller: _listScroll,
+                    // Pages below the fold (large text) stay discoverable.
+                    thumbVisibility: true,
                     thickness: 3,
                     radius: const Radius.circular(2),
                     thumbColor: AppColors.fg3.withValues(alpha: 0.5),

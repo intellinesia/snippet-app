@@ -147,12 +147,13 @@ void main() {
       ),
     );
 
-    final titleTarget = find.descendant(
-      of: find.byType(SidebarSectionHeader),
+    final titleTarget = find.ancestor(
+      of: find.text('Agents'),
       matching: find.byWidgetPredicate(
-          (w) => w is SizedBox && w.height == 24 && w.width == null),
+          (w) => w is ConstrainedBox && w.constraints.minHeight == 24),
     );
     expect(titleTarget, findsOneWidget);
+    expect(tester.getSize(titleTarget).height, greaterThanOrEqualTo(24));
     final linkText = find.text('View all');
     final linkContainer = tester.widget<Container>(
       find.ancestor(of: linkText, matching: find.byType(Container)).first,
