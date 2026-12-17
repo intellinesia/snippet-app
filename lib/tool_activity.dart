@@ -131,6 +131,8 @@ final _outputSavedPath =
     RegExp(r'(?:Full output written to:|saved_output_path:)\s*(\S+)');
 
 String _outputNoticeText(ToolStep step) {
+  // A skip saved nothing; its envelope is internal.
+  if (step.skipped) return '';
   final r = step.result;
   return [
     for (final k in const [
@@ -295,7 +297,11 @@ int _lineCount(dynamic text) {
 List<FileChange> fileChanges(Iterable<ToolStep> steps) {
   final byPath = <String, FileChange>{};
   for (final step in steps) {
-    if (toolBaseName(step.tool) != 'change_files' || step.failed) continue;
+    if (toolBaseName(step.tool) != 'change_files' ||
+        step.failed ||
+        step.skipped) {
+      continue;
+    }
     for (final c in step.changes) {
       final action = c['action']?.toString() ?? '';
       final path = action == 'move'

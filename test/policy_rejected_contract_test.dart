@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/activity_sheet.dart';
+import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
@@ -10,6 +11,11 @@ import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart';
 import 'package:snippet/tool_sheet.dart';
 import 'package:snippet/transcript.dart';
+import 'package:snippet/widgets.dart' show AppIcon;
+
+// The detail meta line, not the safe message that also starts "Skipped:".
+final _skipMeta = find.byWidgetPredicate(
+    (w) => w is Text && RegExp(r'^Skipped( \u00b7|$)').hasMatch(w.data ?? ''));
 
 const _shown =
     'Skipped: this kind of command runs in a work session, not on the desk.';
@@ -282,6 +288,160 @@ void main() {
       ]);
       expect(
           find.textContaining('1 failed', findRichText: true), findsOneWidget);
+    });
+  });
+
+  group('round 3: no saved paths, file totals or grouped work from skips', () {
+    final savedRead = ToolStep(tool: 'read_file', args: const {
+      'path': 'lib/a.dart'
+    }, result: const {
+      'status': 'error',
+      'message': 'Full output written to: /tmp/secret-out.txt',
+      'error': {'code': 'policy_rejected', 'message': _shown},
+    });
+    final deletion = ToolStep(
+        tool: 'change_files',
+        args: const {
+          'changes': [
+            {'action': 'delete', 'path': 'lib/gone.dart'}
+          ]
+        },
+        result: _rejected());
+    final replace = ToolStep(
+        tool: 'change_files',
+        args: const {
+          'changes': [
+            {
+              'action': 'replace',
+              'path': 'lib/b.dart',
+              'find': 'a\nb\nc',
+              'with': 'x'
+            }
+          ]
+        },
+        result: _rejected());
+
+    test('a skip reports no saved output', () {
+      expect(isOutputSavedNotice(savedRead), isFalse);
+      expect(outputSavedPath(savedRead), isNull);
+    });
+
+    testWidgets('activity sheet shows no saved path for a skip',
+        (tester) async {
+      final batch = ValueNotifier(ToolBatch([savedRead, _ls]));
+      addTearDown(batch.dispose);
+      await tester.pumpWidget(
+          _wrap(ActivitySheet(batch: batch, scroll: ScrollController())));
+      await tester.pump();
+      expect(
+          find.textContaining('secret-out', findRichText: true), findsNothing);
+      expect(find.textContaining('Output saved', findRichText: true),
+          findsNothing);
+    });
+
+    test('skipped edits are not file changes', () {
+      expect(fileChanges([deletion]), isEmpty);
+      expect(fileChanges([replace]), isEmpty);
+    });
+
+    testWidgets('tool sheet totals ignore a single rejected deletion',
+        (tester) async {
+      final batch = ValueNotifier(ToolBatch([deletion, replace]));
+      addTearDown(batch.dispose);
+      await tester
+          .pumpWidget(_wrap(ToolBatchView(batch: batch, onClose: () {})));
+      await tester.pump();
+      expect(find.textContaining('file', findRichText: true), findsNothing);
+      expect(find.textContaining('\u2212', findRichText: true), findsNothing);
+    });
+
+    testWidgets('tool sheet does not count skipped commands or searches',
+        (tester) async {
+      final cmd = ToolStep(
+          tool: 'bash',
+          args: const {'command': 'make build'},
+          result: _rejected());
+      final web = ToolStep(
+          tool: 'web_search', args: const {'query': 'q'}, result: _rejected());
+      final batch = ValueNotifier(ToolBatch([cmd, web]));
+      addTearDown(batch.dispose);
+      await tester
+          .pumpWidget(_wrap(ToolBatchView(batch: batch, onClose: () {})));
+      await tester.pump();
+      expect(find.text('1 command'), findsNothing);
+      expect(find.text('1 search'), findsNothing);
+    });
+
+    testWidgets('mobile detail offers no file or diff for a rejected deletion',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final batch = ValueNotifier(ToolBatch([replace, _ls]));
+      addTearDown(batch.dispose);
+      String? opened;
+      await tester.pumpWidget(_wrap(ActivitySheet(
+          batch: batch,
+          scroll: ScrollController(),
+          initial: 0,
+          onOpenFile: (p) => opened = p)));
+      await tester.pump();
+      expect(
+          find.byWidgetPredicate((w) => w is AppIcon && w.name == 'file-text'),
+          findsNothing);
+      expect(find.textContaining('\u22123', findRichText: true), findsNothing);
+      expect(_skipMeta, findsOneWidget);
+      expect(opened, isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('ledger groups skips in a neutral phrase and keeps indices', () {
+      final testRun = ToolStep(
+          tool: 'bash',
+          args: const {'command': 'flutter test'},
+          result: _rejected());
+      final okEdit = ToolStep(tool: 'change_files', args: const {
+        'changes': [
+          {'action': 'replace', 'path': 'lib/c.dart', 'find': 'x', 'with': 'y'}
+        ]
+      }, result: const {
+        'status': 'ok'
+      });
+      final p = ledgerPhrases([okEdit, deletion, testRun, _ls]);
+      final texts = p.map((e) => e.text).toList();
+      expect(texts,
+          ['Edited c.dart +1 \u22121', 'skipped 2 steps', 'ran a command']);
+      expect(p[0].indices, [0]);
+      expect(p[1].indices, [1, 2]);
+      expect(p[1].failNote, isNull);
+      expect(p[2].indices, [3]);
+    });
+
+    testWidgets('a timed skip shows skipped, not its duration, on mobile',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final timed = ToolStep(
+          tool: 'bash',
+          args: const {'command': 'make build'},
+          result: _rejected({'duration_ms': 7000}),
+          startMs: now - 7000,
+          endMs: now);
+      final dur = formatWorkDuration(const Duration(seconds: 7));
+      final batch = ValueNotifier(ToolBatch([timed, _ls]));
+      addTearDown(batch.dispose);
+      await tester.pumpWidget(
+          _wrap(ActivitySheet(batch: batch, scroll: ScrollController())));
+      await tester.pump();
+      expect(find.text('skipped'), findsOneWidget);
+      expect(find.text(dur), findsNothing);
+      batch.value = ToolBatch([timed, _ls]);
+      await tester.pumpWidget(_wrap(ActivitySheet(
+          key: const ValueKey('detail'),
+          batch: batch,
+          scroll: ScrollController(),
+          initial: 0)));
+      await tester.pump();
+      expect(_skipMeta, findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
     });
   });
 

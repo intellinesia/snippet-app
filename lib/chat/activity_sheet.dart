@@ -620,6 +620,8 @@ class _StepRow extends StatelessWidget {
           style: sans(13.5, weight: W.label, color: AppColors.fg1));
     } else if (step.running) {
       meta = null;
+    } else if (step.skipped) {
+      meta = Text('skipped', style: sans(13, color: AppColors.fg3));
     } else if (chip != null && (chip.added > 0 || chip.removed > 0)) {
       meta = _diffStat(chip.added, chip.removed);
     } else {
@@ -910,6 +912,7 @@ class _DetailPage extends StatelessWidget {
       final a = kAndroidLook;
       final meta = [
         if (step.running) 'Running',
+        if (step.skipped) 'Skipped',
         if (tone == _Tone.bad)
           chip != null ? chip.text.split(' · ').last : 'Failed',
         if (added + removed > 0) '+$added −$removed',

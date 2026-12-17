@@ -279,10 +279,11 @@ class _TimelineState extends State<_Timeline> {
     final steps = widget.batch.steps;
     final running = widget.batch.running && steps.any((s) => s.running);
     final failed = steps.where((s) => s.failed).length;
-    final commands = steps
+    final done = steps.where((s) => !s.skipped);
+    final commands = done
         .where((s) => s.tool == 'bash' || s.tool == 'manage_process')
         .length;
-    final searches = steps
+    final searches = done
         .where((s) => s.tool == 'web_search' || s.tool == 'web_read')
         .length;
     final files = fileChanges(steps);

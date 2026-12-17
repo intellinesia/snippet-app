@@ -34,8 +34,12 @@ class LedgerPhrase {
   String? get failNote => failures > 0 ? '($failures failed)' : null;
 }
 
+/// A skip did no work, so skips share one neutral group whatever their kind.
+const _skippedGroup = (StepKind.other, ' skipped');
+
 /// Group key: the kind, plus the tool name for tools with no kind of their own.
 (StepKind, String) _groupOf(ToolStep s) {
+  if (s.skipped) return _skippedGroup;
   final kind = stepKind(s);
   return (kind, kind == StepKind.other ? toolBaseName(s.tool) : '');
 }
@@ -57,6 +61,9 @@ String? _pathArg(ToolStep s) {
 
 String _phraseText(StepKind kind, String tool, List<ToolStep> steps) {
   final n = steps.length;
+  if ((kind, tool) == _skippedGroup) {
+    return n == 1 ? 'skipped a step' : 'skipped $n steps';
+  }
   switch (kind) {
     case StepKind.search:
       final paths = {for (final s in steps) _pathArg(s)}..remove(null);
