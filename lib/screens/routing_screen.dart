@@ -147,7 +147,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
       minWidth: 220,
       maxWidth: 300,
       items: [
-        appMenuHeading<String>(index == 0 ? 'Primary model' : 'Fallback #$index'),
+        appMenuHeading<String>(
+            index == 0 ? 'Primary model' : 'Fallback #$index'),
         if (index > 0)
           appMenuItem<String>(
               value: 'primary', icon: 'sparkles', label: 'Make primary'),
@@ -197,24 +198,33 @@ class _RoutingScreenState extends State<RoutingScreen> {
     bool add = false,
     String? tip,
   }) {
-    final radius = BorderRadius.circular(kMobile ? 999 : R.sm);
+    final radius = BorderRadius.circular(kMobile ? 999 : R.of(8));
     final body = Material(
       color: add
           ? Colors.transparent
           : primary
-              ? AppColors.surface3
+              ? (kMobile
+                  ? AppColors.surface3
+                  : Color.lerp(AppColors.surface2, AppColors.accent, 0.12))
               : AppColors.surface2,
       borderRadius: radius,
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,
         child: Container(
-          constraints: BoxConstraints(minHeight: kMobile ? 40 : 32),
+          constraints: BoxConstraints(minHeight: kMobile ? 40 : 36),
           padding: EdgeInsets.symmetric(
-              horizontal: kMobile ? S.of(14) : S.s8, vertical: S.s4),
+              horizontal: kMobile ? S.of(14) : 10, vertical: S.s4),
           decoration: BoxDecoration(
             borderRadius: radius,
-            border: add ? Border.all(color: AppColors.border) : null,
+            border: add
+                ? Border.all(color: AppColors.border)
+                : kMobile
+                    ? null
+                    : Border.all(
+                        color: primary
+                            ? AppColors.accent.withValues(alpha: 0.35)
+                            : AppColors.line),
           ),
           child: child,
         ),
@@ -251,7 +261,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
               final until = limited[name];
               return _pill(
                 primary: isPrimary,
-                tip: until != null ? 'Limited until ${limitLabel(until)}' : null,
+                tip:
+                    until != null ? 'Limited until ${limitLabel(until)}' : null,
                 onTap: () => _pillMenu(anchor, key, chosen, i),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -329,8 +340,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
     );
   }
 
-  Widget _routeCard(String key, String title, String about,
-      {Widget? chain}) {
+  Widget _routeCard(String key, String title, String about, {Widget? chain}) {
     final chosen = _routes[key] ?? const [];
     return Container(
       margin: EdgeInsets.only(bottom: S.s12),
@@ -366,6 +376,91 @@ class _RoutingScreenState extends State<RoutingScreen> {
         ],
       ),
     );
+  }
+
+  static const _icons = {
+    'session': 'chat',
+    'lead': 'sparkles',
+    'inbox': 'inbox',
+    'lanes': 'git-branch',
+    'memory': 'book',
+  };
+
+  /// Desktop: one card, a row per kind of work; the name on the left and its
+  /// model chain on the right.
+  Widget _deskRow(String key, String title, String about, {Widget? chain}) {
+    final chosen = _routes[key] ?? const [];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 28,
+          height: 28,
+          margin: const EdgeInsets.only(top: 2),
+          decoration: BoxDecoration(
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.circular(R.of(7)),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Center(
+              child: AppIcon(_icons[key] ?? 'cpu',
+                  size: 15, color: AppColors.fg2)),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 170,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  style: sans(13.5, weight: W.label, color: AppColors.fg1)),
+              const SizedBox(height: 2),
+              Text(about,
+                  style: sans(12.5, height: 1.35, color: AppColors.fg3)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+            child: Align(
+                alignment: Alignment.centerLeft,
+                child: chain ?? _chainWrap(key, chosen))),
+      ]),
+    );
+  }
+
+  Widget _deskRoutes() {
+    final radius = BorderRadius.circular(R.lg);
+    final rows = <Widget>[
+      _deskRow('session', 'Session model', 'Chats you start',
+          chain: _sessionChain()),
+      for (final (key, title, about) in _routeDefs) _deskRow(key, title, about),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          borderRadius: radius,
+          border: Border.all(color: AppColors.line),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) Container(height: 1, color: AppColors.line),
+              rows[i],
+            ],
+          ]),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(2, 12, 2, 0),
+        child:
+            Text(_note, style: sans(12.5, height: 1.5, color: AppColors.fg3)),
+      ),
+    ]);
   }
 
   static const _note =
@@ -405,10 +500,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
               ),
       ]);
     }
-    if (!kMobile) {
-      return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, children: _cards());
-    }
+    if (!kMobile) return _deskRoutes();
     final Widget body;
     if (_config == null) {
       body = _error == null

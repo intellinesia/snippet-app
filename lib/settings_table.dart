@@ -63,51 +63,67 @@ class SettingsTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget line() => Container(height: 1, color: AppColors.line);
-    final header = SizedBox(
-      height: 28,
+    final header = Container(
+      height: 34,
+      color: Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5),
+      padding: const EdgeInsets.only(left: 16),
       child: Row(children: [
         for (var i = 0; i < columns.length; i++)
           Expanded(
             flex: columns[i].flex,
             child: Padding(
-              // The first column starts on the page edge, in line with captions.
               padding: EdgeInsets.only(left: i == 0 ? 0 : S.s8),
               child: Text(columns[i].label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(11, weight: FontWeight.w500, color: AppColors.fg3)),
+                  style: sans(12, weight: W.label, color: AppColors.fg3)),
             ),
           ),
-        const SizedBox(width: _trail),
+        const SizedBox(width: _trail + 8),
       ]),
     );
+    final radius = BorderRadius.circular(R.lg);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
-        line(),
-        if (rows.isEmpty && empty != null) ...[
-          SizedBox(
-            height: 32,
-            child: Padding(
-              padding: EdgeInsets.zero,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(empty!, style: sans(12.5, color: AppColors.fg3)),
-              ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: radius,
+            border: Border.all(color: AppColors.line),
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                line(),
+                if (rows.isEmpty && empty != null)
+                  SizedBox(
+                    height: 48,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child:
+                            Text(empty!, style: sans(13, color: AppColors.fg3)),
+                      ),
+                    ),
+                  ),
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) line(),
+                  wrap == null ? _row(rows[i]) : wrap!(i, _row(rows[i])),
+                ],
+              ],
             ),
           ),
-          line(),
-        ],
-        for (var i = 0; i < rows.length; i++) ...[
-          wrap == null ? _row(rows[i]) : wrap!(i, _row(rows[i])),
-          line(),
-        ],
+        ),
         if (footnote != null && footnote!.isNotEmpty)
           Padding(
-            padding: EdgeInsets.only(top: S.s8, bottom: S.s16),
+            padding: EdgeInsets.only(top: S.s12, bottom: S.s16, left: 2),
             child: Text(footnote!,
-                style: sans(12, weight: W.body, color: AppColors.fg3)),
+                style: sans(12.5, weight: W.body, color: AppColors.fg3)),
           ),
       ],
     );
@@ -115,67 +131,83 @@ class SettingsTable extends StatelessWidget {
 
   Widget _row(SettingsTableRowData r) {
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 38),
-      child: Row(children: [
-        for (var i = 0; i < columns.length; i++)
-          Expanded(
-            flex: columns[i].flex,
-            child: Padding(
-              padding: EdgeInsets.only(left: i == 0 ? 0 : S.s8, right: S.s8),
-              child: Row(children: [
-                if (i == 0 && r.leading != null) ...[
-                  r.leading!,
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(
-                    i < r.cells.length ? r.cells[i] : '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: i == 0
-                        ? (r.monoFirst
-                            ? mono(12, color: AppColors.fg1)
-                            : sans(12.5, color: AppColors.fg1))
-                        : sans(12.5, color: AppColors.fg2),
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 8),
+        child: Row(children: [
+          for (var i = 0; i < columns.length; i++)
+            Expanded(
+              flex: columns[i].flex,
+              child: Padding(
+                padding: EdgeInsets.only(left: i == 0 ? 0 : S.s8, right: S.s8),
+                child: Row(children: [
+                  if (i == 0 && r.leading != null) ...[
+                    r.leading!,
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      i < r.cells.length ? r.cells[i] : '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: i == 0
+                          ? (r.monoFirst
+                              ? mono(12.5, color: AppColors.fg1)
+                              : sans(13.5,
+                                  weight: W.label, color: AppColors.fg1))
+                          : sans(13, color: AppColors.fg2),
+                    ),
                   ),
-                ),
-                // The tag rides with the name so later columns stay aligned.
-                if (i == 0 && r.tag != null) ...[
-                  SizedBox(width: S.s8),
-                  r.tag!,
-                ],
-              ]),
+                  // The tag rides with the name so later columns stay aligned.
+                  if (i == 0 && r.tag != null) ...[
+                    SizedBox(width: S.s8),
+                    r.tag!,
+                  ],
+                ]),
+              ),
             ),
+          if (r.trailing != null) r.trailing!,
+          SizedBox(
+            width: _trail,
+            child: r.action ??
+                (r.onTap == null
+                    ? null
+                    : Center(
+                        child: AppIcon('chevron-right',
+                            size: 14, color: AppColors.fg3))),
           ),
-        if (r.trailing != null) r.trailing!,
-        SizedBox(
-          width: _trail,
-          child: r.action ??
-              (r.onTap == null
-                  ? null
-                  : Center(
-                      child: AppIcon('chevron-right',
-                          size: 14, color: AppColors.fg3))),
-        ),
-      ]),
+        ]),
+      ),
     );
     if (r.onTap == null) return KeyedSubtree(key: r.key, child: content);
     return _HoverRow(key: r.key, onTap: r.onTap!, child: content);
   }
 }
 
-class _HoverRow extends StatelessWidget {
+class _HoverRow extends StatefulWidget {
   const _HoverRow({super.key, required this.onTap, required this.child});
   final VoidCallback onTap;
   final Widget child;
 
   @override
+  State<_HoverRow> createState() => _HoverRowState();
+}
+
+class _HoverRowState extends State<_HoverRow> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: child,
+          onTap: widget.onTap,
+          child: ColoredBox(
+            color: _hover ? AppColors.hoverPlate : Colors.transparent,
+            child: widget.child,
+          ),
         ),
       );
 }
@@ -191,9 +223,10 @@ class SettingsTag extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.surface3,
+          color: AppColors.accent.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(label, style: sans(11, color: AppColors.fg2)),
+        child: Text(label,
+            style: sans(11.5, weight: W.label, color: AppColors.accent)),
       );
 }

@@ -130,8 +130,8 @@ class ChatColors {
 }
 
 TextStyle chatText({required bool mine, BuildContext? context}) =>
-    sans(kMobile ? ChatColors.fontSize : 13,
-        height: kMobile ? 1.3 : 19 / 13,
+    sans(kMobile ? ChatColors.fontSize : 14,
+        height: kMobile ? 1.3 : 21 / 14,
         color: mine
             // Keep even the user's bubble ink well below white.
             ? (kMobile

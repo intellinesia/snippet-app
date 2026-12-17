@@ -209,68 +209,110 @@ class _DesktopHomeState extends State<DesktopHome> {
     final sections = deriveHomeSections(crew, _groups);
     final recent = recentHomeSessions(sessions);
     final empty = crew.isEmpty && recent.isEmpty;
-    final summary = [
-      if (sections.needsCount > 0) '${sections.needsCount} need you',
-      if (sections.working.isNotEmpty) '${sections.working.length} working',
-    ].join('  ·  ');
+
+    final needsRows = <Widget>[
+      for (final e in sections.needs) _needsCard(e),
+      for (final g in sections.groupAsks)
+        _groupNeedsCard(g, sections.groupWaitingNames[g.id] ?? const []),
+    ];
+    final crewRows = <Widget>[
+      for (final e in sections.working) _crewRow(e),
+      for (final e in sections.available) _crewRow(e),
+    ];
+    final recentRows = <Widget>[
+      for (final s in recent.take(6)) _recentRow(s),
+    ];
+
+    Widget crewCard() => _HomeCard(
+          title: 'Agents',
+          count: sections.working.length + sections.available.length,
+          children: crewRows,
+        );
+    Widget recentCard() => _HomeCard(
+          title: 'Recent sessions',
+          count: recent.length,
+          action: 'View all',
+          onAction: widget.onOpenAllSessions,
+          children: recentRows,
+        );
 
     return ColoredBox(
       color: AppColors.panelBg,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          // One reading column, the same measure as the chat.
-          constraints: const BoxConstraints(maxWidth: 840),
+          constraints: const BoxConstraints(maxWidth: 1080),
           child: empty
               ? _emptyState()
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 40, 12, 32),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_greeting,
-                                style: sans(20,
-                                    weight: FontWeight.w600,
-                                    spacing: -0.2,
-                                    color: AppColors.fg1)),
-                            const SizedBox(height: 4),
-                            Text(
-                                summary.isEmpty
-                                    ? _dateLabel
-                                    : '$_dateLabel  ·  $summary',
-                                style: sans(12.5, color: AppColors.fg3)),
-                          ]),
-                    ),
-                    const SizedBox(height: 18),
-                    if (sections.needsCount > 0) ...[
-                      _sectionLabel('Needs you', sections.needsCount),
-                      for (final e in sections.needs) _needsCard(e),
-                      for (final g in sections.groupAsks)
-                        _groupNeedsCard(
-                            g, sections.groupWaitingNames[g.id] ?? const []),
+              : LayoutBuilder(builder: (context, box) {
+                  // Two columns once there is room for both at a readable
+                  // measure; one column below that.
+                  final wide = box.maxWidth >= 900;
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(32, 40, 32, 40),
+                    children: [
+                      Text(_greeting,
+                          style: sans(24,
+                              weight: W.title,
+                              spacing: -0.4,
+                              color: AppColors.fg1)),
+                      const SizedBox(height: 6),
+                      Text(_dateLabel, style: sans(13, color: AppColors.fg3)),
+                      const SizedBox(height: 24),
+                      Row(children: [
+                        Expanded(
+                            child: _StatTile(
+                                label: 'Need you',
+                                value: sections.needsCount,
+                                tone: AppColors.run)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: _StatTile(
+                                label: 'Working',
+                                value: sections.working.length,
+                                tone: AppColors.accent)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: _StatTile(
+                                label: 'Available',
+                                value: sections.available.length,
+                                tone: AppColors.fg4)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                            child: _StatTile(
+                                label: 'Open sessions',
+                                value: recent.length,
+                                tone: AppColors.ok)),
+                      ]),
+                      if (needsRows.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        _HomeCard(
+                          title: 'Needs you',
+                          count: sections.needsCount,
+                          tone: AppColors.run,
+                          children: needsRows,
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      if (wide)
+                        IntrinsicHeight(
+                          child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: crewCard()),
+                                const SizedBox(width: 16),
+                                Expanded(child: recentCard()),
+                              ]),
+                        )
+                      else ...[
+                        if (crewRows.isNotEmpty) crewCard(),
+                        if (crewRows.isNotEmpty && recentRows.isNotEmpty)
+                          const SizedBox(height: 16),
+                        if (recentRows.isNotEmpty) recentCard(),
+                      ],
                     ],
-                    if (sections.working.isNotEmpty) ...[
-                      _sectionLabel('Working', sections.working.length),
-                      for (final e in sections.working) _crewRow(e),
-                    ],
-                    if (sections.available.isNotEmpty) ...[
-                      _sectionLabel('Available', sections.available.length),
-                      for (final e in sections.available) _crewRow(e),
-                    ],
-                    if (recent.isNotEmpty) ...[
-                      _sectionLabel(
-                        'Recent sessions',
-                        recent.length,
-                        action: 'View all',
-                        onAction: widget.onOpenAllSessions,
-                      ),
-                      for (final s in recent.take(6)) _recentRow(s),
-                    ],
-                  ],
-                ),
+                  );
+                }),
         ),
       ),
     );
@@ -286,34 +328,6 @@ class _DesktopHomeState extends State<DesktopHome> {
         ]),
       );
 
-  Widget _sectionLabel(
-    String label,
-    int count, {
-    String? action,
-    VoidCallback? onAction,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
-        child: SizedBox(
-          height: 22,
-          child: Row(children: [
-            Text('$label  $count',
-                style:
-                    sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
-            const Spacer(),
-            if (action != null)
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: TapDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onAction,
-                  child: Text(action, style: sans(11.5, color: AppColors.fg3)),
-                ),
-              ),
-          ]),
-        ),
-      );
-
   Widget _needsCard(CrewEntry e) {
     final s = e.lead;
     final approval = e.isApproval && s != null;
@@ -327,17 +341,17 @@ class _DesktopHomeState extends State<DesktopHome> {
       leading: AgentMochi(e.agent.id, size: 24),
       title: e.agent.displayName,
       line: question.isEmpty ? 'Needs your input' : question,
-      mark: const _Dot(),
+      dot: AppColors.run,
       action: _HoverFillButton(
-        width: approval ? 72 : 64,
-        height: 26,
-        fill: AppColors.surface3,
-        hoverFill: AppColors.hoverPlate,
+        width: approval ? 80 : 72,
+        height: 28,
+        fill: AppColors.accent,
+        hoverFill: Color.lerp(AppColors.accent, Colors.white, 0.12),
         onTap: busy ? null : (approval ? () => _approve(e) : open),
         child: busy
-            ? Spinner(size: 12, color: AppColors.fg1)
+            ? Spinner(size: 12, color: AppColors.accentFg)
             : Text(approval ? 'Approve' : 'Answer',
-                style: sans(12, weight: W.label, color: AppColors.fg1)),
+                style: sans(12.5, weight: W.label, color: AppColors.accentFg)),
       ),
     );
   }
@@ -352,15 +366,15 @@ class _DesktopHomeState extends State<DesktopHome> {
       leading: AgentCluster(ids: g.faceIds, size: 24),
       title: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
       line: waiting,
-      mark: const _Dot(),
+      dot: AppColors.run,
       action: _HoverFillButton(
-        width: 64,
-        height: 26,
-        fill: AppColors.surface3,
-        hoverFill: AppColors.hoverPlate,
+        width: 72,
+        height: 28,
+        fill: AppColors.accent,
+        hoverFill: Color.lerp(AppColors.accent, Colors.white, 0.12),
         onTap: open,
         child: Text('Answer',
-            style: sans(12, weight: W.label, color: AppColors.fg1)),
+            style: sans(12.5, weight: W.label, color: AppColors.accentFg)),
       ),
     );
   }
@@ -382,7 +396,8 @@ class _DesktopHomeState extends State<DesktopHome> {
       leading: AgentMochi(a.id, size: 24),
       title: a.displayName,
       line: '$count${status.isEmpty ? 'Standing by' : status}',
-      mark: working ? Spinner(size: 11, color: AppColors.fg3) : null,
+      dot: working ? AppColors.accent : AppColors.fg4,
+      mark: _StatusPill(working: working),
       when: e.lead == null ? '' : relativeTime(e.lead!.lastActive),
     );
   }
@@ -412,31 +427,183 @@ class _DesktopHomeState extends State<DesktopHome> {
       leading: AgentMochi(s.displayAgentId ?? 'lead', size: 24),
       title: _sessionTitle(s),
       line: folder.isEmpty ? who : '$who  ·  $folder',
+      dot: s.running
+          ? AppColors.accent
+          : s.status == 'waiting_for_input'
+              ? AppColors.run
+              : AppColors.ok,
       when: relativeTime(s.lastActive),
     );
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot();
+/// A count with its meaning: the four numbers that answer "how is my crew".
+class _StatTile extends StatelessWidget {
+  const _StatTile(
+      {required this.label, required this.value, required this.tone});
+
+  final String label;
+  final int value;
+  final Color tone;
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 7,
-        height: 7,
-        decoration:
-            BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(R.lg),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(12, color: AppColors.fg3)),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text('$value',
+              style: sans(22,
+                  weight: W.title,
+                  spacing: -0.4,
+                  color: value == 0 ? AppColors.fg4 : AppColors.fg1,
+                  tabular: true)),
+        ]),
       );
 }
 
-/// Every Home row: avatar, a title over one quiet line, then a mark, an
-/// optional action and the age. Same shape as the Sessions page.
+/// A titled card that holds rows split by hairlines.
+class _HomeCard extends StatelessWidget {
+  const _HomeCard({
+    required this.title,
+    required this.count,
+    required this.children,
+    this.tone,
+    this.action,
+    this.onAction,
+  });
+
+  final String title;
+  final int count;
+  final List<Widget> children;
+  final Color? tone;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = tone == null
+        ? AppColors.border
+        : Color.lerp(AppColors.border, tone, 0.35)!;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.lg),
+        border: Border.all(color: edge),
+      ),
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+          child: Row(children: [
+            Text(title, style: sans(13, weight: W.label, color: AppColors.fg1)),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: tone == null
+                    ? AppColors.surface3
+                    : Color.lerp(AppColors.surface1, tone, 0.18),
+                borderRadius: BorderRadius.circular(R.of(5)),
+              ),
+              child: Text('$count',
+                  style: sans(11,
+                      weight: W.label,
+                      color: tone ?? AppColors.fg2,
+                      tabular: true)),
+            ),
+            const Spacer(),
+            if (action != null)
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: TapDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onAction,
+                  child: Text(action!, style: sans(12, color: AppColors.fg3)),
+                ),
+              ),
+          ]),
+        ),
+        if (children.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+            child: Text('Nothing here yet',
+                style: sans(12.5, color: AppColors.fg4)),
+          ),
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Container(height: 1, color: AppColors.border),
+            ),
+          children[i],
+        ],
+      ]),
+    );
+  }
+}
+
+/// Working or idle, as a small labelled pill.
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.working});
+
+  final bool working;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = working ? AppColors.accent : AppColors.fg4;
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: working
+            ? Color.lerp(AppColors.surface1, AppColors.accent, 0.14)
+            : AppColors.surface2,
+        borderRadius: BorderRadius.circular(R.of(11)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (working)
+          Spinner(size: 9, color: tone)
+        else
+          Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: tone, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(working ? 'Working' : 'Idle',
+            style: sans(11.5, weight: W.label, color: tone)),
+      ]),
+    );
+  }
+}
+
+/// Every Home row: avatar with a state dot, a title over one quiet line,
+/// then a mark, an optional action and the age.
 class _HomeRow extends StatefulWidget {
   const _HomeRow({
     required this.onTap,
     required this.leading,
     required this.title,
     required this.line,
+    this.dot,
     this.mark,
     this.action,
     this.when = '',
@@ -446,6 +613,7 @@ class _HomeRow extends StatefulWidget {
   final Widget leading;
   final String title;
   final String line;
+  final Color? dot;
   final Widget? mark;
   final Widget? action;
   final String when;
@@ -466,15 +634,34 @@ class _HomeRowState extends State<_HomeRow> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: _hover ? AppColors.hoverPlate : Colors.transparent,
-              borderRadius: BorderRadius.circular(R.md),
+              color: _hover ? AppColors.surface2 : Colors.transparent,
+              borderRadius: BorderRadius.circular(R.card),
             ),
             child: Row(children: [
               SizedBox.square(
-                  dimension: 24, child: ClipOval(child: widget.leading)),
+                dimension: 30,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned.fill(child: ClipOval(child: widget.leading)),
+                  if (widget.dot != null)
+                    Positioned(
+                      right: -1,
+                      bottom: -1,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: widget.dot,
+                          shape: BoxShape.circle,
+                          border:
+                              Border.all(color: AppColors.surface1, width: 2),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -485,17 +672,17 @@ class _HomeRowState extends State<_HomeRow> {
                     Text(widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            weight: FontWeight.w500, color: AppColors.fg1)),
+                        style:
+                            sans(13.5, weight: W.label, color: AppColors.fg1)),
                     const SizedBox(height: 3),
                     Text(widget.line,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(12, color: AppColors.fg3)),
+                        style: sans(12.5, color: AppColors.fg3)),
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               if (widget.mark != null) ...[
                 widget.mark!,
                 const SizedBox(width: 10),
@@ -504,9 +691,13 @@ class _HomeRowState extends State<_HomeRow> {
                 widget.action!,
                 if (widget.when.isNotEmpty) const SizedBox(width: 10),
               ],
-              if (widget.when.isNotEmpty)
-                Text(widget.when,
-                    style: sans(11.5, color: AppColors.fg3, tabular: true)),
+              if (widget.when.isNotEmpty || widget.mark != null)
+                SizedBox(
+                  width: 34,
+                  child: Text(widget.when,
+                      textAlign: TextAlign.right,
+                      style: sans(12, color: AppColors.fg4, tabular: true)),
+                ),
             ]),
           ),
         ),
@@ -556,7 +747,7 @@ class _HoverFillButtonState extends State<_HoverFillButton> {
             color: enabled && _hover
                 ? (widget.hoverFill ?? widget.fill ?? AppColors.hoverPlate)
                 : base,
-            borderRadius: BorderRadius.circular(R.of(6)),
+            borderRadius: BorderRadius.circular(R.of(7)),
           ),
           child: widget.child,
         ),

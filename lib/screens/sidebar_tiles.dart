@@ -7,7 +7,7 @@ import '../widgets.dart';
 // The dark sidebar keeps labels near B6 and the selected plate at 0D.
 Color sidebarTitleInk() {
   if (!kMobile && currentTheme.name == 'quiet') {
-    return const Color(0xFFB6B6B6);
+    return const Color(0xFFC2C2C8);
   }
   if (!kMobile && currentTheme.name == 'quiet-light') return PaneRow.labelOn;
   return AppColors.fg2;
@@ -15,7 +15,7 @@ Color sidebarTitleInk() {
 
 Color sidebarSelectedPlate() {
   if (!kMobile && currentTheme.name == 'quiet') {
-    return const Color(0xFF0D0D0D);
+    return const Color(0xFF16161A);
   }
   return AppColors.sidebarPlate;
 }
@@ -124,7 +124,7 @@ class SidebarSectionHeader extends StatelessWidget {
     if (!kMobile) {
       final toggle = onToggle;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 11, 6, 0),
+        padding: const EdgeInsets.fromLTRB(16, 11, 6, 0),
         // Min heights keep the targets yet let 200% text grow the row.
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 30),
@@ -373,4 +373,91 @@ class SidebarBrand extends StatelessWidget {
         const Spacer(),
         ...trailing,
       ]);
+}
+/// Desktop sidebar place row ("Home", "Sessions"): icon, label and a plate
+/// when it is the open place. Labelled rows replace the old icon-only footer
+/// strip, so every place is named and sits where the eye starts.
+class SidebarNavRow extends StatefulWidget {
+  const SidebarNavRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.tooltip,
+    this.trailing,
+  });
+
+  final String icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool active;
+
+  /// Shown on hover; defaults to [label].
+  final String? tooltip;
+  final Widget? trailing;
+
+  static const double height = 30;
+
+  @override
+  State<SidebarNavRow> createState() => _SidebarNavRowState();
+}
+
+class _SidebarNavRowState extends State<SidebarNavRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    final fill = widget.active
+        ? sidebarSelectedPlate()
+        : (_hover && enabled ? AppColors.hoverPlate : Colors.transparent);
+    final ink = widget.active ? AppColors.fg1 : sidebarTitleInk();
+    return Tooltip(
+      message: widget.tooltip ?? widget.label,
+      waitDuration: const Duration(milliseconds: 700),
+      child: Semantics(
+        button: true,
+        selected: widget.active,
+        label: widget.label,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: ConstrainedBox(
+              constraints:
+                  const BoxConstraints(minHeight: SidebarNavRow.height),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(R.of(7)),
+                ),
+                child: Row(children: [
+                  AppIcon(widget.icon,
+                      size: 15,
+                      color: widget.active ? AppColors.fg1 : AppColors.fg3),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13,
+                            weight: widget.active ? W.label : W.body,
+                            color: ink)),
+                  ),
+                  if (widget.trailing != null) widget.trailing!,
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -145,10 +145,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         child: Center(
           child: _error != null
               ? Text(_error!, style: sans(12, color: AppColors.danger))
-              : const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: Spinner(size: 18)),
+              : const SizedBox(width: 18, height: 18, child: Spinner(size: 18)),
         ),
       );
     }
@@ -232,11 +229,11 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
             child: Text(_error!, style: sans(12, color: AppColors.danger)),
           ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(R.lg),
+            border: Border.all(color: AppColors.line),
           ),
           child: Row(
             children: [
@@ -246,14 +243,17 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('Notifications',
-                        style: sans(13,
-                            weight: FontWeight.w500, color: AppColors.fg1)),
+                        style: sans(13.5,
+                            weight: W.label,
+                            height: 19 / 13.5,
+                            color: AppColors.fg1)),
                     const SizedBox(height: 2),
                     Text(
                       push.enabled
                           ? 'Questions & blockers can ping your phone'
                           : 'Nothing pings you; messages wait in chat',
-                      style: sans(11.5, color: AppColors.fg3),
+                      style:
+                          sans(12.5, height: 17 / 12.5, color: AppColors.fg3),
                     ),
                   ],
                 ),
@@ -284,17 +284,21 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('Where each kind goes',
-              style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
+              style: sans(12.5, weight: W.label, color: AppColors.fg2)),
         ),
         Container(
           decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: AppColors.line)),
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.lg),
+            border: Border.all(color: AppColors.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final kind in AgentReach.kinds)
+              for (final (i, kind) in AgentReach.kinds.indexed) ...[
+                if (i > 0) Divider(height: 1, color: AppColors.line),
                 _desktopRouteRow(reach, kind),
+              ],
             ],
           ),
         ),
@@ -302,17 +306,21 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Text('Channels',
-              style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
+              style: sans(12.5, weight: W.label, color: AppColors.fg2)),
         ),
         Container(
           decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: AppColors.line)),
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.lg),
+            border: Border.all(color: AppColors.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final ch in AgentReach.channelOrder)
+              for (final (i, ch) in AgentReach.channelOrder.indexed) ...[
+                if (i > 0) Divider(height: 1, color: AppColors.line),
                 _desktopChannelRow(reach, ch),
+              ],
             ],
           ),
         ),
@@ -323,45 +331,44 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
   Widget _desktopRouteRow(AgentReach reach, String kind) {
     final label = _routeLabel(reach.policy[kind] ?? const []);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
       child: Row(
         children: [
           Expanded(
             child: Text(reachKindLabel(kind),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12.5, color: AppColors.fg1)),
+                style: sans(13.5, weight: W.label, color: AppColors.fg1)),
           ),
           const SizedBox(width: 8),
           Builder(
             builder: (anchor) => Material(
               color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(R.of(7)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: _saving ? null : () => _pickRoute(anchor, kind),
                 child: Container(
-                  height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(R.of(7)),
+                    border: Border.all(color: AppColors.line),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 148),
+                        constraints: const BoxConstraints(maxWidth: 120),
                         child: Text(label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: sans(12, color: AppColors.fg1)),
+                            style: sans(12.5, color: AppColors.fg1)),
                       ),
                       const SizedBox(width: 6),
-                      Icon(SolarIcons.caretDown, size: 11, color: AppColors.fg3),
+                      Icon(SolarIcons.caretDown,
+                          size: 11, color: AppColors.fg3),
                     ],
                   ),
                 ),
@@ -376,13 +383,9 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
   Widget _desktopChannelRow(AgentReach reach, String ch) {
     final state = reach.channel(ch);
     final held = state.quietHours;
-    final quietLabel =
-        held ? 'Held in quiet hours' : 'Delivers in quiet hours';
+    final quietLabel = held ? 'Held in quiet hours' : 'Delivers in quiet hours';
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -390,23 +393,22 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           Row(
             children: [
               Container(
-                width: 22,
-                height: 22,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(R.of(7)),
+                  border: Border.all(color: AppColors.line),
                 ),
                 alignment: Alignment.center,
                 child: _desktopChannelIcon(ch),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(reachChannelLabel(ch),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        weight: FontWeight.w500, color: AppColors.fg1)),
+                    style: sans(13.5, weight: W.label, color: AppColors.fg1)),
               ),
               const SizedBox(width: 8),
               if (AgentReach.alwaysOn(ch))
@@ -418,8 +420,8 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: Text('Always on',
-                      style: sans(11, color: AppColors.fg3)),
+                  child:
+                      Text('Always on', style: sans(11, color: AppColors.fg3)),
                 )
               else
                 SettingsSwitch(
@@ -435,11 +437,11 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           ),
           const SizedBox(height: 6),
           Padding(
-            padding: const EdgeInsets.only(left: 30),
+            padding: const EdgeInsets.only(left: 40),
             child: Material(
               key: Key('quiet-$ch'),
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(6),
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(R.of(7)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: _saving
@@ -448,11 +450,11 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                           ch: {'quiet_hours': !state.quietHours}
                         }),
                 child: Container(
-                  height: 22,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  height: 24,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(R.of(7)),
+                    border: Border.all(color: AppColors.line),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

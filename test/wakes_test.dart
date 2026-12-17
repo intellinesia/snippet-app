@@ -343,7 +343,7 @@ void main() {
               .data,
           'today 10:10');
       final row = find.byKey(const ValueKey('once-f-2'));
-      expect(tester.getSize(row).height, lessThan(48));
+      expect(tester.getSize(row).height, lessThanOrEqualTo(50));
       final g = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await g.addPointer(location: Offset.zero);
       addTearDown(g.removePointer);

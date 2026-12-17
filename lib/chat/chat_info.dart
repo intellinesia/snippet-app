@@ -405,8 +405,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   Future<void> _deleteAgent(BuildContext ctx) async {
     final agent = widget.agent;
     if (agent == null) return;
-    final name =
-        agent.humanName;
+    final name = agent.humanName;
     final ok = await confirmAction(ctx,
         title: 'Delete $name?',
         body:
@@ -1102,8 +1101,8 @@ class AgentPageRow extends StatelessWidget {
     }
     final labelColor = danger ? AppColors.danger : AppColors.fg1;
     final hasIcon = icon != null || iconData != null;
-    final tileSize = phone ? 30.0 : 22.0;
-    final glyph = phone ? 16.0 : 14.0;
+    final tileSize = phone ? 30.0 : 28.0;
+    final glyph = phone ? 16.0 : 15.0;
     final glyphColor = selected ? AppColors.accent : AppColors.fg2;
     final tile = !hasIcon
         ? null
@@ -1115,7 +1114,13 @@ class AgentPageRow extends StatelessWidget {
                 color: selected
                     ? AppColors.accent.withValues(alpha: 0.14)
                     : AppColors.surface2,
-                borderRadius: BorderRadius.circular(R.of(phone ? 9 : 6))),
+                border: phone
+                    ? null
+                    : Border.all(
+                        color: selected
+                            ? AppColors.accent.withValues(alpha: 0.3)
+                            : AppColors.line),
+                borderRadius: BorderRadius.circular(R.of(phone ? 9 : 7))),
             child: iconData != null
                 ? Icon(iconData, size: glyph, color: glyphColor)
                 : AppIcon(icon!, size: glyph, color: glyphColor),
@@ -1124,46 +1129,37 @@ class AgentPageRow extends StatelessWidget {
     final title = Text(label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: sans(phone ? 15 : 13, weight: W.label, color: labelColor));
-    final Widget text = phone
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              title,
-              if (sub != null)
-                Text(sub,
-                    maxLines: subtitleMaxLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12, color: AppColors.fg3)),
-            ],
-          )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-                Flexible(flex: 0, child: title),
-                if (sub != null) ...[
-                  SizedBox(width: S.s8),
-                  Flexible(
-                    child: Text(sub,
-                        maxLines: subtitleMaxLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12, color: AppColors.fg3)),
-                  ),
-                ],
-              ]);
+        style: sans(phone ? 15 : 13.5,
+            height: phone ? null : 19 / 13.5,
+            weight: W.label,
+            color: labelColor));
+    // Both layouts stack the line under the title; desktop used to run it
+    // inline, which crushed long lines beside a tick.
+    final Widget text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        title,
+        if (sub != null)
+          Text(sub,
+              maxLines: subtitleMaxLines,
+              overflow: TextOverflow.ellipsis,
+              style: sans(phone ? 12 : 12.5,
+                  height: phone ? null : 17 / 12.5, color: AppColors.fg3)),
+      ],
+    );
     final v = value;
     final showChevron =
         !checked && trailing == null && (chevron ?? (onTap != null && !danger));
     final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: phone ? 52 : 32),
+      constraints:
+          BoxConstraints(minHeight: phone ? 52 : (sub != null ? 56 : 46)),
       child: Padding(
         padding: phone
             ? EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s8)
-            : EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s4),
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         child: Row(children: [
-          if (tile != null) ...[tile, SizedBox(width: phone ? S.s12 : S.s8)],
+          if (tile != null) ...[tile, SizedBox(width: phone ? S.s12 : 12)],
           Expanded(child: text),
           if (v != null && v.isNotEmpty) ...[
             SizedBox(width: S.s8),
@@ -1181,7 +1177,7 @@ class AgentPageRow extends StatelessWidget {
           if (trailing != null) ...[SizedBox(width: S.s8), trailing!],
           if (checked) ...[
             SizedBox(width: S.s8),
-            AppIcon('check', size: phone ? 16 : 14, color: AppColors.accent),
+            AppIcon('check', size: phone ? 16 : 15, color: AppColors.accent),
           ],
           if (showChevron) ...[
             SizedBox(width: S.s6),
@@ -1381,9 +1377,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     final picked = await _pickFrom(
       'Add member',
       [
-        for (final a in addable)
-          _PickItem(a.id, a.humanName,
-              a.id, false),
+        for (final a in addable) _PickItem(a.id, a.humanName, a.id, false),
       ],
       !kMobile,
     );

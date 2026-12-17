@@ -111,10 +111,10 @@ void main() {
         of: find.byType(SoftBubble), matching: find.byType(Container));
     final c = t.widget<Container>(box.first);
     final d = c.decoration as BoxDecoration;
-    expect(d.color, Color.lerp(AppColors.surface2, AppColors.surface3, 0.25));
-    expect(d.borderRadius, BorderRadius.circular(8));
+    expect(d.color, SoftBubble.mineFill);
+    expect(d.borderRadius, SoftBubble.radius(mine: true));
     expect(d.border, isNull);
-    expect(c.padding, const EdgeInsets.symmetric(horizontal: 12, vertical: 8));
+    expect(c.padding, const EdgeInsets.symmetric(horizontal: 14, vertical: 9));
     expect(t.getSize(box.first).width, userBubbleCap(720));
   });
 

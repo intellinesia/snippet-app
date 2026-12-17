@@ -192,8 +192,10 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                       : (_hover || _focus)
                           ? AppColors.hoverPlate
                           : Colors.transparent,
-                  borderRadius: BorderRadius.circular(PaneRow.radius),
-                  border: _focus
+                  borderRadius: BorderRadius.circular(8),
+                  // The active window tab is a defined plate with a firm
+                  // hairline, so it reads as the first tab level.
+                  border: _focus || (active && !kMobile)
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),
@@ -211,11 +213,11 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: sans(PaneRow.label,
-                              weight: W.body,
+                              weight: active && !kMobile ? W.label : W.body,
                               color: kMobile
                                   ? (active ? AppColors.fg1 : AppColors.fg3)
                                   : active
-                                      ? PaneRow.labelOn
+                                      ? AppColors.fg1
                                       : Color.lerp(
                                           AppColors.fg3, AppColors.fg4, 0.2)!),
                         ),
@@ -388,7 +390,6 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   }
 
   double _tabWidth(BuildContext context, ShellTab t) {
-    if (!kMobile && !t.isHome && !t.isLead) return _regularWidth;
     final title = t.isHome
         ? 'Home'
         : t.isLead
@@ -401,7 +402,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     return (painter.width + 62)
-        .clamp(112.0, kMobile ? 210.0 : 160.0)
+        .clamp(120.0, kMobile ? 210.0 : 200.0)
         .toDouble();
   }
 

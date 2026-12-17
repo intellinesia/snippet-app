@@ -37,7 +37,7 @@ void main() {
     await tester.pump();
 
     final row = tester.getRect(find.byType(SessionInboxRow));
-    expect(row.height, 32);
+    expect(row.height, 44);
     final title =
         tester.getRect(find.text('Protocol filtering and swipe quote replies'));
     final preview = tester.getRect(find.textContaining('A long preview line'));

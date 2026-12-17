@@ -479,26 +479,31 @@ class _ShellSplitViewState extends State<ShellSplitView>
     );
   }
 
-  /// Desktop panes sit in one inset panel on the chrome, rounded at the
-  /// top left where it meets the sidebar and tab strip.
+  /// Desktop panes sit in one inset panel on the chrome: an even 8px gutter
+  /// on the open sides and every corner rounded, so the reading surface
+  /// never runs into the window edge.
   Widget _panel(Widget child) {
     if (kMobile) return child;
-    final radius = widget.sidebarHidden
-        ? BorderRadius.zero
-        : BorderRadius.only(topLeft: Radius.circular(R.of(9)));
+    const gutter = 8.0;
+    final radius = BorderRadius.all(Radius.circular(R.of(10)));
     // The outline paints over the panes: a page with its own opaque fill
     // would otherwise hide it.
-    return DecoratedBox(
-      key: const ValueKey('shell-panes'),
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
-      ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          widget.sidebarHidden ? gutter : 0, 0, gutter, gutter),
       child: DecoratedBox(
+        key: const ValueKey('shell-panes'),
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-            color: AppColors.panelFill, borderRadius: radius),
-        child: ClipRRect(borderRadius: radius, child: child),
+          borderRadius: radius,
+          border:
+              Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: AppColors.panelFill, borderRadius: radius),
+          child: ClipRRect(borderRadius: radius, child: child),
+        ),
       ),
     );
   }

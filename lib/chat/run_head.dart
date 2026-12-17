@@ -20,8 +20,10 @@ const double kPostBodyInset = 40;
 TextStyle deskBody({Color? color}) =>
     sans(13, height: 19 / 13, color: color ?? AppColors.fg2);
 
-/// Desktop: your message sits in a quiet bubble (radius 8, pad 12×8, max 640);
-/// agent prose has no bubble.
+/// Desktop chat bubbles. Yours is accent-tinted on the right; the agent's is
+/// a quiet surface bubble on the left beside its avatar. Both are radius 14,
+/// pad 14x9, with the corner nearest the speaker tucked to 4 so a run of
+/// messages reads as one stack.
 class SoftBubble extends StatelessWidget {
   const SoftBubble({
     super.key,
@@ -37,36 +39,67 @@ class SoftBubble extends StatelessWidget {
   final bool first;
   final bool last;
 
-  /// MSG-01 selected: s3 fill and the one allowed fg3 outline.
+  /// MSG-01 selected: a stronger fill and the one allowed fg3 outline.
   final bool selected;
+
+  /// Your bubble: a quiet accent tint over surface 2.
+  static Color get mineFill =>
+      Color.lerp(AppColors.surface2, AppColors.accent, 0.26)!;
+
+  /// The agent's bubble: surface 2, so it lifts off the chat column.
+  static Color get agentFill => AppColors.surface2;
+
+  static BorderRadius radius({
+    required bool mine,
+    bool first = true,
+    bool last = true,
+  }) {
+    const big = Radius.circular(14);
+    const tuck = Radius.circular(4);
+    return mine
+        ? BorderRadius.only(
+            topLeft: big,
+            bottomLeft: big,
+            topRight: first ? big : tuck,
+            bottomRight: last ? big : tuck,
+          )
+        : BorderRadius.only(
+            topRight: big,
+            bottomRight: big,
+            topLeft: tuck,
+            bottomLeft: last ? big : tuck,
+          );
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!mine) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: child,
-      );
-    }
-    // The one-line bubble is #1A: a quarter step from s2 towards s3.
-    final fill = selected
-        ? AppColors.surface3
-        : Color.lerp(AppColors.surface2, AppColors.surface3, 0.25)!;
+    final fill = mine
+        ? (selected
+            ? Color.lerp(AppColors.surface3, AppColors.accent, 0.3)!
+            : mineFill)
+        : (selected ? AppColors.surface3 : agentFill);
     return LayoutBuilder(builder: (_, box) {
-      final cap =
-          box.hasTightWidth ? box.maxWidth : userBubbleCap(box.maxWidth);
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: cap),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(8),
-            border: selected ? Border.all(color: AppColors.fg3) : null,
-          ),
-          child: ChatBubbleFill(
-            fill: fill,
-            child: DefaultTextStyle.merge(style: deskBody(), child: child),
+      final cap = box.hasTightWidth
+          ? box.maxWidth
+          : mine
+              ? userBubbleCap(box.maxWidth)
+              : (box.maxWidth.isFinite ? box.maxWidth : 640.0);
+      return Padding(
+        padding: EdgeInsets.only(top: first ? 2 : 1, bottom: last ? 2 : 1),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: cap),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: radius(mine: mine, first: first, last: last),
+              border: selected ? Border.all(color: AppColors.fg3) : null,
+            ),
+            child: ChatBubbleFill(
+              fill: fill,
+              child: DefaultTextStyle.merge(
+                  style: deskBody(color: AppColors.fg1), child: child),
+            ),
           ),
         ),
       );

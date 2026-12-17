@@ -511,8 +511,15 @@ class _SessionRailState extends State<SessionRail> {
             // inset panel, whose own edge is the one seam.
             : Container(
                 width: outer,
+                // A half-step raised surface, so the rail reads as its own
+                // column beside the chat without a second card.
                 decoration: BoxDecoration(
-                    border: Border(left: BorderSide(color: AppColors.paneSeam, width: AppColors.hairline))),
+                    color: Color.lerp(
+                        AppColors.panelBg, AppColors.surface1, 0.55),
+                    border: Border(
+                        left: BorderSide(
+                            color: AppColors.paneSeam,
+                            width: AppColors.hairline))),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

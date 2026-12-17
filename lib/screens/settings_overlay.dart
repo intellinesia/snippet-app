@@ -314,8 +314,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         // Spec D1: min(960, 90% width) x min(640, 90% height), centred.
         // Large text grows the card and the page list (up to 1.5x) so page
         // names stay on one line and more of the list fits above the fold.
-        final grow =
-            MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+        final grow = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
         final w = math.min(960.0 * grow, c.maxWidth * 0.9);
         final h = math.min(640.0 * grow, c.maxHeight * 0.9);
         // The list column collapses under 800; it narrows under 1100 (D7).
@@ -344,7 +343,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ],
                 ),
                 child: Material(
-                  color: AppColors.surface1,
+                  color: AppColors.panelBg,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                     side: BorderSide(color: AppColors.border2),
@@ -382,11 +381,11 @@ class _SettingsDialogState extends State<SettingsDialog> {
           child: Container(
             key: const Key('settings-search'),
             width: width,
-            constraints: const BoxConstraints(minHeight: 28),
+            constraints: const BoxConstraints(minHeight: 32),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: AppColors.surface1,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: _searchFocus.hasFocus
                       ? AppColors.border2
@@ -402,7 +401,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   child: TextField(
                     controller: _query,
                     focusNode: _searchFocus,
-                    style: sans(12, color: AppColors.fg1),
+                    style: sans(12.5, color: AppColors.fg1),
                     cursorColor: AppColors.fg1,
                     cursorHeight: 14,
                     textInputAction: TextInputAction.search,
@@ -419,7 +418,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Search settings',
-                      hintStyle: sans(12, color: AppColors.fg2),
+                      hintStyle: sans(12.5, color: AppColors.fg3),
                     ),
                   ),
                 ),
@@ -483,7 +482,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         label: group,
         container: true,
         child: Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.only(top: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -495,8 +494,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     alignment: Alignment.centerLeft,
                     child: ExcludeSemantics(
                       child: Text(group,
-                          style:
-                              sans(11, weight: W.label, color: AppColors.fg3)),
+                          style: sans(11.5,
+                              weight: W.label, color: AppColors.fg4)),
                     ),
                   ),
                 ),
@@ -520,24 +519,24 @@ class _SettingsDialogState extends State<SettingsDialog> {
       width: width,
       decoration: BoxDecoration(
         color: AppColors.bg,
-        border: Border(right: BorderSide(color: AppColors.border)),
+        border: Border(right: BorderSide(color: AppColors.line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 28),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text('Settings',
-                    style: sans(14, weight: W.label, color: AppColors.fg1)),
+                    style: sans(15, weight: W.title, color: AppColors.fg1)),
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
             child: _searchField(),
           ),
           Expanded(
@@ -695,7 +694,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style:
-                                sans(16, weight: W.label, color: AppColors.fg1),
+                                sans(17, weight: W.title, color: AppColors.fg1),
                           ),
                         );
                       }
@@ -911,18 +910,18 @@ class _ListRow extends StatelessWidget {
             fill: selected ? AppColors.surface2 : null,
             ring: focused,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
+              constraints: const BoxConstraints(minHeight: 32),
               child: Stack(alignment: Alignment.centerLeft, children: [
                 if (selected)
                   Positioned(
                     left: 0,
-                    top: 6,
-                    bottom: 6,
+                    top: 8,
+                    bottom: 8,
                     child: Container(
                       key: const Key('settings-row-bar'),
                       width: 2,
                       decoration: BoxDecoration(
-                        color: AppColors.fg1,
+                        color: AppColors.accent,
                         borderRadius: BorderRadius.circular(1),
                       ),
                     ),
@@ -932,7 +931,7 @@ class _ListRow extends StatelessWidget {
                   child: Row(children: [
                     const SizedBox(width: 8),
                     settingsRowIcon(
-                        row, 14, selected ? AppColors.fg1 : AppColors.fg2),
+                        row, 15, selected ? AppColors.accent : AppColors.fg3),
                     const SizedBox(width: 10),
                     Expanded(
                       // Large text wraps the name rather than truncating it.
@@ -946,7 +945,7 @@ class _ListRow extends StatelessWidget {
                                   ? null
                                   : TextOverflow.ellipsis,
                           style: sans(13,
-                              weight: selected ? W.label : W.body,
+                              weight: W.label,
                               color: selected ? AppColors.fg1 : AppColors.fg2)),
                     ),
                   ]),

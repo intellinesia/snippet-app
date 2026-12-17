@@ -46,8 +46,9 @@ class SettingsChromelessPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (description.isNotEmpty || action != null) ...[
             Row(children: [
               Expanded(
@@ -56,13 +57,16 @@ class SettingsChromelessPage extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
                     child: Text(description,
-                        style: sans(12, weight: W.body, color: AppColors.fg3)),
+                        style: sans(13,
+                            weight: W.body,
+                            height: 1.45,
+                            color: AppColors.fg3)),
                   ),
                 ),
               ),
               if (action != null) ...[const SizedBox(width: 8), action!],
             ]),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
           ],
           ...children,
         ]),

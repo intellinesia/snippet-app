@@ -401,37 +401,53 @@ class WakeDeskTable extends StatelessWidget {
           ]);
         }
         final cols = _Cols(c.maxWidth);
-        final head = TS.caption(AppColors.fg4);
+        final head = sans(12, weight: W.label, color: AppColors.fg3);
         Widget cell(double w, Widget child) => SizedBox(width: w, child: child);
-        return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: AppColors.line))),
-                child: Row(children: [
-                  cell(_Cols.type, Text('Type', style: head)),
-                  Expanded(child: Text('Wake', style: head)),
-                  cell(cols.owner,
-                      Text(cols.ownerName ? 'Owner' : '', style: head)),
-                  cell(_Cols.status, Text('Status', style: head)),
-                  cell(_Cols.time, Text('Next', style: head)),
-                  if (cols.last) cell(_Cols.time, Text('Last', style: head)),
-                  const SizedBox(width: _Cols.actions),
+        final radius = BorderRadius.circular(R.lg);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: radius,
+            border: Border.all(color: AppColors.line),
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                        color: Color.lerp(
+                            AppColors.surface1, AppColors.panelBg, 0.5),
+                        border:
+                            Border(bottom: BorderSide(color: AppColors.line))),
+                    child: Row(children: [
+                      cell(_Cols.type, Text('Type', style: head)),
+                      Expanded(child: Text('Wake', style: head)),
+                      cell(cols.owner,
+                          Text(cols.ownerName ? 'Owner' : '', style: head)),
+                      cell(_Cols.status, Text('Status', style: head)),
+                      cell(_Cols.time, Text('Next', style: head)),
+                      if (cols.last)
+                        cell(_Cols.time, Text('Last', style: head)),
+                      const SizedBox(width: _Cols.actions),
+                    ]),
+                  ),
+                  for (final (i, e) in entries.indexed) ...[
+                    if (i > 0) Container(height: 1, color: AppColors.line),
+                    _DeskWakeRow(
+                        entry: e,
+                        cols: cols,
+                        ownerName: ownerName(e.owner),
+                        actions: actions,
+                        now: now),
+                  ],
                 ]),
-              ),
-              const SizedBox(height: 4),
-              for (final e in entries)
-                _DeskWakeRow(
-                    entry: e,
-                    cols: cols,
-                    ownerName: ownerName(e.owner),
-                    actions: actions,
-                    now: now),
-            ]);
+          ),
+        );
       });
 }
 
@@ -493,9 +509,9 @@ class _DeskWakeRowState extends State<_DeskWakeRow> {
         btn('x', 'Cancel wake', () => a.cancel!(e), 'once-cancel-${e.id}'),
     ]);
     final row = SizedBox(
-      height: 40,
+      height: 50,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(children: [
           cell(
               _Cols.type,
@@ -507,7 +523,8 @@ class _DeskWakeRowState extends State<_DeskWakeRow> {
             child: Text.rich(
               TextSpan(children: [
                 TextSpan(
-                    text: title, style: sans(13, weight: W.label, color: ink)),
+                    text: title,
+                    style: sans(13.5, weight: W.label, color: ink)),
                 if (second.isNotEmpty)
                   TextSpan(
                       text: '  $second',

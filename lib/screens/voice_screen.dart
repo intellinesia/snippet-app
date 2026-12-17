@@ -1086,7 +1086,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
         padding: kMobile
             // 16, not the shared 12 gutter: sibling Settings pages sit at 16.
             ? EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s40)
-            : EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s40),
+            // Desktop matches the other Settings pages: 24 in, 18 down.
+            : const EdgeInsets.fromLTRB(24, 18, 24, 40),
         children: _groups(v),
       );
     }

@@ -1212,7 +1212,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       leading: _agentBadge(s),
       faceOnDesktop: face,
       provider: kMobile ? null : _providerOf(s),
-      machine: kMobile ? null : widget.active?.label,
+      machine: null,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)
           ? null
           : () => Pins.instance.toggle(Pins.session, s.id, host: _pinHost),
@@ -1302,34 +1302,49 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onNewSession: widget.onOpenHome);
   }
 
-  /// Settings anchors the footer's left end.
-  Widget _accountFooterButton() => IconBtn('settings',
-      size: 28,
-      iconSize: 15,
-      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
-      onTap: widget.onOpenSettings);
+  /// Settings anchors the footer's left end, as a labelled row.
+  Widget _accountFooterButton() => SidebarNavRow(
+        key: const ValueKey('sidebar-settings'),
+        icon: 'settings',
+        label: 'Settings',
+        tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
+        onTap: widget.onOpenSettings,
+      );
 
-  /// Home sits above the agents.
+  /// The places, as labelled rows under the brand: Home, Sessions, Tasks
+  /// and Artifacts. Every place is named and sits where the eye starts.
   Widget _desktopNav() => ValueListenableBuilder<String>(
         valueListenable: activeShellPlace,
         builder: (_, place, __) {
-          Widget b(String icon, String tip, bool on, VoidCallback tap) =>
-              IconBtn(icon,
-                  size: 28, iconSize: 15, active: on, tooltip: tip, onTap: tap);
+          Widget row(String icon, String label, bool on, VoidCallback tap) =>
+              SidebarNavRow(
+                key: ValueKey('sidebar-nav-${label.toLowerCase()}'),
+                icon: icon,
+                label: label,
+                active: on,
+                onTap: tap,
+              );
           void nav(VoidCallback open) {
             widget.onAfterPick?.call();
             open();
           }
 
-          return Row(mainAxisSize: MainAxisSize.min, children: [
-            b('home', 'Home', place == 'home',
-                () => nav(() => _selectPlace(QuietPlace.home))),
-            b('sessions', 'Sessions', place == 'sessions', _openSessionsPage),
-            b('list-checks', 'Tasks', place == 'tasks',
-                () => nav(() => _selectPlace(QuietPlace.tasks))),
-            b('artifacts', 'Artifacts', place == 'artifacts',
-                () => nav(() => openArtifactsList(context))),
-          ]);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                row('home', 'Home', place == 'home',
+                    () => nav(() => _selectPlace(QuietPlace.home))),
+                row('sessions', 'Sessions', place == 'sessions',
+                    _openSessionsPage),
+                row('list-checks', 'Tasks', place == 'tasks',
+                    () => nav(() => _selectPlace(QuietPlace.tasks))),
+                row('artifacts', 'Artifacts', place == 'artifacts',
+                    () => nav(() => openArtifactsList(context))),
+              ],
+            ),
+          );
         },
       );
 
@@ -1615,33 +1630,25 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (hasClient) _brandRow(),
+      if (hasClient) _desktopNav(),
       Expanded(
         child: SidebarHoverScope(
           child: _withSidebarKeyboard(body),
         ),
       ),
-      // Footer: settings, then places and tools in one row.
-      SizedBox(
-        height: 44,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 0, 0),
-          child: Row(children: [
-            if (hasClient) _accountFooterButton(),
-            if (hasClient)
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  // At the narrowest sidebar the places scroll rather than overflow.
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: _desktopNav(),
-                  ),
-                ),
-              ),
-            if (widget.desktopFooter != null) widget.desktopFooter!,
-          ]),
-        ),
+      // Footer: Settings, then any shell tools at the right.
+      Container(
+        height: 48,
+        decoration: BoxDecoration(
+            border: Border(
+                top: BorderSide(
+                    color: AppColors.paneLine, width: AppColors.hairline))),
+        padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
+        child: Row(children: [
+          if (hasClient) Expanded(child: _accountFooterButton()),
+          if (!hasClient) const Spacer(),
+          if (widget.desktopFooter != null) widget.desktopFooter!,
+        ]),
       ),
     ]);
   }
@@ -1650,10 +1657,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   Widget _brandRow() => SizedBox(
         height: PaneRow.height,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(15, 0, 6, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
           child: Row(children: [
             const AgentMochi('snippet', size: 20),
-            const Spacer(),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text('snippet',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(14,
+                      weight: W.title, spacing: -0.1, color: AppColors.fg1)),
+            ),
             if (widget.onOpenPalette != null)
               IconBtn('search',
                   size: 28,

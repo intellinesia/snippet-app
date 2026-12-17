@@ -107,8 +107,8 @@ ShellPanelRequest agentPanelRequest(
                     child: AgentWakePanel(
                         client: client, owner: agentId, name: agentName)),
               ),
-            'threads' => OpenThreadsScreen(
-                client: client, owner: agentId, tab: true),
+            'threads' =>
+              OpenThreadsScreen(client: client, owner: agentId, tab: true),
             'autonomy' => SingleChildScrollView(
                 padding: tabRoot
                     ? const EdgeInsets.fromLTRB(16, 8, 16, 24)
@@ -395,7 +395,9 @@ class AgentSidePanel extends StatelessWidget {
         height: PaneRow.height,
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
         decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+            border: Border(
+                bottom: BorderSide(
+                    color: AppColors.paneLine, width: AppColors.hairline))),
         child: Row(children: [
           // Expanded, not Flexible + Spacer: those split the free width.
           Expanded(
@@ -461,7 +463,9 @@ class AgentSidePanel extends StatelessWidget {
       crew: [
         if (!lead)
           PaneAddEntry(
-              icon: 'layers', label: 'Desk work', onTap: () => onAction('desk')),
+              icon: 'layers',
+              label: 'Desk work',
+              onTap: () => onAction('desk')),
       ],
     );
   }
@@ -528,7 +532,9 @@ class AgentSidePanel extends StatelessWidget {
     if (kMobile) return body;
     return DecoratedBox(
       decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: AppColors.paneSeam, width: AppColors.hairline))),
+          border: Border(
+              left: BorderSide(
+                  color: AppColors.paneSeam, width: AppColors.hairline))),
       child: body,
     );
   }
@@ -588,9 +594,9 @@ class PanelBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 40,
+        height: 48,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, 0),
+          padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
           child: Row(children: [
             if (onBack != null)
               PanelBarButton('chevron-left', 'Back', onBack)
@@ -600,7 +606,7 @@ class PanelBar extends StatelessWidget {
               child: Text(title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(13, weight: W.strong, color: AppColors.fg1)),
+                  style: sans(14.5, weight: W.title, color: AppColors.fg1)),
             ),
             ...actions,
           ]),
@@ -621,15 +627,15 @@ class PanelBarButton extends StatelessWidget {
           onTap: onTap,
           radius: 15,
           child: SizedBox(
-            width: 28,
-            height: 28,
-            child: Center(child: AppIcon(icon, size: 15, color: AppColors.fg3)),
+            width: 30,
+            height: 30,
+            child: Center(child: AppIcon(icon, size: 16, color: AppColors.fg2)),
           ),
         ),
       );
 }
 
-/// Rows as separate 8 px cards on surface2, 6 px apart.
+/// Snippet Desk: one bordered surface1 card, rows split by hairlines.
 class PanelGroup extends StatelessWidget {
   const PanelGroup({super.key, required this.children, this.top = 0});
   final List<Widget> children;
@@ -638,23 +644,33 @@ class PanelGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = children.length;
+    final radius = BorderRadius.circular(R.lg);
     return Padding(
-      padding: EdgeInsets.fromLTRB(S.s8, top, S.s8, S.s8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < n; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
-            _HoverCard(child: children[i]),
-          ],
-        ],
+      padding: EdgeInsets.fromLTRB(12, top, 12, 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          borderRadius: radius,
+          border: Border.all(color: AppColors.line),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < n; i++) ...[
+                if (i > 0) Container(height: 1, color: AppColors.line),
+                _HoverCard(child: children[i]),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// A card that steps surface2 to surface3 on hover; the row inside paints
-/// nothing of its own.
+/// A row that takes the hover plate; the row inside paints nothing of its own.
 class _HoverCard extends StatefulWidget {
   const _HoverCard({required this.child});
   final Widget child;
@@ -673,11 +689,7 @@ class _HoverCardState extends State<_HoverCard> {
         child: AnimatedContainer(
           duration: Motion.quick,
           curve: Motion.enter,
-          decoration: BoxDecoration(
-            color: _hover ? AppColors.surface3 : AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.of(8)),
-          ),
-          clipBehavior: Clip.antiAlias,
+          color: _hover ? AppColors.hoverPlate : Colors.transparent,
           child: Material(type: MaterialType.transparency, child: widget.child),
         ),
       );
@@ -713,9 +725,9 @@ class PanelRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tint = danger ? AppColors.danger : AppColors.fg2;
     final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
+      constraints: BoxConstraints(minHeight: minHeight + 6),
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(children: [
           if (leading != null) ...[leading!, SizedBox(width: S.of(10))],
           if (leading == null && icon != null) ...[
@@ -724,12 +736,18 @@ class PanelRow extends StatelessWidget {
               height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppColors.fg1.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(R.of(6)),
+                color: danger
+                    ? AppColors.danger.withValues(alpha: 0.10)
+                    : AppColors.surface2,
+                borderRadius: BorderRadius.circular(R.of(7)),
+                border: Border.all(
+                    color: danger
+                        ? AppColors.danger.withValues(alpha: 0.25)
+                        : AppColors.line),
               ),
               child: AppIcon(icon!, size: 15, color: tint),
             ),
-            SizedBox(width: S.of(10)),
+            const SizedBox(width: 12),
           ],
           Expanded(
             child: Column(
@@ -739,14 +757,17 @@ class PanelRow extends StatelessWidget {
                 Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        weight: FontWeight.w500,
+                    style: sans(13.5,
+                        weight: W.label,
                         color: danger ? AppColors.danger : AppColors.fg1)),
                 if (sub != null && sub!.isNotEmpty)
-                  Text(sub!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg3)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(sub!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12.5, height: 1.35, color: AppColors.fg3)),
+                  ),
               ],
             ),
           ),
@@ -789,15 +810,16 @@ class PanelRadio extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
+          color: on ? AppColors.accent : null,
           border: Border.all(
-              color: on ? AppColors.fg1 : AppColors.lineStrong, width: 1.4),
+              color: on ? AppColors.accent : AppColors.lineStrong, width: 1.4),
         ),
         child: on
             ? Container(
-                width: 8,
-                height: 8,
-                decoration:
-                    BoxDecoration(color: AppColors.fg1, shape: BoxShape.circle),
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                    color: AppColors.accentFg, shape: BoxShape.circle),
               )
             : null,
       );
@@ -817,11 +839,11 @@ class PanelSegments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(2),
+        padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(pr(8)),
-          border: Border.all(color: AppColors.lineStrong),
+          color: AppColors.panelBg,
+          borderRadius: BorderRadius.circular(R.of(8)),
+          border: Border.all(color: AppColors.line),
         ),
         child: Row(children: [
           for (var i = 0; i < labels.length; i++)
@@ -831,15 +853,19 @@ class PanelSegments extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onSelect(i),
                 child: Container(
-                  height: 22,
+                  height: 26,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: i == index ? AppColors.surface3 : null,
-                    borderRadius: BorderRadius.circular(pr(6)),
+                    borderRadius: BorderRadius.circular(R.of(6)),
+                    border: i == index
+                        ? Border.all(color: AppColors.border2)
+                        : null,
                   ),
                   child: Text(labels[i],
                       maxLines: 1,
-                      style: sans(12,
+                      style: sans(12.5,
+                          weight: W.label,
                           color: i == index ? AppColors.fg1 : AppColors.fg3)),
                 ),
               ),
@@ -855,8 +881,7 @@ class PanelFootnote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(S.of(18), top, S.of(18), S.s8),
-        child:
-            Text(text, style: sans(11.5, color: AppColors.fg4, height: 1.45)),
+        padding: EdgeInsets.fromLTRB(16, top, 16, 12),
+        child: Text(text, style: sans(12, color: AppColors.fg3, height: 1.45)),
       );
 }

@@ -18,8 +18,12 @@ Future<void> showAgentAppearance(
   if (nav != null) {
     nav.push(
         'Appearance',
-        (_) => AgentAppearancePicker(
-            client: client, agentId: agentId, onDone: nav.pop));
+        (_) => Padding(
+              // Sits 12 in from the panel edge, like the panel's own cards.
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+              child: AgentAppearancePicker(
+                  client: client, agentId: agentId, onDone: nav.pop),
+            ));
     return Future<void>.value();
   }
   if (kMobile) {
@@ -98,7 +102,8 @@ class AgentAppearancePicker extends StatelessWidget {
         final radius = BorderRadius.circular(R.of(kMobile ? 12 : 8));
 
         final grid = LayoutBuilder(builder: (context, box) {
-          final cols = ((box.maxWidth + gap) / (target + gap)).floor().clamp(1, 12);
+          final cols =
+              ((box.maxWidth + gap) / (target + gap)).floor().clamp(1, 12);
           final cell = (box.maxWidth - (cols - 1) * gap) / cols;
           return Wrap(
             spacing: gap,

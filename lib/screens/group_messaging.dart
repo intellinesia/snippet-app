@@ -2083,7 +2083,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
           wrapText: (child) {
-            if (!kMobile) return mine ? wrapMine(child) : child;
+            if (!kMobile) {
+              return mine
+                  ? wrapMine(child)
+                  : SoftBubble(
+                      first: run.first, last: run.last, child: child);
+            }
             return mine
                 ? _yourBubble(child, tail: run.last)
                 : ChatBubble(

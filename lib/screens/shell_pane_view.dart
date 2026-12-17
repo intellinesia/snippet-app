@@ -100,8 +100,8 @@ class EmptyPaneHint extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => EmptyState(
-      title: 'No tabs here', body: message, character: '07');
+  Widget build(BuildContext context) =>
+      EmptyState(title: 'No tabs here', body: message, character: '07');
 }
 
 /// The single shared draggable divider between the two panes.
@@ -225,58 +225,70 @@ class ReadoutChip extends StatelessWidget {
       onTap: onTap,
       child: SizedBox(
         width: compact ? null : width,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            height: compact ? PaneRow.pill : 32,
-            constraints: compact ? BoxConstraints(maxWidth: width) : null,
-            padding: EdgeInsets.fromLTRB(
-                compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-            decoration: BoxDecoration(
-              color: active
-                  ? (compact ? PaneRow.plate : AppColors.surface2)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(compact ? PaneRow.radius : R.card),
-            ),
-            child: Row(
-                mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                children: [
-                  AppIcon(tab.icon,
-                      size: 14,
-                      color: active
-                          ? (compact ? PaneRow.labelOn : AppColors.fg1)
-                          : AppColors.fg3),
-                  SizedBox(width: S.s8),
-                  Flexible(
-                    fit: compact ? FlexFit.loose : FlexFit.tight,
-                    child: Text(
-                      tab.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(compact ? PaneRow.label : 13,
-                          color: active
-                              ? (compact ? PaneRow.labelOn : AppColors.fg1)
-                              : PaneRow.labelOff),
-                    ),
-                  ),
-                  if (pinned)
-                    SizedBox(width: S.s6)
-                  else ...[
-                    SizedBox(width: S.s6),
-                    TapDetector(
-                      onTap: onClose,
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: EdgeInsets.all(S.of(3)),
-                        child: AppIcon('x', size: 11, color: AppColors.fg4),
+        child: Stack(children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
+            child: AnimatedContainer(
+              duration: Motion.quick,
+              height: compact ? PaneRow.pill : 32,
+              constraints: compact ? BoxConstraints(maxWidth: width) : null,
+              padding: EdgeInsets.fromLTRB(
+                  compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
+              decoration: BoxDecoration(
+                color: active && !compact
+                    ? AppColors.surface2
+                    : Colors.transparent,
+                borderRadius:
+                    BorderRadius.circular(compact ? PaneRow.radius : R.card),
+              ),
+              child: Row(
+                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+                  children: [
+                    AppIcon(tab.icon,
+                        size: 14,
+                        color: active ? AppColors.fg1 : AppColors.fg3),
+                    SizedBox(width: S.s8),
+                    Flexible(
+                      fit: compact ? FlexFit.loose : FlexFit.tight,
+                      child: Text(
+                        tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(compact ? PaneRow.label : 13,
+                            weight: active ? W.label : W.body,
+                            color: active ? AppColors.fg1 : PaneRow.labelOff),
                       ),
                     ),
-                  ],
-                ]),
+                    if (pinned)
+                      SizedBox(width: S.s6)
+                    else ...[
+                      SizedBox(width: S.s6),
+                      TapDetector(
+                        onTap: onClose,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: EdgeInsets.all(S.of(3)),
+                          child: AppIcon('x', size: 11, color: AppColors.fg4),
+                        ),
+                      ),
+                    ],
+                  ]),
+            ),
           ),
-        ),
+          if (active && compact)
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: 0,
+              height: 2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    borderRadius: BorderRadius.circular(1)),
+              ),
+            ),
+        ]),
       ),
     );
 
@@ -343,60 +355,74 @@ class PaneTabChip extends StatelessWidget {
       onTap: onTap,
       child: SizedBox(
         width: compact ? null : width,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            height: compact ? PaneRow.pill : 32,
-            constraints: compact ? BoxConstraints(maxWidth: width) : null,
-            padding: EdgeInsets.fromLTRB(
-                compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-            decoration: BoxDecoration(
-              color: active
-                  ? (compact ? PaneRow.plate : AppColors.surface2)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(compact ? PaneRow.radius : R.card),
-            ),
-            child: Row(
-                mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                children: [
-                  SessionStateIcon(
-                    status: status,
-                    icon: chat ? 'chat' : tabIconKind(tab),
-                    size: 14,
-                  ),
-                  SizedBox(width: S.s8),
-                  Flexible(
-                    fit: compact ? FlexFit.loose : FlexFit.tight,
-                    child: Text(
-                      chat
-                          ? 'Chat'
-                          : tab.title.isEmpty
-                              ? '(untitled)'
-                              : tab.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(compact ? PaneRow.label : 13,
-                          color: active
-                              ? (compact ? PaneRow.labelOn : AppColors.fg1)
-                              : PaneRow.labelOff),
+        child: Stack(children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
+            child: AnimatedContainer(
+              duration: Motion.quick,
+              height: compact ? PaneRow.pill : 32,
+              constraints: compact ? BoxConstraints(maxWidth: width) : null,
+              padding: EdgeInsets.fromLTRB(
+                  compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
+              decoration: BoxDecoration(
+                color: active && !compact
+                    ? AppColors.surface2
+                    : Colors.transparent,
+                borderRadius:
+                    BorderRadius.circular(compact ? PaneRow.radius : R.card),
+              ),
+              child: Row(
+                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+                  children: [
+                    SessionStateIcon(
+                      status: status,
+                      icon: chat ? 'chat' : tabIconKind(tab),
+                      size: 14,
                     ),
-                  ),
-                  if (canDismiss) ...[
-                    SizedBox(width: S.s6),
-                    TapDetector(
-                      onTap: onDismiss,
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: EdgeInsets.all(S.of(3)),
-                        child: AppIcon('x', size: 11, color: AppColors.fg4),
+                    SizedBox(width: S.s8),
+                    Flexible(
+                      fit: compact ? FlexFit.loose : FlexFit.tight,
+                      child: Text(
+                        chat
+                            ? 'Chat'
+                            : tab.title.isEmpty
+                                ? '(untitled)'
+                                : tab.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(compact ? PaneRow.label : 13,
+                            weight: active ? W.label : W.body,
+                            color: active ? AppColors.fg1 : PaneRow.labelOff),
                       ),
                     ),
-                  ],
-                ]),
+                    if (canDismiss) ...[
+                      SizedBox(width: S.s6),
+                      TapDetector(
+                        onTap: onDismiss,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: EdgeInsets.all(S.of(3)),
+                          child: AppIcon('x', size: 11, color: AppColors.fg4),
+                        ),
+                      ),
+                    ],
+                  ]),
+            ),
           ),
-        ),
+          if (active && compact)
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: 0,
+              height: 2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    borderRadius: BorderRadius.circular(1)),
+              ),
+            ),
+        ]),
       ),
     );
 
@@ -472,8 +498,11 @@ class PaneStrip extends StatelessWidget {
       // Desktop: a hairline under the tabs, as in the reference.
       decoration: BoxDecoration(
         color: kMobile ? AppColors.pageCanvas : Colors.transparent,
-        border:
-            kMobile ? null : Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
+        border: kMobile
+            ? null
+            : Border(
+                bottom: BorderSide(
+                    color: AppColors.paneLine, width: AppColors.hairline)),
       ),
       child: LayoutBuilder(builder: (context, outer) {
         final list = _chips(count, compact);

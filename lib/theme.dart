@@ -288,31 +288,31 @@ final _quiet = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
-// Desktop Quiet dark takes near-black greys.
+// Desktop Quiet dark (Snippet Desk): a black window frame around one
+// lifted reading panel. Each surface step is a clear, even tone apart so
+// cards, rows and plates separate without heavy outlines.
 final _quietDesk = _palette(
   name: 'quiet',
   label: 'Quiet',
-  bg: const Color(0xFF070707),
-  surface1: const Color(0xFF0E0E0E),
-  surface2: const Color(0xFF171717),
-  surface3: const Color(0xFF232323),
-  border: const Color(0xFF1A1A1A),
-  border2: const Color(0xFF2A2A2A),
+  bg: const Color(0xFF0B0B0C),
+  surface1: const Color(0xFF121214),
+  surface2: const Color(0xFF1A1A1D),
+  surface3: const Color(0xFF242428),
+  border: const Color(0xFF1F1F23),
+  border2: const Color(0xFF2E2E33),
   accent: const Color(0xFF6A8CF8),
   // Bright accent fill takes dark ink, like the ink/navy/graphite themes —
   // white on #6A8CF8 was 3.13:1.
   accentFg: const Color(0xFF08090E),
-  fg1: const Color(0xFFDADADA),
-  fg2: const Color(0xFFA6A6A6),
-  // fg3 and fg4 both failed AA on desktop surfaces (3.95/2.15 worst); fg4
-  // cannot pass 4.5 while staying dimmer than the old fg3, so the ladder
-  // moves together and keeps its separation. fg4 is lifted again so it clears
-  // 4.5 on surface3 too (fg3 5.05, fg4 4.67).
-  fg3: const Color(0xFF929292),
-  fg4: const Color(0xFF8C8C8C),
-  // Quiet is neutral plus amber: ok tracks fg2 like the other quiet themes
-  // instead of green.
-  ok: const Color(0xFFA6A6A6),
+  fg1: const Color(0xFFE8E8EA),
+  fg2: const Color(0xFFB0B0B6),
+  // fg3 and fg4 both clear 4.5:1 on surface3, and the ladder keeps its
+  // separation.
+  fg3: const Color(0xFF94949B),
+  fg4: const Color(0xFF8E8E95),
+  // Status: green marks finished work, amber what needs you, the accent
+  // what is running.
+  ok: const Color(0xFF6CC48C),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
   diffAddFg: const Color(0xFF6CC48C),
@@ -1087,7 +1087,7 @@ class AppColors {
   }
 
   static Color get paneLine => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1A1A1A)
+      ? const Color(0xFF1C1C20)
       : _quietDeskLight
           ? const Color(0xFFEFEFEA)
           : currentTheme.border;
@@ -1095,7 +1095,7 @@ class AppColors {
   /// The seam between the chat and its side panel: clearly visible, unlike
   /// the in-pane hairlines.
   static Color get paneSeam => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1A1A1A)
+      ? const Color(0xFF232327)
       : _quietDeskLight
           ? const Color(0xFFE2E2DC)
           : currentTheme.border;
@@ -1150,7 +1150,7 @@ class AppColors {
   static Color get hoverPlate => _quietDesk
       ? (_quietDeskLight
           ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.25)!
-          : const Color(0xFF121212))
+          : const Color(0xFF141416))
       : Color.lerp(currentTheme.surface1, currentTheme.surface2, 0.5)!;
 
   /// Desktop window chrome.
@@ -1236,14 +1236,14 @@ abstract final class PaneRow {
 
   /// Active pane-pill plate: the #1A, a step above the window tab.
   static Color get plate => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1A1A1A)
+      ? const Color(0xFF1E1E22)
       : _quietLight
           ? currentTheme.surface3
           : currentTheme.surface2;
 
   /// Active window-tab plate: the #15.
   static Color get tabPlate => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF151515)
+      ? const Color(0xFF1A1A1D)
       : _quietLight
           ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.7)!
           : currentTheme.surface2;
@@ -1251,12 +1251,12 @@ abstract final class PaneRow {
   /// Active labels sit well below white.
   static Color get labelOn => _quietLight
       ? Color.lerp(AppColors.fg1, AppColors.fg2, 0.72)!
-      : Color.lerp(AppColors.fg1, AppColors.fg2, 0.6)!;
+      : Color.lerp(AppColors.fg1, AppColors.fg2, 0.25)!;
 
   static const double height = 44;
   static const double pill = 28;
   static const double radius = 7;
-  static const double label = 12.5;
+  static const double label = 13;
   static const double icon = 14;
   static Color get labelOff => _quietLight
       ? AppColors.fg3

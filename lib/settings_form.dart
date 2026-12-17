@@ -27,10 +27,10 @@ abstract final class Grouped {
 
   // Geometry.
   static const double gutter = 12;
-  static double get rowMin => _phone ? 56 : 48;
-  static double get rowMinTwoLine => _phone ? 64 : 56;
+  static double get rowMin => _phone ? 56 : 50;
+  static double get rowMinTwoLine => _phone ? 64 : 60;
   static double get padX => _phone ? 16 : 14;
-  static double get padY => _phone ? (kAndroidLook ? 12 : 10) : 10;
+  static double get padY => _phone ? (kAndroidLook ? 12 : 10) : 11;
   static double get icon => _phone ? (kAndroidLook ? 19 : 17) : 16;
   static double get iconGap => _phone ? (kAndroidLook ? 14 : 12) : 12;
 
@@ -56,11 +56,11 @@ abstract final class Grouped {
   // Type: whole-pixel sizes with their line heights.
   static const double pageTitleSize = 17;
   static double get heroSize => _phone ? 24 : 20;
-  static double get titleSize => _phone ? 15.5 : 13;
-  static double get titleLine => _phone ? 21.5 : 18;
-  static double get subSize => _phone ? (kAndroidLook ? 13.5 : 13) : 12;
-  static double get subLine => _phone ? 19 : 16;
-  static double get valueSize => _phone ? (kAndroidLook ? 13.5 : 14.5) : 12;
+  static double get titleSize => _phone ? 15.5 : 13.5;
+  static double get titleLine => _phone ? 21.5 : 19;
+  static double get subSize => _phone ? (kAndroidLook ? 13.5 : 13) : 12.5;
+  static double get subLine => _phone ? 19 : 17;
+  static double get valueSize => _phone ? (kAndroidLook ? 13.5 : 14.5) : 12.5;
   static double get labelSize => _phone ? 14 : 12;
   static double get footSize => _phone ? 14 : 12;
   static double get footLine => _phone ? 20 : 16;
@@ -102,7 +102,7 @@ abstract final class Grouped {
   }
 
   static TextStyle titleStyle([Color? color]) => sans(titleSize,
-      weight: _phone && kAndroidLook ? W.label : null,
+      weight: _phone && !kAndroidLook ? null : W.label,
       height: titleLine / titleSize,
       color: color ?? AppColors.fg1);
   static TextStyle subStyle([Color? color]) =>
@@ -112,8 +112,7 @@ abstract final class Grouped {
   // Phone: the Quiet section head on both platforms, one scale.
   static TextStyle labelStyle() => _phone
       ? mkSectionHead()
-      : sans(13,
-          weight: FontWeight.w500, height: 18 / 13, color: AppColors.fg1);
+      : sans(13.5, weight: W.label, height: 19 / 13.5, color: AppColors.fg1);
 
   /// Desktop group card: one bordered surface, rows split by hairlines.
   static Color get card => AppColors.fg1.withValues(alpha: 0.028);
@@ -142,10 +141,15 @@ class SettingsIcon extends StatelessWidget {
     final c = color ?? Grouped.iconColor;
     final data = iconData;
     if (!kMobile) {
-      // Bare icon in a clean 20px column — no nested box inside the settings surface.
-      return SizedBox(
-        width: 20,
-        height: 20,
+      // Snippet Desk: a 28px tonal tile, the same well the agent panel uses.
+      return Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(R.of(7)),
+          border: Border.all(color: AppColors.line),
+        ),
         child: Center(
           child: data != null
               ? Icon(data, size: 15, color: c)
@@ -179,7 +183,7 @@ class SettingsLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = kMobile ? Grouped.well : 20.0;
+    final box = kMobile ? Grouped.well : 28.0;
     return SizedBox(
       width: box,
       height: box,
@@ -260,18 +264,29 @@ class GroupedTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = children.length;
     if (!kMobile) {
-      // Flat editorial rows directly on the Settings surface: no card inside card.
-      return Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < n; i++) ...[
-              if (i > 0) Container(height: 1, color: AppColors.border),
-              children[i],
-            ],
-          ],
+      // Snippet Desk: one bordered surface1 card, rows split by hairlines.
+      final radius = BorderRadius.circular(R.lg);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: color ?? AppColors.surface1,
+          borderRadius: radius,
+          border: Border.all(color: AppColors.line),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < n; i++) ...[
+                  if (i > 0) Container(height: 1, color: AppColors.line),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
         ),
       );
     }
@@ -445,7 +460,7 @@ class SettingsRow extends StatelessWidget {
             minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
         child: Padding(
           padding: EdgeInsets.symmetric(
-              horizontal: kMobile ? Grouped.padX : 0, vertical: Grouped.padY),
+              horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
           child: Row(children: [
             if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
             Expanded(
@@ -519,7 +534,7 @@ class SettingsRow extends StatelessWidget {
           minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
       child: Padding(
         padding: EdgeInsets.symmetric(
-            horizontal: kMobile ? Grouped.padX : 0, vertical: Grouped.padY),
+            horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
         child: v == null || v.isEmpty
             ? row(null)
             : LayoutBuilder(
@@ -533,7 +548,7 @@ class SettingsRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
-        hoverColor: kMobile ? null : Colors.transparent,
+        hoverColor: kMobile ? null : AppColors.hoverPlate,
         highlightColor: kMobile ? null : Colors.transparent,
         splashColor: kMobile ? null : Colors.transparent,
         child: content,

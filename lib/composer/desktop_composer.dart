@@ -21,7 +21,8 @@ BoxDecoration _cardDecoration(
       color: AppColors.surface1,
       borderRadius: BorderRadius.circular(R.of(radius ?? _kCardRadius)),
       border: Border.all(
-          color: hairline ? AppColors.line : Colors.transparent,
+          // Focus stays ringless by design: one firm resting edge.
+          color: hairline ? AppColors.border2 : Colors.transparent,
           width: AppColors.hairline),
     );
 
@@ -457,7 +458,7 @@ class DeskComposerCard extends StatelessWidget {
   final String? attentionExclude;
 
   static TextStyle get fieldStyle =>
-      sans(13, height: 19 / 13, color: AppColors.fg1);
+      sans(14, height: 20 / 14, color: AppColors.fg1);
 
   static Color get hintColor => AppColors.fg4.withValues(alpha: 0.5);
 
@@ -475,9 +476,9 @@ class DeskComposerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget card(bool focused) => Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          padding: const EdgeInsets.fromLTRB(14, 13, 10, 9),
           decoration: _cardDecoration(
-              focus: focused || highlight, hairline: true, radius: 10),
+              focus: focused || highlight, hairline: true, radius: 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -200,49 +200,89 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     );
   }
 
-  /// Desktop Overview head: state, how long, what it is, then the
-  /// agent and its menu at the right end.
+  /// Desktop Overview head: the agent, its name and role, then its state.
   Widget _statusLine(bool hasMenu) {
     final p = widget.agent?.presence;
     final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
     final word =
         waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
     final since = waiting && p.since != null ? _elapsed(p.since!) : null;
-    final color = waiting ? AppColors.run : AppColors.fg4;
+    final color = waiting ? AppColors.run : AppColors.ok;
     return Semantics(
       label: '${widget.name}, ${widget.sub}',
       container: true,
       child: GestureDetector(
         onLongPress: widget.onHeroLongPress,
-        child: SizedBox(
-          height: 28,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.lg),
+            border: Border.all(color: AppColors.line),
+          ),
           child: Row(children: [
-            if (word != null) ...[
-              _Dot(color),
-              const SizedBox(width: 8),
-              Text(word,
-                  style: sans(12.5, weight: W.label, color: AppColors.fg1)),
-            ],
-            if (since != null) ...[
-              const SizedBox(width: 6),
-              Text(since, style: sans(12, color: AppColors.fg3, tabular: true)),
-            ],
-            if (widget.sub.isNotEmpty) ...[
-              Text('  ·  ', style: sans(12, color: AppColors.fg4)),
-              Expanded(
-                child: Text(widget.sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12, color: AppColors.fg3)),
+            Stack(clipBehavior: Clip.none, children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Center(child: AgentMochi(widget.agentId, size: 30)),
               ),
-            ] else
-              const Spacer(),
-            ClipOval(child: AgentMochi(widget.agentId, size: 18)),
+              Positioned(
+                right: -1,
+                bottom: -1,
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.surface1, width: 2),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(15, weight: W.title, color: AppColors.fg1)),
+                    const SizedBox(height: 2),
+                    Text.rich(
+                      TextSpan(children: [
+                        if (word != null)
+                          TextSpan(
+                              text: since == null ? word : '$word $since',
+                              style: sans(12.5,
+                                  weight: W.label,
+                                  color: AppColors.run,
+                                  tabular: true)),
+                        if (word != null && widget.sub.isNotEmpty)
+                          TextSpan(
+                              text: '  ·  ',
+                              style: sans(12.5, color: AppColors.fg4)),
+                        TextSpan(text: widget.sub),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12.5, color: AppColors.fg3),
+                    ),
+                  ]),
+            ),
             if (hasMenu)
               Builder(
                 builder: (bc) => IconBtn('ellipsis',
-                    size: 26,
-                    iconSize: 14,
+                    size: 28,
+                    iconSize: 15,
                     tooltip: 'More',
                     onTap: () => _menu(bc)),
               ),
@@ -401,35 +441,22 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     ];
     if (cells.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Open',
-            style: sans(12.5,
-                weight: W.label,
-                color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
+        _sectionHead('Open'),
         const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final c in cells)
-            InkWell(
-              onTap: c.$3,
-              borderRadius: BorderRadius.circular(R.of(7)),
-              child: Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.surface1,
-                  borderRadius: BorderRadius.circular(R.of(7)),
-                  border: Border.all(
-                      color: AppColors.paneLine, width: AppColors.hairline),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  AppIcon(c.$1, size: 13, color: AppColors.fg3),
-                  const SizedBox(width: 6),
-                  Text(c.$2, style: sans(12, color: AppColors.fg2)),
-                ]),
+        LayoutBuilder(builder: (context, c) {
+          const gap = 6.0;
+          final cols = c.maxWidth >= 300 ? 3 : 2;
+          final w = (c.maxWidth - gap * (cols - 1)) / cols;
+          return Wrap(spacing: gap, runSpacing: gap, children: [
+            for (final cell in cells)
+              SizedBox(
+                width: w,
+                child: _OpenTile(icon: cell.$1, label: cell.$2, onTap: cell.$3),
               ),
-            ),
-        ]),
+          ]);
+        }),
       ]),
     );
   }
@@ -700,6 +727,65 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   }
 }
 
+Widget _sectionHead(String label, {String? meta, Widget? trailing}) => SizedBox(
+      height: 22,
+      child: Row(children: [
+        Expanded(
+          child: Text(label,
+              style: sans(12.5, weight: W.label, color: AppColors.fg2)),
+        ),
+        if (meta != null)
+          Text(meta, style: sans(12, color: AppColors.fg3, tabular: true)),
+        if (trailing != null) ...[const SizedBox(width: 6), trailing],
+      ]),
+    );
+
+/// One quick link on the desktop Overview: icon over label in a quiet tile.
+class _OpenTile extends StatefulWidget {
+  const _OpenTile(
+      {required this.icon, required this.label, required this.onTap});
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_OpenTile> createState() => _OpenTileState();
+}
+
+class _OpenTileState extends State<_OpenTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: Motion.quick,
+            height: 58,
+            decoration: BoxDecoration(
+              color: _hover ? AppColors.surface2 : AppColors.surface1,
+              borderRadius: BorderRadius.circular(R.of(10)),
+              border: Border.all(
+                  color: _hover ? AppColors.border2 : AppColors.line),
+            ),
+            child:
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              AppIcon(widget.icon, size: 16, color: AppColors.fg2),
+              const SizedBox(height: 6),
+              Text(widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(12, weight: W.label, color: AppColors.fg2)),
+            ]),
+          ),
+        ),
+      );
+}
+
 /// The settings card: faint fill, 1px border, 10px corners.
 BoxDecoration _cardDecoration() => BoxDecoration(
       color: Grouped.card,
@@ -754,34 +840,41 @@ class _SectionState extends State<_Section> {
 
   Widget _desktop() {
     final open = _isOpen;
+    final radius = BorderRadius.circular(R.lg);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
-          child: SizedBox(
-            height: 22,
-            child: Row(children: [
-              Expanded(
-                child: Text(widget.label,
-                    style: sans(12.5,
-                        weight: W.label,
-                        color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
-              ),
-              if (widget.meta != null)
-                Text(widget.meta!,
-                    style: sans(12, color: AppColors.fg3, tabular: true)),
-              const SizedBox(width: 6),
-              DisclosureChevron(open: open, size: 11, color: AppColors.fg4),
-            ]),
-          ),
+          child: _sectionHead(widget.label,
+              meta: widget.meta,
+              trailing: DisclosureChevron(
+                  open: open, size: 11, color: AppColors.fg4)),
         ),
         Reveal(
           show: open && widget.children.isNotEmpty,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const SizedBox(height: 4), ...widget.children],
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface1,
+                borderRadius: radius,
+                border: Border.all(color: AppColors.line),
+              ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < widget.children.length; i++) ...[
+                      if (i > 0) Container(height: 1, color: AppColors.line),
+                      widget.children[i],
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ]),
@@ -869,7 +962,7 @@ class _Row extends StatelessWidget {
   final bool chevron;
   final VoidCallback? onTap;
 
-  /// Desktop: one quiet 30 px line, icon, title, then the detail.
+  /// Desktop: a tile, the title over its detail, then the value.
   Widget _desktop() {
     final hasSub = sub != null && sub!.isNotEmpty;
     return Material(
@@ -877,48 +970,58 @@ class _Row extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         hoverColor: AppColors.hoverPlate,
-        borderRadius: BorderRadius.circular(R.of(6)),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 30),
+          constraints: BoxConstraints(minHeight: hasSub ? 52 : 44),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(children: [
-              if (dot != null)
-                SizedBox(width: 14, child: Center(child: _Dot(dot!)))
-              else
-                AppIcon(icon, size: 14, color: AppColors.fg3),
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(R.of(7)),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Center(
+                  child: dot != null
+                      ? _Dot(dot!)
+                      : AppIcon(icon, size: 14, color: AppColors.fg2),
+                ),
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                        text: title,
-                        style: sans(12.5,
-                            color:
-                                Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
-                    if (hasSub)
-                      TextSpan(
-                          text: '  $sub',
-                          style: sans(12, color: AppColors.fg3)),
-                  ]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              sans(13, weight: W.label, color: AppColors.fg1)),
+                      if (hasSub)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Text(sub!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(12, color: AppColors.fg3)),
+                        ),
+                    ]),
               ),
               if (value != null) ...[
                 const SizedBox(width: 8),
                 Text(value!,
-                    style: valueMono
-                        ? mono(11.5, color: AppColors.fg3)
-                        : sans(12, color: AppColors.fg3, tabular: true)),
+                    style: sans(12, color: AppColors.fg3, tabular: true)),
               ],
               if (trailing != null) ...[
                 const SizedBox(width: 8),
                 trailing!,
               ],
               if (chevron) ...[
-                const SizedBox(width: 4),
-                AppIcon('chevron-right', size: 12, color: AppColors.fg4),
+                const SizedBox(width: 6),
+                AppIcon('chevron-right', size: 13, color: AppColors.fg4),
               ],
             ]),
           ),

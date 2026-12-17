@@ -89,10 +89,11 @@ extension _RailPages on _SessionRailState {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title != null) _plab(title, meta: meta),
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(R.of(8))),
+                color: AppColors.surface1,
+                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.circular(R.of(10))),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: children),
@@ -142,7 +143,9 @@ extension _RailPages on _SessionRailState {
       height: PaneRow.height,
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
       decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
+          border: Border(
+              bottom: BorderSide(
+                  color: AppColors.paneLine, width: AppColors.hairline))),
       child: Row(children: [
         // Expanded, not Flexible + Spacer: those split the free width.
         Expanded(
@@ -292,10 +295,8 @@ extension _RailPages on _SessionRailState {
     var adds = 0, dels = 0;
     if (gitFiles.isNotEmpty) {
       for (final f in gitFiles) {
-        if (_lineCounts['${f.path}|${f.staged}|${f.unstaged}'] case (
-              final a,
-              final r
-            )) {
+        if (_lineCounts['${f.path}|${f.staged}|${f.unstaged}']
+            case (final a, final r)) {
           adds += a;
           dels += r;
         }
@@ -343,18 +344,13 @@ extension _RailPages on _SessionRailState {
           onTap: () => _go('changes')),
       if (w.onFiles != null)
         _navRow('folder', 'Files',
-            value: wsLabel.isEmpty ? null : wsLabel,
-            onTap: () => _go('files')),
+            value: wsLabel.isEmpty ? null : wsLabel, onTap: () => _go('files')),
       if (w.onShell != null) _navRow('terminal', 'Shell', onTap: w.onShell!),
     ];
     final hasLive = s != null &&
-        (s.status == 'running' ||
-            steps.isNotEmpty ||
-            nFiles > 0 ||
-            t != null);
-    final landingTop = hasLive
-        ? 4.0
-        : ((_bodyH - 360) / 2).clamp(24.0, 140.0).toDouble();
+        (s.status == 'running' || steps.isNotEmpty || nFiles > 0 || t != null);
+    final landingTop =
+        hasLive ? 4.0 : ((_bodyH - 360) / 2).clamp(24.0, 140.0).toDouble();
 
     return [
       head,
@@ -363,26 +359,28 @@ extension _RailPages on _SessionRailState {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 320),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (!hasLive) ...[
-                SizedBox(height: landingTop),
-                Center(
-                    child: Container(
-                  width: 96,
-                  height: 96,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: AppColors.surface1, shape: BoxShape.circle),
-                  child: const EmptyMochi(character: '05', size: 64),
-                )),
-                const SizedBox(height: 24),
-              ] else
-                SizedBox(height: landingTop),
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                cards[i],
-              ],
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!hasLive) ...[
+                    SizedBox(height: landingTop),
+                    Center(
+                        child: Container(
+                      width: 96,
+                      height: 96,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          color: AppColors.surface1, shape: BoxShape.circle),
+                      child: const EmptyMochi(character: '05', size: 64),
+                    )),
+                    const SizedBox(height: 24),
+                  ] else
+                    SizedBox(height: landingTop),
+                  for (var i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    cards[i],
+                  ],
+                ]),
           ),
         ),
       ),
@@ -413,8 +411,7 @@ extension _RailPages on _SessionRailState {
             else if (fallbackFiles.isNotEmpty)
               for (final f in fallbackFiles.take(6))
                 fileRow(f.path,
-                    counts: (f.added, f.removed),
-                    onTap: () => _go('changes'))
+                    counts: (f.added, f.removed), onTap: () => _go('changes'))
             else
               Text('No changes yet.', style: sans(12, color: AppColors.fg3)),
             if (_artifacts.isNotEmpty) ...[
@@ -462,12 +459,10 @@ extension _RailPages on _SessionRailState {
             if (adds case (final a, final r) when a > 0 || r > 0) ...[
               const SizedBox(width: 8),
               if (a > 0)
-                Text('+$a',
-                    style: mono(11.5, color: AppColors.diffAddFg)),
+                Text('+$a', style: mono(11.5, color: AppColors.diffAddFg)),
               if (a > 0 && r > 0) const SizedBox(width: 5),
               if (r > 0)
-                Text('−$r',
-                    style: mono(11.5, color: AppColors.diffDelFg)),
+                Text('−$r', style: mono(11.5, color: AppColors.diffDelFg)),
             ],
           ]),
         ),
@@ -662,31 +657,35 @@ extension _RailPages on _SessionRailState {
     );
   }
 
-  Widget _subHeader(String title, {String? meta}) => !kMobile &&
-          !widget.floating
-      // Docked, the page's pill in the panel row names it.
-      ? const SizedBox(height: 2)
-      : Container(
-        height: 44,
-        padding: const EdgeInsets.fromLTRB(0, 0, 0, 0),
-        child: Row(children: [
-          IconBtn('chevron-left',
-              size: 30, iconSize: 15, tooltip: 'Back', onTap: () => _go(null)),
-          const SizedBox(width: 4),
-          Text(title, style: sans(13, weight: W.strong, color: AppColors.fg1)),
-          if (meta != null) ...[
-            const SizedBox(width: 8),
-            Text(meta, style: mono(12, color: AppColors.fg3)),
-          ],
-          const Spacer(),
-          if (widget.floating)
-            IconBtn('x',
-                size: 30,
-                iconSize: 15,
-                tooltip: 'Close',
-                onTap: () => sessionRailFloating.value = false),
-        ]),
-      );
+  Widget _subHeader(String title, {String? meta}) =>
+      !kMobile && !widget.floating
+          // Docked, the page's pill in the panel row names it.
+          ? const SizedBox(height: 2)
+          : Container(
+              height: 44,
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 0),
+              child: Row(children: [
+                IconBtn('chevron-left',
+                    size: 30,
+                    iconSize: 15,
+                    tooltip: 'Back',
+                    onTap: () => _go(null)),
+                const SizedBox(width: 4),
+                Text(title,
+                    style: sans(13, weight: W.strong, color: AppColors.fg1)),
+                if (meta != null) ...[
+                  const SizedBox(width: 8),
+                  Text(meta, style: sans(12, color: AppColors.fg3, tabular: true)),
+                ],
+                const Spacer(),
+                if (widget.floating)
+                  IconBtn('x',
+                      size: 30,
+                      iconSize: 15,
+                      tooltip: 'Close',
+                      onTap: () => sessionRailFloating.value = false),
+              ]),
+            );
 
   Widget _empty(String text) => Padding(
         padding: const EdgeInsets.all(20),
@@ -811,12 +810,16 @@ extension _RailPages on _SessionRailState {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 decoration: BoxDecoration(
-                    color: AppColors.fg1.withValues(alpha: 0.05),
+                    color: AppColors.surface2,
                     borderRadius: BorderRadius.circular(R.of(8))),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(v, style: mono(13, color: AppColors.fg1)),
+                      Text(v,
+                          style: sans(14,
+                              weight: W.label,
+                              color: AppColors.fg1,
+                              tabular: true)),
                       Text(l, style: sans(11, color: AppColors.fg4)),
                     ]),
               ),
@@ -833,7 +836,11 @@ extension _RailPages on _SessionRailState {
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     Text(pct == null ? '0%' : '${pct.round()}%',
-                        style: mono(22, color: AppColors.fg1)),
+                        style: sans(26,
+                            weight: W.title,
+                            spacing: -0.6,
+                            color: AppColors.fg1,
+                            tabular: true)),
                     const SizedBox(width: 8),
                     Text(
                         '${fmtSi(s.lastPromptTokens)} of ${fmtSi(s.contextWindow)} tokens',
@@ -845,7 +852,11 @@ extension _RailPages on _SessionRailState {
             ]),
           if (s != null && s.totalTokens > 0)
             _card2('This session', [
-              Text(fmtSi(s.totalTokens), style: mono(22, color: AppColors.fg1)),
+              Text(fmtSi(s.totalTokens), style: sans(26,
+                  weight: W.title,
+                  spacing: -0.6,
+                  color: AppColors.fg1,
+                  tabular: true)),
               Text('tokens', style: sans(12, color: AppColors.fg3)),
               const SizedBox(height: 10),
               Row(children: [
@@ -859,7 +870,11 @@ extension _RailPages on _SessionRailState {
           if (showLimit)
             _card2('Limit', [
               Text('${r.usedPercent.clamp(0, 100).round()}% used',
-                  style: mono(18, color: AppColors.fg1)),
+                  style: sans(20,
+                      weight: W.title,
+                      spacing: -0.4,
+                      color: AppColors.fg1,
+                      tabular: true)),
               const SizedBox(height: 8),
               _UsageRow(
                   limitWindowLabel(r) == '7d'
@@ -1004,7 +1019,9 @@ extension _RailPages on _SessionRailState {
                         Text(v,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: mono(12.5, color: AppColors.fg1)),
+                            style: sans(13,
+                                weight: W.label,
+                                color: AppColors.fg1)),
                         Text(l, style: sans(11, color: AppColors.fg4)),
                       ]),
                 ),
@@ -1059,66 +1076,100 @@ extension _RailPages on _SessionRailState {
   Widget _checkpointRow(Checkpoint c, bool first, bool last) {
     final armed = _armedRewind == c.id;
     final t = DateTime.tryParse(c.createdAt);
-    final r = Radius.circular(R.of(13));
-    final sm = Radius.circular(R.of(5));
+    final when =
+        t == null ? '' : relativeTime(t.millisecondsSinceEpoch ~/ 1000);
+    // A timeline: one rail down the left, a node per checkpoint, the newest
+    // lit. Each row is the place files can return to.
+    final node = first ? AppColors.accent : AppColors.fg4;
+    Widget seg(bool show) => Expanded(
+        child: Container(
+            width: 1.5, color: show ? AppColors.border2 : Colors.transparent));
     return Padding(
-      padding: EdgeInsets.only(top: first ? 10 : 2),
+      padding: EdgeInsets.only(top: first ? 6 : 0),
       child: Material(
-        color: armed ? AppColors.surface3 : Grouped.row,
-        borderRadius:
-            BorderRadius.vertical(top: first ? r : sm, bottom: last ? r : sm),
+        color: armed ? AppColors.surface2 : Colors.transparent,
+        borderRadius: BorderRadius.circular(R.of(10)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _set(() => _armedRewind = armed ? null : c.id),
           hoverColor: AppColors.fg1.withValues(alpha: 0.04),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    AppIcon('history', size: 12, color: AppColors.fg4),
-                    const SizedBox(width: 6),
-                    Text(
-                        t == null
-                            ? ''
-                            : relativeTime(t.millisecondsSinceEpoch ~/ 1000),
-                        style: mono(11.5, color: AppColors.fg4)),
-                  ]),
-                  const SizedBox(height: 3),
-                  Text(c.label.isEmpty ? c.id : c.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(13, height: 1.4, color: AppColors.fg1)),
-                  Reveal(
-                    show: armed,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: 8),
-                        Text('Restore here? Files return to this point.',
-                            style: sans(12, color: AppColors.fg3)),
-                        const SizedBox(height: 8),
-                        Row(children: [
-                          const Spacer(),
-                          Btn('Cancel',
-                              small: true,
-                              variant: BtnVariant.surface,
-                              onTap: () => _set(() => _armedRewind = null)),
-                          const SizedBox(width: 6),
-                          Btn('Restore', small: true, onTap: () {
-                            if (widget.onRewindNow != null) {
-                              _go(null);
-                              widget.onRewindNow!(c);
-                            } else {
-                              widget.onCheckpoints?.call();
-                            }
-                          }),
-                        ]),
-                      ],
+          child: IntrinsicHeight(
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                width: 28,
+                child: Column(children: [
+                  SizedBox(height: 14, child: Column(children: [seg(!first)])),
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: first ? node : Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: node, width: 1.5),
                     ),
                   ),
+                  seg(!last),
                 ]),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 9, 12, 12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(c.label.isEmpty ? c.id : c.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: sans(13.5,
+                                    weight: W.label,
+                                    height: 1.35,
+                                    color: AppColors.fg1)),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(when,
+                              style: sans(12,
+                                  color: AppColors.fg4, tabular: true)),
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(
+                            '${first ? 'Latest  ·  ' : ''}After message ${c.messageIndex + 1}',
+                            style: sans(12, color: AppColors.fg3)),
+                        Reveal(
+                          show: armed,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 8),
+                              Text('Restore here? Files return to this point.',
+                                  style: sans(12, color: AppColors.fg3)),
+                              const SizedBox(height: 8),
+                              Row(children: [
+                                const Spacer(),
+                                Btn('Cancel',
+                                    small: true,
+                                    variant: BtnVariant.surface,
+                                    onTap: () =>
+                                        _set(() => _armedRewind = null)),
+                                const SizedBox(width: 6),
+                                Btn('Restore', small: true, onTap: () {
+                                  if (widget.onRewindNow != null) {
+                                    _go(null);
+                                    widget.onRewindNow!(c);
+                                  } else {
+                                    widget.onCheckpoints?.call();
+                                  }
+                                }),
+                              ]),
+                            ],
+                          ),
+                        ),
+                      ]),
+                ),
+              ),
+            ]),
           ),
         ),
       ),
@@ -1338,7 +1389,7 @@ extension _RailPages on _SessionRailState {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
                 decoration: BoxDecoration(
-                    color: AppColors.fg1.withValues(alpha: 0.05),
+                    color: AppColors.surface2,
                     borderRadius: BorderRadius.circular(R.of(8))),
                 child: field(_wakeSched, 'weekdays 09:00',
                     mono(12, color: AppColors.fg1)),

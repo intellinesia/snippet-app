@@ -257,9 +257,9 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: padding ?? EdgeInsets.all(S.s16),
         decoration: BoxDecoration(
-          color: kMobile ? AppColors.surface1 : Grouped.row,
-          borderRadius:
-              BorderRadius.circular(kMobile ? R.lg : Grouped.radiusEnd),
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(R.lg),
+          border: kMobile ? null : Border.all(color: AppColors.line),
         ),
         child: child,
       );
@@ -339,7 +339,7 @@ class _ChartCardState extends State<_ChartCard> {
                   style: sans(12, color: AppColors.fg3)),
               SizedBox(height: S.s2),
               Text(fmtSi(hovered?.total ?? chartTotal),
-                  style: mono(22, weight: FontWeight.w500, height: 1.2, color: AppColors.fg1)),
+                  style: sans(26, weight: W.title, height: 1.2, color: AppColors.fg1, tabular: true)),
               SizedBox(height: S.s2),
               Text(range, style: sans(12, color: AppColors.fg4)),
             ]),
@@ -369,7 +369,7 @@ class _ChartCardState extends State<_ChartCard> {
                   hover: _hover,
                   axis: axis,
                   grid: AppColors.line,
-                  label: mono(10.5, color: AppColors.fg4),
+                  label: sans(11, color: AppColors.fg4, tabular: true),
                   hoverFill: AppColors.tint1,
                 ),
               ),
@@ -381,14 +381,14 @@ class _ChartCardState extends State<_ChartCard> {
           padding: const EdgeInsets.only(left: 40),
           child: Row(children: [
             Text(_bucketLabel(buckets.first.start).replaceFirst('Week of ', ''),
-                style: mono(10.5, color: AppColors.fg4)),
+                style: sans(11, color: AppColors.fg4, tabular: true)),
             const Spacer(),
             if (buckets.length > 2)
               Text(_bucketLabel(buckets[buckets.length ~/ 2].start).replaceFirst('Week of ', ''),
-                  style: mono(10.5, color: AppColors.fg4)),
+                  style: sans(11, color: AppColors.fg4, tabular: true)),
             const Spacer(),
             Text(_bucketLabel(buckets.last.start).replaceFirst('Week of ', ''),
-                style: mono(10.5, color: AppColors.fg4)),
+                style: sans(11, color: AppColors.fg4, tabular: true)),
           ]),
         ),
         if (colours.isNotEmpty) ...[
@@ -574,20 +574,20 @@ class _Breakdown extends StatelessWidget {
     Widget row(String item, int tokens, int calls,
         {bool group = false, bool header = false}) {
       final style = header
-          ? sans(12, color: AppColors.fg4)
+          ? sans(12, weight: W.label, color: AppColors.fg3)
           : group
-              ? sans(13, weight: FontWeight.w500, color: AppColors.fg1)
+              ? sans(13.5, weight: W.label, color: AppColors.fg1)
               : sans(13, color: AppColors.fg2);
-      final num = header ? style : mono(13, color: group ? AppColors.fg1 : AppColors.fg2);
+      final num = header ? style : sans(13, weight: group ? W.label : W.body, color: group ? AppColors.fg1 : AppColors.fg2, tabular: true);
       final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
       final tokensW = largeText ? 128.0 : (kMobile ? 64.0 : 96.0);
       final callsW = largeText ? 88.0 : (kMobile ? 44.0 : 72.0);
       final shareW = largeText ? 92.0 : (kMobile ? 48.0 : 64.0);
       return Container(
-        constraints: BoxConstraints(minHeight: header ? 32 : 36),
-        padding: EdgeInsets.only(left: group || header ? S.s12 : S.s24, right: S.s12, top: 6, bottom: 6),
+        constraints: BoxConstraints(minHeight: header ? 34 : 44),
+        padding: EdgeInsets.only(left: group || header ? 16 : 30, right: 16, top: 6, bottom: 6),
         decoration: BoxDecoration(
-          color: group ? AppColors.tint1 : null,
+          color: header ? Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5) : null,
           border: header ? null : Border(top: BorderSide(color: AppColors.line)),
         ),
         child: Row(children: [
@@ -604,12 +604,12 @@ class _Breakdown extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: EdgeInsets.only(left: S.s4, bottom: S.s8),
-        child: Text('Breakdown', style: sans(13, weight: FontWeight.w500, color: AppColors.fg1)),
+        child: Text('Breakdown', style: sans(13.5, weight: W.label, color: AppColors.fg1)),
       ),
       _Card(
         padding: EdgeInsets.zero,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(Grouped.radiusEnd),
+          borderRadius: BorderRadius.circular(R.lg),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             row('Item', 0, 0, header: true),
             if (providers.isEmpty)

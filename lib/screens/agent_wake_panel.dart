@@ -38,14 +38,18 @@ Future<void> showAgentWakeSettings(
     final edit = AgentWakeEdit();
     nav.push(
         'Wakes and reporting',
-        (_) => AgentWakePanel(
-            client: client,
-            owner: owner,
-            name: name,
-            onChanged: onChanged,
-            wakeName: wakeName,
-            create: create,
-            edit: edit),
+        (_) => Padding(
+              // Sits 12 in from the panel edge, like the panel's own cards.
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+              child: AgentWakePanel(
+                  client: client,
+                  owner: owner,
+                  name: name,
+                  onChanged: onChanged,
+                  wakeName: wakeName,
+                  create: create,
+                  edit: edit),
+            ),
         actions: [
           ListenableBuilder(
             listenable: edit,
@@ -744,8 +748,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           ],
           Expanded(
               child: Text(text,
-                  style:
-                      sans(13, weight: FontWeight.w600, color: AppColors.fg1))),
+                  style: sans(13.5, weight: W.label, color: AppColors.fg1))),
           if (trailing != null) trailing,
         ]),
       );
@@ -778,7 +781,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         key: key,
         label: label,
         trailing: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: kMobile ? 200 : 240),
+          constraints: BoxConstraints(maxWidth: kMobile ? 200 : 170),
           child: Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

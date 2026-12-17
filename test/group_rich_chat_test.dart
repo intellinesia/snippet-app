@@ -333,7 +333,8 @@ void main() {
       final head = tester.getTopLeft(find.byType(GroupPostHeader)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      expect(body - head, kSoftIndent);
+      // The agent's words sit in a bubble that starts at x+36, padded 14.
+      expect(body - head, kSoftIndent + 14);
       expect(choices - head, kSoftIndent);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;

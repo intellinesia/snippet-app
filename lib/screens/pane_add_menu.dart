@@ -194,6 +194,25 @@ class _PanePillState extends State<PanePill> {
   bool _hover = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.active) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(PanePill old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _reveal();
+  }
+
+  /// A crowded strip scrolls; the active tab always scrolls into view.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || Scrollable.maybeOf(context) == null) return;
+        Scrollable.ensureVisible(context,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      });
+
+  @override
   Widget build(BuildContext context) => MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
@@ -202,46 +221,66 @@ class _PanePillState extends State<PanePill> {
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: Container(
-            height: PaneRow.pill,
-            padding:
-                EdgeInsets.fromLTRB(10, 0, widget.onClose == null ? 12 : 4, 0),
-            decoration: BoxDecoration(
-              color: widget.active
-                  ? PaneRow.plate
-                  : _hover
+          // Second-level tab: text on the panel with an accent underline
+          // on the row's bottom edge, so it never reads as a window tab.
+          child: SizedBox(
+            height: PaneRow.height,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(
+                height: PaneRow.pill,
+                padding: EdgeInsets.fromLTRB(
+                    10, 0, widget.onClose == null ? 12 : 4, 0),
+                decoration: BoxDecoration(
+                  color: !widget.active && _hover
                       ? AppColors.hoverPlate
                       : null,
-              borderRadius: BorderRadius.circular(PaneRow.radius),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              widget.leading ??
-                  AppIcon(widget.icon,
-                      size: PaneRow.icon,
-                      color: widget.active
-                          ? AppColors.fg2
-                          : Color.lerp(AppColors.fg3, AppColors.fg4, 0.2)!),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(PaneRow.label,
-                        color: widget.active
-                            ? PaneRow.labelOn
-                            : Color.lerp(AppColors.fg3, AppColors.fg4, 0.2)!)),
-              ),
-              if (widget.onClose != null) ...[
-                const SizedBox(width: 2),
-                Opacity(
-                  opacity: widget.active || _hover ? 1 : 0,
-                  child: IconBtn('x',
-                      size: 20,
-                      iconSize: 11,
-                      tooltip: 'Close tab',
-                      onTap: widget.onClose),
+                  borderRadius: BorderRadius.circular(PaneRow.radius),
                 ),
-              ],
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  widget.leading ??
+                      AppIcon(widget.icon,
+                          size: PaneRow.icon,
+                          color: widget.active
+                              ? AppColors.fg1
+                              : Color.lerp(
+                                  AppColors.fg3, AppColors.fg4, 0.2)!),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(PaneRow.label,
+                            weight: widget.active ? W.label : W.body,
+                            color: widget.active
+                                ? AppColors.fg1
+                                : Color.lerp(
+                                    AppColors.fg3, AppColors.fg4, 0.2)!)),
+                  ),
+                  if (widget.onClose != null) ...[
+                    const SizedBox(width: 2),
+                    Opacity(
+                      opacity: widget.active || _hover ? 1 : 0,
+                      child: IconBtn('x',
+                          size: 20,
+                          iconSize: 11,
+                          tooltip: 'Close tab',
+                          onTap: widget.onClose),
+                    ),
+                  ],
+                ]),
+              ),
+              if (widget.active)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 0,
+                  height: 2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: AppColors.accent,
+                        borderRadius: BorderRadius.circular(1)),
+                  ),
+                ),
             ]),
           ),
         ),

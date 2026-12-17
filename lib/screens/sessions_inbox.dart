@@ -206,27 +206,53 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   List<Widget> _section(_Group group, List<SessionInfo> all,
       {required bool first}) {
     // Long histories stay cheap: the count is real, the rows stop at 60.
-    final rows = all.take(60);
+    final rows = all.take(60).toList();
+    // Each group is one card: a header, then rows split by hairlines, the
+    // same container Home uses.
+    final edge = group == _Group.needsYou
+        ? Color.lerp(AppColors.border, AppColors.run, 0.35)!
+        : AppColors.border;
     return [
       Padding(
-        // Rows pad their content by 8; headers use the same inset so the
-        // 22pt mark columns and the labels/titles line up down the list.
-        padding: EdgeInsets.fromLTRB(8, first ? 8 : 18, 8, 6),
-        child: Row(children: [
-          SizedBox(width: 22, child: Center(child: _groupMark(group))),
-          const SizedBox(width: 4),
-          Text(group.label,
-              style: sans(12.5, weight: W.label, color: AppColors.fg2)),
-          const SizedBox(width: 8),
-          Text('${all.length}', style: sans(12, color: AppColors.fg4)),
-        ]),
-      ),
-      for (final s in rows)
-        SessionInboxRow(
-          session: s,
-          agentName: _names[s.displayAgentId] ?? '',
-          onTap: () => widget.onOpen(s),
+        padding: EdgeInsets.only(top: first ? 8 : 16),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.lg),
+            border: Border.all(color: edge),
+          ),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              // Rows pad their content by 8; the header uses the same
+              // inset so the mark column and the titles line up.
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+              child: Row(children: [
+                SizedBox(width: 24, child: Center(child: _groupMark(group))),
+                const SizedBox(width: 8),
+                Text(group.label,
+                    style: sans(13, weight: W.label, color: AppColors.fg1)),
+                const SizedBox(width: 8),
+                Text('${all.length}',
+                    style: sans(12, color: AppColors.fg4, tabular: true)),
+              ]),
+            ),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Container(height: 1, color: AppColors.border),
+                ),
+              SessionInboxRow(
+                session: rows[i],
+                agentName: _names[rows[i].displayAgentId] ?? '',
+                onTap: () => widget.onOpen(rows[i]),
+              ),
+            ],
+          ]),
         ),
+      ),
     ];
   }
 
@@ -235,7 +261,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
             width: 7,
             height: 7,
             decoration:
-                BoxDecoration(color: AppColors.accent, shape: BoxShape.circle)),
+                BoxDecoration(color: AppColors.run, shape: BoxShape.circle)),
         _Group.running => AppIcon('activity', size: 13, color: AppColors.fg3),
         _Group.recent => AppIcon('clock', size: 13, color: AppColors.fg3),
       };
@@ -344,8 +370,9 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
         key: const ValueKey('session-needs-dot'),
         width: 7,
         height: 7,
+        // Amber is the one "needs you" colour across the app.
         decoration:
-            BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+            BoxDecoration(color: AppColors.run, shape: BoxShape.circle),
       );
     }
     if (sessionBusy(s)) return Spinner(size: 11, color: AppColors.fg3);
@@ -372,26 +399,26 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            height: 32,
+            height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: _hover ? AppColors.hoverPlate : Colors.transparent,
-              borderRadius: BorderRadius.circular(PaneRow.radius),
+              color: _hover ? AppColors.surface2 : Colors.transparent,
+              borderRadius: BorderRadius.circular(R.card),
             ),
             child: Row(children: [
               SizedBox(
-                  width: 22,
+                  width: 24,
                   child: Center(
                       child: ClipOval(
                           child: AgentMochi(s.displayAgentId ?? 'snippet',
-                              size: rowAvatarSize(32))))),
-              const SizedBox(width: 4),
+                              size: 24)))),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 4,
                 child: Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(13, color: PaneRow.labelOn)),
+                    style: sans(13.5, weight: W.label, color: AppColors.fg1)),
               ),
               if (summary.isNotEmpty) ...[
                 const SizedBox(width: 12),
@@ -400,7 +427,7 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
                   child: Text(summary,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(12.5, color: AppColors.fg4)),
+                      style: sans(12.5, color: AppColors.fg3)),
                 ),
               ] else
                 const Spacer(flex: 5),
