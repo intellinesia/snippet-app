@@ -37,6 +37,7 @@ import 'file_viewer.dart';
 import 'mobile_chrome.dart';
 import '../mobile_kit.dart' show MkIconButton, kAndroidLook;
 import '../tap_detector.dart';
+import '../clock.dart';
 
 const _textExts = {
   'txt',
@@ -1176,9 +1177,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
   String _when(int seconds) {
     if (seconds <= 0) return '';
     final t = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-    final hh = t.hour.toString().padLeft(2, '0');
-    final mm = t.minute.toString().padLeft(2, '0');
-    return '${t.day}/${t.month} $hh:$mm';
+    return '${t.day}/${t.month} ${wallClock(t)}';
   }
 
   void _openInBrowser() {

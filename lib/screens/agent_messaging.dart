@@ -1414,7 +1414,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   static DateTime? _eventTime(CoordinationEvent e) =>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
-  static String _clockLabel(DateTime t) => clock12(t);
+  static String _clockLabel(DateTime t) => wallClock(t);
 
   static Widget _stampLine(DateTime at) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))

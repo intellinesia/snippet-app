@@ -5,6 +5,7 @@ import '../../motion_routes.dart';
 import '../../solar_icons.dart';
 
 import '../../api.dart';
+import '../../clock.dart';
 import '../../markdown_preview.dart';
 import '../../mobile_kit/controls.dart' show MkSheetGlass, kIPhoneLook;
 import '../../models.dart';
@@ -172,8 +173,7 @@ class _TaskSheetState extends State<TaskSheet> {
   static String _hhmm(String iso) {
     final at = DateTime.tryParse(iso)?.toLocal();
     if (at == null) return '';
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(at.hour)}:${two(at.minute)}';
+    return wallClock(at);
   }
 
   @override

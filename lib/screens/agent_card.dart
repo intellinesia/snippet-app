@@ -115,7 +115,7 @@ String agentRowTime(DateTime? at, {DateTime? now}) {
     'Dec'
   ];
   if (at.year == n.year && at.month == n.month && at.day == n.day) {
-    return clock12(at);
+    return wallClock(at);
   }
   if (n.difference(at).inDays < 7) {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -143,7 +143,7 @@ String agentRowClock(DateTime? at, {DateTime? now}) {
   at = at.toLocal();
   final n = (now ?? DateTime.now()).toLocal();
   final today = at.year == n.year && at.month == n.month && at.day == n.day;
-  return today ? '' : clock12(at);
+  return today ? '' : wallClock(at);
 }
 
 /// One agent on the phone's Agents page, in the Lead card's shape:

@@ -12,6 +12,7 @@ import '../transcript.dart'
 import '../tap_detector.dart';
 import 'spec_bar.dart';
 import 'lanes.dart' show laneSections, openLaneView;
+import '../clock.dart';
 
 /// Human-readable checkpoint timestamp ('Today · 3:04 PM').
 ///
@@ -26,12 +27,7 @@ String formatCheckpointDate(String raw) {
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(parsed.year, parsed.month, parsed.day);
   final daysAgo = today.difference(day).inDays;
-  final hour = parsed.hour == 0
-      ? 12
-      : (parsed.hour > 12 ? parsed.hour - 12 : parsed.hour);
-  final minute = parsed.minute.toString().padLeft(2, '0');
-  final meridiem = parsed.hour >= 12 ? 'PM' : 'AM';
-  final time = '$hour:$minute $meridiem';
+  final time = wallClock(parsed);
 
   if (daysAgo == 0) return 'Today · $time';
   if (daysAgo == 1) return 'Yesterday · $time';
@@ -425,7 +421,7 @@ class _DeskLanesState extends State<_DeskLanes> {
     final t = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
     final now = DateTime.now();
     if (t.year == now.year && t.month == now.month && t.day == now.day) {
-      return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+      return wallClock(t);
     }
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     return days[t.weekday - 1];

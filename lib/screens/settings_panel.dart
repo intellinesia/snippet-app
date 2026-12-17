@@ -15,6 +15,7 @@ import '../settings_form.dart';
 import '../settings_target.dart';
 import '../inline_flow.dart';
 import '../store.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'add_instance.dart';
@@ -522,7 +523,9 @@ class SettingsPanelState extends State<SettingsPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
-                    width: 210,
+                    width: scaledChrome(context, 210)
+                        .clamp(210.0, 320.0)
+                        .toDouble(),
                     decoration: BoxDecoration(
                       color: AppColors.tint1,
                       border: Border(right: BorderSide(color: AppColors.line)),
@@ -1012,7 +1015,7 @@ class SettingsPanelState extends State<SettingsPanel> {
             _deskSectionKey.currentState?.resetTransient();
           },
           child: Container(
-            height: 34,
+            height: scaledChrome(context, 34),
             padding: EdgeInsets.symmetric(horizontal: S.of(10)),
             child: Row(children: [
               AppIcon(icon,

@@ -14,6 +14,7 @@ import '../widgets.dart';
 import 'session_list_row.dart';
 import 'shell_nav.dart' show sessionBusy;
 import '../tap_detector.dart';
+import '../clock.dart';
 
 /// The agent's character colour, for the approval card and the stage.
 Color heroAgentColor(String agentId) {
@@ -38,12 +39,11 @@ String heroWakeIn(int unixSec, {DateTime? now}) {
 String _clock(int unixSec, {DateTime? now}) {
   final t = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
   final n = now ?? DateTime.now();
-  final hh = t.hour.toString().padLeft(2, '0');
-  final mm = t.minute.toString().padLeft(2, '0');
+  final hm = wallClock(t);
   final today = t.year == n.year && t.month == n.month && t.day == n.day;
-  if (today || t.difference(n).inHours < 24) return '$hh:$mm';
+  if (today || t.difference(n).inHours < 24) return hm;
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return '${days[t.weekday - 1]} $hh:$mm';
+  return '${days[t.weekday - 1]} $hm';
 }
 
 /// The phone home hero: the team stage, what needs you, and what is moving.

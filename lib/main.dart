@@ -12,6 +12,7 @@ import 'notifications.dart';
 import 'notification_popovers.dart';
 import 'android_reconciliation.dart';
 import 'platform.dart';
+import 'clock.dart';
 import 'screens/adaptive_home.dart';
 import 'text_size.dart';
 import 'theme.dart';
@@ -56,6 +57,9 @@ void main() async {
     await ThemeManager.instance.init();
   } catch (_) {}
   await TextSize.instance.load();
+  try {
+    await ClockFormat.instance.sync();
+  } catch (_) {}
   await Drafts.instance.init();
   await Pins.instance.load();
   try {
@@ -92,17 +96,23 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ThemeManager.instance.addListener(_onThemeChange);
+    ClockFormat.instance.addListener(_onClockFormatChange);
     reportForeground(true);
   }
 
   @override
   void dispose() {
     ThemeManager.instance.removeListener(_onThemeChange);
+    ClockFormat.instance.removeListener(_onClockFormatChange);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   String? _tokens;
+
+  void _onClockFormatChange() {
+    if (mounted) setState(() {});
+  }
 
   void _onThemeChange() {
     if (!mounted) return;
@@ -119,8 +129,19 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeMetrics() {
+    ClockFormat.instance.sync();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    ClockFormat.instance.sync();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final fg = state == AppLifecycleState.resumed;
+    if (fg) ClockFormat.instance.sync();
     Diag.lifecycle(state);
     reportForeground(fg);
   }

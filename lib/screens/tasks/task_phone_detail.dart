@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../clock.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
@@ -331,8 +332,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   static String _hhmm(String iso) {
     final at = DateTime.tryParse(iso)?.toLocal();
     if (at == null) return '';
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(at.hour)}:${two(at.minute)}';
+    return wallClock(at);
   }
 
   Widget _body(TaskItem t) {

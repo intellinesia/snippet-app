@@ -296,9 +296,9 @@ void main() {
         at('3', 3, 'agent', todayLater),
       ]),
     );
-    expect(find.text('Yesterday 10:15 pm'), findsOneWidget);
-    expect(find.text('Today 9:00 am'), findsOneWidget);
-    expect(find.text('Today 9:20 am'), findsOneWidget);
+    expect(find.text('Yesterday 22:15'), findsOneWidget);
+    expect(find.text('Today 09:00'), findsOneWidget);
+    expect(find.text('Today 09:20'), findsOneWidget);
     final rows = t.widgetList<ChatBubble>(find.byType(ChatBubble)).toList();
     expect(rows, hasLength(3));
     expect(rows.every((r) => r.tail), isTrue);

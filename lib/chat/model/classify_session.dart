@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
 import '../../needs_you.dart' show modelErrorIsLatest;
@@ -648,7 +649,7 @@ String? decisionDenialLine(Map<String, dynamic> e) {
   var time = '';
   if (at > 0) {
     final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000).toLocal();
-    time = '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+    time = wallClock(dt);
   }
   final rawSummary = _s(e['summary']).trim();
   final summary = rawSummary.isEmpty

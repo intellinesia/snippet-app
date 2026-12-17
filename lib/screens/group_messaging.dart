@@ -52,6 +52,7 @@ import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
+import '../clock.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -1666,9 +1667,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 ? '${t.day} ${_months[t.month - 1]}'
                 : '${t.day} ${_months[t.month - 1]} ${t.year}',
           };
-    final hour = t.hour.toString().padLeft(2, '0');
-    final minute = t.minute.toString().padLeft(2, '0');
-    return (day, '$hour:$minute');
+    return (day, wallClock(t));
   }
 
   ({

@@ -134,7 +134,7 @@ String _timeLabel(DateTime at) {
   final sameDay = local.year == now.year &&
       local.month == now.month &&
       local.day == now.day;
-  if (sameDay) return clock12(local);
+  if (sameDay) return wallClock(local);
   const months = [
     'Jan',
     'Feb',
@@ -150,7 +150,7 @@ String _timeLabel(DateTime at) {
     'Dec'
   ];
   final date = '${local.day} ${months[local.month - 1]}';
-  return '$date, ${clock12(local)}';
+  return '$date, ${wallClock(local)}';
 }
 
 String receiptTimeLabel(DateTime at) => _timeLabel(at);
