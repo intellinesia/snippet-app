@@ -57,6 +57,7 @@ class Fake extends DaemonClient {
     String? replyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     sent.add(body);
     return CoordinationEvent.fromJson(<String, dynamic>{});

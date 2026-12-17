@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../media_views.dart' show SentAttachmentMedia;
 import '../../swr.dart';
 import '../../coordination/coordination_thread_state.dart';
 import '../../glass.dart';
@@ -2402,7 +2403,30 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           itemBuilder: (_, i) {
             final e = events[i];
             final mine = e.actorKind == 'human';
-            final body = e.payload['body']?.toString() ?? '';
+            final raw = e.payload['body']?.toString() ?? '';
+            final body = hideAttachmentMarkers(raw).trim();
+            final field = e.payload['attachments'];
+            final align =
+                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+            final media = SentAttachmentMedia.hasAttachments(raw, field: field)
+                ? SentAttachmentMedia(
+                    client: widget.client,
+                    text: raw,
+                    attachments: field,
+                    crossAxisAlignment: align,
+                  )
+                : null;
+            // Attachments sit above the text, outside its bubble.
+            Widget withMedia(Widget text) => media == null
+                ? text
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: align,
+                    children: [
+                      media,
+                      if (body.isNotEmpty) ...[SizedBox(height: S.s6), text],
+                    ],
+                  );
             final verdictLine = _verdictLine(e);
             if (verdictLine != null) {
               return Padding(
@@ -2413,7 +2437,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
               );
             }
-            if (body.trim().isEmpty) return const SizedBox.shrink();
+            if (body.isEmpty && media == null) return const SizedBox.shrink();
             if (kMobile) {
               final md = MarkdownBody(
                 data: body,
@@ -2430,7 +2454,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   padding: EdgeInsets.only(left: S.of(48), bottom: S.of(14)),
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: Container(
+                    child: withMedia(Container(
                       padding: EdgeInsets.fromLTRB(
                           S.of(15), S.of(10), S.of(15), S.of(11)),
                       decoration: BoxDecoration(
@@ -2445,7 +2469,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                             : BorderRadius.circular(R.of(20)),
                       ),
                       child: _addressed(e, md),
-                    ),
+                    )),
                   ),
                 );
               }
@@ -2460,7 +2484,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       _speaker(e, 13),
                     ]),
                     SizedBox(height: S.s6),
-                    md,
+                    withMedia(md),
                   ],
                 ),
               );
@@ -2470,7 +2494,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 alignment: Alignment.centerRight,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 480),
-                  child: Container(
+                  child: withMedia(Container(
                     margin: EdgeInsets.only(bottom: S.of(10)),
                     padding:
                         EdgeInsets.symmetric(horizontal: S.s12, vertical: S.s8),
@@ -2491,7 +2515,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                             openMarkdownLink(href, context),
                       ),
                     ),
-                  ),
+                  )),
                 ),
               );
             }
@@ -2506,7 +2530,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     _speaker(e, 12),
                   ]),
                   SizedBox(height: S.of(5)),
-                  MarkdownBody(
+                  withMedia(MarkdownBody(
                     data: body,
                     selectable: true,
                     styleSheet: markdownStyle(context),
@@ -2514,7 +2538,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     builders: {'pre': PreBlockBuilder(), ...refBuilders},
                     onTapLink: (txt, href, title) =>
                         openMarkdownLink(href, context),
-                  ),
+                  )),
                 ],
               ),
             );

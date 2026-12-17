@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'solar_icons.dart';
 
+import 'chat/attachment_model.dart';
 import 'chat/message_focus_overlay.dart';
 import 'emoji_text.dart';
 import 'media_views.dart';
@@ -138,14 +139,15 @@ Map<String, List<ReactionGroup>> groupMessageReactions(
   return out;
 }
 
-String quotePreviewText(String raw) {
+/// [field] is the event's `attachments` field, used when no text is left.
+String quotePreviewText(String raw, {Object? field}) {
   final (_, body) = splitPastedBlocks(raw);
   final clean = hideAttachmentMarkers(body).trim();
   if (clean.isNotEmpty) {
     return clean.replaceAll(RegExp(r'\s+'), ' ');
   }
-  final items = parseSentAttachments(raw);
-  if (items.isNotEmpty) return 'Attachment';
+  final items = messageAttachments(field, raw);
+  if (items.isNotEmpty) return items.first.label;
   return raw.trim();
 }
 

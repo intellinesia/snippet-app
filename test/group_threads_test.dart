@@ -479,7 +479,7 @@ void main() {
     });
 
     testWidgets(
-        'sending a confirmed voice note uploads it and posts the marker',
+        'sending a confirmed voice note uploads it and posts it attached',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -522,10 +522,8 @@ void main() {
 
       expect(client.uploads, hasLength(1));
       expect(client.posted, hasLength(1));
-      expect(
-        client.posted.single.body,
-        contains('[attached file — read it at this exact path:'),
-      );
+      expect(client.postedAttachments.single.kind, 'audio');
+      expect(client.postedAttachments.single.path, startsWith('/tmp/uploads/'));
       expect(voice.hasTake, isFalse);
 
       await tester.pumpWidget(const SizedBox());
@@ -957,6 +955,7 @@ class _GroupClient extends DaemonClient {
   _GroupClient(this.thread) : super('https://daemon.invalid', 'test-token');
   List<CoordinationEvent> thread;
   final List<({String? name, int length})> uploads = [];
+  final List<MessageAttachment> postedAttachments = [];
   final List<({String groupId, String body, List<String>? mentions})> posted =
       [];
   int groupEventsCalls = 0;
@@ -990,8 +989,10 @@ class _GroupClient extends DaemonClient {
     String? inReplyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     posted.add((groupId: id, body: body, mentions: mentions));
+    postedAttachments.addAll(attachments);
     final ev = CoordinationEvent.fromJson({
       'event_id': 'posted-${posted.length}',
       'sequence': thread.length + 1,

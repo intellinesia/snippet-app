@@ -241,7 +241,8 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         // user said; show it as a quiet aside instead of a user bubble.
         add(isDeskStatusPing(visibleText)
             ? AgentReplyItem(key, idx, visibleText, quiet: true)
-            : UserTurnItem(key, idx, visibleText));
+            : UserTurnItem(key, idx, visibleText,
+                attachments: e['attachments']));
       case 'assistant_text':
         var reply = _s(e['text']).trim();
         if (idx + 1 < events.length &&

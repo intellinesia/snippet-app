@@ -1169,14 +1169,10 @@ class _Attachment {
 
   bool get ready => remotePath != null || pastedText != null;
 
-  /// How this attachment is referenced in the outgoing message.
-  String get marker {
-    final pasted = pastedText;
-    if (pasted != null) return pastedTextBlock(pasted);
-    return isImage
-        ? '[attached image — call view_image on this exact path to see it: $remotePath]'
-        : '[attached file — read it at this exact path: $remotePath]';
-  }
+  /// The uploaded file as an `attachments` entry; null for pasted text.
+  MessageAttachment? get file => pastedText != null || remotePath == null
+      ? null
+      : MessageAttachment.local(remotePath!, name: name);
 }
 
 class _SessionActionsPanel extends StatefulWidget {

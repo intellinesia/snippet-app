@@ -625,12 +625,8 @@ class _SessionScreenState extends State<SessionScreen>
 
   void _retirePendingAlreadyEchoed(List<Map<String, dynamic>> events) {
     if (_pending.isEmpty) return;
-    Iterable<String> attachmentPaths(String text) => RegExp(
-          r'\[attached (?:image|file) —[^\]]*exact path(?: to view it)?: ([^\]]+)\]',
-        )
-            .allMatches(text)
-            .map((m) => m.group(1)?.trim() ?? '')
-            .where((path) => path.isNotEmpty);
+    Iterable<String> attachmentPaths(String text) =>
+        parseAttachmentMarkers(text).map((a) => a.path);
     final echoed = <String>{};
     final echoedAttachments = <String>{};
     for (final e in events) {
@@ -728,7 +724,10 @@ class _SessionScreenState extends State<SessionScreen>
       _lastInput = draft.text;
     }
     if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      _attachments.addAll(draft.attachments.map(_Attachment.fromDraft));
+      _attachments.addAll([
+        ...draft.attachments.where((d) => d.pastedText == null).take(1),
+        ...draft.attachments.where((d) => d.pastedText != null),
+      ].map(_Attachment.fromDraft));
     }
     _savedAttachmentIds =
         _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');

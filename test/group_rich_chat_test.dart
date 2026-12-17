@@ -27,7 +27,13 @@ class _RichFakeClient extends DaemonClient {
   _RichFakeClient(this.thread) : super('https://daemon.invalid', 'test-token');
 
   final List<CoordinationEvent> thread;
-  final List<({String groupId, String body, String? inReplyTo})> groupPosts =
+  final List<
+      ({
+        String groupId,
+        String body,
+        String? inReplyTo,
+        List<MessageAttachment> attachments
+      })> groupPosts =
       [];
   final List<({String to, String body, String? replyTo})> directSent = [];
   final List<({String? name, int length})> uploads = [];
@@ -64,8 +70,14 @@ class _RichFakeClient extends DaemonClient {
     String? inReplyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
-    groupPosts.add((groupId: id, body: body, inReplyTo: inReplyTo));
+    groupPosts.add((
+      groupId: id,
+      body: body,
+      inReplyTo: inReplyTo,
+      attachments: attachments
+    ));
     final ev = CoordinationEvent.fromJson({
       'event_id': 'gp-${groupPosts.length}',
       'sequence': thread.length + 1,
@@ -94,6 +106,7 @@ class _RichFakeClient extends DaemonClient {
     String? replyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     directSent.add((to: toAgentId, body: body, replyTo: replyTo));
     final ev = CoordinationEvent.fromJson({
@@ -458,7 +471,7 @@ void main() {
   });
 
   group('Group composer attachments', () {
-    testWidgets('picked file shows tile in group composer and posts marker',
+    testWidgets('picked file shows tile in group composer and posts attachment',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       tester.view.physicalSize = const Size(900, 700);
@@ -513,17 +526,16 @@ void main() {
       }
 
       expect(client.groupPosts, hasLength(1));
+      expect(client.groupPosts.single.body, isEmpty);
       expect(
-        client.groupPosts.single.body,
-        contains(
-            '[attached file — read it at this exact path: /tmp/uploads/notes.txt]'),
-      );
+          client.groupPosts.single.attachments.single.toSend(),
+          {'path': '/tmp/uploads/notes.txt'});
       expect(find.byType(ComposerAttachmentTile), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('picked image posts view_image marker', (tester) async {
+    testWidgets('picked image posts an image attachment', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       tester.view.physicalSize = const Size(900, 700);
       tester.view.devicePixelRatio = 1;
@@ -643,11 +655,8 @@ void main() {
       }
 
       expect(client.groupPosts, hasLength(1));
-      expect(
-        client.groupPosts.single.body,
-        contains(
-            '[attached image — call view_image on this exact path to see it: /tmp/uploads/shot.png]'),
-      );
+      final sent = client.groupPosts.single.attachments.single;
+      expect((sent.path, sent.kind), ('/tmp/uploads/shot.png', 'image'));
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

@@ -1394,14 +1394,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final sentAttachments = _attachments.readyDrafts();
     CoordinationEvent? replyTarget;
     try {
-      var body = typed;
-      final extraMarkers = <String>[
-        ..._attachments.markers(),
-      ];
-      if (extraMarkers.isNotEmpty) {
-        final joined = extraMarkers.join('\n\n');
-        body = body.isEmpty ? joined : '$body\n\n$joined';
-      }
+      final body = _attachments.bodyWith(typed);
+      final files = _attachments.outgoing();
       final mentions = extractGroupMentions(_input.text, _mentionIds);
       replyTarget = _replyTo;
       SendFlight.arm(_inputFieldKey);
@@ -1414,6 +1408,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         body: body,
         mentions: mentions.isEmpty ? null : mentions,
         inReplyTo: replyTarget?.eventId,
+        attachments: files,
       );
       if (!mounted) return;
       _pending.add(ev);
@@ -2082,6 +2077,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   ? e.payload['body'] as String
                   : ''),
           forwarded: msg?.forwarded,
+          attachments: e.payload['attachments'],
           mine: mine,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
@@ -2122,7 +2118,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             ),
             child: QuotedReplyLine(
               text: quotedTarget != null
-                  ? quotePreviewText(quotedTarget.body)
+                  ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
                   : replyToId,
               mine: mine,
               author: quotedTarget == null
@@ -2416,7 +2413,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   ? null
                   : PendingReplyBanner(
                       author: _quoteAuthor(_replyTo!, self: 'yourself'),
-                      text: quotePreviewText(_replyTo!.body),
+                      text: quotePreviewText(_replyTo!.body,
+                field: _replyTo!.payload['attachments']),
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [

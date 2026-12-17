@@ -1049,8 +1049,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       toast(context, 'Please wait for attachments to upload');
       return;
     }
-    final body = _attachments.appendMarkers(_input.text);
-    if (body.isEmpty) return;
+    final body = _attachments.bodyWith(_input.text);
+    final files = _attachments.outgoing();
+    if (body.isEmpty && files.isEmpty) return;
+    final sentDrafts = _attachments.readyDrafts();
     final typed = _input.text;
     final replyTarget = _replyTo;
     final replyToId = replyTarget?.eventId;
@@ -1061,7 +1063,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       'actor_kind': 'human',
       'actor_id': 'local',
       'payload': {
-        'body': body,
+        // What the daemon will echo: the body plus its canonical marker.
+        'body': [if (body.isNotEmpty) body, for (final a in files) a.marker]
+            .join('\n\n'),
+        if (files.isNotEmpty)
+          'attachments': [for (final a in files) a.toJson()],
         if (replyToId != null && replyToId.isNotEmpty) 'reply_to': replyToId,
       },
       'idempotency_key': key,
@@ -1086,6 +1092,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         body: body,
         idempotencyKey: key,
         replyTo: replyToId,
+        attachments: files,
       );
       if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
       if (!mounted) return;
@@ -1101,6 +1108,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ];
       });
       if (_input.text.isEmpty) _input.text = typed;
+      if (_attachments.isEmpty) _attachments.restore(sentDrafts);
       toast(context, '$e', danger: true);
     }
   }
@@ -1719,6 +1727,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           stripHarnessEnvelopes(
               e.payload['body'] is String ? e.payload['body'] as String : ''),
       forwarded: msg?.forwarded,
+      attachments: e.payload['attachments'],
       mine: mine,
       wrapText: wrapText,
     );
@@ -1828,7 +1837,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ? null
         : QuotedReplyLine(
             text: quotedTarget != null
-                ? quotePreviewText(quotedTarget.body)
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
                 : replyToId,
             mine: mine,
             author: quotedTarget == null
@@ -2327,7 +2337,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         : PendingReplyBanner(
             author:
                 _replyTo!.actorKind == 'human' ? 'yourself' : widget.agentName,
-            text: quotePreviewText(_replyTo!.body),
+            text: quotePreviewText(_replyTo!.body,
+                field: _replyTo!.payload['attachments']),
             onClear: () => setState(() => _replyTo = null),
           );
     bool canSend() =>

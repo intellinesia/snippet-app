@@ -106,9 +106,13 @@ class AmbientTurnItem extends TranscriptItem {
 
 /// The user's own words; [direct] when it arrived as a plain direct message.
 class UserTurnItem extends TranscriptItem {
-  const UserTurnItem(super.key, super.index, this.text, {this.direct = false});
+  const UserTurnItem(super.key, super.index, this.text,
+      {this.direct = false, this.attachments});
   final String text;
   final bool direct;
+
+  /// The event's `attachments` field, when the daemon sent one.
+  final Object? attachments;
 }
 
 /// Phone: the day a conversation is on, above its first message that day.

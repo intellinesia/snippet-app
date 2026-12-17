@@ -1,0 +1,145 @@
+/// A file a message carries: the daemon's `attachments` entry, or the same
+/// shape read back from a marker line in an older body. The daemon allows one
+/// per message.
+class MessageAttachment {
+  const MessageAttachment({
+    required this.path,
+    required this.name,
+    required this.kind,
+    this.mime = '',
+    this.size,
+  });
+
+  final String path;
+
+  /// The original file name, for display; uploads store under another name.
+  final String name;
+
+  /// `image`, `audio` or `file`.
+  final String kind;
+  final String mime;
+  final int? size;
+
+  bool get isImage => kind == 'image';
+  bool get isAudio => kind == 'audio';
+
+  static MessageAttachment? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final path = '${j['path'] ?? ''}'.trim();
+    if (path.isEmpty) return null;
+    final name = '${j['name'] ?? ''}'.trim();
+    final kind = j['kind'];
+    return MessageAttachment(
+      path: path,
+      name: name.isEmpty ? attachmentBaseName(path) : name,
+      kind: kind == 'image' || kind == 'audio' || kind == 'file'
+          ? kind as String
+          : attachmentKindOf(path),
+      mime: j['mime'] is String ? j['mime'] as String : '',
+      size: (j['size'] as num?)?.toInt(),
+    );
+  }
+
+  /// The daemon's `attachments` field; empty when absent or malformed.
+  static List<MessageAttachment> listFrom(Object? field) => [
+    if (field is List)
+      for (final j in field)
+        if (fromJson(j) case final a?) a,
+  ];
+
+  /// A local attachment the client is about to send.
+  factory MessageAttachment.local(String path, {String? name}) {
+    final shown = (name ?? '').trim();
+    return MessageAttachment(
+      path: path,
+      name: shown.isEmpty ? attachmentBaseName(path) : shown,
+      kind: attachmentKindOf(shown.isEmpty ? path : shown),
+    );
+  }
+
+  /// The send shape: `{path, name?}`, name only when the stored file differs.
+  Map<String, String> toSend() => {
+    'path': path,
+    if (name.isNotEmpty && name != attachmentBaseName(path)) 'name': name,
+  };
+
+  /// The read shape, used for optimistic local rows before the daemon echoes.
+  Map<String, Object> toJson() => {
+    'path': path,
+    'name': name,
+    'kind': kind,
+    if (mime.isNotEmpty) 'mime': mime,
+    if (size != null) 'size': size!,
+  };
+
+  /// The canonical marker the daemon appends for the model (attachments.rs).
+  String get marker {
+    final file = attachmentBaseName(path);
+    final clean = _cleanName(name);
+    final label = clean.isEmpty || clean == file ? '' : '$clean; ';
+    return isImage
+        ? '[attached image — ${label}call view_image on this exact path to see it: $path]'
+        : '[attached file — ${label}read it at this exact path: $path]';
+  }
+
+  /// One short label for previews: "Photo", "Voice note", "File report.pdf".
+  String get label => switch (kind) {
+    'image' => 'Photo',
+    'audio' => 'Voice note',
+    _ => 'File $name'.trim(),
+  };
+}
+
+String attachmentBaseName(String path) {
+  final parts = path.split('/').where((p) => p.isNotEmpty);
+  return parts.isEmpty ? path : parts.last;
+}
+
+const _audioExts = {
+  'aac', 'flac', 'm4a', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'webm', //
+};
+const _imageExts = {'png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'bmp'};
+
+/// The daemon's kind rule: audio by extension, images except SVG, else file.
+String attachmentKindOf(String path, {bool imageMarker = false}) {
+  final dot = path.lastIndexOf('.');
+  final ext = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
+  if (_audioExts.contains(ext)) return 'audio';
+  if (imageMarker || _imageExts.contains(ext)) return 'image';
+  return 'file';
+}
+
+String _cleanName(String name) => name
+    .replaceAll(RegExp(r'[\[\]/:;\n\r]'), ' ')
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .join(' ');
+
+final RegExp _markerRe = RegExp(
+  r'\[attached (image|file)(?: — ([^\]/]*?))?:?\s*(/[^\]]+)\]',
+);
+
+/// Attachments named by marker lines in [text], the daemon's parse rule.
+List<MessageAttachment> parseAttachmentMarkers(String text) {
+  if (!text.contains('[attached ')) return const [];
+  return [
+    for (final m in _markerRe.allMatches(text))
+      () {
+        final path = m[3]!.trim();
+        final desc = m[2];
+        final i = desc?.indexOf('; ') ?? -1;
+        final name = i > 0 ? desc!.substring(0, i).trim() : '';
+        return MessageAttachment(
+          path: path,
+          name: name.isEmpty ? attachmentBaseName(path) : name,
+          kind: attachmentKindOf(path, imageMarker: m[1] == 'image'),
+        );
+      }(),
+  ];
+}
+
+/// A message's attachments: the daemon field when present, else its markers.
+List<MessageAttachment> messageAttachments(Object? field, String body) {
+  final listed = MessageAttachment.listFrom(field);
+  return listed.isNotEmpty ? listed : parseAttachmentMarkers(body);
+}

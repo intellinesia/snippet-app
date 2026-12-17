@@ -114,7 +114,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: AmbientTurnCard(turn: turn));
-      case UserTurnItem(:final text, :final direct):
+      case UserTurnItem(:final text, :final direct, :final attachments):
         if (direct) {
           return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -128,7 +128,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: leadPhone
                   ? LeadUserBubble(text)
-                  : Bubble(mine: true, text: text, client: widget.client)),
+                  : Bubble(
+                      mine: true,
+                      text: text,
+                      attachments: attachments,
+                      client: widget.client)),
         );
       case DayItem d:
         return _PhoneDayLine(d.when);

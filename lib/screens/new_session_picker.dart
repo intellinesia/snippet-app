@@ -284,15 +284,13 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
       final x = await ImagePicker().pickImage(
           source: ImageSource.camera, imageQuality: 85, maxWidth: 2200);
       if (x != null && mounted) {
-        setState(() =>
-            _attachments.add(PickedLocalFile(name: x.name, path: x.path)));
+        _attachOne([PickedLocalFile(name: x.name, path: x.path)]);
       }
     } else if (choice == 'photos') {
-      final xs =
-          await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
-      if (xs.isNotEmpty && mounted) {
-        setState(() => _attachments.addAll(
-            xs.map((x) => PickedLocalFile(name: x.name, path: x.path))));
+      final x = await ImagePicker().pickImage(
+          source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
+      if (x != null && mounted) {
+        _attachOne([PickedLocalFile(name: x.name, path: x.path)]);
       }
     } else if (choice == 'files') {
       await _addPickedFiles();
@@ -302,12 +300,24 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
   Future<void> _addPickedFiles() async {
     try {
       final files = await pickLocalFiles();
-      if (files.isNotEmpty && mounted) {
-        setState(() => _attachments.addAll(files));
-      }
+      if (files.isNotEmpty && mounted) _attachOne(files);
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
     }
+  }
+
+  /// One file per message: a new pick replaces the current one.
+  void _attachOne(List<PickedLocalFile> files) {
+    if (_attachments.isNotEmpty || files.length > 1) {
+      toast(
+          context,
+          _attachments.isNotEmpty
+              ? 'One attachment per message; replaced it'
+              : 'One attachment per message; kept the first');
+    }
+    setState(() => _attachments
+      ..clear()
+      ..add(files.first));
   }
 
   Widget _attachOption(String icon, String label, String value) => Expanded(

@@ -105,8 +105,9 @@ class CoordinationThreadState extends ChangeNotifier {
     required String body,
     String? idempotencyKey,
     List<String> to = const [],
+    List<MessageAttachment> attachments = const [],
   }) async {
-    if (sending || body.trim().isEmpty) return null;
+    if (sending || (body.trim().isEmpty && attachments.isEmpty)) return null;
     sending = true;
     error = null;
     try {
@@ -115,7 +116,8 @@ class CoordinationThreadState extends ChangeNotifier {
           actorId: actorId,
           body: body,
           idempotencyKey: idempotencyKey,
-          to: to);
+          to: to,
+          attachments: attachments);
       _merge([event], advanceReplayCursor: false);
       notifyListeners();
       return event;

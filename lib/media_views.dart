@@ -143,24 +143,35 @@ String baseName(String path) {
   return parts.isEmpty ? path : parts.last;
 }
 
-/// An attachment the user sent, parsed from the marker the client appends.
+/// An attachment a message carries, in the shape the media widgets draw.
 class SentAttachment {
   final String path;
   final MediaKind kind;
-  const SentAttachment(this.path, this.kind);
+  final String? name;
+  final int? size;
+  const SentAttachment(this.path, this.kind, {this.name, this.size});
+
+  factory SentAttachment.of(MessageAttachment a) {
+    final byPath = mediaKindOf(a.path);
+    return SentAttachment(
+      a.path,
+      switch (a.kind) {
+        'image' => MediaKind.image,
+        'audio' => MediaKind.audio,
+        _ => byPath == MediaKind.image || byPath == MediaKind.audio
+            ? MediaKind.other
+            : byPath,
+      },
+      name: a.name,
+      size: a.size,
+    );
+  }
 }
 
-final RegExp _markerRe =
-    RegExp(r'\[attached (image|file)(?: —[^\]/]*)?:?\s*(/[^\]]+)\]');
-
-List<SentAttachment> parseSentAttachments(String text) => [
-      for (final m in _markerRe.allMatches(text))
-        SentAttachment(
-          m.group(2)!.trim(),
-          m.group(1) == 'image'
-              ? MediaKind.image
-              : mediaKindOf(m.group(2)!.trim()),
-        ),
+/// A message's attachments: the daemon's `attachments` [field] when present,
+/// else the marker lines in [text].
+List<SentAttachment> parseSentAttachments(String text, {Object? field}) => [
+      for (final a in messageAttachments(field, text)) SentAttachment.of(a),
     ];
 
 /// Sent attachments in the session/journal treatment: real image thumbnails,
@@ -172,33 +183,37 @@ class SentAttachmentMedia extends StatelessWidget {
     super.key,
     required this.client,
     required this.text,
+    this.attachments,
     this.crossAxisAlignment = CrossAxisAlignment.end,
     this.maxWidth,
   });
 
   final DaemonClient client;
   final String text;
+
+  /// The message's `attachments` field; null or empty reads [text] markers.
+  final Object? attachments;
   final CrossAxisAlignment crossAxisAlignment;
   final double? maxWidth;
 
-  static bool hasAttachments(String text) =>
-      parseSentAttachments(text).isNotEmpty;
+  static bool hasAttachments(String text, {Object? field}) =>
+      parseSentAttachments(text, field: field).isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
-    final attachments = parseSentAttachments(text);
-    if (attachments.isEmpty) return const SizedBox.shrink();
+    final items = parseSentAttachments(text, field: attachments);
+    if (items.isEmpty) return const SizedBox.shrink();
     final images = [
-      for (final a in attachments)
+      for (final a in items)
         if (a.kind == MediaKind.image) a.path
     ];
     final audio = [
-      for (final a in attachments)
+      for (final a in items)
         if (a.kind == MediaKind.audio) a.path
     ];
     final files = [
-      for (final a in attachments)
-        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a.path
+      for (final a in items)
+        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a
     ];
     final width = maxWidth ??
         (MediaQuery.sizeOf(context).width - 32).clamp(160.0, 280.0).toDouble();
@@ -220,7 +235,12 @@ class SentAttachmentMedia extends StatelessWidget {
           children: [
             for (var i = 0; i < files.length; i++) ...[
               if (i > 0) SizedBox(height: S.s6),
-              FileChip(client: client, path: files[i]),
+              FileChip(
+                client: client,
+                path: files[i].path,
+                name: files[i].name,
+                sizeBytes: files[i].size,
+              ),
             ],
           ],
         ),
