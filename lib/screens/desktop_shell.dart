@@ -359,6 +359,7 @@ class _DesktopShellState extends State<DesktopShell>
   /// Close ONE readout tab. Does not collapse the pane — other tabs may remain,
   /// and even an empty pane stays open so the next rail tap lands somewhere.
   Future<Object?> _openShellPanel(ShellPanelRequest request) {
+    _closeDrawer();
     // Desktop has no right pane beside the chat and its panel: panels open as tabs.
     if (!kMobile) {
       if (request.purpose == ShellPanelPurpose.conversation) {
@@ -856,7 +857,23 @@ class _DesktopShellState extends State<DesktopShell>
     if (mounted && _activeTab?.key == key) setState(() {});
   }
 
+  /// Narrow window: the overlay sidebar closes once the shown page changes,
+  /// whichever drawer control or row caused it.
+  String? _drawerPageKey;
+  void _closeDrawerIfPageChanged() {
+    final key =
+        '${_activePane.name}|${_activeKey[_activePane]}|${_activeTab?.key}';
+    final changed = key != _drawerPageKey;
+    _drawerPageKey = key;
+    if (changed) _closeDrawer();
+  }
+
+  void _closeDrawer() {
+    if (_drawerOpen) _scaffoldKey.currentState?.closeDrawer();
+  }
+
   void _syncPage() {
+    _closeDrawerIfPageChanged();
     _recordTabHistory();
     final currentKey = _activeTab?.key;
     final stale = _rightTabs
@@ -1005,6 +1022,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _openCommandPalette({String query = ''}) {
     if (_paletteOpen) return;
+    _closeDrawer();
     final tab = _activeTab;
     final client = _client;
     final url = _active?.url ?? '';
