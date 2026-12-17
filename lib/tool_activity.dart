@@ -77,31 +77,49 @@ String? _toolCallId(Map e) {
 }
 
 /// Pairs each tool_result event with its tool_call, as call index to result
-/// index: by call id when both carry one, else the call just before it when
-/// the tool matches, else the oldest open call of that tool.
+/// index. An id'd result pairs only with the earlier call of the same id, and
+/// without one it is an orphan. An id-less result takes the call just before
+/// it, else the oldest open call, among calls of its tool that are id-less or
+/// whose id no result claims.
 Map<int, int> pairToolEvents(List<Map> events) {
   final out = <int, int>{};
-  final open = <String, List<int>>{};
-  final byId = <String, int>{};
+  final taken = <int>{};
+  final callsById = <String, List<int>>{};
+  final claimed = <String>{};
   for (var i = 0; i < events.length; i++) {
     final e = events[i];
-    final name = (e['tool_name'] ?? '').toString();
+    final id = _toolCallId(e);
+    if (id == null) continue;
+    if (e['kind'] == 'tool_result') claimed.add(id);
     if (e['kind'] == 'tool_call') {
-      (open[name] ??= []).add(i);
-      final id = _toolCallId(e);
-      if (id != null) byId[id] = i;
+      (callsById[id] ??= []).add(i);
     } else if (e['kind'] == 'tool_result') {
-      final waiting = open[name] ?? const <int>[];
+      final calls = callsById[id];
+      if (calls == null || calls.isEmpty) continue;
+      final call = calls.removeAt(0);
+      taken.add(call);
+      out[call] = i;
+    }
+  }
+  // Calls whose id some result claims are reserved for it.
+  final open = <int>[];
+  for (var i = 0; i < events.length; i++) {
+    final e = events[i];
+    if (e['kind'] == 'tool_call') {
       final id = _toolCallId(e);
-      final call = (id != null ? byId[id] : null) ??
-          (waiting.contains(i - 1)
-              ? i - 1
-              : waiting.isNotEmpty
-                  ? waiting.first
-                  : null);
-      if (call == null) continue;
-      open[(events[call]['tool_name'] ?? '').toString()]?.remove(call);
-      byId.removeWhere((_, v) => v == call);
+      if (!taken.contains(i) && (id == null || !claimed.contains(id))) {
+        open.add(i);
+      }
+    } else if (e['kind'] == 'tool_result' && _toolCallId(e) == null) {
+      final name = (e['tool_name'] ?? '').toString();
+      final fits = [
+        for (final c in open)
+          if (name.isEmpty || (events[c]['tool_name'] ?? '').toString() == name)
+            c
+      ];
+      if (fits.isEmpty) continue;
+      final call = fits.contains(i - 1) ? i - 1 : fits.first;
+      open.remove(call);
       out[call] = i;
     }
   }

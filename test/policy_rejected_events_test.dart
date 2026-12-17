@@ -230,4 +230,126 @@ void main() {
     expect(rows.single['live'], isTrue);
     expect(rows.single['text'], 'Running make build');
   });
+
+  // Mixed id streams: an id'd result pairs only with its own call, and an
+  // id-less or orphan result never takes a call reserved for another.
+  group('mixed ids and orphan results', () {
+    final cases = <String, List<Map<String, dynamic>>>{
+      'acra: no id, B, ok(A), rejected(B)': [
+        _in('go'),
+        _bash('make build'),
+        _bash('SENTINEL_CMD --x', 'B'),
+        _res('bash', _ok, 'A'),
+        _res('bash', _rejected, 'B'),
+      ],
+      'conflicting id result then own rejection': [
+        _in('go'),
+        _bash('SENTINEL_CMD --x', 'A'),
+        _res('bash', _ok, 'B'),
+        _res('bash', _rejected, 'A'),
+      ],
+      'id-less result before the reserved rejection': [
+        _in('go'),
+        _bash('SENTINEL_CMD --x', 'A'),
+        _res('bash', _ok),
+        _res('bash', _rejected, 'A'),
+      ],
+    };
+    for (final e in cases.entries) {
+      test('classify: ${e.key}', () {
+        final steps = _steps(e.value);
+        expect(steps.where((s) => s.skipped).map(toolSentence),
+            ['Skipped a command']);
+        for (final s in steps) {
+          expect(toolSentence(s), isNot(contains('SENTINEL')));
+        }
+      });
+      test('notch: ${e.key}', () {
+        final rows = _notchRows(e.value);
+        expect(rows.map((r) => r['text']), contains('Skipped a command'));
+        for (final r in rows) {
+          expect(r['text'], isNot(contains('SENTINEL')));
+        }
+        expect(
+            rows.singleWhere((r) => r['text'] == 'Skipped a command')['live'],
+            isFalse);
+      });
+    }
+
+    test('classify: acra example leaves the id-less call open, not rejected',
+        () {
+      final steps = _steps(cases['acra: no id, B, ok(A), rejected(B)']!);
+      final build =
+          steps.singleWhere((s) => toolSentence(s).contains('make build'));
+      expect(build.skipped, isFalse);
+      expect(build.running, isTrue);
+    });
+    test('notch: acra example leaves the id-less call open, not rejected', () {
+      final rows = _notchRows(cases['acra: no id, B, ok(A), rejected(B)']!);
+      expect(rows.map((r) => r['text']),
+          ['Running make build', 'Skipped a command']);
+      expect(rows.map((r) => r['live']), [true, false]);
+    });
+
+    final orphanReject = [
+      _in('go'),
+      _bash('make build'),
+      _res('bash', _rejected, 'X'),
+    ];
+    test('classify: an orphan id\'d rejection never skips an id-less call', () {
+      final build = _steps(orphanReject)
+          .singleWhere((s) => toolSentence(s).contains('make build'));
+      expect(build.skipped, isFalse);
+      expect(build.running, isTrue);
+    });
+    test('notch: an orphan id\'d rejection never skips an id-less call', () {
+      final rows = _notchRows(orphanReject);
+      expect(rows.single['text'], 'Running make build');
+      expect(rows.single['live'], isTrue);
+    });
+
+    final otherTool = [
+      _in('go'),
+      _bash('make build'),
+      _res('read_file', _rejected),
+    ];
+    test('classify: a result of another tool never finishes a pending call',
+        () {
+      final build = _steps(otherTool)
+          .singleWhere((s) => toolSentence(s).contains('make build'));
+      expect(build.skipped, isFalse);
+      expect(build.running, isTrue);
+    });
+    test('notch: a result of another tool never finishes a pending call', () {
+      expect(_notchRows(otherTool).single['text'], 'Running make build');
+    });
+
+    final unclaimed = [
+      _in('go'),
+      _bash('make build', 'A'),
+      _res('bash', _ok),
+    ];
+    test('classify: an id-less result pairs with an unclaimed id call', () {
+      expect(_steps(unclaimed).map(toolSentence), ['Ran make build']);
+    });
+    test('notch: an id-less result pairs with an unclaimed id call', () {
+      expect(_notchRows(unclaimed).map((r) => r['text']), ['Ran make build']);
+    });
+
+    final speech = [
+      _in('go'),
+      _call('speak', {'text': _spoken}, 'S'),
+      _res('speak', _ok, 'X'),
+      _res('speak', _rejected, 'S'),
+      _reply(_spoken),
+    ];
+    test('classify: rejected speech with an orphan ok is not said', () {
+      expect(_said(speech), isEmpty);
+      expect(_replies(speech), [_spoken]);
+    });
+    test('notch: rejected speech with an orphan ok is not said', () {
+      expect(_notchSaid(speech), isEmpty);
+      expect(_notchReplies(speech), [_spoken]);
+    });
+  });
 }

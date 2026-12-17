@@ -679,6 +679,36 @@ void main() {
     test('a result with no open call pairs with nothing', () {
       expect(pairToolEvents([r('bash'), c('bash')]), isEmpty);
     });
+    test('acra: an unmatched id never takes an adjacent call', () {
+      expect(
+          pairToolEvents(
+              [c('bash'), c('bash', 'B'), r('bash', 'A'), r('bash', 'B')]),
+          {1: 3});
+    });
+    test('an orphan id result pairs with nothing', () {
+      expect(pairToolEvents([c('bash'), r('bash', 'X')]), isEmpty);
+      expect(pairToolEvents([c('bash', 'A'), r('bash', 'B')]), isEmpty);
+    });
+    test('an id-less result never takes a call its id result claims', () {
+      expect(
+          pairToolEvents([c('bash', 'A'), r('bash'), r('bash', 'A')]), {0: 2});
+    });
+    test('an id-less result takes an unclaimed id call', () {
+      expect(pairToolEvents([c('bash', 'A'), r('bash')]), {0: 1});
+    });
+    test('an id-less result skips reserved calls for an open id-less one', () {
+      expect(
+          pairToolEvents([
+            c('bash'),
+            c('bash', 'A'),
+            r('bash'),
+            r('bash', 'A'),
+          ]),
+          {0: 2, 1: 3});
+    });
+    test('an id result never pairs with a later call', () {
+      expect(pairToolEvents([r('bash', 'A'), c('bash', 'A')]), isEmpty);
+    });
   });
 
   tearDown(() => debugDefaultTargetPlatformOverride = null);

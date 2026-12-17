@@ -36,6 +36,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
   // closed by the next visible row or the end of events.
   Map<String, dynamic>? pending;
   String? pendingKey;
+  int? pendingIdx;
   final run = <RunEntry>[];
   String? runStartKey;
   int? runFirst;
@@ -178,8 +179,12 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         }
         pending = e;
         pendingKey = abs;
+        pendingIdx = idx;
       case 'tool_result':
         if (pairedResults.contains(idx)) break;
+        // Only the call the pair map gives this result may take it; any
+        // other result is an orphan and leaves the pending call open.
+        if (pending != null && pairs[pendingIdx] != idx) flushPending(key);
         final p = pending;
         final shared =
             _sharedArtifact(key, idx, _s((p ?? e)['tool_name']), e['result']);
