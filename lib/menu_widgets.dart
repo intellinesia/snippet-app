@@ -647,6 +647,7 @@ class AnchoredMenuItem<T> {
     this.detail,
     this.danger = false,
     this.enabled = true,
+    this.chevron = false,
   });
 
   final T value;
@@ -656,6 +657,9 @@ class AnchoredMenuItem<T> {
   final String? detail;
   final bool danger;
   final bool enabled;
+
+  /// A trailing fg3 chevron: the row opens a picker rather than acting.
+  final bool chevron;
 }
 
 /// A group of rows inside [showAnchoredMenu]. [danger] marks the trailing
@@ -836,6 +840,10 @@ class _AnchoredRow<T> extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (item.chevron) ...[
+                    const SizedBox(width: 8),
+                    AppIcon('chevron-right', size: 16, color: AppColors.fg3),
+                  ],
                 ],
               ),
             ),

@@ -65,6 +65,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onNewMenu,
     this.onNewAgent,
     this.onOpenAgent,
+    this.onOpenChat,
     this.onOpenLead,
     this.onAllAgents,
     this.onOpenThreads,
@@ -93,7 +94,12 @@ class QuietHomeScreen extends StatefulWidget {
   final VoidCallback? onNew;
   final void Function(BuildContext anchor)? onNewMenu;
   final VoidCallback? onNewAgent;
+  /// The agent's profile page: the face on its row opens it.
   final void Function(CoordinationAgent a)? onOpenAgent;
+
+  /// The conversation with the agent: the row body opens it. Without it the
+  /// row falls back to the profile.
+  final void Function(CoordinationAgent a)? onOpenChat;
   final VoidCallback? onOpenLead;
   final VoidCallback? onAllAgents;
 
@@ -232,9 +238,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     // Lead leads its section, so the four-tile and three-row cuts never hide it.
     int leadFirst(_HomeAgent a, _HomeAgent b) =>
         (a.agent.isLead ? 0 : 1).compareTo(b.agent.isLead ? 0 : 1);
+    // Lead is not a row on the phone Agents home (boss, PR #356): it is
+    // reached through the hero card and the composer.
     final working = [
       for (final a in all)
-        if (a.state == CrewState.working) a
+        if (a.state == CrewState.working && !a.agent.isLead) a
     ]..sort((a, b) {
         final l = leadFirst(a, b);
         return l != 0 ? l : (a.since ?? nowS).compareTo(b.since ?? nowS);
@@ -245,7 +253,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final order = {for (final (i, a) in w.agents.indexed) a.id: i};
     final recent = [
       for (final a in all)
-        if (a.state == CrewState.standingBy) a
+        if (a.state == CrewState.standingBy && !a.agent.isLead) a
     ]..sort((a, b) {
         final l = leadFirst(a, b);
         if (l != 0) return l;
@@ -258,7 +266,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       });
     final pinned = [
       for (final a in all)
-        if (_pinned(a.agent)) a
+        if (_pinned(a.agent) && !a.agent.isLead) a
     ];
 
     final pager = <AskCardData>[
@@ -353,6 +361,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     void open(CoordinationAgent a) {
       if (a.isLead && w.onOpenLead != null) {
         w.onOpenLead!();
+      } else if (w.onOpenChat != null) {
+        w.onOpenChat!(a);
       } else {
         w.onOpenAgent?.call(a);
       }
@@ -371,6 +381,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
+        onLeadingTap: w.onOpenAgent == null || w.onOpenChat == null
+            ? null
+            : () => w.onOpenAgent!(a.agent),
+        leadingLabel: '${a.agent.shortName} profile',
         title: a.agent.shortName,
         // The line goes through the preview on its own so a leading
         // heading or list mark still reads as markdown.

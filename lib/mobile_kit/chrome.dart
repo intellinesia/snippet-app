@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../glass.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -306,10 +305,9 @@ class MkTab {
   final String icon;
 }
 
-/// Floating tab bar. iPhone: a glass capsule with the compose button split
-/// out as its own glass-free primary circle. Android: a translucent capsule
-/// with a 56 FAB above it on the right. Both drop the compose button when
-/// [fab] is off (the phone shell: each tab docks its own composer).
+/// Docked tab bar: a solid band in the screen fill, set as the Scaffold's
+/// bottomNavigationBar (no extendBody). The active tab is an inverted
+/// plate; the compose circle sits at the band's end only when [fab] is on.
 class MkTabBar extends StatefulWidget {
   const MkTabBar({
     super.key,
@@ -537,95 +535,48 @@ class _MkTabBarState extends State<MkTabBar> {
     ),
   );
 
-  /// The wide tonal pill the tabs sit in: frosted glass on iPhone, blurred
-  /// translucent surface2 on Android. Both go solid when the theme turns
-  /// translucency off (Glass.effectiveEnabled), so one setting governs both.
-  Widget _capsule(double height) {
-    final row = SizedBox(
-      height: height,
+  /// The docked band: a solid row in the screen's own fill, no plate,
+  /// capsule or blur (boss reference: Claude). Icons sit evenly spaced; the
+  /// active tab keeps its inverted plate. The band pads itself over the
+  /// gesture inset so the Scaffold hands the body the space above it.
+  Widget _band(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final showFab = widget.fab;
+    return ColoredBox(
+      key: const ValueKey('tab-band'),
+      color: AppColors.bg,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: _track(
-          // The active tab's inverted plate keeps a fixed size; the extra
-          // air between glyphs comes from the smaller icon and bar insets.
-          pill: const Size(64, 48),
-          radius: 24,
-          color: AppColors.fg1,
-          cell: (i, on) => Center(child: _icon(i, on, 22)),
-        ),
-      ),
-    );
-    if (!kAndroidLook) return MkGlass(radius: height / 2, child: row);
-    final shape = BorderRadius.circular(height / 2);
-    if (!Glass.effectiveEnabled) {
-      return DecoratedBox(
-        decoration:
-            BoxDecoration(color: AppColors.surface2, borderRadius: shape),
-        child: row,
-      );
-    }
-    // Translucent surface2 over a blur so the list shows through.
-    return ClipRRect(
-      borderRadius: shape,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.surface2.withValues(alpha: 0.6),
-            borderRadius: shape,
-          ),
-          child: row,
-        ),
-      ),
-    );
-  }
-
-  Widget _ios(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(10, 0, 10, bottom > 0 ? bottom - 10 : 16),
-      child: Row(
-        children: [
-          Expanded(child: _capsule(MK.tabBar)),
-          if (widget.fab) ...[
-            const SizedBox(width: 8),
-            _fab(MK.fab, BorderRadius.circular(MK.fab / 2), const [
-              BoxShadow(
-                color: Color(0x73000000),
-                blurRadius: 24,
-                offset: Offset(0, 8),
-              ),
-            ]),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _android(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(10, 0, 10, bottom > 0 ? bottom + 4 : 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (widget.fab)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _fab(MK.androidFab, BorderRadius.circular(16), const [
-                BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 18,
-                  offset: Offset(0, 6),
+        padding: EdgeInsets.only(bottom: bottom),
+        child: SizedBox(
+          height: MK.tabBand,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _track(
+                    pill: const Size(64, 40),
+                    radius: 20,
+                    color: AppColors.fg1,
+                    cell: (i, on) => Center(child: _icon(i, on, 24)),
+                  ),
                 ),
-              ]),
+                if (showFab) ...[
+                  const SizedBox(width: 8),
+                  _fab(44, BorderRadius.circular(22), const []),
+                  const SizedBox(width: 4),
+                ],
+              ],
             ),
-          _capsule(64),
-        ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _ios(BuildContext context) => _band(context);
+
+  Widget _android(BuildContext context) => _band(context);
 }
 
 /// Conversation header: back, a title pill with the character, trailing

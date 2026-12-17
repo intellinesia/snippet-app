@@ -22,7 +22,9 @@ void main() {
     expect(agentOpensLeadSession(_agent('snippet')), isFalse);
   });
 
-  testWidgets('Lead avatar and Ask Lead both resolve to the Lead session',
+  // Lead has no row on the phone Agents home (boss, PR #356); other agents
+  // still open through the one opener.
+  testWidgets('phone home lists no Lead row; agent rows still open',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(393, 852);
@@ -48,9 +50,9 @@ void main() {
         ),
       ),
     ));
-    await tester.tap(find.text('lead'));
+    expect(find.text('lead'), findsNothing);
     await tester.tap(find.text('snippet'));
-    expect(opened, ['lead-session', 'snippet']);
+    expect(opened, ['snippet']);
     sem.dispose();
     debugDefaultTargetPlatformOverride = null;
   });

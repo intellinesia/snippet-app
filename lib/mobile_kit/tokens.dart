@@ -24,6 +24,9 @@ class MK {
   static const double glassButton = 44;
   static const double pill = 40;
   static const double tabBar = 62;
+
+  /// Docked tab band above the gesture inset; every cell is a 56 target.
+  static const double tabBand = 56;
   static const double fab = 62;
   static const double androidFab = 56;
   static const double androidNav = 80;
@@ -56,9 +59,8 @@ class MK {
   /// stays 44 (48 on Android).
   static double get filterHitV => kAndroidLook ? 8 : 6;
 
-  /// Space a scroll view leaves at the bottom so the floating bar never
-  /// covers its last row. The shell's extendBody already folds the bar's
-  /// height into the bottom padding.
+  /// Space a scroll view leaves under its last row. The docked tab band
+  /// takes its own height out of the body, so only the inset and air remain.
   static double bottomClearance(BuildContext context) =>
       MediaQuery.paddingOf(context).bottom + 12;
 

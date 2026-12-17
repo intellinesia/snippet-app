@@ -434,16 +434,13 @@ class MarkRow extends StatelessWidget {
 Widget agentFace(String id, double size) =>
     ClipOval(child: AgentMochi(id, size: size));
 
-/// Group mark: a surface2 disc with the people glyph, no outline.
-Widget groupMark(double size, {double radius = 10.1}) => Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        shape: BoxShape.circle,
+/// Group mark: the people glyph straight on the screen, no plate.
+Widget groupMark(double size, {double radius = 10.1}) => SizedBox.square(
+      dimension: size,
+      child: Center(
+        child:
+            AppIcon('users', size: size > 40 ? 22 : 20, color: AppColors.fg2),
       ),
-      child: AppIcon('users', size: size > 40 ? 22 : 20, color: AppColors.fg2),
     );
 
 /// Footer card: two 48 high halves split by a 1 x 30 hairline.

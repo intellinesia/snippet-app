@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../platform.dart' show kTapTarget;
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -57,9 +58,16 @@ class MkRow extends StatelessWidget {
     this.divider = true,
     this.titleColor,
     this.semanticLabel,
+    this.onLeadingTap,
+    this.leadingLabel,
   });
   final String title;
   final Widget? leading;
+
+  /// The face as its own tap target (the agent's profile), apart from the
+  /// row body (the conversation).
+  final VoidCallback? onLeadingTap;
+  final String? leadingLabel;
   final String? subtitle;
 
   /// Replaces [subtitle] when it needs mixed styling (bold matches).
@@ -111,7 +119,26 @@ class MkRow extends StatelessWidget {
       ],
     );
     final body = Row(children: [
-      if (leading != null) ...[
+      if (leading != null && onLeadingTap != null) ...[
+        // The tap target takes its extra width out of the gap, so the text
+        // keeps its rail.
+        Semantics(
+          button: true,
+          label: leadingLabel,
+          child: TapDetector(
+            key: const ValueKey('mk-row-leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onLeadingTap,
+            child: SizedBox(
+                width: kTapTarget,
+                height: kTapTarget,
+                child: Center(child: leading)),
+          ),
+        ),
+        SizedBox(
+            width: (a ? MK.railGap : 12) -
+                (kTapTarget - (a ? MK.rail : MK.rowAvatar))),
+      ] else if (leading != null) ...[
         SizedBox(
             width: a ? MK.rail : MK.rowAvatar,
             height: a ? MK.rail : MK.rowAvatar,

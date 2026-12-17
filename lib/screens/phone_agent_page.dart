@@ -3,6 +3,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 
+import '../agent_directory.dart' show coordinationAgentsSwrKey;
 import '../api.dart';
 import '../glass.dart' show StatusInset;
 import '../chat/agent_cluster.dart' show GroupGlyph;
@@ -829,4 +830,33 @@ class ProfileRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens an agent's phone profile page over the current screen: the face
+/// tap on rows whose body opens the conversation.
+Future<void> openPhoneAgentProfile(
+    BuildContext context, DaemonClient client, String agentId) async {
+  CoordinationAgent? find(List<CoordinationAgent>? xs) =>
+      xs?.where((x) => x.id == agentId).firstOrNull;
+  var agent = find(client.swr
+      .entry<List<CoordinationAgent>>(coordinationAgentsSwrKey)
+      .data);
+  List<SessionInfo> sessions = const [];
+  try {
+    agent ??= find(await client.coordinationAgents());
+    sessions = await client.sessions(limit: 200);
+  } catch (_) {}
+  if (agent == null || !context.mounted) return;
+  final a = agent;
+  await Navigator.of(context).push<void>(AppPageRoute<void>(
+    builder: (page) => PhoneAgentPage(
+      agent: a,
+      client: client,
+      sessions: sessions,
+      onClose: () => Navigator.of(page).pop(),
+      onOpenSession: (s) => openAgentDesk(page, client, a.id, a.displayName,
+          sessionId: s.id, title: s.title),
+      onAllSessions: () => Navigator.of(page).pop(),
+    ),
+  ));
 }

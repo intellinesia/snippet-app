@@ -352,13 +352,10 @@ class _MobileShellState extends State<MobileShell>
         ),
       ),
     );
-    final showBar = widget.onNew != null && chatsVisible && !drilledDown &&
-        mobileHome != MobileHome.artifacts;
+    final showBar = widget.onNew != null && chatsVisible && !drilledDown;
     final shell = Scaffold(
       backgroundColor: AppColors.bg,
-      // The bar floats over content; extendBody hands its height to the
-      // body's bottom padding so lists still clear it.
-      extendBody: true,
+      // The tab bar is a docked band: the body ends above it.
       bottomNavigationBar: showBar
           ? ValueListenableBuilder<int>(
               valueListenable: phoneNeedsYou,
