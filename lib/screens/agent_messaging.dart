@@ -2385,6 +2385,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 onInsertText: (t) => appendToInput(_input, t))
             : null,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+        onAttachFrom: (a) =>
+            unawaited(_attachments.pickFromSheet(context, anchor: a)),
         sending: _sending,
         hasDraft: () =>
             _input.text.trim().isNotEmpty || _attachments.isNotEmpty,

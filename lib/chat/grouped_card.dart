@@ -27,6 +27,21 @@ class GroupedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (quiet && kMobile) {
+      // Quiet phone tile: one borderless s2 plate, segments flush inside it.
+      return Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: segments,
+        ),
+      );
+    }
     if (quiet && !kMobile) {
       return Container(
         decoration: BoxDecoration(
@@ -95,7 +110,7 @@ class GroupedCardHeader extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
-  /// Low-contrast file metadata in the quiet desktop cards.
+  /// Low-contrast file metadata (fg4) in the quiet cards.
   final bool quietInk;
 
   static Widget chevron() =>
@@ -144,9 +159,7 @@ class GroupedCardHeader extends StatelessWidget {
                           height: kMobile
                               ? 20 / 14
                               : (quietInk ? 16 / 12 : 18 / 13),
-                          color: quietInk && !kMobile
-                              ? AppColors.fg4
-                              : AppColors.fg3)),
+                          color: quietInk ? AppColors.fg4 : AppColors.fg3)),
                 ),
             ],
           ),

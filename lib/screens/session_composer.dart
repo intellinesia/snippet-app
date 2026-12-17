@@ -988,7 +988,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   /// sheet; elsewhere it attaches directly.
   Widget _composerPlus() {
     if (!(kMobile && _showsQuickActions)) {
-      return ComposerIconButton('plus', tooltip: 'Attach', onTap: _onAttachTap);
+      return Builder(
+          builder: (btn) => ComposerIconButton('plus',
+              tooltip: 'Attach', onTap: () => _onAttachTap(anchor: btn)));
     }
     return ComposerIconButton('plus',
         tooltip: 'Actions', onTap: () => unawaited(_openPlusSheet()));

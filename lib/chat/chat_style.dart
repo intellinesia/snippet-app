@@ -306,8 +306,8 @@ class ChatBubble extends StatelessWidget {
       );
     }
     if (kMobile) {
-      // Variant C: agent left on s2 with a hairline edge, user right on s3
-      // with a squared tail corner on the run's last bubble.
+      // Variant C: agent left on borderless s2, user right on s3 with a
+      // squared tail corner on the run's last bubble.
       return ChatBubbleFill(
         fill: fill,
         child: Builder(
@@ -318,9 +318,6 @@ class ChatBubble extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
               decoration: BoxDecoration(
                 color: fill,
-                border: agent
-                    ? Border.all(color: AppColors.border2, width: 1)
-                    : null,
                 borderRadius: agent
                     ? BorderRadius.circular(16)
                     : BorderRadius.only(

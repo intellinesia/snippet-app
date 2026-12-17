@@ -352,7 +352,7 @@ class _ArtifactRowState extends State<ArtifactRow> {
         sub: _meta,
         trailing: GroupedCardHeader.chevron(),
         onTap: () => _open(context),
-        quietInk: !kMobile,
+        quietInk: true,
       );
 
   Widget _compact(BuildContext context, {String? text}) {

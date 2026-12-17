@@ -30,6 +30,7 @@ class ChatComposer extends StatelessWidget {
     required this.hasDraft,
     this.listen,
     required this.onAttach,
+    this.onAttachFrom,
     this.attach,
     this.deskAttach,
     this.deskRecipient,
@@ -73,6 +74,9 @@ class ChatComposer extends StatelessWidget {
 
   /// Default attach button action; [attach] replaces the phone button.
   final VoidCallback onAttach;
+
+  /// Phone attach with the tapped button as anchor, for the anchored menu.
+  final void Function(BuildContext anchor)? onAttachFrom;
   final Widget? attach;
 
   /// Desktop-specific attach control; [attach] remains the phone slot.
@@ -166,12 +170,16 @@ class ChatComposer extends StatelessWidget {
           ),
         ),
         attach: attach ??
-            ComposerIconButton('plus',
-                tooltip: 'Attach',
-                onTap: onAttach,
-                fill: _tonal ? AppColors.surface3 : null,
-                target: _tonal ? 48 : null,
-                color: _tonal ? AppColors.fg1 : null),
+            Builder(
+              builder: (btn) => ComposerIconButton('plus',
+                  tooltip: 'Attach',
+                  onTap: onAttachFrom == null
+                      ? onAttach
+                      : () => onAttachFrom!(btn),
+                  fill: _tonal ? AppColors.surface3 : null,
+                  target: _tonal ? 48 : null,
+                  color: _tonal ? AppColors.fg1 : null),
+            ),
         trailing: trailing,
         mic: kCanRecord
             ? ComposerBareButton('mic',

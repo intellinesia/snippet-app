@@ -257,10 +257,10 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
         child: Container(
           width: double.infinity,
           height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(8),
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(children: [
             AppIcon(icon, size: 16, color: iconColor),
@@ -275,7 +275,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
             ),
             if (meta.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Text(meta, style: sans(12, color: AppColors.fg3)),
+              Text(meta, style: sans(12, color: AppColors.fg4)),
             ],
             const SizedBox(width: 8),
             AppIcon('chevron-right', size: 14, color: AppColors.fg3),
@@ -326,9 +326,9 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
     return TapDetector(
       onTap: _open,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(kMobile ? 16 : 10),
         child: ColoredBox(
-          color: AppColors.surface1,
+          color: kMobile ? AppColors.surface2 : AppColors.surface1,
           child: SizedBox(width: 200, height: 120, child: child),
         ),
       ),

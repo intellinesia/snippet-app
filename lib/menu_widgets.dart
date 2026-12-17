@@ -679,6 +679,8 @@ Future<T?> showAnchoredMenu<T>(
   String? title,
   double minWidth = 220,
   double maxWidth = 320,
+  bool below = true,
+  bool alignEnd = true,
 }) {
   final overlay = Overlay.of(context, rootOverlay: true)
       .context
@@ -695,8 +697,8 @@ Future<T?> showAnchoredMenu<T>(
     anchor: AppPopoverAnchor(
       control: control,
       vertical: control,
-      below: true,
-      alignEnd: true,
+      below: below,
+      alignEnd: alignEnd,
     ),
     minWidth: minWidth,
     maxWidth: maxWidth,

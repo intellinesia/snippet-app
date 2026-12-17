@@ -8,8 +8,8 @@ import '../api.dart';
 import '../desktop_pick.dart';
 import '../drafts.dart';
 import '../media_views.dart' show pastedTextBlock;
+import '../screens/artifacts_screen.dart' show openArtifactsList;
 import '../platform.dart';
-import '../theme.dart';
 import '../widgets.dart';
 import 'attachment_preview.dart';
 import 'attachment_tile.dart';
@@ -104,62 +104,24 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> pickFromSheet(BuildContext context) async {
+  /// Phone: the Quiet anchored attach menu over the "+" ([anchor]); the
+  /// Artifacts list is one row in it. Desktop picks files directly.
+  Future<void> pickFromSheet(BuildContext context,
+      {BuildContext? anchor}) async {
     if (!kMobile) {
       await pickFiles();
       return;
     }
-    final choice = await showAppSheet<String>(
-      context,
-      title: 'Attach',
-      child: Padding(
-        padding: EdgeInsets.only(bottom: S.s8),
-        child: Row(
-          children: [
-            _attachOption(context, 'camera', 'Camera', 'camera'),
-            SizedBox(width: S.of(10)),
-            _attachOption(context, 'image', 'Photos', 'photos'),
-            SizedBox(width: S.of(10)),
-            _attachOption(context, 'file', 'Files', 'files'),
-          ],
-        ),
-      ),
-    );
+    final choice = await showAttachMenu(context, anchor: anchor ?? context);
     if (choice == 'camera') {
       await _pickCamera();
     } else if (choice == 'photos') {
       await _pickPhotos();
     } else if (choice == 'files') {
       await pickFiles();
+    } else if (choice == 'artifacts' && context.mounted) {
+      openArtifactsList(context);
     }
-  }
-
-  Widget _attachOption(
-      BuildContext context, String icon, String label, String value) {
-    return Expanded(
-      child: Material(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(R.md),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(R.md),
-          onTap: () {
-            tapHaptic();
-            Navigator.pop(context, value);
-          },
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: S.s16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(icon, size: 22, color: AppColors.fg2),
-                SizedBox(height: S.s8),
-                Text(label, style: sans(12, color: AppColors.fg1)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _pickPhotos() async {
@@ -364,5 +326,34 @@ void appendToInput(TextEditingController input, String text) {
   input.value = TextEditingValue(
     text: joined,
     selection: TextSelection.collapsed(offset: joined.length),
+  );
+}
+
+/// The phone attach menu: the Quiet anchored menu opening up from the
+/// composer's "+". [extra] adds a section (the session's voice, canvas and
+/// schedule actions); Artifacts sits last as its own row.
+Future<String?> showAttachMenu(
+  BuildContext context, {
+  required BuildContext anchor,
+  List<AnchoredMenuItem<String>> extra = const [],
+}) {
+  tapHaptic();
+  return showAnchoredMenu<String>(
+    context,
+    anchor: anchor,
+    below: false,
+    alignEnd: false,
+    sections: [
+      const AnchoredMenuSection(items: [
+        AnchoredMenuItem(value: 'photos', label: 'Photos', icon: 'image'),
+        AnchoredMenuItem(value: 'camera', label: 'Camera', icon: 'camera'),
+        AnchoredMenuItem(value: 'files', label: 'Files', icon: 'file'),
+      ]),
+      if (extra.isNotEmpty) AnchoredMenuSection(items: extra),
+      const AnchoredMenuSection(items: [
+        AnchoredMenuItem(
+            value: 'artifacts', label: 'Artifacts', icon: 'artifacts'),
+      ]),
+    ],
   );
 }
