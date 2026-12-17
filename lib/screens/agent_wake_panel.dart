@@ -39,8 +39,11 @@ Future<void> showAgentWakeSettings(
     nav.push(
         'Wakes and reporting',
         (_) => Padding(
-              // Sits 12 in from the panel edge, like the panel's own cards.
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+              // Desktop: sits 12 in from the panel edge, like the panel's own
+              // cards. Phones keep their layout.
+              padding: kMobile
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(12, 6, 12, 12),
               child: AgentWakePanel(
                   client: client,
                   owner: owner,
@@ -748,7 +751,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           ],
           Expanded(
               child: Text(text,
-                  style: sans(13.5, weight: W.label, color: AppColors.fg1))),
+                  style: kMobile
+                      ? sans(13, weight: FontWeight.w600, color: AppColors.fg1)
+                      : sans(13.5, weight: W.label, color: AppColors.fg1))),
           if (trailing != null) trailing,
         ]),
       );

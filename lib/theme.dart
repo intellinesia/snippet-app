@@ -1251,12 +1251,12 @@ abstract final class PaneRow {
   /// Active labels sit well below white.
   static Color get labelOn => _quietLight
       ? Color.lerp(AppColors.fg1, AppColors.fg2, 0.72)!
-      : Color.lerp(AppColors.fg1, AppColors.fg2, 0.25)!;
+      : Color.lerp(AppColors.fg1, AppColors.fg2, kMobile ? 0.6 : 0.25)!;
 
   static const double height = 44;
   static const double pill = 28;
   static const double radius = 7;
-  static const double label = 13;
+  static double get label => kMobile ? 12.5 : 13;
   static const double icon = 14;
   static Color get labelOff => _quietLight
       ? AppColors.fg3
