@@ -13,6 +13,7 @@ import '../inline_key_row.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../voice_picker.dart';
+import '../voice_rooms/passive_settings.dart';
 import '../voiceprint_enrol.dart';
 import '../widgets.dart';
 import 'shell_nav.dart';
@@ -1018,6 +1019,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     }.where((s) => s >= v.minSeconds && s <= v.maxSecondsLimit).toList()
       ..sort();
     return [
+      PassiveVoiceSettings(client: widget.client),
       if (_ambient != null) ..._ambientGroups(_ambient!),
       SettingsGroup(
         header: 'Voice notes',

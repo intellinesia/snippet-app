@@ -22,8 +22,10 @@ import 'chat/attachment_model.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
+import 'voice_rooms/client.dart';
 export 'chat/attachment_model.dart';
 export 'reach_models.dart';
+export 'voice_rooms/client.dart';
 export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
 
@@ -170,6 +172,10 @@ class DaemonClient {
   int _recurringGeneration = 0;
 
   DaemonClient(this.baseUrl, this.token);
+
+  /// The experimental voice-room control plane, separate from legacy Ambient.
+  late final VoiceRoomClient voiceRooms =
+      VoiceRoomClient(baseUrl: baseUrl, token: token, httpClient: _http);
 
   Uri _uri(String path, [Map<String, String>? extra]) {
     final base = Uri.parse(baseUrl);

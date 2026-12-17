@@ -1,0 +1,298 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'client.dart';
+
+enum PassiveCapturePhase { idle, connecting, listening, stopping }
+
+enum PassiveCaptureError { unavailable, permission, connection, ended }
+
+/// A microphone stream and its daemon token must not traverse cleartext LAN.
+bool passiveDaemonAddressAllowed(String address) {
+  final uri = Uri.tryParse(address);
+  if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return false;
+  if (uri.scheme == 'https') return true;
+  return uri.scheme == 'http' &&
+      const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
+}
+
+typedef PassiveAudioConnect = Future<PassiveAudioSocket> Function(
+  String roomId,
+);
+
+abstract interface class PassiveAudioSocket {
+  Stream<Object?> get events;
+  Future<void> send(Uint8List frame);
+  Future<void> close();
+}
+
+abstract interface class PassiveMicrophone {
+  Future<bool> hasPermission();
+  Future<Stream<Uint8List>> start();
+  Future<void> close();
+}
+
+class PassiveCaptureStatus {
+  const PassiveCaptureStatus(this.phase, [this.error]);
+
+  final PassiveCapturePhase phase;
+  final PassiveCaptureError? error;
+}
+
+class _Run {
+  final end = Completer<PassiveCaptureError?>();
+  final ready = Completer<void>();
+  final started = Completer<void>();
+  final finished = Completer<void>();
+
+  VoiceRoom? room;
+  PassiveAudioSocket? socket;
+  PassiveMicrophone? mic;
+  Future<Stream<Uint8List>>? micStart;
+  StreamSubscription<Object?>? incoming;
+  StreamSubscription<Uint8List>? incomingMic;
+
+  final clock = Stopwatch()..start();
+  final pending = Queue<({Uint8List bytes, Duration capturedAt})>();
+  final frame = Uint8List(PassiveCaptureController.frameBytes);
+  int used = 0;
+  bool sending = false;
+  Future<void> cleaning = Future.value();
+
+  void stop([PassiveCaptureError? error]) {
+    if (end.isCompleted) return;
+    pending.clear();
+    used = 0;
+    frame.fillRange(0, frame.length, 0);
+    end.complete(error);
+  }
+}
+
+/// One foreground, opt-in input-only experiment. No local storage or playback.
+/// Do not create a microphone before the daemon confirms the provider is ready.
+class PassiveCaptureController {
+  PassiveCaptureController({
+    required this.rooms,
+    required this.connect,
+    required this.microphone,
+    this.readyTimeout = const Duration(seconds: 12),
+  });
+
+  final VoiceRoomClient rooms;
+  final PassiveAudioConnect connect;
+  final PassiveMicrophone Function() microphone;
+  final Duration readyTimeout;
+
+  // 16 kHz * 2 bytes/sample * 40 ms. Transport has at most one write in flight
+  // plus four pending frames. Drop lagging audio, never replay it on reconnect.
+  static const frameBytes = 1280;
+  static const _maxPendingFrames = 4;
+  static const _maxFrameAge = Duration(milliseconds: 200);
+
+  final _statuses = StreamController<PassiveCaptureStatus>.broadcast();
+  Stream<PassiveCaptureStatus> get statuses => _statuses.stream;
+  PassiveCaptureStatus status = const PassiveCaptureStatus(
+    PassiveCapturePhase.idle,
+  );
+  _Run? _current;
+  bool _disposed = false;
+
+  bool _live(_Run run) =>
+      !_disposed && identical(run, _current) && !run.end.isCompleted;
+
+  void _report(PassiveCapturePhase phase, [PassiveCaptureError? error]) {
+    status = PassiveCaptureStatus(phase, error);
+    if (!_disposed) _statuses.add(status);
+  }
+
+  /// Invoke only in response to an explicit, disclosed start action.
+  Future<void> start({required String targetAgent}) async {
+    if (_disposed || _current != null) return;
+    final run = _Run();
+    _current = run;
+    _report(PassiveCapturePhase.connecting);
+    unawaited(_run(run, targetAgent));
+    await run.started.future;
+  }
+
+  Future<void> _run(_Run run, String targetAgent) async {
+    try {
+      final capabilities = await rooms.capabilities();
+      if (!_live(run)) return;
+      if (!capabilities.supportsPassiveInput) {
+        run.stop(PassiveCaptureError.unavailable);
+        return;
+      }
+      run.room = await rooms.open(
+        VoiceRoomRequest.ambient(
+          provider: VoiceRoomProvider.geminiLive,
+          targetAgent: targetAgent,
+          speechMode: VoiceRoomSpeechMode.passive,
+        ),
+      );
+      if (!_live(run)) return;
+      final room = run.room!;
+      if (room.state != VoiceRoomState.open ||
+          room.mode != VoiceRoomMode.ambient ||
+          room.provider != VoiceRoomProvider.geminiLive ||
+          room.speechMode != VoiceRoomSpeechMode.passive ||
+          room.targetAgent != targetAgent.trim()) {
+        run.stop(PassiveCaptureError.unavailable);
+        return;
+      }
+      run.socket = await connect(room.id);
+      if (!_live(run)) return;
+      run.incoming = run.socket!.events.listen(
+        (data) => _event(run, data),
+        onError: (Object _) => run.stop(PassiveCaptureError.connection),
+        onDone: () => run.stop(PassiveCaptureError.ended),
+      );
+      await Future.any<void>([run.ready.future, run.end.future.then((_) {})])
+          .timeout(readyTimeout);
+      if (!_live(run) || !run.ready.isCompleted) return;
+      final mic = run.mic = microphone();
+      if (!await mic.hasPermission()) {
+        run.stop(PassiveCaptureError.permission);
+        return;
+      }
+      if (!_live(run)) return;
+      final pendingStart = run.micStart = mic.start();
+      final audio = await pendingStart.timeout(const Duration(seconds: 8));
+      if (!_live(run)) return;
+      run.incomingMic = audio.listen(
+        (data) => _audio(run, data),
+        onError: (Object _) => run.stop(PassiveCaptureError.connection),
+        onDone: () => run.stop(PassiveCaptureError.ended),
+      );
+      _report(PassiveCapturePhase.listening);
+      run.started.complete();
+      await run.end.future;
+    } catch (_) {
+      run.stop(PassiveCaptureError.connection);
+    } finally {
+      run.stop();
+      await _clean(run);
+      if (identical(run, _current)) {
+        _current = null;
+        _report(PassiveCapturePhase.idle, await run.end.future);
+      }
+      if (!run.started.isCompleted) run.started.complete();
+      run.finished.complete();
+    }
+  }
+
+  void _event(_Run run, Object? data) {
+    if (!_live(run) || data is! String || data.length > 512) return;
+    try {
+      final event = jsonDecode(data);
+      if (event is! Map) return;
+      if (event['type'] == 'ready' && !run.ready.isCompleted) {
+        run.ready.complete();
+      } else if (event['type'] == 'ended') {
+        run.stop(PassiveCaptureError.ended);
+      }
+    } on FormatException {
+      // Ignore unknown messages and never surface provider/daemon body text.
+    }
+  }
+
+  void _audio(_Run run, Uint8List chunk) {
+    for (var offset = 0; _live(run) && offset < chunk.length;) {
+      final space = frameBytes - run.used;
+      final left = chunk.length - offset;
+      final take = left < space ? left : space;
+      run.frame.setRange(run.used, run.used + take, chunk, offset);
+      run.used += take;
+      offset += take;
+      if (run.used == frameBytes) {
+        run.used = 0;
+        if (run.pending.length == _maxPendingFrames) run.pending.removeFirst();
+        run.pending.addLast((
+          bytes: Uint8List.fromList(run.frame),
+          capturedAt: run.clock.elapsed,
+        ));
+        if (!run.sending) unawaited(_send(run));
+      }
+    }
+  }
+
+  Future<void> _send(_Run run) async {
+    run.sending = true;
+    try {
+      while (_live(run) && run.pending.isNotEmpty) {
+        final socket = run.socket;
+        if (socket == null) return;
+        final frame = run.pending.removeFirst();
+        if (run.clock.elapsed - frame.capturedAt > _maxFrameAge) continue;
+        await socket.send(frame.bytes).timeout(const Duration(seconds: 2));
+      }
+    } catch (_) {
+      run.stop(PassiveCaptureError.connection);
+    } finally {
+      run.sending = false;
+    }
+  }
+
+  Future<void> _clean(_Run run) {
+    final micSub = run.incomingMic;
+    final incoming = run.incoming;
+    final socket = run.socket;
+    final room = run.room;
+    final mic = run.mic;
+    final pendingStart = run.micStart;
+    run.incomingMic = null;
+    run.incoming = null;
+    run.socket = null;
+    run.room = null;
+    run.mic = null;
+    run.micStart = null;
+    // Close transport and invalidate daemon room without waiting on a plugin.
+    return run.cleaning = Future.wait<void>([
+      run.cleaning,
+      if (socket != null) _quiet(socket.close),
+      if (room != null)
+        _quiet(() async {
+          await rooms.close(room.id);
+        }),
+      if (incoming != null) _quiet(incoming.cancel),
+      if (micSub != null) _quiet(micSub.cancel),
+      if (mic != null)
+        _quiet(() async {
+          // A platform recorder can open after cancellation was requested.
+          // Only dispose once that start settles, independently of socket close.
+          try {
+            await pendingStart;
+          } catch (_) {}
+          await mic.close();
+        }),
+    ]).then((_) {});
+  }
+
+  Future<void> stop() async {
+    final run = _current;
+    if (run == null) return;
+    run.stop();
+    _report(PassiveCapturePhase.stopping);
+    final cleaning = _clean(run);
+    try {
+      await Future.wait([cleaning, run.finished.future])
+          .timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      // Resources acquired late are still closed by the run's finally path.
+    }
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    await stop();
+    await _statuses.close();
+  }
+
+  static Future<void> _quiet(Future<void> Function() op) async {
+    try {
+      await op().timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+}
