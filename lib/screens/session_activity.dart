@@ -47,7 +47,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
   Widget _label(String t) => Padding(
         padding: EdgeInsets.only(bottom: S.s8),
         child: Text(t,
-            style: sans(11.5, weight: FontWeight.w600, color: AppColors.fg4)),
+            style: sans(11.5, weight: FontWeight.w600, color: AppColors.fg3)),
       );
 
   List<DenseToolRow> _rows(List<ToolStep> steps) => [
@@ -101,7 +101,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
                     _label('This session'),
                     if (all.isEmpty)
                       Text('No tool steps yet',
-                          style: sans(13, color: AppColors.fg4))
+                          style: sans(13, color: AppColors.fg3))
                     else ...[
                       for (final r in shown.reversed)
                         Container(

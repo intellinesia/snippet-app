@@ -309,7 +309,7 @@ class _Sentence extends StatelessWidget {
         borderRadius: BorderRadius.circular(R.md),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('READ ALOUD', style: TS.overline(AppColors.fg4)),
+        Text('READ ALOUD', style: TS.overline(AppColors.fg3)),
         SizedBox(height: S.s4),
         Text('“$text”',
             style: sans(kMobile ? 16 : 15, color: AppColors.fg1, height: 1.4)),
@@ -374,7 +374,7 @@ class _Bar extends StatelessWidget {
           ),
           Positioned(
               left: tick,
-              child: Container(width: 2, height: 4, color: AppColors.fg4)),
+              child: Container(width: 2, height: 4, color: AppColors.fg3)),
         ]),
       );
     });

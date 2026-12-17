@@ -31,7 +31,7 @@ class MkSection extends StatelessWidget {
             TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onTrailing,
-              child: Text(trailing!, style: sans(13, color: AppColors.fg4)),
+              child: Text(trailing!, style: sans(13, color: AppColors.fg3)),
             ),
         ]),
       ),
@@ -274,7 +274,7 @@ class MkGroup extends StatelessWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
                 m + (a ? 0 : 16), MK.gap, m + (a ? 0 : 16), 0),
-            child: Text(footer!, style: sans(13, color: AppColors.fg4)),
+            child: Text(footer!, style: sans(13, color: AppColors.fg3)),
           ),
       ],
     );
@@ -469,7 +469,7 @@ class MkGroupRow extends StatelessWidget {
               if (trailing != null) ...[const SizedBox(width: 8), trailing!],
               if (chevron && onTap != null && trailing == null) ...[
                 const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 14, color: AppColors.fg4),
+                AppIcon('chevron-right', size: 14, color: AppColors.fg3),
               ],
               const SizedBox(width: 2),
             ]),

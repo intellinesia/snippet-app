@@ -178,7 +178,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
             ),
             child: Row(
               children: [
-                AppIcon('search', size: 13, color: AppColors.fg4),
+                AppIcon('search', size: 13, color: AppColors.fg3),
                 SizedBox(width: S.s8),
                 Expanded(
                   child: Semantics(
@@ -193,7 +193,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
                         isDense: true,
                         border: InputBorder.none,
                         hintText: 'Find a frame or element',
-                        hintStyle: sans(PaneRow.label, color: AppColors.fg4),
+                        hintStyle: sans(PaneRow.label, color: AppColors.fg3),
                       ),
                     ),
                   ),
@@ -256,7 +256,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
                   style: sans(12, weight: W.label, color: AppColors.fg3)),
             ),
             if (trailing != null)
-              Text(trailing, style: sans(12, color: AppColors.fg4)),
+              Text(trailing, style: sans(12, color: AppColors.fg3)),
           ],
         ),
       );
@@ -266,7 +266,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
         child: Center(
           child: Text(text,
               textAlign: TextAlign.center,
-              style: sans(12, color: AppColors.fg4)),
+              style: sans(12, color: AppColors.fg3)),
         ),
       );
 
@@ -304,7 +304,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
                     children: [
                       if (icon != null) ...[
                         AppIcon(icon,
-                            size: kMobile ? 15 : 13, color: AppColors.fg4),
+                            size: kMobile ? 15 : 13, color: AppColors.fg3),
                         SizedBox(width: S.s8),
                       ],
                       Expanded(
@@ -326,7 +326,7 @@ class _CanvasOutlineRailState extends State<CanvasOutlineRail> {
                         Text(trailing,
                             style: mono(kMobile ? 11 : 12,
                                 color:
-                                    selected ? AppColors.fg3 : AppColors.fg4)),
+                                    selected ? AppColors.fg3 : AppColors.fg3)),
                       ],
                     ],
                   ),

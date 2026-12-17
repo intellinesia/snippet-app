@@ -374,7 +374,7 @@ class ShellSectionAction extends StatelessWidget {
                   size: kMobile ? 16 : (small ? 13 : 15),
                   color: active
                       ? AppColors.accent
-                      : (onTap == null ? AppColors.fg4 : AppColors.fg3)),
+                      : (onTap == null ? AppColors.fgDisabled : AppColors.fg3)),
             ),
           ),
         ),

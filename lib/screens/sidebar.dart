@@ -1190,7 +1190,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       height: 6,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.fg4,
+        color: AppColors.fg3,
       ),
     );
   }

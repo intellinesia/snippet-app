@@ -83,7 +83,7 @@ Widget laneStateWell(LaneInfo l) {
           color: _needsYou(l)
               ? AppColors.run
               : l.status == 'cancelled'
-                  ? AppColors.fg4
+                  ? AppColors.fg3
                   : AppColors.fg2);
   return Container(
     width: d,

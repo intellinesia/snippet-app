@@ -59,7 +59,7 @@ enum _KanbanColumn {
   Color get dotColor => switch (this) {
         _KanbanColumn.needsYou => AppColors.run,
         _KanbanColumn.working => AppColors.fg2,
-        _KanbanColumn.queued => AppColors.fg4,
+        _KanbanColumn.queued => AppColors.fg3,
         _KanbanColumn.done => kMobile ? AppColors.ok : AppColors.fg3,
       };
 }
@@ -235,7 +235,7 @@ class _TaskKanbanState extends State<TaskKanban> {
         Text('Tasks', style: sans(16, weight: W.label, color: AppColors.fg1)),
         SizedBox(width: S.of(10)),
         if (showCounts)
-          Text(sub, style: sans(12, color: AppColors.fg4, tabular: true)),
+          Text(sub, style: sans(12, color: AppColors.fg3, tabular: true)),
         const Spacer(),
         SizedBox(
           width: 220,
@@ -274,7 +274,7 @@ class _TaskKanbanState extends State<TaskKanban> {
                   child: Text(today > 0 ? '$sub · $today done today' : sub,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg4, tabular: true)),
+                      style: sans(12, color: AppColors.fg3, tabular: true)),
                 ),
             ]),
           ),
@@ -393,7 +393,7 @@ class _TaskKanbanState extends State<TaskKanban> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                     child: Text('Only a dispatch starts work',
-                        style: sans(11.5, color: AppColors.fg4)),
+                        style: sans(11.5, color: AppColors.fg3)),
                   ),
                 Expanded(
                   child: items.isEmpty
@@ -436,7 +436,7 @@ class _TaskKanbanState extends State<TaskKanban> {
                   style:
                       sans(12, weight: FontWeight.w500, color: AppColors.fg3)),
               const SizedBox(width: 8),
-              Text('$count', style: mono(11, color: AppColors.fg4)),
+              Text('$count', style: mono(11, color: AppColors.fg3)),
             ]),
           ),
         )
@@ -453,7 +453,7 @@ class _TaskKanbanState extends State<TaskKanban> {
             Text(column.title,
                 style: sans(12, weight: W.label, color: AppColors.fg3)),
             SizedBox(width: S.s6),
-            Text('$count', style: mono(11, color: AppColors.fg4)),
+            Text('$count', style: mono(11, color: AppColors.fg3)),
           ]),
         );
 
@@ -474,7 +474,7 @@ class _TaskKanbanState extends State<TaskKanban> {
                       ? 'Only a dispatch starts work'
                       : 'Nothing running')
                   : 'No tasks',
-              style: sans(12, color: AppColors.fg4)),
+              style: sans(12, color: AppColors.fg3)),
         ),
       );
 
@@ -686,7 +686,7 @@ class _TaskCardState extends State<_TaskCard> {
                 ],
                 if (age.isNotEmpty)
                   Text(age,
-                      style: sans(11.5, color: AppColors.fg4, tabular: true)),
+                      style: sans(11.5, color: AppColors.fg3, tabular: true)),
               ]),
               if (showActions) ...[
                 const SizedBox(height: 10),
@@ -783,7 +783,7 @@ class _TaskCardState extends State<_TaskCard> {
                         metaText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(12, color: AppColors.fg4),
+                        style: sans(12, color: AppColors.fg3),
                       ),
                     )
                   else
@@ -794,7 +794,7 @@ class _TaskCardState extends State<_TaskCard> {
                       age,
                       style: sans(12,
                           color:
-                              widget.needsYou ? AppColors.run : AppColors.fg4,
+                              widget.needsYou ? AppColors.run : AppColors.fg3,
                           tabular: true),
                     ),
                   ],

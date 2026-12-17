@@ -586,7 +586,7 @@ class FloatingSearch extends StatelessWidget {
           height: 44,
           padding: EdgeInsets.only(left: S.of(18), right: S.s8),
           child: Row(children: [
-            AppIcon('search', size: 16, color: AppColors.fg4),
+            AppIcon('search', size: 16, color: AppColors.fg3),
             SizedBox(width: S.of(10)),
             Expanded(
               child: TextField(
@@ -599,7 +599,7 @@ class FloatingSearch extends StatelessWidget {
                   isCollapsed: true,
                   border: InputBorder.none,
                   hintText: hint,
-                  hintStyle: TS.ui(AppColors.fg4),
+                  hintStyle: TS.ui(AppColors.fg3),
                 ),
               ),
             ),
@@ -777,7 +777,7 @@ class _MobileMenu extends StatelessWidget {
                             ),
                           ),
                           AppIcon('chevron-right',
-                              size: 15, color: AppColors.fg4),
+                              size: 15, color: AppColors.fg3),
                         ]),
                       ),
                     ),

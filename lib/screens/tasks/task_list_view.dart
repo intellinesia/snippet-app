@@ -380,7 +380,7 @@ class _TaskListViewState extends State<TaskListView> {
           Text('Tasks', style: sans(13, weight: W.label, color: taskTitleInk)),
           const SizedBox(width: 8),
           Text('${openTaskCount(_feed.tasks)} open',
-              style: sans(12, color: AppColors.fg4)),
+              style: sans(12, color: AppColors.fg3)),
           const Spacer(),
           if (widget.viewToggle != null) ...[
             widget.viewToggle!,
@@ -551,7 +551,7 @@ class _TaskListViewState extends State<TaskListView> {
                     color: AppColors.paneLine, width: AppColors.hairline))),
         child: Text(
             'J / K move   Enter open   X select   S status   A assign   C new   / search',
-            style: sans(11.5, color: AppColors.fg4)),
+            style: sans(11.5, color: AppColors.fg3)),
       );
 
   Widget _pane() {

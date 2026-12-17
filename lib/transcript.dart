@@ -914,7 +914,7 @@ class PhoneFoldLine extends StatelessWidget {
               width: 16,
               child: running
                   ? const MkMorph(size: 13)
-                  : AppIcon('layers', size: 15, color: AppColors.fg4),
+                  : AppIcon('layers', size: 15, color: AppColors.fg3),
             ),
             const SizedBox(width: 10),
             Flexible(
@@ -926,10 +926,10 @@ class PhoneFoldLine extends StatelessWidget {
             if (meta.isNotEmpty)
               Text('  $meta',
                   maxLines: 1,
-                  style: sans(13, color: AppColors.fg4, tabular: true)),
+                  style: sans(13, color: AppColors.fg3, tabular: true)),
             const SizedBox(width: 6),
             DisclosureChevron(
-                open: open, down: true, size: 14, color: AppColors.fg4),
+                open: open, down: true, size: 14, color: AppColors.fg3),
           ]),
         ),
       ),
@@ -948,7 +948,7 @@ class QuietStepLine extends StatelessWidget {
     return Row(children: [
       SizedBox(
         width: 16,
-        child: AppIcon(toolIcon(step.tool), size: 15, color: AppColors.fg4),
+        child: AppIcon(toolIcon(step.tool), size: 15, color: AppColors.fg3),
       ),
       const SizedBox(width: 10),
       Expanded(
@@ -1417,7 +1417,7 @@ class _WatchFiredState extends State<_WatchFired> {
                 if (widget.path.isNotEmpty)
                   Padding(
                     padding: EdgeInsets.only(bottom: S.s4),
-                    child: Text(widget.path, style: TS.meta(AppColors.fg4)),
+                    child: Text(widget.path, style: TS.meta(AppColors.fg3)),
                   ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 240),
@@ -1507,7 +1507,7 @@ class _SystemDivider extends StatelessWidget {
         padding: EdgeInsets.symmetric(vertical: S.s12),
         child: Center(
             child: Text(text,
-                style: sans(11.5, color: AppColors.fg4),
+                style: sans(11.5, color: AppColors.fg3),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis)),
       );

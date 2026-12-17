@@ -121,7 +121,7 @@ class _ComposerMorphButtonState extends State<ComposerMorphButton>
     double w(int i) => (1 - (v - i).abs()).clamp(0.0, 1.0);
     final mic = w(0), send = w(1), stop = w(2);
     final sendFill = on ? AppColors.accentFill : C7.rowHi;
-    final sendInk = on ? AppColors.accentFg : AppColors.fg4;
+    final sendInk = on ? AppColors.accentFg : AppColors.fg3;
     final fill = Color.lerp(
         Color.lerp(sendFill.withValues(alpha: 0), sendFill, send)!,
         AppColors.fg1,

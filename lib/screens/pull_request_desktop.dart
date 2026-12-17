@@ -11,7 +11,7 @@ const _prFilters = [
       'MERGED' => ('git-commit', AppColors.accent),
       'CLOSED' => ('x-circle', AppColors.danger),
       _ =>
-        pr.draft ? ('git-branch', AppColors.fg4) : ('git-branch', AppColors.ok),
+        pr.draft ? ('git-branch', AppColors.fg3) : ('git-branch', AppColors.ok),
     };
 
 Color get _prTitleInk => Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)!;
@@ -239,7 +239,7 @@ class _PrListPanelState extends State<PrListPanel> {
                       const SizedBox(height: 3),
                       Text.rich(
                         TextSpan(
-                            style: sans(12, color: AppColors.fg4),
+                            style: sans(12, color: AppColors.fg3),
                             children: meta),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -255,7 +255,7 @@ class _PrListPanelState extends State<PrListPanel> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 6),
-        child: Text(text, style: sans(11.5, color: AppColors.fg4)),
+        child: Text(text, style: sans(11.5, color: AppColors.fg3)),
       );
 
   Widget _group(List<PrSummary> list) =>
@@ -303,7 +303,7 @@ class _PrListPanelState extends State<PrListPanel> {
             borderRadius: BorderRadius.circular(R.of(8)),
           ),
           child: Row(children: [
-            AppIcon('search', size: 13, color: AppColors.fg4),
+            AppIcon('search', size: 13, color: AppColors.fg3),
             SizedBox(width: S.s8),
             Expanded(
               child: TextField(
@@ -315,7 +315,7 @@ class _PrListPanelState extends State<PrListPanel> {
                   isCollapsed: true,
                   border: InputBorder.none,
                   hintText: 'Filter by title, number, author',
-                  hintStyle: sans(13, color: AppColors.fg4),
+                  hintStyle: sans(13, color: AppColors.fg3),
                 ),
               ),
             ),
@@ -874,7 +874,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                         style: sans(13, weight: W.label, color: titleInk)),
                     TextSpan(
                         text: '  #${s.number}',
-                        style: sans(12, color: AppColors.fg4)),
+                        style: sans(12, color: AppColors.fg3)),
                   ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -887,7 +887,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                     TextSpan(
                         text:
                             ' · ${s.author} · ${s.head} → ${s.base} · opened ${prAgo(pr.createdAt)}',
-                        style: sans(12, color: AppColors.fg4)),
+                        style: sans(12, color: AppColors.fg3)),
                   ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -982,10 +982,10 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                 style: sans(13, weight: W.label, color: _prTitleInk)),
             TextSpan(
                 text: '  opened ${prAgo(pr.createdAt)}',
-                style: TS.meta(AppColors.fg4)),
+                style: TS.meta(AppColors.fg3)),
           ])),
           body: pr.body.trim().isEmpty
-              ? Text('No description provided.', style: TS.meta(AppColors.fg4))
+              ? Text('No description provided.', style: TS.meta(AppColors.fg3))
               : PrCommentBody(pr.body),
           card: true,
         ),
@@ -1000,7 +1000,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
               hint: 'Add a comment',
               onChanged: () => setState(() {}),
               footer: Row(children: [
-                Text('Markdown supported', style: TS.meta(AppColors.fg4)),
+                Text('Markdown supported', style: TS.meta(AppColors.fg3)),
                 const Spacer(),
                 Btn('Comment',
                     small: true,
@@ -1114,7 +1114,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
               ),
               SizedBox(width: S.of(10)),
               Text(e.sha.length > 7 ? e.sha.substring(0, 7) : e.sha,
-                  style: mono(12, color: AppColors.fg4)),
+                  style: mono(12, color: AppColors.fg3)),
             ]),
           ));
         case PrEventKind.review:
@@ -1132,7 +1132,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
             'DISMISSED' => (
                 'had a review dismissed',
                 'x-circle',
-                AppColors.fg4
+                AppColors.fg3
               ),
             _ => ('reviewed', 'eye', AppColors.fg3),
           };
@@ -1145,7 +1145,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                   text: e.author,
                   style: sans(13, weight: W.label, color: _prTitleInk)),
               TextSpan(text: ' $verb', style: sans(13, color: AppColors.fg2)),
-              TextSpan(text: '  ${prAgo(e.at)}', style: TS.meta(AppColors.fg4)),
+              TextSpan(text: '  ${prAgo(e.at)}', style: TS.meta(AppColors.fg3)),
             ])),
             body: e.body.trim().isEmpty && threads.isEmpty
                 ? null
@@ -1195,7 +1195,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                   style: sans(13, weight: W.label, color: _prTitleInk)),
               TextSpan(
                   text: '  commented ${prAgo(e.at)}',
-                  style: TS.meta(AppColors.fg4)),
+                  style: TS.meta(AppColors.fg3)),
             ])),
             body: PrCommentBody(e.body),
             card: true,
@@ -1250,7 +1250,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
                 TextSpan(children: [
                   TextSpan(text: label, style: sans(13, color: _prTitleInk)),
                   if (detail.isNotEmpty)
-                    TextSpan(text: '  $detail', style: TS.meta(AppColors.fg4)),
+                    TextSpan(text: '  $detail', style: TS.meta(AppColors.fg3)),
                 ]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1374,7 +1374,7 @@ class _DesktopPrDetailState extends State<_DesktopPrDetail> {
       SizedBox(height: S.s20),
       _sideTitle('Reviewers'),
       if (reviewers.isEmpty)
-        Text('No reviewers', style: TS.meta(AppColors.fg4))
+        Text('No reviewers', style: TS.meta(AppColors.fg3))
       else
         _sideCard([
           for (final r in reviewers)
@@ -1501,7 +1501,7 @@ class _DesktopCommitsState extends State<_DesktopCommits> {
                             color: AppColors.fg1)),
                     SizedBox(height: S.of(3)),
                     Text('${c.author} · ${prAgo(c.date)}',
-                        style: TS.meta(AppColors.fg4)),
+                        style: TS.meta(AppColors.fg3)),
                   ]),
             ),
             SizedBox(width: S.of(10)),

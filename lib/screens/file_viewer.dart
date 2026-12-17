@@ -154,7 +154,7 @@ class _FileToolbar extends StatelessWidget {
             Text(meta!,
                 style: kMobile
                     ? mono(10, color: AppColors.fg3)
-                    : sans(12, color: AppColors.fg4)),
+                    : sans(12, color: AppColors.fg3)),
           if (meta != null && actions.isNotEmpty) SizedBox(width: S.s8),
           ...actions,
         ]),
@@ -729,7 +729,7 @@ class _FileViewerState extends State<FileViewer> {
                           textStyle: kMobile
                               ? null
                               : codeMono(11.5,
-                                  height: 1.5, color: AppColors.fg4),
+                                  height: 1.5, color: AppColors.fg3),
                           focusedTextStyle: kMobile
                               ? null
                               : codeMono(11.5,
@@ -1489,7 +1489,7 @@ class _FileStatusBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = sans(12, color: AppColors.fg4);
+    final t = sans(12, color: AppColors.fg3);
     return ListenableBuilder(
       listenable: controller,
       builder: (_, __) {

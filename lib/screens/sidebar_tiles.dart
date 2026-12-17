@@ -4,7 +4,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// The dark sidebar keeps labels near B6 and the selected plate at 0D.
+// The dark sidebar keeps labels near B6; a selected title goes to fg1.
 Color sidebarTitleInk() {
   if (!kMobile && currentTheme.name == 'quiet') {
     return const Color(0xFFB6B6B6);
@@ -13,14 +13,13 @@ Color sidebarTitleInk() {
   return AppColors.fg2;
 }
 
-Color sidebarSelectedPlate() {
-  if (!kMobile && currentTheme.name == 'quiet') {
-    return const Color(0xFF0D0D0D);
-  }
-  return AppColors.sidebarPlate;
-}
+/// Selected sidebar row: an s3 plate (hover is s2) at [kSidebarRowRadius],
+/// inset [kSidebarRowInset] from the column edge.
+Color sidebarSelectedPlate() => AppColors.sidebarPlate;
+const double kSidebarRowRadius = 16;
+const double kSidebarRowInset = 6;
 
-Color sidebarMetaInk() => kMobile ? AppColors.fg3 : AppColors.fg4;
+Color sidebarMetaInk() => AppColors.fg3;
 
 /// Tells section headers whether the pointer is over the sidebar, so their
 /// action buttons only appear then.
@@ -130,31 +129,44 @@ class SidebarSectionHeader extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 30),
           child: Row(children: [
             Expanded(
-              child: MouseRegion(
-                cursor: toggle != null
-                    ? SystemMouseCursors.click
-                    : SystemMouseCursors.basic,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: toggle,
-                  // A plain bold title; collapse by clicking it.
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 24),
-                    child: Row(children: [
-                      Flexible(
-                        child: Text(title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(13,
-                                weight: W.label, color: sidebarTitleInk())),
-                      ),
-                      // Show no count; it stays as a hint once collapsed.
-                      if (count != null && collapsed) ...[
-                        const SizedBox(width: 6),
-                        Text('$count',
-                            style: sans(11.5, color: sidebarMetaInk())),
-                      ],
-                    ]),
+              // Only the label and its chevron collapse the list; the rest
+              // of the row is not a target, so a stray click keeps it open.
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: MouseRegion(
+                  cursor: toggle != null
+                      ? SystemMouseCursors.click
+                      : SystemMouseCursors.basic,
+                  child: GestureDetector(
+                    key: const ValueKey('sidebar-section-toggle'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: toggle,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 24),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Flexible(
+                          child: Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(13,
+                                  weight: W.label, color: sidebarTitleInk())),
+                        ),
+                        // Show no count; it stays as a hint once collapsed.
+                        if (count != null && collapsed) ...[
+                          const SizedBox(width: 6),
+                          Text('$count',
+                              style: sans(11.5, color: sidebarMetaInk())),
+                        ],
+                        if (collapsible) ...[
+                          const SizedBox(width: 4),
+                          DisclosureChevron(
+                              key: const ValueKey('sidebar-section-chevron'),
+                              open: !collapsed,
+                              size: 12,
+                              color: sidebarMetaInk()),
+                        ],
+                      ]),
+                    ),
                   ),
                 ),
               ),
@@ -340,7 +352,7 @@ class _SectionBtnState extends State<_SectionBtn> {
                       child: AppIcon(widget.icon,
                           size: widget.iconSize,
                           color: widget.color ??
-                              (enabled ? AppColors.fg3 : AppColors.fg4)),
+                              (enabled ? AppColors.fg3 : AppColors.fgDisabled)),
                     ),
                   ),
                   if (_focus)

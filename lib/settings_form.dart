@@ -80,11 +80,14 @@ abstract final class Grouped {
   static Color get pillBorder => AppColors.fg1.withValues(alpha: 0.16);
   static Color get label => Color.lerp(AppColors.fg2, AppColors.fg3, 0.5)!;
   static Color get muted => AppColors.fg3;
-  static Color get faint => AppColors.fg4;
+  static Color get faint => AppColors.fg3;
   static Color get iconColor => AppColors.fg2;
   static Color get toggleOn => _phone
       ? Color.lerp(AppColors.fg1, AppColors.fg2, 0.4)!
-      : AppColors.accent;
+      // Desktop Quiet carries no accent: an on toggle is an fg1 knob on s3.
+      : AppColors.quietDesk
+          ? AppColors.surface3
+          : AppColors.accent;
   static Color get toggleOff => _over(0.17);
 
   /// Corner radii of tile [index] of [count]: round at the group's ends.
@@ -890,7 +893,11 @@ class SettingsSwitch extends StatelessWidget {
                 shape: BoxShape.circle,
                 // Desktop rows are translucent; the knob must be opaque.
                 color: value
-                    ? (kMobile ? Grouped.row : Colors.white)
+                    ? (kMobile
+                        ? Grouped.row
+                        : AppColors.quietDesk
+                            ? AppColors.fg1
+                            : Colors.white)
                     : (kMobile ? AppColors.fg1 : AppColors.fg2),
               ),
             ),
@@ -1044,7 +1051,7 @@ class SettingsField extends StatelessWidget {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: style.copyWith(color: AppColors.fg4),
+                hintStyle: style.copyWith(color: AppColors.fg3),
               ),
             ),
           ),

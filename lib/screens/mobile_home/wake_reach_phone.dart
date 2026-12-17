@@ -259,7 +259,7 @@ class _WakeEditorState extends State<_WakeEditor> {
                   hintText: _kind == 0
                       ? 'daily 09:00'
                       : 'The agent sets this rule itself',
-                  hintStyle: sans(15, color: AppColors.fg4)),
+                  hintStyle: sans(15, color: AppColors.fg3)),
             ),
           ),
           const SizedBox(height: 16),

@@ -30,7 +30,7 @@ PopupMenuItem<VoidCallback> _row(PaneAddEntry e) => PopupMenuItem<VoidCallback>(
       height: 28,
       padding: EdgeInsets.symmetric(horizontal: S.of(10)),
       child: Row(children: [
-        AppIcon(e.icon, size: 14, color: AppColors.fg4),
+        AppIcon(e.icon, size: 14, color: AppColors.fg3),
         SizedBox(width: S.of(9)),
         Expanded(
           child: Text(e.label,
@@ -40,7 +40,7 @@ PopupMenuItem<VoidCallback> _row(PaneAddEntry e) => PopupMenuItem<VoidCallback>(
                   color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
         ),
         if (e.meta != null)
-          Text(e.meta!, style: sans(12, color: AppColors.fg4, tabular: true)),
+          Text(e.meta!, style: sans(12, color: AppColors.fg3, tabular: true)),
         if (e.chevron) ...[
           SizedBox(width: S.s4),
           AppIcon('chevron-right', size: 12, color: AppColors.fg3),
@@ -60,7 +60,7 @@ PopupMenuItem<VoidCallback> _label(String text, {double height = 26}) =>
       child: Text(text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: sans(11, color: AppColors.fg4)),
+          style: sans(11, color: AppColors.fg3)),
     );
 
 /// The "+" menu of a session's pane row: the session title, the views it can
@@ -220,7 +220,7 @@ class _PanePillState extends State<PanePill> {
                       size: PaneRow.icon,
                       color: widget.active
                           ? AppColors.fg2
-                          : Color.lerp(AppColors.fg3, AppColors.fg4, 0.2)!),
+                          : Color.lerp(AppColors.fg3, AppColors.fg3, 0.2)!),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(widget.label,
@@ -229,7 +229,7 @@ class _PanePillState extends State<PanePill> {
                     style: sans(PaneRow.label,
                         color: widget.active
                             ? PaneRow.labelOn
-                            : Color.lerp(AppColors.fg3, AppColors.fg4, 0.2)!)),
+                            : Color.lerp(AppColors.fg3, AppColors.fg3, 0.2)!)),
               ),
               if (widget.onClose != null) ...[
                 const SizedBox(width: 2),

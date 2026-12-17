@@ -543,7 +543,7 @@ class _AmbientStageState extends State<AmbientStage>
                     ),
                     SizedBox(width: S.of(10)),
                     Text(_ago(e.startedAt),
-                        style: mono(11, color: AppColors.fg4)),
+                        style: mono(11, color: AppColors.fg3)),
                   ],
                 ),
               ),

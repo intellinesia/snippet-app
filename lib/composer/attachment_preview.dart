@@ -678,7 +678,7 @@ class _PreviewContentState extends State<_PreviewContent> {
             border: InputBorder.none,
             isCollapsed: true,
             hintText: 'Empty. Done removes it.',
-            hintStyle: TS.code(AppColors.fg4),
+            hintStyle: TS.code(AppColors.fg3),
           ),
         ),
       );
@@ -838,7 +838,7 @@ class _ZoomImageState extends State<_ZoomImage> {
   Widget build(BuildContext context) {
     final p = widget.provider;
     if (p == null) {
-      return Center(child: AppIcon('image', size: 28, color: AppColors.fg4));
+      return Center(child: AppIcon('image', size: 28, color: AppColors.fg3));
     }
     return GestureDetector(
       onDoubleTapDown: (d) => _tap = d.localPosition,

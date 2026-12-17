@@ -193,7 +193,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                         padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
                         decoration: _plate,
                         child: Row(children: [
-                          Text(r'$', style: mono(12.5, color: AppColors.fg4)),
+                          Text(r'$', style: mono(12.5, color: AppColors.fg3)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: SelectableText(_command,
@@ -226,7 +226,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
                             hintText: 'https://…?token=…',
-                            hintStyle: mono(12.5, color: AppColors.fg4),
+                            hintStyle: mono(12.5, color: AppColors.fg3),
                           ),
                           onSubmitted: (v) => _connect(v),
                         ),
@@ -239,11 +239,11 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                       ],
                       const SizedBox(height: 16),
                       Row(children: [
-                        AppIcon('lock', size: 12, color: AppColors.fg4),
+                        AppIcon('lock', size: 12, color: AppColors.fg3),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text('The link and its token stay on this device',
-                              style: sans(12, color: AppColors.fg4)),
+                              style: sans(12, color: AppColors.fg3)),
                         ),
                         Btn(_busy ? 'Connecting…' : 'Connect',
                             small: true,
@@ -538,7 +538,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
               isCollapsed: true,
               border: InputBorder.none,
               hintText: 'https://…?token=…',
-              hintStyle: mono(13.5, color: AppColors.fg4),
+              hintStyle: mono(13.5, color: AppColors.fg3),
             ),
           ),
         ),

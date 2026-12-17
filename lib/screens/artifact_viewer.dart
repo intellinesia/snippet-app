@@ -649,7 +649,7 @@ String snippetPageTheme(bool dark, String bg) {
     '--sn-text': _cssHex(AppColors.fg1),
     '--sn-text-2': _cssHex(AppColors.fg2),
     '--sn-muted': _cssHex(AppColors.fg3),
-    '--sn-faint': _cssHex(AppColors.fg4),
+    '--sn-faint': _cssHex(AppColors.fg3),
     '--sn-border': _cssHex(AppColors.border),
     '--sn-border-strong': _cssHex(AppColors.border2),
     '--sn-accent': _cssHex(AppColors.accent),
@@ -1413,13 +1413,13 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
               borderRadius: BorderRadius.circular(PaneRow.radius),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AppIcon('history', size: 12, color: AppColors.fg4),
+              AppIcon('history', size: 12, color: AppColors.fg3),
               const SizedBox(width: 6),
               Text('v${v.n}${latest ? ' · Latest' : ''}',
                   style: sans(12, color: AppColors.fg3)),
               if (multi) ...[
                 const SizedBox(width: 5),
-                AppIcon('chevron-down', size: 11, color: AppColors.fg4),
+                AppIcon('chevron-down', size: 11, color: AppColors.fg3),
               ],
             ]),
           ),
@@ -1930,7 +1930,7 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
         child: open == null
             ? Center(
                 child: Text('Select an artifact to preview it.',
-                    style: sans(13, color: AppColors.fg4)))
+                    style: sans(13, color: AppColors.fg3)))
             : ArtifactViewer(
                 key: ValueKey('deliverable-$open'),
                 client: widget.client,
@@ -1978,14 +1978,14 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('layers', size: 18, color: AppColors.fg4),
+            AppIcon('layers', size: 18, color: AppColors.fg3),
             const SizedBox(height: 10),
             Text('Nothing shared yet',
                 style: sans(12.5, weight: W.label, color: AppColors.fg3)),
             const SizedBox(height: 4),
             Text('Artifacts and files handed over in this chat collect here.',
                 textAlign: TextAlign.center,
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
           ]),
         ),
       );

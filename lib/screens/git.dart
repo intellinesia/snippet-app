@@ -467,7 +467,7 @@ class _GitScreenState extends State<GitScreen> {
               overflow: TextOverflow.ellipsis,
               style: mono(14, color: AppColors.fg1)),
           sub: sync,
-          trailing: AppIcon('chevron-down', size: 16, color: AppColors.fg4),
+          trailing: AppIcon('chevron-down', size: 16, color: AppColors.fg3),
           onTap: _busy ? null : _branchSheet,
         ),
         if (hasUp) ...[
@@ -692,7 +692,7 @@ class _GitScreenState extends State<GitScreen> {
                     isDense: true,
                     filled: false,
                     hintText: 'Commit message',
-                    hintStyle: sans(15, color: AppColors.fg4),
+                    hintStyle: sans(15, color: AppColors.fg3),
                     contentPadding: const EdgeInsets.symmetric(vertical: 16),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -826,7 +826,7 @@ class _GitScreenState extends State<GitScreen> {
                       ),
                     ),
                     SizedBox(width: S.s4),
-                    AppIcon('chevron-down', size: 14, color: AppColors.fg4),
+                    AppIcon('chevron-down', size: 14, color: AppColors.fg3),
                   ]),
                 ),
               ),
@@ -902,8 +902,8 @@ class _GitScreenState extends State<GitScreen> {
                       ? 'Commit message'
                       : 'Commit message (${kMacOS ? 'Cmd' : 'Ctrl'}+Enter to commit)',
                   hintStyle: kMobile
-                      ? sans(16, color: AppColors.fg4)
-                      : TS.ui(AppColors.fg4),
+                      ? sans(16, color: AppColors.fg3)
+                      : TS.ui(AppColors.fg3),
                   contentPadding: EdgeInsets.symmetric(vertical: S.s4),
                   border: InputBorder.none,
                 ),
@@ -1185,7 +1185,7 @@ class _GitBranchPickerState extends State<GitBranchPicker> {
 
   Widget _desktopLabel(String text) => Padding(
         padding: EdgeInsets.fromLTRB(S.of(10), S.s12, S.of(10), S.s4),
-        child: Text(text, style: sans(12, color: AppColors.fg4)),
+        child: Text(text, style: sans(12, color: AppColors.fg3)),
       );
 
   Widget _desktopRow({
@@ -1260,7 +1260,7 @@ class _GitBranchPickerState extends State<GitBranchPicker> {
                   TextSpan(text: _localNameForRemote(b)),
                   TextSpan(
                       text: '  ${b.split('/').first}',
-                      style: sans(12, color: AppColors.fg4)),
+                      style: sans(12, color: AppColors.fg3)),
                 ]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1516,7 +1516,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
               if ((parentDir ?? '').isNotEmpty)
                 TextSpan(
                     text: '  $parentDir',
-                    style: sans(12, color: AppColors.fg4)),
+                    style: sans(12, color: AppColors.fg3)),
             ]),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1690,7 +1690,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style:
-                codeMono(11.5, weight: FontWeight.w400, color: AppColors.fg4)),
+                codeMono(11.5, weight: FontWeight.w400, color: AppColors.fg3)),
       );
     }
     if (line.type == _DiffLineType.hunk) {
@@ -1701,7 +1701,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         child: Text(line.text.isEmpty ? '⋯' : line.text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TS.codeSmall(AppColors.fg4)),
+            style: TS.codeSmall(AppColors.fg3)),
       );
     }
 
@@ -1709,7 +1709,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
       return Container(
         width: double.infinity,
         padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: S.of(1)),
-        child: Text(line.text, style: TS.codeSmall(AppColors.fg4)),
+        child: Text(line.text, style: TS.codeSmall(AppColors.fg3)),
       );
     }
 
@@ -1718,7 +1718,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
 
     Color? bg;
     Color fg = AppColors.fg2;
-    Color gutterFg = kMobile ? AppColors.fg4 : AppColors.diffGutter;
+    Color gutterFg = kMobile ? AppColors.fg3 : AppColors.diffGutter;
     String sign = ' ';
 
     if (isAdd) {

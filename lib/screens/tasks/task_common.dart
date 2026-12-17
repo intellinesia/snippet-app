@@ -94,7 +94,7 @@ Color statusColor(TaskStatus status) => !kMobile
         TaskStatus.blocked ||
         TaskStatus.done =>
           AppColors.fg2,
-        TaskStatus.cancelled => AppColors.fg4,
+        TaskStatus.cancelled => AppColors.fg3,
       }
     : switch (status) {
         TaskStatus.todo => AppColors.fg3,
@@ -103,7 +103,7 @@ Color statusColor(TaskStatus status) => !kMobile
         TaskStatus.blocked => AppColors.run,
         TaskStatus.done => AppColors.ok,
         TaskStatus.failed => AppColors.run,
-        TaskStatus.cancelled => AppColors.fg4,
+        TaskStatus.cancelled => AppColors.fg3,
       };
 
 /// The notes for a task, with dependency and replacement ids resolved to the
@@ -216,7 +216,7 @@ class TaskNoteLines extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final l in lines)
-            Text(l, style: sans(13, color: colour ?? AppColors.fg4)),
+            Text(l, style: sans(13, color: colour ?? AppColors.fg3)),
         ],
       ),
     );

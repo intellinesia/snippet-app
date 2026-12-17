@@ -439,7 +439,7 @@ class _FileExplorerState extends State<FileExplorer> {
                                                   horizontal: S.of(3)),
                                               child: AppIcon('chevron-right',
                                                   size: 11,
-                                                  color: AppColors.fg4),
+                                                  color: AppColors.fg3),
                                             ),
                                           TapDetector(
                                             onTap: i == segs.length - 1
@@ -902,7 +902,7 @@ class _FileExplorerState extends State<FileExplorer> {
               ],
               if (e.isDir && !a && !_selecting) ...[
                 const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 16, color: AppColors.fg4),
+                AppIcon('chevron-right', size: 16, color: AppColors.fg3),
                 const SizedBox(width: 12),
               ] else
                 const SizedBox(width: 16),
@@ -1066,7 +1066,7 @@ class _FileExplorerState extends State<FileExplorer> {
                 borderRadius: BorderRadius.circular(R.md),
               ),
               child: Row(children: [
-                AppIcon('search', size: 16, color: AppColors.fg4),
+                AppIcon('search', size: 16, color: AppColors.fg3),
                 SizedBox(width: S.s8),
                 Expanded(
                   child: TextField(
@@ -1078,7 +1078,7 @@ class _FileExplorerState extends State<FileExplorer> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Filter this folder',
-                      hintStyle: TS.ui(AppColors.fg4),
+                      hintStyle: TS.ui(AppColors.fg3),
                     ),
                   ),
                 ),
@@ -1293,7 +1293,7 @@ class _Row extends StatelessWidget {
           meta,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: sans(M.meta, color: AppColors.fg4, tabular: true),
+          style: sans(M.meta, color: AppColors.fg3, tabular: true),
         ),
       ],
     );
@@ -1307,7 +1307,7 @@ class _Row extends StatelessWidget {
       TextSpan(children: [
         TextSpan(text: stem, style: sans(M.rowTitle, color: AppColors.fg1)),
         if (ext.isNotEmpty)
-          TextSpan(text: ext, style: sans(M.rowTitle, color: AppColors.fg4)),
+          TextSpan(text: ext, style: sans(M.rowTitle, color: AppColors.fg3)),
       ]),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -1371,7 +1371,7 @@ class _CrumbsState extends State<_Crumbs> {
         padding: EdgeInsets.symmetric(horizontal: a ? 24 : 16),
         child: Row(children: [
           for (var i = 0; i <= last; i++) ...[
-            if (i > 0) Text('/', style: mono(13, color: AppColors.fg4)),
+            if (i > 0) Text('/', style: mono(13, color: AppColors.fg3)),
             TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: i == last ? null : () => widget.onTap(widget.crumbs[i].$2),

@@ -376,7 +376,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         child: Row(children: [
           Expanded(
             child: Text('CHANGED',
-                style: sans(11, spacing: 0.9, color: AppColors.fg4)),
+                style: sans(11, spacing: 0.9, color: AppColors.fg3)),
           ),
           if ((widget.sessionId ?? '').isNotEmpty) ...[
             InkWell(
@@ -489,12 +489,12 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: 'Commit message',
-                        hintStyle: sans(13, color: AppColors.fg4),
+                        hintStyle: sans(13, color: AppColors.fg3),
                       ),
                     ),
                   ),
                   SizedBox(height: S.s6),
-                  Text('⌘↵ to commit', style: sans(12, color: AppColors.fg4)),
+                  Text('⌘↵ to commit', style: sans(12, color: AppColors.fg3)),
                 ]),
           ),
           SizedBox(height: kMobile ? S.of(10) : 6),
@@ -618,7 +618,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
               ),
               if (st != null && (st.upstream ?? '').isNotEmpty)
                 Text('↑${st.ahead} ↓${st.behind}',
-                    style: mono(11, color: AppColors.fg4)),
+                    style: mono(11, color: AppColors.fg3)),
             ]),
           ),
         ),
@@ -750,7 +750,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                         if (dir.isNotEmpty)
                           TextSpan(
                               text: '  $dir',
-                              style: sans(12, color: AppColors.fg4)),
+                              style: sans(12, color: AppColors.fg3)),
                       ]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

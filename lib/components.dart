@@ -126,7 +126,7 @@ class SectionHeader extends StatelessWidget {
                 ? '${title.toUpperCase()}${count != null ? '  ·  $count' : ''}'
                 : title,
             style: kMobile
-                ? sans(12, weight: W.label, spacing: 0.7, color: AppColors.fg4)
+                ? sans(12, weight: W.label, spacing: 0.7, color: AppColors.fg3)
                 : TS.label(AppColors.fg2)),
         if (count != null && !kMobile) ...[
           SizedBox(width: S.s8),
@@ -158,7 +158,7 @@ class _TextActionState extends State<TextAction> {
   @override
   Widget build(BuildContext context) {
     final base = widget.onTap == null
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : widget.danger
             ? AppColors.danger
             : AppColors.accent;
@@ -297,7 +297,7 @@ class SheetActions extends StatelessWidget {
                     child: AppIcon(a.icon,
                         size: 16,
                         color: a.onTap == null
-                            ? AppColors.fg4
+                            ? AppColors.fgDisabled
                             : a.danger
                                 ? AppColors.danger
                                 : AppColors.fg3),
@@ -308,7 +308,7 @@ class SheetActions extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TS.ui(a.onTap == null
-                            ? AppColors.fg4
+                            ? AppColors.fgDisabled
                             : a.danger
                                 ? AppColors.danger
                                 : AppColors.fg1)),
@@ -327,7 +327,7 @@ class _ActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = a.onTap == null
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : a.danger
             ? AppColors.danger
             : AppColors.fg1;
@@ -379,7 +379,7 @@ class PaneLabel extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
         child: Text(kMobile ? text : text.toUpperCase(),
             style: kMobile
-                ? sans(12, color: color ?? AppColors.fg4)
+                ? sans(12, color: color ?? AppColors.fg3)
                 : TS.overline(color)),
       );
 }
@@ -438,9 +438,16 @@ class ListGroup extends StatelessWidget {
         child: Material(color: Colors.transparent, child: column),
       );
     }
+    final scoped =
+        context.dependOnInheritedWidgetOfExactType<SurfaceScope>()?.group;
     return Material(
-      color: SurfaceScope.groupOf(context),
-      borderRadius: BorderRadius.circular(R.md),
+      color: scoped ?? Raised.fill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Raised.radius),
+        side: scoped == null
+            ? BorderSide(color: Raised.line, width: AppColors.hairline)
+            : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: column,
     );
@@ -578,7 +585,7 @@ class Avatar extends StatelessWidget {
               width: 10,
               height: 10,
               decoration: BoxDecoration(
-                color: presence! ? AppColors.ok : AppColors.fg4,
+                color: presence! ? AppColors.ok : AppColors.fg3,
                 shape: BoxShape.circle,
                 border: Border.all(color: ring ?? AppColors.base, width: 2),
               ),
@@ -852,7 +859,7 @@ class LoadingBlock extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 block,
-                DelayedSpinner(size: 16, color: AppColors.fg4),
+                DelayedSpinner(size: 16, color: AppColors.fg3),
               ],
             );
           },
@@ -873,7 +880,7 @@ class LoadingInline extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: S.of(10)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Spinner(size: 13, color: AppColors.fg4),
+            Spinner(size: 13, color: AppColors.fg3),
             SizedBox(width: S.s8),
             Text(label, style: sans(12, color: AppColors.fg3)),
           ]),
@@ -899,7 +906,7 @@ class LoadFailed extends StatelessWidget {
             runSpacing: S.s4,
             children: [
               Row(mainAxisSize: MainAxisSize.min, children: [
-                AppIcon('alert-circle', size: 14, color: AppColors.fg4),
+                AppIcon('alert-circle', size: 14, color: AppColors.fg3),
                 SizedBox(width: S.s6),
                 Text(message, style: sans(12, color: AppColors.fg3)),
               ]),
@@ -1150,7 +1157,7 @@ class InlineEditField extends StatelessWidget {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: TS.ui(AppColors.fg4),
+                hintStyle: TS.ui(AppColors.fg3),
               ),
               onSubmitted: (_) => onSubmit(),
               onTapOutside: commitOnTapOutside ? (_) => onSubmit() : null,

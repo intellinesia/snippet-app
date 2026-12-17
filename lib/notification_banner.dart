@@ -325,7 +325,7 @@ class NotificationBanner extends StatelessWidget {
                         style: sans(12.5, color: AppColors.fg2)),
                   ),
                   const SizedBox(width: 10),
-                  Text(ago, style: sans(11.5, color: AppColors.fg4)),
+                  Text(ago, style: sans(11.5, color: AppColors.fg3)),
                 ]),
               ),
             ),

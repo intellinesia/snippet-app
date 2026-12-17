@@ -171,7 +171,7 @@ class _SheetRowBody extends StatelessWidget {
                 icon!,
                 size: 20,
                 color: disabled
-                    ? AppColors.fg4
+                    ? AppColors.fgDisabled
                     : danger
                         ? AppColors.danger
                         : AppColors.fg1,
@@ -286,7 +286,7 @@ class SheetGrabHandle extends StatelessWidget {
             decoration: BoxDecoration(
               // The kit sheet's grabber ink, readable on light glass too.
               color: a
-                  ? AppColors.fg4
+                  ? AppColors.fg3
                   : AppColors.fg1.withValues(alpha: MK.light ? 0.2 : 0.3),
               borderRadius: BorderRadius.circular(3),
             ),
@@ -784,7 +784,7 @@ class _AnchoredRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = !item.enabled
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : danger
             ? AppColors.danger
             : AppColors.fg1;
@@ -795,7 +795,7 @@ class _AnchoredRow<T> extends StatelessWidget {
                 item.icon!,
                 size: 20,
                 color: !item.enabled
-                    ? AppColors.fg4
+                    ? AppColors.fgDisabled
                     : danger
                         ? AppColors.danger
                         : AppColors.fg2,

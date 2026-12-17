@@ -131,7 +131,7 @@ class _ArtifactGridState extends State<ArtifactGrid> {
             borderRadius: BorderRadius.circular(R.of(8)),
           ),
           child: Row(children: [
-            AppIcon('search', size: 13, color: AppColors.fg4),
+            AppIcon('search', size: 13, color: AppColors.fg3),
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
@@ -141,7 +141,7 @@ class _ArtifactGridState extends State<ArtifactGrid> {
                 style: sans(12.5, color: AppColors.fg1),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Search artifacts',
-                  hintStyle: sans(12.5, color: AppColors.fg4),
+                  hintStyle: sans(12.5, color: AppColors.fg3),
                 ),
               ),
             ),
@@ -157,7 +157,7 @@ class _ArtifactGridState extends State<ArtifactGrid> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(18, 10, 8, 4),
-        child: Text(text, style: sans(12, color: AppColors.fg4)),
+        child: Text(text, style: sans(12, color: AppColors.fg3)),
       );
 
   Widget _row({
@@ -203,7 +203,7 @@ class _ArtifactGridState extends State<ArtifactGrid> {
                         Text(meta,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: sans(12, color: AppColors.fg4)),
+                            style: sans(12, color: AppColors.fg3)),
                       ]),
                 ),
               ]),
@@ -745,7 +745,7 @@ class _TypeTile extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: sans(13, height: 1.35, color: AppColors.fg4)),
+                  style: sans(13, height: 1.35, color: AppColors.fg3)),
             ],
           ]),
         ),

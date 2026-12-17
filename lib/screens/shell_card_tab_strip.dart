@@ -126,7 +126,7 @@ class CardTabChip extends StatelessWidget {
                 : AppIcon(
                     tabIconKind(tab),
                     size: 14,
-                    color: isActive ? AppColors.accent : AppColors.fg4,
+                    color: isActive ? AppColors.accent : AppColors.fg3,
                   ),
             SizedBox(width: S.s6),
             Flexible(
@@ -145,7 +145,7 @@ class CardTabChip extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: Padding(
                   padding: EdgeInsets.all(S.s4),
-                  child: AppIcon('x', size: 10, color: AppColors.fg4),
+                  child: AppIcon('x', size: 10, color: AppColors.fg3),
                 ),
               ),
             ],
@@ -179,7 +179,7 @@ class CardTabChip extends StatelessWidget {
                     : AppIcon(
                         tabIconKind(tab),
                         size: 14,
-                        color: isActive ? AppColors.accent : AppColors.fg4,
+                        color: isActive ? AppColors.accent : AppColors.fg3,
                       ),
                 SizedBox(width: S.s8),
                 Expanded(
@@ -224,7 +224,7 @@ class CardTabChip extends StatelessWidget {
                       ),
                       child: AppIcon('x',
                           size: 10,
-                          color: isActive ? AppColors.fg3 : AppColors.fg4),
+                          color: AppColors.fg3),
                     ),
                   ),
                 ],

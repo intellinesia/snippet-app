@@ -279,7 +279,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: 'Commit message',
-                    hintStyle: sans(12.5, color: AppColors.fg4),
+                    hintStyle: sans(12.5, color: AppColors.fg3),
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     suffixIconConstraints:
@@ -297,7 +297,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 4, vertical: 1),
                             child: Text(mac ? '⌘ ↵' : 'Ctrl ↵',
-                                style: mono(10.5, color: AppColors.fg4)),
+                                style: mono(10.5, color: AppColors.fg3)),
                           ),
                         ),
                       ),
@@ -402,7 +402,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Filter changed files',
-                hintStyle: sans(12.5, color: AppColors.fg4),
+                hintStyle: sans(12.5, color: AppColors.fg3),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 filled: true,
@@ -433,7 +433,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
       decoration: BoxDecoration(
           border: Border(top: BorderSide(color: AppColors.border))),
       child: Row(children: [
-        AppIcon('git-branch', size: 13, color: AppColors.fg4),
+        AppIcon('git-branch', size: 13, color: AppColors.fg3),
         const SizedBox(width: 8),
         Text('$ahead to push', style: sans(12, color: AppColors.fg3)),
       ]),
@@ -454,7 +454,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
                     style: sans(12, color: on ? AppColors.fg1 : AppColors.fg3)),
                 if (count != null) ...[
                   const SizedBox(width: 6),
-                  Text(count, style: mono(10.5, color: AppColors.fg4)),
+                  Text(count, style: mono(10.5, color: AppColors.fg3)),
                 ],
               ]),
             ),
@@ -497,7 +497,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
               padding: const EdgeInsets.fromLTRB(8, 10, 8, 2),
               child: Text(e.key,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(11.5, color: AppColors.fg4)),
+                  style: sans(11.5, color: AppColors.fg3)),
             ),
           for (final f in e.value)
             _row(
@@ -622,7 +622,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
     if (file == null) {
       return Center(
         child: Text('Select a file to see its changes',
-            style: sans(12.5, color: AppColors.fg4)),
+            style: sans(12.5, color: AppColors.fg3)),
       );
     }
     final path = file.path;
@@ -681,7 +681,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
         ),
         if (stat != null && stat.hunks > 0) ...[
           Text('${stat.hunks} ${stat.hunks == 1 ? 'hunk' : 'hunks'}',
-              style: sans(12, color: AppColors.fg4)),
+              style: sans(12, color: AppColors.fg3)),
           const SizedBox(width: 10),
         ],
         if (action != null)

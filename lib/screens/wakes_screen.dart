@@ -194,7 +194,7 @@ class WakesScreenState extends State<WakesScreen> {
                                           color: AppColors.fg1)),
                                   const SizedBox(height: 4),
                                   Text(subtitle,
-                                      style: sans(12.5, color: AppColors.fg4)),
+                                      style: sans(12.5, color: AppColors.fg3)),
                                 ]),
                           ),
                           if (_agents != null) _newButton(_agents!),

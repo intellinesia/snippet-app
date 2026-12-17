@@ -166,7 +166,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
     if (e == null) {
       return Center(
         child: Text('Pick an entry to read it in full.',
-            style: sans(13, color: AppColors.fg4)),
+            style: sans(13, color: AppColors.fg3)),
       );
     }
     final body = e.file == null ? e.text : _detail;
@@ -185,7 +185,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
             ),
             if (memoryDay(e.added).isNotEmpty)
               Text('Added ${memoryDay(e.added)}',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             if (e.file == null) MemoryAction('Edit', () => _edit(e)),
             MemoryAction('Forget', () => _forget(e), danger: true),
           ]),
@@ -198,7 +198,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
               child: MarkdownBody(
                 data: memoryMarkdown(body),
                 styleSheet: documentMarkdownStyle(context)
-                    .copyWith(em: sans(12, color: AppColors.fg4)),
+                    .copyWith(em: sans(12, color: AppColors.fg3)),
                 builders: {'pre': PreBlockBuilder()},
                 onTapLink: (_, href, __) => openMarkdownLink(href, context),
               ),
@@ -213,7 +213,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
     if (h == null) return const Center(child: Spinner(size: 16));
     if (h.isEmpty) {
       return Center(
-          child: Text('No history yet.', style: sans(13, color: AppColors.fg4)));
+          child: Text('No history yet.', style: sans(13, color: AppColors.fg3)));
     }
     return ListView(
       padding: EdgeInsets.fromLTRB(S.of(14), S.s4, S.of(14), S.s24),
@@ -229,7 +229,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
                   height: 6,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: c.isConsolidation ? AppColors.accent : AppColors.fg4,
+                    color: c.isConsolidation ? AppColors.accent : AppColors.fg3,
                   ),
                 ),
               ),
@@ -243,7 +243,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
               ),
               SizedBox(width: S.s8),
               Text(relativeTime(c.date),
-                  style: sans(11, color: AppColors.fg4, tabular: true)),
+                  style: sans(11, color: AppColors.fg3, tabular: true)),
             ]),
           ),
       ],
@@ -274,7 +274,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
                     style: sans(15, weight: W.label, color: AppColors.fg1)),
               ),
               Text('${all.length} entries',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             ]),
           ),
         Padding(
@@ -315,7 +315,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
                                   : 'No entries match.',
                               textAlign: TextAlign.center,
                               style: sans(13,
-                                  height: 1.5, color: AppColors.fg4)),
+                                  height: 1.5, color: AppColors.fg3)),
                         )
                       : ListView(
                           padding: EdgeInsets.fromLTRB(side, S.s2, side, S.s16),
@@ -335,7 +335,7 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
             padding: EdgeInsets.fromLTRB(
                 tabRoot ? S.s24 : S.s16, S.s4, tabRoot ? S.s24 : S.s16, S.of(10)),
             child: Text('Saved by agents while they work.',
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
           ),
       ]);
       final Widget content;

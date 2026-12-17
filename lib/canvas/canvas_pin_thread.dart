@@ -64,7 +64,7 @@ class PinThreadView extends StatelessWidget {
         ),
         Padding(
           padding: EdgeInsets.only(top: S.s4, bottom: S.s12),
-          child: Text('$who$when', style: sans(12, color: AppColors.fg4)),
+          child: Text('$who$when', style: sans(12, color: AppColors.fg3)),
         ),
         if (reply.isNotEmpty) ...[
           Row(
@@ -75,7 +75,7 @@ class PinThreadView extends StatelessWidget {
               AppIcon('check', size: 13, color: AppColors.fg3),
               SizedBox(width: S.s4),
               Text(pin.isResolved ? 'Resolved' : 'Open',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             ],
           ),
           SizedBox(height: S.s4),
@@ -125,7 +125,7 @@ class PinThreadView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('The agent receives',
-                  style: sans(12, weight: W.label, color: AppColors.fg4)),
+                  style: sans(12, weight: W.label, color: AppColors.fg3)),
               SizedBox(height: S.s4),
               Text(
                 'frame $frameTitle\n'
@@ -251,7 +251,7 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Reply to pin',
-                style: sans(11, weight: W.label, color: AppColors.fg4)),
+                style: sans(11, weight: W.label, color: AppColors.fg3)),
             SizedBox(height: S.s6),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
@@ -313,7 +313,7 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
             if (compact) ...[
               SizedBox(height: S.s4),
               Text('Cmd/Ctrl+Enter to post',
-                  style: sans(10, color: AppColors.fg4)),
+                  style: sans(10, color: AppColors.fg3)),
             ],
           ],
         ),
@@ -339,7 +339,7 @@ class _Compare extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: sans(12, color: AppColors.fg4)),
+          Text(label, style: sans(12, color: AppColors.fg3)),
           SizedBox(height: S.s4),
           CanvasRevThumb(client: client, frameId: frameId, rev: rev),
         ],
@@ -410,7 +410,7 @@ class _CanvasRevThumbState extends State<CanvasRevThumb> {
             }
             return Center(
               child: snap.hasError
-                  ? Text('Not available', style: sans(12, color: AppColors.fg4))
+                  ? Text('Not available', style: sans(12, color: AppColors.fg3))
                   : const DelayedSpinner(size: 16),
             );
           },

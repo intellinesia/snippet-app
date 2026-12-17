@@ -612,7 +612,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
                           Text('This folder has no files yet',
                               textAlign: TextAlign.center,
                               style: sans(12,
-                                  color: Color.lerp(AppColors.fg4,
+                                  color: Color.lerp(AppColors.fg3,
                                       AppColors.panelBg, 0.4))),
                         ]),
                       ),
@@ -802,7 +802,7 @@ extension on FileTreeRow {
                         : DisclosureChevron(
                             open: expanded,
                             size: 11,
-                            color: hasError ? AppColors.danger : AppColors.fg4))
+                            color: hasError ? AppColors.danger : AppColors.fg3))
                     : null,
               ),
               SizedBox(width: S.of(5)),
@@ -1096,7 +1096,7 @@ class _FileSearchState extends State<_FileSearch> {
       Padding(
         padding: EdgeInsets.fromLTRB(S.s12, S.of(9), S.s12, S.s8),
         child: Row(children: [
-          AppIcon('search', size: 14, color: AppColors.fg4),
+          AppIcon('search', size: 14, color: AppColors.fg3),
           SizedBox(width: S.s8),
           Expanded(
             child: TextField(
@@ -1108,7 +1108,7 @@ class _FileSearchState extends State<_FileSearch> {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: 'Search files',
-                hintStyle: sans(13, color: AppColors.fg4),
+                hintStyle: sans(13, color: AppColors.fg3),
               ),
             ),
           ),

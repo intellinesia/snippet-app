@@ -44,11 +44,7 @@ class GroupedCard extends StatelessWidget {
     }
     if (quiet && !kMobile) {
       return Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.of(9)),
-          border: Border.all(color: AppColors.border),
-        ),
+        decoration: Raised.decoration(),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -159,7 +155,7 @@ class GroupedCardHeader extends StatelessWidget {
                           height: kMobile
                               ? 20 / 14
                               : (quietInk ? 16 / 12 : 18 / 13),
-                          color: quietInk ? AppColors.fg4 : AppColors.fg3)),
+                          color: AppColors.fg3)),
                 ),
             ],
           ),

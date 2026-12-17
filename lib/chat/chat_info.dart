@@ -2086,7 +2086,7 @@ class _NicknameEditorState extends State<_NicknameEditor> {
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               hintText: full,
-              hintStyle: sans(phone ? 15 : 13, color: AppColors.fg4),
+              hintStyle: sans(phone ? 15 : 13, color: AppColors.fg3),
               isDense: true,
               filled: true,
               fillColor: AppColors.surface1,

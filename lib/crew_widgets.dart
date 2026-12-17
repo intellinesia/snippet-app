@@ -86,7 +86,7 @@ class _AgentProviderMarkState extends State<AgentProviderMark> {
 Color crewColor(CrewState s) => switch (s) {
       CrewState.needsYou => AppColors.run,
       CrewState.working => AppColors.accent,
-      CrewState.standingBy => AppColors.fg4,
+      CrewState.standingBy => AppColors.fg3,
     };
 
 /// Needs-you first, then working, then standing by; each group keeps the
@@ -296,7 +296,7 @@ class _CrewStackState extends State<CrewStack> {
                                     weight: W.label, color: AppColors.fg3)),
                             SizedBox(width: S.s6),
                             Text('${list.length}',
-                                style: mono(11, color: AppColors.fg4)),
+                                style: mono(11, color: AppColors.fg3)),
                           ]),
                         ),
                         Wrap(spacing: 4, runSpacing: 4, children: [
@@ -408,7 +408,7 @@ class _CrewTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12,
-                            color: idle ? AppColors.fg4 : crewColor(e.state))),
+                            color: idle ? AppColors.fg3 : crewColor(e.state))),
                 ],
               ),
             ),

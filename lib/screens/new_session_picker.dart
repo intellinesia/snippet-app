@@ -468,14 +468,14 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
                         AppIcon('arrow-up',
                             size: 20,
                             color:
-                                canSend ? AppColors.accentFg : AppColors.fg4),
+                                canSend ? AppColors.accentFg : AppColors.fgDisabled),
                         SizedBox(width: S.s8),
                         Text('Start',
                             style: sans(kMobile ? 17 : 15,
                                 weight: W.label,
                                 color: canSend
                                     ? AppColors.accentFg
-                                    : AppColors.fg4)),
+                                    : AppColors.fgDisabled)),
                       ]),
               ),
             ),
@@ -1428,7 +1428,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           SizedBox(
               width: 22,
               child: Center(
-                  child: AppIcon('file', size: 16, color: AppColors.fg4))),
+                  child: AppIcon('file', size: 16, color: AppColors.fg3))),
           SizedBox(width: S.s12),
           Expanded(
             child: Text(e.name,
@@ -1571,7 +1571,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                       AppIcon(icon,
                           size: 14,
                           color: onTap == null
-                              ? AppColors.fg4
+                              ? AppColors.fgDisabled
                               : (selected ? AppColors.fg1 : AppColors.fg3)),
                       SizedBox(width: S.s6),
                     ],
@@ -1580,7 +1580,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TS.label(onTap == null
-                              ? AppColors.fg4
+                              ? AppColors.fgDisabled
                               : (selected ? AppColors.fg1 : AppColors.fg3))),
                     ),
                   ],
@@ -1654,7 +1654,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('wifi-off', size: 22, color: AppColors.fg4),
+            AppIcon('wifi-off', size: 22, color: AppColors.fg3),
             SizedBox(height: S.s12),
             Text(_error!,
                 textAlign: TextAlign.center,

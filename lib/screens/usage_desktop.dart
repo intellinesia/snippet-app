@@ -125,7 +125,7 @@ List<Color> get _palette => [
       AppColors.run,
       AppColors.danger,
       Color.lerp(AppColors.accent, AppColors.fg3, 0.55)!,
-      AppColors.fg4,
+      AppColors.fg3,
     ];
 
 /// Desktop usage: range chips, a token chart, rate limits and a breakdown.
@@ -319,7 +319,7 @@ class _ChartCardState extends State<_ChartCard> {
       final src = widget.split == _Split.providers ? b.providers : b.models;
       final out = <(Color, int)>[for (final k in keys) (colours[k]!, src[k] ?? 0)];
       final rest = src.entries.where((e) => !keys.contains(e.key)).fold(0, (a, e) => a + e.value);
-      if (rest > 0) out.add((colours['Other'] ?? AppColors.fg4, rest));
+      if (rest > 0) out.add((colours['Other'] ?? AppColors.fg3, rest));
       return out;
     }
 
@@ -341,7 +341,7 @@ class _ChartCardState extends State<_ChartCard> {
               Text(fmtSi(hovered?.total ?? chartTotal),
                   style: mono(22, weight: FontWeight.w500, height: 1.2, color: AppColors.fg1)),
               SizedBox(height: S.s2),
-              Text(range, style: sans(12, color: AppColors.fg4)),
+              Text(range, style: sans(12, color: AppColors.fg3)),
             ]),
           ),
           _Segmented(value: widget.split, onChanged: widget.onSplit),
@@ -369,7 +369,7 @@ class _ChartCardState extends State<_ChartCard> {
                   hover: _hover,
                   axis: axis,
                   grid: AppColors.line,
-                  label: mono(10.5, color: AppColors.fg4),
+                  label: mono(10.5, color: AppColors.fg3),
                   hoverFill: AppColors.tint1,
                 ),
               ),
@@ -381,14 +381,14 @@ class _ChartCardState extends State<_ChartCard> {
           padding: const EdgeInsets.only(left: 40),
           child: Row(children: [
             Text(_bucketLabel(buckets.first.start).replaceFirst('Week of ', ''),
-                style: mono(10.5, color: AppColors.fg4)),
+                style: mono(10.5, color: AppColors.fg3)),
             const Spacer(),
             if (buckets.length > 2)
               Text(_bucketLabel(buckets[buckets.length ~/ 2].start).replaceFirst('Week of ', ''),
-                  style: mono(10.5, color: AppColors.fg4)),
+                  style: mono(10.5, color: AppColors.fg3)),
             const Spacer(),
             Text(_bucketLabel(buckets.last.start).replaceFirst('Week of ', ''),
-                style: mono(10.5, color: AppColors.fg4)),
+                style: mono(10.5, color: AppColors.fg3)),
           ]),
         ),
         if (colours.isNotEmpty) ...[
@@ -574,7 +574,7 @@ class _Breakdown extends StatelessWidget {
     Widget row(String item, int tokens, int calls,
         {bool group = false, bool header = false}) {
       final style = header
-          ? sans(12, color: AppColors.fg4)
+          ? sans(12, color: AppColors.fg3)
           : group
               ? sans(13, weight: FontWeight.w500, color: AppColors.fg1)
               : sans(13, color: AppColors.fg2);
@@ -633,7 +633,7 @@ class _Breakdown extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(S.s4, S.s8, S.s4, 0),
         child: Text(
           'Every model call is recorded against the provider and model that served it. Input includes cached tokens; rate limits come from each provider\'s own reports.',
-          style: sans(12, height: 1.5, color: AppColors.fg4),
+          style: sans(12, height: 1.5, color: AppColors.fg3),
         ),
       ),
     ]);

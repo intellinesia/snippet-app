@@ -170,7 +170,7 @@ class _ActivityDockState extends State<ActivityDock> {
           child: Center(
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text('Working · $clock',
-                  style: sans(12, color: AppColors.fg4, tabular: true)),
+                  style: sans(12, color: AppColors.fg3, tabular: true)),
               const SizedBox(width: 6),
               const MkMorph(size: 13),
             ]),

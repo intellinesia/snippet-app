@@ -84,7 +84,7 @@ class AppDialogButton extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final fg = !enabled
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : danger && primary
             ? AppColors.danger
             : primary || !kAndroidLook

@@ -113,7 +113,7 @@ class MkIconButton extends StatelessWidget {
       child: Center(
           child: AppIcon(icon,
               size: kAndroidLook ? 22 : 20,
-              color: onTap == null ? AppColors.fg4 : color ?? AppColors.fg1)),
+              color: onTap == null ? AppColors.fgDisabled : color ?? AppColors.fg1)),
     );
     if (!kAndroidLook && !bare) face = MkGlass(child: face);
     return Semantics(
@@ -250,7 +250,7 @@ class MkFilterGroup<T> extends StatelessWidget {
                       style: sans(MK.chipLabel,
                           color: on
                               ? MK.onPrimary.withValues(alpha: 0.6)
-                              : AppColors.fg4)),
+                              : AppColors.fg3)),
               ]),
               maxLines: 1,
               style: sans(MK.chipLabel,
@@ -487,7 +487,7 @@ class MkToggle extends StatelessWidget {
                   : (a ? Colors.transparent : AppColors.surface3),
               borderRadius: BorderRadius.circular(h / 2),
               border: a && !value
-                  ? Border.all(color: AppColors.fg4, width: 2)
+                  ? Border.all(color: AppColors.fg3, width: 2)
                   : null,
             ),
             child: AnimatedAlign(
@@ -505,7 +505,7 @@ class MkToggle extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: value
                         ? MK.onPrimary
-                        : (a ? AppColors.fg4 : AppColors.fg3),
+                        : (AppColors.fg3),
                   ),
                 ),
               ),

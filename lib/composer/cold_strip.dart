@@ -191,7 +191,7 @@ class ColdChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(label, style: sans(12.5, color: AppColors.fg2)),
           const SizedBox(width: 4),
-          AppIcon('chevron-down', size: 12, color: AppColors.fg4),
+          AppIcon('chevron-down', size: 12, color: AppColors.fg3),
         ]),
       ),
     );

@@ -275,7 +275,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
             ),
             if (meta.isNotEmpty) ...[
               const SizedBox(width: 8),
-              Text(meta, style: sans(12, color: AppColors.fg4)),
+              Text(meta, style: sans(12, color: AppColors.fg3)),
             ],
             const SizedBox(width: 8),
             AppIcon('chevron-right', size: 14, color: AppColors.fg3),
@@ -306,7 +306,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
           ),
           if (meta.isNotEmpty) ...[
             const SizedBox(width: 8),
-            Text(meta, style: codeMono(12, color: AppColors.fg4)),
+            Text(meta, style: codeMono(12, color: AppColors.fg3)),
           ],
           if (action != null) ...[const SizedBox(width: 8), action],
         ]),
@@ -320,7 +320,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
             ? LoadFailed(message: 'Couldn’t load', onRetry: _retryLookUp)
             : _lookedUp
                 ? Center(
-                    child: AppIcon('image', size: 20, color: AppColors.fg4))
+                    child: AppIcon('image', size: 20, color: AppColors.fg3))
                 : const LoadingBlock(spinner: true))
         : ArtifactImage(client: widget.client, url: _url);
     return TapDetector(

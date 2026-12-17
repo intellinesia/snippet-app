@@ -460,7 +460,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                   const SizedBox(width: 12),
                   busy
                       ? Spinner(size: 16)
-                      : Text(time, style: sans(12, color: AppColors.fg4)),
+                      : Text(time, style: sans(12, color: AppColors.fg3)),
                 ],
               ]),
             ),
@@ -495,7 +495,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 Text(_line(t, now),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(12.5, color: AppColors.fg4)),
+                    style: sans(12.5, color: AppColors.fg3)),
               ],
             ),
           ),
@@ -744,7 +744,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                     const SizedBox(height: 4),
                     Text(
                         'What you left open with your agents, and what they chased back.',
-                        style: sans(12.5, color: AppColors.fg4)),
+                        style: sans(12.5, color: AppColors.fg3)),
                   ]),
             ),
             Align(alignment: Alignment.centerLeft, child: _filters()),

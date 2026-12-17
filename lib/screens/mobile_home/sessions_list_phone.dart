@@ -420,7 +420,7 @@ class SessionIndexRow extends StatelessWidget {
     final ch = s.changes ?? s.totalChanges;
     final hasDiff = ch != null && (ch.added > 0 || ch.removed > 0);
     final dot = TextSpan(
-        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg4));
+        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg3));
     String n(int v) => v.toString().replaceAllMapped(
         RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
@@ -563,7 +563,7 @@ class SessionRowPhone extends StatelessWidget {
             TextSpan(children: [
               TextSpan(text: sub),
               if (diff != null) ...[
-                TextSpan(text: ' · ', style: TextStyle(color: AppColors.fg4)),
+                TextSpan(text: ' · ', style: TextStyle(color: AppColors.fg3)),
                 TextSpan(text: diff),
               ],
             ]),

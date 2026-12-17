@@ -36,7 +36,7 @@ Color wakeStatusInk(WakeStatus s) => switch (s) {
       WakeStatus.watching => AppColors.ok,
       WakeStatus.queued || WakeStatus.overdue => AppColors.run,
       WakeStatus.failed => AppColors.danger,
-      _ => AppColors.fg4,
+      _ => AppColors.fg3,
     };
 
 String wakeTypeIcon(WakeType t) => switch (t) {
@@ -357,15 +357,19 @@ class WakePhoneRow extends StatelessWidget {
 // ---- Desktop: a dense table with aligned columns and hover actions ----
 
 class _Cols {
-  const _Cols(this.width);
+  const _Cols(this.width, {this.type = true});
   final double width;
+
+  /// False when every wake shares one type: a constant column says nothing,
+  /// so the name takes its width.
+  final bool type;
 
   // Narrower panes drop the last-fired column, then owner names; below
   // [stackBelow] the table gives way to stacked rows.
   static const stackBelow = 560.0;
   bool get last => width >= 780;
   bool get ownerName => width >= 680;
-  static const type = 64.0;
+  static const typeWidth = 64.0;
   static const status = 96.0;
   static const time = 118.0;
   static const actions = 68.0;
@@ -400,8 +404,9 @@ class WakeDeskTable extends StatelessWidget {
                   now: now),
           ]);
         }
-        final cols = _Cols(c.maxWidth);
-        final head = TS.caption(AppColors.fg4);
+        final cols = _Cols(c.maxWidth,
+            type: entries.map((e) => e.type).toSet().length > 1);
+        final head = TS.caption(AppColors.fg3);
         Widget cell(double w, Widget child) => SizedBox(width: w, child: child);
         return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -413,7 +418,7 @@ class WakeDeskTable extends StatelessWidget {
                 decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: AppColors.line))),
                 child: Row(children: [
-                  cell(_Cols.type, Text('Type', style: head)),
+                  if (cols.type) cell(_Cols.typeWidth, Text('Type', style: head)),
                   Expanded(child: Text('Wake', style: head)),
                   cell(cols.owner,
                       Text(cols.ownerName ? 'Owner' : '', style: head)),
@@ -472,7 +477,7 @@ class _DeskWakeRowState extends State<_DeskWakeRow> {
                 ? e.detail
                 : 'Default wake';
     final second = e.error ?? (e.title.isNotEmpty ? e.detail : '');
-    final small = sans(12, color: AppColors.fg4, tabular: true);
+    final small = sans(12, color: AppColors.fg3, tabular: true);
     final next = e.nextAt == null ? '' : wakeTime(e.nextAt!, widget.now);
     final last = e.lastAt == null ? '' : wakeTime(e.lastAt!, widget.now);
     Widget cell(double w, Widget child) => SizedBox(width: w, child: child);
@@ -497,12 +502,13 @@ class _DeskWakeRowState extends State<_DeskWakeRow> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(children: [
-          cell(
-              _Cols.type,
-              Align(
-                  alignment: Alignment.centerLeft,
-                  child: Tag(e.type.label,
-                      key: ValueKey('wake-type-${e.id}'), mono: true))),
+          if (cols.type)
+            cell(
+                _Cols.typeWidth,
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Tag(e.type.label,
+                        key: ValueKey('wake-type-${e.id}'), mono: true))),
           Expanded(
             child: Text.rich(
               TextSpan(children: [
@@ -514,7 +520,7 @@ class _DeskWakeRowState extends State<_DeskWakeRow> {
                       style: sans(12,
                           color: e.error != null
                               ? AppColors.danger
-                              : AppColors.fg4)),
+                              : AppColors.fg3)),
               ]),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

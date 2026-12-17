@@ -157,7 +157,7 @@ TextStyle mkMonoSub({Color? color}) =>
 
 /// Timestamps on the right of a row: 12 on a 16 line.
 TextStyle mkTime() =>
-    sans(12, height: 16 / 12, color: AppColors.fg4, tabular: true);
+    sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
 
 /// Asks and questions read as prose: Geist 500 at 18.5.
 TextStyle mkAskProse({double size = 18.5}) => TextStyle(

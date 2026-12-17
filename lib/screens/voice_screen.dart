@@ -669,7 +669,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'One per line, e.g. snippet',
-                hintStyle: sans(13, color: AppColors.fg4),
+                hintStyle: sans(13, color: AppColors.fg3),
                 filled: true,
                 fillColor: AppColors.surface1,
                 border: OutlineInputBorder(

@@ -234,7 +234,7 @@ class ComposerQueueList extends StatelessWidget {
         ] else if (n > 1) ...[
           SizedBox(
             width: 12,
-            child: Text('${i + 1}', style: codeMono(12, color: AppColors.fg4)),
+            child: Text('${i + 1}', style: codeMono(12, color: AppColors.fg3)),
           ),
           const SizedBox(width: 8),
         ],
