@@ -87,7 +87,8 @@ class ToolStep {
 
   Map? get data {
     final r = result;
-    if (r is! Map) return null;
+    // A policy skip's payload is internal; only error.message may show.
+    if (r is! Map || skipped) return null;
     return r['data'] is Map ? r['data'] as Map : r;
   }
 
@@ -1154,8 +1155,14 @@ bool verifyOutputFailed(ToolStep step) {
 }
 
 /// What a run of steps did, as one sentence plus an outcome word.
-WorkSummary describeWork(List<ToolStep> steps) {
-  if (steps.isEmpty) return const WorkSummary('');
+WorkSummary describeWork(List<ToolStep> all) {
+  if (all.isEmpty) return const WorkSummary('');
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty) {
+    return WorkSummary(
+        all.length == 1 ? 'Skipped a step' : 'Skipped ${all.length} steps');
+  }
   final done = steps.where((s) => !s.running).toList();
   // Quiet rule: a failure the run got past is not worth a red word; only a
   // run that ends on a failed step reports it.
@@ -1399,7 +1406,9 @@ StepResultChip? stepChip(ToolStep step) {
   if (step.running) return null;
   final name = toolBaseName(step.tool);
   final a = step.args is Map ? step.args as Map : const {};
-  if (step.skipped) return const StepResultChip('skipped', StepChipTone.neutral);
+  if (step.skipped) {
+    return const StepResultChip('skipped', StepChipTone.neutral);
+  }
   if (step.failed) {
     // A failure count says more than the exit code.
     final counted = name == 'bash' ? _verifyChip(step) : null;

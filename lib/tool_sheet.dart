@@ -390,7 +390,7 @@ class _TimelineState extends State<_Timeline> {
 
 Map _data(ToolStep step) {
   final r = step.result;
-  if (r is! Map) return const {};
+  if (r is! Map || step.skipped) return const {};
   return r['data'] is Map ? r['data'] as Map : r;
 }
 
@@ -442,7 +442,12 @@ class _TimelineStep extends StatelessWidget {
   }
 
   String? _imagePath(BuildContext context) {
-    if (step.tool != 'view_image' || step.running || step.failed) return null;
+    if (step.tool != 'view_image' ||
+        step.running ||
+        step.failed ||
+        step.skipped) {
+      return null;
+    }
     if (DaemonScope.maybeOf(context) == null) return null;
     final a = step.args is Map ? step.args as Map : const {};
     final path = (_data(step)['path'] ?? a['path'] ?? '').toString().trim();
@@ -454,6 +459,9 @@ class _TimelineStep extends StatelessWidget {
   Widget? _meta() {
     if (step.running) {
       return Text('running', style: sans(12, color: AppColors.run));
+    }
+    if (step.skipped) {
+      return Text('skipped', style: sans(12, color: AppColors.fg3));
     }
     if (step.tool == 'change_files') {
       final f = fileChanges([step]);
@@ -485,9 +493,6 @@ class _TimelineStep extends StatelessWidget {
     if (results is List && results.isNotEmpty) {
       return Text('${results.length} results',
           style: sans(12, color: AppColors.fg3));
-    }
-    if (step.skipped) {
-      return Text('skipped', style: sans(12, color: AppColors.fg3));
     }
     if (step.failed) {
       return Text('failed', style: sans(12, color: AppColors.danger));

@@ -571,7 +571,8 @@ class _StepRow extends StatelessWidget {
     if (client != null &&
         (name == 'view_image' || name == 'present_file') &&
         !step.running &&
-        !step.failed) {
+        !step.failed &&
+        !step.skipped) {
       final a = step.args is Map ? step.args as Map : const {};
       final path = (step.data?['path'] ?? a['path'] ?? '').toString().trim();
       final ext = path.split('.').last.toLowerCase();
