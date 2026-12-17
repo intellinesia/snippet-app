@@ -208,11 +208,12 @@ void main() {
     expect(rowFinder, findsOneWidget);
     final row = t.getRect(rowFinder);
     expect(row.height, 48);
-    expect(row.left, 8);
+    // MAC-2 M3: plate inset 6; the avatar stays on the 16 pt edge.
+    expect(row.left, 6);
     final avatar = t.getRect(find.byKey(const ValueKey('test-avatar')));
     expect(avatar.width, 28);
     expect(avatar.height, 28);
-    expect(avatar.left - row.left, 8);
+    expect(avatar.left - row.left, 10);
     expect(avatar.top - row.top, 7);
     final status = t.getRect(find.text('Running visual QA'));
     expect(status.top - row.top, closeTo(26, 0.1));
