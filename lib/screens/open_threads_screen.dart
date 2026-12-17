@@ -30,6 +30,25 @@ const _stateTitles = {
   'dormant': 'Dormant',
 };
 
+/// The active tally the Open threads screen shows: rows actually listed.
+/// The home row uses this too so both agree.
+Future<int> openThreadsActiveCount(DaemonClient client,
+    {String? owner, String? threadId}) async {
+  final seen = <String>{};
+  var tally = 0;
+  var more = false;
+  for (final s in _activeStates) {
+    final page = await client.openThreads(
+        owner: owner, threadId: threadId, state: s, limit: 100);
+    tally = page.counts.total;
+    more = more || page.nextCursor != null;
+    for (final i in page.items) {
+      seen.add(i.id);
+    }
+  }
+  return more && tally > seen.length ? tally : seen.length;
+}
+
 class _Bucket {
   List<OpenThread> items = [];
   String? cursor;
@@ -338,10 +357,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         ),
       );
 
-  String _line(OpenThread t, DateTime now) {
+  String _line(OpenThread t, DateTime now, {bool withOwner = true}) {
     final when = openThreadWhen(t.nextTime, now);
     final parts = <String>[
-      _name(t.owner),
+      if (withOwner) _name(t.owner),
       switch (t.state) {
         'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
         'open' => when.isEmpty ? 'Waiting' : 'Check $when',
@@ -360,16 +379,55 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final title = t.title.isEmpty ? 'Untitled' : t.title;
     final face = AgentMochi(t.owner, size: 34);
     if (kMobile) {
+      final sent = DateTime.tryParse(t.askedAt ?? t.queuedAt ?? '');
+      final time =
+          sent == null ? '' : relativeTime(sent.millisecondsSinceEpoch ~/ 1000);
+      // The model carries no message text, only ids; the wake line fills the
+      // snippet slot.
+      final line = _line(t, now, withOwner: false);
       return Opacity(
         opacity: busy ? 0.5 : 1,
-        child: MkRow(
+        child: TapDetector(
           key: ValueKey('open-thread-${t.id}'),
-          title: title,
-          leading: face,
-          subtitle: _line(t, now),
-          divider: !last,
-          trailing: busy ? Spinner(size: 16) : null,
+          behavior: HitTestBehavior.opaque,
           onTap: busy ? null : () => _rowSheet(t),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: Row(children: [
+                SizedBox(width: 36, height: 36, child: Center(child: face)),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_name(t.owner),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(12, color: AppColors.fg3)),
+                      Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(16, height: 1.3, color: AppColors.fg1)),
+                      if (line.isNotEmpty)
+                        Text(line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                sans(13.5, height: 1.35, color: AppColors.fg3)),
+                    ],
+                  ),
+                ),
+                if (busy || time.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  busy
+                      ? Spinner(size: 16)
+                      : Text(time, style: sans(12, color: AppColors.fg4)),
+                ],
+              ]),
+            ),
+          ),
         ),
       );
     }
@@ -438,26 +496,27 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     }
 
     Widget chip(String label, bool on, VoidCallback pick, VoidCallback clear) =>
-        Builder(
-          builder: (ctx) => Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TapDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: on ? clear : pick,
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: TapDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: on ? clear : pick,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
               child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: on ? AppColors.fg1 : AppColors.surface2,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(label,
-                      style: sans(13,
-                          weight: FontWeight.w500,
+                      style: sans(13.5,
+                          weight: W.label,
                           color: on ? MK.onPrimary : AppColors.fg2)),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   AppIcon(on ? 'x' : 'chevron-down',
                       size: 13, color: on ? MK.onPrimary : AppColors.fg3),
                 ]),
@@ -466,8 +525,9 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           ),
         );
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: kMobile ? MK.filterPad : const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Row(children: [
         Builder(
           builder: (ctx) => chip(
@@ -479,9 +539,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 appMenuHeading<String>('Agent'),
                 for (final a in _agents)
                   appMenuItem(
-                      value: a.id,
-                      label: a.humanShortName,
-                      icon: 'agent'),
+                      value: a.id, label: a.humanShortName, icon: 'agent'),
               ]);
               if (picked != null) _setFilter(owner: picked);
             },
@@ -511,9 +569,21 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     );
   }
 
+  // Rows on screen win; the server tally only covers pages not yet loaded.
+  int _activeCount() {
+    var rows = 0;
+    var more = false;
+    for (final s in _activeStates) {
+      final b = _buckets[s];
+      rows += b?.items.length ?? 0;
+      more = more || b?.cursor != null;
+    }
+    return more && _counts.total > rows ? _counts.total : rows;
+  }
+
   Widget _filters() => MkFilterGroup<bool>(
         options: [
-          MkFilter(false, 'Active', count: _closed ? null : _counts.total),
+          MkFilter(false, 'Active', count: _closed ? null : _activeCount()),
           const MkFilter(true, 'Closed'),
         ],
         selected: _closed,
@@ -526,11 +596,18 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     for (final s in _states) {
       final b = _buckets[s];
       if (b == null || b.items.isEmpty) continue;
-      out.add(MkSection(_stateTitles[s]!));
-      out.add(MkList(children: [
-        for (final (i, t) in b.items.indexed)
-          _row(t, now, last: i == b.items.length - 1),
-      ]));
+      if (kMobile) {
+        out.add(MkIndexLabel(_stateTitles[s]!));
+        for (final t in b.items) {
+          out.add(_row(t, now, last: false));
+        }
+      } else {
+        out.add(MkSection(_stateTitles[s]!));
+        out.add(MkList(children: [
+          for (final (i, t) in b.items.indexed)
+            _row(t, now, last: i == b.items.length - 1),
+        ]));
+      }
       if (b.cursor != null) {
         out.add(TextLink('Show more', () => unawaited(_more(s)),
             key: ValueKey('open-more-$s')));
@@ -588,7 +665,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       );
-      return CardGroupScope(child: page);
+      return Material(color: AppColors.bg, child: CardGroupScope(child: page));
     }
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
