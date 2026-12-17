@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import 'app_popover.dart';
+import 'mobile_kit/controls.dart' show MkSheetGlass;
 import 'mobile_kit/tokens.dart' show kAndroidLook, MK;
 import 'platform.dart';
 import 'theme.dart';
@@ -284,7 +284,10 @@ class SheetGrabHandle extends StatelessWidget {
             width: a ? 32 : 36,
             height: a ? 4 : 5,
             decoration: BoxDecoration(
-              color: a ? AppColors.fg4 : Colors.white.withValues(alpha: 0.3),
+              // The kit sheet's grabber ink, readable on light glass too.
+              color: a
+                  ? AppColors.fg4
+                  : AppColors.fg1.withValues(alpha: MK.light ? 0.2 : 0.3),
               borderRadius: BorderRadius.circular(3),
             ),
           ),
@@ -359,7 +362,8 @@ class AppSheetSurface extends StatelessWidget {
 
   /// The kit sheet: on Android a Material 3 bottom sheet (28 top corners,
   /// container fill); on iPhone a floating glass card inset 8 with 38
-  /// corners, or a full-width page sheet when it fills the height.
+  /// corners, or a full-width glass page sheet when it fills the height.
+  /// [color] replaces the glass tint (opaque fills opt out of see-through).
   Widget _phone(BuildContext context) {
     final a = kAndroidLook;
     Widget column(Widget c) => Column(
@@ -370,32 +374,33 @@ class AppSheetSurface extends StatelessWidget {
             expand ? Expanded(child: c) : Flexible(child: c),
           ],
         );
-    final fill = color ?? kitSheetFill;
-    if (a || expand) {
+    if (a) {
       return ClipRRect(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(a ? 28 : 38)),
-        child: ColoredBox(color: fill, child: column(child)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: ColoredBox(color: color ?? kitSheetFill, child: column(child)),
+      );
+    }
+    if (expand) {
+      return MkSheetGlass(
+        radius: const BorderRadius.vertical(top: Radius.circular(38)),
+        color: color,
+        child: column(child),
       );
     }
     final mq = MediaQuery.of(context);
     final bottom = mq.viewInsets.bottom > 0 ? 8.0 : mq.padding.bottom + 8;
     return Padding(
       padding: EdgeInsets.fromLTRB(8, 0, 8, bottom),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(38),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: ColoredBox(
-            color: color ?? MK.sheetFill,
-            // The card already clears the home indicator.
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: column(child),
-              ),
-            ),
+      child: MkSheetGlass(
+        radius: BorderRadius.circular(38),
+        color: color,
+        // The card already clears the home indicator.
+        child: MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: column(child),
           ),
         ),
       ),

@@ -387,7 +387,7 @@ class _MobileShellState extends State<MobileShell>
                     onCompose: widget.onNew!,
                     onComposeLong: widget.onNewLong,
                     // Each tab's composer replaces the FAB (index family).
-                    androidFab: false,
+                    fab: false,
                   ))
           : null,
       body: Stack(children: [

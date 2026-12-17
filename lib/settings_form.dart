@@ -5,7 +5,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
-import 'mobile_kit/tokens.dart' show MK, kAndroidLook;
+import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead;
 
 // ---------------------------------------------------------------------------
 // Grouped rows, design language v7 (option A).
@@ -61,7 +61,7 @@ abstract final class Grouped {
   static double get subSize => _phone ? (kAndroidLook ? 13.5 : 13) : 12;
   static double get subLine => _phone ? 19 : 16;
   static double get valueSize => _phone ? (kAndroidLook ? 13.5 : 14.5) : 12;
-  static double get labelSize => _phone ? (kAndroidLook ? 14 : 13) : 12;
+  static double get labelSize => _phone ? 14 : 12;
   static double get footSize => _phone ? 14 : 12;
   static double get footLine => _phone ? 20 : 16;
 
@@ -109,11 +109,9 @@ abstract final class Grouped {
       sans(subSize, height: subLine / subSize, color: color ?? muted);
   static TextStyle valueStyle([Color? color]) =>
       sans(valueSize, color: color ?? muted);
+  // Phone: the Quiet section head on both platforms, one scale.
   static TextStyle labelStyle() => _phone
-      ? sans(labelSize,
-          weight: kAndroidLook ? W.label : null,
-          height: 20 / labelSize,
-          color: kAndroidLook ? AppColors.fg2 : AppColors.fg3)
+      ? mkSectionHead()
       : sans(13,
           weight: FontWeight.w500, height: 18 / 13, color: AppColors.fg1);
 

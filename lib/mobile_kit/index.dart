@@ -185,9 +185,19 @@ class MkIndexComposer extends StatelessWidget {
     this.enabled = true,
   });
 
+  /// Capsule height.
+  static const double height = 56;
+
+  /// Air between the capsule's foot and the tab bar's top edge.
+  static const double dockGap = 8;
+
+  /// Air between a list's last row and the capsule's top edge.
+  static const double rowGap = 16;
+
   /// Room a list leaves at its foot so its last row clears the composer.
+  /// Bar-relative like [MkIndexComposerDock], so it holds on both phones.
   static double clearance(BuildContext context) =>
-      MediaQuery.paddingOf(context).bottom + 80;
+      MediaQuery.paddingOf(context).bottom + dockGap + height + rowGap;
 
   /// The prompt inside the capsule ("Message Lead", "Start a session").
   final String hint;
@@ -217,7 +227,7 @@ class MkIndexComposer extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: enabled ? onTap : null,
             child: Container(
-              height: 56,
+              height: height,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: AppColors.surface2,
@@ -248,6 +258,15 @@ class MkIndexComposer extends StatelessWidget {
 
 /// Positions [MkIndexComposer] just above the floating tab bar.
 /// Lists under it leave [MkIndexComposer.clearance] at their foot.
+///
+/// Both offsets measure from the bar, not the screen: with extendBody the
+/// shell's Scaffold sets the body's bottom padding to the bar's full height
+/// (iPhone: 62 capsule plus bottom - 10, or 16 without a home indicator;
+/// Android: 64 plus bottom + 4, or 16). The bar is always taller than the
+/// system inset, so the capsule sits [MkIndexComposer.dockGap] above the
+/// bar on either phone and on SE-size iPhones alike. With no bar (Artifacts)
+/// the padding is the system inset and the capsule clears the home
+/// indicator by the same gap.
 class MkIndexComposerDock extends StatelessWidget {
   const MkIndexComposerDock({super.key, required this.child});
 
@@ -261,7 +280,7 @@ class MkIndexComposerDock extends StatelessWidget {
     return Positioned(
       left: 12,
       right: 12,
-      bottom: bottom + 8,
+      bottom: bottom + MkIndexComposer.dockGap,
       child: child,
     );
   }

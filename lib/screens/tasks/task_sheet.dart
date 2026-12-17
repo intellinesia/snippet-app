@@ -6,7 +6,7 @@ import '../../solar_icons.dart';
 
 import '../../api.dart';
 import '../../markdown_preview.dart';
-import '../../mobile_kit/tokens.dart' show kAndroidLook;
+import '../../mobile_kit/controls.dart' show MkSheetGlass, kIPhoneLook;
 import '../../models.dart';
 import '../../panel.dart' show presentScreen;
 import '../../platform.dart';
@@ -180,13 +180,7 @@ class _TaskSheetState extends State<TaskSheet> {
   Widget build(BuildContext context) {
     final bg = Color.alphaBlend(AppColors.fg1.withValues(alpha: 0.07), AppColors.bg);
     final t = task;
-    return Material(
-      color: bg,
-      clipBehavior: Clip.antiAlias,
-      // Page sheet: M3 28 corners on Android, 38 on iPhone; platform grabber.
-      borderRadius: BorderRadius.vertical(
-          top: Radius.circular(kAndroidLook ? 28 : 38)),
-      child: Column(children: [
+    final column = Column(children: [
         const SheetGrabHandle(),
         Expanded(
           child: t == null
@@ -197,7 +191,20 @@ class _TaskSheetState extends State<TaskSheet> {
                       bottom: 24 + MediaQuery.of(context).padding.bottom),
                   children: _content(t)),
         ),
-      ]),
+      ]);
+    // Page sheet: the kit glass with 38 corners on iPhone (as AppSheetSurface
+    // expanded); M3 28 corners on the tinted fill elsewhere.
+    if (kIPhoneLook) {
+      return MkSheetGlass(
+        radius: const BorderRadius.vertical(top: Radius.circular(38)),
+        child: Material(type: MaterialType.transparency, child: column),
+      );
+    }
+    return Material(
+      color: bg,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: column,
     );
   }
 

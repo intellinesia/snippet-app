@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../glass.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -306,8 +307,9 @@ class MkTab {
 }
 
 /// Floating tab bar. iPhone: a glass capsule with the compose button split
-/// out as its own glass-free primary circle. Android: a Material navigation
-/// bar with pill indicators and a 56 FAB above it on the right.
+/// out as its own glass-free primary circle. Android: a translucent capsule
+/// with a 56 FAB above it on the right. Both drop the compose button when
+/// [fab] is off (the phone shell: each tab docks its own composer).
 class MkTabBar extends StatefulWidget {
   const MkTabBar({
     super.key,
@@ -320,7 +322,7 @@ class MkTabBar extends StatefulWidget {
     this.badges = const {},
     this.composeIcon = 'edit',
     this.composeLabel = 'New',
-    this.androidFab = true,
+    this.fab = true,
   });
   final List<MkTab> tabs;
   final int? selected;
@@ -336,9 +338,9 @@ class MkTabBar extends StatefulWidget {
   final String composeIcon;
   final String composeLabel;
 
-  /// Android only: off where the page carries its own primary action
-  /// (Tasks has the New task split button).
-  final bool androidFab;
+  /// The compose button; off where the page carries its own primary action
+  /// (the phone shell's per-tab index composers).
+  final bool fab;
 
   @override
   State<MkTabBar> createState() => _MkTabBarState();
@@ -535,13 +537,14 @@ class _MkTabBarState extends State<MkTabBar> {
     ),
   );
 
-  /// The wide tonal pill the tabs sit in: frosted glass on iPhone, a flat
-  /// surface2 capsule on Android (MkGlass picks the fill per platform).
+  /// The wide tonal pill the tabs sit in: frosted glass on iPhone, blurred
+  /// translucent surface2 on Android. Both go solid when the theme turns
+  /// translucency off (Glass.effectiveEnabled), so one setting governs both.
   Widget _capsule(double height) {
     final row = SizedBox(
       height: height,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: kAndroidLook ? 4 : 6),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _track(
           // The active tab's inverted plate keeps a fixed size; the extra
           // air between glyphs comes from the smaller icon and bar insets.
@@ -553,8 +556,15 @@ class _MkTabBarState extends State<MkTabBar> {
       ),
     );
     if (!kAndroidLook) return MkGlass(radius: height / 2, child: row);
-    // Translucent surface2 over a blur so the list shows through.
     final shape = BorderRadius.circular(height / 2);
+    if (!Glass.effectiveEnabled) {
+      return DecoratedBox(
+        decoration:
+            BoxDecoration(color: AppColors.surface2, borderRadius: shape),
+        child: row,
+      );
+    }
+    // Translucent surface2 over a blur so the list shows through.
     return ClipRRect(
       borderRadius: shape,
       child: BackdropFilter(
@@ -573,18 +583,20 @@ class _MkTabBarState extends State<MkTabBar> {
   Widget _ios(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom - 10 : 16),
+      padding: EdgeInsets.fromLTRB(10, 0, 10, bottom > 0 ? bottom - 10 : 16),
       child: Row(
         children: [
           Expanded(child: _capsule(MK.tabBar)),
-          const SizedBox(width: 8),
-          _fab(MK.fab, BorderRadius.circular(MK.fab / 2), const [
-            BoxShadow(
-              color: Color(0x73000000),
-              blurRadius: 24,
-              offset: Offset(0, 8),
-            ),
-          ]),
+          if (widget.fab) ...[
+            const SizedBox(width: 8),
+            _fab(MK.fab, BorderRadius.circular(MK.fab / 2), const [
+              BoxShadow(
+                color: Color(0x73000000),
+                blurRadius: 24,
+                offset: Offset(0, 8),
+              ),
+            ]),
+          ],
         ],
       ),
     );
@@ -598,7 +610,7 @@ class _MkTabBarState extends State<MkTabBar> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (widget.androidFab)
+          if (widget.fab)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: _fab(MK.androidFab, BorderRadius.circular(16), const [
@@ -947,20 +959,16 @@ Future<T?> showMkSheet<T>(
       return lockable(
         Padding(
           padding: EdgeInsets.fromLTRB(8, 0, 8, inset > 0 ? inset + 8 : 8),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(38),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-              child: Container(
-                color: MK.sheetFill,
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  10,
-                  16,
-                  inset > 0 ? 22 : max(22.0, bottom),
-                ),
-                child: body,
+          child: MkSheetGlass(
+            radius: BorderRadius.circular(38),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                inset > 0 ? 22 : max(22.0, bottom),
               ),
+              child: body,
             ),
           ),
         ),

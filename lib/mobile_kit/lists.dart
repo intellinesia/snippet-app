@@ -5,9 +5,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'tokens.dart';
 
-/// Section label above a list: 13 in the third ink on iPhone, 14 medium
-/// in the second ink on Android. [trailing] sits on the right ("1 finished
-/// today", a count).
+/// Section label above a list: the Quiet section head (14/400, third ink)
+/// on both phones. [trailing] sits on the right ("1 finished today", a
+/// count).
 class MkSection extends StatelessWidget {
   const MkSection(this.label, {super.key, this.trailing, this.onTrailing});
   final String label;
@@ -17,9 +17,7 @@ class MkSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
-    final style = a
-        ? sans(14, weight: W.label, color: AppColors.fg2)
-        : sans(13, color: AppColors.fg3);
+    final style = mkSectionHead();
     return Semantics(
       header: true,
       child: Padding(
@@ -221,10 +219,7 @@ class MkGroup extends StatelessWidget {
             padding: a
                 ? EdgeInsets.fromLTRB(m, 20, m, MK.gap)
                 : EdgeInsets.fromLTRB(m + 16, 20, m + 16, 6),
-            child: Text(header!,
-                style: a
-                    ? sans(14, weight: W.label, color: AppColors.fg2)
-                    : mkSectionHead()),
+            child: Text(header!, style: mkSectionHead()),
           ),
         if (a)
           Padding(

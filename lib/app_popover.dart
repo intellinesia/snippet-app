@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'mobile_kit/controls.dart' show MkSheetGlass, kIPhoneLook;
+import 'mobile_kit/tokens.dart' show MK;
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -34,7 +36,10 @@ class AppMenuHeading extends StatelessWidget {
   );
 }
 
-/// The one desktop popover surface: flat solid fill, hairline, 4pt padding.
+/// The one popover surface: flat solid fill, hairline, 4pt padding. On
+/// iPhone it takes the kit glass instead (MK.sheetFill over a blur), the
+/// material of the floating sheet and tab bar; Android and desktop stay
+/// opaque.
 class AppPopoverSurface extends StatelessWidget {
   const AppPopoverSurface({super.key, required this.child, this.padding});
   final Widget child;
@@ -44,6 +49,25 @@ class AppPopoverSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     // The desktop menus are nearly square: 8 pt corners.
     final radius = BorderRadius.circular(kMobile ? R.lg : R.of(8));
+    final body =
+        Padding(padding: padding ?? EdgeInsets.all(S.s4), child: child);
+    if (kIPhoneLook) {
+      return DecoratedBox(
+        decoration:
+            BoxDecoration(borderRadius: radius, boxShadow: overlayShadow),
+        child: MkSheetGlass(
+          radius: radius,
+          child: Material(
+            type: MaterialType.transparency,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: MK.hairline),
+            ),
+            child: body,
+          ),
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: radius, boxShadow: overlayShadow),
       child: Material(
@@ -54,7 +78,7 @@ class AppPopoverSurface extends StatelessWidget {
           side: BorderSide(color: AppColors.panelOutline),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Padding(padding: padding ?? EdgeInsets.all(S.s4), child: child),
+        child: body,
       ),
     );
   }

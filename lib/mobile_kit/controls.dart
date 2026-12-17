@@ -1,11 +1,47 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../glass.dart';
+import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../toast_avoid.dart';
 import '../widgets.dart';
 import 'tokens.dart';
+
+/// True where phone surfaces take the iPhone kit form (glass sheets and
+/// menus); false on Android and on desktop.
+bool get kIPhoneLook => kMobile && !kAndroidLook;
+
+/// iPhone floating material for sheets and anchored menus: [MK.sheetFill]
+/// over a 30 blur, clipped to [radius]. With theme translucency off
+/// ([Glass.effectiveEnabled]) it is an opaque surface1, so one setting
+/// governs every phone bar, sheet and menu.
+class MkSheetGlass extends StatelessWidget {
+  const MkSheetGlass(
+      {super.key, required this.radius, required this.child, this.color});
+  final BorderRadius radius;
+  final Widget child;
+
+  /// Replaces the tint; an opaque colour opts the surface out of see-through.
+  final Color? color;
+
+  static const double blur = 30;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = Glass.effectiveEnabled;
+    Widget w = ColoredBox(
+        color: color ?? (on ? MK.sheetFill : AppColors.surface1), child: child);
+    // An opaque override hides the backdrop anyway; skip the blur's cost.
+    if (on && (color == null || color!.a < 1)) {
+      w = BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: w);
+    }
+    return ClipRRect(borderRadius: radius, child: w);
+  }
+}
 
 /// The control layer surface. iPhone: frosted glass with a soft lift.
 /// Android: a flat tonal container. [radius] null means a circle.
