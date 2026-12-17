@@ -280,7 +280,10 @@ class ToolCallSubRow extends StatelessWidget {
   }
 }
 
-String toolGroupSummary(List<ToolStep> steps, {required bool running}) {
+String toolGroupSummary(List<ToolStep> all, {required bool running}) {
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty && all.isNotEmpty) return skippedSummary(all);
   final commands = steps.where((s) => toolBaseName(s.tool) == 'bash').length;
   final reads = steps
       .where((s) => switch (toolBaseName(s.tool)) {

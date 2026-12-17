@@ -34,7 +34,7 @@ import 'screens/lead/lead_state.dart'
         supersededAmbientTurns,
         userQuestionLead;
 import 'store.dart';
-import 'tool_activity.dart' show ToolStep, toolSentence;
+import 'tool_activity.dart' show ToolStep, isPolicySkip, toolSentence;
 import 'session_quick_send.dart'
     show
         QuickAction,
@@ -665,7 +665,10 @@ class MacosNotch {
             tool == 'ambient_speak' ||
             tool.endsWith('__speak')) {
           final args = e['arguments'];
-          final spoken = args is Map ? '${args['text'] ?? ''}'.trim() : '';
+          // A skipped speak was never said, so its text never shows.
+          final spoken = args is Map && !isPolicySkip(e['result'])
+              ? '${args['text'] ?? ''}'.trim()
+              : '';
           if (spoken.isNotEmpty) {
             messages.add({
               'role': 'assistant',

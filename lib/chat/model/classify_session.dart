@@ -160,6 +160,14 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (isSpeakTool(name)) {
           final args = e['arguments'];
           final spoken = args is Map ? _s(args['text']).trim() : '';
+          // A skipped speak was never said, so its text never shows.
+          final said = resultOf[idx] ??
+              (idx + 1 < events.length &&
+                      events[idx + 1]['kind'] == 'tool_result' &&
+                      _s(events[idx + 1]['tool_name']) == name
+                  ? idx + 1
+                  : null);
+          if (said != null && isPolicySkip(events[said]['result'])) break;
           if (spoken.isNotEmpty) {
             add(SpeakItem(key, idx,
                 text: spoken,

@@ -153,7 +153,7 @@ class WorkLine extends StatelessWidget {
 
 /// Steps that only look something up; a run of them folds into one group row.
 bool isLookupStep(ToolStep s) =>
-    const {StepKind.search, StepKind.read}.contains(stepKind(s));
+    !s.skipped && const {StepKind.search, StepKind.read}.contains(stepKind(s));
 
 const double _rowGap = 2;
 
@@ -959,7 +959,10 @@ class QuietStepLine extends StatelessWidget {
       Expanded(
         child: Text.rich(
           TextSpan(children: [
-            TextSpan(text: toolVerb(step.tool, running: false)),
+            TextSpan(
+                text: step.skipped
+                    ? skippedTitle(step)
+                    : toolVerb(step.tool, running: false)),
             if (target.isNotEmpty) ...[
               const TextSpan(text: '  '),
               TextSpan(text: target, style: mono(12.5, color: AppColors.fg2)),

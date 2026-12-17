@@ -73,11 +73,16 @@ bool isPolicySkip(dynamic result) {
 
 class ToolStep {
   const ToolStep(
-      {required this.tool, this.args, this.result, this.startMs, this.endMs});
+      {required this.tool, dynamic args, this.result, this.startMs, this.endMs})
+      : _args = args;
 
   final String tool;
-  final dynamic args;
+  final dynamic _args;
   final dynamic result;
+
+  /// The call's arguments. A policy skip withholds them: the call never ran,
+  /// so its command, paths and queries are not shown.
+  dynamic get args => isPolicySkip(result) ? null : _args;
 
   /// Daemon write stamps of the call and its result, when known.
   final int? startMs;
@@ -220,6 +225,31 @@ String _fileName(String path) => path.split('/').last;
   return (running ? doing : (failed ? tried : done), target);
 }
 
+/// The one title for a policy skip: what kind of call it was, never its args.
+String skippedTitle(ToolStep step) => switch (toolBaseName(step.tool)) {
+      'bash' || 'manage_process' => 'Skipped a command',
+      'change_files' => 'Skipped an edit',
+      'read_file' ||
+      'view_file' ||
+      'view_image' ||
+      'web_read' ||
+      'list_dir' =>
+        'Skipped a file',
+      'web_search' ||
+      'search_content' ||
+      'search_skills' ||
+      'grep_search' ||
+      'find_by_name' ||
+      'glob' =>
+        'Skipped a search',
+      _ => 'Skipped a step',
+    };
+
+/// A run made only of skips, in the same words everywhere.
+String skippedSummary(List<ToolStep> skips) => skips.length == 1
+    ? skippedTitle(skips.single)
+    : 'Skipped ${skips.length} steps';
+
 String toolObject(ToolStep step) {
   final summary = toolArgSummary(step.tool, step.args);
   if (summary.isEmpty) return '';
@@ -228,6 +258,7 @@ String toolObject(ToolStep step) {
 }
 
 (String, String) toolSentenceParts(ToolStep step, {bool? running}) {
+  if (step.skipped) return (skippedTitle(step), '');
   final isRunning = running ?? step.running;
   final name = toolBaseName(step.tool);
   if (name == 'change_files') return _changeParts(step, isRunning);
@@ -733,8 +764,11 @@ String? _commandResultExcerpt(ToolStep step) {
 }
 
 /// A deterministic, work-centric summary of a consecutive group of tool calls.
-String workSummary(List<ToolStep> steps) {
-  if (steps.isEmpty) return '';
+String workSummary(List<ToolStep> all) {
+  if (all.isEmpty) return '';
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty) return skippedSummary(all);
 
   final readPaths = <String>{};
   var readUnnamed = 0;
@@ -1165,10 +1199,7 @@ WorkSummary describeWork(List<ToolStep> all) {
   if (all.isEmpty) return const WorkSummary('');
   // A skip did no work, so it counts toward nothing.
   final steps = all.where((s) => !s.skipped).toList();
-  if (steps.isEmpty) {
-    return WorkSummary(
-        all.length == 1 ? 'Skipped a step' : 'Skipped ${all.length} steps');
-  }
+  if (steps.isEmpty) return WorkSummary(skippedSummary(all));
   final done = steps.where((s) => !s.running).toList();
   // Quiet rule: a failure the run got past is not worth a red word; only a
   // run that ends on a failed step reports it.
@@ -1346,6 +1377,7 @@ String liveStepText(ToolStep step) {
 
 /// The file or command a step touched, for the expanded step list.
 String stepTarget(ToolStep step) {
+  if (step.skipped) return '';
   final name = toolBaseName(step.tool);
   final a = step.args is Map ? step.args as Map : const {};
   String tail(String p) {

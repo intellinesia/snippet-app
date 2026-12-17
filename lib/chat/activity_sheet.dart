@@ -173,9 +173,12 @@ class _Entry {
 List<_Entry> _entries(List<ToolStep> steps) {
   final out = <_Entry>[];
   var i = 0;
+  // A skip stands alone: it explored and edited nothing.
+  bool isEdit(ToolStep s) =>
+      !s.skipped && toolBaseName(s.tool) == 'change_files';
   while (i < steps.length) {
     final lookup = isLookupStep(steps[i]);
-    final edit = toolBaseName(steps[i].tool) == 'change_files';
+    final edit = isEdit(steps[i]);
     if (!lookup && !edit) {
       out.add(_Entry([i], 'step'));
       i++;
@@ -183,9 +186,7 @@ List<_Entry> _entries(List<ToolStep> steps) {
     }
     var j = i;
     while (j < steps.length &&
-        (lookup
-            ? isLookupStep(steps[j])
-            : toolBaseName(steps[j].tool) == 'change_files')) {
+        (lookup ? isLookupStep(steps[j]) : isEdit(steps[j]))) {
       j++;
     }
     final run = [for (var k = i; k < j; k++) k];
@@ -403,6 +404,7 @@ String _coreCommand(String raw) {
 
 /// The second line of a step row: the command or the path it touched.
 String? _stepSub(ToolStep s, String title) {
+  if (s.skipped) return null;
   if (stepFailed(s)) {
     final e = _errorLines(s);
     if (e.isNotEmpty) return e.first.trim();
@@ -520,6 +522,7 @@ String _argLabel(ToolStep s) {
 
 String stepTitle(ToolStep s) {
   if (s.running) return liveStepText(s);
+  if (s.skipped) return skippedTitle(s);
   if (toolBaseName(s.tool) == 'bash') {
     final label = _argLabel(s);
     if (label.isNotEmpty) return label;
@@ -782,6 +785,7 @@ class _GroupRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 String _copyText(ToolStep s) {
+  if (s.skipped) return s.skippedMessage ?? skippedTitle(s);
   final a = s.args is Map ? s.args as Map : const {};
   final d = s.data;
   if (toolBaseName(s.tool) == 'bash') {

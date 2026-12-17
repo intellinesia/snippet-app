@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/activity_sheet.dart';
 import 'package:snippet/chat/ledger_line.dart';
+import 'package:snippet/chat/model/classify_session.dart';
+import 'package:snippet/chat/tool_call_row.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
@@ -443,6 +445,215 @@ void main() {
       expect(_skipMeta, findsOneWidget);
       debugDefaultTargetPlatformOverride = null;
     });
+  });
+
+  group('round 4: no args-derived subject or false verb on a skip', () {
+    const sentinel = 'SENTINEL';
+    final bash = ToolStep(
+        tool: 'bash',
+        args: const {
+          'command': 'SENTINEL_CMD --flag',
+          'label': 'SENTINEL_LABEL',
+        },
+        result: _rejected());
+    final bareBash = ToolStep(
+        tool: 'bash',
+        args: const {'command': 'flutter test SENTINEL_T'},
+        result: _rejected());
+    final delete = ToolStep(
+        tool: 'change_files',
+        args: const {
+          'changes': [
+            {'action': 'delete', 'path': 'lib/SENTINEL_FILE.dart'}
+          ]
+        },
+        result: _rejected());
+    final read = ToolStep(
+        tool: 'read_file',
+        args: const {'path': '/repo/SENTINEL_READ.dart'},
+        result: _rejected());
+    final image = ToolStep(
+        tool: 'view_image',
+        args: const {'path': '/tmp/SENTINEL_IMG.png'},
+        result: _rejected());
+    final search = ToolStep(
+        tool: 'web_search',
+        args: const {'query': 'SENTINEL_QUERY'},
+        result: _rejected());
+    final all = [bash, bareBash, delete, read, image, search];
+    final falseVerb = RegExp(
+        r'\b(Ran|ran|Running|Deleted|Edited|Created|Moved|Changed|Read|read|Viewed|Searched|searched|Explored|Used)\b');
+
+    test('args are withheld on a skip, kept otherwise', () {
+      expect(bash.args, isNull);
+      expect(delete.changes, isEmpty);
+      expect(stepCommand(bareBash), isNull);
+      final ok = ToolStep(
+          tool: 'bash',
+          args: const {'command': 'ls'},
+          result: const {'status': 'ok'});
+      expect((ok.args as Map)['command'], 'ls');
+    });
+
+    test('every title producer is neutral', () {
+      for (final s in all) {
+        for (final t in [
+          toolSentence(s),
+          stepTitle(s),
+          stepTarget(s),
+          toolCallSubject(s),
+          toolCallResultLine(s),
+          describeWork([s]).text,
+          workSummary([s]),
+          activitySummary([s]),
+          toolGroupSummary([s], running: false),
+        ]) {
+          expect(t, isNot(contains(sentinel)), reason: '${s.tool}: $t');
+          expect(falseVerb.hasMatch(t), isFalse, reason: '${s.tool}: $t');
+        }
+      }
+      expect(toolSentence(delete), 'Skipped an edit');
+      expect(toolSentence(bash), 'Skipped a command');
+      expect(workSummary(all), 'Skipped 6 steps');
+    });
+
+    test('mixed summaries count only real work', () {
+      final ok = ToolStep(tool: 'bash', args: const {
+        'command': 'make build'
+      }, result: const {
+        'status': 'ok',
+        'data': {'exit_code': 0}
+      });
+      expect(toolGroupSummary([ok, bash, delete], running: false),
+          'Ran 1 command');
+      expect(workSummary([ok, bash, delete]), isNot(contains('2')));
+      expect(workSummary([ok, bash]), isNot(contains(sentinel)));
+    });
+
+    Future<void> noSentinel(WidgetTester tester, Widget w) async {
+      await tester.pumpWidget(_wrap(w));
+      await tester.pump();
+      expect(find.textContaining(sentinel, findRichText: true), findsNothing);
+      expect(find.textContaining(falseVerb, findRichText: true), findsNothing);
+    }
+
+    for (final s in all) {
+      final t = toolBaseName(s.tool);
+      testWidgets('$t: terminal, rows and sub-rows', (tester) async {
+        await noSentinel(
+            tester,
+            SingleChildScrollView(
+                child: Column(children: [
+              if (t == 'bash') TerminalBlock(step: s),
+              ToolCallRow(step: s, open: true),
+              ToolCallSubRow(step: s),
+              DenseToolRow(s, open: true),
+              ToolCallGroup(steps: [s, s], initiallyOpen: true),
+            ])));
+      });
+
+      testWidgets('$t: tool sheet', (tester) async {
+        final batch = ValueNotifier(ToolBatch([s, s]));
+        addTearDown(batch.dispose);
+        await noSentinel(tester, ToolBatchView(batch: batch, onClose: () {}));
+      });
+
+      for (final phone in [false, true]) {
+        testWidgets('$t: activity sheet list and detail (phone: $phone)',
+            (tester) async {
+          if (phone) debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+          final batch = ValueNotifier(ToolBatch([s, s]));
+          addTearDown(batch.dispose);
+          await noSentinel(
+              tester, ActivitySheet(batch: batch, scroll: ScrollController()));
+          await noSentinel(
+              tester,
+              ActivitySheet(
+                  key: const ValueKey('detail'),
+                  batch: batch,
+                  scroll: ScrollController(),
+                  initial: 0));
+          debugDefaultTargetPlatformOverride = null;
+        });
+      }
+    }
+
+    testWidgets('phone fold: quiet line and semantics stay neutral',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final handle = tester.ensureSemantics();
+      await noSentinel(
+          tester,
+          ActivityFold(
+              rows: [DenseToolRow(bareBash)],
+              running: false,
+              open: false,
+              onTap: () {}));
+      expect(find.bySemanticsLabel(falseVerb), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(sentinel)), findsNothing);
+      expect(find.bySemanticsLabel('Skipped a command'), findsOneWidget);
+      handle.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('ordinary failure and success keep their subjects',
+        (tester) async {
+      final failed = ToolStep(tool: 'bash', args: const {
+        'command': 'make VISIBLE_FAIL'
+      }, result: const {
+        'status': 'error',
+        'data': {'exit_code': 2}
+      });
+      final ok = ToolStep(tool: 'change_files', args: const {
+        'changes': [
+          {'action': 'delete', 'path': 'lib/VISIBLE_DEL.dart'}
+        ]
+      }, result: const {
+        'status': 'ok'
+      });
+      expect(toolSentence(ok), 'Deleted VISIBLE_DEL.dart');
+      expect(toolCallSubject(failed), 'make VISIBLE_FAIL');
+      await tester.pumpWidget(_wrap(SingleChildScrollView(
+          child: Column(children: [
+        TerminalBlock(step: failed),
+        DenseToolRow(ok, open: true),
+      ]))));
+      expect(find.textContaining('VISIBLE_FAIL', findRichText: true),
+          findsWidgets);
+      expect(find.textContaining('Deleted', findRichText: true), findsWidgets);
+    });
+    for (final (label, between) in [
+      ('adjacent result', <Map<String, dynamic>>[]),
+      (
+        'paired later',
+        [
+          {
+            'kind': 'tool_call',
+            'tool_name': 'bash',
+            'arguments': {'command': 'make'}
+          },
+        ]
+      ),
+    ]) {
+      test('a skipped speak is never shown as said ($label)', () {
+        List<String> spoken(Map<String, dynamic> result) => [
+              for (final i in classifySession([
+                {'kind': 'user_input', 'text': 'go'},
+                {
+                  'kind': 'tool_call',
+                  'tool_name': 'speak',
+                  'arguments': {'text': 'SENTINEL_SPOKEN'}
+                },
+                ...between,
+                {'kind': 'tool_result', 'tool_name': 'speak', 'result': result},
+              ], const SessionCtx(sessionId: 's', phone: false))
+                  .items)
+                if (i is SpeakItem) i.text,
+            ];
+        expect(spoken(_rejected()), isEmpty);
+        expect(spoken(const {'status': 'ok'}), ['SENTINEL_SPOKEN']);
+      });
+    }
   });
 
   tearDown(() => debugDefaultTargetPlatformOverride = null);
