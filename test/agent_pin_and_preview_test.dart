@@ -273,7 +273,7 @@ void main() {
       }
     });
 
-    _spec('Home rows carry no message preview, only time and state',
+    _spec('Home rows and tiles show no raw markdown and stay one line',
         (t) async {
       for (final (w, s) in [(360.0, 1.0), (360.0, 2.0), (430.0, 1.0)]) {
         await _pump(t, _home(), w: w, scale: s);
@@ -284,7 +284,7 @@ void main() {
               .evaluate())
             (e.widget as RichText).text.toPlainText()
         ].join('|');
-        expect(texts.contains('Build is green'), isFalse);
+        expect(texts, contains('Shipped · Build is green, see the PR'));
         for (final m in ['**', '`', '](', '## ', '- ']) {
           expect(texts.contains(m), isFalse, reason: '$m at $w x $s');
         }
@@ -293,7 +293,7 @@ void main() {
       // Semantics read the plain text too.
       final sem = t.ensureSemantics();
       await _pump(t, _home());
-      expect(find.bySemanticsLabel(RegExp(r'^ana, (Idle|Needs you|Working)')),
+      expect(find.bySemanticsLabel(RegExp(r'^ana, Shipped · Build is green')),
           findsOneWidget);
       sem.dispose();
     });

@@ -214,7 +214,7 @@ class MkFilterGroup<T> extends StatelessWidget {
 
   Widget _segment(MkFilter<T> o, int i) {
     final on = o.value == selected;
-    const outer = Radius.circular(18);
+    const outer = Radius.circular(MK.chipRadius);
     final inner = Radius.circular(kAndroidLook ? 6 : 8);
     final first = i == 0, last = i == options.length - 1;
     final radius = on
@@ -229,13 +229,13 @@ class MkFilterGroup<T> extends StatelessWidget {
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelect(o.value),
-        // 36 face inside a 44 target (48 on Android).
+        // 32 face inside a 44 target (48 on Android).
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
           child: AnimatedContainer(
             duration: Motion.fast,
             curve: Motion.enter,
-            height: 36,
+            height: MK.chipH,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(
@@ -247,13 +247,13 @@ class MkFilterGroup<T> extends StatelessWidget {
                 if (o.count != null)
                   TextSpan(
                       text: '  ${o.count}',
-                      style: sans(13.5,
+                      style: sans(MK.chipLabel,
                           color: on
                               ? MK.onPrimary.withValues(alpha: 0.6)
                               : AppColors.fg4)),
               ]),
               maxLines: 1,
-              style: sans(13.5,
+              style: sans(MK.chipLabel,
                   weight: W.label, color: on ? MK.onPrimary : AppColors.fg2),
             ),
           ),

@@ -568,10 +568,10 @@ class _MkTabBarState extends State<MkTabBar> {
     return ClipRRect(
       borderRadius: shape,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: AppColors.surface2.withValues(alpha: 0.8),
+            color: AppColors.surface2.withValues(alpha: 0.6),
             borderRadius: shape,
           ),
           child: row,

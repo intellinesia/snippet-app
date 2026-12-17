@@ -504,16 +504,16 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
               child: Container(
-                height: 36,
+                height: MK.chipH,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: on ? AppColors.fg1 : AppColors.surface2,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(MK.chipRadius),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(label,
-                      style: sans(13.5,
+                      style: sans(MK.chipLabel,
                           weight: W.label,
                           color: on ? MK.onPrimary : AppColors.fg2)),
                   const SizedBox(width: 6),

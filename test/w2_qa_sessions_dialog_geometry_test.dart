@@ -306,9 +306,12 @@ void main() {
         ));
         await t.pump();
         expect(t.takeException(), isNull);
-        // The capsule filter lives in search mode.
+        // The capsule filter lives in search mode, pinned under the field
+        // once the reveal settles (and only there, never twice).
         await t.tap(find.bySemanticsLabel('Search'));
         await t.pump();
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.byType(MkFilterGroup<SessionsFilter>), findsOneWidget);
         expect(find.textContaining('Needs you'), findsNothing);
         final allChip = t.getRect(find.bySemanticsLabel('All, 1'));
         final doneChip = t.getRect(find.bySemanticsLabel('Done, 1'));

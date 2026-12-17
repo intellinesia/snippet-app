@@ -47,9 +47,14 @@ class MK {
   /// Height of the full-width primary buttons.
   static double get bigButton => kAndroidLook ? 56 : 50;
 
-  /// Vertical hit margin around a filter segment's 36 face: the face keeps
-  /// its board position while the tap target grows to 44 (48 on Android).
-  static double get filterHitV => kAndroidLook ? 6 : 4;
+  /// Filter chip face: 32 high, radius 16, 13 label (boss-confirmed).
+  static const double chipH = 32;
+  static const double chipRadius = 16;
+  static const double chipLabel = 13;
+
+  /// Vertical hit margin around a filter segment's 32 face: the tap target
+  /// stays 44 (48 on Android).
+  static double get filterHitV => kAndroidLook ? 8 : 6;
 
   /// Space a scroll view leaves at the bottom so the floating bar never
   /// covers its last row. The shell's extendBody already folds the bar's

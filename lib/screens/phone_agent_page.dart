@@ -429,10 +429,10 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           // The group's bottom hit margin should not push the next
           // section down.
           SizedBox(
-            height: viewsTop + 36 + hitV,
+            height: viewsTop + hitV + MK.chipH,
             child: OverflowBox(
                 alignment: Alignment.topCenter,
-                maxHeight: viewsTop + 36 + hitV * 2,
+                maxHeight: viewsTop + MK.chipH + hitV * 2,
                 child: views),
           ),
           if (ask != null)
