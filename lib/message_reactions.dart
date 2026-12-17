@@ -1123,7 +1123,20 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                 opacity: progress,
                 child: Transform.scale(
                   scale: 0.5 + 0.5 * progress,
-                  child: Container(
+                  // Phone: a bare glyph, fg3 idle and fg1 once armed.
+                  child: kMobile
+                      ? SizedBox.square(
+                          key: const ValueKey('swipe-reply-glyph'),
+                          dimension: 44,
+                          child: Center(
+                            child: Icon(
+                              SolarIcons.arrowElbowUpLeft,
+                              size: 20,
+                              color: armed ? AppColors.fg1 : AppColors.fg3,
+                            ),
+                          ),
+                        )
+                      : Container(
                     width: 30,
                     height: 30,
                     decoration: BoxDecoration(

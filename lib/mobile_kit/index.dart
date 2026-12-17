@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../empty_mochi.dart';
 import '../markdown_preview.dart';
 import '../tap_detector.dart';
+import '../platform.dart' show kTapTarget;
 import '../theme.dart';
 import '../widgets.dart';
 import 'tokens.dart';
@@ -99,9 +100,16 @@ class MkIndexRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.semanticLabel,
+    this.onLeadingTap,
+    this.leadingLabel,
   });
 
   final String title;
+
+  /// The face as its own tap target (the agent's profile), apart from the
+  /// row body (the conversation).
+  final VoidCallback? onLeadingTap;
+  final String? leadingLabel;
 
   /// Plain meta line; ignored when [metaWidget] is set.
   final String? meta;
@@ -145,6 +153,7 @@ class MkIndexRow extends StatelessWidget {
       button: onTap != null,
       label: semanticLabel,
       child: ExcludeSemantics(
+        excluding: onLeadingTap == null,
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
@@ -152,9 +161,36 @@ class MkIndexRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              // A tappable face grows its slot to the tap target around the
+              // same centre, so the face and text stay where the 36 slot put them.
+              padding: EdgeInsets.fromLTRB(
+                  leading != null && onLeadingTap != null
+                      ? 20 - (kTapTarget - 36) / 2
+                      : 20,
+                  8,
+                  20,
+                  8),
               child: Row(children: [
-                if (leading != null) ...[
+                if (leading != null && onLeadingTap != null) ...[
+                  Semantics(
+                    button: true,
+                    label: leadingLabel,
+                    child: TapDetector(
+                      key: const ValueKey('mk-row-leading'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onLeadingTap,
+                      child: SizedBox(
+                          width: kTapTarget,
+                          height: kTapTarget,
+                          child: Center(
+                              child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Center(child: leading)))),
+                    ),
+                  ),
+                  SizedBox(width: 14 - (kTapTarget - 36) / 2),
+                ] else if (leading != null) ...[
                   SizedBox(
                       width: 36, height: 36, child: Center(child: leading)),
                   const SizedBox(width: 14),
@@ -274,8 +310,8 @@ class MkIndexComposerDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The shell's Scaffold extends the body under the floating bar, so the
-    // bottom padding already holds the bar's height.
+    // The docked bar takes its own height out of the body, so the padding
+    // left here is only the system inset (none when the bar is present).
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Positioned(
       left: 12,

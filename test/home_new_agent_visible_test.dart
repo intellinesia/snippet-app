@@ -82,9 +82,9 @@ void main() {
       for (final (i, w) in older.indexed) _session(w, 3600 * (i + 1)),
     ]);
     expect(find.text('Divine'), findsOneWidget);
-    // Lead keeps precedence; the new agent leads the workers; the oldest
+    // The new agent leads the workers (no Lead row on the phone); the oldest
     // active worker moves behind the in-place expander.
-    expect(_recentIds(tester), ['lead', 'video-director', 'ana', 'bo']);
+    expect(_recentIds(tester), ['video-director', 'ana', 'bo']);
     await tester.tap(find.text('Divine'));
     expect(opened, ['video-director']);
     debugDefaultTargetPlatformOverride = null;
@@ -106,7 +106,7 @@ void main() {
     expect(tester.getSize(more).height, greaterThanOrEqualTo(48));
     await tester.tap(more);
     await tester.pump();
-    expect(_recentIds(tester), ['lead', 'video-director', 'ana', 'bo', 'cy']);
+    expect(_recentIds(tester), ['video-director', 'ana', 'bo', 'cy']);
     expect(more, findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -122,9 +122,9 @@ void main() {
     ];
     final sessions = [_session('ana', 60), _session('bo', 7200)];
     await _pump(tester, agents: agents, sessions: sessions);
-    expect(_recentIds(tester), ['lead', 'shop', 'video-director', 'ana']);
+    expect(_recentIds(tester), ['shop', 'video-director', 'ana']);
     await _pump(tester, agents: agents, sessions: sessions);
-    expect(_recentIds(tester), ['lead', 'shop', 'video-director', 'ana']);
+    expect(_recentIds(tester), ['shop', 'video-director', 'ana']);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -136,7 +136,7 @@ void main() {
     ], sessions: [
       _session('ana', 60),
     ]);
-    expect(_recentIds(tester), ['lead', 'video-director', 'ana']);
+    expect(_recentIds(tester), ['video-director', 'ana']);
     expect(find.byKey(const ValueKey('home-recent-more')), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });

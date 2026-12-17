@@ -31,8 +31,8 @@ void main() {
       t.view.padding = FakeViewPadding(bottom: inset);
       addTearDown(t.view.reset);
       late double clearance;
+      // The shell docks the bar as a solid band (PR #356): no extendBody.
       await t.pumpWidget(_app(Scaffold(
-        extendBody: true,
         bottomNavigationBar: MkTabBar(
           tabs: [for (var i = 1; i <= 4; i++) MkTab('T$i', 'agents')],
           selected: 0,
@@ -54,22 +54,26 @@ void main() {
       final bar = t.getRect(find.byType(MkTabBar));
       final first = t.getRect(_tab(1));
       final last = t.getRect(_tab(4));
-      expect(first.left, 14, reason: '10 outer + 4 inner');
-      expect(393 - last.right, 14);
+      expect(first.left, 8);
+      expect(393 - last.right, 8);
+      expect(bar.height, MK.tabBand + inset);
 
       final composer =
           t.getRect(find.byKey(const ValueKey('mk-index-composer')));
       expect(composer.height, 56);
       expect(bar.top - composer.bottom, MkIndexComposer.dockGap);
-      // A list padded by [clearance] ends rowGap above the composer.
-      expect(composer.top - (852 - clearance), MkIndexComposer.rowGap);
+      // A list padded by [clearance] ends rowGap above the composer; the
+      // body ends at the docked bar's top.
+      expect(composer.top - (bar.top - clearance), MkIndexComposer.rowGap);
       debugPrint('${defaultTargetPlatform.name} inset $inset: bar ${bar.top}'
           '..${bar.bottom}, composer ${composer.top}..${composer.bottom}, '
           'clearance $clearance');
     }, variant: _bothPhones);
   }
 
-  testWidgets('one translucency setting governs the phone bar', (t) async {
+  // The docked band is solid on both phones whatever the translucency
+  // setting (boss ruling, PR #356).
+  testWidgets('the phone bar never blurs, glass on or off', (t) async {
     Future<int> blurs() async {
       await t.pumpWidget(_app(Scaffold(
         bottomNavigationBar: MkTabBar(
@@ -89,7 +93,7 @@ void main() {
     }
 
     Glass.enabled = true;
-    expect(await blurs(), greaterThan(0));
+    expect(await blurs(), 0);
     Glass.enabled = false;
     expect(await blurs(), 0);
   }, variant: _bothPhones);

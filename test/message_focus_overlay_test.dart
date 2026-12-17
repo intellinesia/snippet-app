@@ -13,6 +13,7 @@ import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/widgets.dart' show AppIcon;
 
 Future<void> _pumpFrames(WidgetTester t, [int n = 8]) async {
   for (var i = 0; i < n; i++) {
@@ -247,9 +248,17 @@ void main() {
       expect(find.text('Reply'), findsOneWidget);
       expect(find.text('Copy'), findsOneWidget);
       expect(find.text('Message info'), findsOneWidget);
-      expect(find.byIcon(SolarIcons.arrowElbowUpLeft), findsOneWidget);
-      expect(find.byIcon(SolarIcons.copy), findsOneWidget);
-      expect(find.byIcon(SolarIcons.info), findsOneWidget);
+      // Phone: one Quiet menu with AppIcon rows, no separate reaction bar.
+      expect(find.byType(QuietFocusMenu), findsOneWidget);
+      for (final name in ['reply', 'copy', 'info']) {
+        expect(
+            find.descendant(
+                of: find.byType(QuietFocusMenu),
+                matching:
+                    find.byWidgetPredicate((w) => w is AppIcon && w.name == name)),
+            findsOneWidget,
+            reason: name);
+      }
 
       // Tap outside dismisses.
       await t.tapAt(const Offset(20, 40));

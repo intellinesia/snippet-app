@@ -360,14 +360,33 @@ Future<String?> showAttachMenu(
     alignEnd: false,
     sections: [
       const AnchoredMenuSection(items: [
-        AnchoredMenuItem(value: 'photos', label: 'Photos', icon: 'image'),
-        AnchoredMenuItem(value: 'camera', label: 'Camera', icon: 'camera'),
-        AnchoredMenuItem(value: 'files', label: 'Files', icon: 'file'),
+        AnchoredMenuItem(
+            value: 'photos', label: 'Photos', icon: 'image', chevron: true),
+        AnchoredMenuItem(
+            value: 'camera', label: 'Camera', icon: 'camera', chevron: true),
+        AnchoredMenuItem(
+            value: 'files', label: 'Files', icon: 'file', chevron: true),
       ]),
-      if (extra.isNotEmpty) AnchoredMenuSection(items: extra),
+      if (extra.isNotEmpty)
+        AnchoredMenuSection(items: [
+          for (final e in extra)
+            AnchoredMenuItem(
+              value: e.value,
+              label: e.label,
+              icon: e.icon,
+              leading: e.leading,
+              detail: e.detail,
+              danger: e.danger,
+              enabled: e.enabled,
+              chevron: true,
+            ),
+        ]),
       const AnchoredMenuSection(items: [
         AnchoredMenuItem(
-            value: 'artifacts', label: 'Artifacts', icon: 'artifacts'),
+            value: 'artifacts',
+            label: 'Artifacts',
+            icon: 'artifacts',
+            chevron: true),
       ]),
     ],
   );

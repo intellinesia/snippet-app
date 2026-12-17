@@ -72,15 +72,16 @@ List<String> _rowIds(WidgetTester t, String prefix) => [
 void main() {
   const workers = ['ana', 'bo', 'cy', 'di'];
 
-  testWidgets('idle Lead stays first in Recent above more recent workers',
+  // Boss ruling on PR #356: Lead is not a row on the phone Agents home.
+  testWidgets('idle Lead has no Recent row; the three newest workers do',
       (tester) async {
-    final opened = await _pump(tester, agents: [
+    await _pump(tester, agents: [
       _agent('lead', lead: true),
       for (final w in workers) _agent(w)
     ], sessions: [
       for (final (i, w) in workers.indexed) _session(w, 60 * (i + 1)),
     ]);
-    expect(find.text('lead'), findsOneWidget);
+    expect(find.text('lead'), findsNothing);
     final rows = find.byWidgetPredicate((w) =>
         w is MkIndexRow &&
         (w.key as ValueKey?)?.value.toString().startsWith('home-recent-') ==
@@ -89,17 +90,14 @@ void main() {
       for (final e in rows.evaluate())
         (e.widget.key! as ValueKey<String>).value.substring(12)
     ];
-    // Lead first, then the three most recent workers; the oldest drops off.
-    expect(ids, ['lead', 'ana', 'bo', 'cy']);
-    await tester.tap(find.text('lead'));
-    expect(opened, ['lead-session']);
+    expect(ids, ['ana', 'bo', 'cy']);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('working Lead is the first Working tile past the four-tile cut',
+  testWidgets('working Lead has no Working row; four workers fill the cut',
       (tester) async {
     final more = [...workers, 'ed', 'fi'];
-    final opened = await _pump(tester, agents: [
+    await _pump(tester, agents: [
       _agent('lead', lead: true),
       for (final w in more) _agent(w)
     ], sessions: [
@@ -107,13 +105,11 @@ void main() {
         _session(w, 600 * (i + 1), running: true),
       _session('lead', 5, running: true),
     ]);
-    expect(find.text('lead'), findsOneWidget);
+    expect(find.text('lead'), findsNothing);
     expect(find.byKey(const ValueKey('home-recent-lead')), findsNothing);
     final ids = _rowIds(tester, 'home-working-');
-    expect(ids.first, 'lead');
+    expect(ids, isNot(contains('lead')));
     expect(ids.length, 4);
-    await tester.tap(find.text('lead'));
-    expect(opened, ['lead-session']);
     debugDefaultTargetPlatformOverride = null;
   });
   Iterable<String> gridIds(WidgetTester tester) =>
@@ -138,7 +134,7 @@ void main() {
   });
 
   testWidgets(
-      'delegating while Lead works: no Lead tile on All, tile on Working',
+      'delegating while Lead works: no Lead row on All or Working',
       (tester) async {
     await _pump(tester, agents: [
       _agent('lead', lead: true),
@@ -155,7 +151,7 @@ void main() {
         matching: find.textContaining('Working')));
     await tester.pump();
     expect(find.byType(LeadHomeCard), findsNothing);
-    expect(gridIds(tester).first, 'lead');
+    expect(gridIds(tester), isNot(contains('lead')));
     debugDefaultTargetPlatformOverride = null;
   });
 }

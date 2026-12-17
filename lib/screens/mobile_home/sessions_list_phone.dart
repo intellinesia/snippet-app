@@ -213,12 +213,35 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
             ),
           ]),
         ),
-      // The capsule filter lives in search mode; a non-All pick stays
-      // visible so the narrowing is never hidden.
-      if (all.isNotEmpty &&
-          (_filter != SessionsFilter.all || _searching))
+      // Search pins the chips under its field (searchContext); outside
+      // search a non-All pick stays visible so the narrowing is never hidden.
+      if (all.isNotEmpty && !_searching && _filter != SessionsFilter.all)
         chips,
+      // A compact row, not a capsule: the list stays the page.
+      if (widget.onNew != null && !widget.selecting && all.isNotEmpty &&
+          !_searching)
+        MkIndexRow(
+          key: const ValueKey('sessions-start'),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: AppColors.surface2, shape: BoxShape.circle),
+            child: Center(
+                child: AppIcon('plus', size: 18, color: AppColors.fg2)),
+          ),
+          title: 'Start a session',
+          semanticLabel: 'Start a session',
+          onTap: widget.onNew,
+        ),
     ];
+    final dayStart = DateTime.now()
+            .copyWith(hour: 0, minute: 0, second: 0, millisecond: 0)
+            .millisecondsSinceEpoch ~/
+        1000;
+    final finishedToday = all
+        .where((s) => sessionDone(s) && s.lastActive >= dayStart)
+        .length;
 
     Widget? empty;
     if (widget.loading && all.isEmpty) {
@@ -255,15 +278,13 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
       for (final b in ['Earlier today', 'Yesterday', 'Older']) {
         section(b, [for (final s in rest) if (_dayBucket(s.lastActive) == b) s]);
       }
+      if (rest.isNotEmpty && q.isEmpty) children.add(_finished(finishedToday));
     } else {
       children.add(_rows(shown, names));
+      if (_filter == SessionsFilter.done && q.isEmpty) {
+        children.add(_finished(finishedToday));
+      }
     }
-    // An empty page offers its one extended FAB instead (section 7).
-    final composer = widget.onNew == null || widget.selecting || all.isEmpty
-        ? null
-        : MkIndexComposerDock(
-            child: MkIndexComposer(
-                hint: 'Start a session', onTap: widget.onNew));
     return CollapsingRoot(
       title: 'Sessions',
       searchBar: _searching && !widget.selecting
@@ -281,15 +302,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         ],
       ],
       child: MkIndexSheet(
-        child: Stack(fit: StackFit.expand, children: [
-          MkScrollList(
-              empty: empty,
-              bottom: composer == null
-                  ? null
-                  : MkIndexComposer.clearance(context),
-              children: children),
-          if (composer != null) composer,
-        ]),
+        child: MkScrollList(empty: empty, children: children),
       ),
     );
   }
@@ -299,6 +312,16 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         _searching = false;
         _q.clear();
       });
+
+  // The day's tally closes the finished rows, in the label's quiet ink.
+  Widget _finished(int n) => n == 0
+      ? const SizedBox.shrink()
+      : Padding(
+          key: const ValueKey('sessions-finished-today'),
+          padding: const EdgeInsets.fromLTRB(24, 12, 20, 8),
+          child: Text('$n finished today',
+              style: sans(13, color: AppColors.fg3)),
+        );
 
   // A section's rows build together, as the folder groups did.
   Widget _rows(List<SessionInfo> l, Map<String, String> names) => Column(

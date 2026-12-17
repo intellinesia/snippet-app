@@ -24,6 +24,9 @@ class MK {
   static const double glassButton = 44;
   static const double pill = 40;
   static const double tabBar = 62;
+
+  /// Docked tab band above the gesture inset; every cell is a 56 target.
+  static const double tabBand = 56;
   static const double fab = 62;
   static const double androidFab = 56;
   static const double androidNav = 80;
@@ -47,13 +50,17 @@ class MK {
   /// Height of the full-width primary buttons.
   static double get bigButton => kAndroidLook ? 56 : 50;
 
-  /// Vertical hit margin around a filter segment's 36 face: the face keeps
-  /// its board position while the tap target grows to 44 (48 on Android).
-  static double get filterHitV => kAndroidLook ? 6 : 4;
+  /// Filter chip face: 32 high, radius 16, 13 label (boss-confirmed).
+  static const double chipH = 32;
+  static const double chipRadius = 16;
+  static const double chipLabel = 13;
 
-  /// Space a scroll view leaves at the bottom so the floating bar never
-  /// covers its last row. The shell's extendBody already folds the bar's
-  /// height into the bottom padding.
+  /// Vertical hit margin around a filter segment's 32 face: the tap target
+  /// stays 44 (48 on Android).
+  static double get filterHitV => kAndroidLook ? 8 : 6;
+
+  /// Space a scroll view leaves under its last row. The docked tab band
+  /// takes its own height out of the body, so only the inset and air remain.
   static double bottomClearance(BuildContext context) =>
       MediaQuery.paddingOf(context).bottom + 12;
 

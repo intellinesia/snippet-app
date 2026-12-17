@@ -12,6 +12,7 @@ import '../glass.dart';
 import '../menu_widgets.dart';
 import '../message_reactions.dart' show kMoreReactionGroups;
 import '../theme.dart';
+import '../widgets.dart' show AppIcon;
 
 sealed class FocusOutcome {}
 
@@ -312,6 +313,11 @@ class MessageFocusOverlay extends StatelessWidget {
         ? 0.0
         : actionCount * _rowHeight + (kMobile ? (actionCount - 1) * 1.0 : 8.0);
 
+    if (kMobile) {
+      return _buildPhone(context, calm, screen, pad, hasReactions,
+          actionCount);
+    }
+
     final barSection = hasReactions ? _barHeight + _gap : 0.0;
     final cardSection = hasActions ? _gap + actionsHeight : 0.0;
 
@@ -464,9 +470,7 @@ class MessageFocusOverlay extends StatelessWidget {
                           mine ? Alignment.bottomRight : Alignment.bottomLeft,
                       child: _ReactionBar(
                         reactions: quickReactions,
-                        showMore: showMoreButton && kMobile,
                         onReact: (emoji) => onPick(FocusReact(emoji)),
-                        onMore: () => onPick(FocusMore()),
                       ),
                     ),
                   ),
@@ -508,18 +512,353 @@ class MessageFocusOverlay extends StatelessWidget {
   }
 }
 
-class _ReactionBar extends StatelessWidget {
-  const _ReactionBar({
+extension on MessageFocusOverlay {
+  // Phone: the lifted bubble plus one Quiet menu anchored to its edge.
+  Widget _buildPhone(BuildContext context, bool calm, Size screen,
+      EdgeInsets pad, bool hasReactions, int actionCount) {
+    const gap = 8.0;
+    const side = MessageFocusOverlay._sideMargin;
+    final topMin = pad.top + 12.0;
+    final bottomMax = screen.height - pad.bottom - 12.0;
+    final menuW = math.min(QuietFocusMenu.width, screen.width - side * 2);
+    final menuH = QuietFocusMenu.heightFor(
+        reactions: hasReactions, actions: actionCount);
+    final menuMaxH = math.max(44.0, bottomMax - topMin);
+    final shownMenuH = math.min(menuH, menuMaxH);
+
+    final availableForBubble =
+        math.max(48.0, (bottomMax - topMin) - gap - shownMenuH);
+    final displayBubbleH = math.min(bubbleRect.height,
+        math.min(screen.height * 0.45, availableForBubble));
+    final clipped = bubbleRect.height > displayBubbleH + 0.5;
+
+    var bubbleTop = bubbleRect.top
+        .clamp(topMin, math.max(topMin, bottomMax - displayBubbleH))
+        .toDouble();
+    // Prefer dropping below; flip above near the bottom; else lift the bubble.
+    final fitsBelow = bubbleTop + displayBubbleH + gap + shownMenuH <= bottomMax;
+    final fitsAbove = bubbleTop - gap - shownMenuH >= topMin;
+    final below = fitsBelow || !fitsAbove;
+    if (!fitsBelow && !fitsAbove) {
+      bubbleTop = math.max(
+          topMin, bottomMax - displayBubbleH - gap - shownMenuH);
+    }
+    final menuTop = (below
+            ? bubbleTop + displayBubbleH + gap
+            : bubbleTop - gap - shownMenuH)
+        .clamp(topMin, math.max(topMin, bottomMax - shownMenuH))
+        .toDouble();
+
+    final bubbleW =
+        math.min(bubbleRect.width, math.max(40.0, screen.width - side * 2));
+    final bubbleLeft = bubbleRect.left
+        .clamp(side, math.max(side, screen.width - side - bubbleW))
+        .toDouble();
+    final bubbleRight = bubbleLeft + bubbleW;
+    final menuLeft = (mine ? bubbleRight - menuW : bubbleLeft)
+        .clamp(side, math.max(side, screen.width - side - menuW))
+        .toDouble();
+    final origin = below
+        ? (mine ? Alignment.topRight : Alignment.topLeft)
+        : (mine ? Alignment.bottomRight : Alignment.bottomLeft);
+
+    return CallbackShortcuts(
+      bindings: {SingleActivator(LogicalKeyboardKey.escape): onDismiss},
+      child: Focus(
+        autofocus: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: AnimatedBuilder(
+            animation: animation,
+            builder: (context, _) {
+              final raw = animation.value;
+              final t = raw.clamp(0.0, 1.0);
+              final curveT = animation.status == AnimationStatus.reverse
+                  ? Motion.exit.transform(t)
+                  : Motion.enter.transform(raw);
+              final menuOpacity =
+                  calm ? t : const Interval(0.0, 0.72).transform(t);
+              final bubbleScale = calm ? 1.0 : 0.96 + 0.04 * curveT;
+              final menuScale = calm ? 1.0 : 0.9 + 0.1 * curveT;
+
+              final unbounded = OverflowBox(
+                alignment: Alignment.topCenter,
+                minWidth: bubbleW,
+                maxWidth: bubbleW,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SizedBox(width: bubbleW, child: bubbleBuilder(context)),
+                ),
+              );
+              final bubble = ClipRect(
+                child: clipped
+                    ? ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0.0, 0.78, 1.0],
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent
+                          ],
+                        ).createShader(bounds),
+                        child: unbounded,
+                      )
+                    : unbounded,
+              );
+
+              Widget backdrop =
+                  ColoredBox(color: Colors.black.withValues(alpha: 0.60 * t));
+              if (Glass.effectiveEnabled && t > 0.001) {
+                backdrop = BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 20 * t, sigmaY: 20 * t),
+                  child: backdrop,
+                );
+              }
+
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onDismiss,
+                      child: backdrop,
+                    ),
+                  ),
+                  Positioned(
+                    left: bubbleLeft,
+                    top: bubbleTop,
+                    width: bubbleW,
+                    height: displayBubbleH,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {},
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: t,
+                          child: Transform.scale(
+                            scale: bubbleScale,
+                            child: bubble,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (hasReactions || actionCount > 0)
+                    Positioned(
+                      left: menuLeft,
+                      top: menuTop,
+                      width: menuW,
+                      child: Opacity(
+                        opacity: menuOpacity,
+                        child: Transform.scale(
+                          scale: menuScale,
+                          alignment: origin,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: menuMaxH),
+                            child: QuietFocusMenu(
+                              reactions: quickReactions,
+                              showMore: showMoreButton,
+                              showReply: showReply,
+                              showCopy: showCopy,
+                              showInfo: showInfo,
+                              showTrack: showTrack,
+                              showUnsend: showUnsend,
+                              onPick: onPick,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The phone focus menu: one borderless surface2 card, radius 16, with the
+/// quick reactions as its first row and 44 action rows below.
+class QuietFocusMenu extends StatelessWidget {
+  const QuietFocusMenu({
+    super.key,
     required this.reactions,
     required this.showMore,
-    required this.onReact,
-    required this.onMore,
+    required this.showReply,
+    required this.showCopy,
+    required this.showInfo,
+    required this.showTrack,
+    required this.showUnsend,
+    required this.onPick,
   });
 
   final List<String> reactions;
   final bool showMore;
+  final bool showReply;
+  final bool showCopy;
+  final bool showInfo;
+  final bool showTrack;
+  final bool showUnsend;
+  final ValueChanged<FocusOutcome> onPick;
+
+  static const width = 256.0;
+  static const rowHeight = 44.0;
+  static const radius = 16.0;
+  static const _vPad = 6.0;
+
+  static double heightFor({required bool reactions, required int actions}) =>
+      _vPad * 2 +
+      (reactions ? rowHeight : 0) +
+      (reactions && actions > 0 ? 1 : 0) +
+      actions * rowHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[
+      if (showReply)
+        _QuietRow(label: 'Reply', icon: 'reply', onTap: () => onPick(FocusReply())),
+      if (showCopy)
+        _QuietRow(label: 'Copy', icon: 'copy', onTap: () => onPick(FocusCopy())),
+      if (showInfo)
+        _QuietRow(
+            label: 'Message info',
+            icon: 'info',
+            onTap: () => onPick(FocusInfo())),
+      if (showTrack)
+        _QuietRow(
+            label: 'Track',
+            icon: 'list-checks',
+            onTap: () => onPick(FocusTrack())),
+      if (showUnsend)
+        _QuietRow(
+            label: 'Unsend',
+            icon: 'trash',
+            danger: true,
+            onTap: () => onPick(FocusUnsend())),
+    ];
+    return Container(
+      key: const ValueKey('message-focus-menu'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: _vPad),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (reactions.isNotEmpty)
+                SizedBox(
+                  height: rowHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(children: [
+                      for (final emoji in reactions)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'React $emoji',
+                            child: InkResponse(
+                              radius: 20,
+                              onTap: () => onPick(FocusReact(emoji)),
+                              child: Center(
+                                child: Text(emoji, style: emojiTextStyle(20)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showMore)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: 'More reactions',
+                            child: InkResponse(
+                              radius: 20,
+                              onTap: () => onPick(FocusMore()),
+                              child: Center(
+                                child: AppIcon('plus',
+                                    size: 20, color: AppColors.fg1),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+              if (reactions.isNotEmpty && rows.isNotEmpty)
+                Container(height: 1, color: AppColors.line),
+              ...rows,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuietRow extends StatelessWidget {
+  const _QuietRow({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final String label;
+  final String icon;
+  final VoidCallback onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = danger ? AppColors.danger : AppColors.fg1;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints:
+              const BoxConstraints(minHeight: QuietFocusMenu.rowHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              AppIcon(icon, size: 20, color: ink),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(15, color: ink)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReactionBar extends StatelessWidget {
+  const _ReactionBar({
+    required this.reactions,
+    required this.onReact,
+  });
+
+  final List<String> reactions;
   final ValueChanged<String> onReact;
-  final VoidCallback onMore;
 
   Widget _desk() => Container(
         height: 36,
@@ -551,54 +890,7 @@ class _ReactionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kMobile) return _desk();
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.surface3,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final emoji in reactions)
-              Semantics(
-                button: true,
-                label: 'React $emoji',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => onReact(emoji),
-                  child: SizedBox.square(
-                    dimension: 36,
-                    child: Center(
-                      child: Text(emoji,
-                          style: emojiTextStyle(20)),
-                    ),
-                  ),
-                ),
-              ),
-            if (showMore)
-              Semantics(
-                button: true,
-                label: 'More reactions',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: onMore,
-                  child: SizedBox.square(
-                    dimension: 36,
-                    child: Center(
-                      child: Icon(SolarIcons.plus, size: 16, color: AppColors.fg2),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    return _desk();
   }
 }
 
@@ -680,61 +972,7 @@ class _ActionsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kMobile) return _desk();
-    final dividerColor = AppColors.surface1;
-    final rows = <Widget>[
-      if (showReply)
-        _ActionRow(
-          label: 'Reply',
-          icon: SolarIcons.arrowElbowUpLeft,
-          onTap: onReply,
-        ),
-      if (showCopy)
-        _ActionRow(
-          label: 'Copy',
-          icon: SolarIcons.copy,
-          onTap: onCopy,
-        ),
-      if (showInfo)
-        _ActionRow(
-          label: 'Message info',
-          icon: SolarIcons.info,
-          onTap: onInfo,
-        ),
-      if (showTrack && onTrack != null)
-        _ActionRow(
-          label: 'Track',
-          icon: SolarIcons.listChecks,
-          onTap: onTrack!,
-        ),
-      if (showUnsend && onUnsend != null)
-        _ActionRow(
-          label: 'Unsend',
-          icon: SolarIcons.trash,
-          danger: true,
-          onTap: onUnsend!,
-        ),
-    ];
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface3,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Container(height: 1, color: dividerColor),
-              rows[i],
-            ],
-          ],
-        ),
-      ),
-    );
+    return _desk();
   }
 }
 
@@ -776,28 +1014,6 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kMobile) return _desk();
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        height: 48,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: S.s16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: sans(15,
-                      color: danger ? AppColors.danger : AppColors.fg1),
-                ),
-              ),
-              Icon(icon,
-                  size: 16, color: danger ? AppColors.danger : AppColors.fg1),
-            ],
-          ),
-        ),
-      ),
-    );
+    return _desk();
   }
 }

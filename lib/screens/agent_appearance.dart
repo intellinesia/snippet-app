@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../chat/chat_info.dart' show AgentPageButton, DockedInfoNav;
+import '../mobile_kit.dart' show showMkSheet;
 import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -23,12 +24,12 @@ Future<void> showAgentAppearance(
     return Future<void>.value();
   }
   if (kMobile) {
-    return showAppSheet<void>(
+    // The kit's bottom sheet over the page it came from; never a pushed page.
+    return showMkSheet<void>(
       context,
-      title: '$name appearance',
-      maxHeight: 640,
-      child: Builder(
-        builder: (ctx) => AgentAppearancePicker(
+      title: 'Avatar',
+      builder: (ctx) => SingleChildScrollView(
+        child: AgentAppearancePicker(
           client: client,
           agentId: agentId,
           onDone: () => Navigator.of(ctx).pop(),
@@ -118,10 +119,11 @@ class AgentAppearancePicker extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(S.s2, 0, S.s2, S.s6),
-                child: Text('Avatar', style: sans(12, color: AppColors.fg3)),
-              ),
+              if (!kMobile)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(S.s2, 0, S.s2, S.s6),
+                  child: Text('Avatar', style: sans(12, color: AppColors.fg3)),
+                ),
               grid,
               SizedBox(height: S.s16),
               if (kMobile)
@@ -165,13 +167,20 @@ class AgentAppearancePicker extends StatelessWidget {
           child: Container(
             width: size,
             height: size,
-            decoration: BoxDecoration(
-              color: sel ? tint.withValues(alpha: 0.13) : AppColors.surface1,
-              borderRadius: radius,
-              border: Border.all(
-                  color: sel ? AppColors.accent : AppColors.lineStrong,
-                  width: sel ? 2 : 1),
-            ),
+            // Quiet on the phone: faces sit straight on the sheet, the pick
+            // gets a plain surface3 plate and no outlines anywhere.
+            decoration: kMobile
+                ? BoxDecoration(
+                    color: sel ? AppColors.surface3 : Colors.transparent,
+                    borderRadius: radius,
+                  )
+                : BoxDecoration(
+                    color: sel ? tint.withValues(alpha: 0.13) : AppColors.surface1,
+                    borderRadius: radius,
+                    border: Border.all(
+                        color: sel ? AppColors.accent : AppColors.lineStrong,
+                        width: sel ? 2 : 1),
+                  ),
             child: Center(
               child: AgentCharacter(id, size: size - 14, staggerKey: id),
             ),

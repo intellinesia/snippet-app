@@ -16,11 +16,32 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'agent_messaging.dart' show openAgentThread;
 import 'mobile_home/agents_home.dart' show TextLink;
+import 'phone_agent_page.dart' show openPhoneAgentProfile;
 import 'tasks/task_common.dart' show openTaskDetail;
 
 const _deskMeasure = 860.0;
 const _activeStates = ['asked', 'open', 'tasked'];
 const _closedStates = ['dropped', 'dormant'];
+
+const openThreadsSubtitle = 'Loose ends agents are still tracking.';
+const openThreadsEmptyBody =
+    'When an agent says it will get back to you, or you track one of your '
+    'messages, it shows up here until it is settled.';
+
+/// The plain phone label: Needs you, Waiting, or `Checking <when>`. Closed
+/// states keep their own word.
+String openThreadLabel(OpenThread t, DateTime now) {
+  final when = openThreadWhen(t.nextTime, now);
+  return switch (t.state) {
+    'asked' => 'Needs you',
+    'open' => when.isEmpty ? 'Waiting' : 'Checking $when',
+    'tasked' => 'Waiting',
+    'dropped' => 'Dropped',
+    'dormant' => 'Dormant',
+    'done' => 'Done',
+    _ => 'Waiting',
+  };
+}
 
 const _stateTitles = {
   'asked': 'Asked',
@@ -361,7 +382,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final when = openThreadWhen(t.nextTime, now);
     final parts = <String>[
       if (withOwner) _name(t.owner),
-      switch (t.state) {
+      if (kMobile) openThreadLabel(t, now) else switch (t.state) {
         'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
         'open' => when.isEmpty ? 'Waiting' : 'Check $when',
         'tasked' => 'In a task',
@@ -390,14 +411,30 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         child: TapDetector(
           key: ValueKey('open-thread-${t.id}'),
           behavior: HitTestBehavior.opaque,
-          onTap: busy ? null : () => _rowSheet(t),
+          onTap: busy ? null : () => unawaited(_openOrigin(t)),
+          // Actions, drop included, stay one long press away.
+          onLongPress: busy ? null : () => _rowSheet(t),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              padding: EdgeInsets.fromLTRB(20 - (kTapTarget - 36) / 2, 8, 20, 8),
               child: Row(children: [
-                SizedBox(width: 36, height: 36, child: Center(child: face)),
-                const SizedBox(width: 14),
+                // The face is its own tap target: the agent's profile.
+                Semantics(
+                  button: true,
+                  label: '${_name(t.owner)} profile',
+                  child: TapDetector(
+                    key: ValueKey('open-thread-face-${t.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => unawaited(
+                        openPhoneAgentProfile(context, widget.client, t.owner)),
+                    child: SizedBox(
+                        width: kTapTarget,
+                        height: kTapTarget,
+                        child: Center(child: face)),
+                  ),
+                ),
+                SizedBox(width: 14 - (kTapTarget - 36) / 2),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,16 +541,16 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
               child: Container(
-                height: 36,
+                height: MK.chipH,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: on ? AppColors.fg1 : AppColors.surface2,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(MK.chipRadius),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(label,
-                      style: sans(13.5,
+                      style: sans(MK.chipLabel,
                           weight: W.label,
                           color: on ? MK.onPrimary : AppColors.fg2)),
                   const SizedBox(width: 6),
@@ -632,6 +669,16 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         ),
       );
     }
+    if (sections.isEmpty && kMobile) {
+      return EmptyState(
+        key: const ValueKey('open-threads-empty'),
+        icon: 'check-circle',
+        title: _closed ? 'Nothing closed here' : 'Nothing open',
+        body: _closed
+            ? 'Dropped and dormant threads show here.'
+            : openThreadsEmptyBody,
+      );
+    }
     if (sections.isEmpty) {
       return SizedBox(
         height: 360,
@@ -657,11 +704,24 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         onBack: widget.onBack,
         filters: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [_filters(), _scope()]),
+            children: [
+              Padding(
+                padding:
+                    EdgeInsets.fromLTRB(kAndroidLook ? 16 : 20, 0, 20, 4),
+                child: Text(openThreadsSubtitle,
+                    key: const ValueKey('open-threads-subtitle'),
+                    style: mkRowSub()),
+              ),
+              _filters(),
+              _scope()
+            ]),
         onRefresh: _load,
         bottomClearance: false,
         slivers: [
-          SliverToBoxAdapter(child: _body()),
+          if (_loaded && _buckets.values.every((b) => b.items.isEmpty))
+            MkFillEmpty(child: _body())
+          else
+            SliverToBoxAdapter(child: _body()),
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       );
