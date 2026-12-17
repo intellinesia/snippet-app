@@ -804,7 +804,7 @@ class FileChip extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: sans(12,
                             height: 16 / 12,
-                            color: AppColors.fg4,
+                            color: AppColors.fg3,
                             tabular: true)),
                 ],
               ),
@@ -1221,7 +1221,7 @@ class _SmoothWave extends CustomPainter {
       if (live && i == n - 1) level = 0.06 + (level - 0.06) * eased;
       final half = (size.height * 0.48 * level).clamp(1.5, size.height * 0.48);
       final played = progress == null || (i / n) <= progress!;
-      paint.color = played ? AppColors.accent : AppColors.fg4;
+      paint.color = played ? AppColors.accent : AppColors.fg3;
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
   }

@@ -143,7 +143,7 @@ class ArtifactPlaceholder extends StatelessWidget {
     return CustomPaint(
       painter: _PagePainter(
           fill: AppColors.surface3,
-          fold: Color.lerp(AppColors.surface3, AppColors.fg4, 0.35)!),
+          fold: Color.lerp(AppColors.surface3, AppColors.fg3, 0.35)!),
       child: SizedBox(
         width: width,
         height: h,

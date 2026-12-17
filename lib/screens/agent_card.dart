@@ -732,7 +732,11 @@ class _AgentRowShellState extends State<AgentRowShell> {
     final offline = kind == AgentRowStatusKind.offline;
     final compact = widget.compact;
     // The sidebar: titles a step below white, metadata well back.
-    final nameColor = offline ? AppColors.fg3 : sidebarTitleInk();
+    final nameColor = offline
+        ? AppColors.fg3
+        : widget.selected
+            ? AppColors.fg1
+            : sidebarTitleInk();
     final metaInk = sidebarMetaInk();
     final statusStyle = sans(12,
         height: 15 / 12, color: widget.unread ? AppColors.fg2 : metaInk);
@@ -843,17 +847,29 @@ class _AgentRowShellState extends State<AgentRowShell> {
         ],
       ]),
     );
+    // A row with no status line centres its title against the avatar instead
+    // of leaving an empty second line.
+    final single = !compact &&
+        _statusText.isEmpty &&
+        !widget.unread &&
+        kind != AgentRowStatusKind.error &&
+        kind != AgentRowStatusKind.rateLimited &&
+        kind != AgentRowStatusKind.paused;
     final row = AnimatedContainer(
       duration: still ? Duration.zero : Motion.quick,
       curve: Motion.enter,
       clipBehavior: Clip.antiAlias,
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 4 : 7),
-      decoration:
-          BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8)),
+      // Inset plus inner padding keeps the avatar on the 16 pt sidebar edge.
+      padding: EdgeInsets.symmetric(
+          horizontal: 16 - kSidebarRowInset, vertical: compact ? 4 : 7),
+      decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(R.of(kSidebarRowRadius))),
       child: Stack(children: [
         Row(
-            crossAxisAlignment:
-                compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            crossAxisAlignment: compact || single
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: [
               SizedBox.square(
                 dimension: compact ? 22 : 28,
@@ -865,7 +881,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: compact
+                child: compact || single
                     ? titleLine
                     : Column(mainAxisSize: MainAxisSize.min, children: [
                         titleLine,
@@ -897,7 +913,8 @@ class _AgentRowShellState extends State<AgentRowShell> {
         focusNode: _focusNode,
         onKeyEvent: _keyEvent,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          padding: const EdgeInsets.symmetric(
+              horizontal: kSidebarRowInset, vertical: 1),
           child: MouseRegion(
             onEnter: (_) => setState(() => _hover = true),
             onExit: (_) => setState(() => _hover = false),
@@ -1034,7 +1051,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
                       ),
                       if (widget.pinned) ...[
                         const SizedBox(width: 6),
-                        AppIcon('pin', size: 11, color: AppColors.fg4),
+                        AppIcon('pin', size: 11, color: AppColors.fg3),
                       ],
                     ]),
                   ),
@@ -1058,7 +1075,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
                             TextSpan(
                                 text: ' ${widget.timeDetail}',
                                 style: sans(10,
-                                    color: AppColors.fg4,
+                                    color: AppColors.fg3,
                                     tabular: true)),
                         ]),
                         maxLines: 1,
@@ -1224,7 +1241,7 @@ class DeskRow extends StatelessWidget {
                                     Text(time,
                                         maxLines: 1,
                                         style: sans(11,
-                                            color: AppColors.fg4,
+                                            color: AppColors.fg3,
                                             tabular: true)),
                                   ],
                                 ]),

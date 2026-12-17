@@ -253,7 +253,7 @@ class _DeleteInPlaceState extends State<_DeleteInPlace> {
                     style: sans(13, weight: W.title, color: AppColors.fg1)),
                 const SizedBox(height: 2),
                 Text('Removes the conversation. Files on disk stay.',
-                    style: sans(11.5, color: AppColors.fg4)),
+                    style: sans(11.5, color: AppColors.fg3)),
                 const SizedBox(height: 10),
                 Row(children: [
                   const Spacer(),
@@ -915,7 +915,7 @@ class _SessionRailState extends State<SessionRail> {
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Text(sub,
-                  style: sans(11.5, height: 1.45, color: AppColors.fg4)),
+                  style: sans(11.5, height: 1.45, color: AppColors.fg3)),
             ),
             const SizedBox(height: 10),
             Padding(padding: const EdgeInsets.only(right: 4), child: body),
@@ -965,7 +965,7 @@ class _SessionRailState extends State<SessionRail> {
                           if (when(c).isNotEmpty)
                             Text(when(c),
                                 style: sans(11,
-                                    color: AppColors.fg4, tabular: true)),
+                                    color: AppColors.fg3, tabular: true)),
                         ]),
                   ),
                   const SizedBox(width: 6),
@@ -999,7 +999,7 @@ class _SessionRailState extends State<SessionRail> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text('All checkpoints \u203a',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             ),
           ),
         ),
@@ -1247,7 +1247,7 @@ class _SessionRailState extends State<SessionRail> {
                                       : 'Completed',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: sans(11.5, color: AppColors.fg4))),
+                              style: sans(11.5, color: AppColors.fg3))),
                     ]),
                   ],
                 ),
@@ -1369,7 +1369,7 @@ class _SessionRailState extends State<SessionRail> {
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(11.5, color: AppColors.fg4)),
+                          style: sans(11.5, color: AppColors.fg3)),
                     ],
                   ),
                 ),
@@ -1469,7 +1469,7 @@ class _SessionRailState extends State<SessionRail> {
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, color: AppColors.fg1)),
             ),
-            AppIcon('chevron-down', size: 12, color: AppColors.fg4),
+            AppIcon('chevron-down', size: 12, color: AppColors.fg3),
           ]),
         ),
       ),
@@ -1551,7 +1551,7 @@ class _RailGroupState extends State<_RailGroup> {
               child: Text(w.meta!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg4, tabular: true)),
+                  style: sans(12, color: AppColors.fg3, tabular: true)),
             ),
           ] else
             const Spacer(),
@@ -1562,7 +1562,7 @@ class _RailGroupState extends State<_RailGroup> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(w.link!, style: sans(11.5, color: AppColors.fg4)),
+                  Text(w.link!, style: sans(11.5, color: AppColors.fg3)),
                   AppIcon('chevron-right', size: 12, color: AppColors.fg3),
                 ]),
               ),
@@ -1638,7 +1638,7 @@ class _PathText extends StatelessWidget {
         if (i >= 0)
           TextSpan(
               text: path.substring(0, i + 1),
-              style: mono(12, color: AppColors.fg4)),
+              style: mono(12, color: AppColors.fg3)),
         TextSpan(
             text: i >= 0 ? path.substring(i + 1) : path,
             style: mono(12, color: AppColors.fg2)),
@@ -1703,7 +1703,7 @@ class _MoreRow extends StatelessWidget {
           height: 24,
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(label, style: sans(12, color: AppColors.fg4)),
+            child: Text(label, style: sans(12, color: AppColors.fg3)),
           ),
         ),
       );
@@ -1775,7 +1775,7 @@ class _RailRow extends StatelessWidget {
         height: 30,
         child: Row(children: [
           AppIcon(icon,
-              size: 14, color: danger ? AppColors.danger : AppColors.fg4),
+              size: 14, color: danger ? AppColors.danger : AppColors.fg3),
           const SizedBox(width: 10),
           Expanded(
             child: Text(label,
@@ -1791,7 +1791,7 @@ class _RailRow extends StatelessWidget {
               child: Text(value!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg4, tabular: true)),
+                  style: sans(12, color: AppColors.fg3, tabular: true)),
             ),
           ],
           if (chevron) ...[

@@ -39,7 +39,7 @@ class MobileSectionLabel extends StatelessWidget {
         ),
         if (count != null) ...[
           SizedBox(width: S.s6),
-          Text('$count', style: mono(12, color: AppColors.fg4)),
+          Text('$count', style: mono(12, color: AppColors.fg3)),
         ],
       ]),
     );

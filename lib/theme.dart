@@ -1100,11 +1100,16 @@ class AppColors {
           ? const Color(0xFFE2E2DC)
           : currentTheme.border;
 
+  static bool get _light => currentTheme.bg.computeLuminance() > 0.18;
+
+  /// Desktop light themes dim the page by about 20 percent; the sheet's own
+  /// shadow lifts it instead of a heavy grey wash.
+  static const Color _deskLightScrim = Color(0x33000000);
+
   // Spec: dark rgba(0,0,0,0.58); light rgba(20,20,18,0.36) so paper stays warm.
   static Color get scrim =>
-      ThemeManager.instance.resolved.translucency.scrim == 0.6 &&
-              currentTheme.bg.computeLuminance() > 0.18
-          ? const Color(0x5C141412)
+      ThemeManager.instance.resolved.translucency.scrim == 0.6 && _light
+          ? (kMobile ? const Color(0x5C141412) : _deskLightScrim)
           : const Color(0xFF000000).withValues(
               alpha: ThemeManager.instance.resolved.translucency.scrim == 0.6
                   ? 0.58
@@ -1113,9 +1118,23 @@ class AppColors {
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 
+  /// Lift for a desktop sheet or dialog over the scrim; with the light 20
+  /// percent scrim the shadow, not the wash, separates the sheet.
+  static List<BoxShadow> get sheetShadow => [
+        BoxShadow(
+          color: const Color(0xFF000000).withValues(alpha: _light ? 0.18 : 0.4),
+          blurRadius: 32,
+          offset: const Offset(0, 12),
+        ),
+      ];
+
   /// Behind every centred desktop dialog, Settings included.
-  static Color get modalScrim => const Color(0xFF000000).withValues(
-      alpha: ThemeManager.instance.resolved.translucency.modalScrim);
+  static Color get modalScrim => !kMobile &&
+          _light &&
+          ThemeManager.instance.resolved.translucency.modalScrim == 0.38
+      ? _deskLightScrim
+      : const Color(0xFF000000).withValues(
+          alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
   // Desktop Pure Black takes the reference's window, card and outline greys.
   static bool get _deskBlack => false;
@@ -1125,33 +1144,34 @@ class AppColors {
   static bool get _quietDeskLight =>
       _quietDesk && currentTheme.name == 'quiet-light';
 
+  /// Desktop Quiet pair: neutral plus amber, no accent hue anywhere.
+  static bool get quietDesk => _quietDesk;
+
   /// Desktop window chrome: sidebar column, tab strip and status bar.
   static Color get windowBg => kMobile
       ? currentTheme.bg
       : (_deskBlack
               ? const Color(0xFF09090A)
               : _quietDesk
-                  // Depth: chrome sits darker than the reading panel.
+                  // Chrome sits one half-step off the pane, below the s2
+                  // hover and s3 selection; dark keeps its deeper black.
                   ? (_quietDeskLight
-                      ? currentTheme.surface2
+                      ? const Color(0xFFF5F5F2)
                       : const Color(0xFF000000))
                   : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
-  /// Sidebar selected plate, one tonal step from [windowBg] (s2 dark,
-  /// E6E6E1 light).
-  static Color get sidebarPlate =>
-      _quietDeskLight ? currentTheme.surface3 : currentTheme.surface2;
+  /// Selected row plate: s3 is reserved for selection (and focus), so it
+  /// always sits a clear step above the s2 hover plate.
+  static Color get sidebarPlate => currentTheme.surface3;
 
   /// Sidebar keyboard-focus plate (s3 dark, DCDCD5 light).
   static Color get sidebarFocus =>
       _quietDeskLight ? const Color(0xFFDCDCD5) : currentTheme.surface3;
 
-  /// Pointer hover plate, between chrome and the selected plate.
-  static Color get hoverPlate => _quietDesk
-      ? (_quietDeskLight
-          ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.25)!
-          : const Color(0xFF141416))
-      : Color.lerp(currentTheme.surface1, currentTheme.surface2, 0.5)!;
+  /// Pointer hover plate: s2 on desktop, one step under the s3 selection.
+  static Color get hoverPlate => kMobile
+      ? Color.lerp(currentTheme.surface1, currentTheme.surface2, 0.5)!
+      : currentTheme.surface2;
 
   /// Desktop window chrome.
   static Color get windowChrome => windowBg;
@@ -1184,7 +1204,10 @@ class AppColors {
   static Color get fg1 => currentTheme.fg1;
   static Color get fg2 => currentTheme.fg2;
   static Color get fg3 => currentTheme.fg3;
-  static Color get fg4 => currentTheme.fg4;
+
+  /// The palette's fourth step, for disabled controls only. Quiet text stops
+  /// at fg3: fg4 sat within 1.1:1 of it and added no hierarchy.
+  static Color get fgDisabled => currentTheme.fg4;
 
   // Borders
   static Color get border => currentTheme.border;
@@ -1223,6 +1246,25 @@ class AppColors {
 }
 
 Color get readingBg => AppColors.canvas;
+
+/// Desktop raised surfaces (composer, code blocks, cards): s2 with r16 and a
+/// border2 hairline, so they lift clearly off the bg/s1 page. s3 stays
+/// reserved for hover and selection. Chat bubbles keep their own ruling.
+abstract final class Raised {
+  static Color get fill => AppColors.surface2;
+  static Color get line => AppColors.border2;
+  static double get radius => R.of(16);
+
+  static Border border({bool hairline = true}) => Border.all(
+      color: hairline ? line : Colors.transparent, width: AppColors.hairline);
+
+  static BoxDecoration decoration({bool hairline = true, double? radius}) =>
+      BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(radius ?? Raised.radius),
+        border: border(hairline: hairline),
+      );
+}
 
 // ---------------------------------------------------------------------------
 // Radius — small and precise. Large radii read consumer/toy; a developer tool

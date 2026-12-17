@@ -14,7 +14,9 @@ import '../widgets.dart';
 import '../screens/agent_appearance.dart' show showAgentAppearance;
 import '../screens/agent_reach_panel.dart' show showAgentReachSettings;
 import '../screens/agent_wake_panel.dart' show showAgentWakeSettings;
+import '../screens/agent_messaging.dart' show openAgentThread;
 import '../screens/group_messaging.dart' show confirmDeleteGroup;
+import '../screens/phone_agent_page.dart' show openPhoneAgentProfile;
 import '../mobile_kit.dart';
 import '../screens/mobile_home/agents_home.dart' show agentFace, groupMark;
 import '../screens/group_panel.dart';
@@ -1507,6 +1509,16 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     );
   }
 
+  Future<void> _confirmRemove(GroupMember m) async {
+    final ok = await confirmAction(context,
+        title: 'Remove ${_name(m.id, m.kind)}?',
+        body: 'They stop getting this group\'s messages.',
+        confirmLabel: 'Remove');
+    if (!ok || !mounted) return;
+    await _update(
+        () => widget.client.updateGroup(_group.id, removeMembers: [m.id]));
+  }
+
   String _created() {
     final d = DateTime.tryParse(_group.createdAt)?.toLocal();
     if (d == null) return '';
@@ -1602,11 +1614,23 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                       style: mkRowTitle(),
                     ),
                     divider: i != members.length - 1,
-                    onTap: _busy || members[i].isHuman
+                    onLeadingTap: members[i].isAgent
+                        ? () => unawaited(openPhoneAgentProfile(
+                            context, widget.client, members[i].id))
+                        : null,
+                    leadingLabel:
+                        '${_name(members[i].id, members[i].kind)} profile',
+                    // Row body: the conversation with that agent.
+                    onTap: members[i].isAgent
+                        ? () => openAgentThread(context,
+                            client: widget.client,
+                            agentId: members[i].id,
+                            agentName: _name(members[i].id, members[i].kind))
+                        : null,
+                    // Removing a member stays one long press and a confirm away.
+                    onLongPress: _busy || members[i].isHuman
                         ? null
-                        : () => _update(() => widget.client.updateGroup(
-                            _group.id,
-                            removeMembers: [members[i].id])),
+                        : () => _confirmRemove(members[i]),
                   ),
               ]),
               const SizedBox(height: 20),
@@ -2056,7 +2080,7 @@ class _NicknameEditorState extends State<_NicknameEditor> {
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               hintText: full,
-              hintStyle: sans(phone ? 15 : 13, color: AppColors.fg4),
+              hintStyle: sans(phone ? 15 : 13, color: AppColors.fg3),
               isDense: true,
               filled: true,
               fillColor: AppColors.surface1,

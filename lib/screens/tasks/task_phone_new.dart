@@ -166,57 +166,65 @@ class NewTaskBody extends StatelessWidget {
   const NewTaskBody({super.key, required this.ctrl});
   final NewTaskController ctrl;
 
+  Widget _hairline() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Container(height: 0.5, color: MK.hairline),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: ctrl,
-        builder: (context, _) =>
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-                color: AppColors.surface3,
-                borderRadius: BorderRadius.circular(16)),
-            child: TextField(
-              key: const ValueKey('new-task-title'),
-              controller: ctrl.title,
-              textInputAction: TextInputAction.next,
-              cursorColor: AppColors.fg1,
-              style: sans(16, weight: W.label, color: AppColors.fg1),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Task title',
-                hintStyle: sans(16, color: AppColors.fg4),
+        // One Quiet card holds every field; Create task stays pinned below.
+        builder: (context, _) => Container(
+          key: const ValueKey('new-task-card'),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(MK.groupRadius),
+            border: Border.all(color: AppColors.border, width: 1),
+          ),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  borderRadius: BorderRadius.circular(16)),
+              child: TextField(
+                key: const ValueKey('new-task-title'),
+                controller: ctrl.title,
+                textInputAction: TextInputAction.next,
+                cursorColor: AppColors.fg1,
+                style: sans(16, weight: W.label, color: AppColors.fg1),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Task title',
+                  hintStyle: sans(16, color: AppColors.fg3),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            constraints: const BoxConstraints(minHeight: 96),
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-            decoration: BoxDecoration(
-                color: AppColors.surface3,
-                borderRadius: BorderRadius.circular(MK.groupRadius)),
-            child: TextField(
-              key: const ValueKey('new-task-brief'),
-              controller: ctrl.brief,
-              minLines: 3,
-              maxLines: 6,
-              cursorColor: AppColors.fg1,
-              style: sans(15.5, height: 1.45, color: AppColors.fg1),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText:
-                    'Goal, what done looks like, and the context it needs.',
-                hintStyle: sans(15.5, height: 1.45, color: AppColors.fg4),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+              child: TextField(
+                key: const ValueKey('new-task-brief'),
+                controller: ctrl.brief,
+                minLines: 3,
+                maxLines: 6,
+                cursorColor: AppColors.fg1,
+                style: sans(15, height: 1.45, color: AppColors.fg1),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText:
+                      'Goal, what done looks like, and the context it needs.',
+                  hintStyle: sans(15, height: 1.45, color: AppColors.fg3),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          _OptionGroup(children: [
+            _hairline(),
             Builder(
               builder: (a) => _OptionRow(
                 key: const ValueKey('row-owner'),
@@ -247,6 +255,7 @@ class NewTaskBody extends StatelessWidget {
                 },
               ),
             ),
+            _hairline(),
             Builder(
               builder: (a) => _OptionRow(
                 key: const ValueKey('row-priority'),
@@ -271,51 +280,12 @@ class NewTaskBody extends StatelessWidget {
               ),
             ),
           ]),
-        ]),
+        ),
       );
 }
 
-/// Owner and Priority as one surface: inset group with a hairline on
-/// iPhone, segmented tiles on Android.
-class _OptionGroup extends StatelessWidget {
-  const _OptionGroup({required this.children});
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) {
-    final n = children.length;
-    if (kAndroidLook) {
-      return Column(children: [
-        for (var i = 0; i < n; i++) ...[
-          if (i > 0) const SizedBox(height: 2),
-          ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(i == 0 ? 20 : 4),
-              bottom: Radius.circular(i == n - 1 ? 20 : 4),
-            ),
-            child: ColoredBox(color: AppColors.surface3, child: children[i]),
-          ),
-        ]
-      ]);
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(MK.groupRadius),
-      child: ColoredBox(
-        color: AppColors.surface3,
-        child: Column(children: [
-          for (var i = 0; i < n; i++) ...[
-            if (i > 0)
-              Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Container(height: 0.5, color: MK.hairline),
-              ),
-            children[i],
-          ]
-        ]),
-      ),
-    );
-  }
-}
-
+/// A compact Owner or Priority row inside the card: label left, value and
+/// chevron right, 48 high.
 class _OptionRow extends StatelessWidget {
   const _OptionRow(
       {super.key,
@@ -334,22 +304,21 @@ class _OptionRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(children: [
-                Text(label, style: sans(15.5, color: AppColors.fg1)),
+                Text(label, style: sans(15, color: AppColors.fg1)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(value,
                       textAlign: TextAlign.end,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(14.5, color: AppColors.fg3)),
+                      style: sans(14, color: AppColors.fg3)),
                 ),
                 const SizedBox(width: 6),
-                AppIcon(kAndroidLook ? 'chevron-down' : 'chevron-right',
-                    size: 14, color: AppColors.fg4),
+                AppIcon('chevron-down', size: 14, color: AppColors.fg3),
               ]),
             ),
           ),

@@ -11,10 +11,11 @@ import 'slash_menu.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
 /// keeps the pill in composer_card.dart.
+///
+/// The raised s2 surface. Focus is carried by the text caret only; the card
+/// never grows a focus ring.
 const double _kCardRadius = 12;
 
-/// Flat s1 composer surface. Focus is carried by the text caret only; the
-/// card never grows a focus ring.
 BoxDecoration _cardDecoration(
         {bool focus = false, bool hairline = true, double? radius}) =>
     BoxDecoration(
@@ -72,8 +73,9 @@ class _DeskTonalChipState extends State<DeskTonalChip> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: on && _hover ? AppColors.surface3 : AppColors.surface2,
+                color: on && _hover ? AppColors.surface3 : Raised.fill,
                 borderRadius: BorderRadius.circular(R.of(6)),
+                border: Raised.border(),
               ),
               child: widget.child,
             ),
@@ -225,7 +227,7 @@ class DeskActionButton extends StatelessWidget {
     } else if (icon == 'mic') {
       fill = AppColors.surface2;
       hoverFill = AppColors.surface3;
-      ink = enabled ? AppColors.fg2 : AppColors.fg4;
+      ink = enabled ? AppColors.fg2 : AppColors.fgDisabled;
       border = BorderSide(color: AppColors.border);
     } else if (on || soft || danger) {
       fill = AppColors.surface3;
@@ -266,7 +268,7 @@ class DeskKbd extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           border: Border.all(color: AppColors.lineStrong),
         ),
-        child: Text(label, style: mono(10.5, color: color ?? AppColors.fg4)),
+        child: Text(label, style: mono(10.5, color: color ?? AppColors.fg3)),
       );
 }
 
@@ -285,7 +287,7 @@ class DeskHint extends StatelessWidget {
             if (i > 0) const SizedBox(width: 8),
             DeskKbd(parts[i].$1),
             const SizedBox(width: 6),
-            Text(parts[i].$2, style: sans(11.5, color: AppColors.fg4)),
+            Text(parts[i].$2, style: sans(11.5, color: AppColors.fg3)),
           ],
         ]),
       );
@@ -460,7 +462,7 @@ class DeskComposerCard extends StatelessWidget {
   static TextStyle get fieldStyle =>
       sans(14, height: 20 / 14, color: AppColors.fg1);
 
-  static Color get hintColor => AppColors.fg4.withValues(alpha: 0.5);
+  static Color get hintColor => AppColors.fg3.withValues(alpha: 0.5);
 
   static InputDecoration decoration(String hint) => InputDecoration(
         isCollapsed: true,
@@ -566,7 +568,8 @@ class DeskModelChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if ((icon ?? '').isNotEmpty) ...[
-            AppIcon(icon!, size: 12, color: AppColors.accent),
+            // Neutral: colour is status only.
+            AppIcon(icon!, size: 12, color: AppColors.fg2),
             const SizedBox(width: 5),
           ],
           ConstrainedBox(
@@ -581,10 +584,10 @@ class DeskModelChip extends StatelessWidget {
             Text(effort!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12, height: 16 / 12, color: AppColors.fg4)),
+                style: sans(12, height: 16 / 12, color: AppColors.fg3)),
           ],
           const SizedBox(width: 3),
-          AppIcon('chevron-down', size: 11, color: AppColors.fg4),
+          AppIcon('chevron-down', size: 11, color: AppColors.fg3),
         ]),
       );
 }
@@ -608,8 +611,9 @@ class DeskRecipientChip extends StatelessWidget {
         height: 26,
         padding: const EdgeInsets.fromLTRB(5, 0, 5, 0),
         decoration: BoxDecoration(
-          color: AppColors.surface2,
+          color: Raised.fill,
           borderRadius: BorderRadius.circular(R.of(6)),
+          border: Raised.border(),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           TapDetector(
@@ -702,10 +706,7 @@ class DeskQueueCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(10, 3, 3, 3),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.of(8)),
-      ),
+      decoration: Raised.decoration(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -742,7 +743,7 @@ class DeskQueueCard extends StatelessWidget {
   Widget _row(DeskQueueEntry e, {required bool single}) => SizedBox(
         height: 26,
         child: Row(children: [
-          AppIcon('clock', size: 12, color: AppColors.fg4),
+          AppIcon('clock', size: 12, color: AppColors.fg3),
           const SizedBox(width: 8),
           if (e.lead != null) ...[e.lead!, const SizedBox(width: 6)],
           Expanded(
@@ -756,7 +757,7 @@ class DeskQueueCard extends StatelessWidget {
           if (single) ...[
             const SizedBox(width: 8),
             Text('Queued',
-                style: sans(11, height: 15 / 11, color: AppColors.fg4)),
+                style: sans(11, height: 15 / 11, color: AppColors.fg3)),
             const SizedBox(width: 4),
           ],
           if (e.extra != null) ...[const SizedBox(width: 6), e.extra!],
@@ -1013,7 +1014,7 @@ class DeskTextButton extends StatelessWidget {
           ? AppColors.fg1.withValues(alpha: 0.88)
           : AppColors.fg1.withValues(alpha: 0.06),
       border:
-          kind == DeskBtnKind.outline ? BorderSide(color: AppColors.fg4) : null,
+          kind == DeskBtnKind.outline ? BorderSide(color: AppColors.fg3) : null,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (busy) ...[Spinner(size: 12, color: ink), const SizedBox(width: 6)],
@@ -1022,7 +1023,7 @@ class DeskTextButton extends StatelessWidget {
                 weight: primary ? FontWeight.w600 : null, color: ink)),
         if (kbd != null) ...[
           const SizedBox(width: 6),
-          DeskKbd(kbd!, color: primary ? AppColors.fg4 : null),
+          DeskKbd(kbd!, color: primary ? AppColors.fg3 : null),
         ],
       ]),
     );
@@ -1054,7 +1055,7 @@ class DeskCheck extends StatelessWidget {
                 color: checked ? AppColors.fg1 : Colors.transparent,
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
-                    color: checked ? AppColors.fg1 : AppColors.fg4, width: 1.5),
+                    color: checked ? AppColors.fg1 : AppColors.fg3, width: 1.5),
               ),
               child: checked
                   ? AppIcon('check', size: 10, color: AppColors.bg)
@@ -1105,7 +1106,7 @@ class DeskOption extends StatelessWidget {
             margin: const EdgeInsets.symmetric(horizontal: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: selected ? AppColors.surface2 : Colors.transparent,
+              color: selected ? AppColors.surface3 : Colors.transparent,
               borderRadius: BorderRadius.circular(R.of(8)),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1138,7 +1139,7 @@ class DeskOption extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
                         child: Text(detail!,
-                            style: sans(12, color: AppColors.fg4)),
+                            style: sans(12, color: AppColors.fg3)),
                       ),
                   ],
                 ),
@@ -1158,7 +1159,7 @@ class DeskSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('${index + 1} of $total', style: sans(12, color: AppColors.fg4)),
+        Text('${index + 1} of $total', style: sans(12, color: AppColors.fg3)),
         const SizedBox(width: 8),
         for (var i = 0; i < total; i++)
           Container(

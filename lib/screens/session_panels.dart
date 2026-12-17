@@ -275,7 +275,7 @@ class _SessionCheckpointsPanelState extends State<SessionCheckpointsPanel> {
               child: Text('Checkpoints \u00b7 ${cps.length}',
                   style: sans(13, color: AppColors.fg3)),
             ),
-            Text('Files roll back too', style: sans(12, color: AppColors.fg4)),
+            Text('Files roll back too', style: sans(12, color: AppColors.fg3)),
           ]),
         ),
         if (kMobile)
@@ -368,7 +368,7 @@ Widget _paneLabel(String text, {Widget? trailing}) => Padding(
       child: Row(children: [
         Expanded(
           child: Text(text.toUpperCase(),
-              style: sans(11, spacing: 0.9, color: AppColors.fg4)),
+              style: sans(11, spacing: 0.9, color: AppColors.fg3)),
         ),
         if (trailing != null) trailing,
       ]),
@@ -484,7 +484,7 @@ class _DeskLanesState extends State<_DeskLanes> {
                         )
                       : AppIcon(stopped ? 'minus' : 'check',
                           size: 14,
-                          color: stopped ? AppColors.fg4 : AppColors.fg2),
+                          color: stopped ? AppColors.fg3 : AppColors.fg2),
             ),
           ),
           const SizedBox(width: 10),
@@ -516,7 +516,7 @@ class _DeskLanesState extends State<_DeskLanes> {
                     ? l.profile
                     : widget.sessionProfile,
                 textSize: 11.5,
-                color: AppColors.fg4,
+                color: AppColors.fg3,
                 maxTextWidth: 96),
           ),
           const SizedBox(width: 10),
@@ -593,7 +593,7 @@ class _DeskLanesState extends State<_DeskLanes> {
           Padding(
             padding: EdgeInsets.fromLTRB(S.s2, 0, S.s2, S.s4),
             child: Text('Parallel work this session hands off shows up here.',
-                style: sans(13, height: 1.5, color: AppColors.fg4)),
+                style: sans(13, height: 1.5, color: AppColors.fg3)),
           ),
         ] else
           _card(lanes),
@@ -614,7 +614,7 @@ class _DeskLanesState extends State<_DeskLanes> {
                       overflow: TextOverflow.ellipsis,
                       style: sans(13, color: AppColors.fg2)),
                 ),
-                Text(j.scheduleLabel, style: sans(12, color: AppColors.fg4)),
+                Text(j.scheduleLabel, style: sans(12, color: AppColors.fg3)),
               ]),
             ),
         ],

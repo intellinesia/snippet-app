@@ -115,7 +115,7 @@ class AmbientDesktopPanel extends StatelessWidget {
               child: recent.isEmpty
                   ? Center(
                       child: Text('Nothing heard yet',
-                          style: sans(12, color: AppColors.fg4)),
+                          style: sans(12, color: AppColors.fg3)),
                     )
                   : ListView(
                       padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s8),
@@ -196,7 +196,7 @@ class _Row extends StatelessWidget {
           SizedBox(
             width: 34,
             child: Text(AmbientDesktopPanel.ago(e.startedAt),
-                style: mono(11, color: AppColors.fg4)),
+                style: mono(11, color: AppColors.fg3)),
           ),
           Expanded(
             child: Column(
@@ -212,7 +212,7 @@ class _Row extends StatelessWidget {
                     child: Text(routed,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(11, color: AppColors.fg4)),
+                        style: sans(11, color: AppColors.fg3)),
                   ),
               ],
             ),
@@ -278,7 +278,7 @@ class _LiveBarsState extends State<_LiveBars>
                     ? 5 + 11 * (0.5 + 0.5 * math.sin((_c.value + i * 0.25) * math.pi * 2))
                     : 4,
                 decoration: BoxDecoration(
-                  color: widget.active ? widget.color : AppColors.fg4,
+                  color: widget.active ? widget.color : AppColors.fg3,
                   borderRadius: BorderRadius.circular(R.of(2)),
                 ),
               ),

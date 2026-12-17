@@ -117,7 +117,7 @@ class FileChangesList extends StatelessWidget {
               if (edits > 0)
                 Text('$edits edit${edits == 1 ? '' : 's'}',
                     maxLines: 1,
-                    style: sans(12, height: 1.4, color: AppColors.fg4)),
+                    style: sans(12, height: 1.4, color: AppColors.fg3)),
             ],
           )
         : Row(children: [
@@ -132,7 +132,7 @@ class FileChangesList extends StatelessWidget {
                   child: Text(sub,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg4))),
+                      style: sans(12, color: AppColors.fg3))),
           ]);
     return InkWell(
       onTap: onTap,

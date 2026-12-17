@@ -532,7 +532,7 @@ MarkdownStyleSheet thinkingMarkdownStyle(BuildContext context) {
   }
   _cachedThinkingMarkdownThemeIndex = themeIndex;
   final dim = AppColors.fg3;
-  final dim2 = AppColors.fg4;
+  final dim2 = AppColors.fg3;
   _cachedThinkingMarkdownStyle = MarkdownStyleSheet.fromTheme(Theme.of(context))
       .copyWith(
         p: sans(13, height: 1.45, color: dim),
@@ -782,7 +782,7 @@ class _StatusDotState extends State<StatusDot>
   }
 }
 
-/// Surface-1 card with a hairline border.
+/// Card: s1 on phones; the raised s2 surface on desktop.
 class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -794,10 +794,16 @@ class AppCard extends StatelessWidget {
     return Pressable(
       enabled: onTap != null,
       kind: PressKind.card,
-      radius: R.card,
+      radius: kMobile ? R.card : Raised.radius,
       child: Material(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.card),
+        color: kMobile ? AppColors.surface1 : Raised.fill,
+        shape: RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.circular(kMobile ? R.card : Raised.radius),
+          side: kMobile
+              ? BorderSide.none
+              : BorderSide(color: Raised.line, width: AppColors.hairline),
+        ),
         child: InkWell(
           onTap: onTap == null
               ? null
@@ -805,7 +811,8 @@ class AppCard extends StatelessWidget {
                   tapHaptic();
                   onTap!();
                 },
-          borderRadius: BorderRadius.circular(R.card),
+          borderRadius:
+              BorderRadius.circular(kMobile ? R.card : Raised.radius),
           child: Padding(
             padding: padding ?? EdgeInsets.all(S.of(14)),
             child: child,
@@ -2038,7 +2045,7 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
                       ),
                       if (_canExpand) ...[
                         SizedBox(width: S.s8),
-                        AppIcon('chevron-down', size: 13, color: AppColors.fg4),
+                        AppIcon('chevron-down', size: 13, color: AppColors.fg3),
                       ],
                     ],
                   )
@@ -2060,7 +2067,7 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
                   Row(
                     children: [
                       const Spacer(),
-                      AppIcon('chevron-up', size: 13, color: AppColors.fg4),
+                      AppIcon('chevron-up', size: 13, color: AppColors.fg3),
                     ],
                   ),
                 ],
@@ -2843,7 +2850,7 @@ class ImageFailed extends StatelessWidget {
                 child: AppIcon(
                   'image',
                   size: h < 36 ? 13 : 18,
-                  color: AppColors.fg4,
+                  color: AppColors.fg3,
                 ),
               );
             }
@@ -2864,7 +2871,7 @@ class ImageFailed extends StatelessWidget {
                         mood: EmptyMood.error,
                       )
                     else
-                      AppIcon('image', size: 20, color: AppColors.fg4),
+                      AppIcon('image', size: 20, color: AppColors.fg3),
                     SizedBox(height: mochi > 0 ? 10 : 6),
                     Text(
                       roomy ? message : 'Couldn\u2019t load',
@@ -3091,7 +3098,7 @@ class DeskTabHeader extends StatelessWidget {
                     sub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(12.5, color: AppColors.fg4),
+                    style: sans(12.5, color: AppColors.fg3),
                   ),
                 ],
               ],
@@ -3305,7 +3312,11 @@ class AppSwitch extends StatelessWidget {
               width: width,
               height: height,
               decoration: BoxDecoration(
-                color: on ? AppColors.accentFill : AppColors.surface3,
+                color: on
+                    ? (AppColors.quietDesk
+                        ? AppColors.surface3
+                        : AppColors.accentFill)
+                    : AppColors.surface3,
                 borderRadius: BorderRadius.circular(height / 2),
               ),
               child: AnimatedAlign(
@@ -3319,8 +3330,14 @@ class AppSwitch extends StatelessWidget {
                     height: thumb,
                     decoration: BoxDecoration(
                       color: on
-                          ? AppColors.accentFg
-                          : (kMobile ? AppColors.fg4 : Colors.white),
+                          ? (AppColors.quietDesk
+                              ? AppColors.fg1
+                              : AppColors.accentFg)
+                          : (kMobile
+                              ? AppColors.fg3
+                              : AppColors.quietDesk
+                                  ? AppColors.fg3
+                                  : Colors.white),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -3499,7 +3516,7 @@ class ProviderLogo extends StatelessWidget {
         color: kMobile ? AppColors.fg2 : AppColors.run,
       ),
       'added' => (letter: 'A', color: AppColors.ok),
-      'untracked' => (letter: 'U', color: AppColors.fg4),
+      'untracked' => (letter: 'U', color: AppColors.fg3),
       'deleted' => (letter: 'D', color: AppColors.danger),
       'renamed' => (letter: 'R', color: AppColors.accent),
       _ => null,

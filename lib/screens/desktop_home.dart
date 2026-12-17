@@ -276,7 +276,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                             child: _StatTile(
                                 label: 'Available',
                                 value: sections.available.length,
-                                tone: AppColors.fg4)),
+                                tone: AppColors.fg3)),
                         const SizedBox(width: 12),
                         Expanded(
                             child: _StatTile(
@@ -396,7 +396,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       leading: AgentMochi(a.id, size: 24),
       title: a.displayName,
       line: '$count${status.isEmpty ? 'Standing by' : status}',
-      dot: working ? AppColors.accent : AppColors.fg4,
+      dot: working ? AppColors.accent : AppColors.fg3,
       mark: _StatusPill(working: working),
       when: e.lead == null ? '' : relativeTime(e.lead!.lastActive),
     );
@@ -474,7 +474,7 @@ class _StatTile extends StatelessWidget {
               style: sans(22,
                   weight: W.title,
                   spacing: -0.4,
-                  color: value == 0 ? AppColors.fg4 : AppColors.fg1,
+                  color: value == 0 ? AppColors.fg3 : AppColors.fg1,
                   tabular: true)),
         ]),
       );
@@ -546,7 +546,7 @@ class _HomeCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
             child: Text('Nothing here yet',
-                style: sans(12.5, color: AppColors.fg4)),
+                style: sans(12.5, color: AppColors.fg3)),
           ),
         for (var i = 0; i < children.length; i++) ...[
           if (i > 0)
@@ -569,7 +569,7 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = working ? AppColors.accent : AppColors.fg4;
+    final tone = working ? AppColors.accent : AppColors.fg3;
     return Container(
       height: 22,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -696,7 +696,7 @@ class _HomeRowState extends State<_HomeRow> {
                   width: 34,
                   child: Text(widget.when,
                       textAlign: TextAlign.right,
-                      style: sans(12, color: AppColors.fg4, tabular: true)),
+                      style: sans(12, color: AppColors.fg3, tabular: true)),
                 ),
             ]),
           ),

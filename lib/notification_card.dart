@@ -232,7 +232,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
                 ),
                 child: Center(
                   child: AppIcon('arrow-up',
-                      size: 13, color: canSend ? AppColors.bg : AppColors.fg4),
+                      size: 13, color: canSend ? AppColors.bg : AppColors.fgDisabled),
                 ),
               ),
             ),
@@ -463,7 +463,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
               child: Text(context0,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             ),
           ],
           if (needs && context0.isEmpty) ...[
@@ -474,7 +474,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
       ),
       const SizedBox(width: 8),
       Text(notificationAgo(p['created_at']),
-          style: sans(11.5, color: AppColors.fg4)),
+          style: sans(11.5, color: AppColors.fg3)),
     ]);
 
     final style = sans(12.5, height: 18 / 12.5, color: AppColors.fg1);
@@ -592,7 +592,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
                   borderRadius: BorderRadius.circular(6)),
               child: Center(
                   child: AppIcon('arrow-up',
-                      size: 12, color: canSend ? AppColors.bg : AppColors.fg4)),
+                      size: 12, color: canSend ? AppColors.bg : AppColors.fgDisabled)),
             ),
           ),
       ]),
@@ -708,5 +708,5 @@ Color notificationTone(Map<String, dynamic> p) =>
       'done' || 'completed' => AppColors.fg2,
       'error' || 'failed' => AppColors.fg2,
       'idle' => AppColors.fg3,
-      _ => AppColors.fg4,
+      _ => AppColors.fg3,
     };

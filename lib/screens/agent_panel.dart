@@ -265,7 +265,7 @@ class _NicknamePageState extends State<_NicknamePage> {
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               hintText: full,
-              hintStyle: sans(fs, color: AppColors.fg4),
+              hintStyle: sans(fs, color: AppColors.fg3),
               isDense: true,
               filled: true,
               fillColor: AppColors.surface1,

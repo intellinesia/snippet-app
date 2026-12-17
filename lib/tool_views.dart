@@ -511,7 +511,7 @@ Widget _fileLabel(String name, int adds, int dels, {String note = ''}) =>
       ],
       if (note.isNotEmpty) ...[
         SizedBox(width: S.s8),
-        Text(note, style: codeMono(kMobile ? 12 : 12, color: AppColors.fg4)),
+        Text(note, style: codeMono(kMobile ? 12 : 12, color: AppColors.fg3)),
       ],
     ]);
 
@@ -598,7 +598,7 @@ List<Widget> _bashView(Map? a, Map? d, {required bool running, String? error}) {
     for (var i = 0; i < cmdLines.length; i++) {
       if (cmdSpans.isNotEmpty) cmdSpans.add(const TextSpan(text: '\n'));
       cmdSpans.add(TextSpan(
-          text: i == 0 ? '\$ ' : '  ', style: TextStyle(color: AppColors.fg4)));
+          text: i == 0 ? '\$ ' : '  ', style: TextStyle(color: AppColors.fg3)));
       cmdSpans.add(
           TextSpan(text: cmdLines[i], style: TextStyle(color: AppColors.fg1)));
     }
@@ -645,7 +645,7 @@ Widget _numberedCode(String text, {int start = 1}) {
   return _hscroll(Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(numbers, style: _code(AppColors.fg4)),
+      Text(numbers, style: _code(AppColors.fg3)),
       SizedBox(width: S.of(14)),
       Text(text, style: _code()),
     ],
@@ -1249,7 +1249,7 @@ class _DiffLines extends StatelessWidget {
             Padding(
               padding: EdgeInsets.all(S.s6),
               child: Text('${diffLines.length - _maxLines} more lines',
-                  style: _code(AppColors.fg4)),
+                  style: _code(AppColors.fg3)),
             ),
         ],
       );

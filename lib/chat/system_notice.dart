@@ -510,7 +510,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
           child: Text('Context compacted',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: sans(11.5, color: AppColors.fg4)),
+              style: sans(11.5, color: AppColors.fg3)),
         ),
       );
     }

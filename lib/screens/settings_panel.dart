@@ -115,7 +115,7 @@ class _MachineListState extends State<MachineList> {
             width: 8,
             height: 8,
             decoration: BoxDecoration(
-              color: ok == true ? AppColors.ok : AppColors.fg4,
+              color: ok == true ? AppColors.ok : AppColors.fg3,
               shape: BoxShape.circle,
             ),
           ),
@@ -1952,7 +1952,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: health == true ? AppColors.ok : AppColors.fg4,
+                    color: health == true ? AppColors.ok : AppColors.fg3,
                     border: Border.all(color: AppColors.bg, width: 2),
                   ),
                 ),
@@ -1995,7 +1995,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   children: [
                     Text(hostOf(i.url),
                         style: mono(11.5, color: AppColors.fg3)),
-                    Text('·', style: sans(11.5, color: AppColors.fg4)),
+                    Text('·', style: sans(11.5, color: AppColors.fg3)),
                     Text(status,
                         style: sans(11.5,
                             color: health == true
@@ -2090,7 +2090,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: health == true ? AppColors.ok : AppColors.fg4,
+                color: health == true ? AppColors.ok : AppColors.fg3,
               ),
             ),
           ),
@@ -2111,7 +2111,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   children: [
                     Text(hostOf(i.url),
                         style: mono(11.5, color: AppColors.fg3)),
-                    Text('·', style: sans(11.5, color: AppColors.fg4)),
+                    Text('·', style: sans(11.5, color: AppColors.fg3)),
                     Text(status,
                         style: sans(11.5,
                             color: health == true
@@ -2263,7 +2263,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         height: 8,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: active ? AppColors.ok : AppColors.fg4,
+          color: active ? AppColors.ok : AppColors.fg3,
         ),
       );
 
@@ -3316,7 +3316,7 @@ class _ThemeCardCarouselState extends State<_ThemeCardCarousel> {
                               'Yours',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: sans(11, color: AppColors.fg4),
+                              style: sans(11, color: AppColors.fg3),
                             ),
                           ],
                         ],
@@ -3808,7 +3808,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                         padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
                         decoration: _plate,
                         child: Row(children: [
-                          Text('\$', style: mono(12.5, color: AppColors.fg4)),
+                          Text('\$', style: mono(12.5, color: AppColors.fg3)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: SelectableText(_command,
@@ -3839,7 +3839,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
                             hintText: 'https://…?token=…',
-                            hintStyle: mono(12.5, color: AppColors.fg4),
+                            hintStyle: mono(12.5, color: AppColors.fg3),
                           ),
                           onChanged: (_) => setState(() {}),
                           onSubmitted: (_) => _connect(),
@@ -3853,11 +3853,11 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       ],
                       const SizedBox(height: 16),
                       Row(children: [
-                        AppIcon('lock', size: 12, color: AppColors.fg4),
+                        AppIcon('lock', size: 12, color: AppColors.fg3),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text('The link and its token stay on this device',
-                              style: sans(12, color: AppColors.fg4)),
+                              style: sans(12, color: AppColors.fg3)),
                         ),
                         Btn(_busy ? 'Connecting…' : 'Connect',
                             small: true,

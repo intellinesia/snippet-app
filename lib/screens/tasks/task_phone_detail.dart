@@ -449,7 +449,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
                       SizedBox(
                         width: 52,
                         child: Text(_hhmm(e.createdAt),
-                            style: mono(12, color: AppColors.fg4)),
+                            style: mono(12, color: AppColors.fg3)),
                       ),
                       Expanded(
                         child: Text(e.summary,

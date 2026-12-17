@@ -155,7 +155,8 @@ void main() {
         // Board: no All agents footer; groups sit in Recent and extra
         // Recent rows expand in place via "Show n more", like Working.
         expect(find.text('All agents'), findsNothing);
-        expect(find.text('1 finished today'), findsOneWidget);
+        // The finished tally lives at the end of Sessions' Done, not here.
+        expect(find.textContaining('finished today'), findsNothing);
         final search = t.getSize(find.bySemanticsLabel('Search'));
         final settings = t.getSize(find.bySemanticsLabel('Settings'));
         // The harness runs as Android, where icon targets are 48.

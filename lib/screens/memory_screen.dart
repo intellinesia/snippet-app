@@ -241,7 +241,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       subtitle: scopeStatus(s),
                       leading: scopeLeading(s),
                       trailing: AppIcon('chevron-right',
-                          size: 15, color: AppColors.fg4),
+                          size: 15, color: AppColors.fg3),
                       onTap: () => _openScopeKey(s.key),
                     ),
                 if (footer != null) footer,
@@ -607,7 +607,7 @@ class _ScopeViewState extends State<_ScopeView> {
               child: Text(scopeStatus(s),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(13, color: AppColors.fg4)),
+                  style: sans(13, color: AppColors.fg3)),
             )
           else if (widget.topPad > 0)
             SizedBox(height: widget.topPad),
@@ -761,7 +761,7 @@ class _ScopeViewState extends State<_ScopeView> {
                   data: memoryMarkdown(content),
                   selectable: false,
                   styleSheet: documentMarkdownStyle(context)
-                      .copyWith(em: sans(12, color: AppColors.fg4)),
+                      .copyWith(em: sans(12, color: AppColors.fg3)),
                   builders: {'pre': PreBlockBuilder()},
                   onTapLink: (_, href, __) {
                     if (href != null && href.startsWith('memory:')) {
@@ -859,7 +859,7 @@ class _ScopeViewState extends State<_ScopeView> {
             padding: const EdgeInsets.only(top: 4),
             child: Text('Saved by agents while they work.',
                 textAlign: TextAlign.center,
-                style: sans(13, color: AppColors.fg4)),
+                style: sans(13, color: AppColors.fg3)),
           ),
       ],
     );
@@ -887,7 +887,7 @@ class _ScopeViewState extends State<_ScopeView> {
           Row(children: [
             Expanded(
               child: Text(when.isEmpty ? 'Note' : 'Added $when',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             ),
             MemoryAction('Edit', () => _editNote(e)),
             MemoryAction('Forget', () => _forgetNote(e), danger: true),
@@ -954,7 +954,7 @@ class _ScopeViewState extends State<_ScopeView> {
                 child: AppIcon(c.isConsolidation ? 'layers' : 'git-commit',
                     size: 15,
                     color:
-                        c.isConsolidation ? AppColors.accent : AppColors.fg4),
+                        c.isConsolidation ? AppColors.accent : AppColors.fg3),
               ),
               SizedBox(width: S.of(10)),
               Expanded(
@@ -966,7 +966,7 @@ class _ScopeViewState extends State<_ScopeView> {
               ),
               SizedBox(width: S.of(10)),
               Text(relativeTime(c.date),
-                  style: sans(12, color: AppColors.fg4, tabular: true)),
+                  style: sans(12, color: AppColors.fg3, tabular: true)),
             ]),
           ),
       ],

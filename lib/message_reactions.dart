@@ -152,7 +152,7 @@ String quotePreviewText(String raw, {Object? field}) {
 }
 
 /// Quoted reply line shown above a bubble (2 lines max, muted, 2 px left border
-/// in `AppColors.fg4`).
+/// in `AppColors.fg3`).
 class QuotedReplyLine extends StatelessWidget {
   const QuotedReplyLine({
     super.key,
@@ -703,7 +703,7 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
                       height: 28,
                       child: Center(
                           child:
-                              AppIcon('plus', size: 14, color: AppColors.fg4))),
+                              AppIcon('plus', size: 14, color: AppColors.fg3))),
                 ),
               ),
             ]),
@@ -1123,7 +1123,20 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                 opacity: progress,
                 child: Transform.scale(
                   scale: 0.5 + 0.5 * progress,
-                  child: Container(
+                  // Phone: a bare glyph, fg3 idle and fg1 once armed.
+                  child: kMobile
+                      ? SizedBox.square(
+                          key: const ValueKey('swipe-reply-glyph'),
+                          dimension: 44,
+                          child: Center(
+                            child: Icon(
+                              SolarIcons.arrowElbowUpLeft,
+                              size: 20,
+                              color: armed ? AppColors.fg1 : AppColors.fg3,
+                            ),
+                          ),
+                        )
+                      : Container(
                     width: 30,
                     height: 30,
                     decoration: BoxDecoration(

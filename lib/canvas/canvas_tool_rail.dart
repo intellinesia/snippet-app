@@ -49,7 +49,7 @@ class _RailButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = tool.onTap != null;
     final fg = !enabled
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : tool.active
             ? PaneRow.labelOn
             : AppColors.fg3;

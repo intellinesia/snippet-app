@@ -501,7 +501,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           l.text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: codeMono(11, height: 1.4, color: AppColors.fg4),
+          style: codeMono(11, height: 1.4, color: AppColors.fg3),
         ),
       );
     }
@@ -527,10 +527,10 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
       _MdDiffKind.del => (
           null,
           AppColors.fg3,
-          AppColors.fg4,
+          AppColors.fg3,
           '-'
         ),
-      _ => (null, AppColors.fg2, AppColors.fg4, ' '),
+      _ => (null, AppColors.fg2, AppColors.fg3, ' '),
     };
     final numStr = (l.newNum ?? l.oldNum)?.toString() ?? '';
     final textWidget = Text(
@@ -677,10 +677,7 @@ extension on _MdCodeBlockState {
       child: Container(
         width: double.infinity,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-        ),
+        decoration: Raised.decoration(),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(

@@ -110,7 +110,7 @@ void main() {
 
     expect(find.byType(BackdropFilter), findsNothing);
 
-    // Light uses the same modal-scrim alpha as dark.
+    // MAC-2 m6: light takes a lighter 20 percent scrim; the sheet shadow lifts it.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await ThemeManager.instance.setName('quiet-light');
@@ -118,7 +118,7 @@ void main() {
     await _open(t, ctx);
     final lightAlpha = _barrierAlpha(t);
     debugPrint('barrier alpha light=$lightAlpha');
-    expect(lightAlpha, closeTo(0.38, 0.01));
+    expect(lightAlpha, closeTo(0.2, 0.01));
   });
 
   _spec('D1 1024x768: card 921.6x640, list 208', (t) async {

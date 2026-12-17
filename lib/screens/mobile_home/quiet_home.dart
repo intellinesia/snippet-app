@@ -11,7 +11,6 @@ import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
-import '../session_list_row.dart' show sessionNeedsYou;
 import '../shell_nav.dart' show sessionBusy;
 import '../../pins.dart';
 import 'agent_pin_sheet.dart';
@@ -65,6 +64,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onNewMenu,
     this.onNewAgent,
     this.onOpenAgent,
+    this.onOpenChat,
     this.onOpenLead,
     this.onAllAgents,
     this.onOpenThreads,
@@ -93,7 +93,12 @@ class QuietHomeScreen extends StatefulWidget {
   final VoidCallback? onNew;
   final void Function(BuildContext anchor)? onNewMenu;
   final VoidCallback? onNewAgent;
+  /// The agent's profile page: the face on its row opens it.
   final void Function(CoordinationAgent a)? onOpenAgent;
+
+  /// The conversation with the agent: the row body opens it. Without it the
+  /// row falls back to the profile.
+  final void Function(CoordinationAgent a)? onOpenChat;
   final VoidCallback? onOpenLead;
   final VoidCallback? onAllAgents;
 
@@ -232,9 +237,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     // Lead leads its section, so the four-tile and three-row cuts never hide it.
     int leadFirst(_HomeAgent a, _HomeAgent b) =>
         (a.agent.isLead ? 0 : 1).compareTo(b.agent.isLead ? 0 : 1);
+    // Lead is not a row on the phone Agents home (boss, PR #356): it is
+    // reached through the hero card and the composer.
     final working = [
       for (final a in all)
-        if (a.state == CrewState.working) a
+        if (a.state == CrewState.working && !a.agent.isLead) a
     ]..sort((a, b) {
         final l = leadFirst(a, b);
         return l != 0 ? l : (a.since ?? nowS).compareTo(b.since ?? nowS);
@@ -245,7 +252,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final order = {for (final (i, a) in w.agents.indexed) a.id: i};
     final recent = [
       for (final a in all)
-        if (a.state == CrewState.standingBy) a
+        if (a.state == CrewState.standingBy && !a.agent.isLead) a
     ]..sort((a, b) {
         final l = leadFirst(a, b);
         if (l != 0) return l;
@@ -258,7 +265,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       });
     final pinned = [
       for (final a in all)
-        if (_pinned(a.agent)) a
+        if (_pinned(a.agent) && !a.agent.isLead) a
     ];
 
     final pager = <AskCardData>[
@@ -295,14 +302,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
     final needsCount = pager.length + needsAgents.length;
 
-    final dayStart = DateTime.now()
-            .copyWith(hour: 0, minute: 0, second: 0, millisecond: 0)
-            .millisecondsSinceEpoch ~/
-        1000;
-    final finished = w.sessions
-        .where((s) =>
-            !sessionBusy(s) && !sessionNeedsYou(s) && s.lastActive >= dayStart)
-        .length;
 
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
@@ -361,6 +360,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     void open(CoordinationAgent a) {
       if (a.isLead && w.onOpenLead != null) {
         w.onOpenLead!();
+      } else if (w.onOpenChat != null) {
+        w.onOpenChat!(a);
       } else {
         w.onOpenAgent?.call(a);
       }
@@ -378,6 +379,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
+        onLeadingTap: w.onOpenAgent == null || w.onOpenChat == null
+            ? null
+            : () => w.onOpenAgent!(a.agent),
+        leadingLabel: '${a.agent.shortName} profile',
         title: a.agent.shortName,
         meta: [
           if (time.isNotEmpty) time,
@@ -534,24 +539,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               unreadKey: ValueKey('home-unread-${a.agent.id}')),
       ];
       if (rows.isNotEmpty) {
-        body.add(MkIndexLabel('Recent',
-            trailing: finished > 0
-                ? Semantics(
-                    button: true,
-                    child: TapDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: w.onOpenSessions,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text('$finished finished today',
-                              style: sans(13, color: AppColors.fg4)),
-                        ),
-                      ),
-                    ),
-                  )
-                : null));
+        body.add(const MkIndexLabel('Recent'));
         body.addAll(rows);
         if (shownWorkers.length < idleWorkers.length) {
           body.add(TextLink(

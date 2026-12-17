@@ -345,7 +345,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                     style: sans(12, color: AppColors.fg1),
                     decoration: InputDecoration(
                       hintText: 'Search ${_catalogModels!.length} models…',
-                      hintStyle: TS.meta(AppColors.fg4),
+                      hintStyle: TS.meta(AppColors.fg3),
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(vertical: S.s4),
                       border: InputBorder.none,
@@ -353,7 +353,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                   ),
                 ),
                 Text('${filtered.length}',
-                    style: mono(11, color: AppColors.fg4)),
+                    style: mono(11, color: AppColors.fg3)),
                 SizedBox(width: S.s4),
                 IconBtn('x',
                     size: 22,
@@ -419,7 +419,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                               if (m.contextWindow != null &&
                                   m.contextWindow! > 0)
                                 Text(_fmtCtx(m.contextWindow!),
-                                    style: mono(10, color: AppColors.fg4)),
+                                    style: mono(10, color: AppColors.fg3)),
                               if (isSelected) ...[
                                 SizedBox(width: S.s8),
                                 AppIcon('check',
@@ -773,7 +773,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                         child: AppIcon(
                           _showModelBrowser ? 'x' : 'chevrons-up-down',
                           size: 13,
-                          color: AppColors.fg4,
+                          color: AppColors.fg3,
                         ),
                       ),
                     ),
@@ -1052,7 +1052,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: AppColors.fg4)),
+                          style: sans(13, color: AppColors.fg3)),
                     ]),
               ),
               if (_isEdit && widget.onDelete != null)
@@ -1144,7 +1144,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                       child: AppIcon(
                         _showModelBrowser ? 'x' : 'chevrons-up-down',
                         size: kMobile ? 14 : 13,
-                        color: AppColors.fg4,
+                        color: AppColors.fg3,
                       ),
                     ),
                   ),
@@ -1179,7 +1179,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.of(18)),
           child: Text(_modelHint!,
-              style: sans(12, height: 1.4, color: AppColors.fg4)),
+              style: sans(12, height: 1.4, color: AppColors.fg3)),
         ),
       SettingsGroup(header: 'Context', children: [
         SettingsRow(
@@ -1359,7 +1359,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       padding:
                           EdgeInsets.fromLTRB(S.s16, S.of(28), S.s16, S.s32),
                       child: Column(children: [
-                        AppIcon('search', size: 18, color: AppColors.fg4),
+                        AppIcon('search', size: 18, color: AppColors.fg3),
                         SizedBox(height: S.of(9)),
                         Text('No profile matches “${_query.text.trim()}”',
                             textAlign: TextAlign.center, style: TS.meta()),
@@ -1556,7 +1556,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
               padding: EdgeInsets.only(left: S.s24),
               child: Text(hint,
                   style: installed && signedIn
-                      ? mono(11, color: AppColors.fg4)
+                      ? mono(11, color: AppColors.fg3)
                       : sans(12, height: 1.4, color: AppColors.fg3))),
         ],
       ]);

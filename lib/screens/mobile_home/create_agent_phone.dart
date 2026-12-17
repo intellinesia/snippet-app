@@ -119,7 +119,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
           cursorColor: AppColors.fg1,
           style: sans(15, color: AppColors.fg1),
           decoration: InputDecoration.collapsed(
-              hintText: hint, hintStyle: sans(15, color: AppColors.fg4)),
+              hintText: hint, hintStyle: sans(15, color: AppColors.fg3)),
         ),
       );
 

@@ -234,7 +234,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
           children: [
             AppIcon('search',
                 size: kMobile ? 16 : 13,
-                color: kMobile ? AppColors.fg3 : AppColors.fg4),
+                color: AppColors.fg3),
             SizedBox(width: S.s8),
             Expanded(
               child: Semantics(
@@ -249,7 +249,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                     border: InputBorder.none,
                     hintText: 'Search artifacts',
                     hintStyle: sans(kMobile ? 13 : 12.5,
-                        color: kMobile ? AppColors.fg3 : AppColors.fg4),
+                        color: AppColors.fg3),
                   ),
                 ),
               ),
@@ -485,7 +485,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
           Expanded(
             child: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                AppIcon('grid', size: 22, color: AppColors.fg4),
+                AppIcon('grid', size: 22, color: AppColors.fg3),
                 const SizedBox(height: 10),
                 Text('${c.kindLabel}  ·  r${c.rev}',
                     style: sans(12, color: AppColors.fg3)),
@@ -828,7 +828,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          AppIcon(icon, size: 18, color: AppColors.fg4),
+          AppIcon(icon, size: 18, color: AppColors.fg3),
           const SizedBox(height: 10),
           Text(title,
               textAlign: TextAlign.center,
@@ -836,7 +836,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
           const SizedBox(height: 4),
           Text(body,
               textAlign: TextAlign.center,
-              style: sans(12, height: 1.4, color: AppColors.fg4)),
+              style: sans(12, height: 1.4, color: AppColors.fg3)),
           if (action != null) ...[const SizedBox(height: 12), action],
         ]),
       ),
@@ -1063,12 +1063,12 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: sans(12,
                                 color:
-                                    kMobile ? AppColors.fg3 : AppColors.fg4)),
+                                    kMobile ? AppColors.fg3 : AppColors.fg3)),
                       ],
                     ),
                   ),
                   AppIcon('chevron-right',
-                      size: kMobile ? 16 : 13, color: AppColors.fg4),
+                      size: kMobile ? 16 : 13, color: AppColors.fg3),
                 ],
               ),
             ),

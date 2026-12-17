@@ -117,7 +117,7 @@ class _AutonomyChipState extends State<AutonomyChip> {
               width: 7,
               height: 7,
               decoration: BoxDecoration(
-                  color: on ? AppColors.ok : AppColors.fg4,
+                  color: on ? AppColors.ok : AppColors.fg3,
                   shape: BoxShape.circle),
             ),
             SizedBox(width: S.s6),
@@ -268,7 +268,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
         Text('${w['note'] ?? ''}',
             style: sans(13, height: 1.45, color: AppColors.fg1)),
         SizedBox(height: S.s4),
-        Text(meta, style: sans(12, tabular: true, color: AppColors.fg4)),
+        Text(meta, style: sans(12, tabular: true, color: AppColors.fg3)),
       ]),
     );
   }
@@ -361,7 +361,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
             SizedBox(width: S.s6),
             Text('Last wake', style: TS.label(AppColors.fg2)),
             const Spacer(),
-            Text(_relative(lastAt), style: sans(12, color: AppColors.fg4)),
+            Text(_relative(lastAt), style: sans(12, color: AppColors.fg3)),
           ]),
           if (summary != null && summary.trim().isNotEmpty) ...[
             SizedBox(height: S.of(10)),
@@ -380,7 +380,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
             SizedBox(width: S.s6),
             Text('Wake-ups it set', style: TS.label(AppColors.fg2)),
             const Spacer(),
-            Text('${wakes.length}', style: sans(12, color: AppColors.fg4)),
+            Text('${wakes.length}', style: sans(12, color: AppColors.fg3)),
           ]),
           SizedBox(height: S.s4),
           for (var i = 0; i < wakes.length; i++) ...[

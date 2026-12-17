@@ -261,7 +261,7 @@ class ChatCardActions extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: sans(13,
                           color:
-                              onLink == null ? AppColors.fg4 : AppColors.fg3)),
+                              onLink == null ? AppColors.fgDisabled : AppColors.fg3)),
                 ),
               ),
             ),
@@ -291,7 +291,7 @@ extension on ChatCardActions {
                       overflow: TextOverflow.ellipsis,
                       style: sans(12,
                           color:
-                              onLink == null ? AppColors.fg4 : AppColors.fg3)),
+                              onLink == null ? AppColors.fgDisabled : AppColors.fg3)),
                 ),
               ),
             ),
@@ -332,7 +332,7 @@ class _ChatCardPill extends StatelessWidget {
             ),
       ChatCardButtonKind.secondary => kMobile
           ? (AppColors.surface3, AppColors.fg1, AppColors.surface3)
-          : (Colors.transparent, AppColors.fg1, AppColors.fg4),
+          : (Colors.transparent, AppColors.fg1, AppColors.fg3),
       ChatCardButtonKind.danger => (
           AppColors.danger.withValues(alpha: 0.13),
           AppColors.danger,
@@ -580,7 +580,7 @@ class ChatCardResolved extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: p, vertical: S.s12),
         child: Row(children: [
           AppIcon(icon ?? (approved ? 'check' : 'x'),
-              size: 16, color: approved ? AppColors.ok : AppColors.fg4),
+              size: 16, color: approved ? AppColors.ok : AppColors.fg3),
           SizedBox(width: S.s12),
           Expanded(
             child: Column(

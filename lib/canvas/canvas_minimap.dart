@@ -181,7 +181,7 @@ class _MinimapPainter extends CustomPainter {
           canvas.drawRect(
             Rect.fromLTWH(inset.left, inset.top + capH + 1.2,
                 inset.width * 0.68, math.min(1.2, inset.height - capH - 1.2)),
-            Paint()..color = AppColors.fg4.withValues(alpha: 0.34),
+            Paint()..color = AppColors.fg3.withValues(alpha: 0.34),
           );
         }
       }

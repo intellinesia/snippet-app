@@ -111,7 +111,7 @@ class _QuestionRecord extends StatelessWidget {
                           style: sans(11.5,
                               height: 16 / 11.5,
                               color: rows[i].$2 == null || rows[i].$2!.isEmpty
-                                  ? AppColors.fg4
+                                  ? AppColors.fg3
                                   : AppColors.fg3)),
                     ],
                   ),
@@ -151,7 +151,7 @@ class _QuestionRecord extends StatelessWidget {
                     style: sans(13,
                         height: 1.4,
                         color: rows[i].$2 == null || rows[i].$2!.isEmpty
-                            ? AppColors.fg4
+                            ? AppColors.fg3
                             : AppColors.fg3)),
               ],
             ),
@@ -732,7 +732,7 @@ class QuestionBarState extends State<QuestionBar> {
   }
 
   Widget _numberHint(int index) =>
-      Text('${index + 1}', style: mono(10, color: AppColors.fg4));
+      Text('${index + 1}', style: mono(10, color: AppColors.fg3));
 
   List<Widget> _inputFor(Map<String, dynamic> q) {
     final id = q['id'].toString();
@@ -1099,7 +1099,7 @@ class QuestionBarState extends State<QuestionBar> {
             Padding(
               padding: EdgeInsets.fromLTRB(ChatCard.pad, S.s8, ChatCard.pad, 0),
               child: Text(last ? 'Enter to submit' : 'Enter for next',
-                  style: TS.caption(AppColors.fg4)),
+                  style: TS.caption(AppColors.fg3)),
             ),
           SizedBox(height: S.of(10)),
           ChatCardActions(

@@ -108,7 +108,7 @@ class AskButton extends StatelessWidget {
             AskButtonVariant.ghost => Colors.transparent,
           };
     final ink = !enabled
-        ? AppColors.fg4
+        ? AppColors.fgDisabled
         : switch (variant) {
             AskButtonVariant.primary => AppColors.bg,
             AskButtonVariant.secondary => AppColors.fg1,
@@ -384,7 +384,7 @@ class AskCommandPlate extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (!kMobile) ...[
             Text('\$',
-                style: codeMono(12, height: 18 / 12, color: AppColors.fg4)),
+                style: codeMono(12, height: 18 / 12, color: AppColors.fg3)),
             const SizedBox(width: 8),
           ],
           Expanded(

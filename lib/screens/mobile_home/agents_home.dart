@@ -43,7 +43,7 @@ class StateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pos = _ChipPos.of(context);
-    const outer = Radius.circular(18);
+    const outer = Radius.circular(MK.chipRadius);
     final inner = Radius.circular(kAndroidLook ? 6 : 8);
     final radius = selected
         ? const BorderRadius.all(outer)
@@ -61,13 +61,13 @@ class StateChip extends StatelessWidget {
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          // Platform-aware hit margin around the 36 face: 44 iOS, 48 Android.
+          // Platform-aware hit margin around the 32 face: 44 iOS, 48 Android.
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: MK.filterHitV),
             child: AnimatedContainer(
               duration: Motion.fast,
               curve: Motion.enter,
-              constraints: const BoxConstraints(minHeight: 36),
+              constraints: const BoxConstraints(minHeight: MK.chipH),
               padding: EdgeInsets.only(left: amberDot ? 10 : 14, right: 14),
               decoration: BoxDecoration(
                 color: selected ? AppColors.fg1 : (fill ?? AppColors.surface2),
@@ -89,14 +89,14 @@ class StateChip extends StatelessWidget {
                       if (m != null)
                         TextSpan(
                             text: '  ${m.group(2)}',
-                            style: sans(13.5,
+                            style: sans(MK.chipLabel,
                                 weight: W.body,
                                 color: selected
                                     ? MK.onPrimary.withValues(alpha: 0.6)
-                                    : AppColors.fg4)),
+                                    : AppColors.fg3)),
                     ]),
                     maxLines: 1,
-                    style: sans(13.5, weight: W.label, color: fg)),
+                    style: sans(MK.chipLabel, weight: W.label, color: fg)),
               ]),
             ),
           ),
@@ -434,16 +434,13 @@ class MarkRow extends StatelessWidget {
 Widget agentFace(String id, double size) =>
     ClipOval(child: AgentMochi(id, size: size));
 
-/// Group mark: a surface2 disc with the people glyph, no outline.
-Widget groupMark(double size, {double radius = 10.1}) => Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        shape: BoxShape.circle,
+/// Group mark: the people glyph straight on the screen, no plate.
+Widget groupMark(double size, {double radius = 10.1}) => SizedBox.square(
+      dimension: size,
+      child: Center(
+        child:
+            AppIcon('users', size: size > 40 ? 22 : 20, color: AppColors.fg2),
       ),
-      child: AppIcon('users', size: size > 40 ? 22 : 20, color: AppColors.fg2),
     );
 
 /// Footer card: two 48 high halves split by a 1 x 30 hairline.

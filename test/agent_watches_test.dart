@@ -277,7 +277,7 @@ void main() {
 
     expect(wakeStatusColor('running'), AppColors.ok);
     expect(wakeStatusColor('error'), AppColors.danger);
-    expect(wakeStatusColor('paused'), AppColors.fg4);
+    expect(wakeStatusColor('paused'), AppColors.fg3);
   });
 
   withPlatform(TargetPlatform.android,

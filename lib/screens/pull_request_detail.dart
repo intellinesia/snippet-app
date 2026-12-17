@@ -452,8 +452,8 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
             height: 28,
             child: Center(
               child: icon != null
-                  ? AppIcon(icon, size: 14, color: _preview ? AppColors.fg4 : (kMobile ? AppColors.fg2 : AppColors.fg3))
-                  : Text(glyph!, style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg4 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
+                  ? AppIcon(icon, size: 14, color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))
+                  : Text(glyph!, style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
             ),
           ),
         ),
@@ -505,7 +505,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
             constraints: BoxConstraints(minHeight: widget.minLines * 22.0 + 20),
             padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
             child: text.trim().isEmpty
-                ? Text('Nothing to preview', style: TS.meta(AppColors.fg4))
+                ? Text('Nothing to preview', style: TS.meta(AppColors.fg3))
                 : PrCommentBody(text),
           )
         else
@@ -520,7 +520,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
             cursorColor: AppColors.accent,
             decoration: InputDecoration(
               hintText: widget.hint,
-              hintStyle: TS.body(AppColors.fg4),
+              hintStyle: TS.body(AppColors.fg3),
               border: InputBorder.none,
               isDense: true,
               contentPadding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
@@ -532,7 +532,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
         ] else
           Padding(
             padding: EdgeInsets.fromLTRB(S.s12, 0, S.s12, S.s8),
-            child: Text('Markdown supported', style: TS.meta(AppColors.fg4)),
+            child: Text('Markdown supported', style: TS.meta(AppColors.fg3)),
           ),
       ]),
     );
@@ -572,7 +572,7 @@ class _CommentSheetState extends State<_CommentSheet> {
           minLines: 5,
           onChanged: () => setState(() {}),
           footer: Row(children: [
-            Text('Markdown supported', style: TS.meta(AppColors.fg4)),
+            Text('Markdown supported', style: TS.meta(AppColors.fg3)),
             const Spacer(),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -870,7 +870,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final (label, icon, bg) = switch (s.state) {
       'MERGED' => ('Merged', 'git-commit', AppColors.accent),
       'CLOSED' => ('Closed', 'x-circle', AppColors.danger),
-      _ => s.draft ? ('Draft', 'git-branch', AppColors.fg4) : ('Open', 'git-branch', AppColors.ok),
+      _ => s.draft ? ('Draft', 'git-branch', AppColors.fg3) : ('Open', 'git-branch', AppColors.ok),
     };
     if (kMobile) {
       return Container(
@@ -1000,7 +1000,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
       ChecksState.failing => ('x-circle', AppColors.danger, '$failing failing check${failing == 1 ? '' : 's'}'),
       ChecksState.pending => ('clock', AppColors.run, '$pending check${pending == 1 ? '' : 's'} running'),
       ChecksState.passing => ('check-circle', AppColors.ok, 'All checks have passed'),
-      ChecksState.none => ('check-circle', AppColors.fg4, 'No checks'),
+      ChecksState.none => ('check-circle', AppColors.fg3, 'No checks'),
     };
     final merge = switch (pr.mergeState) {
       'CLEAN' || 'HAS_HOOKS' => ('check-circle', AppColors.ok, 'Ready to merge', 'No conflicts with ${s.base}'),
@@ -1025,7 +1025,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                   open: _checksOpen,
                   down: !kMobile,
                   size: 14,
-                  color: AppColors.fg4),
+                  color: AppColors.fg3),
           onTap: checks.isEmpty ? null : () => setState(() => _checksOpen = !_checksOpen),
         ),
         Reveal(
@@ -1094,14 +1094,14 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(12, color: AppColors.fg2)),
               ),
               SizedBox(width: S.s8),
-              Text(e.sha.length > 7 ? e.sha.substring(0, 7) : e.sha, style: mono(11, color: AppColors.fg4)),
+              Text(e.sha.length > 7 ? e.sha.substring(0, 7) : e.sha, style: mono(11, color: AppColors.fg3)),
             ]),
           ));
         case PrEventKind.review:
           final (verb, icon, ink) = switch (e.reviewState) {
             'APPROVED' => ('approved these changes', 'check-circle', AppColors.ok),
             'CHANGES_REQUESTED' => ('requested changes', 'alert-circle', AppColors.danger),
-            'DISMISSED' => ('had a review dismissed', 'x-circle', AppColors.fg4),
+            'DISMISSED' => ('had a review dismissed', 'x-circle', AppColors.fg3),
             _ => ('reviewed these changes', 'eye', AppColors.fg3),
           };
           final threads = threadsByReview[e.reviewId] ?? const [];
@@ -1112,7 +1112,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
               Text.rich(TextSpan(children: [
                 TextSpan(text: e.author, style: sans(13, weight: W.label, color: AppColors.fg1)),
                 TextSpan(text: ' $verb', style: sans(13, color: AppColors.fg2)),
-                TextSpan(text: ' · ${prAgo(e.at)}', style: TS.meta(AppColors.fg4)),
+                TextSpan(text: ' · ${prAgo(e.at)}', style: TS.meta(AppColors.fg3)),
               ])),
               if (e.body.trim().isNotEmpty) ...[
                 SizedBox(height: S.s8),
@@ -1141,7 +1141,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text.rich(TextSpan(children: [
                 TextSpan(text: e.author, style: sans(13, weight: W.label, color: AppColors.fg1)),
-                TextSpan(text: ' · ${prAgo(e.at)}', style: TS.meta(AppColors.fg4)),
+                TextSpan(text: ' · ${prAgo(e.at)}', style: TS.meta(AppColors.fg3)),
               ])),
               SizedBox(height: S.s6),
               _card(PrCommentBody(e.body)),
@@ -1152,7 +1152,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     if (items.isEmpty) {
       return Padding(
         padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s8),
-        child: Text('No activity yet.', style: TS.meta(AppColors.fg4)),
+        child: Text('No activity yet.', style: TS.meta(AppColors.fg3)),
       );
     }
     return Column(children: items);
@@ -1202,7 +1202,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
 
   Widget _body(PrDetail pr) {
     final text = pr.body.trim();
-    if (text.isEmpty) return Text('No description provided.', style: TS.meta(AppColors.fg4));
+    if (text.isEmpty) return Text('No description provided.', style: TS.meta(AppColors.fg3));
     final long = text.length > 700 || '\n'.allMatches(text).length > 14;
     final content = PrCommentBody(text);
     if (!long) return content;
@@ -1305,7 +1305,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                 children: [
                   _stateBadge(s),
                   _branch(s.head),
-                  AppIcon('arrow-right', size: 14, color: AppColors.fg4),
+                  AppIcon('arrow-right', size: 14, color: AppColors.fg3),
                   _branch(s.base),
                 ],
               ),
@@ -1659,7 +1659,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                   height: h,
                   alignment: Alignment.center,
                   child: Text(label,
-                      style: sans(14, weight: W.label, color: enabled ? AppColors.accentFg : AppColors.fg4)),
+                      style: sans(14, weight: W.label, color: enabled ? AppColors.accentFg : AppColors.fgDisabled)),
                 ),
               ),
             ),
@@ -1675,7 +1675,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                 height: h,
                 child: Center(
                     child: AppIcon('chevron-down',
-                        size: 16, color: enabled ? AppColors.accentFg : AppColors.fg4)),
+                        size: 16, color: enabled ? AppColors.accentFg : AppColors.fgDisabled)),
               ),
             ),
           ),
@@ -1702,7 +1702,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
               alignment: Alignment.center,
               padding: EdgeInsets.symmetric(horizontal: S.of(14)),
               child: Text(label,
-                  style: sans(14, weight: W.strong, color: enabled ? AppColors.accentFg : AppColors.fg4)),
+                  style: sans(14, weight: W.strong, color: enabled ? AppColors.accentFg : AppColors.fgDisabled)),
             ),
           ),
         ),
@@ -1717,7 +1717,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
         style: lines == 1 ? sans(14, weight: W.label, color: AppColors.fg1) : mono(13, height: 1.5, color: AppColors.fg1),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TS.body(AppColors.fg4),
+          hintStyle: TS.body(AppColors.fg3),
           isDense: true,
           filled: true,
           fillColor: AppColors.tint2,
@@ -1740,7 +1740,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                 value: value,
                 onChanged: (v) => onChanged(v ?? false),
                 activeColor: AppColors.accent,
-                side: BorderSide(color: AppColors.fg4, width: 1.5),
+                side: BorderSide(color: AppColors.fg3, width: 1.5),
               ),
             ),
             SizedBox(width: S.s8),
@@ -1928,7 +1928,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                     ? 'It will merge with a ${_short(_method)} once requirements are met.'
                     : 'Merging is disabled until requirements are met.')
             : 'Merges with a ${_short(_method)} into ${_s.base}.${''}',
-        style: TS.meta(AppColors.fg4),
+        style: TS.meta(AppColors.fg3),
       ));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
@@ -2012,13 +2012,13 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             height: 16,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: selected ? AppColors.accent : AppColors.fg4, width: selected ? 5 : 1.5),
+              border: Border.all(color: selected ? AppColors.accent : AppColors.fg3, width: selected ? 5 : 1.5),
             ),
           ),
           SizedBox(width: S.s12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TS.rowTitle(enabled ? AppColors.fg1 : AppColors.fg4)),
+              Text(label, style: TS.rowTitle(enabled ? AppColors.fg1 : AppColors.fgDisabled)),
               Text(detail, style: TS.meta(AppColors.fg3)),
             ]),
           ),
@@ -2207,7 +2207,7 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
                   width: 1,
                   height: 14,
                   margin: EdgeInsets.symmetric(horizontal: S.of(10)),
-                  color: AppColors.fg4.withValues(alpha: 0.5),
+                  color: AppColors.fg3.withValues(alpha: 0.5),
                 ),
                 if (done)
                   AppIcon('check-circle', size: 15, color: AppColors.ok)
@@ -2219,7 +2219,7 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
                       value: progress,
                       strokeWidth: 2.2,
                       color: AppColors.accent,
-                      backgroundColor: AppColors.fg4.withValues(alpha: 0.35),
+                      backgroundColor: AppColors.fg3.withValues(alpha: 0.35),
                     ),
                   ),
                 SizedBox(width: S.of(7)),
@@ -2276,7 +2276,7 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(12, color: AppColors.fg1)),
                   if (f.path.contains('/'))
                     Text(f.path.substring(0, f.path.lastIndexOf('/')),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TS.meta(AppColors.fg4)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TS.meta(AppColors.fg3)),
                 ]),
               ),
               if (widget.pending.any((c) => c.path == f.path)) ...[
@@ -2590,7 +2590,7 @@ class _PrFileDiffState extends State<PrFileDiff>
       Text(path.substring(0, slash),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: mono(11, color: AppColors.fg4)),
+          style: mono(11, color: AppColors.fg3)),
     ]);
   }
 
@@ -2704,7 +2704,7 @@ class _PrFileDiffState extends State<PrFileDiff>
             child: Text('${number ?? ''}',
                 textAlign: TextAlign.right,
                 // Same 18px line as the 12pt code beside it.
-                style: codeMono(11, height: 18 / 11, color: selected ? AppColors.fg1 : AppColors.fg4)),
+                style: codeMono(11, height: 18 / 11, color: selected ? AppColors.fg1 : AppColors.fg3)),
           ),
           SizedBox(
             width: 16,
@@ -2769,7 +2769,7 @@ class _PrFileDiffState extends State<PrFileDiff>
           TextButton(
             onPressed: ready ? _commentNow : null,
             style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: EdgeInsets.symmetric(horizontal: S.of(10))),
-            child: Text('Comment now', style: sans(13, weight: W.label, color: ready ? AppColors.fg1 : AppColors.fg4)),
+            child: Text('Comment now', style: sans(13, weight: W.label, color: ready ? AppColors.fg1 : AppColors.fg3)),
           ),
           SizedBox(width: S.s4),
           FilledButton(
@@ -2796,7 +2796,7 @@ class _PrFileDiffState extends State<PrFileDiff>
         rows.add(() => Padding(
               padding: EdgeInsets.all(S.of(14)),
               child: Text('No textual changes (binary, renamed or too large to show).',
-                  style: TS.meta(AppColors.fg4)),
+                  style: TS.meta(AppColors.fg3)),
             ));
       }
       final r = _range;
@@ -2953,7 +2953,7 @@ class _PrThreadBoxState extends State<PrThreadBox>
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text.rich(TextSpan(children: [
                 TextSpan(text: c.author, style: sans(13, weight: W.label, color: AppColors.fg1)),
-                TextSpan(text: ' · ${prAgo(c.at)}', style: TS.meta(AppColors.fg4)),
+                TextSpan(text: ' · ${prAgo(c.at)}', style: TS.meta(AppColors.fg3)),
               ])),
               SizedBox(height: S.s4),
               PrCommentBody(c.body),
@@ -2998,7 +2998,7 @@ class _PrThreadBoxState extends State<PrThreadBox>
                     style: TS.meta(AppColors.fg3)),
               ),
               DisclosureChevron(
-                  open: _open, down: true, size: 13, color: AppColors.fg4),
+                  open: _open, down: true, size: 13, color: AppColors.fg3),
             ]),
           ),
         ),
@@ -3047,7 +3047,7 @@ class _PrThreadBoxState extends State<PrThreadBox>
                           onTap: () => setState(() => _replying = true),
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
-                            child: Text('Reply…', style: sans(13, color: AppColors.fg4)),
+                            child: Text('Reply…', style: sans(13, color: AppColors.fg3)),
                           ),
                         ),
                       ),

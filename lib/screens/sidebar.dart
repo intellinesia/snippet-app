@@ -1,3 +1,4 @@
+import 'agent_messaging.dart' show openAgentThread;
 import 'group_messaging.dart' show openGroupThread;
 import 'phone_agent_page.dart';
 import 'agent_profile_panel.dart' show showAgentProfileSettings;
@@ -747,6 +748,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onNewAgent: () => showCreateAgentDialog(context, client),
         pinHost: client.baseUrl,
         onOpenAgent: widget.onAgent,
+        onOpenChat: (a) => openAgentThread(context,
+            client: client,
+            agentId: a.id,
+            agentName: a.displayName,
+            initialUnread: unread[a.id]),
         onOpenLead: widget.onOpenLead,
         onAllAgents: () => widget.onMobileHome(MobileHome.agents),
         onOpenThreads: () => Navigator.of(context).push<void>(
@@ -1184,7 +1190,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       height: 6,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.fg4,
+        color: AppColors.fg3,
       ),
     );
   }

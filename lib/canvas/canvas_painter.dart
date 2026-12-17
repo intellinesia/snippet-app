@@ -258,7 +258,7 @@ class InfiniteCanvasPainter extends CustomPainter {
 
     final alpha = ((pitch - 18.0) / 24.0).clamp(0.35, 1.0) * 0.12;
     final paint = Paint()
-      ..color = AppColors.fg4.withValues(alpha: alpha)
+      ..color = AppColors.fg3.withValues(alpha: alpha)
       ..strokeWidth = 1.0;
 
     final startX = (worldRect.left / step).floor() * step;
@@ -305,7 +305,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     }
     if (content.width < 18 || content.height < 14) return;
     final line = Paint()..color = AppColors.surface3;
-    final strong = Paint()..color = AppColors.fg4.withValues(alpha: 0.55);
+    final strong = Paint()..color = AppColors.fg3.withValues(alpha: 0.55);
     final seed = frame.id.codeUnits.fold<int>(0, (a, b) => (a + b) % 7);
     final heroH = content.height * (0.22 + seed * 0.015);
     canvas.drawRRect(
@@ -445,7 +445,7 @@ class InfiniteCanvasPainter extends CustomPainter {
       final ringColor = isSelected
           ? AppColors.accent
           : pin.isResolved
-              ? AppColors.fg4
+              ? AppColors.fg3
               : AppColors.run;
       final markColor = pin.isResolved ? AppColors.fg2 : AppColors.fg1;
 

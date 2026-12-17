@@ -328,7 +328,7 @@ class TaskIndexRow extends StatelessWidget {
     final why = reason(t.status, owned: owner != null);
     final id = ownerId;
     final dot = TextSpan(
-        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg4));
+        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg3));
     final parts = <InlineSpan>[];
     void add(InlineSpan sp) {
       if (parts.isNotEmpty) parts.add(dot);

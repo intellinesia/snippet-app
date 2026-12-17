@@ -513,7 +513,7 @@ void main() {
     final l1 = AppColors.fg1.computeLuminance();
     final l2 = AppColors.fg2.computeLuminance();
     final l3 = AppColors.fg3.computeLuminance();
-    final l4 = AppColors.fg4.computeLuminance();
+    final l4 = AppColors.fgDisabled.computeLuminance();
     expect(l1, greaterThan(l2));
     expect(l2, greaterThan(l3));
     expect(l3, greaterThan(l4));

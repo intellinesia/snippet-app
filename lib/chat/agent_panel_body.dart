@@ -269,7 +269,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
                         if (word != null && widget.sub.isNotEmpty)
                           TextSpan(
                               text: '  ·  ',
-                              style: sans(12.5, color: AppColors.fg4)),
+                              style: sans(12.5, color: AppColors.fg3)),
                         TextSpan(text: widget.sub),
                       ]),
                       maxLines: 1,
@@ -850,7 +850,7 @@ class _SectionState extends State<_Section> {
           child: _sectionHead(widget.label,
               meta: widget.meta,
               trailing: DisclosureChevron(
-                  open: open, size: 11, color: AppColors.fg4)),
+                  open: open, size: 11, color: AppColors.fg3)),
         ),
         Reveal(
           show: open && widget.children.isNotEmpty,
@@ -900,7 +900,7 @@ class _SectionState extends State<_Section> {
           if (widget.meta != null) ...[
             const SizedBox(width: 6),
             Text(widget.meta!,
-                style: sans(12.5, color: AppColors.fg4, tabular: true)),
+                style: sans(12.5, color: AppColors.fg3, tabular: true)),
           ],
           const Spacer(),
           DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
@@ -1021,7 +1021,7 @@ class _Row extends StatelessWidget {
               ],
               if (chevron) ...[
                 const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 13, color: AppColors.fg4),
+                AppIcon('chevron-right', size: 13, color: AppColors.fg3),
               ],
             ]),
           ),

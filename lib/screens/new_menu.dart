@@ -19,7 +19,7 @@ Future<void> showNewMenu(
   List<String> recentProjects = const [],
   ValueChanged<String>? onNewSessionIn,
 }) async {
-  Widget key(String text) => Text(text, style: mono(11, color: AppColors.fg4));
+  Widget key(String text) => Text(text, style: mono(11, color: AppColors.fg3));
   final projects = recentProjects.take(5).toList();
   final picked = await showAppMenu<Object>(
     anchor,

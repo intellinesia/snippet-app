@@ -307,7 +307,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final dark = AppColors.bg.computeLuminance() < 0.5;
     return Focus(
       onKeyEvent: _onKey,
       child: LayoutBuilder(builder: (context, c) {
@@ -334,13 +333,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: dark ? 0.4 : 0.22),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                  boxShadow: AppColors.sheetShadow,
                 ),
                 child: Material(
                   color: AppColors.panelBg,
@@ -495,7 +488,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     child: ExcludeSemantics(
                       child: Text(group,
                           style: sans(11.5,
-                              weight: W.label, color: AppColors.fg4)),
+                              weight: W.label, color: AppColors.fg3)),
                     ),
                   ),
                 ),
@@ -705,7 +698,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text('/',
-                                style: sans(13, color: AppColors.fg4)),
+                                style: sans(13, color: AppColors.fg3)),
                           ),
                           Expanded(
                             child: Text(
@@ -881,8 +874,12 @@ class _SettingsDialogState extends State<SettingsDialog> {
       );
 }
 
-/// List row (D2): 28 high, inset 8, radius 8; selected gets a surface2
-/// plate, a 2 pt fg1 bar and a 500 label so selection is not colour alone.
+/// Settings nav and search rows: a fill alone marks state, no side bar.
+const double _kNavRadius = 16;
+
+/// List row (D2): 28 high, inset 8, radius 16; selected is the s3 plate
+/// alone (hover is s2) with an fg1 500 label, so selection is not colour
+/// alone.
 class _ListRow extends StatelessWidget {
   const _ListRow({
     required this.row,
@@ -906,8 +903,8 @@ class _ListRow extends StatelessWidget {
           child: _HoverTap(
             key: Key('settings-row-${row.page.name}'),
             onTap: onTap,
-            radius: 8,
-            fill: selected ? AppColors.surface2 : null,
+            radius: _kNavRadius,
+            fill: selected ? AppColors.surface3 : null,
             ring: focused,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 32),
@@ -978,18 +975,11 @@ class _ResultRow extends StatelessWidget {
       child: _HoverTap(
         key: Key('settings-result-${row.page.name}'),
         onTap: onTap,
-        radius: 8,
+        radius: _kNavRadius,
         fill: selected ? AppColors.surface3 : null,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
           child: Stack(alignment: Alignment.centerLeft, children: [
-            if (selected)
-              Positioned(
-                left: 0,
-                top: 10,
-                bottom: 10,
-                child: Container(width: 2, color: AppColors.fg1),
-              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(children: [
@@ -1049,8 +1039,7 @@ class _HoverTapState extends State<_HoverTap> {
 
   @override
   Widget build(BuildContext context) {
-    final fill = widget.fill ??
-        (_hover ? AppColors.surface2.withValues(alpha: 0.6) : null);
+    final fill = widget.fill ?? (_hover ? AppColors.surface2 : null);
     return MouseRegion(
       cursor: widget.onTap == null
           ? SystemMouseCursors.basic

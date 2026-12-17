@@ -124,7 +124,7 @@ class _ChoicePill extends StatelessWidget {
     final ink = kMobile
         ? (picked
             ? AppColors.accent
-            : (disabled ? AppColors.fg4 : AppColors.fg1))
+            : (disabled ? AppColors.fgDisabled : AppColors.fg1))
         : (disabled ? AppColors.fg2 : AppColors.fg1);
     final radius = BorderRadius.circular(kMobile ? R.pill : 6);
     return Pressable(

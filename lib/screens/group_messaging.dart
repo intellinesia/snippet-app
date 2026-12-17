@@ -597,7 +597,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
             style: sans(kMobile ? 15 : 13, color: AppColors.fg1),
             decoration: InputDecoration.collapsed(
               hintText: 'Group name',
-              hintStyle: sans(kMobile ? 15 : 13, color: AppColors.fg4),
+              hintStyle: sans(kMobile ? 15 : 13, color: AppColors.fg3),
             ),
           ),
         ),
@@ -628,7 +628,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
               Text('Agents', style: sans(13, color: AppColors.fg3)),
               const Spacer(),
               if (n > 0)
-                Text('$n selected', style: sans(13, color: AppColors.fg4)),
+                Text('$n selected', style: sans(13, color: AppColors.fg3)),
             ]),
           ),
           SizedBox(height: S.s8),
@@ -2490,7 +2490,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                                     AppColors.fg1, AppColors.fg2, 0.3))),
                   ),
                   if (c.name != null && c.name != c.label)
-                    Text('@${c.id}', style: sans(12, color: AppColors.fg4)),
+                    Text('@${c.id}', style: sans(12, color: AppColors.fg3)),
                 ]),
               ),
             ),

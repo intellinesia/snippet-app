@@ -1112,7 +1112,7 @@ class _SessionScreenState extends State<SessionScreen>
                   Text('Parked to save tokens. A message wakes it.',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg4)),
+                      style: sans(12, color: AppColors.fg3)),
                 ],
               ),
             ),

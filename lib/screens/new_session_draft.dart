@@ -437,7 +437,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     return Container(
       width: 6,
       height: 6,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.fg4),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.fg3),
     );
   }
 
@@ -496,7 +496,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                     style: sans(12, color: AppColors.fg3)),
               ),
               SizedBox(width: S.s4),
-              AppIcon('chevron-down', size: 10, color: AppColors.fg4),
+              AppIcon('chevron-down', size: 10, color: AppColors.fg3),
             ]),
           ),
         ),
@@ -733,7 +733,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ],
         Text(_agentName, style: sans(12, color: AppColors.fg2)),
         const SizedBox(width: 10),
-        AppIcon('folder', size: 12, color: AppColors.fg4),
+        AppIcon('folder', size: 12, color: AppColors.fg3),
         const SizedBox(width: 5),
         ConstrainedBox(
           constraints: BoxConstraints(
@@ -1248,7 +1248,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                             child: _starting
                                 ? MkMorph(size: 16, color: AppColors.fg2)
                                 : AppIcon('check',
-                                    size: 19, color: AppColors.fg4)),
+                                    size: 19, color: AppColors.fg3)),
                       ),
                     ),
             ),
@@ -1297,7 +1297,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
               isCollapsed: true,
               border: InputBorder.none,
               hintText: hint,
-              hintStyle: sans(16, color: AppColors.fg4),
+              hintStyle: sans(16, color: AppColors.fg3),
             ),
           ),
         ),
@@ -1457,7 +1457,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         group,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Text(note, style: sans(13, color: AppColors.fg4)),
+          child: Text(note, style: sans(13, color: AppColors.fg3)),
         ),
       ],
     );
@@ -1633,7 +1633,7 @@ class _FolderQuickState extends State<_FolderQuick> {
                     : sans(12.5, color: color ?? AppColors.fg1)),
           ),
           if (trailing != null)
-            Text(trailing, style: sans(11, color: AppColors.fg4)),
+            Text(trailing, style: sans(11, color: AppColors.fg3)),
           if (selected) AppIcon('check', size: 13, color: AppColors.fg2),
         ]),
       ),
@@ -1643,7 +1643,7 @@ class _FolderQuickState extends State<_FolderQuick> {
   Widget _label(String text) => Padding(
         padding: EdgeInsets.fromLTRB(S.s8, S.s8, S.s8, S.s4),
         child:
-            Text(text, style: sans(11, weight: W.label, color: AppColors.fg4)),
+            Text(text, style: sans(11, weight: W.label, color: AppColors.fg3)),
       );
 
   @override
@@ -1688,7 +1688,7 @@ class _FolderQuickState extends State<_FolderQuick> {
                 border: Border.all(color: AppColors.line),
               ),
               child: Row(children: [
-                AppIcon('search', size: 13, color: AppColors.fg4),
+                AppIcon('search', size: 13, color: AppColors.fg3),
                 SizedBox(width: S.s8),
                 Expanded(
                   child: TextField(
@@ -1700,7 +1700,7 @@ class _FolderQuickState extends State<_FolderQuick> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Find a folder',
-                      hintStyle: sans(12.5, color: AppColors.fg4),
+                      hintStyle: sans(12.5, color: AppColors.fg3),
                     ),
                   ),
                 ),
@@ -2008,7 +2008,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                           Padding(
                             padding: EdgeInsets.symmetric(horizontal: S.s2),
                             child: Text('/',
-                                style: mono(12, color: AppColors.fg4)),
+                                style: mono(12, color: AppColors.fg3)),
                           ),
                         InkWell(
                           borderRadius: BorderRadius.circular(R.of(5)),
@@ -2070,7 +2070,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: 'New folder name',
-                        hintStyle: sans(13, color: AppColors.fg4),
+                        hintStyle: sans(13, color: AppColors.fg3),
                       ),
                     ),
                   ),
@@ -2119,7 +2119,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                               height: 96,
                               child: Center(
                                 child: Text('No subfolders',
-                                    style: sans(13, color: AppColors.fg4)),
+                                    style: sans(13, color: AppColors.fg3)),
                               ),
                             )
                           : SizedBox(
@@ -2154,7 +2154,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                                           ),
                                         ),
                                         AppIcon('chevron-right',
-                                            size: 14, color: AppColors.fg4),
+                                            size: 14, color: AppColors.fg3),
                                       ]),
                                     ),
                                   );
@@ -2197,7 +2197,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                         style: sans(12,
                             weight: FontWeight.w500,
                             color:
-                                _here.isEmpty ? AppColors.fg4 : AppColors.bg),
+                                _here.isEmpty ? AppColors.fg3 : AppColors.bg),
                       ),
                     ),
                   ),

@@ -476,13 +476,13 @@ class _TimelineStep extends StatelessWidget {
     if (step.tool == 'bash' && exit != null) {
       return Text('exit $exit',
           style: sans(12,
-              color: exit == 0 ? AppColors.fg4 : AppColors.danger,
+              color: exit == 0 ? AppColors.fg3 : AppColors.danger,
               tabular: true));
     }
     final results = d['results'];
     if (results is List && results.isNotEmpty) {
       return Text('${results.length} results',
-          style: sans(12, color: AppColors.fg4));
+          style: sans(12, color: AppColors.fg3));
     }
     if (step.failed) {
       return Text('failed', style: sans(12, color: AppColors.danger));
@@ -508,7 +508,7 @@ class _TimelineStep extends StatelessWidget {
             ? AppColors.danger
             : passedDot
                 ? AppColors.ok
-                : AppColors.fg4;
+                : AppColors.fg3;
     final openable = toolHasDetail(step) || _hasOutput(step);
     return Stack(children: [
       Positioned(
@@ -582,8 +582,8 @@ class _TimelineStep extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _monoSub
-                              ? codeMono(12, color: AppColors.fg4)
-                              : sans(12, color: AppColors.fg4)),
+                              ? codeMono(12, color: AppColors.fg3)
+                              : sans(12, color: AppColors.fg3)),
                     ],
                   ],
                 ),
@@ -669,7 +669,7 @@ class _StepBody extends StatelessWidget {
                               ? AppColors.diffDelFg
                               : AppColors.fg3))
           else if (step.running && output.isEmpty)
-            Text('Waiting for output…', style: sans(13, color: AppColors.fg4))
+            Text('Waiting for output…', style: sans(13, color: AppColors.fg3))
           else
             DefaultTextStyle(
               style: codeMono(12, height: 1.45, color: AppColors.fg2),

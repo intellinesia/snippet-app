@@ -1539,7 +1539,7 @@ class _DeskDecideButtons extends StatelessWidget {
                 maxLines: kMobile ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: sans(kMobile ? 13 : 12,
-                    color: busy ? AppColors.fg4 : AppColors.fg3)),
+                    color: busy ? AppColors.fgDisabled : AppColors.fg3)),
           ),
         ),
       );
@@ -1759,7 +1759,7 @@ class TaskResultCard extends StatelessWidget {
                   if (date.isNotEmpty)
                     Text(date,
                         style: sans(11.5,
-                            height: 15 / 11.5, color: AppColors.fg4)),
+                            height: 15 / 11.5, color: AppColors.fg3)),
                   if (sessionId.isNotEmpty) ...[
                     const SizedBox(width: 6),
                     AppIcon('chevron-right', size: 13, color: AppColors.fg3),

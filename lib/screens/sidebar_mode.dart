@@ -102,7 +102,7 @@ class SidebarModeSwitch extends StatelessWidget {
                     child: AppIcon(icon,
                         key: ValueKey('$icon-$on'),
                         size: 14,
-                        color: on ? AppColors.fg1 : AppColors.fg4),
+                        color: on ? AppColors.fg1 : AppColors.fg3),
                   ),
                 ),
               ),

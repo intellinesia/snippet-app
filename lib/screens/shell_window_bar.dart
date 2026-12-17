@@ -97,7 +97,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
         ? (active ? AppColors.fg1 : AppColors.fg3)
         : active
             ? PaneRow.labelOn
-            : Color.lerp(AppColors.fg3, AppColors.fg4, 0.2)!;
+            : Color.lerp(AppColors.fg3, AppColors.fg3, 0.2)!;
     final groupIds = tabGroupAgentIds(t);
     final hasProvider =
         widget.provider != null && providerLogoAsset(widget.provider) != null;
@@ -219,7 +219,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                                   : active
                                       ? AppColors.fg1
                                       : Color.lerp(
-                                          AppColors.fg3, AppColors.fg4, 0.2)!),
+                                          AppColors.fg3, AppColors.fg3, 0.2)!),
                         ),
                       ),
                       if (marker != null) ...[
@@ -748,7 +748,7 @@ class _TabOverflowMenuState extends State<_TabOverflowMenu> {
               borderRadius: BorderRadius.circular(R.md),
             ),
             child: Row(children: [
-              AppIcon('search', size: 13, color: AppColors.fg4),
+              AppIcon('search', size: 13, color: AppColors.fg3),
               SizedBox(width: S.s8),
               Expanded(
                 child: TextField(
@@ -760,7 +760,7 @@ class _TabOverflowMenuState extends State<_TabOverflowMenu> {
                     isCollapsed: true,
                     border: InputBorder.none,
                     hintText: 'Find a tab',
-                    hintStyle: sans(12.5, color: AppColors.fg4),
+                    hintStyle: sans(12.5, color: AppColors.fg3),
                   ),
                 ),
               ),
@@ -772,7 +772,7 @@ class _TabOverflowMenuState extends State<_TabOverflowMenu> {
               padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
               child: Text(
                   '${_tabs.length} more ${_tabs.length == 1 ? 'tab' : 'tabs'}',
-                  style: sans(11, weight: W.title, color: AppColors.fg4)),
+                  style: sans(11, weight: W.title, color: AppColors.fg3)),
             ),
           ),
           ConstrainedBox(

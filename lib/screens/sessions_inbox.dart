@@ -174,7 +174,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                   style: sans(13, weight: W.label, color: PaneRow.labelOn)),
               const SizedBox(width: 8),
               Text('${all.length}',
-                  style: sans(12, color: AppColors.fg4, tabular: true)),
+                  style: sans(12, color: AppColors.fg3, tabular: true)),
               const Spacer(),
               ..._filterChips,
               if (widget.onNewSession != null) ...[
@@ -235,7 +235,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                     style: sans(13, weight: W.label, color: AppColors.fg1)),
                 const SizedBox(width: 8),
                 Text('${all.length}',
-                    style: sans(12, color: AppColors.fg4, tabular: true)),
+                    style: sans(12, color: AppColors.fg3, tabular: true)),
               ]),
             ),
             for (var i = 0; i < rows.length; i++) ...[
@@ -446,7 +446,7 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
                 child: Text(relativeTime(s.lastActive),
                     maxLines: 1,
                     textAlign: TextAlign.right,
-                    style: sans(12, color: AppColors.fg4, tabular: true)),
+                    style: sans(12, color: AppColors.fg3, tabular: true)),
               ),
             ]),
           ),

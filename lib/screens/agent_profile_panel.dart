@@ -276,7 +276,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                   cursorColor: AppColors.fg1,
                   decoration: InputDecoration.collapsed(
                       hintText: 'For example 160k',
-                      hintStyle: sans(15, color: AppColors.fg4)),
+                      hintStyle: sans(15, color: AppColors.fg3)),
                 ),
               ),
             ),
@@ -896,7 +896,7 @@ class _Radio extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: on ? AppColors.fg1 : Colors.transparent,
-          border: on ? null : Border.all(color: AppColors.fg4, width: 1.5),
+          border: on ? null : Border.all(color: AppColors.fg3, width: 1.5),
         ),
         child: on
             ? AppIcon('check', size: 13, color: AppColors.bg)

@@ -344,7 +344,7 @@ class MediaRow extends StatelessWidget {
                     Text(detail,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(kMobile ? 13 : 12, color: AppColors.fg4)),
+                        style: sans(kMobile ? 13 : 12, color: AppColors.fg3)),
                   ],
                 ],
               ),
@@ -427,7 +427,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
                 padding: const EdgeInsets.only(left: 2, bottom: 6),
                 child: Row(children: [
                   Text('${files.length} files',
-                      style: sans(12, color: AppColors.fg4)),
+                      style: sans(12, color: AppColors.fg3)),
                   const SizedBox(width: 10),
                   link('Download all', _downloadAll),
                 ]),

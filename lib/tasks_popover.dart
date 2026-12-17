@@ -52,7 +52,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
         TaskStatus.inProgress => AppColors.run,
         TaskStatus.inReview => AppColors.accent,
         TaskStatus.blocked || TaskStatus.failed => AppColors.danger,
-        _ => AppColors.fg4,
+        _ => AppColors.fg3,
       };
 
   void _close() => Navigator.of(context, rootNavigator: true).pop();
@@ -69,7 +69,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
               child: Row(children: [
                 Expanded(
                   child: Text('Tasks',
-                      style: sans(12, color: AppColors.fg4, spacing: 0.4)),
+                      style: sans(12, color: AppColors.fg3, spacing: 0.4)),
                 ),
                 Tooltip(
                   message: 'Expand task list',
@@ -113,7 +113,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
                     Padding(
                       padding: EdgeInsets.fromLTRB(S.s8, S.s6, S.s8, S.s2),
                       child: Text('+${open.length - 12} more',
-                          style: sans(12, color: AppColors.fg4)),
+                          style: sans(12, color: AppColors.fg3)),
                     ),
                 ]);
               },
@@ -130,7 +130,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
 
   Widget _note(String text) => Padding(
         padding: EdgeInsets.fromLTRB(S.s4, S.of(10), S.s4, S.s12),
-        child: Text(text, style: sans(13, color: AppColors.fg4)),
+        child: Text(text, style: sans(13, color: AppColors.fg3)),
       );
 
   Widget _row(TaskItem t) => Material(
@@ -159,7 +159,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
                     style: sans(13, color: AppColors.fg2)),
               ),
               SizedBox(width: S.s8),
-              Text(t.status.label, style: sans(12, color: AppColors.fg4)),
+              Text(t.status.label, style: sans(12, color: AppColors.fg3)),
             ]),
           ),
         ),

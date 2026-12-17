@@ -114,7 +114,7 @@ class MemorySearchField extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: phone ? 16 : S.of(10)),
       child: Row(children: [
         AppIcon('search',
-            size: phone ? 18 : 13, color: phone ? AppColors.fg3 : AppColors.fg4),
+            size: phone ? 18 : 13, color: AppColors.fg3),
         SizedBox(width: phone ? 10 : S.s8),
         Expanded(
           child: TextField(
@@ -125,7 +125,7 @@ class MemorySearchField extends StatelessWidget {
               border: InputBorder.none,
               hintText: 'Search memory',
               hintStyle:
-                  sans(phone ? 15 : 13, color: phone ? AppColors.fg3 : AppColors.fg4),
+                  sans(phone ? 15 : 13, color: AppColors.fg3),
             ),
           ),
         ),
@@ -175,7 +175,7 @@ class MemoryEntryRow extends StatelessWidget {
             ),
             if (topic) ...[
               const SizedBox(width: 8),
-              AppIcon('chevron-right', size: 16, color: AppColors.fg4),
+              AppIcon('chevron-right', size: 16, color: AppColors.fg3),
             ],
           ]),
         ),
@@ -230,7 +230,7 @@ class MemoryEntryCard extends StatelessWidget {
                     else
                       const Spacer(),
                     if (when.isNotEmpty)
-                      Text(when, style: sans(11, color: AppColors.fg4)),
+                      Text(when, style: sans(11, color: AppColors.fg3)),
                     if (e.file != null)
                       AppIcon('chevron-right', size: 12, color: AppColors.fg3),
                   ]),

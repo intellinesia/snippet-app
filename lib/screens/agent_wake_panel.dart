@@ -115,7 +115,7 @@ Color wakeStatusColor(String? status) => switch (status) {
       'started' =>
         AppColors.ok,
       'error' || 'failed' => AppColors.danger,
-      _ => AppColors.fg4,
+      _ => AppColors.fg3,
     };
 
 Widget _statusDot(String? status) => Container(
@@ -138,7 +138,7 @@ Widget _panelLine(String label, String value,
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
             width: 82,
-            child: Text(label, style: sans(13, color: AppColors.fg4))),
+            child: Text(label, style: sans(13, color: AppColors.fg3))),
         Expanded(
             child: Text(value,
                 maxLines: maxLines,
@@ -944,7 +944,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                 style: sans(13, color: AppColors.fg2)),
           ),
           SizedBox(width: S.s8),
-          Text(wakeWhen(r.firedAt), style: mono(11, color: AppColors.fg4)),
+          Text(wakeWhen(r.firedAt), style: mono(11, color: AppColors.fg3)),
         ]),
       );
 
@@ -995,7 +995,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             Text(WakeReport.labelFor(_reportTo),
                 style: sans(13, color: AppColors.fg3)),
             SizedBox(width: S.s6),
-            AppIcon('chevron-down', size: 15, color: AppColors.fg4),
+            AppIcon('chevron-down', size: 15, color: AppColors.fg3),
           ]),
           onTap: () => _pickReport(ctx),
         ),
@@ -1016,12 +1016,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                     overflow: TextOverflow.ellipsis,
                     style: sans(13,
                         color: _taskId.text.trim().isEmpty
-                            ? AppColors.fg4
+                            ? AppColors.fg3
                             : AppColors.fg2),
                   ),
                 ),
                 SizedBox(width: S.s6),
-                AppIcon('chevron-down', size: 15, color: AppColors.fg4),
+                AppIcon('chevron-down', size: 15, color: AppColors.fg3),
               ]),
               onTap: () => _pickTask(ctx),
             ),
@@ -1043,11 +1043,11 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13,
-                        color: _group == null ? AppColors.fg4 : AppColors.fg2),
+                        color: _group == null ? AppColors.fg3 : AppColors.fg2),
                   ),
                 ),
                 SizedBox(width: S.s6),
-                AppIcon('chevron-down', size: 15, color: AppColors.fg4),
+                AppIcon('chevron-down', size: 15, color: AppColors.fg3),
               ]),
               onTap: () => _pickGroup(ctx),
             ),
@@ -1314,7 +1314,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: S.s4),
               child:
-                  Text('No events yet.', style: sans(13, color: AppColors.fg4)),
+                  Text('No events yet.', style: sans(13, color: AppColors.fg3)),
             )
           else
             for (final e in _events) _eventRow(e),
@@ -1328,7 +1328,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
               child:
-                  Text(w.scriptPath, style: codeMono(11, color: AppColors.fg4)),
+                  Text(w.scriptPath, style: codeMono(11, color: AppColors.fg3)),
             ),
           if (_scriptError != null)
             Padding(
@@ -1394,7 +1394,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
                     style: sans(13, weight: W.label, color: AppColors.fg2)),
               ),
               if (e.at != null)
-                Text(wakeWhen(e.at!), style: mono(11, color: AppColors.fg4)),
+                Text(wakeWhen(e.at!), style: mono(11, color: AppColors.fg3)),
             ]),
             if (e.excerpt != null) ...[
               SizedBox(height: S.s4),

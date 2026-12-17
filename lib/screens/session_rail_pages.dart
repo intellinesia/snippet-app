@@ -820,7 +820,7 @@ extension _RailPages on _SessionRailState {
                               weight: W.label,
                               color: AppColors.fg1,
                               tabular: true)),
-                      Text(l, style: sans(11, color: AppColors.fg4)),
+                      Text(l, style: sans(11, color: AppColors.fg3)),
                     ]),
               ),
             );
@@ -976,7 +976,7 @@ extension _RailPages on _SessionRailState {
                                       : 'Completed',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: sans(11.5, color: AppColors.fg4)),
+                              style: sans(11.5, color: AppColors.fg3)),
                         ),
                       ]),
                     ]),
@@ -986,7 +986,7 @@ extension _RailPages on _SessionRailState {
               else ...[
                 if (t != null)
                   Text(relativeTime(t.millisecondsSinceEpoch ~/ 1000),
-                      style: mono(11.5, color: AppColors.fg4)),
+                      style: mono(11.5, color: AppColors.fg3)),
                 const SizedBox(width: 6),
                 AppIcon('chevron-right', size: 12, color: AppColors.fg3),
               ],
@@ -1022,7 +1022,7 @@ extension _RailPages on _SessionRailState {
                             style: sans(13,
                                 weight: W.label,
                                 color: AppColors.fg1)),
-                        Text(l, style: sans(11, color: AppColors.fg4)),
+                        Text(l, style: sans(11, color: AppColors.fg3)),
                       ]),
                 ),
               );
@@ -1080,7 +1080,7 @@ extension _RailPages on _SessionRailState {
         t == null ? '' : relativeTime(t.millisecondsSinceEpoch ~/ 1000);
     // A timeline: one rail down the left, a node per checkpoint, the newest
     // lit. Each row is the place files can return to.
-    final node = first ? AppColors.accent : AppColors.fg4;
+    final node = first ? AppColors.accent : AppColors.fg3;
     Widget seg(bool show) => Expanded(
         child: Container(
             width: 1.5, color: show ? AppColors.border2 : Colors.transparent));
@@ -1131,7 +1131,7 @@ extension _RailPages on _SessionRailState {
                           const SizedBox(width: 8),
                           Text(when,
                               style: sans(12,
-                                  color: AppColors.fg4, tabular: true)),
+                                  color: AppColors.fg3, tabular: true)),
                         ]),
                         const SizedBox(height: 2),
                         Text(
@@ -1220,7 +1220,7 @@ extension _RailPages on _SessionRailState {
               borderRadius: BorderRadius.circular(R.of(13))),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Next wake', style: sans(11.5, color: AppColors.fg4)),
+            Text('Next wake', style: sans(11.5, color: AppColors.fg3)),
             const SizedBox(height: 4),
             if (!_wakeKnown)
               const SizedBox(height: 26)
@@ -1262,7 +1262,7 @@ extension _RailPages on _SessionRailState {
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
         child: Text(
             'Wakes run in this session with its history. A wake that finds nothing to do ends quietly.',
-            style: sans(11.5, height: 1.45, color: AppColors.fg4)),
+            style: sans(11.5, height: 1.45, color: AppColors.fg3)),
       ),
     ];
   }
@@ -1327,7 +1327,7 @@ extension _RailPages on _SessionRailState {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: sans(11.5, color: AppColors.fg4)),
+                            style: sans(11.5, color: AppColors.fg3)),
                       ]),
                 ),
                 const SizedBox(width: 8),
@@ -1363,7 +1363,7 @@ extension _RailPages on _SessionRailState {
           cursorColor: AppColors.accent,
           onChanged: (_) => _set(() => _wakeError = null),
           decoration: InputDecoration.collapsed(
-              hintText: hint, hintStyle: st.copyWith(color: AppColors.fg4)),
+              hintText: hint, hintStyle: st.copyWith(color: AppColors.fg3)),
         );
     final ready = _wakeBrief.text.trim().isNotEmpty &&
         _wakeSched.text.trim().isNotEmpty &&

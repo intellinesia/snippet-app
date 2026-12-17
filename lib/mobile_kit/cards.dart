@@ -271,7 +271,7 @@ class MkStateMark extends StatelessWidget {
           height: s,
           decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.fg4, width: 1.5)),
+              border: Border.all(color: AppColors.fg3, width: 1.5)),
           child:
               Center(child: AppIcon('x', size: s * 0.55, color: AppColors.fg3)),
         ),

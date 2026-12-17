@@ -439,7 +439,7 @@ class TaskRow extends StatelessWidget {
                     Text(line,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(12, color: AppColors.fg4)),
+                        style: sans(12, color: AppColors.fg3)),
                 ],
               ),
             ),
@@ -458,7 +458,7 @@ class TaskRow extends StatelessWidget {
             ],
             if (!kMobile && age.isNotEmpty) ...[
               SizedBox(width: S.s8),
-              Text(age, style: mono(11, color: AppColors.fg4)),
+              Text(age, style: mono(11, color: AppColors.fg3)),
             ],
           ]),
         ),
@@ -633,7 +633,7 @@ class PhoneTaskRow extends StatelessWidget {
                   color: finished ? AppColors.fg3 : null,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                      color: finished ? AppColors.fg3 : AppColors.fg4,
+                      color: AppColors.fg3,
                       width: 1.5),
                 ),
                 child: finished

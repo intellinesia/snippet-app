@@ -269,7 +269,7 @@ class ReadoutChip extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         child: Padding(
                           padding: EdgeInsets.all(S.of(3)),
-                          child: AppIcon('x', size: 11, color: AppColors.fg4),
+                          child: AppIcon('x', size: 11, color: AppColors.fg3),
                         ),
                       ),
                     ],
@@ -403,7 +403,7 @@ class PaneTabChip extends StatelessWidget {
                         behavior: HitTestBehavior.opaque,
                         child: Padding(
                           padding: EdgeInsets.all(S.of(3)),
-                          child: AppIcon('x', size: 11, color: AppColors.fg4),
+                          child: AppIcon('x', size: 11, color: AppColors.fg3),
                         ),
                       ),
                     ],

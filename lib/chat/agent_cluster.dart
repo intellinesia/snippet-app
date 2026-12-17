@@ -76,7 +76,8 @@ class _CountBadge extends StatelessWidget {
   }
 }
 
-/// The quiet group mark: a rounded square with the people glyph in fg2.
+/// The quiet group mark: the people glyph in fg2 straight on the screen,
+/// no plate, the way agent faces sit.
 class GroupGlyph extends StatelessWidget {
   const GroupGlyph({super.key, required this.size, this.ids, this.count});
   final double size;
@@ -88,14 +89,11 @@ class GroupGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) => (ids?.isNotEmpty ?? false)
       ? AgentCluster(ids: ids!, size: size, count: count)
-      : Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(R.of(size * 0.3)),
+      : SizedBox.square(
+        key: const ValueKey('group-glyph'),
+        dimension: size,
+        child: Center(
+          child: AppIcon('users', size: size * 0.57, color: AppColors.fg2),
         ),
-        child: AppIcon('users', size: size * 0.57, color: AppColors.fg2),
       );
 }

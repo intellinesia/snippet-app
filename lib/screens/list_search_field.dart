@@ -40,7 +40,7 @@ class ListSearchField extends StatelessWidget {
             : null,
       ),
       child: Row(children: [
-        AppIcon('search', size: kMobile ? 16 : 13, color: kMobile ? AppColors.fg4 : AppColors.fg3),
+        AppIcon('search', size: kMobile ? 16 : 13, color: AppColors.fg3),
         SizedBox(width: kMobile ? 10 : 6),
         Expanded(
           child: TextField(
@@ -54,7 +54,7 @@ class ListSearchField extends StatelessWidget {
               isCollapsed: true,
               border: InputBorder.none,
               hintText: hint,
-              hintStyle: sans(text, color: AppColors.fg4),
+              hintStyle: sans(text, color: AppColors.fg3),
             ),
           ),
         ),

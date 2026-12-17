@@ -122,16 +122,21 @@ void main() {
         final titleBox = tester.getRect(find
             .ancestor(of: find.byKey(const ValueKey('new-task-title')), matching: find.byType(Container))
             .first);
-        final briefBox = tester.getRect(find
-            .ancestor(of: find.byKey(const ValueKey('new-task-brief')), matching: find.byType(Container))
-            .first);
+        final card = tester.getRect(find.byKey(const ValueKey('new-task-card')));
         // ignore: avoid_print
-        print('w=$w s=$scale titleBox=$titleBox briefBox=$briefBox owner=$owner prio=$prio btn=$btn');
-        expect(titleBox.left, 16);
-        expect(titleBox.width, w - 32);
+        print('w=$w s=$scale card=$card titleBox=$titleBox owner=$owner prio=$prio btn=$btn');
+        // One card at the 16 edge holds every field; the title sits 13 in.
+        expect(card.left, 16);
+        expect(card.width, w - 32);
+        expect(titleBox.left, 16 + 13);
+        expect(titleBox.width, w - 32 - 26);
         expect(titleBox.height, 48);
-        expect(briefBox.width, w - 32);
-        expect(briefBox.height, greaterThanOrEqualTo(71.99));
+        for (final r in [brief, owner, prio]) {
+          expect(r.left, greaterThanOrEqualTo(card.left));
+          expect(r.right, lessThanOrEqualTo(card.right));
+          expect(r.bottom, lessThanOrEqualTo(card.bottom));
+        }
+        expect(brief.height, greaterThanOrEqualTo(60));
         expect(btn.left, 16);
         expect(btn.width, w - 32);
         expect(btn.height, 56); // MK.bigButton on Android

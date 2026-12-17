@@ -214,7 +214,7 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
         );
 
   if (rounded) {
-    return ClipRRect(
+    final card = ClipRRect(
       borderRadius: radius,
       child: frost(Material(
         color: color,
@@ -226,6 +226,14 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
         child: themedBody,
       )),
     );
+    // Desktop dialogs lift off the scrim by shadow.
+    return kMobile
+        ? card
+        : DecoratedBox(
+            decoration: BoxDecoration(
+                borderRadius: radius, boxShadow: AppColors.sheetShadow),
+            child: card,
+          );
   }
 
   if (edge) {

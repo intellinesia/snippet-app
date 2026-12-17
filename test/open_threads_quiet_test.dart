@@ -1,0 +1,141 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:snippet/api.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/open_threads/open_thread.dart';
+import 'package:snippet/open_threads/open_thread_sheets.dart';
+import 'package:snippet/screens/open_threads_screen.dart';
+import 'package:snippet/swr.dart';
+import 'package:snippet/theme.dart';
+
+final _check = DateTime.now().add(const Duration(hours: 3));
+
+final _items = [
+  OpenThread(
+      id: 'a',
+      owner: 'scout',
+      title: 'Asked one',
+      state: 'asked',
+      version: 1,
+      cycle: 1,
+      chaseDueAt: _check.toUtc().toIso8601String()),
+  OpenThread(
+      id: 'o',
+      owner: 'scout',
+      title: 'Checked one',
+      state: 'open',
+      version: 1,
+      cycle: 1,
+      nextCheckAt: _check.toUtc().toIso8601String()),
+  const OpenThread(
+      id: 'w',
+      owner: 'scout',
+      title: 'Waiting one',
+      state: 'open',
+      version: 1,
+      cycle: 1),
+  const OpenThread(
+      id: 't',
+      owner: 'scout',
+      title: 'Tasked one',
+      state: 'tasked',
+      version: 1,
+      cycle: 1,
+      taskId: 'task-1'),
+];
+
+Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
+  debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  tester.view.physicalSize = const Size(412, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    theme: buildAppTheme(),
+    home: OpenThreadsScreen(client: _Client(items)),
+  ));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  testWidgets('subtitle sits directly under the title', (tester) async {
+    await _phone(tester, _items);
+    final title = tester.getRect(find.text('Open threads').first);
+    final sub = tester.getRect(find.byKey(const ValueKey('open-threads-subtitle')));
+    expect(find.text('Loose ends agents are still tracking.'), findsOneWidget);
+    expect(sub.top, greaterThanOrEqualTo(title.bottom));
+    expect(sub.top - title.bottom, lessThanOrEqualTo(12));
+    expect(sub.left, title.left);
+    final style = tester.widget<Text>(find.text(openThreadsSubtitle)).style!;
+    expect(style.color, AppColors.fg3);
+    expect(style.fontSize, 13);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('rows read Needs you, Waiting, Checking <when>', (tester) async {
+    await _phone(tester, _items);
+    final when = openThreadWhen(_check, DateTime.now());
+    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text('Checking $when'), findsOneWidget);
+    expect(find.text('Waiting'), findsNWidgets(2));
+    for (final word in ['Chase due', 'Asked you', 'Check ', 'In a task ']) {
+      expect(find.textContaining(word), findsNothing);
+    }
+    expect(
+        tester.getSize(find.byKey(const ValueKey('open-thread-a'))).height,
+        greaterThanOrEqualTo(64));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('empty state explains the screen and fills the space',
+      (tester) async {
+    await _phone(tester, const []);
+    expect(find.text('Nothing open'), findsOneWidget);
+    expect(find.text(openThreadsEmptyBody), findsOneWidget);
+    expect(find.ancestor(
+            of: find.byKey(const ValueKey('open-threads-empty')),
+            matching: find.byType(ListView)),
+        findsNothing);
+    final empty = tester.getRect(find.byKey(const ValueKey('open-threads-empty')));
+    final chips = tester.getRect(find.text('Closed'));
+    expect(empty.top, greaterThanOrEqualTo(chips.bottom));
+    expect(empty.height, greaterThanOrEqualTo(240));
+    final body = tester.getRect(find.text(openThreadsEmptyBody));
+    // Centred: the copy sits in the middle of the block it fills.
+    expect((body.center.dx - 206).abs(), lessThan(2));
+    expect(body.top, greaterThan(empty.top));
+    expect(body.bottom, lessThan(empty.bottom));
+    debugDefaultTargetPlatformOverride = null;
+  });
+}
+
+class _Client extends DaemonClient {
+  _Client(this.items) : super('https://daemon.invalid', 'test-token');
+  final List<OpenThread> items;
+  final _events = DeviceEventHub.local();
+
+  @override
+  DeviceEventHub get deviceEvents => _events;
+
+  @override
+  Future<List<CoordinationAgent>> coordinationAgents() async => const [];
+
+  @override
+  Future<List<GroupSummary>> groups() async => const [];
+
+  @override
+  Future<OpenThreadPage> openThreads({
+    String? owner,
+    String? threadId,
+    String? state,
+    String? cursor,
+    int? limit,
+  }) async =>
+      OpenThreadPage(items: [
+        for (final t in items)
+          if (t.state == state) t
+      ]);
+}

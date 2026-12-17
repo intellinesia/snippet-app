@@ -454,7 +454,7 @@ class CanvasMapDock extends StatelessWidget {
             '${frames.length} ${frames.length == 1 ? 'frame' : 'frames'} · viewport shown',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: sans(10, color: AppColors.fg4),
+            style: sans(10, color: AppColors.fg3),
           ),
         ),
       ]),
@@ -591,7 +591,7 @@ class _CanvasFrameNavigatorState extends State<CanvasFrameNavigator> {
             style: sans(13, color: AppColors.fg1),
             decoration: InputDecoration(
               hintText: 'Find a frame',
-              hintStyle: sans(13, color: AppColors.fg4),
+              hintStyle: sans(13, color: AppColors.fg3),
               filled: true,
               fillColor: AppColors.surface2,
               isDense: true,
@@ -619,7 +619,7 @@ class _CanvasFrameNavigatorState extends State<CanvasFrameNavigator> {
               ? Padding(
                   padding: EdgeInsets.all(S.s24),
                   child: Text('No frames match.',
-                      style: sans(12, color: AppColors.fg4)),
+                      style: sans(12, color: AppColors.fg3)),
                 )
               : ListView.builder(
                   shrinkWrap: true,
@@ -636,7 +636,7 @@ class _CanvasFrameNavigatorState extends State<CanvasFrameNavigator> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text('/ opens search · Esc returns to canvas',
-                style: sans(10, color: AppColors.fg4)),
+                style: sans(10, color: AppColors.fg3)),
           ),
         ),
       ]),
@@ -696,7 +696,7 @@ class _FrameNavigatorRow extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(height: 3, width: 18, color: AppColors.fg4),
+                    Container(height: 3, width: 18, color: AppColors.fg3),
                     const SizedBox(height: 3),
                     Container(height: 2, width: 22, color: AppColors.surface3),
                     const SizedBox(height: 2),
@@ -714,11 +714,11 @@ class _FrameNavigatorRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: sans(12, weight: W.label, color: AppColors.fg1)),
                   Text('${frame.w.round()} × ${frame.h.round()}',
-                      style: mono(10, color: AppColors.fg4)),
+                      style: mono(10, color: AppColors.fg3)),
                 ],
               ),
             ),
-            Text('Enter', style: sans(10, color: AppColors.fg4)),
+            Text('Enter', style: sans(10, color: AppColors.fg3)),
           ]),
         ),
       ),
@@ -752,7 +752,7 @@ class CanvasInspectorView extends StatelessWidget {
       children: [
         Text(
             'Canvas / ${frame.title.isEmpty ? frame.id : frame.title}${el == null ? '' : ' / ${el.id}'}',
-            style: mono(11, color: AppColors.fg4)),
+            style: mono(11, color: AppColors.fg3)),
         SizedBox(height: S.s12),
         Container(
           padding: EdgeInsets.all(S.s12),
@@ -777,7 +777,7 @@ class CanvasInspectorView extends StatelessWidget {
         SizedBox(height: S.s16),
         if (el != null) ...[
           Text('Element',
-              style: sans(11, weight: W.label, color: AppColors.fg4)),
+              style: sans(11, weight: W.label, color: AppColors.fg3)),
           SizedBox(height: S.s8),
           _InspectorRow(
               label: 'Type', value: el.tag.isEmpty ? 'Element' : el.tag),
@@ -789,7 +789,7 @@ class CanvasInspectorView extends StatelessWidget {
               label: 'Size', value: '${el.w.round()} × ${el.h.round()}'),
           _InspectorRow(label: 'Layer', value: el.id),
         ] else ...[
-          Text('Frame', style: sans(11, weight: W.label, color: AppColors.fg4)),
+          Text('Frame', style: sans(11, weight: W.label, color: AppColors.fg3)),
           SizedBox(height: S.s8),
           _InspectorRow(
               label: 'Position',
@@ -819,7 +819,7 @@ class CanvasInspectorView extends StatelessWidget {
         SizedBox(height: S.s12),
         Text(
             'Selection stays on the canvas while this panel is open. Esc closes the inspector.',
-            style: sans(11, color: AppColors.fg4)),
+            style: sans(11, color: AppColors.fg3)),
       ],
     );
   }
@@ -841,7 +841,7 @@ class _InspectorRow extends StatelessWidget {
         child: Row(children: [
           SizedBox(
               width: 82,
-              child: Text(label, style: sans(11, color: AppColors.fg4))),
+              child: Text(label, style: sans(11, color: AppColors.fg3))),
           Expanded(
             child: Text(value,
                 maxLines: 2,
@@ -923,17 +923,17 @@ class CanvasStatusStrip extends StatelessWidget {
                 child: Text(status,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(10, color: AppColors.fg4)),
+                    style: sans(10, color: AppColors.fg3)),
               ),
               if (!compact)
                 Text(
                     'x ${world.center.dx.round()} y ${world.center.dy.round()}',
-                    style: mono(10, color: AppColors.fg4)),
+                    style: mono(10, color: AppColors.fg3)),
               if (!compact) SizedBox(width: S.s16),
               Text('Zoom tier: $tier', style: sans(10, color: AppColors.fg3)),
               if (!compact) ...[
                 SizedBox(width: S.s16),
-                Text('? Shortcuts', style: sans(10, color: AppColors.fg4)),
+                Text('? Shortcuts', style: sans(10, color: AppColors.fg3)),
               ],
             ]),
           );
@@ -1066,7 +1066,7 @@ class _OrientationButton extends StatelessWidget {
             width: 44,
             height: 44,
             child: AppIcon(icon,
-                size: 17, color: onTap == null ? AppColors.fg4 : AppColors.fg1),
+                size: 17, color: onTap == null ? AppColors.fgDisabled : AppColors.fg1),
           ),
         ),
       );

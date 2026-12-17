@@ -68,7 +68,7 @@ class SessionChatHeader extends StatelessWidget {
                   Text(sub!,
                       maxLines: 1,
                       softWrap: false,
-                      style: sans(12, color: AppColors.fg4)),
+                      style: sans(12, color: AppColors.fg3)),
                 ],
               ]),
             ),

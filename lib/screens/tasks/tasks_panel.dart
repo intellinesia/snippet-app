@@ -399,7 +399,7 @@ class TasksPanelState extends State<TasksPanel> {
               border: Border.all(color: AppColors.line),
             ),
             child: Row(children: [
-              AppIcon('search', size: 14, color: AppColors.fg4),
+              AppIcon('search', size: 14, color: AppColors.fg3),
               SizedBox(width: S.s8),
               Expanded(
                 child: TextField(
@@ -412,7 +412,7 @@ class TasksPanelState extends State<TasksPanel> {
                     isCollapsed: true,
                     border: InputBorder.none,
                     hintText: 'Search tasks',
-                    hintStyle: sans(13, color: AppColors.fg4),
+                    hintStyle: sans(13, color: AppColors.fg3),
                   ),
                 ),
               ),
@@ -439,7 +439,7 @@ class TasksPanelState extends State<TasksPanel> {
           border: Border.all(color: Grouped.cardBorder),
         ),
         child: Row(children: [
-          AppIcon('search', size: 13, color: AppColors.fg4),
+          AppIcon('search', size: 13, color: AppColors.fg3),
           SizedBox(width: S.s8),
           Expanded(
             child: TextField(
@@ -451,7 +451,7 @@ class TasksPanelState extends State<TasksPanel> {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: 'Search tasks',
-                hintStyle: sans(13, color: AppColors.fg4),
+                hintStyle: sans(13, color: AppColors.fg3),
               ),
             ),
           ),
