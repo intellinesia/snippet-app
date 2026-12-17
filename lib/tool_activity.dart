@@ -64,13 +64,86 @@ List<Map<String, dynamic>> normalizeChanges(dynamic args) {
   ];
 }
 
+/// The one skip predicate: the daemon declined a call by policy.
+bool isPolicySkip(dynamic result) {
+  if (result is! Map) return false;
+  final err = result['error'];
+  return err is Map && err['code']?.toString() == 'policy_rejected';
+}
+
+String? _toolCallId(Map e) {
+  final id = (e['call_id'] ?? e['tool_call_id'])?.toString() ?? '';
+  return id.isEmpty ? null : id;
+}
+
+/// Pairs each tool_result event with its tool_call, as call index to result
+/// index. An id'd result pairs only with the earlier call of the same id, and
+/// without one it is an orphan. An id-less result takes the call just before
+/// it, else the oldest open call, among calls of its tool that are id-less or
+/// whose id no result claims.
+Map<int, int> pairToolEvents(List<Map> events) {
+  final out = <int, int>{};
+  final taken = <int>{};
+  final callsById = <String, List<int>>{};
+  final claimed = <String>{};
+  for (var i = 0; i < events.length; i++) {
+    final e = events[i];
+    final id = _toolCallId(e);
+    if (id == null) continue;
+    if (e['kind'] == 'tool_result') claimed.add(id);
+    if (e['kind'] == 'tool_call') {
+      (callsById[id] ??= []).add(i);
+    } else if (e['kind'] == 'tool_result') {
+      final calls = callsById[id];
+      if (calls == null || calls.isEmpty) continue;
+      final call = calls.removeAt(0);
+      taken.add(call);
+      out[call] = i;
+    }
+  }
+  // Calls whose id some result claims are reserved for it.
+  final open = <int>[];
+  for (var i = 0; i < events.length; i++) {
+    final e = events[i];
+    if (e['kind'] == 'tool_call') {
+      final id = _toolCallId(e);
+      if (!taken.contains(i) && (id == null || !claimed.contains(id))) {
+        open.add(i);
+      }
+    } else if (e['kind'] == 'tool_result' && _toolCallId(e) == null) {
+      final name = (e['tool_name'] ?? '').toString();
+      final fits = [
+        for (final c in open)
+          if (name.isEmpty || (events[c]['tool_name'] ?? '').toString() == name)
+            c
+      ];
+      if (fits.isEmpty) continue;
+      final call = fits.contains(i - 1) ? i - 1 : fits.first;
+      open.remove(call);
+      out[call] = i;
+    }
+  }
+  return out;
+}
+
+/// Whether the call at [call] was declined by policy, per its paired result.
+bool callSkipped(List<Map> events, Map<int, int> pairs, int call) {
+  final r = pairs[call];
+  return r != null && isPolicySkip(events[r]['result']);
+}
+
 class ToolStep {
   const ToolStep(
-      {required this.tool, this.args, this.result, this.startMs, this.endMs});
+      {required this.tool, dynamic args, this.result, this.startMs, this.endMs})
+      : _args = args;
 
   final String tool;
-  final dynamic args;
+  final dynamic _args;
   final dynamic result;
+
+  /// The call's arguments. A policy skip withholds them: the call never ran,
+  /// so its command, paths and queries are not shown.
+  dynamic get args => isPolicySkip(result) ? null : _args;
 
   /// Daemon write stamps of the call and its result, when known.
   final int? startMs;
@@ -80,7 +153,8 @@ class ToolStep {
 
   Map? get data {
     final r = result;
-    if (r is! Map) return null;
+    // A policy skip's payload is internal; only error.message may show.
+    if (r is! Map || skipped) return null;
     return r['data'] is Map ? r['data'] as Map : r;
   }
 
@@ -94,7 +168,18 @@ class ToolStep {
       (data?['stdout'] ?? data?['output_so_far'] ?? data?['output'] ?? '')
           .toString();
 
+  /// The daemon declined the call by policy (`policy_rejected`): nothing ran,
+  /// so it reads as skipped, never as a failure.
+  bool get skipped => isPolicySkip(result);
+
+  /// The user-safe reason for a skip, shown as the daemon wrote it.
+  String? get skippedMessage {
+    if (!skipped) return null;
+    return ((result as Map)['error'] as Map)['message']?.toString();
+  }
+
   bool get failed {
+    if (skipped) return false;
     final r = result;
     final code = exitCode;
     if (toolBaseName(tool) == 'bash' && code != null && code != 0) return true;
@@ -112,6 +197,8 @@ final _outputSavedPath =
     RegExp(r'(?:Full output written to:|saved_output_path:)\s*(\S+)');
 
 String _outputNoticeText(ToolStep step) {
+  // A skip saved nothing; its envelope is internal.
+  if (step.skipped) return '';
   final r = step.result;
   return [
     for (final k in const [
@@ -199,6 +286,31 @@ String _fileName(String path) => path.split('/').last;
   return (running ? doing : (failed ? tried : done), target);
 }
 
+/// The one title for a policy skip: what kind of call it was, never its args.
+String skippedTitle(ToolStep step) => switch (toolBaseName(step.tool)) {
+      'bash' || 'manage_process' => 'Skipped a command',
+      'change_files' => 'Skipped an edit',
+      'read_file' ||
+      'view_file' ||
+      'view_image' ||
+      'web_read' ||
+      'list_dir' =>
+        'Skipped a file',
+      'web_search' ||
+      'search_content' ||
+      'search_skills' ||
+      'grep_search' ||
+      'find_by_name' ||
+      'glob' =>
+        'Skipped a search',
+      _ => 'Skipped a step',
+    };
+
+/// A run made only of skips, in the same words everywhere.
+String skippedSummary(List<ToolStep> skips) => skips.length == 1
+    ? skippedTitle(skips.single)
+    : 'Skipped ${skips.length} steps';
+
 String toolObject(ToolStep step) {
   final summary = toolArgSummary(step.tool, step.args);
   if (summary.isEmpty) return '';
@@ -207,6 +319,7 @@ String toolObject(ToolStep step) {
 }
 
 (String, String) toolSentenceParts(ToolStep step, {bool? running}) {
+  if (step.skipped) return (skippedTitle(step), '');
   final isRunning = running ?? step.running;
   final name = toolBaseName(step.tool);
   if (name == 'change_files') return _changeParts(step, isRunning);
@@ -276,7 +389,11 @@ int _lineCount(dynamic text) {
 List<FileChange> fileChanges(Iterable<ToolStep> steps) {
   final byPath = <String, FileChange>{};
   for (final step in steps) {
-    if (toolBaseName(step.tool) != 'change_files' || step.failed) continue;
+    if (toolBaseName(step.tool) != 'change_files' ||
+        step.failed ||
+        step.skipped) {
+      continue;
+    }
     for (final c in step.changes) {
       final action = c['action']?.toString() ?? '';
       final path = action == 'move'
@@ -708,8 +825,11 @@ String? _commandResultExcerpt(ToolStep step) {
 }
 
 /// A deterministic, work-centric summary of a consecutive group of tool calls.
-String workSummary(List<ToolStep> steps) {
-  if (steps.isEmpty) return '';
+String workSummary(List<ToolStep> all) {
+  if (all.isEmpty) return '';
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty) return skippedSummary(all);
 
   final readPaths = <String>{};
   var readUnnamed = 0;
@@ -1136,8 +1256,11 @@ bool verifyOutputFailed(ToolStep step) {
 }
 
 /// What a run of steps did, as one sentence plus an outcome word.
-WorkSummary describeWork(List<ToolStep> steps) {
-  if (steps.isEmpty) return const WorkSummary('');
+WorkSummary describeWork(List<ToolStep> all) {
+  if (all.isEmpty) return const WorkSummary('');
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty) return WorkSummary(skippedSummary(all));
   final done = steps.where((s) => !s.running).toList();
   // Quiet rule: a failure the run got past is not worth a red word; only a
   // run that ends on a failed step reports it.
@@ -1315,6 +1438,7 @@ String liveStepText(ToolStep step) {
 
 /// The file or command a step touched, for the expanded step list.
 String stepTarget(ToolStep step) {
+  if (step.skipped) return '';
   final name = toolBaseName(step.tool);
   final a = step.args is Map ? step.args as Map : const {};
   String tail(String p) {
@@ -1381,6 +1505,9 @@ StepResultChip? stepChip(ToolStep step) {
   if (step.running) return null;
   final name = toolBaseName(step.tool);
   final a = step.args is Map ? step.args as Map : const {};
+  if (step.skipped) {
+    return const StepResultChip('skipped', StepChipTone.neutral);
+  }
   if (step.failed) {
     // A failure count says more than the exit code.
     final counted = name == 'bash' ? _verifyChip(step) : null;

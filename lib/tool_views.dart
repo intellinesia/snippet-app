@@ -291,6 +291,15 @@ Widget toolDetailView(BuildContext context,
   final errMsg = err is Map ? err['message']?.toString() : null;
   final running = result == null;
 
+  // A policy skip shows only the daemon's user-safe message; the steering
+  // text meant for the model never reaches the UI.
+  if (isPolicySkip(r)) {
+    return _wrap([
+      Text(errMsg ?? 'Skipped.',
+          style: sans(_bodySize, height: 1.45, color: AppColors.fg2)),
+    ]);
+  }
+
   if (status == 'error' && errMsg != null && tool == 'bash') {
     final cmd = (a?['label'] ?? a?['command'] ?? 'Command').toString().trim();
     return _wrap([

@@ -173,9 +173,12 @@ class _Entry {
 List<_Entry> _entries(List<ToolStep> steps) {
   final out = <_Entry>[];
   var i = 0;
+  // A skip stands alone: it explored and edited nothing.
+  bool isEdit(ToolStep s) =>
+      !s.skipped && toolBaseName(s.tool) == 'change_files';
   while (i < steps.length) {
     final lookup = isLookupStep(steps[i]);
-    final edit = toolBaseName(steps[i].tool) == 'change_files';
+    final edit = isEdit(steps[i]);
     if (!lookup && !edit) {
       out.add(_Entry([i], 'step'));
       i++;
@@ -183,9 +186,7 @@ List<_Entry> _entries(List<ToolStep> steps) {
     }
     var j = i;
     while (j < steps.length &&
-        (lookup
-            ? isLookupStep(steps[j])
-            : toolBaseName(steps[j].tool) == 'change_files')) {
+        (lookup ? isLookupStep(steps[j]) : isEdit(steps[j]))) {
       j++;
     }
     final run = [for (var k = i; k < j; k++) k];
@@ -403,6 +404,7 @@ String _coreCommand(String raw) {
 
 /// The second line of a step row: the command or the path it touched.
 String? _stepSub(ToolStep s, String title) {
+  if (s.skipped) return null;
   if (stepFailed(s)) {
     final e = _errorLines(s);
     if (e.isNotEmpty) return e.first.trim();
@@ -520,6 +522,7 @@ String _argLabel(ToolStep s) {
 
 String stepTitle(ToolStep s) {
   if (s.running) return liveStepText(s);
+  if (s.skipped) return skippedTitle(s);
   if (toolBaseName(s.tool) == 'bash') {
     final label = _argLabel(s);
     if (label.isNotEmpty) return label;
@@ -571,7 +574,8 @@ class _StepRow extends StatelessWidget {
     if (client != null &&
         (name == 'view_image' || name == 'present_file') &&
         !step.running &&
-        !step.failed) {
+        !step.failed &&
+        !step.skipped) {
       final a = step.args is Map ? step.args as Map : const {};
       final path = (step.data?['path'] ?? a['path'] ?? '').toString().trim();
       final ext = path.split('.').last.toLowerCase();
@@ -619,6 +623,8 @@ class _StepRow extends StatelessWidget {
           style: sans(13.5, weight: W.label, color: AppColors.fg1));
     } else if (step.running) {
       meta = null;
+    } else if (step.skipped) {
+      meta = Text('skipped', style: sans(13, color: AppColors.fg3));
     } else if (chip != null && (chip.added > 0 || chip.removed > 0)) {
       meta = _diffStat(chip.added, chip.removed);
     } else {
@@ -779,6 +785,7 @@ class _GroupRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 String _copyText(ToolStep s) {
+  if (s.skipped) return s.skippedMessage ?? skippedTitle(s);
   final a = s.args is Map ? s.args as Map : const {};
   final d = s.data;
   if (toolBaseName(s.tool) == 'bash') {
@@ -909,6 +916,7 @@ class _DetailPage extends StatelessWidget {
       final a = kAndroidLook;
       final meta = [
         if (step.running) 'Running',
+        if (step.skipped) 'Skipped',
         if (tone == _Tone.bad)
           chip != null ? chip.text.split(' · ').last : 'Failed',
         if (added + removed > 0) '+$added −$removed',

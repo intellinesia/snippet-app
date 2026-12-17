@@ -38,6 +38,9 @@ class ToolCallRow extends StatelessWidget {
     if (step.running) {
       return Spinner(size: 13, color: AppColors.fg2);
     }
+    if (step.skipped) {
+      return AppIcon('minus', size: 13, color: AppColors.fg3);
+    }
     if (stepFailed(step)) {
       return AppIcon('x', size: 13, color: AppColors.fg3);
     }
@@ -277,7 +280,10 @@ class ToolCallSubRow extends StatelessWidget {
   }
 }
 
-String toolGroupSummary(List<ToolStep> steps, {required bool running}) {
+String toolGroupSummary(List<ToolStep> all, {required bool running}) {
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty && all.isNotEmpty) return skippedSummary(all);
   final commands = steps.where((s) => toolBaseName(s.tool) == 'bash').length;
   final reads = steps
       .where((s) => switch (toolBaseName(s.tool)) {

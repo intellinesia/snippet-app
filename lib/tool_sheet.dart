@@ -279,10 +279,11 @@ class _TimelineState extends State<_Timeline> {
     final steps = widget.batch.steps;
     final running = widget.batch.running && steps.any((s) => s.running);
     final failed = steps.where((s) => s.failed).length;
-    final commands = steps
+    final done = steps.where((s) => !s.skipped);
+    final commands = done
         .where((s) => s.tool == 'bash' || s.tool == 'manage_process')
         .length;
-    final searches = steps
+    final searches = done
         .where((s) => s.tool == 'web_search' || s.tool == 'web_read')
         .length;
     final files = fileChanges(steps);
@@ -390,11 +391,13 @@ class _TimelineState extends State<_Timeline> {
 
 Map _data(ToolStep step) {
   final r = step.result;
-  if (r is! Map) return const {};
+  if (r is! Map || step.skipped) return const {};
   return r['data'] is Map ? r['data'] as Map : r;
 }
 
 String _output(ToolStep step) {
+  // A policy skip shows only the daemon's user-safe message.
+  if (step.skipped) return step.skippedMessage ?? '';
   final d = _data(step);
   final parts = [
     for (final key in const ['stdout', 'stderr', 'output', 'content', 'text'])
@@ -440,7 +443,12 @@ class _TimelineStep extends StatelessWidget {
   }
 
   String? _imagePath(BuildContext context) {
-    if (step.tool != 'view_image' || step.running || step.failed) return null;
+    if (step.tool != 'view_image' ||
+        step.running ||
+        step.failed ||
+        step.skipped) {
+      return null;
+    }
     if (DaemonScope.maybeOf(context) == null) return null;
     final a = step.args is Map ? step.args as Map : const {};
     final path = (_data(step)['path'] ?? a['path'] ?? '').toString().trim();
@@ -452,6 +460,9 @@ class _TimelineStep extends StatelessWidget {
   Widget? _meta() {
     if (step.running) {
       return Text('running', style: sans(12, color: AppColors.run));
+    }
+    if (step.skipped) {
+      return Text('skipped', style: sans(12, color: AppColors.fg3));
     }
     if (step.tool == 'change_files') {
       final f = fileChanges([step]);
