@@ -381,9 +381,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
       final preview =
           agentMessagePreview(a.agent, groupTitles: groupTitles);
-      final fallback = [
+      final detail = preview.isNotEmpty ? preview : meta;
+      final line = [
         if (time.isNotEmpty) time,
-        if (meta.isNotEmpty) meta,
+        if (detail.isNotEmpty) detail,
       ].join(' \u00b7 ');
       return MkIndexRow(
         key: rowKey,
@@ -393,7 +394,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             : () => w.onOpenAgent!(a.agent),
         leadingLabel: '${a.agent.shortName} profile',
         title: a.agent.shortName,
-        meta: preview.isNotEmpty ? preview : fallback,
+        meta: line,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (unread > 0) ...[
             MkUnreadBadge(count: unread, badgeKey: unreadKey),
@@ -557,11 +558,18 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           final n = g.members.length;
           final line = groupRowLine(
               g, (id) => names[id] ?? agentIdTitle(id));
+          final at = groupActivityAt(g);
+          final ago = at == null
+              ? ''
+              : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
             leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
-            meta: line.text,
+            meta: [
+              if (ago.isNotEmpty) ago,
+              if (line.text.isNotEmpty) line.text,
+            ].join(' \u00b7 '),
             trailing: g.unread > 0
                 ? MkUnreadBadge(
                     count: g.unread, badgeKey: ValueKey('group-unread-${g.id}'))

@@ -101,6 +101,10 @@ GroupSummary _group(String id, String title,
         {'kind': 'agent', 'id': 'runner'},
       ],
       'created_at': '2026-11-22T10:00:00Z',
+      'last_event_at': DateTime.now()
+          .subtract(const Duration(minutes: 10))
+          .toUtc()
+          .toIso8601String(),
       if (previewBody != null)
         'last_message': {
           'from_kind': 'agent',
@@ -310,8 +314,8 @@ void main() {
         await _pump(t, _home(), w: w, scale: s);
         final row = find.byKey(const ValueKey('home-recent-ana'));
         final texts = rowText(t, row);
+        expect(texts.contains('5m · Shipped'), isTrue);
         expect(texts.contains('Build is green'), isTrue);
-        expect(texts.contains('Shipped'), isTrue);
         for (final m in ['**', '`', '](', '## ', '- ']) {
           expect(texts.contains(m), isFalse, reason: '$m at $w x $s');
         }
@@ -336,7 +340,7 @@ void main() {
       final row = find.byKey(const ValueKey('home-group-g1'));
       expect(row, findsOneWidget);
       final texts = rowText(t, row);
-      expect(texts.contains('Found 42 leads'), isTrue);
+      expect(texts.contains('10m · ana: Found 42 leads'), isTrue);
       expect(texts.contains('**'), isFalse);
       expect(texts.contains('3 members'), isFalse);
       expect(t.takeException(), isNull);
