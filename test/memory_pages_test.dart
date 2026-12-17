@@ -13,6 +13,7 @@ import 'package:snippet/desktop_layout.dart';
 import 'package:snippet/mobile_kit/chrome.dart';
 import 'package:snippet/screens/memory_screen.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart' show EmptyMochi;
 
 import 'support/wake_fakes.dart';
 
@@ -259,6 +260,35 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('build.md'), findsNothing);
       expect(find.text('snippet-mobile'), findsWidgets);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  // Memory's inline search is on the page from the start: it must not take
+  // focus, but it shares the phone clear and no-result behaviour.
+  testWidgets('phone: memory search waits for a tap, clears, quiet miss',
+      (t) async {
+    _view(t, TargetPlatform.iOS, const Size(390, 844));
+    try {
+      await t.pumpWidget(
+          _app(MemoryScreen(client: _Client(), embedded: true, onBack: () {})));
+      await t.pumpAndSettle();
+      await t.tap(find.text('snippet-mobile').first);
+      await t.pumpAndSettle();
+      final input = find.byKey(const ValueKey('mk-search-input'));
+      expect(input, findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.context?.widget,
+          isNot(isA<EditableText>()));
+
+      await t.enterText(input, 'zzz');
+      await t.pumpAndSettle();
+      expect(find.text('No results for \u201czzz\u201d'), findsOneWidget);
+      expect(find.byType(EmptyMochi), findsNothing);
+      await t.tap(find.byKey(const ValueKey('mk-search-clear')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mk-search-no-results')), findsNothing);
+      expect(find.text('build.md'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

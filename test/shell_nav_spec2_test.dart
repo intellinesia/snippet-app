@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/mobile_kit.dart' show kAndroidLook;
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/everyone_switcher.dart';
 import 'package:snippet/screens/phone_tool_bar.dart';
@@ -133,7 +134,8 @@ void main() {
         final search = tester.getRect(find.byKey(const ValueKey('switcher-search')));
         expect(search.left, 16);
         expect(search.width, w - 32);
-        expect(search.height, 44);
+        // One phone search field: the Android pill, the iPhone 44.
+        expect(search.height, kAndroidLook ? 48 : 44);
         final rows = find.byKey(const ValueKey('sw-agent-a1'));
         final r = tester.getRect(rows);
         // ignore: avoid_print
