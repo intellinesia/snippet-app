@@ -337,7 +337,7 @@ String _machineOf(Map<String, dynamic> data) =>
     '${data['url'] ?? data['name'] ?? 'snippet'}';
 
 String plainNotificationText(String value) {
-  var text = value.replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
+  var text = describeAttachments(value).replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
   text = text.replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m[1] ?? '');
   text = text.replaceAllMapped(
       RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1] ?? '');

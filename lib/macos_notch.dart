@@ -45,6 +45,7 @@ import 'session_quick_send.dart'
         quickSend,
         quickSendForPayload,
         resolveInstanceForPayload;
+import 'markdown_preview.dart';
 
 class MacosNotch {
   MacosNotch._();
@@ -451,7 +452,8 @@ class MacosNotch {
       }
       final messages = <Map<String, dynamic>>[];
       for (final e in events) {
-        final text = e.body.trim();
+        final text =
+            describeAttachments(e.body, field: e.payload['attachments']).trim();
         if (text.isEmpty) continue;
         messages.add({
           'role': e.actorKind == 'human' ? 'user' : 'assistant',

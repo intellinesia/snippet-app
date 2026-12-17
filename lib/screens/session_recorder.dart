@@ -131,6 +131,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         isAudio: isAudioAttachmentPath(name))
       ..remotePath = picked.startsWith('/') ? picked : '$ws/$picked'
       ..uploading = false;
+    _makeRoomForOne(many: false);
     _setState(() => _attachments.add(a));
   }
 
@@ -223,12 +224,25 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       );
 
   Future<void> _pickPhotos() async {
-    final xs =
-        await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
-    if (xs.isEmpty) return;
-    await _ingest(xs
-        .map((x) => (name: x.name, localPath: x.path, readBytes: x.readAsBytes))
-        .toList());
+    final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
+    if (x == null) return;
+    await _ingest(
+        [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
+  }
+
+  /// One file per message: a new pick replaces the current one.
+  void _makeRoomForOne({required bool many}) {
+    final replacing = _attachments.any((a) => a.pastedText == null);
+    if (replacing) {
+      _attachmentGeneration++;
+      _setState(() => _attachments.removeWhere((a) => a.pastedText == null));
+    }
+    if (replacing || many) {
+      _toast(replacing
+          ? 'One attachment per message; replaced it'
+          : 'One attachment per message; kept the first');
+    }
   }
 
   Future<void> _pickCamera() async {
@@ -239,7 +253,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
-  // Create attachment chips for the picked items (capped to 10 total) and upload each.
+  // Create the attachment chip for the first picked item and upload it.
   Future<void> _ingest(
       List<
               ({
@@ -248,6 +262,9 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
                 Future<Uint8List> Function() readBytes
               })>
           picked) async {
+    if (picked.isEmpty) return;
+    _makeRoomForOne(many: picked.length > 1);
+    picked = picked.take(1).toList();
     final entries = picked
         .map((p) => _Attachment(
             name: p.name,

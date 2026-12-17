@@ -125,12 +125,10 @@ class ComposerAttachmentController extends ChangeNotifier {
   }
 
   Future<void> _pickPhotos() async {
-    final xs =
-        await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
-    if (xs.isEmpty) return;
-    await ingest(xs
-        .map((x) => (name: x.name, localPath: x.path, readBytes: x.readAsBytes))
-        .toList());
+    final x = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
+    if (x == null) return;
+    await ingest([(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
   Future<void> _pickCamera() async {
@@ -161,7 +159,20 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// [upload] lets a voice note reuse the upload begun when recording stopped.
   Future<void> ingest(List<PickedAttachment> picked,
       {Future<String> Function(Uint8List bytes, String name)? upload}) async {
-    final entries = picked
+    // One file per message: a new pick replaces the current one.
+    final one = picked.take(1).toList();
+    final replacing =
+        one.isNotEmpty && items.any((a) => a.pastedText == null);
+    if (replacing) {
+      _generation++;
+      items.removeWhere((a) => a.pastedText == null);
+    }
+    if (replacing || picked.length > 1) {
+      onToast(replacing
+          ? 'One attachment per message; replaced it'
+          : 'One attachment per message; kept the first');
+    }
+    final entries = one
         .map((p) => ComposerAttachment(
               name: p.name,
               isImage: isImageName(p.name),
@@ -174,7 +185,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
     final generation = _generation;
     for (var i = 0; i < entries.length; i++) {
-      final p = picked[i];
+      final p = one[i];
       final a = entries[i];
       try {
         final bytes = await p.readBytes();
@@ -208,7 +219,9 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// Brings back a saved draft's attachments; they are uploaded already.
   void restore(List<DraftAttachment> saved) {
     if (saved.isEmpty) return;
-    items.addAll(saved.map((d) => ComposerAttachment(
+    final file = saved.where((d) => d.pastedText == null).take(1);
+    final pasted = saved.where((d) => d.pastedText != null);
+    items.addAll([...file, ...pasted].map((d) => ComposerAttachment(
           name: d.name,
           isImage: d.isImage,
           isAudio: d.isAudio,
@@ -236,21 +249,23 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<String> markers() => [
+  /// The message's one uploaded file, sent as the `attachments` field.
+  List<MessageAttachment> outgoing() => [
         for (final a in items)
-          if (a.pastedText case final pasted?)
-            pastedTextBlock(pasted)
-          else if (a.remotePath != null)
-            a.isImage
-                ? '[attached image — call view_image on this exact path to see it: ${a.remotePath}]'
-                : '[attached file — read it at this exact path: ${a.remotePath}]',
-      ];
+          if (a.pastedText == null && a.remotePath != null)
+            MessageAttachment.local(a.remotePath!, name: a.name),
+      ].take(1).toList();
 
-  String appendMarkers(String text) {
+  /// [text] with pasted blocks inline; files ride [outgoing], not the body.
+  String bodyWith(String text) {
     final trimmed = text.trim();
-    final m = markers();
-    if (m.isEmpty) return trimmed;
-    return trimmed.isEmpty ? m.join('\n\n') : '$trimmed\n\n${m.join('\n\n')}';
+    final pasted = [
+      for (final a in items)
+        if (a.pastedText case final p?) pastedTextBlock(p),
+    ];
+    if (pasted.isEmpty) return trimmed;
+    final joined = pasted.join('\n\n');
+    return trimmed.isEmpty ? joined : '$trimmed\n\n$joined';
   }
 
   Widget buildBar(BuildContext context,

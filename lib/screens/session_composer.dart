@@ -77,16 +77,21 @@ extension _SessionScreenComposerExt on _SessionScreenState {
 
     final running = _state?.status == 'running';
     if (!running && !await _resolveCold()) return;
-    // Reference each upload by its exact path so the agent reads it this turn.
-    final markers = ready.map((a) => a.marker).join('\n');
-    final msg = markers.isEmpty ? t : (t.isEmpty ? markers : '$t\n\n$markers');
+    final (:body, :files) = _outgoing(t, ready);
+    final wire = {
+      if (files.isNotEmpty) 'attachments': [for (final f in files) f.toSend()],
+    };
+    // The daemon appends each file's marker; local rows show that same text
+    // so the echo replaces them.
+    final msg =
+        [if (body.isNotEmpty) body, for (final f in files) f.marker].join('\n\n');
     final nonce = _nextNonce();
     _setState(() {
       if (running && steer) {
         // Steer rides the queue: hold it, then pull it into the turn at once.
-        final item = QueuedInput(id: _nextNonce(), text: msg);
+        final item = QueuedInput(id: _nextNonce(), text: body);
         _queueHidden.add(item.id);
-        _send({'kind': 'queue', 'value': item, 'nonce': nonce});
+        _send({'kind': 'queue', 'value': item, 'nonce': nonce, ...wire});
         final steerNonce = _nextNonce();
         _trackPending(msg, steerNonce);
         _send({'kind': 'steer_queued', 'value': item.id, 'nonce': steerNonce});
@@ -97,9 +102,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             _userEchoCount(_state?.events ?? const []);
         _optimisticQueuedNonce[item.id] = nonce;
         _optimisticQueued.add(item);
-        _send({'kind': 'queue', 'value': item, 'nonce': nonce});
+        _send({
+          'kind': 'queue',
+          'value': QueuedInput(id: item.id, text: body),
+          'nonce': nonce,
+          ...wire,
+        });
       } else {
-        _send({'kind': 'user_message', 'value': msg, 'nonce': nonce},
+        _send({'kind': 'user_message', 'value': body, 'nonce': nonce, ...wire},
             tracked: true);
         _trackPending(msg, nonce); // faint bubble until daemon echoes it
       }
@@ -151,9 +161,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     List<_Attachment> ready,
   ) async {
     if (text.isEmpty && ready.isEmpty) return;
-    final markers = ready.map((a) => a.marker).join('\n');
-    final body =
-        markers.isEmpty ? text : (text.isEmpty ? markers : '$text\n\n$markers');
+    final (:body, :files) = _outgoing(text, ready);
     final name = _recipientAgentName ?? agentId;
     _setState(() {
       _recipientAgentId = null;
@@ -166,6 +174,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         toAgentId: agentId,
         body: body,
         idempotencyKey: _nextNonce(),
+        attachments: files,
         // Ask FROM this session, so the agent's reply comes back here rather
         // than only into its own inbox. Without it the exchange is one-way from
         // the session's point of view: nothing here records what was asked.
@@ -180,6 +189,22 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _input.text = body;
       _toast('$e');
     }
+  }
+
+  /// [text] with pasted blocks inline, and the one uploaded file that rides
+  /// the `attachments` field.
+  ({String body, List<MessageAttachment> files}) _outgoing(
+      String text, List<_Attachment> ready) {
+    final body = [
+      if (text.isNotEmpty) text,
+      for (final a in ready)
+        if (a.pastedText case final p?) pastedTextBlock(p),
+    ].join('\n\n');
+    final files = [
+      for (final a in ready)
+        if (a.file case final f?) f,
+    ].take(1).toList();
+    return (body: body, files: files);
   }
 
   bool _isImageName(String n) {
@@ -422,24 +447,16 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   // surface as AttachmentPill beside the text — same as a real Bubble.
   String _queuedText(String m) => hideAttachmentMarkers(m);
 
-  // The marker reads "— call view_image on this exact path to see it: <path>".
   List<String> _queuedImagePaths(String m) => [
-        for (final x in RegExp(r'\[attached image —([^\]]*)\]').allMatches(m))
-          if (_markerPath(x.group(1) ?? '') case final p when p.isNotEmpty) p
+        for (final a in parseAttachmentMarkers(m))
+          if (a.isImage) a.path
       ];
 
-  String _markerPath(String body) {
-    final i = body.lastIndexOf(': ');
-    return (i < 0 ? body : body.substring(i + 2)).trim();
-  }
-
   (int audio, int images, int files) _queuedAttachCounts(String m) {
-    final matches =
-        RegExp(r'\[attached (image|file) —([^\]]*)\]').allMatches(m);
-    final audio =
-        matches.where((x) => isAudioAttachmentPath(x.group(2) ?? '')).length;
-    final images = matches.where((x) => x.group(1) == 'image').length;
-    return (audio, images, matches.length - images - audio);
+    final items = parseAttachmentMarkers(m);
+    final audio = items.where((a) => a.isAudio).length;
+    final images = items.where((a) => a.isImage).length;
+    return (audio, images, items.length - images - audio);
   }
 
   void _toast(String m) {

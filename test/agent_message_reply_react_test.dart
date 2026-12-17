@@ -100,6 +100,7 @@ class _FakeClient extends DaemonClient {
     String? replyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     sent.add({
       'to': toAgentId,

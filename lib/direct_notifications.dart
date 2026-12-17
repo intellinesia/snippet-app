@@ -10,6 +10,7 @@ import 'models.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
 import 'platform.dart';
+import 'markdown_preview.dart';
 
 /// Agent chats with you, as notifications and unread counts.
 ///
@@ -122,7 +123,9 @@ Future<void> _sync(
         await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 5);
     final last = page.events.where((e) => !isUnsentEvent(e)).lastOrNull;
     if (last == null || last.actorKind == 'human') continue;
-    final text = '${last.payload['body'] ?? ''}'.trim();
+    final text = describeAttachments('${last.payload['body'] ?? ''}',
+            field: last.payload['attachments'])
+        .trim();
     if (text.isEmpty) continue;
     final name = t.title.trim().isEmpty ? t.peerId : t.title.trim();
     final payload = {

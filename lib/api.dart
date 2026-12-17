@@ -18,9 +18,11 @@ import 'mochi.dart';
 import 'models.dart';
 import 'wake_models.dart';
 import 'open_threads/open_thread.dart';
+import 'chat/attachment_model.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
+export 'chat/attachment_model.dart';
 export 'reach_models.dart';
 export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
@@ -2153,6 +2155,7 @@ class DaemonClient {
     String? replyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     final payload = <String, dynamic>{
       'from_kind': fromKind,
@@ -2160,6 +2163,8 @@ class DaemonClient {
       'to_kind': 'agent',
       'to_id': toAgentId,
       'body': body,
+      if (attachments.isNotEmpty)
+        'attachments': [for (final a in attachments) a.toSend()],
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2353,12 +2358,15 @@ class DaemonClient {
     required String body,
     String? idempotencyKey,
     List<String> to = const [],
+    List<MessageAttachment> attachments = const [],
   }) async {
     final payload = <String, dynamic>{
       'actor_kind': actorKind,
       'actor_id': actorId,
       'body': body,
       if (to.isNotEmpty) 'to': to,
+      if (attachments.isNotEmpty)
+        'attachments': [for (final a in attachments) a.toSend()],
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2496,12 +2504,15 @@ class DaemonClient {
     String? inReplyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     final r = await _post(
       _uri('/groups/${Uri.encodeComponent(id)}/post'),
       headers: _json,
       body: jsonEncode({
         'body': body,
+        if (attachments.isNotEmpty)
+          'attachments': [for (final a in attachments) a.toSend()],
         if (mentions != null && mentions.isNotEmpty) 'mentions': mentions,
         if (inReplyTo != null && inReplyTo.isNotEmpty) 'in_reply_to': inReplyTo,
         if (reaction != null && reaction.isNotEmpty) 'reaction': reaction,

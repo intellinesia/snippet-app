@@ -123,14 +123,16 @@ class _HomeComposerState extends State<HomeComposer> {
       if (mounted) toast(context, 'Please wait for attachments to upload');
       return;
     }
-    final body = _attachments.appendMarkers(_input.text);
-    if (body.isEmpty) return;
+    final body = _attachments.bodyWith(_input.text);
+    final files = _attachments.outgoing();
+    if (body.isEmpty && files.isEmpty) return;
     setState(() => _sending = true);
     try {
       await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
         body: body,
         idempotencyKey: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        attachments: files,
       );
       _input.clear();
       _attachments.clear();

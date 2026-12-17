@@ -586,7 +586,8 @@ class _ForwardedBlock extends StatelessWidget {
                   for (final a in attachments) ...[
                     const SizedBox(height: 4),
                     QuotedReplyLine(
-                      text: a.path.isEmpty ? 'Attachment' : baseName(a.path),
+                      text: a.name ??
+                          (a.path.isEmpty ? 'Attachment' : baseName(a.path)),
                       author:
                           a.kind == MediaKind.image ? 'Image' : 'Attachment',
                       mine: mine,
@@ -621,11 +622,15 @@ class ChatMessageBody extends StatelessWidget {
     this.showAttachments = true,
     this.softLineBreak = false,
     this.forwarded,
+    this.attachments,
   });
 
   final DaemonClient client;
   final String body;
   final bool mine;
+
+  /// The event's `attachments` field; null or empty reads [body] markers.
+  final Object? attachments;
 
   /// Rewrites the visible text before it is rendered, e.g. to bold mentions.
   final String Function(String text)? markdown;
@@ -644,7 +649,9 @@ class ChatMessageBody extends StatelessWidget {
     final (pasted, text) = splitPastedBlocks(body);
     final shown = normalizeLiteralNewlines(hideAttachmentMarkers(text));
     final attachments =
-        showAttachments ? parseSentAttachments(body) : const <SentAttachment>[];
+        showAttachments
+            ? parseSentAttachments(body, field: this.attachments)
+            : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
     final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
@@ -728,6 +735,7 @@ class ChatMessageBody extends StatelessWidget {
             SentAttachmentMedia(
               client: client,
               text: body,
+              attachments: this.attachments,
               crossAxisAlignment:
                   mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             ),
@@ -775,12 +783,16 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.wrapText,
     this.softLineBreak = false,
     this.forwarded,
+    this.attachments,
   });
 
   final DaemonClient client;
   final String body;
   final bool mine;
   final String Function(String text)? markdown;
+
+  /// The event's `attachments` field; null or empty reads [body] markers.
+  final Object? attachments;
 
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
@@ -806,10 +818,13 @@ class ChatMessageWithAttachments extends StatelessWidget {
       return wrapText?.call(child) ?? child;
     }
 
-    if (!SentAttachmentMedia.hasAttachments(body)) return wrappedText();
+    if (!SentAttachmentMedia.hasAttachments(body, field: attachments)) {
+      return wrappedText();
+    }
     final media = SentAttachmentMedia(
       client: client,
       text: body,
+      attachments: attachments,
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     );

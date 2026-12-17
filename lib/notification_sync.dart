@@ -16,6 +16,7 @@ import 'notification_inbox.dart';
 import 'notifications.dart';
 import 'store.dart';
 import 'platform.dart';
+import 'markdown_preview.dart';
 
 class ForegroundNotificationQueue {
   final _controller =
@@ -178,7 +179,8 @@ Future<void> presentNotifications(Instance instance, NotificationInbox inbox,
         final content = notificationContent(instance, event);
         MacosNotch.showNotification(
           title: payload['title']?.toString() ?? content.head,
-          subtitle: payload['body']?.toString() ?? content.body,
+          subtitle: describeAttachments(
+              payload['body']?.toString() ?? content.body),
           kind: payload['kind']?.toString() ?? '',
           payload: payload,
         );

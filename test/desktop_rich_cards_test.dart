@@ -61,6 +61,23 @@ void main() {
   });
 
   desktopTestWidgets(
+      'voice row shows no duration placeholder and keeps its width', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(900, 700);
+    await t.pumpWidget(_shell(const Align(
+        alignment: Alignment.centerLeft,
+        child: DesktopVoiceNoteRow(durationLabel: ''))));
+    final before = t.getSize(find.byType(DesktopVoiceNoteRow)).width;
+    expect(find.text('--:--'), findsNothing);
+    await t.pumpWidget(_shell(const Align(
+        alignment: Alignment.centerLeft,
+        child: DesktopVoiceNoteRow(durationLabel: '0:12'))));
+    expect(t.getSize(find.byType(DesktopVoiceNoteRow)).width, before);
+    expect(t.takeException(), isNull);
+  });
+
+  desktopTestWidgets(
       'desktop draft card exposes use and dismiss 28-point actions', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     t.view.devicePixelRatio = 1;

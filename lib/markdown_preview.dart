@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import 'chat/attachment_model.dart';
 import 'theme.dart';
 
 final _fence = RegExp(r'```[^\n]*\n?');
@@ -26,23 +27,26 @@ String _count(int n, String one, String many) => n == 1 ? one : '$n $many';
 /// Daemon attachment and transcript markers as short labels
 /// ("Voice note · …", "Photo", "File report.pdf"). With [labels] false the
 /// markers are dropped and the labels only stand in for an empty text.
-String describeAttachments(String raw, {bool labels = true}) {
-  if (!raw.contains('[attached ') && !raw.contains('[Audio transcri')) {
+/// [field] is the message's `attachments` field; markers stand in without it.
+String describeAttachments(String raw,
+    {bool labels = true, Object? field}) {
+  final listed = MessageAttachment.listFrom(field);
+  if (listed.isEmpty &&
+      !raw.contains('[attached ') &&
+      !raw.contains('[Audio transcri')) {
     return raw;
   }
-  var images = 0, voice = 0;
-  final files = <String>[];
-  for (final m in _attach.allMatches(raw)) {
-    final path = m[2] ?? '';
-    if (m[1] == 'image') {
-      images++;
-    } else if (_audioExt.hasMatch(path)) {
-      voice++;
-    } else {
-      files.add(path.split('/').last);
-    }
-  }
-  final cut = _attachCut.firstMatch(raw);
+  final items = listed.isNotEmpty ? listed : parseAttachmentMarkers(raw);
+  bool voiceNote(MessageAttachment a) =>
+      a.isAudio || (!a.isImage && _audioExt.hasMatch(a.path));
+  var images = items.where((a) => a.isImage).length;
+  var voice = items.where(voiceNote).length;
+  final files = [
+    for (final a in items)
+      if (!a.isImage && !voiceNote(a)) a.name,
+  ];
+  // A marker cut off by a preview limit; the field already lists it.
+  final cut = listed.isEmpty ? _attachCut.firstMatch(raw) : null;
   if (cut != null) {
     if (cut[1] == 'image') {
       images++;

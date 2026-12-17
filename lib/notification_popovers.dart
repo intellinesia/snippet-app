@@ -22,6 +22,7 @@ import 'vault_approval_sheet.dart';
 import 'screens/phone_tool_bar.dart' show PhoneBar;
 import 'screens/shell_frame.dart' show kShellTabStripHeight;
 import 'session_quick_send.dart' show resolveInstanceForPayload;
+import 'markdown_preview.dart';
 
 class NotificationPopovers extends StatefulWidget {
   const NotificationPopovers(
@@ -170,7 +171,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
           _ => '',
         },
     };
-    final body = payload['body']?.toString().trim() ?? '';
+    final body = describeAttachments(payload['body']?.toString() ?? '').trim();
     return body.isEmpty ? label : (label.isEmpty ? body : '$label · $body');
   }
 

@@ -73,6 +73,7 @@ class _Client extends DaemonClient {
     String? replyTo,
     String? reaction,
     bool remove = false,
+    List<MessageAttachment> attachments = const [],
   }) async {
     final ev = _ev('srv-1', 2, 'human', body, key: 'server-chose-this');
     page = DirectThreadPage(events: [...page.events, ev], deliveries: const {});

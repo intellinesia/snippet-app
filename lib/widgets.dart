@@ -2145,10 +2145,14 @@ class Bubble extends StatelessWidget {
 
   /// Phone: an agent reply read without a bubble, at the full content width.
   final bool plain;
+
+  /// The event's `attachments` field; null or empty reads [text] markers.
+  final Object? attachments;
   const Bubble({
     super.key,
     required this.mine,
     required this.text,
+    this.attachments,
     this.plain = false,
     this.selectable = true,
     this.onLongPress,
@@ -2158,7 +2162,7 @@ class Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     final (pasted, body) = splitPastedBlocks(text);
-    final matches = _attachMarkerRe.allMatches(body).toList();
+    final items = messageAttachments(attachments, body);
     final transcripts = audioTranscriptItems(body);
     final shown = hideAttachmentMarkers(body);
     final pastedCards = [
@@ -2168,11 +2172,9 @@ class Bubble extends StatelessWidget {
           child: PastedTextCard(text: block),
         ),
     ];
-    final audio = matches
-        .where((m) => isAudioAttachmentPath(m.group(2) ?? ''))
-        .length;
-    final images = matches.where((m) => m.group(1) == 'image').length;
-    final files = matches.length - images - audio;
+    final audio = items.where((a) => a.isAudio).length;
+    final images = items.where((a) => a.isImage).length;
+    final files = items.length - images - audio;
     Widget buildMarkdown(
       String raw, {
       required MarkdownStyleSheet styleSheet,
@@ -2407,11 +2409,14 @@ extension on Bubble {
     DaemonClient client,
     List<AudioTranscriptItem> transcripts,
   ) {
-    if (!SentAttachmentMedia.hasAttachments(text)) return const [];
+    if (!SentAttachmentMedia.hasAttachments(text, field: attachments)) {
+      return const [];
+    }
     return [
       SentAttachmentMedia(
         client: client,
         text: text,
+        attachments: attachments,
         crossAxisAlignment: CrossAxisAlignment.end,
       ),
     ];
