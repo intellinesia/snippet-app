@@ -203,10 +203,12 @@ class AppPopoverAnchor {
 
 /// Where a popover of [child] size goes in a [size] overlay: under (or above)
 /// The anchor, flipping when the preferred side lacks room, clamped on screen.
-Offset popoverPosition(AppPopoverAnchor anchor, Size size, Size child) {
+/// [topReserve] is window chrome an upward menu must not cover (the title strip).
+Offset popoverPosition(AppPopoverAnchor anchor, Size size, Size child,
+    {double topReserve = 0}) {
   const gap = 6.0, edge = 8.0;
   final spaceBelow = size.height - anchor.vertical.bottom - gap - edge;
-  final spaceAbove = anchor.vertical.top - gap - edge;
+  final spaceAbove = anchor.vertical.top - gap - edge - topReserve;
   final below = anchor.below
       ? (spaceBelow >= child.height || spaceBelow >= spaceAbove)
       : !(spaceAbove >= child.height || spaceAbove >= spaceBelow);
@@ -230,9 +232,13 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
   static const _gap = 6.0;
   static const _edge = 8.0;
 
+  // Desktop: the 40 pt window title strip is chrome, never room for a menu.
+  static double get _topReserve => kMobile ? 0 : 40;
+
   double _spaceBelow(Size s) =>
       s.height - anchor.vertical.bottom - _gap - _edge;
-  double _spaceAbove(Size s) => anchor.vertical.top - _gap - _edge;
+  double _spaceAbove(Size s) =>
+      anchor.vertical.top - _gap - _edge - _topReserve;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints c) {
@@ -252,7 +258,7 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size child) =>
-      popoverPosition(anchor, size, child);
+      popoverPosition(anchor, size, child, topReserve: _topReserve);
 
   @override
   bool shouldRelayout(_PopoverLayout old) =>

@@ -13,6 +13,7 @@ import 'notification_popovers.dart';
 import 'android_reconciliation.dart';
 import 'platform.dart';
 import 'screens/adaptive_home.dart';
+import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'response_cache.dart';
@@ -54,6 +55,7 @@ void main() async {
   try {
     await ThemeManager.instance.init();
   } catch (_) {}
+  await TextSize.instance.load();
   await Drafts.instance.init();
   await Pins.instance.load();
   try {
@@ -142,7 +144,8 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
       builder: (context, child) => _StatusBarStyle(
         child: NotificationPopovers(
           navigatorKey: navigatorKey,
-          child: AmbientEdgeGlow(child: child ?? const SizedBox.shrink()),
+          child: TextSizeScope(
+              child: AmbientEdgeGlow(child: child ?? const SizedBox.shrink())),
         ),
       ),
       home: widget.home ?? const AdaptiveHome(),

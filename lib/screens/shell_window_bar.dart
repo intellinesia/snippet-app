@@ -226,6 +226,16 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                         const SizedBox(width: 6),
                         marker,
                       ],
+                      // A stopped run says so beside the title it belongs to.
+                      if (widget.status == 'failed' ||
+                          widget.status == 'error') ...[
+                        const SizedBox(width: 6),
+                        Text('Failed',
+                            key: const ValueKey('tab-status-failed'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: sans(PaneRow.label, color: AppColors.fg2)),
+                      ],
                     ]),
                   ),
                   if (closable)

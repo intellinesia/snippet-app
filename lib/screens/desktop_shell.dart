@@ -67,6 +67,7 @@ import 'open_threads_screen.dart';
 import 'wakes_screen.dart';
 import 'workspace_tab.dart';
 import 'settings_overlay.dart';
+import 'mac_menu_bar.dart';
 import 'file_changes.dart' show sessionChangeSteps;
 import '../tool_activity.dart' show fileChanges;
 import 'pane_add_menu.dart';
@@ -182,7 +183,7 @@ class _DesktopShellState extends State<DesktopShell>
   String? _statusForTab(_ShellTab t) {
     final live = _macSessionStatuses[t.key];
     if (live != null) {
-      return sessionDisplayStatus(live.state, live.running);
+      return sessionTabStatus(live.state, live.running);
     }
     for (final s in _sessions ?? const <SessionInfo>[]) {
       if (s.id == t.sessionId) return s.status;
@@ -265,6 +266,10 @@ class _DesktopShellState extends State<DesktopShell>
   bool _sidebarHidden = false;
   bool _settingsOpen = false;
   bool _paletteOpen = false;
+
+  /// The active chat column's width, so the window strip's panel toggle can
+  /// tell docked from floating while the chat draws no pane row.
+  final ValueNotifier<double> _chatWidth = ValueNotifier(0);
 
   /// The user's dragged width; null follows [sidebarWidthFor] the window.
   double? _sidebarWidthPref;
@@ -577,6 +582,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   void dispose() {
+    _chatWidth.dispose();
     for (final tab in _rightTabs) {
       tab.request?.complete();
     }
@@ -1935,6 +1941,22 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) return _buildShell(context);
+    return MacMenuBar(
+      onSettings: () {
+        if (!_settingsOpen) _openShellSettings();
+      },
+      onNewChat: _newSessionFlow,
+      onNewTab: _newSessionFlow,
+      onCloseTab: _closeActiveTab,
+      onToggleSidebar: _toggleSidebar,
+      sidebarHidden: _sidebarHidden,
+      onShortcuts: _showDesktopShortcuts,
+      child: _buildShell(context),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
     final openAgent = _activeTab?.readout?.agent?.id;
     if (openAgentTab.value != openAgent) {
       WidgetsBinding.instance.addPostFrameCallback(

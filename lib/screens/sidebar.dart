@@ -1500,7 +1500,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       // Plus and more; search and filter live under more.
       moreTooltip: 'Search and filter',
       moreBuilder: (ctx) async {
-        final pick = await showAppMenu<String>(context, anchor: ctx, items: [
+        final pick = await showAppMenu<String>(context,
+            anchor: ctx, below: true, alignEnd: true, items: [
           appMenuItem(value: 'search', icon: 'search', label: 'Search agents'),
           appMenuItem(
               value: 'filter',

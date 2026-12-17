@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'needs_you.dart';
 
 class SessionStatusUpdates {
   int _revision = 0;
@@ -24,3 +25,12 @@ class SessionStatusUpdates {
 
 String sessionDisplayStatus(HarnessState? state, bool running) =>
     running ? 'running' : (state?.status ?? 'idle');
+
+/// A tab's status: [sessionDisplayStatus], plus `failed` once the transcript
+/// stopped at a model error, which the daemon still reports as idle.
+String sessionTabStatus(HarnessState? state, bool running) {
+  final status = sessionDisplayStatus(state, running);
+  if (running || state == null || state.pendingQuestion != null) return status;
+  if (sessionStoppedStatus(status)) return status;
+  return transcriptStoppedAtError(state.events) ? 'failed' : status;
+}
