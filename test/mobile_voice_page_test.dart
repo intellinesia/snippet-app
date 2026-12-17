@@ -19,8 +19,8 @@ class _FakeAmbientController extends ChangeNotifier implements AmbientControl {
     AmbientStatus status = const AmbientStatus(running: true),
     this.supportsMute = false,
     bool muted = false,
-  }) : _status = status,
-       _muted = muted;
+  })  : _status = status,
+        _muted = muted;
 
   AmbientStatus _status;
   @override
@@ -68,7 +68,7 @@ class _FakeAmbientController extends ChangeNotifier implements AmbientControl {
 
 void main() {
   testWidgets(
-    'MobileVoicePage renders idle controller state and chevron-down pops',
+    'MobileVoicePage renders saved history without live capture and back pops',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.devicePixelRatio = 1;
@@ -94,7 +94,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(MobileVoicePage), findsOneWidget);
-        expect(find.text('Off'), findsOneWidget);
+        expect(find.text('Saved voice history'), findsOneWidget);
         expect(find.text('Listening'), findsNothing);
         expect(find.byKey(const ValueKey('ambient-circles')), findsOneWidget);
         expect(find.byType(BarIcon).first, findsOneWidget);

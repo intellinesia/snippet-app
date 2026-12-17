@@ -12,9 +12,16 @@ import 'passive_native.dart';
 
 /// Temporary, foreground-only entry point for exercising passive live input.
 class PassiveVoiceSettings extends StatefulWidget {
-  const PassiveVoiceSettings({super.key, required this.client});
+  const PassiveVoiceSettings({
+    super.key,
+    required this.client,
+    this.captureFactory = nativePassiveCapture,
+  });
 
   final DaemonClient client;
+
+  @visibleForTesting
+  final PassiveCaptureController Function(DaemonClient) captureFactory;
 
   @override
   State<PassiveVoiceSettings> createState() => _PassiveVoiceSettingsState();
@@ -72,7 +79,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
           !caps.supportsPassiveInput) {
         return;
       }
-      final capture = nativePassiveCapture(client);
+      final capture = widget.captureFactory(client);
       _sub = capture.statuses.listen((_) {
         if (mounted && identical(_capture, capture)) setState(() {});
       });
