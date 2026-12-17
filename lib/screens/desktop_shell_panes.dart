@@ -1190,6 +1190,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     }
     final c = _client;
     if (c == null) return;
+    _closeDrawer();
     _settingsOpen = true;
     showSettings(
       context,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../platform.dart';
+import '../theme.dart';
 import 'shell_components.dart';
 import 'shell_models.dart';
 import 'shell_welcome.dart';
@@ -27,7 +28,8 @@ class MainPaneView extends StatelessWidget {
   final int activeIndex;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
-  final Widget Function(ShellTab tab, bool primary, bool visible) tabBodyBuilder;
+  final Widget Function(ShellTab tab, bool primary, bool visible)
+      tabBodyBuilder;
   final Widget welcomeView;
   final Widget recentPlaceholder;
   final Widget? tabStrip;
@@ -45,49 +47,56 @@ class MainPaneView extends StatelessWidget {
       // Narrow desktop keeps its local strip because the sidebar is a drawer.
       if (!kMacOS && tabStrip != null) tabStrip!,
       Expanded(
-        // Pane-scoped MediaQuery so window-width sizing (chat bubbles) fits the pane.
-        child: LayoutBuilder(builder: (ctx, c) {
-          final mq = MediaQuery.of(ctx);
-          return MediaQuery(
-            data: mq.copyWith(size: Size(c.maxWidth, c.maxHeight)),
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                // Disconnect the old session's TextField as soon as a horizontal
-                // page swipe starts. Waiting for onPageChanged leaves the old
-                // field as the platform text-input client during the gesture.
-                if (notification is ScrollStartNotification &&
-                    notification.metrics.axis == Axis.horizontal) {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                }
-                return false;
-              },
-              child: PageView.builder(
-                controller: pageController,
-                physics: kMobile ? null : const NeverScrollableScrollPhysics(),
-                itemCount: tabs.length,
-                onPageChanged: (i) {
-                  // PageView keeps each session mounted. Remove focus from the
-                  // old composer before changing the active page so the platform
-                  // text-input client cannot remain attached to the previous
-                  // session after a swipe.
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  onPageChanged(i);
+        // The reading panel fill, as in the wide layout: pages on the chrome
+        // tone lose their own surfaces (the light sent bubble went 1.00:1).
+        child: ColoredBox(
+          color: kMobile ? Colors.transparent : AppColors.panelFill,
+          // Pane-scoped MediaQuery so window-width sizing (chat bubbles) fits the pane.
+          child: LayoutBuilder(builder: (ctx, c) {
+            final mq = MediaQuery.of(ctx);
+            return MediaQuery(
+              data: mq.copyWith(size: Size(c.maxWidth, c.maxHeight)),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  // Disconnect the old session's TextField as soon as a horizontal
+                  // page swipe starts. Waiting for onPageChanged leaves the old
+                  // field as the platform text-input client during the gesture.
+                  if (notification is ScrollStartNotification &&
+                      notification.metrics.axis == Axis.horizontal) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                  }
+                  return false;
                 },
-                itemBuilder: (_, i) {
-                  final t = tabs[i];
-                  return ShellKeepAlive(
-                    key: ValueKey(t.key),
-                    keep: t.isLead || i == activeIndex,
-                    // Same body builder as the split panes, so a terminal
-                    // or a diff renders identically whether it is in a pane or
-                    // the narrow single-column layout.
-                    child: tabBodyBuilder(t, i == activeIndex, i == activeIndex),
-                  );
-                },
+                child: PageView.builder(
+                  controller: pageController,
+                  physics:
+                      kMobile ? null : const NeverScrollableScrollPhysics(),
+                  itemCount: tabs.length,
+                  onPageChanged: (i) {
+                    // PageView keeps each session mounted. Remove focus from the
+                    // old composer before changing the active page so the platform
+                    // text-input client cannot remain attached to the previous
+                    // session after a swipe.
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    onPageChanged(i);
+                  },
+                  itemBuilder: (_, i) {
+                    final t = tabs[i];
+                    return ShellKeepAlive(
+                      key: ValueKey(t.key),
+                      keep: t.isLead || i == activeIndex,
+                      // Same body builder as the split panes, so a terminal
+                      // or a diff renders identically whether it is in a pane or
+                      // the narrow single-column layout.
+                      child:
+                          tabBodyBuilder(t, i == activeIndex, i == activeIndex),
+                    );
+                  },
+                ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
+        ),
       ),
     ]);
   }
