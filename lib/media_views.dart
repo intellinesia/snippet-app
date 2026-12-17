@@ -958,7 +958,7 @@ class _VoiceNoteState extends State<VoiceNote> {
     final active = _playing || _position > Duration.zero;
     final time = _error ??
         (_duration == Duration.zero
-            ? (active ? _clock(_position) : '--:--')
+            ? (active ? _clock(_position) : '')
             : active && _position > Duration.zero
                 ? '${_clock(_position)} / ${_clock(_duration)}'
                 : _clock(_duration));
@@ -1037,9 +1037,20 @@ class _VoiceNoteState extends State<VoiceNote> {
             }),
           ),
           const SizedBox(width: 8),
-          Text(time,
-              maxLines: 1,
-              style: sans(13, tabular: true, color: AppColors.fg2)),
+          // The hidden 0:00 holds the slot so a late duration does not reflow the wave.
+          Stack(alignment: Alignment.centerRight, children: [
+            ExcludeSemantics(
+              child: Visibility.maintain(
+                visible: false,
+                child: Text('0:00',
+                    maxLines: 1,
+                    style: sans(13, tabular: true, color: AppColors.fg2)),
+              ),
+            ),
+            Text(time,
+                maxLines: 1,
+                style: sans(13, tabular: true, color: AppColors.fg2)),
+          ]),
           const SizedBox(width: 12),
         ],
       ]),
@@ -1063,7 +1074,7 @@ class _VoiceNoteState extends State<VoiceNote> {
                       ? DesktopVoiceNoteState.paused
                       : DesktopVoiceNoteState.idle;
       final duration = _duration == Duration.zero
-          ? (active ? _clock(_position) : '--:--')
+          ? (active ? _clock(_position) : '')
           : _clock(active ? _position : _duration);
       return Column(
         mainAxisSize: MainAxisSize.min,

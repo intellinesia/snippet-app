@@ -320,8 +320,18 @@ class DesktopVoiceNoteRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(durationLabel,
-                style: sans(12, tabular: true, color: AppColors.fg2)),
+            // Empty until the duration is known; the hidden 0:00 holds the slot.
+            Stack(alignment: Alignment.centerLeft, children: [
+              ExcludeSemantics(
+                child: Visibility.maintain(
+                  visible: false,
+                  child: Text('0:00',
+                      style: sans(12, tabular: true, color: AppColors.fg2)),
+                ),
+              ),
+              Text(durationLabel,
+                  style: sans(12, tabular: true, color: AppColors.fg2)),
+            ]),
           ],
         ],
       ),
