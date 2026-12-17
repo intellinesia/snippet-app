@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../mobile_kit.dart' show MkSearchInput;
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -103,28 +104,29 @@ class MemorySearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final phone = kMobile;
+    // On the page from the start, so it never takes focus by itself.
+    if (kMobile) {
+      return MkSearchInput(controller: controller, hint: 'Search memory');
+    }
     return Container(
-      height: phone ? 48 : 32,
+      height: 32,
       decoration: BoxDecoration(
-        color: phone ? AppColors.surface2 : AppColors.surface1,
-        borderRadius: BorderRadius.circular(phone ? 24 : R.md),
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.md),
       ),
-      padding: EdgeInsets.symmetric(horizontal: phone ? 16 : S.of(10)),
+      padding: EdgeInsets.symmetric(horizontal: S.of(10)),
       child: Row(children: [
-        AppIcon('search',
-            size: phone ? 18 : 13, color: AppColors.fg3),
-        SizedBox(width: phone ? 10 : S.s8),
+        AppIcon('search', size: 13, color: AppColors.fg3),
+        SizedBox(width: S.s8),
         Expanded(
           child: TextField(
             controller: controller,
-            style: sans(phone ? 15 : 13, color: AppColors.fg1),
+            style: sans(13, color: AppColors.fg1),
             decoration: InputDecoration(
               isCollapsed: true,
               border: InputBorder.none,
               hintText: 'Search memory',
-              hintStyle:
-                  sans(phone ? 15 : 13, color: AppColors.fg3),
+              hintStyle: sans(13, color: AppColors.fg3),
             ),
           ),
         ),

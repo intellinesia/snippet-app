@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../mobile_kit.dart' show MkSearchNoResults;
 import '../models.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -306,6 +307,11 @@ class _DeskMemoryViewState extends State<DeskMemoryView> {
               ? _historyList()
               : _loading
                   ? const Center(child: Spinner(size: 16))
+                  : shown.isEmpty && q.isNotEmpty && kMobile
+                      ? Align(
+                          alignment: Alignment.topLeft,
+                          child: MkSearchNoResults(_search.text,
+                              padding: EdgeInsets.fromLTRB(side, S.s8, side, 0)))
                   : shown.isEmpty
                       ? Padding(
                           padding: EdgeInsets.all(S.s24),

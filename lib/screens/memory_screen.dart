@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../mobile_kit.dart' show MkFilter, MkFilterGroup;
+import '../mobile_kit.dart' show MkFilter, MkFilterGroup, MkSearchNoResults;
 import '../mochi.dart';
 import '../models.dart';
 import '../motion.dart';
@@ -821,8 +821,8 @@ class _ScopeViewState extends State<_ScopeView> {
         if (shown.isEmpty)
           q.isEmpty
               ? EmptyRow(_emptyBody(), mood: EmptyMood.fresh)
-              : EmptyRow('No entries match \u201c$q\u201d.',
-                  mood: EmptyMood.search),
+              : MkSearchNoResults(q,
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 14)),
         if (topics.isNotEmpty)
           SettingsGroup(header: 'Topics', children: [
             for (final e in topics)
