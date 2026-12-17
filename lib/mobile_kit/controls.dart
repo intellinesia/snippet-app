@@ -6,7 +6,6 @@ import '../glass.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../toast_avoid.dart';
 import '../widgets.dart';
 import 'tokens.dart';
 
@@ -542,53 +541,6 @@ class MkIconTap extends StatelessWidget {
               child: Center(
                   child: AppIcon(icon,
                       size: kAndroidLook ? 22 : 19, color: AppColors.fg1))),
-        ),
-      );
-}
-
-/// The list search field under a large title: s2, no outline, search glyph.
-class MkSearchField extends StatelessWidget {
-  const MkSearchField(
-      {super.key,
-      required this.controller,
-      required this.hint,
-      required this.onChanged,
-      this.autofocus = true});
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) => ToastAvoid(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : MK.gutter, 8,
-              kAndroidLook ? 16 : MK.gutter, 0),
-          child: TextField(
-            controller: controller,
-            autofocus: autofocus,
-            onChanged: onChanged,
-            style: sans(15, color: AppColors.fg1),
-            cursorColor: AppColors.fg1,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: AppColors.surface2,
-              prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
-                child: AppIcon('search', size: 16, color: AppColors.fg3),
-              ),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 36, minHeight: 20),
-              hintText: hint,
-              hintStyle: sans(15, color: AppColors.fg3),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(kAndroidLook ? 28 : 12),
-                  borderSide: BorderSide.none),
-            ),
-          ),
         ),
       );
 }
