@@ -276,8 +276,9 @@ final _quiet = _palette(
   accentFg: const Color(0xFF121211),
   fg1: const Color(0xFFEDEDEA),
   fg2: const Color(0xFFB5B5B0),
-  fg3: const Color(0xFF93938D),
-  fg4: const Color(0xFF8E8E88),
+  // fg3/fg4 clear 4.5:1 on surface3 (4.99/4.81); warm tint kept.
+  fg3: const Color(0xFF9B9B91),
+  fg4: const Color(0xFF98988E),
   ok: const Color(0xFFB5B5B0),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
@@ -305,9 +306,10 @@ final _quietDesk = _palette(
   fg2: const Color(0xFFA6A6A6),
   // fg3 and fg4 both failed AA on desktop surfaces (3.95/2.15 worst); fg4
   // cannot pass 4.5 while staying dimmer than the old fg3, so the ladder
-  // moves together and keeps its separation: fg2 7.4 > fg3 5.8 > fg4 4.8.
+  // moves together and keeps its separation. fg4 is lifted again so it clears
+  // 4.5 on surface3 too (fg3 5.05, fg4 4.67).
   fg3: const Color(0xFF929292),
-  fg4: const Color(0xFF848484),
+  fg4: const Color(0xFF8C8C8C),
   // Quiet is neutral plus amber: ok tracks fg2 like the other quiet themes
   // instead of green.
   ok: const Color(0xFFA6A6A6),
@@ -332,8 +334,9 @@ final _quietLight = _palette(
   accentFg: const Color(0xFFFFFFFF),
   fg1: const Color(0xFF1C1C1A),
   fg2: const Color(0xFF55554F),
-  fg3: const Color(0xFF6B6B65),
-  fg4: const Color(0xFF6D6D63),
+  // Darkened so fg3/fg4 clear 4.5:1 on surface3 and the desktop menu plate.
+  fg3: const Color(0xFF64645C),
+  fg4: const Color(0xFF66665E),
   ok: const Color(0xFF55554F),
   run: const Color(0xFF8A5A00),
   danger: const Color(0xFFB3261E),
