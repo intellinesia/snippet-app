@@ -519,8 +519,6 @@ class _ScopeViewState extends State<_ScopeView> {
   String? _error;
   String? _historyError;
   final _search = TextEditingController();
-  MemoryEntry? _topic;
-  MemoryEntry? _note;
 
   String get _path => _trail.last;
 
@@ -566,8 +564,17 @@ class _ScopeViewState extends State<_ScopeView> {
     }
   }
 
-  void _openFile(String path) {
+  void _openFile(String path, {MemoryEntry? topic}) {
     final file = path.contains('.') ? path : '$path.md';
+    if (kMobile) {
+      _pushLevel(_MemoryFilePage(
+          client: widget.client,
+          scopeKey: widget.scopeKey,
+          path: file,
+          topic: topic,
+          onChanged: _markLevelChanged));
+      return;
+    }
     setState(() {
       _tab = _Tab.memory;
       if (_trail.last != file) _trail.add(file);
@@ -576,24 +583,31 @@ class _ScopeViewState extends State<_ScopeView> {
   }
 
   void _backFile() {
-    if (_note != null) {
-      setState(() => _note = null);
-      return;
-    }
     if (_trail.length < 2) return;
-    setState(() {
-      _trail.removeLast();
-      if (_trail.length < 2) _topic = null;
-    });
+    setState(() => _trail.removeLast());
     _loadFile();
   }
+
+  /// Phones push each level below the index as its own page, so the edge
+  /// swipe and system back step back one level at a time.
+  Future<void> _pushLevel(Widget body) async {
+    _levelChanged = false;
+    await Navigator.of(context).push<bool>(AppPageRoute(
+        builder: (_) => _MemoryLevelPage(
+            title: scopeTitle(widget.scope, widget.scopeKey), child: body)));
+    if (_levelChanged && mounted) _loadFile();
+  }
+
+  // An edit or forget on any pushed level, however deep.
+  bool _levelChanged = false;
+  void _markLevelChanged() => _levelChanged = true;
 
   @override
   Widget build(BuildContext context) {
     final s = widget.scope;
     final side = kMobile ? M.gutter : 24.0;
     final page = PopScope(
-      canPop: _trail.length < 2 && _note == null,
+      canPop: _trail.length < 2,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _backFile();
       },
@@ -714,9 +728,8 @@ class _ScopeViewState extends State<_ScopeView> {
       );
     }
     if (kMobile && _trail.length < 2) {
-      return _note == null ? _index(side, content) : _noteView(side, _note!);
+      return _index(side, content);
     }
-    final topic = kMobile && _trail.length == 2 ? _topic : null;
     return SelectionArea(
       child: ListView(
         padding: EdgeInsets.fromLTRB(side, S.s4, side, S.s40),
@@ -738,19 +751,6 @@ class _ScopeViewState extends State<_ScopeView> {
                 label: Text(_trail[_trail.length - 2],
                     style: sans(13, color: AppColors.fg3)),
               ),
-            ),
-          if (topic != null)
-            Padding(
-              padding: EdgeInsets.only(left: S.s4, bottom: S.s8),
-              child: Row(children: [
-                Expanded(
-                  child: Text('${topic.file}.md',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mono(14, color: AppColors.fg1)),
-                ),
-                MemoryAction('Forget', () => _forgetTopic(topic), danger: true),
-              ]),
             ),
           Center(
             child: ConstrainedBox(
@@ -779,37 +779,16 @@ class _ScopeViewState extends State<_ScopeView> {
     );
   }
 
-  Future<void> _forgetTopic(MemoryEntry e) async {
-    if (!await forgetMemoryEntry(context, widget.client, widget.scopeKey, e)) {
-      return;
-    }
-    _backFile();
-    _loadFile();
-  }
-
-  Future<void> _forgetNote(MemoryEntry e) async {
-    if (!await forgetMemoryEntry(context, widget.client, widget.scopeKey, e)) {
-      return;
-    }
-    setState(() => _note = null);
-    _loadFile();
-  }
-
-  Future<void> _editNote(MemoryEntry e) async {
-    final text =
-        await editMemoryNote(context, widget.client, widget.scopeKey, e);
-    if (text == null) return;
-    setState(() => _note = null);
-    _loadFile();
-  }
-
   void _openEntry(MemoryEntry e) {
     final f = e.file;
     if (f == null) {
-      setState(() => _note = e);
+      _pushLevel(_MemoryNotePage(
+          client: widget.client,
+          scopeKey: widget.scopeKey,
+          entry: e,
+          onChanged: _markLevelChanged));
     } else {
-      _topic = e;
-      _openFile(f);
+      _openFile(f, topic: e);
     }
   }
 
@@ -865,40 +844,6 @@ class _ScopeViewState extends State<_ScopeView> {
     );
   }
 
-  Widget _noteView(double side, MemoryEntry e) {
-    final when = memoryDay(e.added);
-    return SelectionArea(
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(side, S.s4, side, S.s40),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _backFile,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.fg3,
-                minimumSize: const Size(0, 44),
-                padding: EdgeInsets.symmetric(horizontal: S.s6),
-              ),
-              icon: AppIcon('chevron-left', size: 14, color: AppColors.fg3),
-              label: Text('Memory', style: sans(13, color: AppColors.fg3)),
-            ),
-          ),
-          Row(children: [
-            Expanded(
-              child: Text(when.isEmpty ? 'Note' : 'Added $when',
-                  style: sans(12, color: AppColors.fg3)),
-            ),
-            MemoryAction('Edit', () => _editNote(e)),
-            MemoryAction('Forget', () => _forgetNote(e), danger: true),
-          ]),
-          SizedBox(height: S.s8),
-          Text(e.text, style: sans(14, height: 1.55, color: AppColors.fg2)),
-        ],
-      ),
-    );
-  }
-
   Widget _fileList(double side) => PageBody(
         topPadding: 4,
         children: [
@@ -912,6 +857,15 @@ class _ScopeViewState extends State<_ScopeView> {
                     style: mono(13, color: AppColors.fg1)),
                 leading: IconTile(f == 'MEMORY.md' ? 'brain' : 'file-text'),
                 onTap: () {
+                  if (kMobile) {
+                    // The index is MEMORY.md itself; other files push.
+                    if (f == 'MEMORY.md') {
+                      setState(() => _tab = _Tab.memory);
+                    } else {
+                      _openFile(f);
+                    }
+                    return;
+                  }
                   setState(() {
                     _trail
                       ..clear()
@@ -971,6 +925,210 @@ class _ScopeViewState extends State<_ScopeView> {
           ),
       ],
     );
+  }
+}
+
+/// A phone memory level as its own page: the scope's header with back, then
+/// the level. Popping with `true` tells the index to reload.
+class _MemoryLevelPage extends StatelessWidget {
+  const _MemoryLevelPage({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppColors.paneBg,
+        body: SafeArea(
+          bottom: false,
+          child: CardGroupScope(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SettingsHeader(
+                    title: title,
+                    compact: true,
+                    onBack: () => Navigator.of(context).maybePop()),
+                Expanded(child: child),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Phone: one note in full with Edit and Forget.
+class _MemoryNotePage extends StatelessWidget {
+  const _MemoryNotePage(
+      {required this.client,
+      required this.scopeKey,
+      required this.entry,
+      required this.onChanged});
+  final DaemonClient client;
+  final String scopeKey;
+  final MemoryEntry entry;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final when = memoryDay(entry.added);
+    final nav = Navigator.of(context);
+    return SelectionArea(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(M.gutter, S.s4, M.gutter, S.s40),
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(when.isEmpty ? 'Note' : 'Added $when',
+                  style: sans(12, color: AppColors.fg3)),
+            ),
+            MemoryAction('Edit', () async {
+              final text =
+                  await editMemoryNote(context, client, scopeKey, entry);
+              if (text == null) return;
+              onChanged();
+              nav.pop(true);
+            }),
+            MemoryAction('Forget', () async {
+              if (await forgetMemoryEntry(context, client, scopeKey, entry)) {
+                onChanged();
+                nav.pop(true);
+              }
+            }, danger: true),
+          ]),
+          SizedBox(height: S.s8),
+          Text(entry.text, style: sans(14, height: 1.55, color: AppColors.fg2)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Phone: one memory file (a topic or any file in the scope). `[[links]]`
+/// push the next file; Forget on a topic returns to the index.
+class _MemoryFilePage extends StatefulWidget {
+  const _MemoryFilePage(
+      {required this.client,
+      required this.scopeKey,
+      required this.path,
+      required this.onChanged,
+      this.topic});
+  final DaemonClient client;
+  final String scopeKey;
+  final String path;
+  final MemoryEntry? topic;
+  final VoidCallback onChanged;
+
+  @override
+  State<_MemoryFilePage> createState() => _MemoryFilePageState();
+}
+
+class _MemoryFilePageState extends State<_MemoryFilePage> {
+  String? _content;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _content = null;
+      _error = null;
+    });
+    try {
+      final f =
+          await widget.client.memoryFile(widget.scopeKey, path: widget.path);
+      if (mounted) setState(() => _content = f.content);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  Future<void> _open(String path) async {
+    final file = path.contains('.') ? path : '$path.md';
+    final changed = await Navigator.of(context).push<bool>(AppPageRoute(
+        builder: (_) => _MemoryLevelPage(
+            title: _levelTitle(context),
+            child: _MemoryFilePage(
+                client: widget.client,
+                scopeKey: widget.scopeKey,
+                path: file,
+                onChanged: widget.onChanged))));
+    if (changed == true && mounted) _load();
+  }
+
+  String _levelTitle(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<_MemoryLevelPage>()?.title ??
+      'Memory';
+
+  Future<void> _forget(MemoryEntry e) async {
+    final nav = Navigator.of(context);
+    if (await forgetMemoryEntry(context, widget.client, widget.scopeKey, e)) {
+      widget.onChanged();
+      nav.pop(true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = _content;
+    final topic = widget.topic;
+    final Widget body;
+    if (content == null) {
+      final error = _error;
+      body = error == null
+          ? const Center(child: Spinner(size: 20))
+          : Center(
+              child: Padding(
+                padding: EdgeInsets.all(S.s24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(error,
+                      textAlign: TextAlign.center,
+                      style: sans(13, height: 1.4, color: AppColors.danger)),
+                  SizedBox(height: S.s12),
+                  Btn('Retry', small: true, onTap: _load),
+                ]),
+              ),
+            );
+    } else {
+      body = SelectionArea(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(M.gutter, S.s4, M.gutter, S.s40),
+          children: [
+            Padding(
+              padding: EdgeInsets.only(left: S.s4, bottom: S.s8),
+              child: Row(children: [
+                Expanded(
+                  child: Text(topic == null ? widget.path : '${topic.file}.md',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mono(14, color: AppColors.fg1)),
+                ),
+                if (topic != null)
+                  MemoryAction('Forget', () => _forget(topic), danger: true),
+              ]),
+            ),
+            MarkdownBody(
+              data: memoryMarkdown(content),
+              selectable: false,
+              styleSheet: documentMarkdownStyle(context)
+                  .copyWith(em: sans(12, color: AppColors.fg3)),
+              builders: {'pre': PreBlockBuilder()},
+              onTapLink: (_, href, __) {
+                if (href != null && href.startsWith('memory:')) {
+                  _open(href.substring('memory:'.length));
+                } else {
+                  openMarkdownLink(href, context);
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+    return body;
   }
 }
 

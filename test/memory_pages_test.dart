@@ -183,6 +183,87 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  // le-bd70a9c4 class: each level below the scope index is its own route,
+  // so the iPhone edge swipe and system back step back exactly one level.
+  testWidgets('phone: memory levels pop one at a time and keep the index',
+      (t) async {
+    _view(t, TargetPlatform.iOS, const Size(390, 844));
+    try {
+      await t.pumpWidget(
+          _app(MemoryScreen(client: _Client(), embedded: true, onBack: () {})));
+      await t.pumpAndSettle();
+      await t.tap(find.text('snippet-mobile').first);
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'build');
+      await t.pumpAndSettle();
+
+      Future<void> edgeSwipe() async {
+        await t.timedDragFrom(const Offset(8, 400), const Offset(300, 0),
+            const Duration(milliseconds: 300));
+        await t.pumpAndSettle();
+      }
+
+      // Topic, then a note: the swipe lands on the index with the query kept.
+      await t.tap(find.text('build.md'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('SNIPPET_KEYSTORE'), findsOneWidget);
+      await edgeSwipe();
+      expect(find.textContaining('SNIPPET_KEYSTORE'), findsNothing);
+      expect(find.text('build.md'), findsOneWidget);
+      expect(find.text('renderer.md'), findsNothing);
+      expect(find.widgetWithText(TextField, 'build'), findsOneWidget);
+
+      await t.enterText(find.byType(TextField), 'replies');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keep replies short.'));
+      await t.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
+      await edgeSwipe();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Keep replies short.'), findsOneWidget);
+
+      // The header back and system back also step one level, not two.
+      await t.tap(find.text('Keep replies short.'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('Back').last);
+      await t.pumpAndSettle();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Keep replies short.'), findsOneWidget);
+      await t.tap(find.text('Keep replies short.'));
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Keep replies short.'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('phone: Android back leaves a topic for the scope index',
+      (t) async {
+    _view(t, TargetPlatform.android, const Size(390, 844));
+    try {
+      await t.pumpWidget(
+          _app(MemoryScreen(client: _Client(), embedded: true, onBack: () {})));
+      await t.pumpAndSettle();
+      await t.tap(find.text('snippet-mobile').first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('build.md'));
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.textContaining('SNIPPET_KEYSTORE'), findsNothing);
+      expect(find.text('build.md'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('build.md'), findsNothing);
+      expect(find.text('snippet-mobile'), findsWidgets);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('desktop memory dialog keeps tabs clear of the chrome hairline',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
