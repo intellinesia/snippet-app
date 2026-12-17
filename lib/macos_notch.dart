@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -34,7 +35,8 @@ import 'screens/lead/lead_state.dart'
         supersededAmbientTurns,
         userQuestionLead;
 import 'store.dart';
-import 'tool_activity.dart' show ToolStep, isPolicySkip, toolSentence;
+import 'tool_activity.dart'
+    show ToolStep, callSkipped, isPolicySkip, pairToolEvents, toolSentence;
 import 'session_quick_send.dart'
     show
         QuickAction,
@@ -574,16 +576,20 @@ class MacosNotch {
     ].join(' · ');
   }
 
-  static void _emitSessionMessages() {
-    final state = _activeState;
-    if (state == null) return;
+  /// The notch's chat rows for a session's events: each tool call is read
+  /// with its paired result, so skips and finished calls never read as live.
+  @visibleForTesting
+  static List<Map<String, dynamic>> eventMessages(
+      List<Map<String, dynamic>> events) {
     final superseded = supersededAmbientTurns([
-      for (final e in state.events)
+      for (final e in events)
         if (e['kind'] == 'user_input' || e['kind'] == 'steer')
           (e['text'] as String?) ?? '',
     ]);
     final messages = <Map<String, dynamic>>[];
-    for (final e in state.events) {
+    final pairs = pairToolEvents(events);
+    for (var idx = 0; idx < events.length; idx++) {
+      final e = events[idx];
       final kind = e['kind'] as String? ?? '';
       if (kind == 'user_input' || kind == 'steer') {
         final raw = (e['text'] as String?) ?? '';
@@ -626,17 +632,18 @@ class MacosNotch {
       } else if (kind == 'assistant_text' || kind == 'assistant') {
         if (quietAssistantEvent(e)) continue;
         var text = ((e['text'] as String?) ?? '').trim();
-        final idx = state.events.indexOf(e);
         if (idx > 0) {
           for (var j = idx - 1; j >= 0; j--) {
-            final jk = state.events[j]['kind'] as String? ?? '';
+            final jk = events[j]['kind'] as String? ?? '';
             if (jk == 'user_input' || jk == 'steer') break;
             if (jk == 'tool_call') {
-              final tool = (state.events[j]['tool_name'] as String?) ?? '';
-              if (tool == 'speak' ||
-                  tool == 'ambient_speak' ||
-                  tool.endsWith('__speak')) {
-                final args = state.events[j]['arguments'];
+              final tool = (events[j]['tool_name'] as String?) ?? '';
+              // Skipped speech was never said, so a matching reply stays.
+              if ((tool == 'speak' ||
+                      tool == 'ambient_speak' ||
+                      tool.endsWith('__speak')) &&
+                  !callSkipped(events, pairs, j)) {
+                final args = events[j]['arguments'];
                 final spoken =
                     args is Map ? '${args['text'] ?? ''}'.trim() : '';
                 if (spoken.isNotEmpty) {
@@ -666,7 +673,9 @@ class MacosNotch {
             tool.endsWith('__speak')) {
           final args = e['arguments'];
           // A skipped speak was never said, so its text never shows.
-          final spoken = args is Map && !isPolicySkip(e['result'])
+          final spoken = args is Map &&
+                  !isPolicySkip(e['result']) &&
+                  !callSkipped(events, pairs, idx)
               ? '${args['text'] ?? ''}'.trim()
               : '';
           if (spoken.isNotEmpty) {
@@ -678,8 +687,11 @@ class MacosNotch {
             });
           }
         } else if (tool.isNotEmpty && !_notchHiddenTools.contains(tool)) {
-          final step =
-              ToolStep(tool: tool, args: e['arguments'], result: e['result']);
+          final paired = pairs[idx];
+          final step = ToolStep(
+              tool: tool,
+              args: e['arguments'],
+              result: paired != null ? events[paired]['result'] : e['result']);
           messages.add({
             'role': 'activity',
             'text': toolSentence(step),
@@ -712,6 +724,13 @@ class MacosNotch {
         }
       }
     }
+    return messages;
+  }
+
+  static void _emitSessionMessages() {
+    final state = _activeState;
+    if (state == null) return;
+    final messages = eventMessages(state.events);
     if (_liveStreamText.trim().isNotEmpty && state.status == 'running') {
       messages.add({
         'role': 'assistant',

@@ -71,6 +71,49 @@ bool isPolicySkip(dynamic result) {
   return err is Map && err['code']?.toString() == 'policy_rejected';
 }
 
+String? _toolCallId(Map e) {
+  final id = (e['call_id'] ?? e['tool_call_id'])?.toString() ?? '';
+  return id.isEmpty ? null : id;
+}
+
+/// Pairs each tool_result event with its tool_call, as call index to result
+/// index: by call id when both carry one, else the call just before it when
+/// the tool matches, else the oldest open call of that tool.
+Map<int, int> pairToolEvents(List<Map> events) {
+  final out = <int, int>{};
+  final open = <String, List<int>>{};
+  final byId = <String, int>{};
+  for (var i = 0; i < events.length; i++) {
+    final e = events[i];
+    final name = (e['tool_name'] ?? '').toString();
+    if (e['kind'] == 'tool_call') {
+      (open[name] ??= []).add(i);
+      final id = _toolCallId(e);
+      if (id != null) byId[id] = i;
+    } else if (e['kind'] == 'tool_result') {
+      final waiting = open[name] ?? const <int>[];
+      final id = _toolCallId(e);
+      final call = (id != null ? byId[id] : null) ??
+          (waiting.contains(i - 1)
+              ? i - 1
+              : waiting.isNotEmpty
+                  ? waiting.first
+                  : null);
+      if (call == null) continue;
+      open[(events[call]['tool_name'] ?? '').toString()]?.remove(call);
+      byId.removeWhere((_, v) => v == call);
+      out[call] = i;
+    }
+  }
+  return out;
+}
+
+/// Whether the call at [call] was declined by policy, per its paired result.
+bool callSkipped(List<Map> events, Map<int, int> pairs, int call) {
+  final r = pairs[call];
+  return r != null && isPolicySkip(events[r]['result']);
+}
+
 class ToolStep {
   const ToolStep(
       {required this.tool, dynamic args, this.result, this.startMs, this.endMs})

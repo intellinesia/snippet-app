@@ -656,5 +656,30 @@ void main() {
     }
   });
 
+  group('round 5: tool event pairing', () {
+    Map<String, dynamic> c(String t, [String? id]) =>
+        {'kind': 'tool_call', 'tool_name': t, if (id != null) 'call_id': id};
+    Map<String, dynamic> r(String t, [String? id]) =>
+        {'kind': 'tool_result', 'tool_name': t, if (id != null) 'call_id': id};
+
+    test('call id wins over order', () {
+      expect(pairToolEvents([c('bash', 'a'), c('bash', 'b'), r('bash', 'b')]),
+          {1: 2});
+    });
+    test('an adjacent result pairs with the call before it', () {
+      expect(pairToolEvents([c('bash'), c('read_file'), c('bash'), r('bash')]),
+          {2: 3});
+    });
+    test('otherwise first in, first out by tool name', () {
+      expect(
+          pairToolEvents(
+              [c('bash'), c('bash'), c('read_file'), r('bash'), r('bash')]),
+          {0: 3, 1: 4});
+    });
+    test('a result with no open call pairs with nothing', () {
+      expect(pairToolEvents([r('bash'), c('bash')]), isEmpty);
+    });
+  });
+
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 }
