@@ -7,6 +7,7 @@ import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../clock.dart';
 
 const _routeDefs = <(String, String, String)>[
   ('lead', 'Lead', 'Plans and dispatches work'),
@@ -17,12 +18,11 @@ const _routeDefs = <(String, String, String)>[
 
 String limitLabel(int resetsAt) {
   final t = DateTime.fromMillisecondsSinceEpoch(resetsAt * 1000);
-  final hh = t.hour.toString().padLeft(2, '0');
-  final mm = t.minute.toString().padLeft(2, '0');
+  final hm = wallClock(t);
   final now = DateTime.now();
   final sameDay =
       t.year == now.year && t.month == now.month && t.day == now.day;
-  if (sameDay) return '$hh:$mm';
+  if (sameDay) return hm;
   const months = [
     'Jan',
     'Feb',
@@ -37,7 +37,7 @@ String limitLabel(int resetsAt) {
     'Nov',
     'Dec'
   ];
-  return '${months[t.month - 1]} ${t.day}, $hh:$mm';
+  return '${months[t.month - 1]} ${t.day}, $hm';
 }
 
 class RoutingScreen extends StatefulWidget {

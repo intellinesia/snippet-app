@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'macos_system.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
 export 'theme_models.dart';
@@ -847,6 +848,15 @@ class ThemeManager extends ChangeNotifier {
 
   ThemePreset get current => _resolved.effectivePreset;
 
+  /// AppKit surfaces attached to the window follow the app palette. In System
+  /// mode there is deliberately no override, so they follow the Mac itself.
+  void syncMacWindowAppearance() {
+    if (!kMacOS) return;
+    final light = _resolved.effectivePreset.bg.computeLuminance() > 0.18;
+    MacOSSystem.syncWindowAppearance(
+        followsSystem ? 'system' : (light ? 'light' : 'dark'));
+  }
+
   FontPreset get currentFont =>
       allFonts.where((f) => f.family == _resolved.type.uiFont).firstOrNull ??
       allFonts[_indexOr(allFonts.map((f) => f.family), platformFont)];
@@ -921,6 +931,7 @@ class ThemeManager extends ChangeNotifier {
           if (!_retiredThemes.contains(cached.id)) {
             _resolved = cached;
             _activeId = cached.id;
+            syncMacWindowAppearance();
             notifyListeners();
             return;
           }
@@ -935,6 +946,7 @@ class ThemeManager extends ChangeNotifier {
       codeFont: codeFont,
     );
     _activeId = _resolved.id;
+    syncMacWindowAppearance();
     notifyListeners();
   }
 
@@ -945,6 +957,7 @@ class ThemeManager extends ChangeNotifier {
         : next;
     _resolved = safe;
     _activeId = safe.id;
+    syncMacWindowAppearance();
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
@@ -985,12 +998,13 @@ class ThemeManager extends ChangeNotifier {
   Future<void> setIndex(int i) async {
     if (i < 0 || i >= allPresets.length) return;
     final preset = allPresets[i];
+    final wasSystem = _system;
     _system = false;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_systemPrefsKey, false);
     } catch (_) {}
-    if (_resolved.id == preset.name) return;
+    if (!wasSystem && _resolved.id == preset.name) return;
     await _commit(ResolvedTheme.fromPreset(
       preset,
       accentName: _resolved.accentName,

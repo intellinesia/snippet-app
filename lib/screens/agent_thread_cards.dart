@@ -30,6 +30,7 @@ import 'presented_file_card.dart';
 import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
+import '../clock.dart';
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -1397,9 +1398,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
       final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
-      final time = at == null
-          ? ''
-          : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+      final time = at == null ? '' : wallClock(at);
       final actor = widget.agentId.isNotEmpty
           ? widget.agentId
           : widget.event.actorId.trim();

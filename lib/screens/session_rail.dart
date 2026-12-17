@@ -23,6 +23,7 @@ import 'agent_records.dart' show AgentInboxView, AgentBoardView;
 import '../tap_detector.dart';
 import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry, PanePill;
 import 'agent_wake_panel.dart' show AgentWakePanel;
+import '../clock.dart';
 
 part 'session_rail_pages.dart';
 
@@ -1128,8 +1129,7 @@ class _SessionRailState extends State<SessionRail> {
     if (w.nextRunAt <= 0) return w.scheduleText;
     final d = DateTime.fromMillisecondsSinceEpoch(w.nextRunAt * 1000);
     final n = DateTime.now();
-    final hm =
-        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final hm = wallClock(d);
     return d.year == n.year && d.month == n.month && d.day == n.day
         ? hm
         : '${d.day}/${d.month} $hm';

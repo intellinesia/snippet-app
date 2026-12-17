@@ -37,6 +37,7 @@ import 'screens/session.dart' show SessionScreen;
 import 'panel.dart' show presentScreen;
 import 'screens/mobile_chrome.dart';
 import 'tap_detector.dart';
+import 'text_size.dart';
 
 export 'components.dart';
 export 'empty_mochi.dart' show EmptyMood, EmptyMochi;
@@ -627,6 +628,7 @@ class AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scaled = scaledChrome(context, size);
     if (name.startsWith('provider:')) {
       return ProviderLogo(
         name.substring(9),
@@ -640,18 +642,18 @@ class AppIcon extends StatelessWidget {
     if (quiet != null) {
       final ink = color ?? AppColors.fg2;
       return SizedBox.square(
-        dimension: size,
+        dimension: scaled,
         child: Center(
           child: SvgPicture.asset(
             quietIconAsset(quiet),
-            width: size * visualScale,
-            height: size * visualScale,
+            width: scaled * visualScale,
+            height: scaled * visualScale,
             colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
             // A missing asset falls back to the Solar glyph rather than
             // leaving a hole (e.g. tests without the asset bundle).
             errorBuilder: (_, __, ___) => Icon(
               appIcons[name] ?? appIcons['circle']!,
-              size: iconStep(size) * visualScale * _iconOptical,
+              size: iconStep(scaled) * visualScale * _iconOptical,
               color: ink,
             ),
           ),
@@ -659,13 +661,13 @@ class AppIcon extends StatelessWidget {
       );
     }
     return SizedBox.square(
-      dimension: size,
+      dimension: scaled,
       child: Center(
         child: Icon(
           (filled ? appIconsFilled[name] : null) ??
               appIcons[name] ??
               appIcons['circle']!,
-          size: iconStep(size) * visualScale * _iconOptical,
+          size: iconStep(scaled) * visualScale * _iconOptical,
           color: color ?? AppColors.fg2,
         ),
       ),
@@ -1610,15 +1612,18 @@ class IconBtn extends StatelessWidget {
     // is small: on a phone the layout box grows to [M.minTarget] while the glyph
     // keeps its size, so a 22px clear button is still comfortably tappable. On
     // desktop the pointer is precise, so `size` is taken at its word.
-    final box = kMobile
+    final rawBox = kMobile
         ? (onTap != null && size < M.minTarget ? M.minTarget : size)
         : (size > 28 ? 28.0 : size);
     if (!kMobile) {
+      final box = scaledChrome(context, rawBox);
+      final rawInk =
+          rawBox < iconSize + 10 ? rawBox : (iconSize + 10).clamp(24.0, 30.0);
       final btn = _DesktopIconBtn(
         name: name,
         onTap: onTap,
         box: box,
-        ink: box < iconSize + 10 ? box : (iconSize + 10).clamp(24.0, 30.0),
+        ink: scaledChrome(context, rawInk.toDouble()),
         iconSize: iconSize,
         active: active,
       );
@@ -1640,8 +1645,8 @@ class IconBtn extends StatelessWidget {
                 },
           borderRadius: BorderRadius.circular(R.md),
           child: SizedBox(
-            width: box,
-            height: box,
+            width: rawBox,
+            height: rawBox,
             child: Center(
               child: AppIcon(
                 name,
@@ -3481,11 +3486,12 @@ class ProviderLogo extends StatelessWidget {
     // Monochrome, in the text token of the line it sits on.
     final tint = color ?? AppColors.fg2;
     if (asset == null) return AppIcon('cpu', size: size, color: tint);
-    final inner = size * 0.86;
+    final scaled = scaledChrome(context, size);
+    final inner = scaled * 0.86;
     return Semantics(
       label: provider,
       child: SizedBox.square(
-        dimension: size,
+        dimension: scaled,
         child: Center(
           child: asset.endsWith('.png')
               ? Image.asset(

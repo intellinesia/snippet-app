@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'macos_system.dart';
 import 'platform.dart';
 
 /// The desktop text size (View > Bigger, Smaller, Actual Size). macOS passes
@@ -39,6 +40,20 @@ class TextSize extends ValueNotifier<double> {
   }
 }
 
+/// The effective desktop text scale, including both the platform scaler and
+/// the app's TextSize setting. Phones deliberately keep their native icon and
+/// chrome metrics; only desktop chrome derives its dimensions from text size.
+double desktopTextScale(BuildContext context) {
+  if (kMobile) return 1.0;
+  return MediaQuery.maybeTextScalerOf(context)?.scale(1) ?? 1.0;
+}
+
+/// A chrome dimension that grows with the same one scaler as desktop body
+/// text: icons, hit targets, chips and navigation columns. Text itself must
+/// never use this helper; it is already scaled by MediaQuery.
+double scaledChrome(BuildContext context, double size) =>
+    size * desktopTextScale(context);
+
 /// Applies [TextSize] over the system scaler on desktop; phones keep theirs.
 class TextSizeScope extends StatelessWidget {
   const TextSizeScope({super.key, required this.child});
@@ -52,9 +67,10 @@ class TextSizeScope extends StatelessWidget {
       builder: (context, scale, child) {
         // Always wrapped, so a size change never remounts the app below.
         final mq = MediaQuery.of(context);
+        final effective = mq.textScaler.scale(1) * scale;
+        if (kMacOS) MacOSSystem.syncTitlebarHeight(40 * effective);
         return MediaQuery(
-          data: mq.copyWith(
-              textScaler: TextScaler.linear(mq.textScaler.scale(1) * scale)),
+          data: mq.copyWith(textScaler: TextScaler.linear(effective)),
           child: child!,
         );
       },

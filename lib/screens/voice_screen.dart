@@ -16,6 +16,7 @@ import '../voice_picker.dart';
 import '../voiceprint_enrol.dart';
 import '../widgets.dart';
 import 'shell_nav.dart';
+import '../clock.dart';
 
 String _lengthLabel(int seconds) =>
     seconds % 60 == 0 ? '${seconds ~/ 60} min' : '$seconds s';
@@ -361,8 +362,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
         }, done: redact ? 'Recording redacted' : 'Recording deleted'),
       );
 
-  static String _clock(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  static String _clock(DateTime t) => wallClock(t);
 
   static String _when(int ms) {
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -553,9 +553,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     final until = t.expiresAt == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(t.expiresAt! * 1000);
-    final hm = until == null
-        ? null
-        : '${until.hour.toString().padLeft(2, '0')}:${until.minute.toString().padLeft(2, '0')}';
+    final hm = until == null ? null : wallClock(until);
     final by = t.setBy == null
         ? null
         : (t.setBy == 'user' ? 'Set by you' : 'Set by ${t.setBy}');

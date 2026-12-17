@@ -10,6 +10,7 @@ import '../session_quick_send.dart';
 import '../theme.dart';
 import '../transcript_card.dart';
 import '../widgets.dart';
+import '../clock.dart';
 
 /// A relayed `ask_user` batch: every question in the ask, answerable in place.
 ///
@@ -671,9 +672,7 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
   String _askMeta() {
     final actor = widget.event.actorId.trim();
     final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
-    final time = at == null
-        ? ''
-        : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final time = at == null ? '' : wallClock(at);
     return [if (actor.isNotEmpty) actor, if (time.isNotEmpty) time].join(' · ');
   }
 

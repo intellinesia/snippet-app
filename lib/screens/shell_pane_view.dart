@@ -5,6 +5,7 @@ import '../shell_panel.dart';
 import '../media_views.dart';
 import '../models.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../tool_sheet.dart';
 import '../widgets.dart';
@@ -231,7 +232,9 @@ class ReadoutChip extends StatelessWidget {
                 horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
             child: AnimatedContainer(
               duration: Motion.quick,
-              height: compact ? PaneRow.pill : 32,
+              height: compact
+                  ? scaledChrome(context, PaneRow.pill)
+                  : scaledChrome(context, 32),
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
@@ -361,7 +364,9 @@ class PaneTabChip extends StatelessWidget {
                 horizontal: S.s2, vertical: compact ? 8 : S.of(7)),
             child: AnimatedContainer(
               duration: Motion.quick,
-              height: compact ? PaneRow.pill : 32,
+              height: compact
+                  ? scaledChrome(context, PaneRow.pill)
+                  : scaledChrome(context, 32),
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
@@ -494,7 +499,7 @@ class PaneStrip extends StatelessWidget {
     final count = tabs.length + readouts.length;
     final compact = !kMobile;
     return Container(
-      height: compact ? PaneRow.height : 46,
+      height: compact ? scaledChrome(context, PaneRow.height) : 46,
       // Desktop: a hairline under the tabs, as in the reference.
       decoration: BoxDecoration(
         color: kMobile ? AppColors.pageCanvas : Colors.transparent,

@@ -5,6 +5,7 @@ import '../chat/agent_cluster.dart';
 import '../mochi.dart';
 
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'shell_models.dart';
@@ -180,12 +181,12 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
           onTap: widget.onTap,
           child: SizedBox(
             key: widget.chipKey,
-            height: 32,
+            height: scaledChrome(context, 32),
             width: widget.width,
             // Pill: the active tab is a filled plate, others are bare text.
             child: Center(
               child: Container(
-                height: 28,
+                height: scaledChrome(context, 28),
                 decoration: BoxDecoration(
                   color: active
                       ? PaneRow.tabPlate
@@ -201,7 +202,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                 ),
                 padding: const EdgeInsets.fromLTRB(9, 0, 4, 0),
                 child: Row(children: [
-                  SizedBox(width: 14, child: Center(child: _icon())),
+                  SizedBox(
+                      width: scaledChrome(context, 14),
+                      child: Center(child: _icon())),
                   const SizedBox(width: 7),
                   // The marker rides right after the label, not at the far
                   // edge where it would float between tabs.
@@ -245,8 +248,8 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
                         child: SizedBox(
-                          width: 24,
-                          height: 24,
+                          width: scaledChrome(context, 24),
+                          height: scaledChrome(context, 24),
                           child: Center(
                             child: AppIcon('x', size: 10, color: AppColors.fg3),
                           ),

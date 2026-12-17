@@ -36,7 +36,7 @@ double get _gutter => kMobile ? M.gutter : 12;
 
 DateTime? _time(String raw) => DateTime.tryParse(raw)?.toLocal();
 
-String _clock(DateTime t) => clock12(t);
+String _clock(DateTime t) => wallClock(t);
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = [

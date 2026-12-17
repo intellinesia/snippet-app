@@ -46,6 +46,7 @@ import 'session_quick_send.dart'
         quickSendForPayload,
         resolveInstanceForPayload;
 import 'markdown_preview.dart';
+import 'clock.dart';
 
 class MacosNotch {
   MacosNotch._();
@@ -562,9 +563,7 @@ class MacosNotch {
       _ => turn.device,
     };
     final at = turn.at;
-    final time = at == null
-        ? ''
-        : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final time = at == null ? '' : wallClock(at);
     return [
       if (where.isNotEmpty) where,
       if (time.isNotEmpty) time,

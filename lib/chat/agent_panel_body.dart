@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'mc_panel_sections.dart';
+import '../clock.dart';
 
 /// One row of the panel's Settings section.
 class AgentSettingRow {
@@ -129,8 +130,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   ];
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  static String _two(int n) => n.toString().padLeft(2, '0');
-
   static String _dayOf(DateTime t) {
     final now = DateTime.now();
     final days = DateTime(now.year, now.month, now.day)
@@ -145,7 +144,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final t = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
     final d = t.difference(DateTime.now());
     if (d.isNegative) return 'overdue';
-    final hm = '${_two(t.hour)}:${_two(t.minute)}';
+    final hm = wallClock(t);
     if (d.inHours < 24) return hm;
     return '${_days[t.weekday - 1]} $hm';
   }

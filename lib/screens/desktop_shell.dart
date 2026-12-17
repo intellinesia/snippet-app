@@ -34,6 +34,7 @@ import '../shell_panel.dart';
 import '../platform.dart';
 import '../share_inbound.dart';
 import '../shells.dart';
+import '../text_size.dart';
 import '../store.dart';
 import '../term.dart' show SessionTermView;
 import '../theme.dart';
@@ -274,7 +275,9 @@ class _DesktopShellState extends State<DesktopShell>
   /// The user's dragged width; null follows [sidebarWidthFor] the window.
   double? _sidebarWidthPref;
   double get _sidebarWidth =>
-      _sidebarWidthPref ?? sidebarWidthFor(MediaQuery.sizeOf(context).width);
+      _sidebarWidthPref ??
+      sidebarWidthFor(MediaQuery.sizeOf(context).width,
+          textScale: desktopTextScale(context));
   List<ShellUsageItem> _usageItems = const [];
 
   /// Secondary-pane width, dragged by its handle. Width-driven rather than a

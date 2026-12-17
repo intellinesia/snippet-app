@@ -2,6 +2,7 @@
 // as the daemon reports them.
 
 import 'models.dart' show AgentWatch;
+import 'clock.dart';
 
 int? _int(dynamic v) => v is num ? v.toInt() : null;
 String? _str(dynamic v) {
@@ -223,8 +224,7 @@ DateTime Function() wakeClock = DateTime.now;
 /// "yesterday 09:00", "Mon 09:00" within a week either side, else "12 Dec 09:00".
 String wakeTime(int unixSec, DateTime now) {
   final t = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
-  final hm =
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  final hm = wallClock(t);
   final days = DateTime(t.year, t.month, t.day)
       .difference(DateTime(now.year, now.month, now.day))
       .inDays;

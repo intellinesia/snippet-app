@@ -51,6 +51,7 @@ import 'artifacts_screen.dart' show ArtifactsScreen, openArtifactsList;
 import 'sessions_inbox.dart' show openSessionsInbox;
 import 'mobile_home/everyone_switcher.dart' show showEveryoneSwitcher;
 import 'pull_requests.dart' show openPullRequest;
+import '../clock.dart';
 export 'sidebar_mobile.dart';
 export 'sidebar_tiles.dart' show SidebarBrand;
 
@@ -432,8 +433,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (widget.sessionsError == null && widget.sessions != null) {
       final n = DateTime.now();
-      _lastSeen =
-          '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
+      _lastSeen = wallClock(n);
     }
     _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();

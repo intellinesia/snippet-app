@@ -12,6 +12,7 @@ import '../widgets.dart';
 import '../motion.dart';
 import '../swr.dart';
 import 'shell_nav.dart' show sessionIsActive;
+import '../clock.dart';
 
 /// Lead pinned at the top of the Chats list: what it is doing, one
 /// tap from opening it.
@@ -95,15 +96,13 @@ class _LeadCardState extends State<LeadCard> {
             DateTime.now().timeZoneOffset.inMinutes;
         final t = DateTime.fromMillisecondsSinceEpoch(next * 1000, isUtc: true)
             .add(Duration(minutes: offset));
-        final hh = t.hour.toString().padLeft(2, '0');
-        final mm = t.minute.toString().padLeft(2, '0');
         final sign = offset < 0 ? '−' : '+';
         final oh = offset.abs() ~/ 60;
         final om = offset.abs() % 60;
         final tz = om == 0
             ? 'UTC$sign$oh'
             : 'UTC$sign$oh:${om.toString().padLeft(2, '0')}';
-        return 'Next wake $hh:$mm $tz';
+        return 'Next wake ${wallClock(t)} $tz';
       }
       return 'Wakes on';
     }

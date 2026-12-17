@@ -14,6 +14,7 @@ import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
 import '../mochi.dart';
 import '../tap_detector.dart';
+import '../clock.dart';
 import 'lead/lead_state.dart'
     show
         QuietWakeRun,
@@ -1676,9 +1677,7 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
   @override
   Widget build(BuildContext context) {
     final at = turn.at;
-    final time = at == null
-        ? ''
-        : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final time = at == null ? '' : wallClock(at);
     final meta = [
       _where,
       if (time.isNotEmpty) time,

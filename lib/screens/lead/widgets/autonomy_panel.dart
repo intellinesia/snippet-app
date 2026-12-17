@@ -9,6 +9,7 @@ import '../../../widgets.dart';
 import '../../shell_nav.dart';
 import '../../../swr.dart';
 import '../../../tap_detector.dart';
+import '../../../clock.dart';
 
 String _relative(int? epoch, {bool future = false}) {
   if (epoch == null) return '';
@@ -249,8 +250,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
     final n = DateTime.now().toUtc().add(Duration(minutes: offset));
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     final sameDay = t.year == n.year && t.month == n.month && t.day == n.day;
-    final hm =
-        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final hm = wallClock(t);
     return '${sameDay ? hm : '${days[t.weekday - 1]} $hm'} ${_offsetLabel(offset)}';
   }
 

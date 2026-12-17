@@ -397,7 +397,7 @@ enum MochiRenderer {
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Height of the top band Flutter paints (kShellTitleRowHeight); the lights
   /// centre in it, level with the "Snippet" label.
-  private let paintedTitleBarHeight: CGFloat = 40
+  private var paintedTitleBarHeight: CGFloat = 40
 
   /// Right edge the zoom button must stay inside; Flutter starts the label at
   /// kShellWindowControlsWidth (80), so this keeps a clear gap on every macOS.
@@ -416,6 +416,23 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Solid carbon behind Flutter, shown only while a resize outruns a frame.
   private static let windowFill = NSColor(srgbRed: 0x0D / 255.0, green: 0x0C / 255.0, blue: 0x0B / 255.0, alpha: 1.0)
 
+  private func systemUses24HourClock() -> Bool {
+    // macOS stores an explicit override when the user toggles 12/24-hour time;
+    // otherwise the locale's `j` template carries the regional default.
+    if UserDefaults.standard.object(forKey: "AppleICUForce24HourTime") != nil {
+      return UserDefaults.standard.bool(forKey: "AppleICUForce24HourTime")
+    }
+    if UserDefaults.standard.object(forKey: "AppleICUForce12HourTime") != nil {
+      return !UserDefaults.standard.bool(forKey: "AppleICUForce12HourTime")
+    }
+    let format = DateFormatter.dateFormat(
+      fromTemplate: "j",
+      options: 0,
+      locale: Locale.autoupdatingCurrent
+    ) ?? ""
+    return format.contains("H")
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
@@ -424,7 +441,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     self.minSize = NSSize(width: 1100, height: 700)
     self.isOpaque = true
     self.backgroundColor = MainFlutterWindow.windowFill
-    self.appearance = NSAppearance(named: .darkAqua)
     self.delegate = self
 
     // Use the native traffic lights, but let Flutter paint a cohesive title
@@ -451,6 +467,41 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       switch call.method {
       case "isFullscreen":
         result(self?.styleMask.contains(.fullScreen) ?? false)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    let macSystemChannel = FlutterMethodChannel(
+      name: "snippet/macos_system",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    macSystemChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "setWindowAppearance":
+        let mode = (call.arguments as? [String: Any])?["mode"] as? String ?? "system"
+        switch mode {
+        case "dark":
+          self.appearance = NSAppearance(named: .darkAqua)
+        case "light":
+          self.appearance = NSAppearance(named: .aqua)
+        default:
+          self.appearance = nil
+        }
+        result(nil)
+      case "uses24HourClock":
+        result(self.systemUses24HourClock())
+      case "setTitlebarHeight":
+        if let height = (call.arguments as? [String: Any])?["height"] as? Double,
+           height >= 32, height <= 100 {
+          self.paintedTitleBarHeight = CGFloat(height)
+          self.centreTrafficLights()
+        }
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -602,7 +653,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     self.isOpaque = true
     self.backgroundColor = MainFlutterWindow.windowFill
-    self.appearance = NSAppearance(named: .darkAqua)
 
     centreTrafficLights()
     let events: [Notification.Name] = [

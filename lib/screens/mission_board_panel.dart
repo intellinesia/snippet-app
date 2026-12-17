@@ -14,6 +14,7 @@ import '../swr.dart';
 import 'shell_models.dart' show RightTab;
 import 'tasks/task_common.dart' show TaskEmptyNote, taskTitleInk;
 import '../tap_detector.dart';
+import '../clock.dart';
 
 class MissionBoardPanel extends StatefulWidget {
   const MissionBoardPanel({
@@ -103,8 +104,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
   String _at(int secs) {
     final t = DateTime.fromMillisecondsSinceEpoch(secs * 1000);
     final now = DateTime.now();
-    final hm =
-        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final hm = wallClock(t);
     if (t.year == now.year && t.month == now.month && t.day == now.day) {
       return hm;
     }
