@@ -56,6 +56,8 @@ class _CollapsingRootState extends State<CollapsingRoot>
   Widget? _context;
   // Reparents the header into the closing overlay so it does not refocus.
   final _headerKey = GlobalKey(debugLabel: 'mk-search-header');
+  // Search swaps the list's parent; the key moves it instead of rebuilding it.
+  final _listKey = GlobalKey(debugLabel: 'mk-collapsing-list');
 
   @override
   void initState() {
@@ -165,10 +167,13 @@ class _CollapsingRootState extends State<CollapsingRoot>
         trailing: actions,
       ),
     );
-    final list = PrimaryScrollController(
-      controller: _scroll,
-      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-      child: widget.child,
+    final list = KeyedSubtree(
+      key: _listKey,
+      child: PrimaryScrollController(
+        controller: _scroll,
+        automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+        child: widget.child,
+      ),
     );
     // Search mode: one pinned block, search row then filter context, on the
     // page colour with a hairline; the list gets the rest.
@@ -187,8 +192,8 @@ class _CollapsingRootState extends State<CollapsingRoot>
               key: const ValueKey('mk-search-header'),
               decoration: BoxDecoration(
                 color: AppColors.bg,
-                border: Border(
-                    bottom: BorderSide(width: 0.5, color: MK.hairline)),
+                border:
+                    Border(bottom: BorderSide(width: 0.5, color: MK.hairline)),
               ),
               child: Padding(
                 padding: EdgeInsets.only(bottom: _context == null ? 0 : 8),
