@@ -70,19 +70,25 @@ String cleanAgentStatusText(String text,
   return t;
 }
 
+/// The newest direct-thread message as a one-line preview, empty when there
+/// is no useful message to show. User messages keep their "You:" direction.
+String agentMessagePreview(CoordinationAgent agent,
+    {Map<String, String> groupTitles = const {}}) {
+  final last = agent.lastMessage;
+  // Restart notices are the harness talking, not the agent.
+  if (last == null || last.text.trim().startsWith('Snippet restarted')) {
+    return '';
+  }
+  final text = cleanAgentStatusText(last.text, groupTitles: groupTitles);
+  return last.fromUser && text.isNotEmpty ? 'You: $text' : text;
+}
+
 /// The readable second line under an agent's name on the phone list.
 String agentStatusLine(CoordinationAgent agent,
     {Presence? presence, Map<String, String> groupTitles = const {}}) {
   final last = agent.lastMessage;
-  // Restart notices are the harness talking, not the agent.
-  final noise =
-      last != null && last.text.trim().startsWith('Snippet restarted');
-  var context = last == null || noise
-      ? ''
-      : cleanAgentStatusText(last.text, groupTitles: groupTitles);
-  if (last?.fromUser ?? false) {
-    if (context.isNotEmpty) context = 'You: $context';
-  } else if (context.endsWith('?')) {
+  var context = agentMessagePreview(agent, groupTitles: groupTitles);
+  if (!(last?.fromUser ?? false) && context.endsWith('?')) {
     context = 'Asked: $context';
   }
   return switch (agentGroupFor(agent, presence: presence)) {

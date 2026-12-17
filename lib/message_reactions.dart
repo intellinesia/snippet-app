@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'solar_icons.dart';
 
 import 'chat/attachment_model.dart';
+import 'chat/chat_style.dart' show ChatBubbleFill;
 import 'chat/message_focus_overlay.dart';
 import 'emoji_text.dart';
 import 'media_views.dart';
@@ -167,10 +168,10 @@ class QuotedReplyLine extends StatelessWidget {
   final bool mine;
   final VoidCallback? onTap;
 
-  /// Desktop: who wrote the original, 12/500 fg2 before the text.
+  /// Who wrote the original, shown over its excerpt when known.
   final String? author;
 
-  /// Desktop: the original is gone; shows "Original message deleted".
+  /// The original is gone; shows "Original message deleted".
   final bool deleted;
 
   // MSG-06: s2 card radius 8, 2pt fg3 bar, 34 high, one line.
@@ -220,37 +221,57 @@ class QuotedReplyLine extends StatelessWidget {
         ? _desk(maxW)
         : Container(
             constraints: BoxConstraints(maxWidth: maxW),
-            padding: const EdgeInsets.only(left: 10, top: 4, bottom: 4),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: AppColors.fg3, width: 2)),
+              // Inside a bubble the quote steps back toward the page surface;
+              // outside one it keeps the raised quiet surface treatment.
+              color: ChatBubbleFill.of(context) == null
+                  ? AppColors.surface2
+                  : AppColors.surface1,
+              borderRadius: BorderRadius.circular(11),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (author != null || deleted)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      deleted
-                          ? 'Original message deleted'
-                          : 'Replying to $author',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12,
-                          height: 17 / 12,
-                          weight: FontWeight.w500,
-                          color: AppColors.fg2),
+            child: IntrinsicHeight(
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                        width: 3,
+                        color: deleted ? AppColors.fgDisabled : AppColors.fg2),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(9, 7, 10, 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (author != null || deleted)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: Text(
+                                  deleted
+                                      ? 'Original message deleted'
+                                      : author!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(12.5,
+                                      height: 16 / 12.5,
+                                      weight: FontWeight.w600,
+                                      color: AppColors.fg2),
+                                ),
+                              ),
+                            if (!deleted)
+                              Text(
+                                text,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: sans(13.5,
+                                    height: 18 / 13.5, color: AppColors.fg1),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                if (!deleted)
-                  Text(
-                    text,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(14, height: 19 / 14, color: AppColors.fg1),
-                  ),
-              ],
+                  ]),
             ),
           );
     if (onTap == null || (deleted && !kMobile)) return row;
@@ -323,58 +344,74 @@ class PendingReplyBanner extends StatelessWidget {
     if (!kMobile) return _desk();
     final target = kAndroidLook ? 48.0 : 44.0;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 7),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.fromLTRB(14, 6, 2, 6),
+        constraints: const BoxConstraints(minHeight: 50),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(18),
+          // One tonal step above the quiet s2 capsule so the pending context
+          // reads as its own strip without adding another outline.
+          color: AppColors.surface3,
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(children: [
-          SizedBox.square(
-            dimension: 24,
-            child:
-                Center(child: AppIcon('reply', size: 18, color: AppColors.fg3)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Replying to $author',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        height: 18 / 13,
-                        weight: W.label,
-                        color: AppColors.fg2)),
-                Text(text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(14.5, height: 20 / 14.5, color: AppColors.fg1)),
-              ],
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: 'Clear reply',
-            excludeSemantics: true,
-            child: Tooltip(
-              message: 'Clear reply',
-              child: TapDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onClear,
-                child: SizedBox.square(
-                  dimension: target,
-                  child: Center(
-                      child: AppIcon('x', size: 18, color: AppColors.fg2)),
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(width: 3, color: AppColors.fg2),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Replying to $author',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12.5,
+                            height: 16 / 12.5,
+                            weight: W.label,
+                            color: AppColors.fg2)),
+                    const SizedBox(height: 2),
+                    Text(text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13.5,
+                            height: 18 / 13.5, color: AppColors.fg1)),
+                  ],
                 ),
               ),
             ),
-          ),
-        ]),
+            Center(
+              child: Semantics(
+                button: true,
+                label: 'Clear reply',
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: 'Clear reply',
+                  child: TapDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onClear,
+                    child: SizedBox.square(
+                      dimension: target,
+                      child: Center(
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                              color: AppColors.surface2,
+                              shape: BoxShape.circle),
+                          child: Center(
+                              child:
+                                  AppIcon('x', size: 14, color: AppColors.fg2)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -1137,19 +1174,20 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                           ),
                         )
                       : Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: armed ? AppColors.accentBg : AppColors.surface2,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      SolarIcons.arrowElbowUpLeft,
-                      size: 16,
-                      color: armed ? AppColors.accent : AppColors.fg3,
-                    ),
-                  ),
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color:
+                                armed ? AppColors.accentBg : AppColors.surface2,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            SolarIcons.arrowElbowUpLeft,
+                            size: 16,
+                            color: armed ? AppColors.accent : AppColors.fg3,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -1260,9 +1298,9 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions) {
             padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
-                width: 32,
-                child: Text(messageReactionEmoji(r.name),
-                    style: emojiTextStyle(18))),
+                  width: 32,
+                  child: Text(messageReactionEmoji(r.name),
+                      style: emojiTextStyle(18))),
               Expanded(
                 child: Text(
                   r.actors.map(reactionActorLabel).join(', '),

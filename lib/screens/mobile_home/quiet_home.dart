@@ -11,12 +11,14 @@ import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
+import '../agent_card.dart' show agentMessagePreview;
 import '../shell_nav.dart' show sessionBusy;
 import '../../pins.dart';
 import 'agent_pin_sheet.dart';
 import 'agents_home.dart';
 import 'lead_phone.dart';
 import 'home_data.dart';
+import 'groups_group.dart' show groupRowLine;
 import 'home_style.dart' show homeAge;
 import 'needs_you_pager.dart' show askText;
 
@@ -191,6 +193,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
   Widget build(BuildContext context) {
     final w = widget;
     final names = {for (final a in w.agents) a.id: a.shortName};
+    final groupTitles = {for (final g in w.groups) g.id: g.title};
     final asks = needsYouItems(w.sessions);
     final rows = agentRows(w.agents, w.sessions, presence: w.presence);
     final lead = w.agents.where((a) => a.isLead).firstOrNull;
@@ -367,8 +370,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
     }
 
-    // One quiet index row per agent: face, name, time and state on one meta
-    // line (no message preview), the state glyph or unread badge at the edge.
+    // One quiet index row per agent: face, name and the newest message as
+    // its meta line. The state glyph carries Working/Needs you at the edge.
     Widget agentRow(_HomeAgent a,
         {required Key rowKey,
         required String meta,
@@ -376,6 +379,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         int unread = 0,
         Key? unreadKey}) {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
+      final preview =
+          agentMessagePreview(a.agent, groupTitles: groupTitles);
+      final detail = preview.isNotEmpty ? preview : meta;
+      final line = [
+        if (time.isNotEmpty) time,
+        if (detail.isNotEmpty) detail,
+      ].join(' \u00b7 ');
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
@@ -384,10 +394,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             : () => w.onOpenAgent!(a.agent),
         leadingLabel: '${a.agent.shortName} profile',
         title: a.agent.shortName,
-        meta: [
-          if (time.isNotEmpty) time,
-          if (meta.isNotEmpty) meta,
-        ].join(' \u00b7 '),
+        meta: line,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (unread > 0) ...[
             MkUnreadBadge(count: unread, badgeKey: unreadKey),
@@ -516,10 +523,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (f == HomeFilter.all) {
       // Agents first, then their groups in a section of their own.
-      final workingIds = {
-        for (final a in all)
-          if (a.state == CrewState.working) a.agent.id
-      };
       // Lead, when standing by, sits above the three most recent workers;
       // the rest expand in place, as Working does past its four tiles.
       final idleWorkers = recent.where((a) => !a.agent.isLead).toList();
@@ -553,19 +556,19 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         body.add(const MkIndexLabel('Groups'));
         for (final g in groups) {
           final n = g.members.length;
-          final active =
-              g.members.where((m) => workingIds.contains(m.id)).length;
-          final at =
-              DateTime.tryParse(g.lastEventAt ?? '')?.millisecondsSinceEpoch ??
-                  0;
-          final ago = at == 0 ? '' : relativeTime(at ~/ 1000);
+          final line = groupRowLine(
+              g, (id) => names[id] ?? agentIdTitle(id));
+          final at = groupActivityAt(g);
+          final ago = at == null
+              ? ''
+              : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
             leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
             meta: [
               if (ago.isNotEmpty) ago,
-              '$n ${n == 1 ? 'member' : 'members'} · $active active',
+              if (line.text.isNotEmpty) line.text,
             ].join(' \u00b7 '),
             trailing: g.unread > 0
                 ? MkUnreadBadge(

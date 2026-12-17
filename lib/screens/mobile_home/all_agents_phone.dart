@@ -11,6 +11,7 @@ import '../../models.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../agent_card.dart' show agentMessagePreview;
 import '../group_messaging.dart' show openGroupThread;
 import '../shell_nav.dart' show sessionBusy;
 import 'agents_home.dart';
@@ -96,6 +97,12 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
   Widget build(BuildContext context) {
     final q = _q.text.trim().toLowerCase();
     final rows = agentRows(widget.agents, widget.sessions);
+    final groupTitles = {for (final g in _groups) g.id: g.title};
+    String preview(CoordinationAgent a, String fallback) {
+      final line = agentMessagePreview(a, groupTitles: groupTitles);
+      return line.isEmpty ? fallback : line;
+    }
+
     final lead = widget.agents.where((a) => a.isLead).firstOrNull;
     String model(CoordinationAgent a) =>
         profileMeta(_profiles, a.deskProfile ?? a.profile).label.toLowerCase();
@@ -104,10 +111,13 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
             (s) => s.displayAgentId == 'lead' && !s.settled && sessionBusy(s));
     final everyone = <_Line>[
       for (final r in [...rows.needs, ...rows.working, ...rows.asleep])
-        _Line(r.agent, r.state, r.line, model(r.agent)),
+        _Line(r.agent, r.state, preview(r.agent, r.line), model(r.agent)),
       if (lead != null)
-        _Line(lead, leadBusy ? CrewState.working : CrewState.standingBy,
-            lead.lastMessage?.text ?? 'Orchestrator', model(lead)),
+        _Line(
+            lead,
+            leadBusy ? CrewState.working : CrewState.standingBy,
+            preview(lead, lead.lastMessage?.text ?? 'Orchestrator'),
+            model(lead)),
     ];
     int n(CrewState s) => everyone.where((l) => l.state == s).length;
     final working = n(CrewState.working),

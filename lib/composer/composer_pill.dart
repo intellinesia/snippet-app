@@ -196,6 +196,41 @@ class ComposerBareButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) {
+      final targetD = target ?? C7.btn;
+      final faceD = fill == null ? targetD : 36.0;
+      return Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              tapHaptic();
+              onTap();
+            },
+            child: SizedBox.square(
+              dimension: targetD,
+              child: Center(
+                child: Container(
+                  key: ValueKey('composer-bare-face-$icon'),
+                  width: faceD,
+                  height: faceD,
+                  decoration: fill == null
+                      ? null
+                      : BoxDecoration(color: fill, shape: BoxShape.circle),
+                  child: Center(
+                      child: AppIcon(icon,
+                          size: size, color: color ?? AppColors.fg2)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final w = Semantics(
       button: true,
       label: label,
@@ -217,7 +252,7 @@ class ComposerBareButton extends StatelessWidget {
         ),
       ),
     );
-    return kMobile ? w : Tooltip(message: label, child: w);
+    return Tooltip(message: label, child: w);
   }
 }
 

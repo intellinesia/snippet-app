@@ -648,10 +648,9 @@ class ChatMessageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final (pasted, text) = splitPastedBlocks(body);
     final shown = normalizeLiteralNewlines(hideAttachmentMarkers(text));
-    final attachments =
-        showAttachments
-            ? parseSentAttachments(body, field: this.attachments)
-            : const <SentAttachment>[];
+    final attachments = showAttachments
+        ? parseSentAttachments(body, field: this.attachments)
+        : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
     final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
@@ -784,6 +783,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
+    this.quote,
   });
 
   final DaemonClient client;
@@ -797,6 +797,10 @@ class ChatMessageWithAttachments extends StatelessWidget {
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
 
+  /// Quoted reply context embedded with the text part. Phone chat passes this
+  /// so the quote sits inside the same bubble rather than floating above it.
+  final Widget? quote;
+
   /// Wraps only the text part, typically in the host screen's chat bubble.
   final Widget Function(Widget child)? wrapText;
 
@@ -804,15 +808,31 @@ class ChatMessageWithAttachments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget textPart() => ChatMessageBody(
-          client: client,
-          body: body,
-          mine: mine,
-          markdown: markdown,
-          showAttachments: false,
-          softLineBreak: softLineBreak,
-          forwarded: forwarded,
-        );
+    Widget textPart() {
+      final messageBody = ChatMessageBody(
+        client: client,
+        body: body,
+        mine: mine,
+        markdown: markdown,
+        showAttachments: false,
+        softLineBreak: softLineBreak,
+        forwarded: forwarded,
+      );
+      final q = quote;
+      if (q == null) return messageBody;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          q,
+          if (chatMessageHasTextContent(body) || forwarded != null) ...[
+            const SizedBox(height: 7),
+            messageBody,
+          ],
+        ],
+      );
+    }
+
     Widget wrappedText() {
       final child = textPart();
       return wrapText?.call(child) ?? child;
@@ -828,7 +848,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     );
-    if (!chatMessageHasTextContent(body)) return media;
+    if (!chatMessageHasTextContent(body) && quote == null) return media;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment:

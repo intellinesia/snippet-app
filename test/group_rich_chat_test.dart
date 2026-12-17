@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/choices.dart';
 import 'package:snippet/chat/group_post.dart';
+import 'package:snippet/chat/chat_style.dart' show ChatBubble;
 import 'package:snippet/chat/run_head.dart' show kSoftIndent;
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/composer/attachment_tile.dart';
@@ -33,8 +34,7 @@ class _RichFakeClient extends DaemonClient {
         String body,
         String? inReplyTo,
         List<MessageAttachment> attachments
-      })> groupPosts =
-      [];
+      })> groupPosts = [];
   final List<({String to, String body, String? replyTo})> directSent = [];
   final List<({String? name, int length})> uploads = [];
   final _deviceEvents = DeviceEventHub.local();
@@ -528,8 +528,7 @@ void main() {
 
       expect(client.groupPosts, hasLength(1));
       expect(client.groupPosts.single.body, isEmpty);
-      expect(
-          client.groupPosts.single.attachments.single.toSend(),
+      expect(client.groupPosts.single.attachments.single.toSend(),
           {'path': '/tmp/uploads/notes.txt'});
       expect(find.byType(ComposerAttachmentTile), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -713,7 +712,13 @@ void main() {
       expect(client.groupPosts.single.body, 'Ship it');
       expect(client.groupPosts.single.inReplyTo, 'e1');
       expect(find.byType(PendingReplyBanner), findsNothing);
-      // The sent post carries the quote above its bubble.
+      // The sent post carries the quote inside its bubble.
+      expect(
+        find.ancestor(
+            of: find.byType(QuotedReplyLine),
+            matching: find.byType(ChatBubble)),
+        findsOneWidget,
+      );
       final quote =
           tester.widget<QuotedReplyLine>(find.byType(QuotedReplyLine));
       expect(quote.text, 'Build is green on main');

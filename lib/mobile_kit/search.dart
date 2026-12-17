@@ -183,7 +183,7 @@ class _MkSearchBarState extends State<MkSearchBar> {
                   height: 48,
                   child: Center(
                       child: AppIcon('arrow-left',
-                          size: 22, color: AppColors.fg1))),
+                          size: 20, color: AppColors.fg1))),
             ),
           )
         : Semantics(
@@ -302,8 +302,7 @@ class MkFillEmpty extends StatelessWidget {
     // With the keyboard up the host has already shrunk the viewport.
     final bottom = mq.viewInsets.bottom > 0 ? 8.0 : MK.bottomClearance(context);
     return SliverLayoutBuilder(builder: (context, c) {
-      final left =
-          c.viewportMainAxisExtent - c.precedingScrollExtent - bottom;
+      final left = c.viewportMainAxisExtent - c.precedingScrollExtent - bottom;
       return SliverToBoxAdapter(
         child: SizedBox(
           height: math.max(left, minHeight),

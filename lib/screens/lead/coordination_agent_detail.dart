@@ -20,6 +20,7 @@ class CoordinationAgentDetail extends StatelessWidget {
     this.deskTrailing,
     this.onDeskInfo,
     this.onAgentAction,
+    this.focusEventId,
   });
 
   /// Null only while no machine is connected; the screen says so rather than
@@ -32,6 +33,7 @@ class CoordinationAgentDetail extends StatelessWidget {
   final Widget? deskTrailing;
   final VoidCallback? onDeskInfo;
   final ValueChanged<String>? onAgentAction;
+  final String? focusEventId;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class CoordinationAgentDetail extends StatelessWidget {
       agentName: kMobile && agent.shortName.isNotEmpty
           ? agent.shortName
           : agent.humanName,
+      focusEventId: focusEventId,
       onClose: onClose,
       embedded: embedded,
       tabHeader: tabHeader,
@@ -78,14 +81,12 @@ class _NoConnection extends StatelessWidget {
                 child: Text(name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(kMobile ? 16 : 14, weight: W.title, color: AppColors.fg1)),
+                    style: sans(kMobile ? 16 : 14,
+                        weight: W.title, color: AppColors.fg1)),
               ),
               if (onClose != null)
                 IconBtn('x',
-                    size: 28,
-                    iconSize: 15,
-                    tooltip: 'Close',
-                    onTap: onClose!),
+                    size: 28, iconSize: 15, tooltip: 'Close', onTap: onClose!),
             ]),
           ),
           Divider(height: 1, color: AppColors.border),
@@ -94,8 +95,7 @@ class _NoConnection extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.all(S.of(28)),
                 child: Text('Connect to a machine to message this agent.',
-                    textAlign: TextAlign.center,
-                    style: TS.meta()),
+                    textAlign: TextAlign.center, style: TS.meta()),
               ),
             ),
           ),

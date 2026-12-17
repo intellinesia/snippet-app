@@ -323,15 +323,20 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final focus = t.originMessage;
     if (tid != null) {
       final ok = await openNotificationConversation(context, widget.client, tid,
-          focusEventId: focus);
+          focusEventId: focus, directViaProfile: kMobile);
       if (!ok && mounted) toast(context, "Can't open that conversation");
       return;
     }
-    openAgentThread(context,
-        client: widget.client,
-        agentId: t.owner,
-        agentName: _name(t.owner),
-        focusEventId: focus);
+    if (kMobile) {
+      unawaited(openPhoneAgentProfile(context, widget.client, t.owner,
+          openChat: true, focusEventId: focus));
+    } else {
+      openAgentThread(context,
+          client: widget.client,
+          agentId: t.owner,
+          agentName: _name(t.owner),
+          focusEventId: focus);
+    }
   }
 
   void _openTask(OpenThread t) =>
@@ -382,14 +387,17 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final when = openThreadWhen(t.nextTime, now);
     final parts = <String>[
       if (withOwner) _name(t.owner),
-      if (kMobile) openThreadLabel(t, now) else switch (t.state) {
-        'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
-        'open' => when.isEmpty ? 'Waiting' : 'Check $when',
-        'tasked' => 'In a task',
-        'dropped' => 'Dropped',
-        'dormant' => 'Dormant',
-        _ => t.state,
-      },
+      if (kMobile)
+        openThreadLabel(t, now)
+      else
+        switch (t.state) {
+          'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
+          'open' => when.isEmpty ? 'Waiting' : 'Check $when',
+          'tasked' => 'In a task',
+          'dropped' => 'Dropped',
+          'dormant' => 'Dormant',
+          _ => t.state,
+        },
       if (t.parkReason != null) parkText(t.parkReason!),
     ];
     return parts.join(' · ');
@@ -417,7 +425,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(20 - (kTapTarget - 36) / 2, 8, 20, 8),
+              padding:
+                  EdgeInsets.fromLTRB(20 - (kTapTarget - 36) / 2, 8, 20, 8),
               child: Row(children: [
                 // The face is its own tap target: the agent's profile.
                 Semantics(
@@ -702,19 +711,17 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       final page = MkPage(
         title: title,
         onBack: widget.onBack,
-        filters: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding:
-                    EdgeInsets.fromLTRB(kAndroidLook ? 16 : 20, 0, 20, 4),
-                child: Text(openThreadsSubtitle,
-                    key: const ValueKey('open-threads-subtitle'),
-                    style: mkRowSub()),
-              ),
-              _filters(),
-              _scope()
-            ]),
+        filters:
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : 20, 0, 20, 4),
+            child: Text(openThreadsSubtitle,
+                key: const ValueKey('open-threads-subtitle'),
+                style: mkRowSub()),
+          ),
+          _filters(),
+          _scope()
+        ]),
         onRefresh: _load,
         bottomClearance: false,
         slivers: [
