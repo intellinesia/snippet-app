@@ -130,7 +130,12 @@ void main() {
     final last =
         t.getRect(find.byKey(const Key('settings-row-appearance')));
     expect(last.bottom <= list.bottom, isTrue);
-    expect(find.byType(BackdropFilter), findsNothing);
+    // The only blur is the backdrop behind the dialog, none inside it.
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('settings-card')),
+            matching: find.byType(BackdropFilter)),
+        findsNothing);
   });
 
   _spec('D2 at 1440x560 the list scrolls and stays inside the card',

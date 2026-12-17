@@ -176,8 +176,12 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
     code: base.code?.copyWith(
         fontSize: kMobile ? 12 : null,
         backgroundColor: kMobile ? AppColors.surface3 : null),
-    // Desktop transcript blocks sit on a 16pt rhythm; the package default is 8.
-    blockSpacing: kMobile ? base.blockSpacing : 16,
+    // Desktop: the package puts blockSpacing between list items too, so it
+    // stays small and paragraphs get their own breathing room from pPadding.
+    // Paragraph to paragraph is 4 + 4 + 4 = 12, a list sits 8 from the text
+    // around it, and items in a list are 4 apart.
+    blockSpacing: kMobile ? base.blockSpacing : 4,
+    pPadding: kMobile ? base.pPadding : const EdgeInsets.symmetric(vertical: 4),
     // RC-14 phone tables: full-width hairline rows, tonal header plate, 40 h rows.
     tableHead:
         sans(kMobile ? 13.5 : 12.5, weight: W.label, color: AppColors.fg2),

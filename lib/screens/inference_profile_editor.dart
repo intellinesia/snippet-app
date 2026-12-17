@@ -1029,7 +1029,6 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                 decoration: BoxDecoration(
                   color: AppColors.surface1,
                   borderRadius: BorderRadius.circular(R.lg),
-                  border: Border.all(color: AppColors.line),
                 ),
                 child: Center(child: ProviderLogo(_provider, size: 20)),
               ),

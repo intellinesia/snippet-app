@@ -37,16 +37,20 @@ void main() {
     await tester.pump();
 
     final row = tester.getRect(find.byType(SessionInboxRow));
-    expect(row.height, 44);
+    // Two lines: the title over its summary, at least 60 high.
+    expect(row.height, greaterThanOrEqualTo(60));
     final title =
         tester.getRect(find.text('Protocol filtering and swipe quote replies'));
     final preview = tester.getRect(find.textContaining('A long preview line'));
     final who = tester.getRect(find.text('Acra'));
 
-    expect(title.center.dy, closeTo(row.center.dy, 0.01));
-    expect(preview.center.dy, closeTo(row.center.dy, 0.01));
-    expect(who.center.dy, closeTo(row.center.dy, 0.01));
+    expect(title.bottom, lessThanOrEqualTo(preview.top + 0.5));
+    expect(title.left, closeTo(preview.left, 0.5));
+    expect(who.center.dy, closeTo(row.center.dy, 1));
     expect(preview.right, lessThanOrEqualTo(who.left));
+    expect(title.right, lessThanOrEqualTo(who.left));
     expect(who.right, lessThanOrEqualTo(row.right - 8));
+    // No agent avatar in the row: the agent is named in text.
+    expect(find.byType(Image), findsNothing);
   });
 }

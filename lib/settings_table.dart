@@ -62,7 +62,7 @@ class SettingsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget line() => Container(height: 1, color: AppColors.line);
+    Widget line() => Container(height: 1, color: AppColors.cardGap);
     final header = Container(
       height: 34,
       color: Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5),
@@ -90,7 +90,6 @@ class SettingsTable extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: radius,
-            border: Border.all(color: AppColors.line),
           ),
           child: ClipRRect(
             borderRadius: radius,

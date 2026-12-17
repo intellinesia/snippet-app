@@ -413,7 +413,6 @@ class WakeDeskTable extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: radius,
-            border: Border.all(color: AppColors.line),
           ),
           child: ClipRRect(
             borderRadius: radius,

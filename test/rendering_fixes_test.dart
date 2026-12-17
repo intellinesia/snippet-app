@@ -188,7 +188,8 @@ void main() {
     expect(find.byKey(const Key('settings-card')), findsOneWidget);
     final barrier =
         tester.widget<AnimatedModalBarrier>(find.byType(AnimatedModalBarrier));
-    expect(barrier.color.value?.a, closeTo(0.38, 0.01));
+    // Settings dims the window deeply (65 percent) and blurs it.
+    expect(barrier.color.value?.a, closeTo(0.65, 0.01));
     await _shot(tester, 'settings-modal-after');
     debugDefaultTargetPlatformOverride = null;
   });

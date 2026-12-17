@@ -106,9 +106,10 @@ void main() {
 
     final alpha = _barrierAlpha(t);
     debugPrint('barrier alpha dark=$alpha');
-    expect(alpha, closeTo(0.38, 0.01));
+    expect(alpha, closeTo(0.65, 0.01));
 
-    expect(find.byType(BackdropFilter), findsNothing);
+    // The window behind is blurred so the dialog reads on its own.
+    expect(find.byType(BackdropFilter), findsOneWidget);
 
     // MAC-2 m6: light takes a lighter 20 percent scrim; the sheet shadow lifts it.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -118,7 +119,7 @@ void main() {
     await _open(t, ctx);
     final lightAlpha = _barrierAlpha(t);
     debugPrint('barrier alpha light=$lightAlpha');
-    expect(lightAlpha, closeTo(0.2, 0.01));
+    expect(lightAlpha, closeTo(0.3, 0.01));
   });
 
   _spec('D1 1024x768: card 921.6x640, list 208', (t) async {

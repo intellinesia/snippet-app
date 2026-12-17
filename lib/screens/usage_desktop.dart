@@ -259,7 +259,6 @@ class _Card extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: BorderRadius.circular(R.lg),
-          border: kMobile ? null : Border.all(color: AppColors.line),
         ),
         child: child,
       );

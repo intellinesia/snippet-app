@@ -151,7 +151,6 @@ class SettingsIcon extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface2,
           borderRadius: BorderRadius.circular(R.of(7)),
-          border: Border.all(color: AppColors.line),
         ),
         child: Center(
           child: data != null
@@ -267,13 +266,13 @@ class GroupedTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = children.length;
     if (!kMobile) {
-      // Snippet Desk: one bordered surface1 card, rows split by hairlines.
+      // Snippet Desk: one tonal surface1 card with no outline, rows split
+      // by a hairline gap of the page showing through.
       final radius = BorderRadius.circular(R.lg);
       return DecoratedBox(
         decoration: BoxDecoration(
           color: color ?? AppColors.surface1,
           borderRadius: radius,
-          border: Border.all(color: AppColors.line),
         ),
         child: ClipRRect(
           borderRadius: radius,
@@ -284,7 +283,7 @@ class GroupedTiles extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < n; i++) ...[
-                  if (i > 0) Container(height: 1, color: AppColors.line),
+                  if (i > 0) Container(height: 1, color: AppColors.cardGap),
                   children[i],
                 ],
               ],

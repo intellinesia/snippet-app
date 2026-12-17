@@ -400,7 +400,6 @@ class _RoutingScreenState extends State<RoutingScreen> {
           decoration: BoxDecoration(
             color: AppColors.surface2,
             borderRadius: BorderRadius.circular(R.of(7)),
-            border: Border.all(color: AppColors.line),
           ),
           child: Center(
               child: AppIcon(_icons[key] ?? 'cpu',
@@ -442,7 +441,6 @@ class _RoutingScreenState extends State<RoutingScreen> {
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: radius,
-          border: Border.all(color: AppColors.line),
         ),
         child: ClipRRect(
           borderRadius: radius,

@@ -109,7 +109,6 @@ class MemorySearchField extends StatelessWidget {
       decoration: BoxDecoration(
         color: phone ? AppColors.surface2 : AppColors.surface1,
         borderRadius: BorderRadius.circular(phone ? 24 : R.md),
-        border: phone ? null : Border.all(color: AppColors.line),
       ),
       padding: EdgeInsets.symmetric(horizontal: phone ? 16 : S.of(10)),
       child: Row(children: [
