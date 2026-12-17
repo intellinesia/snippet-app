@@ -310,8 +310,8 @@ class MkIndexComposerDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The shell's Scaffold extends the body under the floating bar, so the
-    // bottom padding already holds the bar's height.
+    // The docked bar takes its own height out of the body, so the padding
+    // left here is only the system inset (none when the bar is present).
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Positioned(
       left: 12,
