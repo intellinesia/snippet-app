@@ -14,16 +14,13 @@ Object? _extra(String path) => switch (path) {
       _ => null,
     };
 
+// M1: a lone chat has no pane row; its "+" rides the window strip.
 Finder _headerAdd() => find.descendant(
-    of: find.byKey(const ValueKey('chat-header-bar')),
+    of: find.byKey(const ValueKey('window-strip-chat-tools')),
     matching: find.byKey(const ValueKey('chat-header-add')));
 
-Finder _headerTitle(String title) => find.descendant(
-    of: find.byKey(const ValueKey('chat-header-pill')),
-    matching: find.text(title));
-
 void main() {
-  testWidgets('Lead header has no "+"; a non-lead agent keeps it',
+  testWidgets('Lead has no "+"; a lone non-lead agent keeps it on the window strip',
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
@@ -32,12 +29,12 @@ void main() {
     await mountShell(tester, daemon);
     await tester.tap(find.byKey(const ValueKey('agent-card-snippet')));
     await settle(tester);
-    expect(_headerTitle('Snippet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
     expect(_headerAdd(), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('agents-lead-row')));
     await settle(tester);
-    expect(_headerTitle('Lead'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
     expect(_headerAdd(), findsNothing);
     expect(find.byTooltip('Open a tab'), findsNothing);
 
