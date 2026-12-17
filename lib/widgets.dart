@@ -29,7 +29,8 @@ import 'components.dart';
 import 'dialog_widgets.dart';
 import 'markdown_widgets.dart';
 import 'menu_widgets.dart';
-import 'chat/chat_style.dart' show ChatBubble, ChatBubbleRow, chatMarkdownStyle;
+import 'chat/chat_style.dart'
+    show ChatBubble, ChatBubbleRow, chatMarkdownExtensions, chatMarkdownStyle;
 import 'screens/artifact_viewer.dart' show openArtifact;
 import 'screens/file_viewer.dart' show openFileForViewing, presentFileOnDesktop;
 import 'screens/session.dart' show SessionScreen;
@@ -2265,7 +2266,7 @@ class Bubble extends StatelessWidget {
         : (selectable ? SelectionArea(child: textBody) : textBody);
     final agentContent = buildMarkdown(
       shown,
-      extensionSet: md.ExtensionSet.gitHubFlavored,
+      extensionSet: chatMarkdownExtensions,
       styleSheet: agentMarkdownStyle(context),
     );
 
@@ -2277,7 +2278,7 @@ class Bubble extends StatelessWidget {
     if (chatBubbles && !mine && shown.isNotEmpty) {
       final reply = buildMarkdown(
         shown,
-        extensionSet: md.ExtensionSet.gitHubFlavored,
+        extensionSet: chatMarkdownExtensions,
         styleSheet: chatMarkdownStyle(context, mine: false),
       );
       final body = selectable && !kMobile ? SelectionArea(child: reply) : reply;

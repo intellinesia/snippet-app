@@ -105,7 +105,7 @@ import 'memory_screen.dart';
 import 'desk_memory.dart';
 import 'file_changes.dart';
 import 'action_list.dart';
-import '../glass.dart' show GlassTopFrame, TopFadeMask;
+import '../glass.dart' show GlassTopFrame, ScrolledTopFadeMask;
 import 'mobile_chrome.dart';
 import 'mobile_voice_page.dart' show startMobileVoice;
 import 'session_panels.dart';
@@ -2099,10 +2099,8 @@ class _SessionScreenState extends State<SessionScreen>
                                                                 ),
                                                               );
                                                               return _deskHeader
-                                                                  // Scrolled rows vanish before the strip hairline; the ramp ends at the list's top pad.
-                                                                  ? TopFadeMask(
-                                                                      clear: 0,
-                                                                      fade: 24,
+                                                                  // Rows scrolled under the pane edge soften instead of slicing (m7).
+                                                                  ? ScrolledTopFadeMask(
                                                                       child:
                                                                           list)
                                                                   : list;
