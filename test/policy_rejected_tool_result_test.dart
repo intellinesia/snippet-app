@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/chat/tool_call_row.dart';
+import 'package:snippet/widgets.dart';
 import 'package:snippet/tool_activity.dart';
 import 'package:snippet/tool_views.dart';
 import 'package:snippet/transcript.dart';
@@ -32,7 +34,8 @@ void main() {
     expect(skipped.skipped, isTrue);
     expect(skipped.failed, isFalse);
     expect(stepFailed(skipped), isFalse);
-    expect(stepStatus(skipped), StepStatus.done);
+    expect(stepStatus(skipped), StepStatus.skipped);
+    expect(isPolicySkip(skipped.result), isTrue);
     expect(skipped.skippedMessage, _shown);
     final chip = stepChip(skipped)!;
     expect(chip.text, 'skipped');
@@ -84,4 +87,39 @@ void main() {
     expect(find.text('failed'), findsNothing);
     expect(find.textContaining('exit'), findsNothing);
   });
+
+  Finder icon(String name) =>
+      find.byWidgetPredicate((w) => w is AppIcon && w.name == name);
+
+  for (final (label, build) in <(String, Widget Function(ToolStep))>[
+    ('ToolCallRow', (s) => ToolCallRow(step: s)),
+    ('DenseToolRow', (s) => DenseToolRow(s, open: false)),
+  ]) {
+    testWidgets('$label: a skip shows no success check', (tester) async {
+      await tester.pumpWidget(_host(build(skipped)));
+      expect(icon('check'), findsNothing);
+      expect(icon('x'), findsNothing);
+      expect(icon('minus'), findsOneWidget);
+    });
+
+    testWidgets('$label: an ordinary error still shows failure',
+        (tester) async {
+      final failed = ToolStep(
+          tool: 'bash', args: const {'command': 'ls'}, result: _failure());
+      await tester.pumpWidget(_host(build(failed)));
+      expect(icon('x'), findsOneWidget);
+      expect(icon('check'), findsNothing);
+    });
+
+    testWidgets('$label: a success still shows the check', (tester) async {
+      final ok = ToolStep(tool: 'bash', args: const {
+        'command': 'ls'
+      }, result: const {
+        'status': 'ok',
+        'data': {'stdout': 'a'}
+      });
+      await tester.pumpWidget(_host(build(ok)));
+      expect(icon('check'), findsOneWidget);
+    });
+  }
 }

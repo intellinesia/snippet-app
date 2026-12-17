@@ -64,6 +64,13 @@ List<Map<String, dynamic>> normalizeChanges(dynamic args) {
   ];
 }
 
+/// The one skip predicate: the daemon declined a call by policy.
+bool isPolicySkip(dynamic result) {
+  if (result is! Map) return false;
+  final err = result['error'];
+  return err is Map && err['code']?.toString() == 'policy_rejected';
+}
+
 class ToolStep {
   const ToolStep(
       {required this.tool, this.args, this.result, this.startMs, this.endMs});
@@ -96,12 +103,7 @@ class ToolStep {
 
   /// The daemon declined the call by policy (`policy_rejected`): nothing ran,
   /// so it reads as skipped, never as a failure.
-  bool get skipped {
-    final r = result;
-    if (r is! Map) return false;
-    final err = r['error'];
-    return err is Map && err['code']?.toString() == 'policy_rejected';
-  }
+  bool get skipped => isPolicySkip(result);
 
   /// The user-safe reason for a skip, shown as the daemon wrote it.
   String? get skippedMessage {

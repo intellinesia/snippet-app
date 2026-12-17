@@ -1224,13 +1224,13 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
       final name = (item['name'] ?? 'tool').toString().trim();
       final summary = (item['summary'] ?? '').toString().trim();
       final status = (item['status'] ?? '').toString().trim();
-      final res = _resultFor(status);
-      if (res != null && res['status'] == 'error') failures++;
+      final step = ToolStep(
+          tool: name.isEmpty ? 'tool' : name,
+          args: _argsFor(name, summary),
+          result: _resultFor(status));
+      if (step.failed) failures++;
       rows.add(DenseToolRow(
-        ToolStep(
-            tool: name.isEmpty ? 'tool' : name,
-            args: _argsFor(name, summary),
-            result: res),
+        step,
         key: ValueKey('agent-tool-$i-$name'),
         open: false,
         onOpenChanged: (_) {},

@@ -293,7 +293,7 @@ Widget toolDetailView(BuildContext context,
 
   // A policy skip shows only the daemon's user-safe message; the steering
   // text meant for the model never reaches the UI.
-  if (err is Map && err['code']?.toString() == 'policy_rejected') {
+  if (isPolicySkip(r)) {
     return _wrap([
       Text(errMsg ?? 'Skipped.',
           style: sans(_bodySize, height: 1.45, color: AppColors.fg2)),

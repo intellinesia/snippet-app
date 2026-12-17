@@ -38,6 +38,9 @@ class ToolCallRow extends StatelessWidget {
     if (step.running) {
       return Spinner(size: 13, color: AppColors.fg2);
     }
+    if (step.skipped) {
+      return AppIcon('minus', size: 13, color: AppColors.fg3);
+    }
     if (stepFailed(step)) {
       return AppIcon('x', size: 13, color: AppColors.fg3);
     }

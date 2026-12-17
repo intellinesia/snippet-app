@@ -7,7 +7,8 @@ enum StepKind { search, read, web, edit, command, other }
 
 /// Where a step stands. `pending` is a call whose result never came because
 /// its run is no longer live (cut off); `running` is the same inside a live run.
-enum StepStatus { pending, running, done, failed }
+/// `skipped` is a call the daemon declined by policy: neutral, never failed.
+enum StepStatus { pending, running, done, failed, skipped }
 
 StepKind stepKind(ToolStep s) {
   switch (toolBaseName(s.tool)) {
@@ -35,6 +36,7 @@ StepKind stepKind(ToolStep s) {
 
 StepStatus stepStatus(ToolStep s, {bool live = true}) {
   if (s.running) return live ? StepStatus.running : StepStatus.pending;
+  if (s.skipped) return StepStatus.skipped;
   return stepFailed(s) ? StepStatus.failed : StepStatus.done;
 }
 
