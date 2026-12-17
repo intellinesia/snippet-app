@@ -185,7 +185,7 @@ class ChatComposer extends StatelessWidget {
             ? ComposerBareButton('mic',
                 label: 'Record',
                 onTap: () => unawaited(voice.toggleRecording()),
-                size: _tonal ? 20 : 21,
+                size: _tonal ? 18 : 19,
                 fill: _tonal ? AppColors.surface3 : null,
                 color: _tonal ? AppColors.fg1 : null,
                 target: _tonal ? 48 : null)

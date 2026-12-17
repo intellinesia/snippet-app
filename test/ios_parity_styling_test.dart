@@ -61,6 +61,13 @@ void main() {
       final composer =
           t.getRect(find.byKey(const ValueKey('mk-index-composer')));
       expect(composer.height, 56);
+      for (final key in [
+        'mk-index-plus-face',
+        'mk-index-mic-face',
+        'mk-index-send-face',
+      ]) {
+        expect(t.getSize(find.byKey(ValueKey(key))), const Size(32, 32));
+      }
       expect(bar.top - composer.bottom, MkIndexComposer.dockGap);
       // A list padded by [clearance] ends rowGap above the composer; the
       // body ends at the docked bar's top.

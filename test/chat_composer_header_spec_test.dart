@@ -78,6 +78,8 @@ void main() {
         if (scale == 1.0) expect(pill.height, 52);
         expect(pill.bottom, 852 - 26);
         expect(send.size, const Size(52, 52));
+        expect(t.getSize(find.byKey(const ValueKey('composer-send-face'))),
+            const Size(40, 40));
         expect(find.bySemanticsLabel('Send, unavailable'), findsOneWidget);
         expect(headerBox.width, vw);
         expect(headerBox.height, greaterThanOrEqualTo(64));
@@ -92,10 +94,56 @@ void main() {
         // ignore: avoid_print
         print('W $vw x$scale three lines pill height=${tall.height}');
         expect(tall.height, greaterThan(100));
-        expect(t.getRect(find.byType(ComposerSendButton)).size, const Size(52, 52));
+        expect(t.getRect(find.byType(ComposerSendButton)).size,
+            const Size(52, 52));
+        expect(t.getSize(find.byKey(const ValueKey('composer-send-face'))),
+            const Size(40, 40));
         expect(t.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
       });
     }
   }
+
+  testWidgets('quiet capsule keeps 48 targets around 36 tonal icon faces',
+      (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(393, 852);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(t.view.reset);
+    final input = TextEditingController();
+    final voice = VoiceNoteController(
+        client: DaemonClient('http://127.0.0.1:9', 'tok'));
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: ChatComposer(
+            input: input,
+            focus: FocusNode(),
+            hint: 'Message',
+            voice: voice,
+            quietCapsule: true,
+            onSend: () {},
+            canSend: () => false,
+            hasDraft: () => false,
+            onAttach: () {},
+          ),
+        ),
+      ),
+    ));
+    await t.pump(const Duration(milliseconds: 400));
+
+    expect(t.getSize(find.byType(ComposerIconButton)), const Size(48, 48));
+    expect(t.getSize(find.byKey(const ValueKey('composer-icon-face-plus'))),
+        const Size(36, 36));
+    expect(t.getSize(find.byType(ComposerBareButton)), const Size(48, 48));
+    expect(t.getSize(find.byKey(const ValueKey('composer-bare-face-mic'))),
+        const Size(36, 36));
+    expect(t.getSize(find.byType(ComposerSendButton)), const Size(48, 48));
+    expect(t.getSize(find.byKey(const ValueKey('composer-send-face'))),
+        const Size(40, 40));
+    expect(t.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

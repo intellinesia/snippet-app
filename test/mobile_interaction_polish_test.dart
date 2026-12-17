@@ -453,11 +453,16 @@ void main() {
       final create = find.byKey(const ValueKey('new-canvas-create'));
       final cancel = find.byKey(const ValueKey('new-canvas-cancel'));
       expect(name, findsOneWidget);
-      // Field, Create and Cancel all sit above the keyboard.
+      // Field, compact Create and quiet Cancel all sit above the keyboard.
       expect(t.getRect(cancel).bottom, lessThanOrEqualTo(_h - _kb));
-      expect(t.getRect(create).width, greaterThan(_w - 64));
-      expect(t.getRect(create).height, greaterThanOrEqualTo(48));
-      expect(t.getRect(cancel).height, greaterThanOrEqualTo(48));
+      expect(t.getRect(create).width, lessThan(220));
+      expect(t.getRect(create).width, greaterThan(100));
+      expect(t.getRect(create).height, 48);
+      expect(t.getRect(cancel).height, 48);
+      expect(t.getRect(create).top, t.getRect(cancel).top);
+      expect(find.descendant(
+          of: find.byType(NewCanvasSheet), matching: find.byType(MkBigButton)),
+          findsNothing);
       // Starts empty with the default as hint, so typing does not fight it.
       expect(t.widget<TextField>(name).controller!.text, isEmpty);
       await t.tap(create);

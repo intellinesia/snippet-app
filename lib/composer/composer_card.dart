@@ -223,6 +223,41 @@ class ComposerIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) {
+      final targetD = target ?? C7.btn;
+      final faceD = fill == null ? targetD : 36.0;
+      return Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: () {
+              tapHaptic();
+              onTap();
+            },
+            customBorder: const CircleBorder(),
+            child: SizedBox.square(
+              dimension: targetD,
+              child: Center(
+                child: Container(
+                  key: ValueKey('composer-icon-face-$icon'),
+                  width: faceD,
+                  height: faceD,
+                  decoration: fill == null
+                      ? null
+                      : BoxDecoration(color: fill, shape: BoxShape.circle),
+                  child: Center(
+                      child: AppIcon(icon,
+                          size: 19, color: color ?? AppColors.fg2)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final w = Material(
       color: fill ?? Colors.transparent,
       shape: const CircleBorder(),
@@ -235,12 +270,11 @@ class ComposerIconButton extends StatelessWidget {
         child: SizedBox.square(
           dimension: target ?? C7.btn,
           child: Center(
-              child: AppIcon(icon,
-                  size: kMobile ? 21 : 22, color: color ?? AppColors.fg2)),
+              child: AppIcon(icon, size: 22, color: color ?? AppColors.fg2)),
         ),
       ),
     );
-    return kMobile ? w : Tooltip(message: tooltip, child: w);
+    return Tooltip(message: tooltip, child: w);
   }
 }
 
@@ -324,8 +358,8 @@ class ComposerSendButton extends StatelessWidget {
     );
   }
 
-  // Board: a 44 s3 circle inside the iPhone capsule; a 52 tonal square
-  // beside the Android field. Variant C: a 48 end-cap, accent when armed.
+  // Phone keeps its 44/48/52 touch targets, but the visible end-cap is a
+  // quieter 40 plate inside them. Variant C stays round on both platforms.
   Widget _phone() {
     // Variant C overrides the Android square: one round end-cap on both.
     final android = kAndroidLook && !quiet;
@@ -344,9 +378,10 @@ class ComposerSendButton extends StatelessWidget {
                 ? const Color(0xFF3A3A37)
                 : AppColors.surface3;
     final ShapeBorder shape = android
-        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
+        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))
         : const CircleBorder();
-    final size = quiet ? 48.0 : (android ? 52.0 : 44.0);
+    final target = quiet ? 48.0 : (android ? 52.0 : 44.0);
+    const face = 40.0;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -357,7 +392,7 @@ class ComposerSendButton extends StatelessWidget {
               : 'Send, unavailable',
       excludeSemantics: true,
       child: Material(
-        color: fill,
+        color: Colors.transparent,
         shape: shape,
         child: InkWell(
           customBorder: shape,
@@ -368,14 +403,24 @@ class ComposerSendButton extends StatelessWidget {
                   onTap!();
                 },
           child: SizedBox.square(
-            dimension: size,
+            dimension: target,
             child: Center(
-              child: sending
-                  ? Spinner(size: 16, color: ink)
-                  : AppIcon(
-                      stop ? 'stop' : (android ? 'send-right' : 'arrow-up'),
-                      size: stop ? 15 : (android ? 22 : 21),
-                      color: ink),
+              child: Container(
+                key: const ValueKey('composer-send-face'),
+                width: face,
+                height: face,
+                decoration: ShapeDecoration(color: fill, shape: shape),
+                child: Center(
+                  child: sending
+                      ? Spinner(size: 16, color: ink)
+                      : AppIcon(
+                          stop
+                              ? 'stop'
+                              : (android ? 'send-right' : 'arrow-up'),
+                          size: stop ? 13 : 19,
+                          color: ink),
+                ),
+              ),
             ),
           ),
         ),
