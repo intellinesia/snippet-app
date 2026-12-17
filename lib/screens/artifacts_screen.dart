@@ -43,9 +43,12 @@ void openArtifactsList(BuildContext c) {
 
 /// Canvases, documents, images, PDFs and files in one searchable list.
 class ArtifactsScreen extends StatefulWidget {
-  const ArtifactsScreen({super.key, required this.client});
+  const ArtifactsScreen({super.key, required this.client, this.onBack});
 
   final DaemonClient client;
+
+  /// Phone tab root: back to the Chats tab (the bar is hidden here).
+  final VoidCallback? onBack;
 
   @override
   State<ArtifactsScreen> createState() => _ArtifactsScreenState();
@@ -570,11 +573,11 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                       }))
               : null,
           searchContext: all.isNotEmpty ? _phoneFilters(all.length) : null,
-          leading: canPop
+          leading: canPop || widget.onBack != null
               ? MkIconButton(
                   icon: a ? 'arrow-left' : 'chevron-left',
                   label: 'Back',
-                  onTap: () => Navigator.of(context).maybePop())
+                  onTap: widget.onBack ?? () => Navigator.of(context).maybePop())
               : null,
           // The kit puts these on the title row (iPhone glass capsule) or in
           // the app bar (Android).
