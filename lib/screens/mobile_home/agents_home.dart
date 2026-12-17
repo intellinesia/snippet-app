@@ -159,10 +159,7 @@ class HomeLabel extends StatelessWidget {
               trailing == null ? 6 : 0),
           child: Row(children: [
             Expanded(
-                child: Text(text,
-                    style: kAndroidLook
-                        ? sans(14, weight: W.label, color: AppColors.fg2)
-                        : sans(13, color: AppColors.fg3))),
+                child: Text(text, style: mkSectionHead())),
             if (trailing != null) trailing!,
           ]),
         ),

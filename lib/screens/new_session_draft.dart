@@ -1450,8 +1450,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         if (a)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 24, 12, 10),
-            child: Text('Setup',
-                style: sans(14, weight: W.label, color: AppColors.fg2)),
+            child: Text('Setup', style: mkSectionHead()),
           )
         else
           const SizedBox(height: 10),

@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import '../file_actions.dart';
 import '../file_icons.dart';
 import '../media_views.dart';
+import '../mobile_kit/controls.dart' show MkSheetGlass;
 import '../mobile_kit/tokens.dart' show kAndroidLook;
 import '../platform.dart';
 import '../preview_canvas.dart';
@@ -249,25 +250,20 @@ class _PhoneSheetState extends State<_PhoneSheet> {
             offset: Offset(0, _pull),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: full),
-              child: ClipRRect(
-                borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(kAndroidLook ? 28 : 38)),
-                child: ColoredBox(
-                  color: kitSheetFill,
-                  child: _PreviewContent(
-                    session: s,
-                    onRemove: widget.onRemove,
-                    onInsert: widget.onInsert,
-                    bottomInset: media.padding.bottom,
-                    compact: true,
-                    wrapHeader: (header) => TapDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onVerticalDragUpdate: (d) => setState(
-                          () => _pull = (_pull + d.delta.dy).clamp(0.0, full)),
-                      onVerticalDragEnd: (d) =>
-                          _endPull(d.velocity.pixelsPerSecond.dy),
-                      child: header,
-                    ),
+              child: _sheetMaterial(
+                _PreviewContent(
+                  session: s,
+                  onRemove: widget.onRemove,
+                  onInsert: widget.onInsert,
+                  bottomInset: media.padding.bottom,
+                  compact: true,
+                  wrapHeader: (header) => TapDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragUpdate: (d) => setState(
+                        () => _pull = (_pull + d.delta.dy).clamp(0.0, full)),
+                    onVerticalDragEnd: (d) =>
+                        _endPull(d.velocity.pixelsPerSecond.dy),
+                    child: header,
                   ),
                 ),
               ),
@@ -286,28 +282,23 @@ class _PhoneSheetState extends State<_PhoneSheet> {
             duration: _drag != null || calm ? Duration.zero : Motion.base,
             curve: Motion.exit,
             height: height,
-            child: ClipRRect(
-              borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(kAndroidLook ? 28 : 38)),
-              child: ColoredBox(
-                color: kitSheetFill,
-                child: _PreviewContent(
-                  session: widget.session,
-                  onRemove: widget.onRemove,
-                  onInsert: widget.onInsert,
-                  bottomInset: keyboard > 0 ? 0 : media.padding.bottom,
-                  wrapHeader: (header) => TapDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onVerticalDragUpdate: (d) =>
-                        setState(() => _drag = (_drag ?? base) - d.delta.dy),
-                    onVerticalDragEnd: (d) => _end(
-                        d.velocity.pixelsPerSecond.dy,
-                        _drag ?? base,
-                        screen,
-                        full),
-                    onTap: () => setState(() => _full = !_full),
-                    child: header,
-                  ),
+            child: _sheetMaterial(
+              _PreviewContent(
+                session: widget.session,
+                onRemove: widget.onRemove,
+                onInsert: widget.onInsert,
+                bottomInset: keyboard > 0 ? 0 : media.padding.bottom,
+                wrapHeader: (header) => TapDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onVerticalDragUpdate: (d) =>
+                      setState(() => _drag = (_drag ?? base) - d.delta.dy),
+                  onVerticalDragEnd: (d) => _end(
+                      d.velocity.pixelsPerSecond.dy,
+                      _drag ?? base,
+                      screen,
+                      full),
+                  onTap: () => setState(() => _full = !_full),
+                  child: header,
                 ),
               ),
             ),
@@ -317,6 +308,18 @@ class _PhoneSheetState extends State<_PhoneSheet> {
     );
   }
 }
+
+/// The preview sheet's material: the Android M3 sheet (28 corners, kit
+/// fill), or the iPhone glass page sheet (38 corners) like AppSheetSurface.
+Widget _sheetMaterial(Widget child) => kAndroidLook
+    ? ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: ColoredBox(color: kitSheetFill, child: child),
+      )
+    : MkSheetGlass(
+        radius: const BorderRadius.vertical(top: Radius.circular(38)),
+        child: child,
+      );
 
 class _DesktopPanel extends StatelessWidget {
   const _DesktopPanel({required this.session, this.onRemove, this.onInsert});

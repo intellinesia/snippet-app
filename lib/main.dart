@@ -2,6 +2,7 @@ import 'diagnostics.dart';
 import 'package:progressive_background_blur/progressive_background_blur.dart'
     show ProgressiveBlur;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'drafts.dart';
 import 'pins.dart';
@@ -138,11 +139,42 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
       // back event entirely — so back from a session backgrounded the app
       // instead of returning to the chat list. The shell now owns back
       // explicitly and reproduces the minimize-at-root behaviour itself.
-      builder: (context, child) => NotificationPopovers(
-        navigatorKey: navigatorKey,
-        child: AmbientEdgeGlow(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => _StatusBarStyle(
+        child: NotificationPopovers(
+          navigatorKey: navigatorKey,
+          child: AmbientEdgeGlow(child: child ?? const SizedBox.shrink()),
+        ),
       ),
       home: widget.home ?? const AdaptiveHome(),
+    );
+  }
+}
+
+/// Status-bar glyphs follow the app theme, not the system appearance, so a
+/// dark theme under a light system never gets black glyphs on near-black.
+/// Wraps the navigator, so every phone route inherits it; an AppBar still
+/// sets its own region over its own area.
+///
+/// TODO(ios-runner): the Info.plist needs UIViewControllerBasedStatusBarAppearance
+/// set to YES (or left out, YES is the default). Older Flutter templates
+/// write NO, and then iOS ignores this per-view-controller style.
+class _StatusBarStyle extends StatelessWidget {
+  const _StatusBarStyle({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kMobile) return child;
+    // Same light/dark split as buildAppTheme's brightness.
+    final light = AppColors.bg.computeLuminance() > 0.18;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        // iOS reads statusBarBrightness (the backdrop), Android the icon ink.
+        statusBarBrightness: light ? Brightness.light : Brightness.dark,
+        statusBarIconBrightness: light ? Brightness.dark : Brightness.light,
+      ),
+      child: child,
     );
   }
 }

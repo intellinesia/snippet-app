@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../api.dart';
 import '../desktop_pick.dart';
 import '../glass.dart' show ModalGlass;
+import '../mobile_kit/controls.dart' show kIPhoneLook;
 import '../mochi.dart';
 import '../models.dart';
 import '../settings_form.dart';
@@ -1194,7 +1195,8 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
         height: height,
         child: AppSheetSurface(
           expand: true,
-          color: AppColors.surface1,
+          // iPhone takes the kit glass page sheet; Android keeps surface1.
+          color: kIPhoneLook ? null : AppColors.surface1,
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(
