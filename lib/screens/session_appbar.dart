@@ -1575,7 +1575,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
 Color termDotColor({required bool alive, required bool ended}) => alive
     ? AppColors.ok
     : ended
-        ? AppColors.fg4
+        ? AppColors.fg3
         : AppColors.accent;
 
 /// One terminal tab's label and status dot.
@@ -1732,7 +1732,7 @@ class TermTabChip extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
-                  child: AppIcon('x', size: 12, color: AppColors.fg4),
+                  child: AppIcon('x', size: 12, color: AppColors.fg3),
                 ),
               ),
           ]),
@@ -1813,7 +1813,7 @@ class _DockTabState extends State<_DockTab> {
                     width: 16,
                     height: 16,
                     child: Center(
-                      child: AppIcon('x', size: 11, color: AppColors.fg4),
+                      child: AppIcon('x', size: 11, color: AppColors.fg3),
                     ),
                   ),
                 ),

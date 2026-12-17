@@ -93,7 +93,7 @@ class StateChip extends StatelessWidget {
                                 weight: W.body,
                                 color: selected
                                     ? MK.onPrimary.withValues(alpha: 0.6)
-                                    : AppColors.fg4)),
+                                    : AppColors.fg3)),
                     ]),
                     maxLines: 1,
                     style: sans(MK.chipLabel, weight: W.label, color: fg)),

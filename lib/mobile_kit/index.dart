@@ -71,7 +71,7 @@ class MkIndexLabel extends StatelessWidget {
                       if (count != null)
                         TextSpan(
                             text: '  $count',
-                            style: TextStyle(color: AppColors.fg4)),
+                            style: TextStyle(color: AppColors.fg3)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

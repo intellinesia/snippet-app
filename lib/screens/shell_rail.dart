@@ -77,7 +77,7 @@ class RailIcon extends StatelessWidget {
                 icon,
                 size: 16,
                 color: !enabled
-                    ? AppColors.fg4
+                    ? AppColors.fgDisabled
                     : (active ? AppColors.fg1 : AppColors.fg3),
               ),
             ),
@@ -141,7 +141,7 @@ class ShellSectionTabs extends StatelessWidget {
                   child: Center(
                     child: AppIcon(item.icon,
                         size: 17,
-                        color: item == section ? AppColors.fg1 : AppColors.fg4),
+                        color: item == section ? AppColors.fg1 : AppColors.fg3),
                   ),
                 ),
               ),

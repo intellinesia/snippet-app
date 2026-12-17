@@ -62,7 +62,7 @@ class _UsagePopoverState extends State<_UsagePopover> {
                 Padding(
                   padding: EdgeInsets.fromLTRB(0, S.s2, 0, S.s8),
                   child: Text('Usage',
-                      style: sans(12, color: AppColors.fg4, spacing: 0.4)),
+                      style: sans(12, color: AppColors.fg3, spacing: 0.4)),
                 ),
                 body,
               ],
@@ -73,7 +73,7 @@ class _UsagePopoverState extends State<_UsagePopover> {
 
   Widget _note(String text) => Padding(
         padding: EdgeInsets.symmetric(vertical: S.of(10)),
-        child: Text(text, style: sans(13, color: AppColors.fg4)),
+        child: Text(text, style: sans(13, color: AppColors.fg3)),
       );
 
   Widget _provider(String id, List<RateWindow> windows) => Padding(
@@ -125,7 +125,7 @@ class _UsagePopoverState extends State<_UsagePopover> {
           ),
           if (reset != null) ...[
             SizedBox(height: S.s4),
-            Text(reset, style: sans(11, color: AppColors.fg4)),
+            Text(reset, style: sans(11, color: AppColors.fg3)),
           ],
         ],
       ),

@@ -113,7 +113,7 @@ List<String> _labels(WidgetTester t) {
 }
 
 void main() {
-  _spec('D2 list: 11 rows, pitch 28, 4 groups, selected bar', (t) async {
+  _spec('D2 list: 11 rows, pitch 28, 4 groups, selection by fill alone', (t) async {
     final ctx = await _host(t, 1440, 900);
     await _open(t, ctx, page: SettingsPage.general);
     final rows = find.byWidgetPredicate((w) =>
@@ -125,7 +125,8 @@ void main() {
     final b = t.getRect(find.byKey(const Key('settings-row-routing')));
     expect(a.height, 28);
     expect(b.top - a.top, 28);
-    expect(find.byKey(const Key('settings-row-bar')), findsOneWidget);
+    // m10: the selected row is the s3 fill alone, no side bar.
+    expect(find.byKey(const Key('settings-row-bar')), findsNothing);
     final list = t.getRect(find.byKey(const Key('settings-list')));
     final last =
         t.getRect(find.byKey(const Key('settings-row-appearance')));

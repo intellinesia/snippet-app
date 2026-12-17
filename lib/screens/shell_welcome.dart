@@ -242,7 +242,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
             child: Text(_found!.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: mono(11, color: AppColors.fg4)),
+                style: mono(11, color: AppColors.fg3)),
           ),
         ]),
         SizedBox(height: S.s12),
@@ -334,7 +334,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
               border: InputBorder.none,
               contentPadding: EdgeInsets.zero,
               hintText: 'https://…?token=…',
-              hintStyle: mono(12.5, color: AppColors.fg4),
+              hintStyle: mono(12.5, color: AppColors.fg3),
             ),
             onSubmitted: _connectRemote,
           ),
@@ -346,7 +346,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
         else
           SelectableText.rich(
             TextSpan(
-                style: sans(12, height: 1.45, color: AppColors.fg4),
+                style: sans(12, height: 1.45, color: AppColors.fg3),
                 children: [
                   const TextSpan(text: 'On that computer: '),
                   TextSpan(
@@ -362,7 +362,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
         Row(children: [
           Expanded(
             child: Text('The link and its token stay on this device',
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
           ),
           Btn(_remoteBusy ? 'Connecting…' : 'Connect',
               small: true,
@@ -509,7 +509,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: S.s12),
                     child: Text('or paste its link',
-                        style: sans(13, color: AppColors.fg4)),
+                        style: sans(13, color: AppColors.fg3)),
                   ),
                   Expanded(
                       child: Container(height: 1, color: AppColors.border)),
@@ -617,7 +617,7 @@ class _StageRow extends StatelessWidget {
               Text(label,
                   style: sans(13,
                       color: state == _StageState.pending
-                          ? AppColors.fg4
+                          ? AppColors.fg3
                           : AppColors.fg1)),
               if (detail.isNotEmpty)
                 Padding(
@@ -702,7 +702,7 @@ class _WelcomeStep extends StatelessWidget {
             ],
             if (note != null) ...[
               SizedBox(height: S.s6),
-              Text(note!, style: sans(12, height: 1.4, color: AppColors.fg4)),
+              Text(note!, style: sans(12, height: 1.4, color: AppColors.fg3)),
             ],
           ],
         ),
@@ -757,7 +757,7 @@ class ShellRecentPlaceholder extends StatelessWidget {
         Row(mainAxisSize: MainAxisSize.min, children: [
           for (final k in keys) ...[key(k), SizedBox(width: S.s2)],
           SizedBox(width: S.s6),
-          Text(label, style: sans(11.5, color: AppColors.fg4)),
+          Text(label, style: sans(11.5, color: AppColors.fg3)),
         ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -767,14 +767,14 @@ class ShellRecentPlaceholder extends StatelessWidget {
             padding: EdgeInsets.only(top: S.s32, bottom: S.s6),
             child: Row(children: [
               Text('Pick up where you left off',
-                  style: sans(11.5, weight: W.label, color: AppColors.fg4)),
+                  style: sans(11.5, weight: W.label, color: AppColors.fg3)),
               const Spacer(),
               key(mod),
               SizedBox(width: S.s2),
               key('K'),
               SizedBox(width: S.s6),
               Text('for everything else',
-                  style: sans(11.5, color: AppColors.fg4)),
+                  style: sans(11.5, color: AppColors.fg3)),
             ]),
           ),
           for (final s in list)
@@ -808,12 +808,12 @@ class ShellRecentPlaceholder extends StatelessWidget {
                                     ifEmpty: s.projectFolder),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: sans(12, color: AppColors.fg4)),
+                                style: sans(12, color: AppColors.fg3)),
                           ),
                         ]),
                       ),
                       Text(relativeTime(s.lastActive),
-                          style: sans(11.5, color: AppColors.fg4)),
+                          style: sans(11.5, color: AppColors.fg3)),
                     ]),
                   ),
                 ),

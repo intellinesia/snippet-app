@@ -238,7 +238,7 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
               decoration: InputDecoration.collapsed(
                 hintText:
                     'A security reviewer that inspects repos without changing them.',
-                hintStyle: sans(fs, height: 1.5, color: AppColors.fg4),
+                hintStyle: sans(fs, height: 1.5, color: AppColors.fg3),
               ),
             ),
           ),
@@ -255,7 +255,7 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
               style: sans(fs, color: AppColors.fg1),
               decoration: InputDecoration.collapsed(
                 hintText: 'Optional',
-                hintStyle: sans(fs, color: AppColors.fg4),
+                hintStyle: sans(fs, color: AppColors.fg3),
               ),
             ),
           ),

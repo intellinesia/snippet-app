@@ -143,7 +143,7 @@ class _TextFormState extends State<_TextForm> {
             style: sans(kMobile ? 15 : 13, color: AppColors.fg1),
             decoration: InputDecoration.collapsed(
               hintText: widget.hint,
-              hintStyle: sans(kMobile ? 15 : 13, color: AppColors.fg4),
+              hintStyle: sans(kMobile ? 15 : 13, color: AppColors.fg3),
             ),
           ),
         ),

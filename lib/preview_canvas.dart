@@ -376,7 +376,7 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
                           height: 220,
                           child: Center(
                               child: AppIcon('image',
-                                  size: 28, color: AppColors.fg4)))
+                                  size: 28, color: AppColors.fg3)))
                       : Image(
                           image: ResizeImage.resizeIfNeeded(
                             (size.width * dpr).round().clamp(900, 3200),

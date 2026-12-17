@@ -894,7 +894,7 @@ class _PhoneDayLine extends StatelessWidget {
       padding: const EdgeInsets.only(top: 6),
       child: Center(
         child: Text('$day $time',
-            style: sans(12, color: AppColors.fg4, tabular: true)),
+            style: sans(12, color: AppColors.fg3, tabular: true)),
       ),
     );
   }

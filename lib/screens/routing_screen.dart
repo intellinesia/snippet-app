@@ -380,7 +380,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
           child: Text(_note,
               style: kMobile
                   ? sans(13, height: 1.5, color: AppColors.fg3)
-                  : sans(12, height: 1.5, color: AppColors.fg4)),
+                  : sans(12, height: 1.5, color: AppColors.fg3)),
         ),
         _routeCard('session', 'Session model', 'Active profile',
             chain: _sessionChain()),

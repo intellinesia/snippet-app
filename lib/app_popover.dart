@@ -559,7 +559,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
                     isDense: true,
                     border: InputBorder.none,
                     hintText: 'Search',
-                    hintStyle: sans(12.5, color: AppColors.fg4),
+                    hintStyle: sans(12.5, color: AppColors.fg3),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 8,

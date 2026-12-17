@@ -129,7 +129,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
           padding: EdgeInsets.symmetric(vertical: S.s8),
           child: Text(t,
               style:
-                  sans(13, color: danger ? AppColors.danger : AppColors.fg4)));
+                  sans(13, color: danger ? AppColors.danger : AppColors.fg3)));
       if (_loading) return const Center(child: DelayedSpinner(size: 16));
       if (_error != null) return note(_error!, danger: true);
       if (procs.isEmpty) return note('No background processes');
@@ -156,7 +156,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
                 const SizedBox(width: 8),
                 if (procs.isNotEmpty)
                   Text('${procs.length}',
-                      style: mono(11, color: AppColors.fg4)),
+                      style: mono(11, color: AppColors.fg3)),
                 const Spacer(),
                 IconBtn('x',
                     size: 28,
@@ -229,7 +229,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
         ? toneColors(Tone.ok).$1
         : failed
             ? AppColors.danger
-            : AppColors.fg4;
+            : AppColors.fg3;
     return Padding(
       padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, S.s8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

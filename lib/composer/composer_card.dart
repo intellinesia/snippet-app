@@ -275,7 +275,7 @@ class ComposerSendButton extends StatelessWidget {
             : AppColors.surface3;
     final ink = !kMobile
         ? (!enabled
-            ? AppColors.fg4
+            ? AppColors.fgDisabled
             : stop
                 ? AppColors.fg1
                 : AppColors.accentFg)
@@ -459,7 +459,7 @@ class ComposerChip extends StatelessWidget {
                     SizedBox(width: S.of(5)),
                     AppIcon('chevron-down',
                         size: 13,
-                        color: selected ? AppColors.accent : AppColors.fg4),
+                        color: selected ? AppColors.accent : AppColors.fg3),
                   ],
                 ],
               ),

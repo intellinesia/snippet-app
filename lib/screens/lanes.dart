@@ -358,7 +358,7 @@ class _AgentLanesView extends StatelessWidget {
         : lane.running
             ? AppColors.fg1
             : lane.status == 'cancelled'
-                ? AppColors.fg4
+                ? AppColors.fg3
                 : AppColors.fg2;
     final lead = Stack(clipBehavior: Clip.none, children: [
       AgentMochi(group.id.isEmpty ? 'snippet' : group.id,
@@ -721,7 +721,7 @@ class _LaneDetailCardState extends State<LaneDetailCard> {
       return _detailView(context, tone: tone, status: status);
     }
     final dense = !kMobile;
-    final meta = sans(dense ? 12 : 13, color: AppColors.fg4);
+    final meta = sans(dense ? 12 : 13, color: AppColors.fg3);
     final body = sans(dense ? 13 : 14, height: 1.45, color: AppColors.fg2);
     // Everything under the header lines up with the title, past the dot.
     Widget indented(Widget child, {double top = 6}) =>
@@ -1241,7 +1241,7 @@ class LaneTranscriptScreen extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text('/', style: sans(12.5, color: AppColors.fg4)),
+                child: Text('/', style: sans(12.5, color: AppColors.fg3)),
               ),
               Expanded(
                 child: Text(

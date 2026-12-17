@@ -85,7 +85,7 @@ class CanvasSidePanel extends StatelessWidget {
                         if (subtitle != null && subtitle!.isNotEmpty)
                           TextSpan(
                             text: ' · $subtitle',
-                            style: sans(12, color: AppColors.fg4),
+                            style: sans(12, color: AppColors.fg3),
                           ),
                       ],
                     ),
@@ -174,7 +174,7 @@ class _PinComposerViewState extends State<PinComposerView> {
                   el != null
                       ? '${el.id}  (${(widget.anchor.dx * 100).round()}%, ${(widget.anchor.dy * 100).round()}%)'
                       : 'Frame anchor (${(widget.anchor.dx * 100).round()}%, ${(widget.anchor.dy * 100).round()}%)',
-                  style: mono(12, color: AppColors.fg4),
+                  style: mono(12, color: AppColors.fg3),
                 ),
               ],
             ),
@@ -424,7 +424,7 @@ class PinsListView extends StatelessWidget {
                                   style: mono(11,
                                       weight: W.strong,
                                       color: pin.isResolved
-                                          ? AppColors.fg4
+                                          ? AppColors.fg3
                                           : PaneRow.labelOn),
                                 ),
                               ),
@@ -437,7 +437,7 @@ class PinsListView extends StatelessWidget {
                                   style: mono(12,
                                       color: isSelected
                                           ? AppColors.fg3
-                                          : AppColors.fg4),
+                                          : AppColors.fg3),
                                 ),
                               ),
                               if (pin.isResolved)
@@ -445,7 +445,7 @@ class PinsListView extends StatelessWidget {
                                     style: sans(12,
                                         color: isSelected
                                             ? AppColors.fg3
-                                            : AppColors.fg4)),
+                                            : AppColors.fg3)),
                             ],
                           ),
                           SizedBox(height: S.s8),
@@ -454,7 +454,7 @@ class PinsListView extends StatelessWidget {
                             style: sans(
                               13,
                               color: pin.isResolved
-                                  ? (isSelected ? AppColors.fg3 : AppColors.fg4)
+                                  ? (AppColors.fg3)
                                   : Color.lerp(
                                       AppColors.fg1, AppColors.fg2, 0.3),
                             ),
@@ -477,7 +477,7 @@ class PinsListView extends StatelessWidget {
                                   Text('Agent reply',
                                       style: sans(12,
                                           weight: W.label,
-                                          color: AppColors.fg4)),
+                                          color: AppColors.fg3)),
                                   SizedBox(height: S.s2),
                                   Text(pin.reply!,
                                       style: sans(13, color: AppColors.fg2)),
@@ -645,7 +645,7 @@ class StepsHistoryView extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(
                 kMobile ? S.s8 : S.s12, S.s12, kMobile ? S.s8 : S.s12, 0),
             child: Text('Reverting adds a step; nothing is lost.',
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
           );
         }
         final batch = sorted[index];
@@ -721,7 +721,7 @@ class StepsHistoryView extends StatelessWidget {
                               style: sans(kMobile ? 13 : 12,
                                   color: isPreview
                                       ? AppColors.fg3
-                                      : AppColors.fg4),
+                                      : AppColors.fg3),
                             ),
                           ],
                         ),

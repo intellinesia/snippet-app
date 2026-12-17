@@ -276,7 +276,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                   cursorColor: AppColors.fg1,
                   decoration: InputDecoration.collapsed(
                       hintText: 'For example 160k',
-                      hintStyle: sans(15, color: AppColors.fg4)),
+                      hintStyle: sans(15, color: AppColors.fg3)),
                 ),
               ),
             ),
@@ -387,7 +387,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
               children: [
                 Text('Compact above', style: sans(13.5, color: AppColors.fg1)),
                 Text('Smaller ceilings compact sooner and cost less per turn',
-                    style: sans(12, color: AppColors.fg4)),
+                    style: sans(12, color: AppColors.fg3)),
                 SizedBox(height: S.of(10)),
                 PanelSegments(
                   labels: const [
@@ -418,7 +418,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                     _context == null || ctxIndex < 4
                         ? 'Custom takes at least 16k, for example 160k.'
                         : 'Custom ceiling: ${tokensLabel(_context!)}. Minimum 16k.',
-                    style: sans(11.5, color: AppColors.fg4, height: 1.4)),
+                    style: sans(11.5, color: AppColors.fg3, height: 1.4)),
               ],
             ),
           ),
@@ -893,7 +893,7 @@ class _Radio extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: on ? AppColors.fg1 : Colors.transparent,
-          border: on ? null : Border.all(color: AppColors.fg4, width: 1.5),
+          border: on ? null : Border.all(color: AppColors.fg3, width: 1.5),
         ),
         child: on
             ? AppIcon('check', size: 13, color: AppColors.bg)

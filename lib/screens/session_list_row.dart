@@ -683,8 +683,13 @@ class SessionListRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               // The reference's 14px regular title, grey until selected.
-              style:
-                  sans(13.5, color: dim ? AppColors.fg3 : sidebarTitleInk()));
+              style: sans(13.5,
+                  weight: selected ? FontWeight.w500 : null,
+                  color: dim
+                      ? AppColors.fg3
+                      : selected
+                          ? AppColors.fg1
+                          : sidebarTitleInk()));
       final machineName = (machine ?? '').trim();
       final showMeta = renameField == null &&
           (provider != null ||
@@ -900,7 +905,7 @@ class SessionListRow extends StatelessWidget {
         : _HoverBuilder(
             builder: (hover) => HoverSurface(
                   selected: selecting ? checked : selected,
-                  radius: R.of(8),
+                  radius: R.of(kSidebarRowRadius),
                   selectedColor: sidebarSelectedPlate(),
                   hoverColor: AppColors.hoverPlate,
                   onTap: onTap,

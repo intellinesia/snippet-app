@@ -275,7 +275,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     hintText: 'Search settings',
-                    hintStyle: sans(15.5, color: AppColors.fg4),
+                    hintStyle: sans(15.5, color: AppColors.fg3),
                   ),
                 ),
               ),

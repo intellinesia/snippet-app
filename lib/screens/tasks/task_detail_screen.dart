@@ -410,7 +410,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     style: sans(kMobile ? 13 : 12, color: AppColors.fg3)),
               ),
               SizedBox(width: S.s4),
-              AppIcon('chevron-down', size: 12, color: AppColors.fg4),
+              AppIcon('chevron-down', size: 12, color: AppColors.fg3),
             ]),
           ),
         ),
@@ -430,7 +430,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               padding: EdgeInsets.only(bottom: S.s8),
               child: Text('TURNS',
                   style: sans(12,
-                      weight: W.label, spacing: 0.7, color: AppColors.fg4)),
+                      weight: W.label, spacing: 0.7, color: AppColors.fg3)),
             )
           else
             _paneHead('Turns', count: '${turns.length}'),
@@ -454,7 +454,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (kMobile) ...[
             Text('LOG',
                 style: sans(12,
-                    weight: W.label, spacing: 0.7, color: AppColors.fg4)),
+                    weight: W.label, spacing: 0.7, color: AppColors.fg3)),
             SizedBox(height: S.s4),
           ] else
             _paneHead('Log', count: '${log.length}'),
@@ -503,7 +503,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 SizedBox(width: S.s8),
                 Text(_turnSummary(t),
                     style: sans(kMobile ? 13 : 12,
-                        color: t.open ? AppColors.accent : AppColors.fg4)),
+                        color: t.open ? AppColors.accent : AppColors.fg3)),
               ]),
             ],
           ),
@@ -821,9 +821,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 onTap: widget.onClose),
             const SizedBox(width: 4),
           ],
-          Text('Tasks', style: sans(12, color: AppColors.fg4)),
-          Text('  /  ', style: sans(12, color: AppColors.fg4)),
-          Text(id, style: mono(12, color: AppColors.fg4)),
+          Text('Tasks', style: sans(12, color: AppColors.fg3)),
+          Text('  /  ', style: sans(12, color: AppColors.fg3)),
+          Text(id, style: mono(12, color: AppColors.fg3)),
           const Spacer(),
           if (t != null)
             _paneChip(
@@ -850,7 +850,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _fact(String k, Widget v, {bool last = false}) => Container(
         padding: const EdgeInsets.fromLTRB(0, 9, 0, 9),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(k, style: sans(11, color: AppColors.fg4)),
+          Text(k, style: sans(11, color: AppColors.fg3)),
           const SizedBox(height: 2),
           v,
         ]),
@@ -957,11 +957,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               style: sans(13, weight: _deskStrong, color: taskTitleInk)),
           if (count != null) ...[
             const SizedBox(width: 8),
-            Text(count, style: mono(11, color: AppColors.fg4)),
+            Text(count, style: mono(11, color: AppColors.fg3)),
           ],
           const Spacer(),
           if (right != null)
-            Text(right, style: sans(11.5, color: AppColors.fg4)),
+            Text(right, style: sans(11.5, color: AppColors.fg3)),
           if (trailing != null) trailing,
         ]),
       );
@@ -974,7 +974,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _paneHead('Brief', right: by),
       if (brief.trim().isEmpty)
-        Text('No brief yet.', style: sans(13, color: AppColors.fg4))
+        Text('No brief yet.', style: sans(13, color: AppColors.fg3))
       else
         _Description(markdown: brief, clamp: true),
     ]);
@@ -991,7 +991,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         SizedBox(
           height: 28,
           child: Row(children: [
-            AppIcon('file', size: 13, color: AppColors.fg4),
+            AppIcon('file', size: 13, color: AppColors.fg3),
             const SizedBox(width: 8),
             Expanded(
               child: Text(f,
@@ -1005,7 +1005,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         SizedBox(
           height: 28,
           child: Row(children: [
-            AppIcon('git-branch', size: 13, color: AppColors.fg4),
+            AppIcon('git-branch', size: 13, color: AppColors.fg3),
             const SizedBox(width: 8),
             Expanded(
               child: Text(c,
@@ -1035,7 +1035,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text('Nobody assigned yet.',
-                  style: sans(12, color: AppColors.fg4)),
+                  style: sans(12, color: AppColors.fg3)),
             )
           else
             for (final a in roster)
@@ -1072,14 +1072,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                       .join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: sans(11.5, color: AppColors.fg4)),
+                                  style: sans(11.5, color: AppColors.fg3)),
                           ]),
                     ),
                     Text(_memberLabel(a),
                         style: sans(11.5,
                             color: _holdsTurn(a)
                                 ? AppColors.fg2
-                                : AppColors.fg4)),
+                                : AppColors.fg3)),
                   ]),
                 ),
               ),
@@ -1099,7 +1099,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
               )),
           if (links.links.isEmpty && links.blockedBy.isEmpty)
-            Text('No linked tasks.', style: sans(12, color: AppColors.fg4))
+            Text('No linked tasks.', style: sans(12, color: AppColors.fg3))
           else ...[
             for (final blocker in links.blockedBy)
               _linkRow('Blocked by', blocker, _deskDanger),
@@ -1161,7 +1161,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       weight: _deskStrong, color: taskTitleInk)),
               const SizedBox(width: 8),
               Text('${room?.visibleEvents.length ?? 0}',
-                  style: mono(11, color: AppColors.fg4)),
+                  style: mono(11, color: AppColors.fg3)),
             ]),
           ),
           Expanded(
@@ -1453,7 +1453,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         _v5Card(
           padding: EdgeInsets.fromLTRB(S.of(14), S.s12, S.of(14), S.s12),
           child: brief.trim().isEmpty
-              ? Text('No brief yet.', style: sans(15, color: AppColors.fg4))
+              ? Text('No brief yet.', style: sans(15, color: AppColors.fg3))
               : _Description(markdown: brief, size: 13, clamp: true),
         ),
         if (_detailRows(t).isNotEmpty) ...[
@@ -1469,7 +1469,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding:
                 EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s12),
             child: Text('Nobody assigned yet.',
-                style: sans(14, color: AppColors.fg4)),
+                style: sans(14, color: AppColors.fg3)),
           )
         else
           _v5Card(
@@ -1482,7 +1482,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           padding: EdgeInsets.fromLTRB(S.of(14), S.s8, S.of(14), S.s8),
           child: log.isEmpty
               ? Text('No log entries yet.',
-                  style: sans(15, color: AppColors.fg4))
+                  style: sans(15, color: AppColors.fg3))
               : Column(children: [
                   SizeEase(
                     child: BoardLog(
@@ -1615,7 +1615,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 style: code && value.isNotEmpty
                     ? codeMono(12, color: AppColors.fg3)
                     : sans(13,
-                        color: value.isEmpty ? AppColors.fg4 : AppColors.fg1)),
+                        color: value.isEmpty ? AppColors.fg3 : AppColors.fg1)),
           ),
         ]),
       );
@@ -1790,7 +1790,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           style: sans(13,
                               color: _holdsTurn(a)
                                   ? AppColors.accent
-                                  : AppColors.fg4)),
+                                  : AppColors.fg3)),
                     ]),
                   ),
                 ),
@@ -1842,7 +1842,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           style: sans(12,
                               color: _holdsTurn(roster[i])
                                   ? AppColors.accent
-                                  : AppColors.fg4),
+                                  : AppColors.fg3),
                         ),
                       ]),
                     ),
@@ -1909,13 +1909,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if (kMobile) Text(t.status.label, style: TS.meta()),
         if (!kMobile && workspace.isNotEmpty)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon('folder', size: 12, color: AppColors.fg4),
+            AppIcon('folder', size: 12, color: AppColors.fg3),
             SizedBox(width: S.s4),
             Text(workspace, style: TS.meta()),
           ]),
         if (!kMobile)
           Text(t.id.length > 8 ? t.id.substring(0, 8) : t.id,
-              style: mono(11, color: AppColors.fg4)),
+              style: mono(11, color: AppColors.fg3)),
         if (age.isNotEmpty)
           Text(age == 'now' ? 'Updated just now' : 'Updated $age ago',
               style: TS.meta()),
@@ -1960,7 +1960,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
 
   Widget _agentNames(List<TaskAgent> list) => list.isEmpty
-      ? Text('—', style: TS.ui(AppColors.fg4))
+      ? Text('—', style: TS.ui(AppColors.fg3))
       : Wrap(
           spacing: 10,
           runSpacing: 4,
@@ -2021,7 +2021,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 child: Text(branch,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: mono(11, color: AppColors.fg4)),
+                    style: mono(11, color: AppColors.fg3)),
               ),
             ],
           ])
@@ -2122,18 +2122,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         'Branch',
         branch.trim().isNotEmpty
             ? Text(branch, style: TS.code())
-            : Text('—', style: TS.ui(AppColors.fg4))
+            : Text('—', style: TS.ui(AppColors.fg3))
       ),
       (
         'Changes',
         changesText.isEmpty
-            ? Text('—', style: TS.ui(AppColors.fg4))
+            ? Text('—', style: TS.ui(AppColors.fg3))
             : Text(changesText, style: TS.ui(AppColors.fg1))
       ),
       (
         'Owned paths',
         paths.isEmpty
-            ? Text('—', style: TS.ui(AppColors.fg4))
+            ? Text('—', style: TS.ui(AppColors.fg3))
             : Text(
                 paths.join(', '),
                 maxLines: 2,
@@ -2184,7 +2184,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (brief.trim().isEmpty)
             Padding(
               padding: EdgeInsets.only(bottom: S.of(10)),
-              child: Text('No brief yet.', style: TS.ui(AppColors.fg4)),
+              child: Text('No brief yet.', style: TS.ui(AppColors.fg3)),
             )
           else
             _Description(markdown: brief),
@@ -2237,7 +2237,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: EdgeInsets.symmetric(vertical: S.s4),
             child: Row(
               children: [
-                AppIcon('file', size: 13, color: AppColors.fg4),
+                AppIcon('file', size: 13, color: AppColors.fg3),
                 SizedBox(width: S.s8),
                 Expanded(
                   child: Text(
@@ -2255,7 +2255,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: EdgeInsets.symmetric(vertical: S.s4),
             child: Row(
               children: [
-                AppIcon('git-branch', size: 13, color: AppColors.fg4),
+                AppIcon('git-branch', size: 13, color: AppColors.fg3),
                 SizedBox(width: S.s8),
                 Expanded(
                   child: Text(
@@ -2325,7 +2325,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               Text(label, style: TS.label(color)),
               if (count != null) ...[
                 SizedBox(width: S.s6),
-                Text('$count', style: TS.codeSmall(AppColors.fg4)),
+                Text('$count', style: TS.codeSmall(AppColors.fg3)),
               ],
             ],
           ),
@@ -2340,7 +2340,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           Text(label.toUpperCase(),
               style: kMobile
                   ? sans(12,
-                      weight: W.label, spacing: 0.7, color: AppColors.fg4)
+                      weight: W.label, spacing: 0.7, color: AppColors.fg3)
                   : caps(11, color: AppColors.fg3)),
           const Spacer(),
           TapDetector(
@@ -2575,7 +2575,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     decoration: InputDecoration(
                       border: InputBorder.none,
                       hintText: 'Add a note…',
-                      hintStyle: sans(16, color: AppColors.fg4),
+                      hintStyle: sans(16, color: AppColors.fg3),
                     ),
                   ),
                 ),
@@ -2620,7 +2620,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: 'Add a note…',
-                      hintStyle: sans(13, color: AppColors.fg4),
+                      hintStyle: sans(13, color: AppColors.fg3),
                     ),
                   ),
                 ),

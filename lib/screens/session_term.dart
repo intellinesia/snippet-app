@@ -67,7 +67,7 @@ class _CompactingStatusState extends State<_CompactingStatus> {
             ),
             SizedBox(width: S.s8),
             Text(_elapsed,
-                style: sans(12, color: AppColors.fg4, tabular: true)),
+                style: sans(12, color: AppColors.fg3, tabular: true)),
           ]),
           if (detail.isNotEmpty)
             Padding(
@@ -187,7 +187,7 @@ class _ChurningStatusState extends State<_ChurningStatus> {
           SwapText(_verb, maxLines: 1, style: sans(12.5, color: AppColors.fg2)),
           const SizedBox(width: 8),
           Text(_elapsed,
-              style: sans(12.5, color: AppColors.fg4, tabular: true)),
+              style: sans(12.5, color: AppColors.fg3, tabular: true)),
         ]),
       );
     }
@@ -219,7 +219,7 @@ class _ChurningStatusState extends State<_ChurningStatus> {
                 ),
                 SizedBox(width: S.s8),
                 Text(_elapsed,
-                    style: sans(12, color: AppColors.fg4, tabular: true)),
+                    style: sans(12, color: AppColors.fg3, tabular: true)),
                 if (thought.isNotEmpty) ...[
                   SizedBox(width: S.s6),
                   DisclosureChevron(

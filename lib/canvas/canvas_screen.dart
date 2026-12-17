@@ -2355,7 +2355,7 @@ class _CanvasScreenState extends State<CanvasScreen>
             left: S.s16,
             bottom: isPhone ? _phoneDockBottom(context) + 72 : 42,
             child: Text('Static skeleton · no motion',
-                style: sans(10, color: AppColors.fg4)),
+                style: sans(10, color: AppColors.fg3)),
           ),
         ]),
       ),
@@ -2427,7 +2427,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                       color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
               SizedBox(height: S.s6),
               Text(_error!,
-                  style: sans(12, color: AppColors.fg4),
+                  style: sans(12, color: AppColors.fg3),
                   textAlign: TextAlign.center),
               SizedBox(height: S.s12),
               Row(

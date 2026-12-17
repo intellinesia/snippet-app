@@ -64,7 +64,7 @@ class GroupNotice extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 5.5, horizontal: 8),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[
-              AppIcon(icon, size: 12, color: AppColors.fg4),
+              AppIcon(icon, size: 12, color: AppColors.fg3),
               const SizedBox(width: 8),
             ],
             Flexible(
@@ -77,7 +77,7 @@ class GroupNotice extends StatelessWidget {
             ),
             if (time != null) ...[
               const SizedBox(width: 8),
-              Text(time!, style: sans(11, color: AppColors.fg4, tabular: true)),
+              Text(time!, style: sans(11, color: AppColors.fg3, tabular: true)),
             ],
           ]),
         ),

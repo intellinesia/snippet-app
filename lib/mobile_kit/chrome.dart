@@ -869,7 +869,7 @@ Future<T?> showMkSheet<T>(
               margin: EdgeInsets.only(bottom: a ? 20 : 14),
               decoration: BoxDecoration(
                 color: a
-                    ? AppColors.fg4
+                    ? AppColors.fg3
                     : AppColors.fg1.withValues(alpha: MK.light ? 0.2 : 0.3),
                 borderRadius: BorderRadius.circular(3),
               ),

@@ -188,7 +188,7 @@ class _ThreadCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(reference!,
                       style:
-                          codeMono(11, height: 15 / 11, color: AppColors.fg4)),
+                          codeMono(11, height: 15 / 11, color: AppColors.fg3)),
                 ],
               ]),
             ),
@@ -422,7 +422,7 @@ class _PlanChecklistState extends State<PlanChecklist> {
           height: lineH,
           child: Center(
             child: switch (s) {
-              PlanStep.done => AppIcon('check', size: 11, color: AppColors.fg4),
+              PlanStep.done => AppIcon('check', size: 11, color: AppColors.fg3),
               PlanStep.now => Container(
                   width: 6,
                   height: 6,
@@ -433,7 +433,7 @@ class _PlanChecklistState extends State<PlanChecklist> {
                   height: 6,
                   decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.fg4, width: 1))),
+                      border: Border.all(color: AppColors.fg3, width: 1))),
             },
           ),
         );
@@ -458,7 +458,7 @@ class _PlanChecklistState extends State<PlanChecklist> {
                             overflow: _open ? null : TextOverflow.ellipsis,
                             style: style.copyWith(
                                 color: switch (state) {
-                              PlanStep.done => AppColors.fg4,
+                              PlanStep.done => AppColors.fg3,
                               PlanStep.now => AppColors.fg1,
                               PlanStep.todo => AppColors.fg2,
                             })),
@@ -636,7 +636,7 @@ class _AutonomousRoundCardState extends State<AutonomousRoundCard> {
                   padding: EdgeInsets.only(left: S.of(28), top: S.s4),
                   child: Text(label,
                       style: sans(TranscriptCard.metaSize,
-                          weight: W.label, color: AppColors.fg4)),
+                          weight: W.label, color: AppColors.fg3)),
                 ),
                 for (final item in list)
                   Padding(
@@ -719,7 +719,7 @@ class _QuietWakesRowState extends State<QuietWakesRow> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_roundTime(wake.time),
-                          style: sans(meta, color: AppColors.fg4)),
+                          style: sans(meta, color: AppColors.fg3)),
                       SizedBox(height: S.s2),
                       SelectableText(_plain(wake.reply),
                           style: TranscriptCard.bodyStyle),
@@ -1034,7 +1034,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
         told ? const <LaneNote>[] : notes.sublist(0, notes.length - 1);
     // Flush with the transcript text: no tile, so nothing to indent past.
     const indent = 0.0;
-    final faint = AppColors.fg4;
+    final faint = AppColors.fg3;
 
     var status =
         told ? '' : laneStatusWord(notes: notes, answered: reply.isNotEmpty);
@@ -1241,7 +1241,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
                     const SizedBox(width: 6),
                   ],
                   DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg4),
+                      open: _open, size: 12, color: AppColors.fg3),
                 ]),
               ),
               if (bodyChildren.isNotEmpty)
@@ -1299,7 +1299,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
             Text(status,
                 style: sans(12,
                     height: 18 / 12.5,
-                    color: widget.waiting ? AppColors.run : AppColors.fg4)),
+                    color: widget.waiting ? AppColors.run : AppColors.fg3)),
           ],
         ]),
       ),
@@ -1545,7 +1545,7 @@ class _AgentBubble extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(time!,
                       style:
-                          sans(11.5, height: 15 / 11.5, color: AppColors.fg4)),
+                          sans(11.5, height: 15 / 11.5, color: AppColors.fg3)),
                 ],
               ]),
             ),
@@ -1738,7 +1738,7 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
               padding: EdgeInsets.only(top: S.s4, right: S.s2),
               child: Text(meta,
                   textAlign: TextAlign.end,
-                  style: sans(kMobile ? 13 : 12, color: AppColors.fg4)),
+                  style: sans(kMobile ? 13 : 12, color: AppColors.fg3)),
             ),
             Reveal(
               show: _open,

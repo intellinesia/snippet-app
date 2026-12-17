@@ -265,7 +265,7 @@ class _NicknamePageState extends State<_NicknamePage> {
             onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               hintText: full,
-              hintStyle: sans(fs, color: AppColors.fg4),
+              hintStyle: sans(fs, color: AppColors.fg3),
               isDense: true,
               filled: true,
               fillColor: AppColors.surface1,
@@ -857,6 +857,6 @@ class PanelFootnote extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(S.of(18), top, S.of(18), S.s8),
         child:
-            Text(text, style: sans(11.5, color: AppColors.fg4, height: 1.45)),
+            Text(text, style: sans(11.5, color: AppColors.fg3, height: 1.45)),
       );
 }

@@ -148,7 +148,7 @@ class DesktopCardIconButton extends StatelessWidget {
               child: Center(
                 child: AppIcon(icon,
                     size: 13.5,
-                    color: onTap == null ? AppColors.fg4 : AppColors.fg2),
+                    color: onTap == null ? AppColors.fgDisabled : AppColors.fg2),
               ),
             ),
           ),
@@ -207,7 +207,7 @@ class DesktopFileChip extends StatelessWidget {
           if (sizeLabel.isNotEmpty) ...[
             const SizedBox(width: 8),
             Text(sizeLabel,
-                maxLines: 1, style: sans(11, height: 1, color: AppColors.fg4)),
+                maxLines: 1, style: sans(11, height: 1, color: AppColors.fg3)),
           ],
           if (trailing != null) ...[const SizedBox(width: 4), trailing!],
         ],
@@ -314,7 +314,7 @@ class DesktopVoiceNoteRow extends StatelessWidget {
                     seed: seed,
                     progress: progress.clamp(0.0, 1.0),
                     played: AppColors.fg1,
-                    rest: AppColors.fg4,
+                    rest: AppColors.fg3,
                   ),
                 ),
               ),
@@ -875,18 +875,13 @@ class _DesktopCodeBlockCardState extends State<DesktopCodeBlockCard> {
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
+      decoration: Raised.decoration(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
+          SizedBox(
             height: 28,
-            color: AppColors.surface1,
             child: Padding(
               padding: const EdgeInsets.only(left: 10, right: 2),
               child: Row(children: [

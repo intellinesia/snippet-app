@@ -396,7 +396,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, __, ___) =>
-                Center(child: AppIcon('image', size: 13, color: AppColors.fg4)),
+                Center(child: AppIcon('image', size: 13, color: AppColors.fg3)),
           ),
         );
     return ComposerQueueEntry(
@@ -408,7 +408,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
               for (final path in images.take(3)) thumb(path),
               if (images.length > 3)
                 Text('+${images.length - 3}',
-                    style: sans(12, tabular: true, color: AppColors.fg4)),
+                    style: sans(12, tabular: true, color: AppColors.fg3)),
             ]),
       extra: others > 0
           ? AttachmentPill(audio: counts.$1, images: 0, files: counts.$3)
@@ -850,7 +850,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                       : _mentionAgents == null
                           ? 'Could not load agents'
                           : 'No agent matches @${_mentionQuery ?? ''}',
-                  style: sans(13, color: AppColors.fg4)),
+                  style: sans(13, color: AppColors.fg3)),
             )
           : Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < matches.length; i++)
@@ -884,7 +884,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: matches[i].status == 'disabled'
-                                  ? AppColors.fg4
+                                  ? AppColors.fgDisabled
                                   : AppColors.fg2,
                             ),
                           ),
@@ -1218,7 +1218,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             errorBuilder: (_, __, ___) => ColoredBox(
                 color: AppColors.surface2,
                 child: Center(
-                    child: AppIcon('image', size: 16, color: AppColors.fg4)))),
+                    child: AppIcon('image', size: 16, color: AppColors.fg3)))),
       );
     }
     return ComposerAttachmentTile(

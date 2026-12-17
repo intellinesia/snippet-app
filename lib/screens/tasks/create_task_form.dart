@@ -250,7 +250,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             Text(
               'Lead files it, picks or starts the session, and '
               'hands it over.',
-              style: sans(12, color: AppColors.fg4, height: 1.45),
+              style: sans(12, color: AppColors.fg3, height: 1.45),
             ),
             SizedBox(height: S.s12),
             Btn(

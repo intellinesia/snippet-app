@@ -473,7 +473,7 @@ class _SessionTermViewState extends State<SessionTermView> {
             child: IgnorePointer(
               child: Text('starting…',
                   key: const ValueKey('term-starting'),
-                  style: codeMono(_phone ? 12 : 12.5, color: AppColors.fg4)),
+                  style: codeMono(_phone ? 12 : 12.5, color: AppColors.fg3)),
             ),
           ),
         if (widget.ended)

@@ -356,7 +356,7 @@ class _Field extends StatelessWidget {
                 filled: false,
                 contentPadding: EdgeInsets.zero,
                 hintText: hint,
-                hintStyle: sans(12, color: AppColors.fg4),
+                hintStyle: sans(12, color: AppColors.fg3),
               ),
             ),
           ),
@@ -426,7 +426,7 @@ class _RowState extends State<_Row> {
                       child: Text(widget.sub!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(11.5, color: AppColors.fg4)),
+                          style: sans(11.5, color: AppColors.fg3)),
                     ),
                   ],
                 ]),
@@ -565,7 +565,7 @@ class _FilesPopoverState extends State<FilesPopover> {
           Padding(
             padding:
                 EdgeInsets.only(left: 24.0 + depth * 16, top: 4, bottom: 4),
-            child: Text('Loading', style: sans(12, color: AppColors.fg4)),
+            child: Text('Loading', style: sans(12, color: AppColors.fg3)),
           ),
       ];
     }
@@ -638,13 +638,13 @@ class _FilesPopoverState extends State<FilesPopover> {
         alignment: Alignment.centerLeft,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
-          child: Text(t, style: sans(11.5, color: AppColors.fg4)),
+          child: Text(t, style: sans(11.5, color: AppColors.fg3)),
         ),
       );
 
   Widget _note(String t) => Padding(
         padding: const EdgeInsets.all(10),
-        child: Text(t, style: sans(12, color: AppColors.fg4)),
+        child: Text(t, style: sans(12, color: AppColors.fg3)),
       );
 
   @override
@@ -660,7 +660,7 @@ class _FilesPopoverState extends State<FilesPopover> {
             child: Text(_root,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(11.5, color: AppColors.fg4)),
+                style: sans(11.5, color: AppColors.fg3)),
           ),
           if (_changes.isNotEmpty)
             Tag('${_changes.length} changed', tone: Tone.neutral),
@@ -695,7 +695,7 @@ class _FilesPopoverState extends State<FilesPopover> {
         Row(children: [
           Expanded(
             child: Text('↵ open in a tab',
-                style: sans(11.5, color: AppColors.fg4)),
+                style: sans(11.5, color: AppColors.fg3)),
           ),
           Btn('Open workspace',
               small: true,
@@ -843,7 +843,7 @@ class _GitPopoverState extends State<GitPopover> {
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
             child: Text('Working tree clean',
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
           )
         else
           ConstrainedBox(

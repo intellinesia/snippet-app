@@ -171,8 +171,8 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
 
   (String, Color) _stateIcon(PrSummary pr) => switch (pr.state) {
         'MERGED' => ('git-commit', AppColors.accent),
-        'CLOSED' => ('x-circle', AppColors.fg4),
-        _ => ('git-pull-request-arrow', pr.draft ? AppColors.fg4 : AppColors.fg2),
+        'CLOSED' => ('x-circle', AppColors.fg3),
+        _ => ('git-pull-request-arrow', pr.draft ? AppColors.fg3 : AppColors.fg2),
       };
 
   Widget? _checksPill(PrSummary pr) => switch (rollup(pr.checks)) {

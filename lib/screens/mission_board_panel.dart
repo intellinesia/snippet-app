@@ -208,7 +208,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                   ),
                   const Spacer(),
                   Text(_when(t),
-                      style: sans(12, color: AppColors.fg4, tabular: true)),
+                      style: sans(12, color: AppColors.fg3, tabular: true)),
                 ]),
                 SizedBox(height: S.s6),
                 Text(t.title.isEmpty ? '(untitled)' : t.title,
@@ -377,7 +377,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
           const Spacer(),
           if (_activeCount > 0)
             Text('$_activeCount active',
-                style: sans(12, color: AppColors.fg4)),
+                style: sans(12, color: AppColors.fg3)),
         ]),
       );
     }
@@ -477,7 +477,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                             ? 'Nothing waiting for review.'
                             : 'Nothing finished yet.',
                         textAlign: TextAlign.center,
-                        style: sans(13, color: AppColors.fg4)),
+                        style: sans(13, color: AppColors.fg3)),
                   ),
                 if (showFlight && _jobs.isNotEmpty) ...[
                   _label('Up next'),
@@ -488,7 +488,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                         SizedBox(
                           width: 48,
                           child: Text(_at(j.nextRunAt),
-                              style: mono(11, color: AppColors.fg4)),
+                              style: mono(11, color: AppColors.fg3)),
                         ),
                         Expanded(
                           child: Text(j.title,

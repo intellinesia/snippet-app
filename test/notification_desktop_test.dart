@@ -162,7 +162,7 @@ void main() {
       expect(find.text(label), findsOneWidget);
       final text = t.widget<Text>(find.text(label));
       expect(text.style?.fontSize, 11.5);
-      expect(text.style?.color, AppColors.fg4);
+      expect(text.style?.color, AppColors.fg3);
     }
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());

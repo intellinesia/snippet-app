@@ -208,7 +208,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final word =
         waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
     final since = waiting && p.since != null ? _elapsed(p.since!) : null;
-    final color = waiting ? AppColors.run : AppColors.fg4;
+    final color = waiting ? AppColors.run : AppColors.fg3;
     return Semantics(
       label: '${widget.name}, ${widget.sub}',
       container: true,
@@ -228,7 +228,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
               Text(since, style: sans(12, color: AppColors.fg3, tabular: true)),
             ],
             if (widget.sub.isNotEmpty) ...[
-              Text('  ·  ', style: sans(12, color: AppColors.fg4)),
+              Text('  ·  ', style: sans(12, color: AppColors.fg3)),
               Expanded(
                 child: Text(widget.sub,
                     maxLines: 1,
@@ -773,7 +773,7 @@ class _SectionState extends State<_Section> {
                 Text(widget.meta!,
                     style: sans(12, color: AppColors.fg3, tabular: true)),
               const SizedBox(width: 6),
-              DisclosureChevron(open: open, size: 11, color: AppColors.fg4),
+              DisclosureChevron(open: open, size: 11, color: AppColors.fg3),
             ]),
           ),
         ),
@@ -807,7 +807,7 @@ class _SectionState extends State<_Section> {
           if (widget.meta != null) ...[
             const SizedBox(width: 6),
             Text(widget.meta!,
-                style: sans(12.5, color: AppColors.fg4, tabular: true)),
+                style: sans(12.5, color: AppColors.fg3, tabular: true)),
           ],
           const Spacer(),
           DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
@@ -918,7 +918,7 @@ class _Row extends StatelessWidget {
               ],
               if (chevron) ...[
                 const SizedBox(width: 4),
-                AppIcon('chevron-right', size: 12, color: AppColors.fg4),
+                AppIcon('chevron-right', size: 12, color: AppColors.fg3),
               ],
             ]),
           ),

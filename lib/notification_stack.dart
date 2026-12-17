@@ -54,7 +54,7 @@ class NotificationStack extends StatelessWidget {
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 _FooterAction('+${items.length - maxVisible}', onShowAll),
-                Text('\u00b7', style: sans(11.5, color: AppColors.fg4)),
+                Text('\u00b7', style: sans(11.5, color: AppColors.fg3)),
                 _FooterAction('Clear', onClearAll),
               ]),
             ] else if (items.length > maxVisible) ...[
@@ -98,7 +98,7 @@ class _FooterAction extends StatelessWidget {
               widthFactor: 1,
               child: Text(label,
                   style: compact
-                      ? sans(11.5, color: AppColors.fg4)
+                      ? sans(11.5, color: AppColors.fg3)
                       : sans(13, weight: W.label, color: AppColors.fg2)),
             ),
           ),

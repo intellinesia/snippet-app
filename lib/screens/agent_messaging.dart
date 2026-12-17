@@ -295,10 +295,10 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
                     child: Text(_agentName ?? 'Choose an agent',
                         style: sans(13,
                             color: _agentName == null
-                                ? AppColors.fg4
+                                ? AppColors.fg3
                                 : AppColors.fg1)),
                   ),
-                  AppIcon('chevron-down', size: 13, color: AppColors.fg4),
+                  AppIcon('chevron-down', size: 13, color: AppColors.fg3),
                 ]),
               ),
             ),

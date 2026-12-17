@@ -92,7 +92,7 @@ class _QuietRowState extends State<QuietRow> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.disabled ? AppColors.fg4 : AppColors.fg1;
+    final fg = widget.disabled ? AppColors.fgDisabled : AppColors.fg1;
     final row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: quietRowHeight),
       child: Padding(
@@ -238,7 +238,7 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
                   DisclosureChevron(
                     open: _open,
                     size: 14,
-                    color: AppColors.fg4,
+                    color: AppColors.fg3,
                   ),
               ],
             ),

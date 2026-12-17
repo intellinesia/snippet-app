@@ -32,13 +32,13 @@ Color statusMarkColor(TaskStatus s) => !kMobile
     // mark is neutral and the adjacent word carries the state.
     ? (s == TaskStatus.blocked ? AppColors.run : statusColor(s))
     : switch (s) {
-        TaskStatus.todo => AppColors.fg4,
+        TaskStatus.todo => AppColors.fg3,
         TaskStatus.inProgress => const Color(0xFFE5B13A),
         TaskStatus.inReview => AppColors.accent,
         TaskStatus.blocked => AppColors.danger,
         TaskStatus.done => AppColors.ok,
         TaskStatus.failed => AppColors.danger,
-        TaskStatus.cancelled => AppColors.fg4,
+        TaskStatus.cancelled => AppColors.fg3,
       };
 
 class _StatusPainter extends CustomPainter {
@@ -130,7 +130,7 @@ class TaskGroupHeader extends StatelessWidget {
           Text(status.label,
               style: sans(12.5, weight: W.label, color: AppColors.fg2)),
           const SizedBox(width: 8),
-          Text('$count', style: sans(12, color: AppColors.fg4)),
+          Text('$count', style: sans(12, color: AppColors.fg3)),
         ]),
       );
 }
@@ -211,7 +211,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.clip,
-                    style: mono(11.5, color: AppColors.fg4))),
+                    style: mono(11.5, color: AppColors.fg3))),
             Expanded(
               child: Text(t.title,
                   maxLines: 1,
@@ -229,7 +229,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                 width: 28,
                 child: Text(age,
                     textAlign: TextAlign.right,
-                    style: sans(12, color: AppColors.fg4))),
+                    style: sans(12, color: AppColors.fg3))),
           ]),
         ),
       ),

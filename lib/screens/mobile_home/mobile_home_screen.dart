@@ -785,7 +785,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: 'Search agents, groups and sessions',
-                        hintStyle: sans(16, color: AppColors.fg4),
+                        hintStyle: sans(16, color: AppColors.fg3),
                       ),
                     ),
                   ),

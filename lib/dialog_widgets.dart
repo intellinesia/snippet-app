@@ -71,7 +71,7 @@ class _AppFieldState extends State<AppField> {
           Text(
             widget.label!,
             style: kMobile
-                ? sans(12, color: AppColors.fg4)
+                ? sans(12, color: AppColors.fg3)
                 : sans(12, weight: W.label, color: AppColors.fg2),
           ),
           SizedBox(height: kMobile ? 6 : 7),
@@ -125,10 +125,10 @@ class _AppFieldState extends State<AppField> {
                     border: InputBorder.none,
                     hintText: widget.hint,
                     hintStyle: kMobile
-                        ? sans(15, color: AppColors.fg4)
+                        ? sans(15, color: AppColors.fg3)
                         : widget.mono
-                            ? mono(13, color: AppColors.fg4)
-                            : sans(13, color: AppColors.fg4),
+                            ? mono(13, color: AppColors.fg3)
+                            : sans(13, color: AppColors.fg3),
                   ),
                 ),
               ),
@@ -141,7 +141,7 @@ class _AppFieldState extends State<AppField> {
           Text(
             widget.helper!,
             style: kMobile
-                ? sans(12, height: 17 / 12, color: AppColors.fg4)
+                ? sans(12, height: 17 / 12, color: AppColors.fg3)
                 : sans(11, height: 1.4, color: AppColors.fg3),
           ),
         ],
@@ -1055,7 +1055,7 @@ class _FieldWellState extends State<FieldWell> {
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(R.of(14)),
             border: Border.all(
-              color: _focused ? AppColors.fg4 : AppColors.lineStrong,
+              color: _focused ? AppColors.fg3 : AppColors.lineStrong,
             ),
           ),
           child: widget.child,

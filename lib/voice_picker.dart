@@ -151,12 +151,12 @@ class _VoicePickerState extends State<_VoicePicker> {
           decoration: InputDecoration(
             isDense: true,
             hintText: 'Search ${widget.voices.length} voices',
-            hintStyle: sans(kMobile ? 14 : 13, color: AppColors.fg4),
+            hintStyle: sans(kMobile ? 14 : 13, color: AppColors.fg3),
             filled: true,
             fillColor: kMobile ? AppColors.surface2 : AppColors.surface1,
             prefixIcon: Padding(
               padding: EdgeInsets.all(S.s12),
-              child: AppIcon('search', size: 14, color: AppColors.fg4),
+              child: AppIcon('search', size: 14, color: AppColors.fg3),
             ),
             prefixIconConstraints:
                 const BoxConstraints(minWidth: 0, minHeight: 0),
@@ -185,7 +185,7 @@ class _VoicePickerState extends State<_VoicePicker> {
           child: shown.isEmpty
               ? Center(
                   child: Text('No voices match',
-                      style: sans(13, color: AppColors.fg4)))
+                      style: sans(13, color: AppColors.fg3)))
               : ListView.builder(
                   itemCount: shown.length,
                   itemBuilder: (_, i) {
@@ -215,12 +215,12 @@ class _VoicePickerState extends State<_VoicePicker> {
                                           color: AppColors.fg1)),
                                   if (v.sub.isNotEmpty)
                                     Text(v.sub,
-                                        style: sans(12, color: AppColors.fg4)),
+                                        style: sans(12, color: AppColors.fg3)),
                                 ]),
                           ),
                           if (v.group.isNotEmpty && _group == null)
                             Text(v.group,
-                                style: sans(12, color: AppColors.fg4)),
+                                style: sans(12, color: AppColors.fg3)),
                           if (on) ...[
                             SizedBox(width: S.of(10)),
                             AppIcon('check', size: 14, color: AppColors.fg1),

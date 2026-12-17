@@ -495,7 +495,7 @@ class _PaletteState extends State<_Palette> {
               isCollapsed: true,
               border: InputBorder.none,
               hintText: 'Search or jump to anything',
-              hintStyle: sans(14, color: AppColors.fg4),
+              hintStyle: sans(14, color: AppColors.fg3),
             ),
           ),
         ),
@@ -551,7 +551,7 @@ class _PaletteState extends State<_Palette> {
               isCollapsed: true,
               border: InputBorder.none,
               hintText: 'Search or jump to anything',
-              hintStyle: sans(15, color: AppColors.fg4),
+              hintStyle: sans(15, color: AppColors.fg3),
             ),
           ),
         ),
@@ -576,13 +576,13 @@ class _PaletteState extends State<_Palette> {
           child: kMobile
               ? Text(k.label, style: sans(12, color: AppColors.fg3))
               : Text(k.label,
-                  style: sans(11, weight: W.title, color: AppColors.fg4)),
+                  style: sans(11, weight: W.title, color: AppColors.fg3)),
         ),
       );
 
   Widget _kbd(String k) => Padding(
         padding: const EdgeInsets.only(left: 4),
-        child: Text(k, style: sans(11, color: AppColors.fg4)),
+        child: Text(k, style: sans(11, color: AppColors.fg3)),
       );
 
   Widget _row(PaletteItem item, int i) {
@@ -631,7 +631,7 @@ class _PaletteState extends State<_Palette> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style:
-                              sans(kMobile ? 12 : 11.5, color: AppColors.fg4)),
+                              sans(kMobile ? 12 : 11.5, color: AppColors.fg3)),
                     ),
                   ),
               ]),
@@ -640,14 +640,14 @@ class _PaletteState extends State<_Palette> {
               Padding(
                 padding: EdgeInsets.only(left: S.s8),
                 child:
-                    Text(item.shortcut, style: sans(11, color: AppColors.fg4)),
+                    Text(item.shortcut, style: sans(11, color: AppColors.fg3)),
               )
             else
               for (final k in keys) _kbd(k),
             if (!kMobile && selected)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: Text('↵', style: sans(13, color: AppColors.fg4)),
+                child: Text('↵', style: sans(13, color: AppColors.fg3)),
               ),
           ]),
         ),
@@ -661,7 +661,7 @@ class _PaletteState extends State<_Palette> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final k in keys) _kbd(k),
             SizedBox(width: S.s6),
-            Text(label, style: sans(11.5, color: AppColors.fg4)),
+            Text(label, style: sans(11.5, color: AppColors.fg3)),
           ]),
         );
     return Container(
@@ -678,7 +678,7 @@ class _PaletteState extends State<_Palette> {
               maxLines: 1,
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,
-              style: sans(11.5, color: AppColors.fg4)),
+              style: sans(11.5, color: AppColors.fg3)),
         ),
       ]),
     );

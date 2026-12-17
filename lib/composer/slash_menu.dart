@@ -362,7 +362,7 @@ class SlashMenuView extends StatelessWidget {
           onHover: () => c.hover(i),
           right: it.drill
               ? Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(it.value ?? '', style: sans(11.5, color: AppColors.fg4)),
+                  Text(it.value ?? '', style: sans(11.5, color: AppColors.fg3)),
                   AppIcon('chevron-right', size: 13, color: AppColors.fg3),
                 ])
               : const SizedBox.shrink(),
@@ -378,7 +378,7 @@ class SlashMenuView extends StatelessWidget {
               SlashCmd.handoff => '/handoff',
               _ => '/settle',
             },
-            style: mono(11, color: AppColors.fg4)),
+            style: mono(11, color: AppColors.fg3)),
       ));
       rows.add(_Row(
         icon: 'arrow-left',
@@ -386,7 +386,7 @@ class SlashMenuView extends StatelessWidget {
         on: c.index == 0,
         onTap: () => c.pick(0),
         onHover: () => c.hover(0),
-        right: Text('Backspace', style: sans(11, color: AppColors.fg4)),
+        right: Text('Backspace', style: sans(11, color: AppColors.fg3)),
       ));
       rows.add(_group(switch (sub) {
         SlashCmd.resume => 'When this session is cold',
@@ -406,8 +406,8 @@ class SlashMenuView extends StatelessWidget {
               if (meta != null)
                 Text(meta,
                     style: mono_
-                        ? mono(11, color: AppColors.fg4)
-                        : sans(11.5, color: AppColors.fg4)),
+                        ? mono(11, color: AppColors.fg3)
+                        : sans(11.5, color: AppColors.fg3)),
               if (current) ...[
                 if (meta != null) const SizedBox(width: 8),
                 check(),
@@ -464,7 +464,7 @@ class SlashMenuView extends StatelessWidget {
 
   Widget _group(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-        child: Text(t, style: sans(11, color: AppColors.fg4)),
+        child: Text(t, style: sans(11, color: AppColors.fg3)),
       );
 }
 

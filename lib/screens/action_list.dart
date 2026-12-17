@@ -191,7 +191,7 @@ class ActionRow extends StatelessWidget {
                     trailing
                   else if (expandable || (kMobile && onTap != null))
                     AppIcon(open ? 'chevron-down' : 'chevron-right',
-                        size: 15, color: AppColors.fg4),
+                        size: 15, color: AppColors.fg3),
                 ]),
               ),
             ),
