@@ -62,8 +62,8 @@ void main() {
   });
 
   test('fg1-fg3 clear 4.5 on bg and every surface of the new six', () {
-    // Scoped to the new six: quiet-light's existing fg3/surface3 sits at
-    // 4.28 and is left untouched per spec.
+    // Scoped to the new six; the quiet palettes are covered in
+    // audit_residuals_test.dart.
     for (final id in _newIds) {
       final p = _preset(id);
       final surfaces = [p.bg, p.surface1, p.surface2, p.surface3];

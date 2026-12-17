@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/session_view.dart';
 import 'package:snippet/chat/model/transcript_item.dart';
 import 'package:snippet/crew_status.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/needs_you.dart';
+import 'package:snippet/platform.dart';
 import 'package:snippet/screens/session_list_row.dart';
 import 'package:snippet/theme.dart';
 
@@ -116,33 +119,61 @@ void main() {
     });
   });
 
-  group('non-quiet ink holds AA', () {
-    const quietFrozen = {
-      'quiet': (Color(0xFF93938D), Color(0xFF8E8E88)),
-      'quiet-light': (Color(0xFF6B6B65), Color(0xFF6D6D63)),
-    };
+  group('flat palettes hold AA ink', () {
     test('fg3 and fg4 clear 4.5:1 on every surface of every flat palette', () {
       for (final p in allPresets) {
-        if (quietFrozen.containsKey(p.name)) continue;
         for (final surface in [p.bg, p.surface1, p.surface2, p.surface3]) {
           for (final (token, ink) in [('fg3', p.fg3), ('fg4', p.fg4)]) {
             expect(_contrast(ink, surface), greaterThanOrEqualTo(4.5),
                 reason: '${p.name} $token on $surface');
           }
         }
-        // The ladder keeps its order: fg3 stays stronger than fg4.
+        // The ladder keeps its order: fg2 > fg3 > fg4.
+        expect(_contrast(p.fg2, p.surface2),
+            greaterThan(_contrast(p.fg3, p.surface2)),
+            reason: p.name);
         expect(_contrast(p.fg3, p.surface2),
             greaterThan(_contrast(p.fg4, p.surface2)),
             reason: p.name);
       }
     });
+  });
 
-    test('quiet tokens are untouched', () {
-      for (final p in allPresets) {
-        final frozen = quietFrozen[p.name];
-        if (frozen == null) continue;
-        expect((p.fg3, p.fg4), frozen, reason: p.name);
-      }
+  group('quiet ink holds AA on raised fills', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      ThemeManager.instance.resetForTest();
     });
+
+    // Phone quiet, desktop quiet (its own near-black palette) and quiet-light
+    // on both: fg3/fg4 against surface3 and the popover menu fill.
+    for (final (platform, name) in [
+      (TargetPlatform.android, 'quiet'),
+      (TargetPlatform.android, 'quiet-light'),
+      (TargetPlatform.linux, 'quiet'),
+      (TargetPlatform.linux, 'quiet-light'),
+    ]) {
+      test('$name on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        final tm = ThemeManager.instance..resetForTest();
+        await tm.setName(name);
+        final p = currentTheme;
+        final menu = kMobile ? p.surface2 : PaneRow.tabPlate;
+        for (final (fill, fillName) in [
+          (p.surface3, 'surface3'),
+          (menu, 'menu')
+        ]) {
+          for (final (token, ink) in [('fg3', p.fg3), ('fg4', p.fg4)]) {
+            expect(_contrast(ink, fill), greaterThanOrEqualTo(4.5),
+                reason: '$name/${platform.name} $token on $fillName');
+          }
+        }
+        expect(_contrast(p.fg3, p.surface3),
+            greaterThan(_contrast(p.fg4, p.surface3)),
+            reason: '$name/${platform.name} ladder');
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
   });
 }
