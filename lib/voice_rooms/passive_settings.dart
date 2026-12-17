@@ -26,6 +26,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   StreamSubscription<PassiveCaptureStatus>? _sub;
   bool _confirming = false;
   bool _foreground = true;
+  bool _routeVisible = true;
   int _consentEpoch = 0;
 
   @override
@@ -36,6 +37,21 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     unawaited(_load(widget.client));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // isCurrentOf subscribes to route changes, including routes on top of
+    // settings which leave this widget mounted. No route means an embedded pane.
+    _routeVisible = ModalRoute.isCurrentOf(context) ?? true;
+    final phase = _capture?.status.phase;
+    if (!_routeVisible &&
+        (phase == PassiveCapturePhase.connecting ||
+            phase == PassiveCapturePhase.listening)) {
+      _consentEpoch++;
+      unawaited(_capture?.stop());
+    }
   }
 
   @override
@@ -101,7 +117,8 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
 
   Future<void> _start() async {
     final capture = _capture;
-    if (!_foreground || _confirming || capture == null) return;
+    if (!_foreground || !_routeVisible || _confirming || capture == null)
+      return;
     if (AmbientHold.recording.value) {
       toast(
         context,
@@ -125,6 +142,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
       if (approved &&
           mounted &&
           _foreground &&
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
           _consentEpoch == consentEpoch &&
           identical(_capture, capture) &&
           !AmbientHold.recording.value) {
@@ -153,9 +171,10 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     }
     final status = capture.status;
     final sub = switch (status.phase) {
-      PassiveCapturePhase.connecting => 'Connecting to Gemini Live…',
-      PassiveCapturePhase.listening => 'Microphone on. Nearby sound may be sent to Gemini Live. Lead is silent.',
-      PassiveCapturePhase.stopping => 'Stopping…',
+      PassiveCapturePhase.connecting => 'Connecting to your Snippet daemon…',
+      PassiveCapturePhase.listening =>
+        'Mic on. Nearby sound may be sent to Gemini Live. Lead stays silent.',
+      PassiveCapturePhase.stopping => 'Stopping the microphone…',
       PassiveCapturePhase.idle => switch (status.error) {
         PassiveCaptureError.permission =>
           'Allow microphone access in system settings, then retry.',
@@ -170,13 +189,17 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
       header: 'Live voice experiment',
       children: [
         SettingsRow(
-          label: 'Lead passive microphone',
+          label: 'Lead passive listening',
           icon: 'mic',
           sub: sub,
           trailing: status.phase == PassiveCapturePhase.stopping
               ? null
               : Btn(
-                  status.phase == PassiveCapturePhase.idle ? 'Start' : 'Stop',
+                  switch (status.phase) {
+                    PassiveCapturePhase.idle => 'Start listening',
+                    PassiveCapturePhase.connecting => 'Cancel',
+                    _ => 'Stop listening',
+                  },
                   small: true,
                   variant: BtnVariant.secondary,
                   onTap: status.phase == PassiveCapturePhase.idle
