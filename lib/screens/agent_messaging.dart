@@ -212,8 +212,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     if (picked == null || !mounted) return;
     setState(() {
       _agentId = picked.id;
-      _agentName =
-          picked.humanName;
+      _agentName = picked.humanName;
     });
   }
 
@@ -1718,6 +1717,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     ThreadItem item, {
     required bool mine,
     Widget Function(Widget child)? wrapText,
+    Widget? quote,
   }) {
     final e = item.event;
     final msg = item is ThreadMessage ? item : null;
@@ -1730,6 +1730,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       attachments: e.payload['attachments'],
       mine: mine,
       wrapText: wrapText,
+      quote: quote,
     );
   }
 
@@ -1762,8 +1763,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       padding: const EdgeInsets.only(top: 4),
       child: Align(
         alignment: Alignment.centerRight,
-        child: Text('Seen',
-            style: sans(12, color: AppColors.fg3, tabular: true)),
+        child:
+            Text('Seen', style: sans(12, color: AppColors.fg3, tabular: true)),
       ),
     );
   }
@@ -1888,9 +1889,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final hugBody = !mine && kMobile
         ? chatHugText(item is ThreadMessage && item.forwarded == null
             ? item.text
-            : stripHarnessEnvelopes(e.payload['body'] is String
-                ? e.payload['body'] as String
-                : ''))
+            : stripHarnessEnvelopes(
+                e.payload['body'] is String ? e.payload['body'] as String : ''))
         : null;
     final Widget content = MessageBubbleInteractive(
       text: e.body,
@@ -1900,7 +1900,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       onUnsend: canUnsend(e) ? () => _unsend(e) : null,
       onTrack: mine && e.eventId.isNotEmpty
           ? () => unawaited(trackMessage(context,
-              client: widget.client, event: e, nameOf: (id) => widget.agentName))
+              client: widget.client,
+              event: e,
+              nameOf: (id) => widget.agentName))
           : null,
       onInfo: !mine
           ? null
@@ -1916,8 +1918,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           return _messageContent(
             item,
             mine: mine,
-            wrapText: (child) => ChatBubble(
-                mine: mine, tail: tail, hug: hugBody, child: child),
+            wrapText: (child) =>
+                ChatBubble(mine: mine, tail: tail, hug: hugBody, child: child),
           );
         }
         return _messageContent(
@@ -2045,19 +2047,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (quotedLine != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: S.s2),
-                    child: quotedLine,
-                  ),
                 _withTapback(
                   KeyedSubtree(
                     key: bubbleKey,
                     child: _messageContent(
                       item,
                       mine: false,
+                      quote: quotedLine,
                       wrapText: (child) => ChatBubble(
-                          mine: false, tail: tail, hug: hugBody, child: child),
+                          mine: false,
+                          tail: tail,
+                          hug: quotedLine == null ? hugBody : null,
+                          child: child),
                     ),
                   ),
                   chips,
@@ -2073,17 +2074,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (quotedLine != null)
-                Padding(
-                  padding: EdgeInsets.only(bottom: S.s2, right: S.s4),
-                  child: quotedLine,
-                ),
               _withTapback(
                 KeyedSubtree(
                   key: bubbleKey,
                   child: _messageContent(
                     item,
                     mine: mine,
+                    quote: quotedLine,
                     wrapText: (child) =>
                         ChatBubble(mine: mine, tail: tail, child: child),
                   ),

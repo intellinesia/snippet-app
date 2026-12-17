@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
-import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/chat/message_focus_overlay.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/message_reactions.dart';
@@ -241,9 +240,13 @@ void main() {
       // Variant C: both sides are bubbles (agent left, yours right).
       expect(find.byType(ChatBubble), findsNWidgets(2));
 
-      // The reply renders a QuotedReplyLine with the target message text.
+      // The reply renders its quoted context inside the same bubble.
       final quoted = find.byType(QuotedReplyLine);
       expect(quoted, findsOneWidget);
+      expect(
+        find.ancestor(of: quoted, matching: find.byType(ChatBubble)),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
           of: quoted,
@@ -520,24 +523,24 @@ void main() {
       await _open(t, client);
 
       expect(find.byType(QuotedReplyLine), findsOneWidget);
-      expect(
-        find.ancestor(
-          of: find.text('Initial spec note at top of thread.'),
-          matching: find.byType(ChatBubble),
-        ),
-        findsNothing,
+      // The only copy in the tree is the embedded quote preview; the original
+      // is still outside the lazy transcript's cache.
+      expect(find.text('Initial spec note at top of thread.'), findsOneWidget);
+
+      final originalMarkdownCopy = find.descendant(
+        of: find.byType(MarkdownBody),
+        matching: find.text('Initial spec note at top of thread.',
+            findRichText: true),
       );
+      expect(originalMarkdownCopy, findsNothing);
 
       await t.tap(find.byType(QuotedReplyLine));
-      await _pumpFrames(t, 10);
+      await _pumpFrames(t, 20);
 
-      expect(
-        find.ancestor(
-          of: find.text('Initial spec note at top of thread.'),
-          matching: find.byType(ChatBubble),
-        ),
-        findsOneWidget,
-      );
+      // The replying row is far enough away that it leaves the lazy cache. At
+      // the destination the original markdown bubble is the copy in the tree;
+      // the embedded quote preview is plain text outside MarkdownBody.
+      expect(originalMarkdownCopy, findsOneWidget);
 
       await t.pumpWidget(const SizedBox());
     } finally {

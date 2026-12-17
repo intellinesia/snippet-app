@@ -7,6 +7,7 @@ import 'package:snippet/chat/stage_header.dart';
 import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/composer/voice_note.dart';
+import 'package:snippet/message_reactions.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
@@ -111,8 +112,8 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(t.view.reset);
     final input = TextEditingController();
-    final voice = VoiceNoteController(
-        client: DaemonClient('http://127.0.0.1:9', 'tok'));
+    final voice =
+        VoiceNoteController(client: DaemonClient('http://127.0.0.1:9', 'tok'));
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
@@ -143,6 +144,37 @@ void main() {
     expect(t.getSize(find.byType(ComposerSendButton)), const Size(48, 48));
     expect(t.getSize(find.byKey(const ValueKey('composer-send-face'))),
         const Size(40, 40));
+    expect(t.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('mobile pending reply keeps a small clear face in a 48 target',
+      (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(393, 300);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 361,
+            child: PendingReplyBanner(
+                author: 'Rook',
+                text: 'The quoted context should stay readable',
+                onClear: () {}),
+          ),
+        ),
+      ),
+    ));
+    await t.pump();
+
+    expect(find.text('Replying to Rook'), findsOneWidget);
+    expect(t.getSize(find.bySemanticsLabel('Clear reply')).height, 48);
+    final x = t.widget<AppIcon>(
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'x'));
+    expect(x.size, 14);
     expect(t.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });

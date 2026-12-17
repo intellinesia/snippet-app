@@ -70,7 +70,9 @@ class MkGlass extends StatelessWidget {
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-              color: MK.glassShadow, blurRadius: 24, offset: const Offset(0, 8)),
+              color: MK.glassShadow,
+              blurRadius: 24,
+              offset: const Offset(0, 8)),
         ],
       ),
       child: Glass(
@@ -106,16 +108,24 @@ class MkIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = size ?? (kAndroidLook ? 48.0 : MK.glassButton);
+    final minimum = kAndroidLook ? 48.0 : 44.0;
+    final target = size ?? (kAndroidLook ? 48.0 : MK.glassButton);
+    final hit = target < minimum ? minimum : target;
+    final glass = !kAndroidLook && !bare;
+    // The visual circle steps down inside the platform touch target, matching
+    // the quieter composer treatment instead of filling the whole hit area.
+    final faceD = glass && target >= 44 ? target - 8 : target;
     Widget face = SizedBox(
-      width: d,
-      height: d,
+      width: faceD,
+      height: faceD,
       child: Center(
           child: AppIcon(icon,
-              size: kAndroidLook ? 22 : 20,
-              color: onTap == null ? AppColors.fgDisabled : color ?? AppColors.fg1)),
+              size: kAndroidLook ? 20 : 19,
+              color: onTap == null
+                  ? AppColors.fgDisabled
+                  : color ?? AppColors.fg1)),
     );
-    if (!kAndroidLook && !bare) face = MkGlass(child: face);
+    if (glass) face = MkGlass(child: face);
     return Semantics(
       button: true,
       label: label,
@@ -125,11 +135,7 @@ class MkIconButton extends StatelessWidget {
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          // Keeps a 44 target around a 40 face.
-          child: Padding(
-            padding: EdgeInsets.all(d < 44 ? (44 - d) / 2 : 0),
-            child: face,
-          ),
+          child: SizedBox(width: hit, height: hit, child: Center(child: face)),
         ),
       ),
     );

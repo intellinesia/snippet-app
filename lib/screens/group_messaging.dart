@@ -2067,6 +2067,35 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             child: SoftBubble(
                 mine: true, first: run.first, last: run.last, child: child),
           );
+    final replyToId = groupReplyTo(e);
+    final quotedTarget = replyToId == null ? null : byId[replyToId];
+    final quote = replyToId == null
+        ? null
+        : QuotedReplyLine(
+            text: quotedTarget != null
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
+                : replyToId,
+            mine: mine,
+            author: quotedTarget == null
+                ? null
+                : _quoteAuthor(quotedTarget, self: 'You'),
+            deleted: quotedTarget == null,
+            onTap: quotedTarget != null
+                ? () => _scrollToMessage(quotedTarget.eventId)
+                : null,
+          );
+    final quotedLine = quote == null
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(
+              top: S.s2,
+              bottom: S.s2,
+              left: mine ? 0 : _agentIndent,
+              right: mine ? S.s4 : 0,
+            ),
+            child: quote,
+          );
     Widget buildContent() =>
         card ??
         ChatMessageWithAttachments(
@@ -2078,6 +2107,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,
+          quote: kMobile ? quote : null,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
@@ -2091,7 +2121,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             return mine
                 ? _yourBubble(child, tail: run.last)
                 : ChatBubble(
-                    mine: false, hug: chatHugText(bodyText), child: child);
+                    mine: false,
+                    hug: quote == null ? chatHugText(bodyText) : null,
+                    child: child);
           },
           softLineBreak: kMobile,
         );
@@ -2109,32 +2141,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final receiptSending = mine && e.eventId.startsWith('local-');
     final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
     final mineAt = !kMobile && mine && run.last ? _eventTime(e) : null;
-    final replyToId = groupReplyTo(e);
-    final quotedTarget = replyToId == null ? null : byId[replyToId];
-    final quotedLine = replyToId == null
-        ? null
-        : Padding(
-            padding: EdgeInsets.only(
-              top: S.s2,
-              bottom: S.s2,
-              left: mine ? 0 : _agentIndent,
-              right: mine ? S.s4 : 0,
-            ),
-            child: QuotedReplyLine(
-              text: quotedTarget != null
-                  ? quotePreviewText(quotedTarget.body,
-                    field: quotedTarget.payload['attachments'])
-                  : replyToId,
-              mine: mine,
-              author: quotedTarget == null
-                  ? null
-                  : _quoteAuthor(quotedTarget, self: 'You'),
-              deleted: quotedTarget == null,
-              onTap: quotedTarget != null
-                  ? () => _scrollToMessage(quotedTarget.eventId)
-                  : null,
-            ),
-          );
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
@@ -2154,7 +2160,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
-          if (quotedLine != null) quotedLine,
+          if (quotedLine != null && (!kMobile || card != null)) quotedLine,
           _indented(
               mine: mine,
               child: _sendFlight(
@@ -2280,21 +2286,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   Widget _yourBubble(Widget body, {bool tail = true}) => ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: (MediaQuery.sizeOf(context).width - 32) * 0.8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: const Radius.circular(16),
-              bottomRight: Radius.circular(tail ? 4 : 16),
-            ),
-          ),
-          child: DefaultTextStyle.merge(
-              style: sans(15, height: 22 / 15, color: AppColors.fg1),
-              child: body),
-        ),
+        child: ChatBubble(mine: true, tail: tail, child: body),
       );
 
   /// Phone: the day alone, one 12pt line, 16 above and below.
@@ -2418,7 +2410,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   : PendingReplyBanner(
                       author: _quoteAuthor(_replyTo!, self: 'yourself'),
                       text: quotePreviewText(_replyTo!.body,
-                field: _replyTo!.payload['attachments']),
+                          field: _replyTo!.payload['attachments']),
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [

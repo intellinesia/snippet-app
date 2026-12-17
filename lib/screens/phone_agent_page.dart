@@ -40,6 +40,8 @@ class PhoneAgentPage extends StatefulWidget {
     required this.onOpenSession,
     required this.onAllSessions,
     this.onDecide,
+    this.initialChat = false,
+    this.chatFocusEventId,
   });
 
   final CoordinationAgent agent;
@@ -49,6 +51,11 @@ class PhoneAgentPage extends StatefulWidget {
   final void Function(SessionInfo s) onOpenSession;
   final VoidCallback onAllSessions;
   final Future<bool> Function(SessionInfo s, bool approve)? onDecide;
+
+  /// Opens directly in the conversation layer while keeping the profile as
+  /// the next back level underneath it.
+  final bool initialChat;
+  final String? chatFocusEventId;
 
   @override
   State<PhoneAgentPage> createState() => _PhoneAgentPageState();
@@ -86,6 +93,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
   @override
   void initState() {
     super.initState();
+    _chat = widget.initialChat;
     widget.client.getConfig().then((cfg) {
       if (mounted) {
         setState(() => _profiles = {for (final p in cfg.profiles) p.name: p});
@@ -104,8 +112,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
       // match pulls in unrelated project scopes.
       final m = scopes
           .where((x) =>
-              x.kind == 'agent' &&
-              (x.key == 'agent:${a.id}' || x.key == a.id))
+              x.kind == 'agent' && (x.key == 'agent:${a.id}' || x.key == a.id))
           .firstOrNull;
       if (mounted) {
         setState(() {
@@ -176,8 +183,9 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
     if (known != null) {
       _openOver(known);
     } else {
-      openAgentDesk(context, widget.client, id.replaceFirst('inbox-', ''),
-          _name, sessionId: id, title: title);
+      openAgentDesk(
+          context, widget.client, id.replaceFirst('inbox-', ''), _name,
+          sessionId: id, title: title);
     }
   }
 
@@ -234,16 +242,14 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
         hint: 'Leave empty to use the name');
     if (next == null || next == (a.nickname ?? '') || !mounted) return;
     try {
-      await widget.client
-          .setAgentNickname(a.id, next.isEmpty ? null : next);
+      await widget.client.setAgentNickname(a.id, next.isEmpty ? null : next);
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
     }
   }
 
   Future<void> _deleteAgent() async {
-    final name =
-        a.humanName;
+    final name = a.humanName;
     final ok = await confirmAction(context,
         title: 'Delete $name?',
         body: 'Its sessions stay; the agent, its desk and memory go.',
@@ -283,6 +289,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
                   agent: a,
                   client: widget.client,
                   embedded: false,
+                  focusEventId: widget.chatFocusEventId,
                   onClose: () => setState(() => _chat = false),
                 ))
             : null,
@@ -384,8 +391,8 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
     final about = an
         ? MkList(children: [
             _aboutRow('brain', 'Memory', notesText, () => _openContext(3)),
-            _aboutRow('repeat', 'Wakes',
-                wakes == 0 ? 'None' : '$wakes', _openWake),
+            _aboutRow(
+                'repeat', 'Wakes', wakes == 0 ? 'None' : '$wakes', _openWake),
             if (_reach != null && _reach!.isNotEmpty)
               _aboutRow('bell', 'Reach', _reach!, _openReach),
           ])
@@ -503,11 +510,12 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
               size: an ? null : 44,
               onTap: widget.onClose),
           const Spacer(),
-          Builder(builder: (more) => MkIconButton(
-              icon: an ? 'more-vertical' : 'more-horizontal',
-              label: 'More',
-              size: an ? null : 44,
-              onTap: () => _more(more))),
+          Builder(
+              builder: (more) => MkIconButton(
+                  icon: an ? 'more-vertical' : 'more-horizontal',
+                  label: 'More',
+                  size: an ? null : 44,
+                  onTap: () => _more(more))),
         ]),
       ),
     );
@@ -591,9 +599,7 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
         title: label,
         // Room for the value to wrap to two lines (Reach lists every channel).
         subtitleWidget: Text(value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: mkRowSub()),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: mkRowSub()),
         leading: AppIcon(icon, size: 22, color: AppColors.fg2),
         onTap: onTap,
       );
@@ -606,23 +612,23 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _chat = true),
           child: Container(
-            height: 56,
-            padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+            height: 48,
+            padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
             decoration: BoxDecoration(
               color: AppColors.fg1,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
               boxShadow: const [
                 BoxShadow(
-                    color: Color(0x66000000),
-                    blurRadius: 18,
-                    offset: Offset(0, 6)),
+                    color: Color(0x52000000),
+                    blurRadius: 12,
+                    offset: Offset(0, 4)),
               ],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AppIcon('sessions', size: 20, color: MK.onPrimary),
-              const SizedBox(width: 10),
+              AppIcon('sessions', size: 18, color: MK.onPrimary),
+              const SizedBox(width: 8),
               Text('Message',
-                  style: sans(15, weight: W.label, color: MK.onPrimary)),
+                  style: sans(14.5, weight: W.label, color: MK.onPrimary)),
             ]),
           ),
         ),
@@ -630,16 +636,19 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
 
   // A stand-in for the composer: tapping it opens the chat with this agent.
   Widget _askBar() {
-    Widget circ(String icon, {bool send = false}) => Container(
-          width: 44,
-          height: 44,
-          decoration: send
-              ? BoxDecoration(color: AppColors.surface3, shape: BoxShape.circle)
-              : null,
+    Widget circ(String icon, {bool send = false}) => SizedBox.square(
+          dimension: 44,
           child: Center(
-              child: AppIcon(icon,
-                  size: send ? 19 : 21,
-                  color: send ? AppColors.fg3 : AppColors.fg2)),
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                  color: AppColors.surface3, shape: BoxShape.circle),
+              child: Center(
+                  child: AppIcon(icon,
+                      size: 18, color: send ? AppColors.fg3 : AppColors.fg1)),
+            ),
+          ),
         );
     return Semantics(
       button: true,
@@ -835,12 +844,12 @@ class ProfileRow extends StatelessWidget {
 /// Opens an agent's phone profile page over the current screen: the face
 /// tap on rows whose body opens the conversation.
 Future<void> openPhoneAgentProfile(
-    BuildContext context, DaemonClient client, String agentId) async {
+    BuildContext context, DaemonClient client, String agentId,
+    {bool openChat = false, String? focusEventId}) async {
   CoordinationAgent? find(List<CoordinationAgent>? xs) =>
       xs?.where((x) => x.id == agentId).firstOrNull;
-  var agent = find(client.swr
-      .entry<List<CoordinationAgent>>(coordinationAgentsSwrKey)
-      .data);
+  var agent = find(
+      client.swr.entry<List<CoordinationAgent>>(coordinationAgentsSwrKey).data);
   List<SessionInfo> sessions = const [];
   try {
     agent ??= find(await client.coordinationAgents());
@@ -853,6 +862,8 @@ Future<void> openPhoneAgentProfile(
       agent: a,
       client: client,
       sessions: sessions,
+      initialChat: openChat,
+      chatFocusEventId: focusEventId,
       onClose: () => Navigator.of(page).pop(),
       onOpenSession: (s) => openAgentDesk(page, client, a.id, a.displayName,
           sessionId: s.id, title: s.title),
