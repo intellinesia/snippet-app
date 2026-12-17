@@ -77,7 +77,13 @@ void main() {
         expect(find.byType(GroupThreadScreen), findsOneWidget);
         // XO-03: the members panel is closed until the header opens it.
         expect(find.byType(GroupInfoPanel), findsNothing);
-        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        // M1: a lone group draws no pane row; the toggle is on the window strip.
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
+        expect(
+            find.descendant(
+                of: find.byKey(const ValueKey('window-strip-chat-tools')),
+                matching: find.byTooltip('Show panel')),
+            findsOneWidget);
         await tester.tap(find.byTooltip('Show panel'));
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);

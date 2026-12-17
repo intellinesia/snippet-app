@@ -400,11 +400,15 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   }
 
   double _tabWidth(BuildContext context, ShellTab t) {
-    final title = t.isHome
+    final status = widget.statusForTab(t);
+    final failed = status == 'failed' || status == 'error';
+    final name = t.isHome
         ? 'Home'
         : t.isLead
             ? 'Lead'
             : (t.title.isEmpty ? '(untitled)' : t.title);
+    // A tab grows to keep its title whole beside the status word.
+    final title = failed ? '$name  Failed' : name;
     final painter = TextPainter(
       text: TextSpan(text: title, style: sans(12, weight: W.label)),
       maxLines: 1,
