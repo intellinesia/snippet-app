@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'diagnostics.dart';
+import 'background_work.dart';
 import 'package:progressive_background_blur/progressive_background_blur.dart'
     show ProgressiveBlur;
 import 'package:flutter/material.dart';
@@ -44,6 +46,7 @@ Widget _buildErrorWidget(FlutterErrorDetails details) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(BackgroundWork.retireLegacyAmbient());
   await Diag.init();
   // Keep a build failure inside a tool panel visible and dismissible instead of
   // leaving only the modal barrier over the previous screen.

@@ -3,7 +3,6 @@ import '../toast_avoid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../ambient/controller.dart';
 import '../api.dart';
 import '../glass.dart';
 import '../mobile_kit.dart';
@@ -319,17 +318,10 @@ class MobileMissionBar extends StatelessWidget {
           Expanded(child: android ? chip : Center(child: chip)),
           const SizedBox(width: 8),
           if (c != null)
-            ListenableBuilder(
-              listenable: AmbientController.instance,
-              builder: (context, _) {
-                final live = AmbientController.instance.running;
-                return MkIconButton(
-                  icon: 'phone',
-                  label: live ? 'Voice call' : 'Start voice',
-                  color: live ? AppColors.ok : null,
-                  onTap: () => startMobileVoice(context, c),
-                );
-              },
+            MkIconButton(
+              icon: 'mic',
+              label: 'Voice settings',
+              onTap: () => openPassiveVoiceSettings(context, c),
             )
           else
             SizedBox(width: side),

@@ -8,7 +8,6 @@ import '../macos_notch.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'controller.dart';
-import 'voice.dart';
 
 /// Renders a dynamic, soft perimeter edge glow around the application viewport
 /// when ambient voice listening is active.
@@ -47,8 +46,6 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
   late final AnimationController _fadeController;
   late final AmbientController _ambient;
 
-  ValueListenable<AmbientVoice?>? _voiceListenable;
-  AmbientVoice? _currentVoice;
   bool _wasSpeaking = false;
 
   @override
@@ -69,7 +66,6 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
 
     _ambient.addListener(_onAmbientChanged);
     AmbientEdgeGlow.suppressed.addListener(_onVoiceStateChanged);
-    _syncVoiceListenable();
 
     _updateAnimationState(animate: false);
   }
@@ -86,29 +82,7 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
     }
   }
 
-  void _syncVoiceListenable() {
-    final next = _ambient.voice;
-    if (!identical(next, _voiceListenable)) {
-      _voiceListenable?.removeListener(_onVoiceHolderChanged);
-      _voiceListenable = next;
-      _voiceListenable?.addListener(_onVoiceHolderChanged);
-    }
-    _onVoiceHolderChanged();
-  }
-
   void _onAmbientChanged() {
-    _syncVoiceListenable();
-    if (mounted) setState(() => _updateAnimationState(animate: true));
-  }
-
-  void _onVoiceHolderChanged() {
-    final newVoice = _voiceListenable?.value;
-    if (identical(newVoice, _currentVoice)) return;
-    _currentVoice?.speaking.removeListener(_onVoiceStateChanged);
-    _currentVoice?.state.removeListener(_onVoiceStateChanged);
-    _currentVoice = newVoice;
-    _currentVoice?.speaking.addListener(_onVoiceStateChanged);
-    _currentVoice?.state.addListener(_onVoiceStateChanged);
     if (mounted) setState(() => _updateAnimationState(animate: true));
   }
 
@@ -130,12 +104,7 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
     if (widget.overrideAssistantSpeaking != null) {
       return widget.overrideAssistantSpeaking!;
     }
-    if (_ambient.status.assistantSpeaking) return true;
-    final voice = _currentVoice;
-    if (voice != null && voice.speaking.value) return true;
-    final stateEvent = voice?.state.value;
-    if (stateEvent != null && stateEvent.sub == 'speaking') return true;
-    return false;
+    return _ambient.status.assistantSpeaking;
   }
 
   double get _speechProbability => _ambient.status.probability;
@@ -194,9 +163,6 @@ class _AmbientEdgeGlowState extends State<AmbientEdgeGlow>
   void dispose() {
     _ambient.removeListener(_onAmbientChanged);
     AmbientEdgeGlow.suppressed.removeListener(_onVoiceStateChanged);
-    _voiceListenable?.removeListener(_onVoiceHolderChanged);
-    _currentVoice?.speaking.removeListener(_onVoiceStateChanged);
-    _currentVoice?.state.removeListener(_onVoiceStateChanged);
     _cycleController.dispose();
     _fadeController.dispose();
     super.dispose();

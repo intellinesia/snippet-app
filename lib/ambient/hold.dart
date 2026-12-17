@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:record/record.dart';
 
 import '../platform.dart';
@@ -16,47 +15,18 @@ String get voiceNoteExtension => kMacOS ? 'wav' : 'm4a';
 
 class AmbientHold {
   static int _count = 0;
-  static DateTime? _remoteUntil;
-
-  static bool get local => _count > 0;
-
-  static bool get active {
-    if (_count > 0) return true;
-    final until = _remoteUntil;
-    if (until == null) return false;
-    if (DateTime.now().isAfter(until)) {
-      _remoteUntil = null;
-      return false;
-    }
-    return true;
-  }
+  static final recording = ValueNotifier<bool>(false);
+  static bool get local => recording.value;
 
   static void _add() {
     _count++;
-    if (_count == 1) _publish(true);
+    if (_count == 1) recording.value = true;
   }
 
   static void _drop() {
     if (_count == 0) return;
     _count--;
-    if (_count == 0) _publish(false);
-  }
-
-  static void publishCurrent() => _publish(local);
-
-  static void _publish(bool on) {
-    if (kIsWeb || !Platform.isAndroid) return;
-    try {
-      FlutterForegroundTask.sendDataToTask({'ambient_hold': on});
-    } catch (_) {}
-  }
-
-  static bool receive(Object data) {
-    if (data is! Map || !data.containsKey('ambient_hold')) return false;
-    _remoteUntil = data['ambient_hold'] == true
-        ? DateTime.now().add(const Duration(minutes: 15))
-        : null;
-    return true;
+    if (_count == 0) recording.value = false;
   }
 }
 
@@ -92,8 +62,10 @@ class HeldRecorder extends AudioRecorder {
       _micError = null;
       _micPeak = 0;
       _micLevel = -160;
-      _micSub = MacosMic.stream
-          .listen(_onMic, onError: (Object e) => _micError = e);
+      _micSub = MacosMic.stream.listen(
+        _onMic,
+        onError: (Object e) => _micError = e,
+      );
       return;
     }
     try {
@@ -156,7 +128,9 @@ class HeldRecorder extends AudioRecorder {
   @override
   Stream<Amplitude> onAmplitudeChanged(Duration interval) => kMacOS
       ? Stream.periodic(
-          interval, (_) => Amplitude(current: _micLevel, max: _micLevel))
+          interval,
+          (_) => Amplitude(current: _micLevel, max: _micLevel),
+        )
       : super.onAmplitudeChanged(interval);
 
   void _onMic(Uint8List chunk) {

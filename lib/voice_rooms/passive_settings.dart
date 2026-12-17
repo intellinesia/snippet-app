@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../ambient/controller.dart';
+import '../ambient/hold.dart';
 import '../api.dart';
 import '../settings_form.dart';
 import '../widgets.dart';
@@ -32,7 +32,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    AmbientController.instance.addListener(_legacyChanged);
+    AmbientHold.recording.addListener(_manualRecordingChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     unawaited(_load(widget.client));
@@ -66,8 +66,8 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     }
   }
 
-  void _legacyChanged() {
-    if (AmbientController.instance.running) {
+  void _manualRecordingChanged() {
+    if (AmbientHold.recording.value) {
       _consentEpoch++;
       unawaited(_capture?.stop());
     }
@@ -94,7 +94,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    AmbientController.instance.removeListener(_legacyChanged);
+    AmbientHold.recording.removeListener(_manualRecordingChanged);
     _forget();
     super.dispose();
   }
@@ -102,10 +102,10 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   Future<void> _start() async {
     final capture = _capture;
     if (!_foreground || _confirming || capture == null) return;
-    if (AmbientController.instance.running) {
+    if (AmbientHold.recording.value) {
       toast(
         context,
-        'Stop existing Ambient listening before starting this test.',
+        'Finish your voice note before starting passive listening.',
       );
       return;
     }
@@ -127,7 +127,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
           _foreground &&
           _consentEpoch == consentEpoch &&
           identical(_capture, capture) &&
-          !AmbientController.instance.running) {
+          !AmbientHold.recording.value) {
         await capture.start(targetAgent: 'lead');
       }
     } finally {
@@ -138,7 +138,19 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   @override
   Widget build(BuildContext context) {
     final capture = _capture;
-    if (capture == null) return const SizedBox.shrink();
+    if (capture == null) {
+      return const SettingsGroup(
+        header: 'Live voice',
+        children: [
+          SettingsRow(
+            label: 'Passive live listening unavailable',
+            sub:
+                'Requires a secure connection to a daemon with the Gemini '
+                'Duplex experiment enabled. Active calls are not available.',
+          ),
+        ],
+      );
+    }
     final status = capture.status;
     final sub = switch (status.phase) {
       PassiveCapturePhase.connecting => 'Connecting to Gemini Live…',

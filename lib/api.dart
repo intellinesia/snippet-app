@@ -702,90 +702,6 @@ class DaemonClient {
     return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  Future<AmbientSettings> enrollVoiceprint({
-    Uint8List? audioBytes,
-    String? label,
-    bool fromRecent = false,
-  }) async {
-    final r = await _post(
-      _uri('/ambient/voiceprints'),
-      headers: _json,
-      body: jsonEncode({
-        if (audioBytes != null) 'audio_base64': base64Encode(audioBytes),
-        if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
-        if (fromRecent) 'from_recent': true,
-      }),
-    );
-    if (r.statusCode != 200) throw _err('enroll voiceprint', r);
-    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<AmbientSettings> deleteVoiceprint({String? id}) async {
-    final r = await _delete(_uri('/ambient/voiceprints', {
-      if (id != null && id.trim().isNotEmpty) 'id': id.trim(),
-    }));
-    if (r.statusCode != 200) throw _err('delete voiceprint', r);
-    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<AmbientSettings> setAmbientSettings({
-    bool? enabled,
-    String? mode,
-    String? watcher,
-    bool? watcherChatContext,
-    String? typesafeKey,
-    int? conversationTimeoutSecs,
-    List<String>? wakePhrases,
-    String? assemblyaiKey,
-    String? deepgramKey,
-    String? rimeKey,
-    String? ttsProvider,
-    String? rimeModel,
-    String? rimeVoice,
-    String? deepgramHost,
-    String? ttsVoice,
-    int? ttsSpeed,
-    String? stt,
-  }) async {
-    final r = await _post(_uri('/ambient/settings'),
-        headers: _json,
-        body: jsonEncode({
-          if (enabled != null) 'enabled': enabled,
-          if (mode != null) 'mode': mode,
-          if (watcher != null) 'watcher': watcher,
-          if (watcherChatContext != null)
-            'watcher_chat_context': watcherChatContext,
-          if (typesafeKey != null) 'typesafe_api_key': typesafeKey,
-          if (conversationTimeoutSecs != null)
-            'conversation_timeout_secs': conversationTimeoutSecs,
-          if (wakePhrases != null) 'wake_phrases': wakePhrases,
-          if (assemblyaiKey != null) 'assemblyai_api_key': assemblyaiKey,
-          if (deepgramKey != null) 'deepgram_api_key': deepgramKey,
-          if (rimeKey != null) 'rime_api_key': rimeKey,
-          if (ttsProvider != null) 'tts_provider': ttsProvider,
-          if (rimeModel != null) 'rime_model': rimeModel,
-          if (rimeVoice != null) 'rime_voice': rimeVoice,
-          if (deepgramHost != null) 'deepgram_host': deepgramHost,
-          if (ttsVoice != null) 'tts_voice': ttsVoice,
-          if (ttsSpeed != null) 'tts_speed': ttsSpeed,
-          if (stt != null) 'stt': stt,
-        }));
-    if (r.statusCode != 200) {
-      throw r.statusCode == 400
-          ? errorDetail(r.body)
-          : _err('save ambient settings', r);
-    }
-    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<bool> claimAmbientLease(String device, String label) async {
-    final r = await _post(_uri('/ambient/lease'),
-        headers: _json,
-        body: jsonEncode({'device': device, 'label': label, 'claim': true}));
-    if (r.statusCode != 200) throw _err('claim ambient listening', r);
-    return (jsonDecode(r.body) as Map<String, dynamic>)['held'] == true;
-  }
-
   /// GET /ambient/recording; null when the daemon predates the endpoint.
   Future<RecordingPolicy?> getRecording() async {
     final r = await _get(_uri('/ambient/recording'));
@@ -1842,23 +1758,6 @@ class DaemonClient {
         }));
     if (r.statusCode != 200) throw _err('save reach policy', r);
     return AgentReach.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// GET /ambient/tuning: the listening device's attention profile.
-  Future<AmbientTuning> ambientTuning() async {
-    final r = await _get(_uri('/ambient/tuning'));
-    if (r.statusCode != 200) throw _err('load attention profile', r);
-    return AmbientTuning.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// POST /ambient/tuning: pick a profile, standing or for [minutes].
-  Future<AmbientTuning> setAmbientTuning(String profile, {int? minutes}) async {
-    final r = await _post(_uri('/ambient/tuning'),
-        headers: _json,
-        body: jsonEncode(
-            {'profile': profile, if (minutes != null) 'minutes': minutes}));
-    if (r.statusCode != 200) throw _err('set attention profile', r);
-    return AmbientTuning.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   Future<void> setAgentNickname(String agentId, String? nickname) async {

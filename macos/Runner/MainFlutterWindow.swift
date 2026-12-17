@@ -1,5 +1,4 @@
 import AVFoundation
-import Carbon.HIToolbox
 import Cocoa
 
 import CoreText
@@ -34,19 +33,6 @@ struct NotchItem {
     choices = (raw["choices"] as? [Any])?.compactMap { $0 as? String } ?? choices
     answerKind = raw["answerKind"] as? String ?? answerKind
   }
-}
-
-private func snippetHotKeyCallback(
-  nextHandler: EventHandlerCallRef?,
-  theEvent: EventRef?,
-  userData: UnsafeMutableRawPointer?
-) -> OSStatus {
-  guard let userData = userData else { return noErr }
-  let window = Unmanaged<MainFlutterWindow>.fromOpaque(userData).takeUnretainedValue()
-  DispatchQueue.main.async {
-    window.triggerGlobalAmbientToggle()
-  }
-  return noErr
 }
 
 // MARK: - Snippet Theme & Bundled Font Loader (Geist + Graphite Palette)
@@ -404,14 +390,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private let trafficLightReserve: CGFloat = 68
 
   private var statusItem: NSStatusItem?
-  private var ambientMenuItem: NSMenuItem?
   private var notchHUD: NotchHUDController?
   private var notchHome: NotchHomeController?
   private var notchChannel: FlutterMethodChannel?
   private var aecEngine: MacosVoiceProcessingEngine?
   private var menuMochiTimer: Timer?
-  private var hotKeyRef: EventHotKeyRef?
-  private var hotKeyHandlerRef: EventHandlerRef?
   private var allowTerminate = false
   /// Solid carbon behind Flutter, shown only while a resize outruns a frame.
   private static let windowFill = NSColor(srgbRed: 0x0D / 255.0, green: 0x0C / 255.0, blue: 0x0B / 255.0, alpha: 1.0)
@@ -596,7 +579,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     aec.register(with: flutterViewController.engine.binaryMessenger)
 
     setupMenuBarItem()
-    registerGlobalAmbientHotKey()
 
     super.awakeFromNib()
 
@@ -669,47 +651,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 
   deinit {
-    if let hk = hotKeyRef {
-      UnregisterEventHotKey(hk)
-    }
-    if let hh = hotKeyHandlerRef {
-      RemoveEventHandler(hh)
-    }
     menuMochiTimer?.invalidate()
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
-  }
-
-  /// Registers Option + Shift + Space (`⌥⇧Space`) as a system-wide global hotkey
-  /// that toggles Ambient Voice on/off even when Snippet is minimized or in the background.
-  private func registerGlobalAmbientHotKey() {
-    var eventType = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard),
-      eventKind: UInt32(kEventHotKeyPressed)
-    )
-    let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-    InstallEventHandler(
-      GetApplicationEventTarget(),
-      snippetHotKeyCallback,
-      1,
-      &eventType,
-      selfPtr,
-      &hotKeyHandlerRef
-    )
-    let hotKeyID = EventHotKeyID(signature: OSType(0x534E5054), id: 1) // 'SNPT'
-    let modifiers = UInt32(optionKey | shiftKey)
-    RegisterEventHotKey(
-      UInt32(kVK_Space),
-      modifiers,
-      hotKeyID,
-      GetApplicationEventTarget(),
-      0,
-      &hotKeyRef
-    )
-  }
-
-  func triggerGlobalAmbientToggle() {
-    notchChannel?.invokeMethod("toggleAmbient", arguments: nil)
   }
 
   @objc private func onWillTerminate() {
@@ -779,18 +723,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     menu.addItem(NSMenuItem.separator())
 
-    let ambientItem = NSMenuItem(
-      title: "Ambient Voice: Off (⌥⇧Space)",
-      action: #selector(onMenuToggleAmbient),
-      keyEquivalent: " "
-    )
-    ambientItem.keyEquivalentModifierMask = [.option, .shift]
-    ambientItem.target = self
-    menu.addItem(ambientItem)
-    self.ambientMenuItem = ambientItem
-
-    menu.addItem(NSMenuItem.separator())
-
     let quitItem = NSMenuItem(
       title: "Quit Snippet",
       action: #selector(onMenuQuitSnippet),
@@ -815,10 +747,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     notchHUD?.openLeadConversation()
   }
 
-  @objc private func onMenuToggleAmbient() {
-    triggerGlobalAmbientToggle()
-  }
-
   @objc private func onMenuQuitSnippet() {
     allowTerminate = true
     NSApp.terminate(nil)
@@ -830,15 +758,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     assistantSpeaking: Bool,
     probability: Double
   ) {
-    if !active {
-      ambientMenuItem?.title = "Ambient Voice: Off (⌥⇧Space)"
-    } else if assistantSpeaking {
-      ambientMenuItem?.title = "Ambient Voice: Speaking (⌥⇧Space)"
-    } else if userSpeaking {
-      ambientMenuItem?.title = "Ambient Voice: Hearing you (⌥⇧Space)"
-    } else {
-      ambientMenuItem?.title = "Ambient Voice: Listening (⌥⇧Space)"
-    }
     setMenuMochiAnimating(active)
     notchHUD?.updateAmbient(
       active: active,
