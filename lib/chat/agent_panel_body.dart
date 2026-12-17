@@ -218,7 +218,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(R.lg),
-            border: Border.all(color: AppColors.line),
           ),
           child: Row(children: [
             Stack(clipBehavior: Clip.none, children: [
@@ -228,7 +227,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
                 decoration: BoxDecoration(
                   color: AppColors.surface2,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.line),
                 ),
                 child: Center(child: AgentMochi(widget.agentId, size: 30)),
               ),
@@ -339,7 +337,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(R.of(10)),
-            border: Border.all(color: AppColors.line),
           ),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -688,10 +685,161 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     );
   }
 
+  /// Desktop: no dashboard. The agent's face and state, an actionable
+  /// waiting card when there is one, and two quiet ways in: open a tab
+  /// (Inbox, Board, Memory, Tasks, Desk work) or its settings.
+  Widget _deskEmpty(Widget? presence) {
+    final p = widget.agent?.presence;
+    final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
+    final word =
+        waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
+    final since = waiting && p.since != null ? _elapsed(p.since!) : null;
+    final hasSettings = widget.settings.isNotEmpty ||
+        widget.onNickname != null ||
+        widget.onDelete != null;
+    return Column(
+      key: const ValueKey('agent-panel-empty'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.header != null)
+          Padding(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+              child: widget.header!),
+        if (presence != null)
+          Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+              child: presence),
+        SizedBox(height: presence == null ? 104 : 48),
+        Semantics(
+          label: '${widget.name}, ${widget.sub}',
+          container: true,
+          child: GestureDetector(
+            onLongPress: widget.onHeroLongPress,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AgentMochi(widget.agentId, size: 56),
+              const SizedBox(height: 14),
+              Text(widget.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(16, weight: W.title, color: AppColors.fg1)),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text.rich(
+                  TextSpan(children: [
+                    if (word != null)
+                      TextSpan(
+                          text: since == null ? word : '$word $since',
+                          style: sans(12.5,
+                              weight: W.label,
+                              color: AppColors.run,
+                              tabular: true)),
+                    if (word != null && widget.sub.isNotEmpty)
+                      const TextSpan(text: '  \u00b7  '),
+                    TextSpan(text: widget.sub),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: sans(12.5, color: AppColors.fg3),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: Text(
+                'Inbox, board, memory and tasks open as tabs beside this one.',
+                textAlign: TextAlign.center,
+                style: sans(13, color: AppColors.fg3, height: 1.45)),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Builder(
+              builder: (bc) => Btn('Open a tab',
+                  key: const ValueKey('agent-panel-open-tab'),
+                  icon: 'plus',
+                  small: true,
+                  variant: BtnVariant.surface,
+                  onTap: () => _openMenu(bc)),
+            ),
+            if (hasSettings)
+              Builder(
+                builder: (bc) => Btn('Settings',
+                    key: const ValueKey('agent-panel-settings'),
+                    icon: 'settings',
+                    small: true,
+                    variant: BtnVariant.ghost,
+                    onTap: () => _settingsMenu(bc)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Future<void> _openMenu(BuildContext anchor) async {
+    final items = <(String, String, String, VoidCallback)>[
+      if (widget.onInbox != null) ('inbox', 'inbox', 'Inbox', widget.onInbox!),
+      if (widget.onBoard != null)
+        ('board', 'kanban', 'Board', widget.onBoard!),
+      if (widget.onMemory != null)
+        ('memory', 'book', 'Memory', widget.onMemory!),
+      if (widget.onTasks != null) ('tasks', 'task', 'Tasks', widget.onTasks!),
+      if (widget.onDesk != null && !_mc)
+        ('desk', 'layers', 'Desk work', widget.onDesk!),
+    ];
+    final pick = await showAppMenu<String>(anchor,
+        anchor: anchor,
+        minWidth: 200,
+        items: [
+          for (final i in items)
+            appMenuItem(value: i.$1, icon: i.$2, label: i.$3),
+        ]);
+    for (final i in items) {
+      if (i.$1 == pick) i.$4();
+    }
+  }
+
+  Future<void> _settingsMenu(BuildContext anchor) async {
+    final rows = widget.settings;
+    final pick = await showAppMenu<String>(anchor,
+        anchor: anchor,
+        minWidth: 220,
+        items: [
+          for (var i = 0; i < rows.length; i++)
+            appMenuItem(value: 's$i', icon: rows[i].icon, label: rows[i].label),
+          if (widget.onNickname != null)
+            appMenuItem(value: 'nickname', icon: 'edit', label: 'Nickname'),
+          if (widget.onDelete != null)
+            appMenuItem(
+                value: 'delete',
+                icon: 'trash',
+                label: 'Delete agent',
+                danger: true),
+        ]);
+    if (pick == null) return;
+    if (pick == 'nickname') return widget.onNickname?.call();
+    if (pick == 'delete') return widget.onDelete?.call();
+    final i = int.tryParse(pick.substring(1));
+    if (i != null && i < rows.length) rows[i].onTap();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_mc) return _buildMc();
     final presence = _presence();
+    if (!kMobile) return _deskEmpty(presence);
     final sections = [_onNow(), _next(), _cameBack()].whereType<Widget>();
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -769,8 +917,6 @@ class _OpenTileState extends State<_OpenTile> {
             decoration: BoxDecoration(
               color: _hover ? AppColors.surface2 : AppColors.surface1,
               borderRadius: BorderRadius.circular(R.of(10)),
-              border: Border.all(
-                  color: _hover ? AppColors.border2 : AppColors.line),
             ),
             child:
                 Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -860,7 +1006,6 @@ class _SectionState extends State<_Section> {
               decoration: BoxDecoration(
                 color: AppColors.surface1,
                 borderRadius: radius,
-                border: Border.all(color: AppColors.line),
               ),
               child: ClipRRect(
                 borderRadius: radius,
@@ -981,7 +1126,6 @@ class _Row extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.surface2,
                   borderRadius: BorderRadius.circular(R.of(7)),
-                  border: Border.all(color: AppColors.line),
                 ),
                 child: Center(
                   child: dot != null

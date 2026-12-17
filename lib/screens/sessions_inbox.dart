@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
-import '../components.dart' show Spinner;
 import '../menu_widgets.dart' show relativeTime;
 import '../models.dart';
 import '../panel.dart' show presentScreen, PanelStyle;
@@ -15,6 +15,7 @@ import '../widgets.dart'
     show AppIcon, HeaderAction, ShellPanelRoot;
 import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
 import 'session_list_row.dart' show sessionNeedsYou, projectLabel;
+import 'session_status_mark.dart';
 import 'shell_nav.dart' show sessionBusy;
 
 enum SessionsFilter { all, needsYou, running, mine }
@@ -28,9 +29,10 @@ enum _Group {
   final String label;
 }
 
-/// Desktop Sessions page: a title with a one-line summary, filters with
-/// counts, then one card per group (needs you, running, recent) of two-line
-/// rows. Opening a row opens the session as a tab.
+/// Desktop Sessions page, laid out like an issue list: a slim header with
+/// quiet filter tabs, then full-width groups (needs you, running, recent),
+/// each under a small header bar, of dense one-line rows. Up and down move
+/// a cursor, Enter opens the row as a tab.
 class SessionsInboxView extends StatefulWidget {
   const SessionsInboxView({
     super.key,
@@ -66,6 +68,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   @override
   void dispose() {
     _poll?.cancel();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -109,23 +112,62 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       (SessionsFilter.running, 'Running'),
       (SessionsFilter.mine, 'Mine'),
     ];
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.of(9)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (f, label) in filters)
-          _FilterChip(
-            label: label,
-            count: _count(f, all),
-            selected: _filter == f,
-            onTap: () => setState(() => _filter = f),
-          ),
-      ]),
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (final (f, label) in filters) ...[
+        _FilterChip(
+          label: label,
+          count: _count(f, all),
+          selected: _filter == f,
+          onTap: () => setState(() {
+            _filter = f;
+            _cursor = -1;
+          }),
+        ),
+        const SizedBox(width: 2),
+      ],
+    ]);
+  }
+
+  // ---- keyboard ---------------------------------------------------------
+
+  /// Row under the keyboard cursor, -1 when none. Up and down (or k and j)
+  /// move it, Enter opens it, Escape clears it.
+  int _cursor = -1;
+  final _focus = FocusNode(debugLabel: 'sessions-list');
+  final Map<int, GlobalKey> _rowKeys = {};
+  List<SessionInfo> _flat = const [];
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    int? next;
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.keyJ) {
+      next = (_cursor + 1).clamp(0, _flat.length - 1);
+    } else if (k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.keyK) {
+      next = _cursor <= 0 ? 0 : _cursor - 1;
+    } else if (k == LogicalKeyboardKey.enter && _cursor >= 0) {
+      if (_cursor < _flat.length) widget.onOpen(_flat[_cursor]);
+      return KeyEventResult.handled;
+    } else if (k == LogicalKeyboardKey.escape && _cursor >= 0) {
+      setState(() => _cursor = -1);
+      return KeyEventResult.handled;
+    }
+    if (next == null || _flat.isEmpty) return KeyEventResult.ignored;
+    setState(() => _cursor = next!);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _rowKeys[_cursor]?.currentContext;
+      if (c != null) {
+        Scrollable.ensureVisible(c,
+            duration: const Duration(milliseconds: 90),
+            alignmentPolicy: _cursor > 0
+                ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+                : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      }
+    });
+    return KeyEventResult.handled;
   }
 
   @override
@@ -156,50 +198,28 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       if (running.isNotEmpty) (_Group.running, running),
       if (recent.isNotEmpty) (_Group.recent, recent),
     ];
+    _flat = [
+      for (final (_, rows) in groups) ...rows.take(_rowCap),
+    ];
+    if (_cursor >= _flat.length) _cursor = _flat.length - 1;
     final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
-    final pad = tabRoot ? 32.0 : 16.0;
-    final needN = all.where(sessionNeedsYou).length;
-    final runN = all.where((s) => !sessionNeedsYou(s) && sessionBusy(s)).length;
-    final summary = all.isEmpty
-        ? 'Nothing yet'
-        : [
-            if (needN > 0) '$needN need${needN == 1 ? 's' : ''} you',
-            if (runN > 0) '$runN running',
-            '${all.length} in all',
-          ].join('  ·  ');
+    final pad = tabRoot ? 24.0 : 14.0;
 
     final header = Padding(
-      padding: EdgeInsets.fromLTRB(pad, tabRoot ? 28 : 16, pad, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      padding: EdgeInsets.fromLTRB(pad, tabRoot ? 14 : 10, pad - 8, 10),
+      child: Row(children: [
+        Text('Sessions',
+            style: sans(14.5, weight: W.title, color: AppColors.fg1)),
+        const SizedBox(width: 16),
+        if (all.isNotEmpty)
           Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Sessions',
-                      style: sans(tabRoot ? 22 : 16,
-                          weight: W.title,
-                          spacing: -0.2,
-                          color: AppColors.fg1)),
-                  const SizedBox(height: 4),
-                  Text(summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(13, color: AppColors.fg3, tabular: true)),
-                ]),
-          ),
-          if (widget.onNewSession != null)
-            HeaderAction('New session', onTap: widget.onNewSession),
-        ]),
-        if (all.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Align(
-            alignment: Alignment.centerLeft,
             child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal, child: _filters(all)),
-          ),
-        ],
+          )
+        else
+          const Spacer(),
+        if (widget.onNewSession != null)
+          HeaderAction('New session', onTap: widget.onNewSession),
       ]),
     );
 
@@ -207,120 +227,99 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     if (all.isEmpty) {
       body = _empty();
     } else if (list.isEmpty) {
-      body = ListView(
-        padding: EdgeInsets.fromLTRB(pad, 20, pad, 32),
-        children: [_card([_filterEmpty()])],
-      );
+      body = _filterEmpty();
     } else {
+      var i = 0;
       body = ListView(
-        padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          for (final (group, rows) in groups) ..._section(group, rows),
+          for (final (group, rows) in groups) ...[
+            _groupHeader(group, rows.length, pad),
+            for (final s in rows.take(_rowCap))
+              Builder(builder: (_) {
+                final at = i++;
+                return SessionInboxRow(
+                  key: _rowKeys.putIfAbsent(at, GlobalKey.new),
+                  session: s,
+                  agentName: _names[s.displayAgentId] ?? '',
+                  selected: at == _cursor,
+                  inset: pad,
+                  onTap: () {
+                    setState(() => _cursor = at);
+                    widget.onOpen(s);
+                  },
+                );
+              }),
+          ],
         ],
       );
     }
 
     return ColoredBox(
       color: AppColors.bg,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [header, Expanded(child: body)]),
-        ),
-      ),
-    );
-  }
-
-  Widget _card(List<Widget> children) {
-    final radius = BorderRadius.circular(R.lg);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: radius,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
+      child: Focus(
+        focusNode: _focus,
+        autofocus: !kMobile,
+        onKeyEvent: _onKey,
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children),
+            children: [header, Expanded(child: body)]),
       ),
     );
   }
 
-  List<Widget> _section(_Group group, List<SessionInfo> all) {
-    // Long histories stay cheap: the count is real, the rows stop at 60.
-    final rows = all.take(60).toList();
-    return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 20, 2, 10),
+  /// Long histories stay cheap: the count is real, the rows stop here.
+  static const _rowCap = 60;
+
+  /// A small header bar over each group: its mark, name and count, on a
+  /// faint fill that runs the full width, as in an issue list.
+  Widget _groupHeader(_Group group, int count, double pad) => Container(
+        height: 34,
+        margin: const EdgeInsets.only(top: 6),
+        padding: EdgeInsets.symmetric(horizontal: pad),
+        color: AppColors.surface1,
         child: Row(children: [
-          _groupMark(group),
-          const SizedBox(width: 8),
+          SessionStatusMark(
+              switch (group) {
+                _Group.needsYou => SessionMark.needsYou,
+                _Group.running => SessionMark.running,
+                _Group.recent => SessionMark.done,
+              },
+              size: 14),
+          const SizedBox(width: 10),
           Text(group.label,
-              style: sans(13.5, weight: W.label, color: AppColors.fg1)),
+              style: sans(13, weight: W.label, color: AppColors.fg1)),
           const SizedBox(width: 8),
-          Text('${all.length}',
+          Text('$count',
               style: sans(12.5, color: AppColors.fg3, tabular: true)),
         ]),
-      ),
-      _card([
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) Container(height: 1, color: AppColors.cardGap),
-          SessionInboxRow(
-            session: rows[i],
-            agentName: _names[rows[i].displayAgentId] ?? '',
-            onTap: () => widget.onOpen(rows[i]),
-          ),
-        ],
-      ]),
-    ];
-  }
+      );
 
-  static Widget _groupMark(_Group g) => switch (g) {
-        _Group.needsYou => Container(
-            width: 8,
-            height: 8,
-            decoration:
-                BoxDecoration(color: AppColors.run, shape: BoxShape.circle)),
-        _Group.running => AppIcon('activity', size: 14, color: AppColors.accent),
-        _Group.recent => AppIcon('clock', size: 14, color: AppColors.fg3),
-      };
-
-  Widget _filterEmpty() => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(switch (_filter) {
-            SessionsFilter.needsYou => 'Nothing needs you right now',
-            SessionsFilter.running => 'Nothing is running right now',
-            SessionsFilter.mine => 'You haven\'t started a session yet',
-            SessionsFilter.all => 'No sessions',
-          }, style: sans(14, weight: W.label, color: AppColors.fg1)),
-          const SizedBox(height: 6),
-          Text('Sessions show up here as soon as they start.',
-              style: sans(13, color: AppColors.fg3)),
-        ]),
+  Widget _filterEmpty() => Center(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 80),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(switch (_filter) {
+              SessionsFilter.needsYou => 'Nothing needs you right now',
+              SessionsFilter.running => 'Nothing is running right now',
+              SessionsFilter.mine => 'You haven\'t started a session yet',
+              SessionsFilter.all => 'No sessions',
+            }, style: sans(14, weight: W.label, color: AppColors.fg1)),
+            const SizedBox(height: 6),
+            Text('Sessions show up here as soon as they start.',
+                style: sans(13, color: AppColors.fg3)),
+          ]),
+        ),
       );
 
   Widget _empty() => Center(
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 60),
+          padding: const EdgeInsets.only(bottom: 80),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(R.of(12)),
-                      ),
-              alignment: Alignment.center,
-              child: AppIcon('sessions', size: 20, color: AppColors.fg2),
-            ),
-            const SizedBox(height: 18),
+            AppIcon('sessions', size: 22, color: AppColors.fg3),
+            const SizedBox(height: 16),
             Text('No sessions yet',
-                style: sans(16, weight: W.title, color: AppColors.fg1)),
+                style: sans(15, weight: W.title, color: AppColors.fg1)),
             const SizedBox(height: 6),
             Text('Start one here, from Home, or by mentioning an agent.',
                 style: sans(13, color: AppColors.fg3)),
@@ -365,8 +364,9 @@ class _FilterChipState extends State<_FilterChip> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            duration: const Duration(milliseconds: 100),
+            height: 26,
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: on
@@ -374,16 +374,20 @@ class _FilterChipState extends State<_FilterChip> {
                   : _hover
                       ? AppColors.surface2
                       : Colors.transparent,
-              borderRadius: BorderRadius.circular(R.of(7)),
+              borderRadius: BorderRadius.circular(R.of(6)),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(widget.label,
-                  style: sans(13,
-                      weight: on ? W.label : W.body,
-                      color: on ? AppColors.fg1 : AppColors.fg2)),
-              const SizedBox(width: 6),
-              Text('${widget.count}',
-                  style: sans(12, color: AppColors.fg3, tabular: true)),
+                  style: sans(12.5,
+                      weight: W.label,
+                      color: on ? AppColors.fg1 : AppColors.fg3)),
+              if (widget.count > 0) ...[
+                const SizedBox(width: 6),
+                Text('${widget.count}',
+                    style: sans(12,
+                        color: on ? AppColors.fg2 : AppColors.fgDisabled,
+                        tabular: true)),
+              ],
             ]),
           ),
         ),
@@ -392,18 +396,29 @@ class _FilterChipState extends State<_FilterChip> {
   }
 }
 
-/// One session on the Sessions page: what it is and its latest line on the
-/// left, then its project, agent, state and age as quiet columns. No avatar:
-/// the agent is named in words.
+/// One session on the Sessions page, on one line, as in an issue list: a
+/// status mark, the title with its latest line muted after it, then project,
+/// agent and age as quiet columns on the right. No avatar, no card.
 class SessionInboxRow extends StatefulWidget {
   const SessionInboxRow(
       {super.key,
       required this.session,
       required this.agentName,
-      required this.onTap});
+      required this.onTap,
+      this.selected = false,
+      this.inset = 16});
   final SessionInfo session;
   final String agentName;
   final VoidCallback onTap;
+
+  /// Under the keyboard cursor.
+  final bool selected;
+
+  /// Left and right padding, so the row lines up with the page header.
+  final double inset;
+
+  /// Every row is this tall.
+  static const double height = 38;
 
   @override
   State<SessionInboxRow> createState() => _SessionInboxRowState();
@@ -424,7 +439,10 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
     }
     final r = (s.resultSummary ?? '').trim();
     if (r.isNotEmpty) return _plain(r);
-    if (sessionBusy(s)) return 'Working…';
+    if (sessionBusy(s)) {
+      final since = s.runningSince;
+      return since == null ? 'Working' : 'Working for ${_elapsed(since)}';
+    }
     return '';
   }
 
@@ -439,65 +457,26 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
 
   static String _elapsed(int since) {
     final secs = DateTime.now().millisecondsSinceEpoch ~/ 1000 - since;
-    if (secs < 60) return 'just now';
+    if (secs < 60) return 'under a minute';
     final m = secs ~/ 60;
     if (m < 60) return '${m}m';
     final h = m ~/ 60;
     return '${h}h ${m % 60}m';
   }
 
-  /// The state column: a tinted pill for live states, the change count or
-  /// nothing for the rest.
-  Widget _state() {
-    final s = widget.session;
-    Widget pill(String text, Color tone, {Widget? lead, Key? key}) =>
-        Container(
-          key: key,
-          height: 22,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: tone.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(R.of(6)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (lead != null) ...[lead, const SizedBox(width: 6)],
-            Text(text,
-                style:
-                    sans(12, weight: W.label, color: tone, tabular: true)),
-          ]),
-        );
-    if (sessionNeedsYou(s)) {
-      return pill(
-        s.status == 'in_review' ? 'Review' : 'Needs you',
-        AppColors.run,
-        key: const ValueKey('session-needs-dot'),
-        lead: Container(
-          width: 6,
-          height: 6,
-          decoration:
-              BoxDecoration(color: AppColors.run, shape: BoxShape.circle),
-        ),
-      );
-    }
-    if (sessionBusy(s)) {
-      final since = s.runningSince;
-      return pill(
-        since == null ? 'Running' : 'Running ${_elapsed(since)}',
-        AppColors.accent,
-        lead: Spinner(size: 10, color: AppColors.accent),
-      );
-    }
-    final c = s.shownChanges;
-    if (c != null && (c.added > 0 || c.removed > 0)) {
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('+${c.added}',
-            style: sans(12, color: AppColors.ok, tabular: true)),
-        const SizedBox(width: 6),
-        Text('−${c.removed}',
-            style: sans(12, color: AppColors.danger, tabular: true)),
-      ]);
-    }
-    return const SizedBox.shrink();
+  SessionMark get _mark => sessionMarkOf(widget.session);
+
+  /// The change count, when there is one: tiny, tabular and muted.
+  Widget? _changes() {
+    final c = widget.session.shownChanges;
+    if (c == null || (c.added == 0 && c.removed == 0)) return null;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('+${c.added}',
+          style: sans(12, color: AppColors.fg3, tabular: true)),
+      const SizedBox(width: 5),
+      Text('−${c.removed}',
+          style: sans(12, color: AppColors.fgDisabled, tabular: true)),
+    ]);
   }
 
   @override
@@ -508,10 +487,11 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
         ? widget.agentName
         : (s.agentManaged ? 'Agent' : 'You');
     final summary = _summary;
-    final branch = (s.branch ?? '').trim();
-    final meta = sans(12.5, color: AppColors.fg2);
+    final meta = sans(12.5, color: AppColors.fg3);
+    final mark = _mark;
     return Semantics(
       button: true,
+      selected: widget.selected,
       label: '$who, $title',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -522,78 +502,75 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
           onTap: widget.onTap,
           child: LayoutBuilder(builder: (context, box) {
             final wide = box.maxWidth >= 760;
+            final changes = wide ? _changes() : null;
             return AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              constraints: const BoxConstraints(minHeight: 60),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              color: _hover ? AppColors.surface2 : Colors.transparent,
+              duration: const Duration(milliseconds: 80),
+              height: SessionInboxRow.height,
+              padding: EdgeInsets.symmetric(horizontal: widget.inset),
+              color: widget.selected
+                  ? AppColors.surface3
+                  : _hover
+                      ? AppColors.surface2
+                      : Colors.transparent,
               child: Row(children: [
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(13.5,
-                                weight: W.label, color: AppColors.fg1)),
-                        if (summary.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(summary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(12.5, color: AppColors.fg3)),
-                        ],
-                      ]),
+                SessionStatusMark(mark, key: mark == SessionMark.needsYou
+                    ? const ValueKey('session-needs-dot')
+                    : null),
+                const SizedBox(width: 12),
+                Flexible(
+                  flex: 0,
+                  child: ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: box.maxWidth * 0.42),
+                    child: Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13.5,
+                            weight: W.label, color: AppColors.fg1)),
+                  ),
                 ),
-                const SizedBox(width: 20),
+                if (summary.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13, color: AppColors.fg3)),
+                  ),
+                ] else
+                  const Spacer(),
+                const SizedBox(width: 16),
                 if (wide)
                   SizedBox(
-                    width: 150,
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(projectLabel(s),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: meta),
-                          if (branch.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Row(children: [
-                              AppIcon('git-branch',
-                                  size: 11, color: AppColors.fg3),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(branch,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style:
-                                        sans(12, color: AppColors.fg3)),
-                              ),
-                            ]),
-                          ],
-                        ]),
+                    width: 72,
+                    child: Align(
+                        alignment: Alignment.centerRight,
+                        child: changes ?? const SizedBox.shrink()),
                   ),
+                if (wide) ...[
+                  const SizedBox(width: 20),
+                  SizedBox(
+                    width: 140,
+                    child: Text(projectLabel(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: meta),
+                  ),
+                ],
+                const SizedBox(width: 12),
                 SizedBox(
-                  width: wide ? 120 : 96,
+                  width: wide ? 110 : 90,
                   child: Text(who,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: meta),
                 ),
                 SizedBox(
-                  width: 128,
-                  child: Align(
-                      alignment: Alignment.centerLeft, child: _state()),
-                ),
-                SizedBox(
                   width: 40,
                   child: Text(relativeTime(s.lastActive),
                       maxLines: 1,
                       textAlign: TextAlign.right,
-                      style: sans(12.5, color: AppColors.fg3, tabular: true)),
+                      style: sans(12.5, color: AppColors.fgDisabled, tabular: true)),
                 ),
               ]),
             );

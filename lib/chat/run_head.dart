@@ -42,9 +42,9 @@ class SoftBubble extends StatelessWidget {
   /// MSG-01 selected: a stronger fill and the one allowed fg3 outline.
   final bool selected;
 
-  /// Your bubble: a quiet accent tint over surface 2.
-  static Color get mineFill =>
-      Color.lerp(AppColors.surface2, AppColors.accent, 0.26)!;
+  /// Your bubble: surface 3, one step above the agent's, as on the phone.
+  /// Every chat (agent, group, thread) uses this pair, so bubbles match.
+  static Color get mineFill => AppColors.surface3;
 
   /// The agent's bubble: surface 2, so it lifts off the chat column.
   static Color get agentFill => AppColors.surface2;
@@ -74,10 +74,8 @@ class SoftBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fill = mine
-        ? (selected
-            ? Color.lerp(AppColors.surface3, AppColors.accent, 0.3)!
-            : mineFill)
-        : (selected ? AppColors.surface3 : agentFill);
+        ? (selected ? Color.lerp(mineFill, AppColors.fg1, 0.08)! : mineFill)
+        : (selected ? Color.lerp(agentFill, AppColors.fg1, 0.06)! : agentFill);
     return LayoutBuilder(builder: (_, box) {
       final cap = box.hasTightWidth
           ? box.maxWidth

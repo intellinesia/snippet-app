@@ -378,6 +378,7 @@ class SessionListRow extends StatelessWidget {
     this.renameField,
     this.leading,
     this.faceOnDesktop = false,
+    this.faceWidth = 28,
     this.provider,
     this.machine,
     this.onReviewPr,
@@ -413,6 +414,10 @@ class SessionListRow extends StatelessWidget {
   /// Desktop rows omit [leading] unless this is set, as in the Agents
   /// sidebar's recent Sessions strip.
   final bool faceOnDesktop;
+
+  /// Width of the [leading] slot on desktop: 28 for a face, narrower for a
+  /// status mark that lines up with the sidebar's nav icons.
+  final double faceWidth;
 
   /// Desktop meta line: the profile's provider and the machine it runs on.
   final String? provider;
@@ -924,7 +929,7 @@ class SessionListRow extends StatelessWidget {
                               : faceOnDesktop && leading != null
                                   ? Row(children: [
                                       SizedBox(
-                                          width: 28,
+                                          width: faceWidth,
                                           height: 28,
                                           child: Center(child: leading)),
                                       const SizedBox(width: 10),

@@ -356,6 +356,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   color: AppColors.panelBg,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: AppColors.dialogEdge),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: FocusTraversalGroup(

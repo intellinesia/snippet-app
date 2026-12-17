@@ -298,8 +298,10 @@ final _quietDesk = _palette(
   surface1: const Color(0xFF191918),
   surface2: const Color(0xFF222220),
   surface3: const Color(0xFF2C2C2A),
-  border: const Color(0xFF2A2A28),
-  border2: const Color(0xFF3A3A37),
+  // Lines on desktop sit barely above the surfaces: a neutral the eye
+  // reads as a seam, never as an outline.
+  border: const Color(0xFF1F1F1E),
+  border2: const Color(0xFF272726),
   accent: const Color(0xFFEDEDEA),
   accentFg: const Color(0xFF121211),
   fg1: const Color(0xFFEDEDEA),
@@ -1092,7 +1094,7 @@ class AppColors {
   }
 
   static Color get paneLine => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1C1C20)
+      ? const Color(0xFF1A1A19)
       : _quietDeskLight
           ? const Color(0xFFEFEFEA)
           : currentTheme.border;
@@ -1100,7 +1102,7 @@ class AppColors {
   /// The seam between the chat and its side panel: clearly visible, unlike
   /// the in-pane hairlines.
   static Color get paneSeam => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF232327)
+      ? const Color(0xFF1D1D1C)
       : _quietDeskLight
           ? const Color(0xFFE2E2DC)
           : currentTheme.border;
@@ -1129,7 +1131,13 @@ class AppColors {
       ? Color.lerp(panelBg, const Color(0xFF000000), 0.035)!
       : Color.lerp(panelBg, const Color(0xFF000000), 0.4)!;
 
-  /// The Settings dialog's lift: a soft, wide shadow in place of an outline.
+  /// The Settings dialog's edge: a thin, quiet line that is still there, so
+  /// the window keeps a defined edge over the dimmed app.
+  static Color get dialogEdge => _light
+      ? const Color(0x14000000)
+      : const Color(0x17FFFFFF);
+
+  /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
   static List<BoxShadow> get dialogShadow => [
         BoxShadow(
           color: const Color(0xFF000000).withValues(alpha: _light ? 0.16 : 0.5),

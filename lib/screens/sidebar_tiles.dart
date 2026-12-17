@@ -453,7 +453,7 @@ class _SidebarNavRowState extends State<SidebarNavRow> {
                 ),
                 child: Row(children: [
                   AppIcon(widget.icon,
-                      size: 15,
+                      size: kMobile ? 15 : 17,
                       color: widget.active ? AppColors.fg1 : AppColors.fg3),
                   const SizedBox(width: 10),
                   Expanded(

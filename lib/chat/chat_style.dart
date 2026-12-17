@@ -138,11 +138,12 @@ TextStyle chatText({required bool mine, BuildContext? context}) =>
                 ? (context != null
                     ? ChatColors.sentTextIn(context)
                     : ChatColors.sentText)
-                : AppColors.fg2)
-            // Keep agent prose a step below white on the dark desk.
-            : (kMobile
-                ? AppColors.fg1
-                : Color.lerp(AppColors.fg2, AppColors.fg1, 0.3)!));
+                : _deskBubbleInk)
+            : (kMobile ? AppColors.fg1 : _deskBubbleInk));
+
+/// Desktop: one ink for every bubble, yours and the agent's, a step below
+/// white so long reads stay calm.
+Color get _deskBubbleInk => Color.lerp(AppColors.fg2, AppColors.fg1, 0.5)!;
 
 /// Markdown inside a bubble: the base sheet recoloured for the bubble fill.
 MarkdownStyleSheet chatMarkdownStyle(BuildContext context,

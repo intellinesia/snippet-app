@@ -27,6 +27,7 @@ import 'settings_overlay.dart' show showSettings;
 import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'session_list_row.dart';
+import 'session_status_mark.dart';
 import 'sidebar_mobile.dart';
 import 'sidebar_tiles.dart';
 import '../pull_refresh.dart';
@@ -1215,8 +1216,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       divider: divider && !(below != null && _selected.contains(below.id)),
       showProject: showProject,
       renameField: renaming ? _inlineRenameField(s, compact: !kMobile) : null,
-      leading: _agentBadge(s),
+      // Desktop shows a quiet status mark here, not the agent's face.
+      leading: kMobile || !face
+          ? _agentBadge(s)
+          : SessionStatusMark(sessionMarkOf(s)),
       faceOnDesktop: face,
+      faceWidth: kMobile ? 28 : 17,
       provider: kMobile ? null : _providerOf(s),
       machine: null,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)

@@ -21,10 +21,6 @@ BoxDecoration _cardDecoration(
     BoxDecoration(
       color: AppColors.surface1,
       borderRadius: BorderRadius.circular(R.of(radius ?? _kCardRadius)),
-      border: Border.all(
-          // Focus stays ringless by design: one firm resting edge.
-          color: hairline ? AppColors.border2 : Colors.transparent,
-          width: AppColors.hairline),
     );
 
 String deskEffortLabel(String effort) => switch (effort) {

@@ -389,7 +389,8 @@ class AgentSidePanel extends StatelessWidget {
     );
   }
 
-  /// Desktop pane row: Overview, each opened page, + and hide.
+  /// Desktop pane row: About (the agent's quiet home), each opened page,
+  /// + and hide.
   Widget _tabRow(BuildContext context, RightTab? reading) => Container(
         key: const ValueKey('agent-panel-tabs'),
         height: PaneRow.height,
@@ -405,8 +406,8 @@ class AgentSidePanel extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 PanePill(
-                    icon: 'list',
-                    label: 'Overview',
+                    icon: 'info',
+                    label: 'About',
                     active: reading == null,
                     onTap: reading == null ? null : onClearReadout),
                 for (final r in readouts) ...[
@@ -651,7 +652,6 @@ class PanelGroup extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: radius,
-          border: Border.all(color: AppColors.line),
         ),
         child: ClipRRect(
           borderRadius: radius,
@@ -841,9 +841,8 @@ class PanelSegments extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: AppColors.panelBg,
+          color: AppColors.surface1,
           borderRadius: BorderRadius.circular(R.of(8)),
-          border: Border.all(color: AppColors.line),
         ),
         child: Row(children: [
           for (var i = 0; i < labels.length; i++)
