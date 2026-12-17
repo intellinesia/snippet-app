@@ -186,7 +186,7 @@ class StageBar extends StatelessWidget {
     final body = ConstrainedBox(
       constraints: BoxConstraints(minHeight: h),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: android ? 4 : 14),
+        padding: EdgeInsets.symmetric(horizontal: android ? 4 : MK.headerEdge),
         child: Row(children: [
           if (back != null)
             back

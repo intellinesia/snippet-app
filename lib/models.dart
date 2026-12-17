@@ -1580,6 +1580,29 @@ class BoardEntry {
         taskStatus = j['task_status'] as String?;
 }
 
+final _rawId = RegExp(
+    r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
+    caseSensitive: false);
+
+/// A board row as a person reads it on a task page: the daemon writes
+/// `<task id> — offered to you: <title>`, and neither the id nor the title the
+/// page already shows belongs in the line.
+String boardEntryText(BoardEntry e, {String? taskTitle}) {
+  var s = e.summary
+      .trim()
+      .replaceFirst(RegExp('^${_rawId.pattern}' r'\s*[—–:-]?\s*',
+          caseSensitive: false), '')
+      .replaceAll(_rawId, '')
+      .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
+      .trim();
+  final title = taskTitle?.trim() ?? '';
+  if (title.isNotEmpty && s.endsWith(': $title')) {
+    s = s.substring(0, s.length - title.length - 2).trim();
+  }
+  if (s.isEmpty) return '';
+  return s[0].toUpperCase() + s.substring(1);
+}
+
 /// A page of an agent's board, and the dispatches still waiting for a report.
 class BoardPage {
   final List<BoardEntry> entries;

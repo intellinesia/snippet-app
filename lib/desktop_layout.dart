@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'solar_icons.dart';
 
-import 'mobile_kit.dart' show MkIconButton, kAndroidLook;
+import 'mobile_kit.dart' show MK, MkIconButton, kAndroidLook;
 import 'platform.dart';
 import 'settings_form.dart';
 import 'theme.dart';
@@ -519,7 +519,7 @@ class SettingsHeader extends StatelessWidget {
       return SizedBox(
         height: android ? 64 : 56,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: android ? 4 : 12),
+          padding: EdgeInsets.symmetric(horizontal: android ? 4 : MK.headerEdge),
           child: android
               ? Row(children: [
                   backBtn,

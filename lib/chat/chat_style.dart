@@ -194,8 +194,6 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
         BoxDecoration(color: kMobile ? AppColors.surface2 : null),
     tableCellsDecoration: const BoxDecoration(),
     tableColumnWidth: kMobile ? const FlexColumnWidth() : base.tableColumnWidth,
-    codeblockDecoration: BoxDecoration(
-        color: AppColors.surface1, borderRadius: BorderRadius.circular(10)),
     h1: prose.copyWith(
         fontSize: kMobile ? 19 : ChatColors.fontSize + 3,
         fontWeight: kMobile ? FontWeight.w500 : weightFor(W.strong)),

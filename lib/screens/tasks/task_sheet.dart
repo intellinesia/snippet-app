@@ -344,7 +344,7 @@ class _TaskSheetState extends State<TaskSheet> {
 
 
   Widget _update(BoardEntry e) {
-    final text = e.summary.trim();
+    final text = boardEntryText(e, taskTitle: task?.title);
     final turn = RegExp(r'\b(turn|lease|handed|passed)\b', caseSensitive: false)
         .hasMatch(text);
     final time = _hhmm(e.createdAt);

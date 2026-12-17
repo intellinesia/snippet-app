@@ -494,7 +494,8 @@ class _PhoneAgentPageState extends State<PhoneAgentPage> {
         duration: Motion.fast,
         color: an && _scrolled ? AppColors.surface2 : Colors.transparent,
         padding: EdgeInsets.fromLTRB(
-            an ? 4 : 14, mq.padding.top + eatenTop, an ? 4 : 14, 0),
+            an ? 4 : MK.headerEdge, mq.padding.top + eatenTop,
+            an ? 4 : MK.headerEdge, 0),
         child: Row(children: [
           MkIconButton(
               icon: an ? 'arrow-left' : 'chevron-left',

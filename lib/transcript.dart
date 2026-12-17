@@ -982,7 +982,7 @@ class ToolRun extends StatefulWidget {
 }
 
 class _ToolRunState extends State<ToolRun> {
-  bool _localOpen = false;
+  bool _localOpen = true;
 
   bool get _open => widget.onOpenChanged != null ? widget.open : _localOpen;
 

@@ -37,8 +37,8 @@ class MkCompactHeader extends StatelessWidget {
       constraints: BoxConstraints(minHeight: height(context)),
       child: Padding(
         padding: EdgeInsets.only(
-            left: leading == null ? (a ? 16 : 20) : 4,
-            right: trailing == null ? (a ? 16 : 20) : (a ? 4 : 8)),
+            left: leading == null ? (a ? 16 : 20) : (a ? 4 : MK.headerEdge),
+            right: trailing == null ? (a ? 16 : 20) : (a ? 4 : MK.headerEdge)),
         child: Row(children: [
           if (leading != null) ...[leading!, const SizedBox(width: 8)],
           Expanded(
@@ -208,7 +208,7 @@ class _MkPageState extends State<MkPage> {
             top: top,
             height: barH,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: a ? 4 : 12),
+              padding: EdgeInsets.symmetric(horizontal: a ? 4 : MK.headerEdge),
               child: Row(
                 children: [
                   if (back != null) back else SizedBox(width: a ? 12 : 4),
@@ -704,7 +704,7 @@ class MkChatHeader extends StatelessWidget {
       child: SizedBox(
         height: a ? 64 : 56,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: a ? 4 : 14),
+          padding: EdgeInsets.symmetric(horizontal: a ? 4 : MK.headerEdge),
           child: Row(
             children: [
               back,
@@ -932,11 +932,11 @@ Future<T?> showMkSheet<T>(
           ),
         );
       }
-      // The card floats 8 off the screen edge and carries the home-indicator
-      // inset inside it, so it fully covers the floating composer beneath.
+      // The card floats 8 above the home indicator (or the keyboard).
       return lockable(
         Padding(
-          padding: EdgeInsets.fromLTRB(8, 0, 8, inset > 0 ? inset + 8 : 8),
+          padding: EdgeInsets.fromLTRB(
+              8, 0, 8, (inset > 0 ? inset : bottom) + 8),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(38),
             child: BackdropFilter(
@@ -947,7 +947,7 @@ Future<T?> showMkSheet<T>(
                   16,
                   10,
                   16,
-                  inset > 0 ? 22 : max(22.0, bottom),
+                  22,
                 ),
                 child: body,
               ),

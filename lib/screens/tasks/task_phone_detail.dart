@@ -241,7 +241,8 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
         child: SizedBox(
           height: kAndroidLook ? 64 : 52,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: kAndroidLook ? 4 : 12),
+            padding: EdgeInsets.symmetric(
+                horizontal: kAndroidLook ? 4 : MK.headerEdge),
             child: Row(children: [
               MkIconButton(
                   icon: kAndroidLook ? 'arrow-left' : 'chevron-left',
@@ -452,7 +453,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
                             style: mono(12, color: AppColors.fg4)),
                       ),
                       Expanded(
-                        child: Text(e.summary,
+                        child: Text(boardEntryText(e, taskTitle: t.title),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: sans(14, height: 1.4, color: AppColors.fg2)),

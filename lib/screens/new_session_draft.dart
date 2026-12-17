@@ -1259,7 +1259,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final header = SizedBox(
       height: a ? 64 : 62,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: a ? 4 : 12),
+        padding: EdgeInsets.symmetric(horizontal: a ? 4 : MK.headerEdge),
         child: Row(children: [
           MkIconButton(
               icon: 'x', label: 'Cancel', onTap: cancel, size: a ? 48 : 44),

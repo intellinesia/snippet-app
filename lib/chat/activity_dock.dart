@@ -246,7 +246,8 @@ class _PhoneActivity extends StatefulWidget {
 }
 
 class _PhoneActivityState extends State<_PhoneActivity> {
-  bool _open = false;
+  // Open by default; the user may fold it.
+  bool _open = true;
 
   @override
   Widget build(BuildContext context) {

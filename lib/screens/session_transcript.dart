@@ -375,7 +375,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       ],
       running: run.live,
       took: run.took,
-      open: _toolRunOpen[run.key] ?? false,
+      open: _toolRunOpen[run.key] ?? true,
       onOpenChanged: (nextOpen) {
         if (!mounted) return;
         _setState(() {
@@ -808,7 +808,7 @@ class CollapsedActivity extends StatefulWidget {
 }
 
 class _CollapsedActivityState extends State<CollapsedActivity> {
-  bool _localOpen = false;
+  bool _localOpen = true;
 
   bool get _open => widget.onOpenChanged != null ? widget.open : _localOpen;
 

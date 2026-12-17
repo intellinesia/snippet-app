@@ -569,7 +569,7 @@ class DesktopPastedTextCard extends StatefulWidget {
 }
 
 class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
-  bool _expanded = false;
+  bool _expanded = true;
 
   @override
   Widget build(BuildContext context) {

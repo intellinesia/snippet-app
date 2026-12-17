@@ -390,7 +390,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
             SizedBox(
               height: a ? 64 : 52,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: a ? 4 : 12),
+                padding: EdgeInsets.symmetric(horizontal: a ? 4 : MK.headerEdge),
                 child: Row(children: [
                   MkIconButton(
                       icon: _mode == _Mode.intro

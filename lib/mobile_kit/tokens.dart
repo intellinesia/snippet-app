@@ -22,6 +22,9 @@ class MK {
   static const double rowMin = 60;
   static const double rowAvatar = 40;
   static const double glassButton = 44;
+
+  /// Screen edge to the outer edge of an iPhone header's glass controls.
+  static const double headerEdge = 16;
   static const double pill = 40;
   static const double tabBar = 62;
   static const double fab = 62;

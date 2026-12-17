@@ -305,7 +305,7 @@ class MobileMissionBar extends StatelessWidget {
     return mkLiftHeader(SizedBox(
       height: mkChatHeaderHeight,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: android ? 4 : 14),
+        padding: EdgeInsets.symmetric(horizontal: android ? 4 : MK.headerEdge),
         child: Row(children: [
           if (onBack != null) ...[
             MkIconButton(

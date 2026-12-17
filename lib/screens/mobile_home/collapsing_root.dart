@@ -146,16 +146,13 @@ class _CollapsingRootState extends State<CollapsingRoot>
         ? null
         : a
             ? Row(mainAxisSize: MainAxisSize.min, children: widget.actions)
-            : Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: MkGlass(
-                  radius: 22,
-                  child: SizedBox(
-                    height: 44,
-                    child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: widget.actions),
-                  ),
+            : MkGlass(
+                radius: 22,
+                child: SizedBox(
+                  height: 44,
+                  child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: widget.actions),
                 ),
               );
     final bar = ToastAvoid(

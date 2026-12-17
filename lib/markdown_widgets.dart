@@ -237,7 +237,8 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
   static final _hunkRe = RegExp(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)');
 
   bool _wrap = true;
-  bool _expanded = false;
+  // Open by default; the user may collapse.
+  bool _expanded = true;
 
   ({
     String? file,
@@ -578,7 +579,8 @@ class _MdCodeBlock extends StatefulWidget {
 }
 
 class _MdCodeBlockState extends State<_MdCodeBlock> {
-  bool _expanded = false;
+  // Open by default; the user may collapse.
+  bool _expanded = true;
   late bool _wrap = const {'md', 'markdown', 'mdx', 'text', 'txt'}
       .contains(widget.language.trim().toLowerCase());
 
@@ -591,8 +593,8 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
     if (!kMobile) {
       return _desktop(lines, lang, () => setState(() => _wrap = !_wrap));
     }
-    // Phone RC-12: surface2 radius 8, 12 px language header, hairline, and
-    // two visible code lines before the expand row.
+    // Phone RC-12: surface2 radius 8, 12 px language header, hairline; a
+    // block past two lines can fold to two.
     final visible = _expanded ? lines : lines.take(2).toList();
     final hidden = lines.length - visible.length;
     return Padding(
@@ -646,7 +648,7 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
                 ),
               ),
             ),
-            if (hidden > 0 || _expanded) ...[
+            if (lines.length > 2) ...[
               Container(height: 1, color: AppColors.border),
               InkWell(
                 onTap: () => setState(() => _expanded = !_expanded),

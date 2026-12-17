@@ -37,7 +37,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('collapsed activity pill does not call out failures', (t) async {
+  testWidgets('activity pill does not call out failures', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     var opened = false;
     await t.pumpWidget(_host(ActivityPill(
@@ -46,11 +46,13 @@ void main() {
         took: const Duration(seconds: 42),
         onOpen: (_) => opened = true)));
     expect(find.textContaining('failed'), findsNothing);
-    // Two steps fold into one line; open it, then a step opens its detail.
-    await t.tap(find.byType(PhoneFoldLine));
-    await t.pumpAndSettle();
+    // Two steps sit under one fold line, open by default; a step opens its
+    // detail and the line folds them away.
     await t.tap(find.byType(QuietStepLine).first);
     expect(opened, isTrue);
+    await t.tap(find.byType(PhoneFoldLine));
+    await t.pumpAndSettle();
+    expect(find.byType(QuietStepLine).hitTestable(), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 }

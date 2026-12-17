@@ -218,7 +218,7 @@ void main() {
   });
 
   testWidgets(
-      'CollapsedActivity collapses consecutive tools and expands in place',
+      'CollapsedActivity opens consecutive tools by default and folds in place',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -250,21 +250,21 @@ void main() {
     expect(find.byType(LedgerLine), findsOneWidget);
     expect(find.text('Show'), findsNothing);
     expect(find.text('Hide'), findsNothing);
-    expect(find.byType(DenseToolRow), findsNothing);
+    // Open by default on the same step timeline as the live Peek.
+    expect(find.byType(LedgerGantt), findsOneWidget);
+    expect(find.text('1 edit'), findsOneWidget);
     // The leading status icon toggles every step.
     final summary = find
         .descendant(of: find.byType(LedgerLine), matching: find.byType(AppIcon))
         .first;
     await tester.tap(summary);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    // Opens the same step timeline as the live Peek.
-    expect(find.byType(LedgerGantt), findsOneWidget);
-    expect(find.text('1 edit'), findsOneWidget);
-
-    await tester.tap(summary);
     await tester.pumpAndSettle();
     expect(find.byType(LedgerGantt), findsNothing);
+
+    await tester.tap(summary);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(LedgerGantt), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -396,16 +396,13 @@ void main() {
   }
 
   testWidgets(
-      'tapping the summary reveals the rows and tapping again hides '
-      'them', (tester) async {
+      'the rows show by default and tapping the summary hides them',
+      (tester) async {
     _usePhoneView();
     await _pumpRows(tester, CollapsedActivity(_activityRows()));
 
-    // Phone: the run folds into one summary line; a tap opens the rows.
-    await tester.tap(find.byType(PhoneFoldLine));
-    await tester.pump();
+    // Phone: one summary line over the rows, open by default.
     await tester.pump(const Duration(milliseconds: 300));
-
     expect(find.byType(DenseToolRow), findsNWidgets(8));
     expect(find.text('Show'), findsNothing);
     expect(find.text('Hide'), findsNothing);
@@ -418,8 +415,8 @@ void main() {
   });
 
   testWidgets(
-      'work summary shows outcome when collapsed and command '
-      'duration when expanded', (tester) async {
+      'work summary shows outcome and command '
+      'duration', (tester) async {
     _usePhoneView();
     await _pumpRows(
       tester,
@@ -449,14 +446,9 @@ void main() {
       ]),
     );
 
-    // Phone: one summary line; it opens the rows.
+    // Phone: one summary line over the rows, open by default.
     expect(find.byType(PhoneFoldLine), findsOneWidget);
-    final summary = find.byType(PhoneFoldLine);
-
-    await tester.tap(summary);
-    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-
     expect(find.byType(DenseToolRow), findsNWidgets(3));
     await tester.tap(find
         .textContaining('flutter test test/work_notes_test.dart',
