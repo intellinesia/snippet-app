@@ -730,14 +730,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ExcludeSemantics(
-                  child: Text('Esc',
-                      key: const Key('settings-esc-hint'),
-                      style: sans(11, weight: W.body, color: AppColors.fg3)),
-                ),
-              ),
               _order(
                 4,
                 Semantics(
