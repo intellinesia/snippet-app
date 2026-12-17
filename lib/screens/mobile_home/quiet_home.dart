@@ -2,7 +2,6 @@ import 'collapsing_root.dart';
 export 'sessions_list_phone.dart';
 import 'package:flutter/material.dart';
 
-import '../../markdown_preview.dart';
 
 import '../../chat/agent_cluster.dart' show GroupGlyph;
 import '../../crew_status.dart';
@@ -69,6 +68,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onOpenLead,
     this.onAllAgents,
     this.onOpenThreads,
+    this.openThreadsCount,
     this.unread = const {},
     this.onArtifacts,
     this.onProfile,
@@ -99,6 +99,10 @@ class QuietHomeScreen extends StatefulWidget {
 
   /// Opens the Open threads list; the home row shows only with a count.
   final VoidCallback? onOpenThreads;
+
+  /// Rows the Open threads list actually shows; the directory's own tally
+  /// can count threads the list hides.
+  final Future<int> Function()? openThreadsCount;
 
   /// Agent id to unread messages in your chat with it.
   final Map<String, int> unread;
@@ -143,6 +147,20 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
   HomeFilter _filter = HomeFilter.all;
   bool _showAllWorking = false;
   bool _showAllRecent = false;
+  int? _openCount;
+  int _openKey = -1;
+
+  // Re-counts the listed rows whenever the directory's tally moves.
+  void _syncOpenCount(int tally) {
+    final fetch = widget.openThreadsCount;
+    if (fetch == null || tally == _openKey) return;
+    _openKey = tally;
+    fetch().then((n) {
+      if (mounted && _openKey == tally) setState(() => _openCount = n);
+    }, onError: (_) {
+      if (mounted && _openKey == tally) setState(() => _openCount = tally);
+    });
+  }
 
   @override
   void initState() {
@@ -348,8 +366,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
     }
 
-    // One quiet index row per agent: face, name, one meta line, the state
-    // glyph (or unread badge) at the right edge.
+    // One quiet index row per agent: face, name, time and state on one meta
+    // line (no message preview), the state glyph or unread badge at the edge.
     Widget agentRow(_HomeAgent a,
         {required Key rowKey,
         required String meta,
@@ -357,26 +375,14 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         int unread = 0,
         Key? unreadKey}) {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
-      final line = a.line.trim();
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
         title: a.agent.shortName,
-        // The line goes through the preview on its own so a leading
-        // heading or list mark still reads as markdown.
-        metaWidget: TextSpan(children: [
-          for (final (i, part) in [
-            if (time.isNotEmpty) time,
-            if (line.isNotEmpty) line,
-            if (meta.isNotEmpty) meta,
-          ].indexed) ...[
-            if (i > 0) const TextSpan(text: ' \u00b7 '),
-            part == line
-                ? markdownPreviewSpan(
-                    line, sans(13.5, height: 1.35, color: AppColors.fg3))
-                : TextSpan(text: part),
-          ],
-        ]),
+        meta: [
+          if (time.isNotEmpty) time,
+          if (meta.isNotEmpty) meta,
+        ].join(' \u00b7 '),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           if (unread > 0) ...[
             MkUnreadBadge(count: unread, badgeKey: unreadKey),
@@ -384,12 +390,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           ],
           MkStateMark(state, size: 20),
         ]),
-        semanticLabel: [
-          a.agent.shortName,
-          if (line.isNotEmpty)
-            markdownPreviewSpan(line, const TextStyle()).toPlainText(),
-          status(a),
-        ].join(', '),
+        semanticLabel: [a.agent.shortName, status(a)].join(', '),
         onTap: () => open(a.agent),
         onLongPress: hold(a.agent),
       );
@@ -440,9 +441,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
     final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
-    if (f == HomeFilter.all &&
-        looseOpen + looseAsked > 0 &&
-        w.onOpenThreads != null) {
+    _syncOpenCount(looseOpen + looseAsked);
+    final openCount = w.openThreadsCount == null
+        ? looseOpen + looseAsked
+        : (_openCount ?? 0);
+    if (f == HomeFilter.all && openCount > 0 && w.onOpenThreads != null) {
       body.add(const SizedBox(height: 8));
       body.add(MkIndexRow(
         key: const ValueKey('home-open-threads'),
@@ -454,10 +457,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           child: Center(
               child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
         ),
-        title: 'Open threads',
+        title: 'Open sessions',
         meta: looseAsked > 0
-            ? '${looseOpen + looseAsked} open \u00b7 $looseAsked asked you'
-            : '${looseOpen + looseAsked} open',
+            ? '$openCount open \u00b7 $looseAsked asked you'
+            : '$openCount open',
         onTap: w.onOpenThreads,
       ));
     }
@@ -567,7 +570,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           final at =
               DateTime.tryParse(g.lastEventAt ?? '')?.millisecondsSinceEpoch ??
                   0;
-          final preview = (g.preview ?? '').trim();
           final ago = at == 0 ? '' : relativeTime(at ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
@@ -575,9 +577,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             title: g.title.isEmpty ? 'Group' : g.title,
             meta: [
               if (ago.isNotEmpty) ago,
-              preview.isNotEmpty
-                  ? preview
-                  : '$n ${n == 1 ? 'member' : 'members'} · $active active',
+              '$n ${n == 1 ? 'member' : 'members'} · $active active',
             ].join(' \u00b7 '),
             trailing: g.unread > 0
                 ? MkUnreadBadge(

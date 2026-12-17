@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
+import '../mobile_kit.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -1209,17 +1210,20 @@ class _AccountsScreenState extends State<AccountsScreen> {
     }
     final child = kMobile ? CardGroupScope(child: body) : body;
     if (widget.embedded && widget.onBack != null) {
+      if (kMobile) {
+        return MkPage(
+          title: 'Accounts',
+          compact: true,
+          onBack: widget.onBack,
+          bottomClearance: false,
+          headerTrailing: _addAccountButton(),
+          slivers: [SliverFillRemaining(child: child)],
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (kMobile)
-            SettingsHeader(
-                title: 'Accounts',
-                compact: true,
-                onBack: widget.onBack!,
-                actions: [_addAccountButton()])
-          else
-            NavBackRow(title: 'Accounts', onBack: widget.onBack!),
+          NavBackRow(title: 'Accounts', onBack: widget.onBack!),
           Expanded(child: child),
         ],
       );

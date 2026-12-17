@@ -5,7 +5,7 @@ import 'package:snippet/chat/chat_card.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/theme.dart';
 
-// v19 RC-04 file chip (36 high inline tonal chip), neutral needs-you card at W.
+// Quiet file tile (s2, r16, name over fg4 meta, 56 min), needs-you card at W.
 void main() {
   for (final vw in [360.0, 393.0, 430.0]) {
     for (final scale in [1.0, 1.35, 2.0]) {
@@ -41,7 +41,8 @@ void main() {
         // ignore: avoid_print
         print(
             'W $vw x$scale chip=${chip.width}x${chip.height} card=${card.width}');
-        expect(chip.height, 36);
+        expect(chip.height, greaterThanOrEqualTo(56));
+        expect(find.text('PDF'), findsOneWidget);
         expect(chip.width, lessThanOrEqualTo(280));
         expect(card.width, vw - 32);
         expect(find.text('Needs you'), findsOneWidget);

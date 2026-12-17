@@ -408,7 +408,8 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
             width: widget.width,
             height: widget.height,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(kMobile ? 8 : 6),
+              color: kMobile ? AppColors.surface2 : null,
+              borderRadius: BorderRadius.circular(kMobile ? 16 : 6),
             ),
             clipBehavior: Clip.antiAlias,
             child: Stack(fit: StackFit.expand, children: [
@@ -492,7 +493,7 @@ class ImageGallery extends StatelessWidget {
               child: Stack(fit: StackFit.expand, children: [
                 tile,
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(kMobile ? 16 : 8),
                   child: ColoredBox(
                     color: const Color(0xFF121211).withValues(alpha: 0.74),
                     child: Center(
@@ -749,31 +750,45 @@ class FileChip extends StatelessWidget {
       } catch (_) {}
     }
     final size = bytes == null ? '' : desktopFileSizeLabel(bytes);
+    final dot = label.lastIndexOf('.');
+    final ext = dot > 0 && label.length - dot <= 6
+        ? label.substring(dot + 1).toUpperCase()
+        : '';
+    final meta = [if (ext.isNotEmpty) ext, if (size.isNotEmpty) size]
+        .join(' · ');
+    // Quiet tile: borderless s2 card, name in body ink, meta in fg4.
     return Material(
       color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: tap,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 36,
-          constraints: const BoxConstraints(maxWidth: 320),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          constraints: const BoxConstraints(minHeight: 56, maxWidth: 320),
+          padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon(_iconFor(kind), size: 14, color: AppColors.fg2),
-            const SizedBox(width: 8),
+            AppIcon(_iconFor(kind), size: 18, color: AppColors.fg2),
+            const SizedBox(width: 12),
             Flexible(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(13.5, height: 1, color: AppColors.fg1)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(14, height: 20 / 14, color: AppColors.fg1)),
+                  if (meta.isNotEmpty)
+                    Text(meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12,
+                            height: 16 / 12,
+                            color: AppColors.fg4,
+                            tabular: true)),
+                ],
+              ),
             ),
-            if (size.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(size,
-                  maxLines: 1,
-                  style: sans(12, height: 1, color: AppColors.fg2)),
-            ],
             if (trailing != null) ...[const SizedBox(width: 4), trailing!],
           ]),
         ),

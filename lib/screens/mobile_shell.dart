@@ -352,7 +352,8 @@ class _MobileShellState extends State<MobileShell>
         ),
       ),
     );
-    final showBar = widget.onNew != null && chatsVisible && !drilledDown;
+    final showBar = widget.onNew != null && chatsVisible && !drilledDown &&
+        mobileHome != MobileHome.artifacts;
     final shell = Scaffold(
       backgroundColor: AppColors.bg,
       // The bar floats over content; extendBody hands its height to the

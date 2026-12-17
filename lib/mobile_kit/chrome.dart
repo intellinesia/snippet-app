@@ -537,28 +537,38 @@ class _MkTabBarState extends State<MkTabBar> {
 
   /// The wide tonal pill the tabs sit in: frosted glass on iPhone, a flat
   /// surface2 capsule on Android (MkGlass picks the fill per platform).
-  Widget _capsule(double height) => MkGlass(
-    radius: height / 2,
-    child: SizedBox(
+  Widget _capsule(double height) {
+    final row = SizedBox(
       height: height,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final cw = c.maxWidth / tabs.length;
-            return _track(
-              // The active tab's inverted near-white plate, sized to the
-              // glyph with a little air, centred in its cell.
-              pill: Size((cw - 16).clamp(44.0, 72.0), 48),
-              radius: 24,
-              color: AppColors.fg1,
-              cell: (i, on) => Center(child: _icon(i, on, 24)),
-            );
-          },
+        padding: EdgeInsets.symmetric(horizontal: kAndroidLook ? 4 : 6),
+        child: _track(
+          // The active tab's inverted plate keeps a fixed size; the extra
+          // air between glyphs comes from the smaller icon and bar insets.
+          pill: const Size(64, 48),
+          radius: 24,
+          color: AppColors.fg1,
+          cell: (i, on) => Center(child: _icon(i, on, 22)),
         ),
       ),
-    ),
-  );
+    );
+    if (!kAndroidLook) return MkGlass(radius: height / 2, child: row);
+    // Translucent surface2 over a blur so the list shows through.
+    final shape = BorderRadius.circular(height / 2);
+    return ClipRRect(
+      borderRadius: shape,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.surface2.withValues(alpha: 0.8),
+            borderRadius: shape,
+          ),
+          child: row,
+        ),
+      ),
+    );
+  }
 
   Widget _ios(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -583,7 +593,7 @@ class _MkTabBarState extends State<MkTabBar> {
   Widget _android(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottom > 0 ? bottom + 4 : 16),
+      padding: EdgeInsets.fromLTRB(10, 0, 10, bottom > 0 ? bottom + 4 : 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,

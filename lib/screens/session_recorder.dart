@@ -1,18 +1,37 @@
 part of 'session.dart';
 
 extension _SessionScreenRecorderExt on _SessionScreenState {
-  Future<void> _onAttachTap() async {
+  /// Phone: the Quiet anchored attach menu over the "+"; Artifacts is a row
+  /// in it, not the page.
+  Future<void> _onAttachTap({BuildContext? anchor}) async {
     if (!kMobile) {
       _pickFiles();
       return;
     }
-    VoidCallback? chosen;
-    await showMkSheet<void>(context,
-        builder: (ctx) => _plusTiles((fn) {
-              chosen = fn;
-              Navigator.pop(ctx);
-            }));
-    chosen?.call();
+    final pick = await showAttachMenu(context,
+        anchor: anchor ?? context,
+        extra: const [
+          AnchoredMenuItem(value: 'voice', label: 'Voice', icon: 'audio-lines'),
+          AnchoredMenuItem(value: 'canvas', label: 'Canvas', icon: 'columns-3'),
+          AnchoredMenuItem(value: 'schedule', label: 'Schedule', icon: 'clock'),
+        ]);
+    if (!mounted) return;
+    switch (pick) {
+      case 'photos':
+        await _pickPhotos();
+      case 'camera':
+        await _pickCamera();
+      case 'files':
+        await _pickFiles();
+      case 'voice':
+        _voice.start();
+      case 'canvas':
+        await _newCanvasFromComposer();
+      case 'schedule':
+        _openWakes();
+      case 'artifacts':
+        openArtifactsList(context);
+    }
   }
 
   /// The board's "+" grid, shared by the Lead sheet and the session tray.

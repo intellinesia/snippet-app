@@ -2,7 +2,8 @@ import '../solar_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart' show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController;
+    show ComposerAttachmentController, showAttachMenu;
+import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/state_card.dart';
 import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';

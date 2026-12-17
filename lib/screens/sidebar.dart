@@ -753,6 +753,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             AppPageRoute<void>(
                 builder: (ctx) => OpenThreadsScreen(
                     client: client, onBack: () => Navigator.pop(ctx)))),
+        openThreadsCount: () => openThreadsActiveCount(client),
         onArtifacts:
             widget.client == null ? null : () => openArtifactsList(context),
         onProfile: (a) => showAgentProfileSettings(context,
@@ -850,7 +851,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         }
         // A tab root on the board: the bar stays, no back.
         return ArtifactsScreen(
-            key: const ValueKey('phone-artifacts'), client: client);
+            key: const ValueKey('phone-artifacts'),
+            client: client,
+            onBack: () => widget.onMobileHome(MobileHome.chats));
 
       case MobileHome.agents:
         final client = widget.client;

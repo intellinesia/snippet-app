@@ -2428,6 +2428,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                       onInsertText: (t) => appendToInput(_input, t))
                   : null,
               onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+              onAttachFrom: (a) =>
+                  unawaited(_attachments.pickFromSheet(context, anchor: a)),
               onRecordMore: () =>
                   unawaited(_voice.recordMore(_attachVoiceBytes)),
               sending: _sending,
