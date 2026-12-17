@@ -4,6 +4,7 @@ import '../mobile_kit.dart';
 import '../models.dart' show Instance;
 import '../motion_routes.dart' show AppPageRoute;
 import '../page_stack.dart' show PhonePageStack;
+import '../platform.dart' show kMobile;
 import '../theme.dart';
 import '../widgets.dart';
 import 'settings_overlay.dart';
@@ -431,6 +432,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
     return MkPage(
       title: _label(page),
       onBack: _back,
+      compact: kMobile,
       bottomClearance: false,
       actions: [
         if (page == SettingsPage.wakes)
