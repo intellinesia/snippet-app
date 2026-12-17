@@ -288,37 +288,33 @@ final _quiet = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
-// Desktop Quiet dark (Snippet Desk): a black window frame around one
-// lifted reading panel. Each surface step is a clear, even tone apart so
-// cards, rows and plates separate without heavy outlines.
+// Desktop Quiet dark (Snippet Desk): the same warm graphite colours as the
+// phone app's Quiet, so both read as one product. A darker frame around one
+// lifted reading panel; surfaces separate by tone, not outlines.
 final _quietDesk = _palette(
   name: 'quiet',
   label: 'Quiet',
-  bg: const Color(0xFF0B0B0C),
-  surface1: const Color(0xFF121214),
-  surface2: const Color(0xFF1A1A1D),
-  surface3: const Color(0xFF242428),
-  border: const Color(0xFF1F1F23),
-  border2: const Color(0xFF2E2E33),
-  accent: const Color(0xFF6A8CF8),
-  // Bright accent fill takes dark ink, like the ink/navy/graphite themes —
-  // white on #6A8CF8 was 3.13:1.
-  accentFg: const Color(0xFF08090E),
-  fg1: const Color(0xFFE8E8EA),
-  fg2: const Color(0xFFB0B0B6),
-  // fg3 and fg4 both clear 4.5:1 on surface3, and the ladder keeps its
-  // separation.
-  fg3: const Color(0xFF94949B),
-  fg4: const Color(0xFF8E8E95),
-  // Status: green marks finished work, amber what needs you, the accent
-  // what is running.
-  ok: const Color(0xFF6CC48C),
+  bg: const Color(0xFF121211),
+  surface1: const Color(0xFF191918),
+  surface2: const Color(0xFF222220),
+  surface3: const Color(0xFF2C2C2A),
+  border: const Color(0xFF2A2A28),
+  border2: const Color(0xFF3A3A37),
+  accent: const Color(0xFFEDEDEA),
+  accentFg: const Color(0xFF121211),
+  fg1: const Color(0xFFEDEDEA),
+  fg2: const Color(0xFFB5B5B0),
+  // fg3/fg4 clear 4.5:1 on surface3 (4.99/4.81); warm tint kept.
+  fg3: const Color(0xFF9B9B91),
+  fg4: const Color(0xFF98988E),
+  // As on the phone: amber is the one signal, for what needs you.
+  ok: const Color(0xFFB5B5B0),
   run: const Color(0xFFE9B44C),
   danger: const Color(0xFFF08A80),
-  diffAddFg: const Color(0xFF6CC48C),
-  diffDelFg: const Color(0xFFE8857C),
-  diffAddBg: const Color(0xFF0F1D14),
-  diffDelBg: const Color(0xFF221111),
+  diffAddFg: const Color(0xFF9CC7AA),
+  diffDelFg: const Color(0xFFE8A39C),
+  diffAddBg: const Color(0xFF1C2620),
+  diffDelBg: const Color(0xFF2A1D1C),
 );
 
 final _quietLight = _palette(
@@ -1074,6 +1070,15 @@ class AppColors {
   static Color get overlay => currentTheme.surface2;
   static Color get hover => currentTheme.surface3;
   static Color get line => currentTheme.border;
+
+  /// Between rows of a tonal card: the page showing through, not an outline.
+  static Color get cardGap => kMobile ? currentTheme.border : panelBg;
+
+  /// Behind the desktop Settings dialog: deep enough that the dialog reads
+  /// as the only thing on screen. The backdrop is also blurred.
+  static Color get settingsScrim => _light
+      ? const Color(0x4D000000)
+      : const Color(0xA6000000);
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1118,6 +1123,26 @@ class AppColors {
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 
+  /// The Settings dialog's page list: a step darker than its content, so
+  /// the two columns part by tone rather than by a rule.
+  static Color get dialogRail => _light
+      ? Color.lerp(panelBg, const Color(0xFF000000), 0.035)!
+      : Color.lerp(panelBg, const Color(0xFF000000), 0.4)!;
+
+  /// The Settings dialog's lift: a soft, wide shadow in place of an outline.
+  static List<BoxShadow> get dialogShadow => [
+        BoxShadow(
+          color: const Color(0xFF000000).withValues(alpha: _light ? 0.16 : 0.5),
+          blurRadius: 60,
+          offset: const Offset(0, 24),
+        ),
+        BoxShadow(
+          color: const Color(0xFF000000).withValues(alpha: _light ? 0.08 : 0.3),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+      ];
+
   /// Lift for a desktop sheet or dialog over the scrim; with the light 20
   /// percent scrim the shadow, not the wash, separates the sheet.
   static List<BoxShadow> get sheetShadow => [
@@ -1157,7 +1182,7 @@ class AppColors {
                   // hover and s3 selection; dark keeps its deeper black.
                   ? (_quietDeskLight
                       ? const Color(0xFFF5F5F2)
-                      : const Color(0xFF000000))
+                      : const Color(0xFF0B0B0A))
                   : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
   /// Selected row plate: s3 is reserved for selection (and focus), so it

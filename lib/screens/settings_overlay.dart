@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -79,8 +80,9 @@ Future<void> showSettings(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close settings',
-      // Centred desktop dialogs use the shared modal scrim, no blur.
-      barrierColor: AppColors.modalScrim,
+      // Settings dims the window deeply and blurs it, so the dialog is the
+      // only thing that reads.
+      barrierColor: AppColors.settingsScrim,
       transitionDuration: still ? const Duration(milliseconds: 1) : Motion.open,
       pageBuilder: (ctx, _, __) {
         _register(ctx);
@@ -91,7 +93,7 @@ Future<void> showSettings(
             parent: animation,
             curve: Motion.enter,
             reverseCurve: Motion.reverse);
-        return FadeTransition(
+        final card = FadeTransition(
           opacity: t,
           // Reduced motion keeps only the 1 ms fade, no rise.
           child: still
@@ -105,6 +107,21 @@ Future<void> showSettings(
                   child: child,
                 ),
         );
+        return Stack(children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: t,
+                builder: (_, __) => BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                      sigmaX: 14 * t.value, sigmaY: 14 * t.value),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+          card,
+        ]);
       },
     );
   }
@@ -332,14 +349,13 @@ class _SettingsDialogState extends State<SettingsDialog> {
               label: 'Settings',
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: AppColors.sheetShadow,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: AppColors.dialogShadow,
                 ),
                 child: Material(
                   color: AppColors.panelBg,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: AppColors.border2),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: FocusTraversalGroup(
@@ -377,13 +393,10 @@ class _SettingsDialogState extends State<SettingsDialog> {
             constraints: const BoxConstraints(minHeight: 32),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.surface1,
+                color: _searchFocus.hasFocus
+                    ? AppColors.surface2
+                    : AppColors.surface1,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: _searchFocus.hasFocus
-                      ? AppColors.border2
-                      : AppColors.border,
-                ),
               ),
               child: Row(children: [
                 const SizedBox(width: 8),
@@ -511,8 +524,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
       key: const Key('settings-list'),
       width: width,
       decoration: BoxDecoration(
-        color: AppColors.bg,
-        border: Border(right: BorderSide(color: AppColors.line)),
+        color: AppColors.dialogRail,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

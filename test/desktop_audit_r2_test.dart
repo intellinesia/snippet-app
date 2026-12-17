@@ -180,9 +180,12 @@ void main() {
     final spacing = chatMarkdownStyle(context, mine: false).blockSpacing!;
     final table = t.getRect(find.byType(Table));
     final after = t.getRect(find.text('After'));
-    expect(after.top - table.bottom, closeTo(spacing * 2, 0.5));
+    // Paragraphs carry 4px padding of their own on desktop (pPadding), so
+    // text sits a block gap plus that padding from the table.
+    final pad = chatMarkdownStyle(context, mine: false).pPadding!.top;
+    expect(after.top - table.bottom, closeTo(spacing * 2 + pad, 0.5));
     final before = t.getRect(find.text('Before'));
-    expect(table.top - before.bottom, closeTo(spacing, 0.5));
+    expect(table.top - before.bottom, closeTo(spacing + pad, 0.5));
     expect(table.width, closeTo(600, 0.5));
     expect(t.takeException(), isNull);
   });
