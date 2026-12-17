@@ -504,10 +504,13 @@ class _TerminalBlockState extends State<TerminalBlock> {
     final a = step.args is Map ? step.args as Map : const {};
     final d = step.data;
     final cmd = _clean(a['command'] ?? d?['command']);
-    final stdout = _clean(step.stdout);
+    var stdout = _clean(step.stdout);
     var stderr = _clean(d?['stderr']);
     final err = step.result is Map ? (step.result as Map)['error'] : null;
-    if (err is Map && step.failed && stderr.isEmpty && stdout.isEmpty) {
+    if (step.skipped) {
+      stdout = '';
+      stderr = step.skippedMessage ?? '';
+    } else if (err is Map && step.failed && stderr.isEmpty && stdout.isEmpty) {
       stderr = _clean(err['message']);
     }
     final base = codeMono(_size, height: _lineHeight, color: AppColors.fg3);
@@ -541,10 +544,12 @@ class _TerminalBlockState extends State<TerminalBlock> {
     final exit = step.exitCode;
     final (String, bool)? badge = step.running
         ? null
-        : exit != null
-            // Exit 0 is the default; only another code is worth a word.
-            ? (exit == 0 ? null : ('exit $exit', true))
-            : (step.failed ? ('failed', true) : null);
+        : step.skipped
+            ? ('skipped', false)
+            : exit != null
+                // Exit 0 is the default; only another code is worth a word.
+                ? (exit == 0 ? null : ('exit $exit', true))
+                : (step.failed ? ('failed', true) : null);
     final fill =
         widget.fill ?? (kMobile ? AppColors.surface1 : AppColors.surface2);
     return Container(

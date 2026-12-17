@@ -41,4 +41,4 @@ StepStatus stepStatus(ToolStep s, {bool live = true}) {
 /// The one failure predicate: exit status, error status, or a verify command
 /// whose output reports failures despite exiting 0.
 bool stepFailed(ToolStep s) =>
-    !s.running && (s.failed || verifyOutputFailed(s));
+    !s.running && !s.skipped && (s.failed || verifyOutputFailed(s));

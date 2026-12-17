@@ -395,6 +395,8 @@ Map _data(ToolStep step) {
 }
 
 String _output(ToolStep step) {
+  // A policy skip shows only the daemon's user-safe message.
+  if (step.skipped) return step.skippedMessage ?? '';
   final d = _data(step);
   final parts = [
     for (final key in const ['stdout', 'stderr', 'output', 'content', 'text'])
@@ -483,6 +485,9 @@ class _TimelineStep extends StatelessWidget {
     if (results is List && results.isNotEmpty) {
       return Text('${results.length} results',
           style: sans(12, color: AppColors.fg3));
+    }
+    if (step.skipped) {
+      return Text('skipped', style: sans(12, color: AppColors.fg3));
     }
     if (step.failed) {
       return Text('failed', style: sans(12, color: AppColors.danger));

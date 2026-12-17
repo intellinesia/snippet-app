@@ -94,7 +94,23 @@ class ToolStep {
       (data?['stdout'] ?? data?['output_so_far'] ?? data?['output'] ?? '')
           .toString();
 
+  /// The daemon declined the call by policy (`policy_rejected`): nothing ran,
+  /// so it reads as skipped, never as a failure.
+  bool get skipped {
+    final r = result;
+    if (r is! Map) return false;
+    final err = r['error'];
+    return err is Map && err['code']?.toString() == 'policy_rejected';
+  }
+
+  /// The user-safe reason for a skip, shown as the daemon wrote it.
+  String? get skippedMessage {
+    if (!skipped) return null;
+    return ((result as Map)['error'] as Map)['message']?.toString();
+  }
+
   bool get failed {
+    if (skipped) return false;
     final r = result;
     final code = exitCode;
     if (toolBaseName(tool) == 'bash' && code != null && code != 0) return true;
@@ -1381,6 +1397,7 @@ StepResultChip? stepChip(ToolStep step) {
   if (step.running) return null;
   final name = toolBaseName(step.tool);
   final a = step.args is Map ? step.args as Map : const {};
+  if (step.skipped) return const StepResultChip('skipped', StepChipTone.neutral);
   if (step.failed) {
     // A failure count says more than the exit code.
     final counted = name == 'bash' ? _verifyChip(step) : null;
