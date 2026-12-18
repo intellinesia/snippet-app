@@ -42,7 +42,8 @@ class ToolCallRow extends StatelessWidget {
       return AppIcon('minus', size: 13, color: AppColors.fg3);
     }
     if (stepFailed(step)) {
-      return AppIcon('x', size: 13, color: AppColors.fg3);
+      return AppIcon('x',
+          size: 13, color: kMobile ? AppColors.danger : AppColors.fg3);
     }
     if (step.result != null) {
       return AppIcon('check', size: 13, color: AppColors.fg3);

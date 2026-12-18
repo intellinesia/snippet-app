@@ -251,8 +251,20 @@ class _PhoneActivityState extends State<_PhoneActivity> {
   @override
   Widget build(BuildContext context) {
     final steps = widget.steps;
-    final lines = Padding(
-      padding: EdgeInsets.fromLTRB(2, steps.length > 1 ? 0 : 2, 0, 2),
+    // Under a fold line the steps sit on a faint rail, so they read as part
+    // of the run above them.
+    final rail = steps.length > 1;
+    final lines = Container(
+      margin: rail ? const EdgeInsets.only(left: 9, top: 2, bottom: 4) : null,
+      padding: rail
+          ? const EdgeInsets.only(left: 16, top: 2, bottom: 2)
+          : const EdgeInsets.fromLTRB(2, 2, 0, 2),
+      decoration: rail
+          ? BoxDecoration(
+              border: Border(
+                  left: BorderSide(
+                      color: AppColors.fg1.withValues(alpha: 0.08))))
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

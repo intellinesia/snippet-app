@@ -63,6 +63,21 @@ class MkGlass extends StatelessWidget {
         child: child,
       );
     }
+    final glass = Glass(
+      radius: br,
+      tint: MK.glassFill,
+      blur: 22,
+      child: child,
+    );
+    // Light glass is see-through enough that a shadow painted under it
+    // shows as a grey band across the control's lower half. Paint the lift
+    // only outside the shape there, so the frosted face stays clean.
+    if (MK.light) {
+      return CustomPaint(
+        painter: _OuterShadow(color: MK.glassShadow, radius: br),
+        child: glass,
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: shape,
@@ -74,14 +89,41 @@ class MkGlass extends StatelessWidget {
               offset: const Offset(0, 8)),
         ],
       ),
-      child: Glass(
-        radius: br,
-        tint: MK.glassFill,
-        blur: 22,
-        child: child,
-      ),
+      child: glass,
     );
   }
+}
+
+/// A soft drop shadow drawn only outside its shape (circle when [radius] is
+/// null), for translucent surfaces that would otherwise show it through.
+class _OuterShadow extends CustomPainter {
+  const _OuterShadow({required this.color, this.radius});
+  final Color color;
+  final BorderRadius? radius;
+
+  Path _shape(Rect r) => radius == null
+      ? (Path()..addOval(r))
+      : (Path()..addRRect(radius!.toRRect(r)));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shape = _shape(rect);
+    canvas.save();
+    canvas.clipPath(Path.combine(PathOperation.difference,
+        Path()..addRect(rect.inflate(48)), shape));
+    canvas.drawPath(
+        _shape(rect.shift(const Offset(0, 6))),
+        Paint()
+          ..color = color
+          ..maskFilter =
+              MaskFilter.blur(BlurStyle.normal, Shadow.convertRadiusToSigma(20)));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// A round header button: glass on iPhone, a bare 48 icon button on Android.

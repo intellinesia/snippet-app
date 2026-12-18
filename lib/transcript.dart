@@ -897,8 +897,11 @@ class PhoneFoldLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The quiet sentence: no failure call-outs, as on the desktop pill.
-    final summary = describeWork(steps).text;
+    // A short count sentence ("Ran 2 commands, edited 1 file") that fits on
+    // one line; a run that ended on a failure says so in one quiet red word.
+    final work = describeWork(steps);
+    final summary = toolGroupSummary(steps, running: running);
+    final failed = !running && work.failed;
     final time = running ? null : (took ?? stepsDuration(steps));
     final meta = [
       if (running) '${steps.length} steps',
@@ -913,13 +916,15 @@ class PhoneFoldLine extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: 44,
+          height: 38,
           child: Row(children: [
             SizedBox(
               width: 16,
               child: running
                   ? const MkMorph(size: 13)
-                  : AppIcon('layers', size: 15, color: AppColors.fg3),
+                  : AppIcon(failed ? 'x' : 'check',
+                      size: 14,
+                      color: failed ? AppColors.danger : AppColors.fg3),
             ),
             const SizedBox(width: 10),
             Flexible(
@@ -928,6 +933,10 @@ class PhoneFoldLine extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: sans(13.5, color: AppColors.fg2)),
             ),
+            if (failed)
+              Text('  ${work.outcome ?? 'failed'}',
+                  maxLines: 1,
+                  style: sans(13, color: AppColors.danger)),
             if (meta.isNotEmpty)
               Text('  $meta',
                   maxLines: 1,
@@ -973,6 +982,11 @@ class QuietStepLine extends StatelessWidget {
           style: sans(13.5, color: step.failed ? AppColors.fg2 : AppColors.fg3),
         ),
       ),
+      // A failed step says so in one quiet red word, nothing louder.
+      if (stepFailed(step)) ...[
+        const SizedBox(width: 8),
+        Text('failed', style: sans(12.5, color: AppColors.danger)),
+      ],
     ]);
   }
 }
