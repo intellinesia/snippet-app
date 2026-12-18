@@ -15,7 +15,8 @@ import '../swr.dart' show DeviceEventHub;
 import '../theme.dart';
 import '../widgets.dart';
 import 'agent_messaging.dart' show openAgentThread;
-import 'mobile_home/agents_home.dart' show TextLink;
+import 'mobile_home/agents_home.dart' show TextLink, agentFace;
+import 'mobile_home/collapsing_root.dart';
 import 'phone_agent_page.dart' show openPhoneAgentProfile;
 import 'tasks/task_common.dart' show openTaskDetail;
 
@@ -23,7 +24,9 @@ const _deskMeasure = 860.0;
 const _activeStates = ['asked', 'open', 'tasked'];
 const _closedStates = ['dropped', 'dormant'];
 
-const openThreadsSubtitle = 'Loose ends agents are still tracking.';
+/// What the phone calls this list, on Home and on the page itself.
+const openThreadsTitle = 'Follow-ups';
+const openThreadsSubtitle = 'What your agents will get back to you on.';
 const openThreadsEmptyBody =
     'When an agent says it will get back to you, or you track one of your '
     'messages, it shows up here until it is settled.';
@@ -34,8 +37,8 @@ String openThreadLabel(OpenThread t, DateTime now) {
   final when = openThreadWhen(t.nextTime, now);
   return switch (t.state) {
     'asked' => 'Needs you',
-    'open' => when.isEmpty ? 'Waiting' : 'Checking $when',
-    'tasked' => 'Waiting',
+    'open' => when.isEmpty ? 'Waiting' : 'Checks back $when',
+    'tasked' => 'In progress',
     'dropped' => 'Dropped',
     'dormant' => 'Dormant',
     'done' => 'Done',
@@ -44,8 +47,8 @@ String openThreadLabel(OpenThread t, DateTime now) {
 }
 
 const _stateTitles = {
-  'asked': 'Asked',
-  'open': 'Open',
+  'asked': 'Needs you',
+  'open': 'Waiting',
   'tasked': 'In a task',
   'dropped': 'Dropped',
   'dormant': 'Dormant',
@@ -113,6 +116,9 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   late String? _owner = widget.owner;
   late String? _thread = widget.threadId;
   bool _closed = false;
+
+  /// Phone only: which active rows show (all, needs you, or waiting).
+  String? _only;
   bool _loaded = false;
   Object? _error;
   OpenThreadCounts _counts = const OpenThreadCounts();
@@ -408,72 +414,28 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final title = t.title.isEmpty ? 'Untitled' : t.title;
     final face = AgentMochi(t.owner, size: 34);
     if (kMobile) {
-      final sent = DateTime.tryParse(t.askedAt ?? t.queuedAt ?? '');
-      final time =
-          sent == null ? '' : relativeTime(sent.millisecondsSinceEpoch ~/ 1000);
-      // The model carries no message text, only ids; the wake line fills the
-      // snippet slot.
-      final line = _line(t, now, withOwner: false);
+      // The same row as Home: face, title, then who and where it stands.
+      final asked = t.state == 'asked';
       return Opacity(
         opacity: busy ? 0.5 : 1,
-        child: TapDetector(
+        child: MkIndexRow(
           key: ValueKey('open-thread-${t.id}'),
-          behavior: HitTestBehavior.opaque,
+          leading: agentFace(t.owner, 36),
+          onLeadingTap: () =>
+              unawaited(openPhoneAgentProfile(context, widget.client, t.owner)),
+          leadingLabel: '${_name(t.owner)} profile',
+          title: title,
+          meta: [_name(t.owner), _line(t, now, withOwner: false)]
+              .where((p) => p.isNotEmpty)
+              .join(' \u00b7 '),
+          trailing: busy
+              ? Spinner(size: 16)
+              : asked
+                  ? const MkStateMark(MkState.needsYou, size: 20)
+                  : null,
           onTap: busy ? null : () => unawaited(_openOrigin(t)),
           // Actions, drop included, stay one long press away.
           onLongPress: busy ? null : () => _rowSheet(t),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
-            child: Padding(
-              padding:
-                  EdgeInsets.fromLTRB(20 - (kTapTarget - 36) / 2, 8, 20, 8),
-              child: Row(children: [
-                // The face is its own tap target: the agent's profile.
-                Semantics(
-                  button: true,
-                  label: '${_name(t.owner)} profile',
-                  child: TapDetector(
-                    key: ValueKey('open-thread-face-${t.id}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => unawaited(
-                        openPhoneAgentProfile(context, widget.client, t.owner)),
-                    child: SizedBox(
-                        width: kTapTarget,
-                        height: kTapTarget,
-                        child: Center(child: face)),
-                  ),
-                ),
-                SizedBox(width: 14 - (kTapTarget - 36) / 2),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_name(t.owner),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12, color: AppColors.fg3)),
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(16, height: 1.3, color: AppColors.fg1)),
-                      if (line.isNotEmpty)
-                        Text(line,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                sans(13.5, height: 1.35, color: AppColors.fg3)),
-                    ],
-                  ),
-                ),
-                if (busy || time.isNotEmpty) ...[
-                  const SizedBox(width: 12),
-                  busy
-                      ? Spinner(size: 16)
-                      : Text(time, style: sans(12, color: AppColors.fg3)),
-                ],
-              ]),
-            ),
-          ),
         ),
       );
     }
@@ -575,42 +537,44 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       scrollDirection: Axis.horizontal,
       padding: kMobile ? MK.filterPad : const EdgeInsets.fromLTRB(20, 8, 20, 0),
       child: Row(children: [
-        Builder(
-          builder: (ctx) => chip(
-            _owner == null ? 'Agent' : _name(_owner!),
-            _owner != null,
-            () async {
-              final picked =
-                  await showAppMenu<String>(ctx, anchor: ctx, items: [
-                appMenuHeading<String>('Agent'),
-                for (final a in _agents)
-                  appMenuItem(
-                      value: a.id, label: a.humanShortName, icon: 'agent'),
-              ]);
-              if (picked != null) _setFilter(owner: picked);
-            },
-            () => _clearScope(owner: true),
+        if (!kMobile || _owner != null)
+          Builder(
+            builder: (ctx) => chip(
+              _owner == null ? 'Agent' : _name(_owner!),
+              _owner != null,
+              () async {
+                final picked =
+                    await showAppMenu<String>(ctx, anchor: ctx, items: [
+                  appMenuHeading<String>('Agent'),
+                  for (final a in _agents)
+                    appMenuItem(
+                        value: a.id, label: a.humanShortName, icon: 'agent'),
+                ]);
+                if (picked != null) _setFilter(owner: picked);
+              },
+              () => _clearScope(owner: true),
+            ),
           ),
-        ),
-        Builder(
-          builder: (ctx) => chip(
-            groupTitle() ?? 'Group',
-            _thread != null,
-            () async {
-              final picked =
-                  await showAppMenu<String>(ctx, anchor: ctx, items: [
-                appMenuHeading<String>('Group'),
-                for (final g in _groups)
-                  appMenuItem(
-                      value: g.id,
-                      label: g.title.trim().isEmpty ? 'Group' : g.title,
-                      icon: 'users'),
-              ]);
-              if (picked != null) _setFilter(thread: picked);
-            },
-            () => _clearScope(thread: true),
+        if (!kMobile || _thread != null)
+          Builder(
+            builder: (ctx) => chip(
+              groupTitle() ?? 'Group',
+              _thread != null,
+              () async {
+                final picked =
+                    await showAppMenu<String>(ctx, anchor: ctx, items: [
+                  appMenuHeading<String>('Group'),
+                  for (final g in _groups)
+                    appMenuItem(
+                        value: g.id,
+                        label: g.title.trim().isEmpty ? 'Group' : g.title,
+                        icon: 'users'),
+                ]);
+                if (picked != null) _setFilter(thread: picked);
+              },
+              () => _clearScope(thread: true),
+            ),
           ),
-        ),
       ]),
     );
   }
@@ -625,6 +589,127 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       more = more || b?.cursor != null;
     }
     return more && _counts.total > rows ? _counts.total : rows;
+  }
+
+  /// The phone page, built like the Agents pages: a compact header with
+  /// glass actions over the rounded sheet, one row of filter chips, then the
+  /// rows in their sections.
+  Widget _phone(BuildContext context) {
+    final a = kAndroidLook;
+    final asked = _buckets['asked']?.items.length ?? 0;
+    final view = _closed ? 'closed' : (_only ?? 'all');
+    void pick(String v) {
+      if (v == view) return;
+      if (v == 'closed' || _closed) {
+        _only = v == 'closed' || v == 'all' ? null : v;
+        _setFilter(closed: v == 'closed');
+      } else {
+        setState(() => _only = v == 'all' ? null : v);
+      }
+    }
+
+    final canScope = _agents.length > 1 || _groups.isNotEmpty;
+    final scoped = _owner != null || _thread != null;
+    final chips = MkFilterGroup<String>(
+      padding: MK.filterPad,
+      options: [
+        MkFilter('all', 'All', count: _closed ? null : _activeCount()),
+        MkFilter('asked', 'Needs you', count: asked == 0 ? null : asked),
+        const MkFilter('waiting', 'Waiting'),
+        const MkFilter('closed', 'Closed'),
+      ],
+      selected: view,
+      onSelect: pick,
+    );
+    final sections = _loaded || _error != null ? _sections() : <Widget>[];
+    Widget? empty;
+    if (!_loaded && _error == null) {
+      empty = const Center(child: DelayedSpinner(size: 20));
+    } else if (_error != null && sections.isEmpty) {
+      empty = MkIndexEmpty(
+          mood: EmptyMood.error,
+          title: "Couldn't load follow-ups",
+          body: 'Check that your Mac is on, then try again.',
+          actionLabel: 'Retry',
+          onAction: _load);
+    } else if (sections.isEmpty) {
+      empty = KeyedSubtree(
+        key: const ValueKey('open-threads-empty'),
+        child: MkIndexEmpty(
+          title: switch (view) {
+            'closed' => 'Nothing closed here',
+            'asked' => 'Nothing needs you',
+            'waiting' => 'Nothing waiting',
+            _ => 'No follow-ups',
+          },
+          body: view == 'closed'
+              ? 'Dropped and dormant follow-ups show here.'
+              : openThreadsEmptyBody,
+        ),
+      );
+    }
+    final page = CollapsingRoot(
+      title: openThreadsTitle,
+      leading: MkIconButton(
+          icon: a ? 'arrow-left' : 'chevron-left',
+          label: 'Back',
+          onTap: widget.onBack ?? () => Navigator.maybePop(context)),
+      actions: [
+        if (canScope)
+          Builder(
+            builder: (ctx) => MkIconButton(
+                key: const ValueKey('open-threads-scope'),
+                icon: 'sliders-horizontal',
+                label: 'Filter by agent',
+                bare: !a,
+                onTap: () async {
+                  final picked =
+                      await showAppMenu<String>(ctx, anchor: ctx, items: [
+                    appMenuHeading<String>('Agent'),
+                    for (final ag in _agents)
+                      appMenuItem(
+                          value: 'a:${ag.id}',
+                          label: ag.humanShortName,
+                          icon: 'agent'),
+                    if (_groups.isNotEmpty) ...[
+                      appMenuHeading<String>('Group'),
+                      for (final g in _groups)
+                        appMenuItem(
+                            value: 'g:${g.id}',
+                            label: g.title.trim().isEmpty ? 'Group' : g.title,
+                            icon: 'users'),
+                    ],
+                  ]);
+                  if (picked == null) return;
+                  final id = picked.substring(2);
+                  if (picked.startsWith('a:')) {
+                    _setFilter(owner: id);
+                  } else {
+                    _setFilter(thread: id);
+                  }
+                }),
+          ),
+      ],
+      child: MkIndexSheet(
+        child: RefreshIndicator.adaptive(
+          onRefresh: _load,
+          child: MkScrollList(
+            empty: empty,
+            children: [
+              chips,
+              if (scoped) _scope(),
+              ...sections,
+            ],
+          ),
+        ),
+      ),
+    );
+    // Same frame as Artifacts: the header clears the status bar, the sheet
+    // runs to the bottom edge.
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: SafeArea(bottom: false, child: CardGroupScope(child: page)),
+    );
   }
 
   Widget _filters() => MkFilterGroup<bool>(
@@ -642,6 +727,9 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     for (final s in _states) {
       final b = _buckets[s];
       if (b == null || b.items.isEmpty) continue;
+      if (kMobile && !_closed && _only != null) {
+        if ((_only == 'asked') != (s == 'asked')) continue;
+      }
       if (kMobile) {
         out.add(MkIndexLabel(_stateTitles[s]!));
         for (final t in b.items) {
@@ -706,34 +794,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    const title = 'Open threads';
-    if (kMobile) {
-      final page = MkPage(
-        title: title,
-        onBack: widget.onBack,
-        filters:
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : 20, 0, 20, 4),
-            child: Text(openThreadsSubtitle,
-                key: const ValueKey('open-threads-subtitle'),
-                style: mkRowSub()),
-          ),
-          _filters(),
-          _scope()
-        ]),
-        onRefresh: _load,
-        bottomClearance: false,
-        slivers: [
-          if (_loaded && _buckets.values.every((b) => b.items.isEmpty))
-            MkFillEmpty(child: _body())
-          else
-            SliverToBoxAdapter(child: _body()),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
-      );
-      return Material(color: AppColors.bg, child: CardGroupScope(child: page));
-    }
+    final title = kMobile ? openThreadsTitle : 'Open threads';
+    if (kMobile) return _phone(context);
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
         child: ConstrainedBox(

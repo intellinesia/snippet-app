@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/open_threads/open_thread.dart';
 import 'package:snippet/open_threads/open_thread_sheets.dart';
@@ -48,6 +49,10 @@ final _items = [
       taskId: 'task-1'),
 ];
 
+Finder _chip(String label) => find.descendant(
+    of: find.byType(MkFilterGroup<String>),
+    matching: find.textContaining(label, findRichText: true));
+
 Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   tester.view.physicalSize = const Size(412, 900);
@@ -63,27 +68,42 @@ Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  testWidgets('subtitle sits directly under the title', (tester) async {
+  testWidgets('header and chips match the Agents page', (tester) async {
     await _phone(tester, _items);
-    final title = tester.getRect(find.text('Open threads').first);
-    final sub =
-        tester.getRect(find.byKey(const ValueKey('open-threads-subtitle')));
-    expect(find.text('Loose ends agents are still tracking.'), findsOneWidget);
-    expect(sub.top, greaterThanOrEqualTo(title.bottom));
-    expect(sub.top - title.bottom, lessThanOrEqualTo(12));
-    expect(sub.left, title.left);
-    final style = tester.widget<Text>(find.text(openThreadsSubtitle)).style!;
-    expect(style.color, AppColors.fg3);
-    expect(style.fontSize, 13);
+    expect(find.text(openThreadsTitle), findsOneWidget);
+    for (final chip in ['All', 'Needs you', 'Waiting', 'Closed']) {
+      expect(_chip(chip), findsWidgets);
+    }
+    // Needs you keeps only the asks; Waiting keeps the rest.
+    await tester.tap(_chip('Needs you').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-thread-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-thread-o')), findsNothing);
+    await tester.tap(_chip('Waiting').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-thread-a')), findsNothing);
+    expect(find.byKey(const ValueKey('open-thread-o')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-thread-t')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('rows read Needs you, Waiting, Checking <when>', (tester) async {
+  testWidgets('rows read Needs you, Waiting, Checks back <when>',
+      (tester) async {
     await _phone(tester, _items);
     final when = openThreadWhen(_check, DateTime.now());
-    expect(find.text('Needs you'), findsOneWidget);
-    expect(find.text('Checking $when'), findsOneWidget);
-    expect(find.text('Waiting'), findsNWidgets(2));
+    bool meta(String text) => find
+        .byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'Scout \u00b7 $text')
+        .evaluate()
+        .isNotEmpty;
+    expect(meta('Needs you'), isTrue);
+    expect(meta('Checks back $when'), isTrue);
+    expect(meta('Waiting'), isTrue);
+    // Sections use Home's words.
+    Finder section(String t) => find.byWidgetPredicate(
+        (w) => w is MkIndexLabel && w.label == t);
+    expect(section('Needs you'), findsOneWidget);
+    expect(section('Waiting'), findsOneWidget);
     for (final word in ['Chase due', 'Asked you', 'Check ', 'In a task ']) {
       expect(find.textContaining(word), findsNothing);
     }
@@ -132,7 +152,7 @@ void main() {
   testWidgets('empty state explains the screen and fills the space',
       (tester) async {
     await _phone(tester, const []);
-    expect(find.text('Nothing open'), findsOneWidget);
+    expect(find.text('No follow-ups'), findsOneWidget);
     expect(find.text(openThreadsEmptyBody), findsOneWidget);
     expect(
         find.ancestor(
@@ -141,7 +161,7 @@ void main() {
         findsNothing);
     final empty =
         tester.getRect(find.byKey(const ValueKey('open-threads-empty')));
-    final chips = tester.getRect(find.text('Closed'));
+    final chips = tester.getRect(_chip('Closed').first);
     expect(empty.top, greaterThanOrEqualTo(chips.bottom));
     expect(empty.height, greaterThanOrEqualTo(240));
     final body = tester.getRect(find.text(openThreadsEmptyBody));

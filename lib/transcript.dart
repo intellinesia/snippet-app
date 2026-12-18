@@ -897,53 +897,41 @@ class PhoneFoldLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A short count sentence ("Ran 2 commands, edited 1 file") that fits on
-    // one line; a run that ended on a failure says so in one quiet red word.
+    // One plain grey sentence of what the run did ("Read 2 files, ran a
+    // command"), then a chevron; a run that ended on a failure adds one
+    // quiet red word.
     final work = describeWork(steps);
-    final summary = toolGroupSummary(steps, running: running);
+    final summary = steps.length == 1 && !running
+        ? toolSentence(steps.first)
+        : toolGroupSummary(steps, running: running, article: true);
     final failed = !running && work.failed;
-    final time = running ? null : (took ?? stepsDuration(steps));
-    final meta = [
-      if (running) '${steps.length} steps',
-      if (time != null) formatWorkDuration(time),
-    ].join(' \u00b7 ');
     return Semantics(
       button: true,
       expanded: open,
-      label: [summary, meta].where((e) => e.isNotEmpty).join(', '),
+      label: [summary, if (failed) 'failed'].join(', '),
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: 38,
+          height: 36,
           child: Row(children: [
-            SizedBox(
-              width: 16,
-              child: running
-                  ? const MkMorph(size: 13)
-                  : AppIcon(failed ? 'x' : 'check',
-                      size: 14,
-                      color: failed ? AppColors.danger : AppColors.fg3),
-            ),
-            const SizedBox(width: 10),
+            if (running) ...[
+              const SizedBox(width: 16, child: MkMorph(size: 13)),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: Text(summary,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(13.5, color: AppColors.fg2)),
+                  style: sans(14.5,
+                      color: running ? AppColors.fg2 : AppColors.fg3)),
             ),
             if (failed)
               Text('  ${work.outcome ?? 'failed'}',
-                  maxLines: 1,
-                  style: sans(13, color: AppColors.danger)),
-            if (meta.isNotEmpty)
-              Text('  $meta',
-                  maxLines: 1,
-                  style: sans(13, color: AppColors.fg3, tabular: true)),
-            const SizedBox(width: 6),
-            DisclosureChevron(
-                open: open, down: true, size: 14, color: AppColors.fg3),
+                  maxLines: 1, style: sans(14, color: AppColors.danger)),
+            const SizedBox(width: 4),
+            DisclosureChevron(open: open, size: 14, color: AppColors.fg3),
           ]),
         ),
       ),

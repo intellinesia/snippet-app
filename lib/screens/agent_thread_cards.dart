@@ -657,6 +657,7 @@ Widget _approvalCard(CoordinationEvent e, Map<dynamic, dynamic> approval) {
     from: from,
     code: parsed.shownCommand,
     secrets: parsed.secrets,
+    shell: isCommand,
   );
 }
 
@@ -666,6 +667,7 @@ Widget _approvalSegments({
   required String from,
   required String code,
   List<String> secrets = const [],
+  bool shell = false,
   Widget? trailing,
   List<Widget> extra = const [],
 }) {
@@ -703,7 +705,8 @@ Widget _approvalSegments({
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (first.isNotEmpty) AskCommandPlate(code, maxLines: 3),
+            if (first.isNotEmpty)
+              AskCommandPlate(code, maxLines: 3, shell: shell),
             if (secrets.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -1404,6 +1407,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         title: isCommand ? 'Ran a command' : line,
         from: from,
         code: isCommand ? parsed.shownCommand : '',
+        shell: isCommand,
       );
     }
     final taskId = _s('task_id');
@@ -1443,7 +1447,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
             children: [
               if (parsed.shownCommand.isNotEmpty)
                 AskCommandPlate(parsed.shownCommand,
-                    maxLines: multiline ? 8 : 3),
+                    maxLines: multiline ? 8 : 3, shell: isCommand),
               if (reason.isNotEmpty || context_.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(
@@ -1493,9 +1497,13 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           GroupedCardBody(
             child: multiline
                 ? ApprovalCode(code: parsed.shownCommand, collapsedLines: 4)
-                : SelectableText(parsed.shownCommand,
-                    maxLines: 3,
-                    style: codeMono(kMobile ? 13 : 12, color: AppColors.fg1)),
+                : isCommand
+                    ? SelectableText.rich(calmShellSpan(parsed.shownCommand,
+                        size: kMobile ? 13 : 12, height: 1.6))
+                    : SelectableText(parsed.shownCommand,
+                        maxLines: 3,
+                        style:
+                            codeMono(kMobile ? 13 : 12, color: AppColors.fg1)),
           ),
         if (reason.isNotEmpty || context_.isNotEmpty)
           GroupedCardBody(

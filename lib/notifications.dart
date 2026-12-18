@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -159,7 +160,8 @@ Future<int?> notifyDownloadStarted(String name,
 /// shows a moving bar and the bytes [received] so far.
 Future<void> notifyDownloadProgress(int? id, String name, int? progress,
     {int received = 0}) async {
-  if (id == null || !kCanNotify || !kMobile) return;
+  // iOS has no progress rows; each update would be a new banner.
+  if (id == null || !kCanNotify || !kMobile || _ios) return;
   // Progress arrives per chunk; Android drops updates past a few a second,
   // which shows as the row vanishing and coming back.
   final now = DateTime.now().millisecondsSinceEpoch;
@@ -211,10 +213,17 @@ Future<void> notifyDownloadFailure(int? id, String name, Object error) async {
       body: "Couldn't download $name: $error",
       notificationDetails: NotificationDetails(
           android: _downloadAndroid(
-              line: "Couldn't download $name: $error", failed: true)),
+              line: "Couldn't download $name: $error", failed: true),
+          iOS: _downloadDarwin),
     );
   });
 }
+
+/// Downloads stack together and never ring.
+const _downloadDarwin = DarwinNotificationDetails(
+    threadIdentifier: 'downloads',
+    presentSound: false,
+    interruptionLevel: InterruptionLevel.passive);
 
 /// Show a native "download complete" notification; tapping it opens the file.
 Future<void> notifyDownload(String name, String filePath, {int? id}) async {
@@ -228,7 +237,8 @@ Future<void> notifyDownload(String name, String filePath, {int? id}) async {
       body: 'Saved $name',
       notificationDetails: NotificationDetails(
         android: _downloadAndroid(line: 'Saved $name'),
-        macOS: const DarwinNotificationDetails(threadIdentifier: 'downloads'),
+        iOS: _downloadDarwin,
+        macOS: _downloadDarwin,
       ),
       payload: jsonEncode({'type': 'download', 'path': filePath}),
     );
@@ -288,7 +298,9 @@ Future<void> notifySessionEvent({
       body: plain,
       notificationDetails: details,
       payload: payload);
-  if (kMobile) {
+  // Android stacks a group under a silent summary row. iOS has no such row:
+  // posting one there showed a second, empty notification.
+  if (kMobile && !_ios) {
     final group = details.android!.groupKey!;
     final summaryId = _machineSummaryIds.putIfAbsent(
         group, () => _summaryId - _machineSummaryIds.length - 1);
@@ -404,6 +416,19 @@ NotificationDetails sessionNotificationDetails(
       : waiting && type == 'question'
           ? 'question'
           : 'message';
+  // One conversation per session (or chat), stacked by Notification Center.
+  // Waiting asks break through Focus; finished runs arrive without a sound.
+  final darwin = DarwinNotificationDetails(
+      threadIdentifier: direct
+          ? 'chat:${payload['thread_id'] ?? payload['agent_id'] ?? title}'
+          : (session.isEmpty ? null : session),
+      categoryIdentifier: category,
+      presentSound: !(kind == 'done' || kind == 'idle'),
+      interruptionLevel: waiting
+          ? InterruptionLevel.timeSensitive
+          : (kind == 'done' || kind == 'idle'
+              ? InterruptionLevel.passive
+              : InterruptionLevel.active));
   return NotificationDetails(
     android: AndroidNotificationDetails(
         channel,
@@ -434,14 +459,8 @@ NotificationDetails sessionNotificationDetails(
                 messages: messages.length <= 10
                     ? messages
                     : messages.sublist(messages.length - 10))),
-    macOS: DarwinNotificationDetails(
-        threadIdentifier: session.isEmpty ? null : session,
-        categoryIdentifier: category,
-        interruptionLevel: waiting
-            ? InterruptionLevel.timeSensitive
-            : (kind == 'done' || kind == 'idle'
-                ? InterruptionLevel.passive
-                : InterruptionLevel.active)),
+    iOS: darwin,
+    macOS: darwin,
   );
 }
 
@@ -556,6 +575,10 @@ NotificationDetails callPromptDetails({required int timeoutMs}) =>
             AndroidNotificationAction(_actionCallIgnore, 'Ignore',
                 cancelNotification: false),
           ]),
+      iOS: const DarwinNotificationDetails(
+          threadIdentifier: 'calls',
+          categoryIdentifier: 'call',
+          interruptionLevel: InterruptionLevel.timeSensitive),
     );
 
 Future<void> cancelCallPrompt(String callId,
@@ -582,9 +605,7 @@ void notificationBackgroundResponse(NotificationResponse response) async {
       input: response.input,
       payload: response.payload)) {
     final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(
-        settings: const InitializationSettings(
-            android: AndroidInitializationSettings('ic_stat_snippet')));
+    await plugin.initialize(settings: _mobileInitSettings);
     if (response.id != null) await plugin.cancel(id: response.id!);
   }
 }
@@ -605,15 +626,34 @@ final _darwinCategories = <DarwinNotificationCategory>[
     DarwinNotificationAction.text(_actionReply, 'Reply',
         buttonTitle: 'Send', placeholder: 'Reply')
   ]),
+  DarwinNotificationCategory('call', actions: [
+    DarwinNotificationAction.plain(_actionCallTrack, 'Take notes'),
+    DarwinNotificationAction.plain(_actionCallIgnore, 'Ignore'),
+  ]),
 ];
 final FlutterLocalNotificationsPlugin _mainNotif =
     FlutterLocalNotificationsPlugin();
 
+/// iPhone and iPad. Kept apart from [kMobile] because iOS takes its own
+/// plugin settings and has no channels, groups summaries or progress rows.
+bool get _ios => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Plugin setup for phones. iOS needs its own settings: without them the
+/// plugin refuses to start, and no local notification is ever shown there.
+/// Permission is asked later, when watching is turned on.
+InitializationSettings get _mobileInitSettings => InitializationSettings(
+      android: const AndroidInitializationSettings('ic_stat_snippet'),
+      iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+          notificationCategories: _darwinCategories),
+    );
+
 Future<void> _initializeAndroidNotifications(
     FlutterLocalNotificationsPlugin plugin) async {
   await plugin.initialize(
-    settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_stat_snippet')),
+    settings: _mobileInitSettings,
     onDidReceiveBackgroundNotificationResponse: notificationBackgroundResponse,
   );
 }
@@ -634,8 +674,7 @@ Future<void> initNotifications() async {
   if (kMobile) {
     _listenForBackgroundCancels();
     await _mainNotif.initialize(
-      settings: const InitializationSettings(
-          android: AndroidInitializationSettings('ic_stat_snippet')),
+      settings: _mobileInitSettings,
       onDidReceiveBackgroundNotificationResponse:
           notificationBackgroundResponse,
       onDidReceiveNotificationResponse: (resp) async {
@@ -832,6 +871,11 @@ Future<String?> setNotificationsEnabled(bool on) async {
 /// Start the watcher (idempotent). Returns an error string or null.
 Future<String?> startWatching() async {
   if (kMobile) {
+    final ios = _mainNotif.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (await ios?.requestPermissions(alert: true, sound: true) == false) {
+      return 'Notifications are off for Snippet. Turn them on in Settings.';
+    }
     final android = _mainNotif.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (await android?.requestNotificationsPermission() == false) {

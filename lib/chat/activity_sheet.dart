@@ -21,10 +21,9 @@ import '../tool_views.dart';
 import '../transcript.dart' show TerminalBlock, isLookupStep, isSearchStep;
 import '../widgets.dart';
 import 'tool_call_row.dart';
-import '../mobile_kit/controls.dart'
-    show MkFilter, MkFilterGroup, MkIconButton, MkPill;
+import '../mobile_kit/controls.dart' show MkIconButton;
 import '../mobile_kit/chrome.dart' show MkPage;
-import '../mobile_kit/lists.dart' show MkGroup, MkGroupRow;
+import '../mobile_kit/lists.dart' show MkGroupRow;
 import '../mobile_kit/tokens.dart' show kAndroidLook;
 import '../tap_detector.dart';
 
@@ -283,76 +282,32 @@ class _ListPage extends StatelessWidget {
         ],
       );
     }
-    final a = kAndroidLook;
-    final counts = <String, int>{};
-    for (final st in steps) {
-      counts.update(_kindOf(st), (n) => n + 1, ifAbsent: () => 1);
-    }
-    final filter = counts.length >= 2 && steps.length >= 4;
-    final shown = !filter || kind == 'all'
-        ? rows
-        : <Widget>[
-            for (var i = 0; i < steps.length; i++)
-              if (_kindOf(steps[i]) == kind)
-                _StepRow(step: steps[i], onTap: () => onOpen(i)),
-          ];
-    final pad = a ? 20.0 : 16.0;
+    // Phone: a header with the run's own sentence, then the steps on a thin
+    // rail, each one tap from its detail.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(pad, 4, pad, filter ? 4 : 12),
-          child: Column(
-              crossAxisAlignment:
-                  a ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('Activity',
-                      style: a
-                          ? sans(22, weight: W.label, color: AppColors.fg1)
-                          : sans(17,
-                              weight: FontWeight.w600, color: AppColors.fg1)),
-                ),
-                const SizedBox(height: 4),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (batch.running) ...[
-                    Spinner(size: 12, color: AppColors.fg2),
-                    const SizedBox(width: 8),
-                  ],
-                  if (batch.running && startedAt != null)
-                    _RunClock(startedAt!, steps: steps.length)
-                  else
-                    Text(
-                        [
-                          batch.running ? 'Running' : 'Done',
-                          '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}',
-                          if (t != null) formatWorkDuration(t),
-                        ].join(' · '),
-                        style: sans(13.5, color: AppColors.fg3, tabular: true)),
-                ]),
-              ]),
+        SheetTitleBar(
+          title: toolGroupSummary(steps, running: batch.running, article: true),
+          leadingIcon: 'x',
+          leadingLabel: 'Close',
+          onLeading: () => Navigator.of(context).maybePop(),
         ),
-        if (filter)
-          MkFilterGroup<String>(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 12),
-            options: [
-              MkFilter('all', 'All', count: steps.length),
-              for (final k in _kindOrder)
-                if (counts[k] != null)
-                  MkFilter(k, _kindLabel[k]!, count: counts[k]),
-            ],
-            selected: counts.containsKey(kind) ? kind : 'all',
-            onSelect: (k) => onKind?.call(k),
-          ),
         Flexible(
           child: ListView(
             controller: scroll,
             shrinkWrap: true,
-            padding: EdgeInsets.only(
-                bottom: 16 + MediaQuery.of(context).padding.bottom),
-            children: [MkGroup(children: shown)],
+            padding: EdgeInsets.fromLTRB(
+                20, 4, 16, 20 + MediaQuery.of(context).padding.bottom),
+            children: [
+              for (var i = 0; i < steps.length; i++)
+                _RailStep(
+                  step: steps[i],
+                  last: i == steps.length - 1,
+                  onTap: () => onOpen(i),
+                ),
+            ],
           ),
         ),
       ],
@@ -360,20 +315,233 @@ class _ListPage extends StatelessWidget {
   }
 }
 
-const _kindOrder = ['cmd', 'read', 'edit', 'other'];
-const _kindLabel = {
-  'cmd': 'Commands',
-  'read': 'Reading',
-  'edit': 'Edits',
-  'other': 'Other',
-};
+/// The sheet's top bar on phone: a round action at the left, the title
+/// centred, and an empty slot of the same width at the right.
+class SheetTitleBar extends StatelessWidget {
+  const SheetTitleBar({
+    super.key,
+    required this.title,
+    required this.leadingIcon,
+    required this.leadingLabel,
+    required this.onLeading,
+    this.subtitle,
+  });
 
-String _kindOf(ToolStep s) => switch (stepKind(s)) {
-      StepKind.command => 'cmd',
+  final String title;
+  final String? subtitle;
+  final String leadingIcon;
+  final String leadingLabel;
+  final VoidCallback onLeading;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: Row(children: [
+          MkIconButton(
+              icon: leadingIcon,
+              label: leadingLabel,
+              bare: true,
+              onTap: onLeading),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(title,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(17,
+                        height: 1.3,
+                        weight: FontWeight.w600,
+                        color: AppColors.fg1)),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(subtitle!,
+                        textAlign: TextAlign.center,
+                        style: sans(13.5, color: AppColors.fg3, tabular: true)),
+                  ),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 48),
+        ]),
+      );
+}
+
+/// The glyph a step shows on the rail.
+String _railIcon(ToolStep s) => switch (stepKind(s)) {
+      StepKind.command => 'terminal',
       StepKind.edit => 'edit',
-      StepKind.search || StepKind.read => 'read',
-      StepKind.web || StepKind.other => 'other',
+      StepKind.search => 'search',
+      StepKind.read => 'file-text',
+      StepKind.web => 'globe',
+      StepKind.other => toolIcon(s.tool),
     };
+
+/// A finished image step's picture, shown small under its title.
+Widget? _railImage(BuildContext context, ToolStep step) {
+  final client = DaemonScope.maybeOf(context);
+  final name = toolBaseName(step.tool);
+  if (client == null ||
+      (name != 'view_image' && name != 'present_file') ||
+      step.running ||
+      step.failed ||
+      step.skipped) {
+    return null;
+  }
+  final a = step.args is Map ? step.args as Map : const {};
+  final path = (step.data?['path'] ?? a['path'] ?? '').toString().trim();
+  final ext = path.split('.').last.toLowerCase();
+  if (!path.startsWith('/') ||
+      !const {'png', 'jpg', 'jpeg', 'gif', 'webp'}.contains(ext)) {
+    return null;
+  }
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(10),
+    child: ImageThumb(client: client, path: path, width: 96, height: 96),
+  );
+}
+
+/// One step in the phone list: its glyph on a faint rail, a plain title, the
+/// edit's line counts, a few lines of the diff for an edit, and a chevron.
+class _RailStep extends StatelessWidget {
+  const _RailStep(
+      {required this.step, required this.last, required this.onTap});
+  final ToolStep step;
+  final bool last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = _stepTone(step) == _Tone.bad;
+    final edit = toolBaseName(step.tool) == 'change_files' && !step.skipped;
+    final files = edit ? fileChanges([step]) : const <FileChange>[];
+    final added = files.fold<int>(0, (n, c) => n + c.added);
+    final removed = files.fold<int>(0, (n, c) => n + c.removed);
+    final diff = edit && !failed ? compactStepDiff(step.args) : null;
+    String? note;
+    if (failed) {
+      final chip = stepChip(step);
+      final why = chip?.text.split(' · ').last;
+      note = why == null || why == 'ok' ? 'Failed' : 'Failed · $why';
+    } else if (step.skipped) {
+      note = 'skipped';
+    } else if (step.running) {
+      note = 'Running';
+    } else if (added + removed == 0) {
+      final last = stepChip(step)?.text.split(' · ').last;
+      if (last != null && last.isNotEmpty && last != 'ok') note = last;
+    }
+    final image = _railImage(context, step);
+    final saved = isOutputSavedNotice(step) ? _stepSub(step, '') : null;
+    final rail = AppColors.fg1.withValues(alpha: 0.09);
+    return Semantics(
+      button: true,
+      label: [stepTitle(step), if (note != null) note].join(', '),
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(
+              width: 22,
+              child: Column(children: [
+                const SizedBox(height: 3),
+                step.running
+                    ? Spinner(size: 16, color: AppColors.fg2)
+                    : AppIcon(failed ? 'alert-triangle' : _railIcon(step),
+                        size: 18,
+                        color: failed ? AppColors.danger : AppColors.fg2),
+                if (!last)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: Container(width: 1, color: rail),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: last ? 0 : 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Row(children: [
+                              Flexible(
+                                child: Text(stepTitle(step),
+                                    maxLines: edit ? 1 : 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sans(16,
+                                        height: 1.35, color: AppColors.fg1)),
+                              ),
+                              if (added + removed > 0)
+                                Text.rich(
+                                    TextSpan(children: [
+                                      if (added > 0)
+                                        TextSpan(
+                                            text: '  +$added',
+                                            style:
+                                                TextStyle(color: AppColors.ok)),
+                                      if (removed > 0)
+                                        TextSpan(
+                                            text: '  −$removed',
+                                            style: TextStyle(
+                                                color: AppColors.danger)),
+                                    ]),
+                                    style:
+                                        sans(15, height: 1.43, tabular: true)),
+                            ]),
+                          ),
+                          const SizedBox(width: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: AppIcon('chevron-right',
+                                size: 16, color: AppColors.fg3),
+                          ),
+                        ]),
+                    if (note != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(note,
+                            style: sans(13.5,
+                                color:
+                                    failed ? AppColors.danger : AppColors.fg3)),
+                      ),
+                    if (saved != null && saved != note)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 26),
+                        child: Text(saved,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(13.5, color: AppColors.fg3)),
+                      ),
+                    if (diff != null)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 10, right: 26),
+                          child: diff),
+                    if (image != null)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Align(
+                              alignment: Alignment.centerLeft, child: image)),
+                  ],
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
 
 /// The kit's tonal well: a 40 circle on Android, a 30 tile on iPhone.
 Widget _well({required Widget child, bool clip = false}) {
@@ -420,46 +588,6 @@ String? _stepSub(ToolStep s, String title) {
   final t = stepTarget(s);
   if (t.isEmpty || title.contains(t.split('/').last)) return null;
   return t;
-}
-
-class _RunClock extends StatefulWidget {
-  const _RunClock(this.startedAt, {this.steps = 0});
-  final DateTime startedAt;
-  final int steps;
-
-  @override
-  State<_RunClock> createState() => _RunClockState();
-}
-
-class _RunClockState extends State<_RunClock> {
-  Timer? _t;
-
-  @override
-  void initState() {
-    super.initState();
-    _t = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = DateTime.now().difference(widget.startedAt).inSeconds;
-    final n = widget.steps;
-    return Text(
-        [
-          'Running',
-          if (n > 0) '$n ${n == 1 ? 'step' : 'steps'}',
-          formatWorkDuration(Duration(seconds: s < 0 ? 0 : s)),
-        ].join(' · '),
-        style: sans(13, color: AppColors.fg3, tabular: true));
-  }
 }
 
 enum _Tone { neutral, ok, bad, run }
@@ -899,6 +1027,147 @@ class _DetailPage extends StatelessWidget {
     ));
   }
 
+  /// Phone detail: back at the left, the step and its state centred, then
+  /// what was asked and what came back, each in a plain framed block.
+  Widget _phoneDetail(BuildContext context, ToolStep step, _Tone tone,
+      dynamic chip, int added, int removed, String? dur, String? file) {
+    final why = chip?.text.split(' · ').last;
+    final state = step.running
+        ? 'Running'
+        : step.skipped
+            ? 'Skipped'
+            : tone == _Tone.bad
+                ? (why == null || why == 'ok' ? 'Failed' : 'Failed · $why')
+                : 'Completed';
+    final status = [
+      state,
+      if (added + removed > 0) '+$added −$removed',
+      if (dur != null) dur,
+    ].join(' · ');
+    final bash = toolBaseName(step.tool) == 'bash';
+    final a = step.args is Map ? step.args as Map : const {};
+    final command = (a['command'] ?? '').toString().trim();
+    final label = (a['label'] ?? '').toString().trim();
+    final out = [step.stdout, (step.data?['stderr'] ?? '').toString()]
+        .where((p) => p.trim().isNotEmpty)
+        .join('\n')
+        .trimRight();
+    Widget heading(String text, {Widget? trailing}) => Padding(
+          padding: const EdgeInsets.only(top: 18, bottom: 8),
+          child: Row(children: [
+            Expanded(
+                child: Text(text,
+                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
+            if (trailing != null) trailing,
+          ]),
+        );
+    Widget link(String text, VoidCallback onTap) => TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Text(text,
+                style: sans(13.5, weight: W.label, color: AppColors.fg3)),
+          ),
+        );
+    Widget block(String text, {int? cap}) {
+      var shown = text;
+      var cut = false;
+      if (cap != null) {
+        final ls = text.split('\n');
+        if (ls.length > cap) {
+          shown = ls.sublist(ls.length - cap).join('\n');
+          cut = true;
+        }
+      }
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (cut)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text('Last $cap lines',
+                  style: sans(12.5, color: AppColors.fg3)),
+            ),
+          SelectableText(shown,
+              style: codeMono(13, height: 1.5, color: AppColors.fg1)),
+        ]),
+      );
+    }
+
+    final body = <Widget>[];
+    if (bash) {
+      body
+        ..add(heading('Request',
+            trailing: link('Copy', () {
+              HapticFeedback.selectionClick();
+              Clipboard.setData(ClipboardData(text: command));
+              toast(context, 'Copied');
+            })))
+        ..add(block(command.isEmpty ? '(no command)' : command));
+      if (label.isNotEmpty) {
+        body.add(Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+                width: 112,
+                child: Text('Description',
+                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
+            Expanded(
+                child: Text(label,
+                    style: sans(15, height: 1.4, color: AppColors.fg1))),
+          ]),
+        ));
+      }
+      if (out.isNotEmpty || !step.running) {
+        body
+          ..add(heading('Response',
+              trailing: out.split('\n').length > 40
+                  ? link('Show all', () => _openFull(context, step))
+                  : null))
+          ..add(block(out.isEmpty ? 'No output' : out, cap: 40));
+      }
+    } else {
+      body
+        ..add(const SizedBox(height: 8))
+        ..add(_body(context, step));
+      if (file != null) {
+        body.add(Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: link('Open file', () => onOpenFile!(file))),
+        ));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetTitleBar(
+          title: stepTitle(step),
+          subtitle: status,
+          leadingIcon: kAndroidLook ? 'arrow-left' : 'chevron-left',
+          leadingLabel: 'Back',
+          onLeading: onBack,
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+                20, 0, 20, 20 + MediaQuery.of(context).padding.bottom),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final step = steps[index];
@@ -913,93 +1182,8 @@ class _DetailPage extends StatelessWidget {
     final single = files.length == 1 ? files.first.path : null;
     final canOpenFile = single != null && onOpenFile != null;
     if (kMobile) {
-      final a = kAndroidLook;
-      final meta = [
-        if (step.running) 'Running',
-        if (step.skipped) 'Skipped',
-        if (tone == _Tone.bad)
-          chip != null ? chip.text.split(' · ').last : 'Failed',
-        if (added + removed > 0) '+$added −$removed',
-        if (dur != null) dur,
-      ].join(' · ');
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 20, 8),
-            child: Row(children: [
-              MkIconButton(
-                  icon: a ? 'arrow-left' : 'chevron-left',
-                  label: 'Back',
-                  bare: true,
-                  onTap: onBack),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(stepTitle(step),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(17,
-                            weight: a ? W.label : FontWeight.w600,
-                            color: AppColors.fg1)),
-                    if (meta.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(meta,
-                            style: sans(13.5,
-                                color: AppColors.fg3, tabular: true)),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text('${index + 1} of ${steps.length}',
-                  style: sans(13, color: AppColors.fg3, tabular: true)),
-            ]),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: _body(context, step),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-                16, 4, 16, 8 + MediaQuery.of(context).padding.bottom),
-            child: Row(children: [
-              _NavButton(
-                  icon: 'chevron-left',
-                  enabled: index > 0,
-                  onTap: () => onGo(index - 1)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: MkPill('Copy', icon: 'copy', expand: true, onTap: () {
-                  HapticFeedback.selectionClick();
-                  Clipboard.setData(ClipboardData(text: _copyText(step)));
-                  toast(context, 'Copied');
-                }),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: MkPill('Open',
-                    icon: canOpenFile ? 'file-text' : 'expand',
-                    expand: true,
-                    onTap: () => canOpenFile
-                        ? onOpenFile!(single)
-                        : _openFull(context, step)),
-              ),
-              const SizedBox(width: 8),
-              _NavButton(
-                  icon: 'chevron-right',
-                  enabled: index < steps.length - 1,
-                  onTap: () => onGo(index + 1)),
-            ]),
-          ),
-        ],
-      );
+      return _phoneDetail(context, step, tone, chip, added, removed, dur,
+          canOpenFile ? single : null);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

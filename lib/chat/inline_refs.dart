@@ -185,13 +185,72 @@ class BareRefSyntax extends md.InlineSyntax {
   bool onMatch(md.InlineParser parser, Match match) => false;
 }
 
-/// Syntaxes every message renderer adds so references render as chips.
-final List<md.InlineSyntax> refInlineSyntaxes =
-    List.unmodifiable([MarkdownRefSyntax(), BareRefSyntax()]);
+/// Element tag for an `@name` mention in prose.
+const mentionTag = 'mention';
 
-/// Builders entry that draws [refTag] elements as [InlineRefChip]s.
-final Map<String, MarkdownElementBuilder> refBuilders =
-    Map.unmodifiable({refTag: InlineRefBuilder()});
+/// An `@name` mention in prose (`@snippet`, `@human`, `@everyone`). The
+/// boundary keeps `mail@host`, `@scope/package` and `@x.com` plain; code
+/// spans never reach it.
+class MentionSyntax extends md.InlineSyntax {
+  MentionSyntax()
+      : super(r'(?<![\w@./\\-])@[A-Za-z][A-Za-z0-9_-]*(?![\w/]|\.\w)',
+            startCharacter: 0x40);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.text(mentionTag, match[0]!));
+    return true;
+  }
+}
+
+/// Draws a mention as a soft pill: the accent ink, a step heavier, on a
+/// faint wash of the same ink. On the monochrome palettes the accent is the
+/// body ink, so the wash is what sets the name apart.
+class MentionBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfterWithContext(BuildContext context, md.Element element,
+      TextStyle? preferredStyle, TextStyle? parentStyle) {
+    return Text.rich(TextSpan(children: [
+      WidgetSpan(
+        alignment: PlaceholderAlignment.baseline,
+        baseline: TextBaseline.alphabetic,
+        child: MentionPill(element.textContent, style: parentStyle),
+      ),
+    ]));
+  }
+}
+
+/// One `@name` in prose.
+class MentionPill extends StatelessWidget {
+  const MentionPill(this.name, {super.key, this.style});
+  final String name;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = AppColors.accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(name,
+          style: (style ?? const TextStyle())
+              .copyWith(color: ink, fontWeight: W.strong)),
+    );
+  }
+}
+
+/// Syntaxes every message renderer adds so references render as chips and
+/// mentions stand out.
+final List<md.InlineSyntax> refInlineSyntaxes =
+    List.unmodifiable([MarkdownRefSyntax(), BareRefSyntax(), MentionSyntax()]);
+
+/// Builders entry that draws [refTag] elements as [InlineRefChip]s and
+/// [mentionTag] elements in the accent ink.
+final Map<String, MarkdownElementBuilder> refBuilders = Map.unmodifiable(
+    {refTag: InlineRefBuilder(), mentionTag: MentionBuilder()});
 
 class InlineRefBuilder extends MarkdownElementBuilder {
   @override

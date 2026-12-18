@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
+import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/screens/session.dart';
@@ -385,8 +386,8 @@ void main() {
         await tester.tap(find.byType(ActivityPill));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 800));
-        // Phone fold expands in place to one quiet line per finished step.
-        expect(find.byType(QuietStepLine), findsWidgets);
+        // Phone fold opens the steps sheet: a centred title over the steps.
+        expect(find.byType(SheetTitleBar), findsOneWidget);
         expect(find.textContaining('a.dart', findRichText: true),
             findsWidgets);
       }

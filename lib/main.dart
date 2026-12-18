@@ -1,6 +1,7 @@
 import 'diagnostics.dart';
 import 'package:progressive_background_blur/progressive_background_blur.dart'
     show ProgressiveBlur;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -143,6 +144,12 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
     final fg = state == AppLifecycleState.resumed;
     if (fg) ClockFormat.instance.sync();
     Diag.lifecycle(state);
+    // iOS goes inactive for a glance at Notification or Control Center while
+    // the chat stays on screen; only paused or hidden means it left.
+    if (state == AppLifecycleState.inactive &&
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      return;
+    }
     reportForeground(fg);
   }
 

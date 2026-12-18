@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_icons.dart';
+import '../approval_code.dart' show calmShellSpan;
 import '../components.dart' show Spinner;
 import '../platform.dart';
 import '../theme.dart';
@@ -120,9 +121,8 @@ class AskButton extends StatelessWidget {
             ? BorderSide(color: AppColors.fg1)
             : BorderSide.none;
     final radius = BorderRadius.circular(kMobile ? 8 : 6);
-    final hPad = kMobile
-        ? 10.0
-        : (variant == AskButtonVariant.ghost ? 8.0 : 11.0);
+    final hPad =
+        kMobile ? 10.0 : (variant == AskButtonVariant.ghost ? 8.0 : 11.0);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -364,36 +364,46 @@ class DesktopAskCard extends StatelessWidget {
   }
 }
 
-/// Permission payload: recessed dark code well with hairline border and `$` cue.
+/// Permission payload: a quiet code well. A shell command is laid out by its
+/// steps ([calmShellSpan]); anything else shows as written.
 class AskCommandPlate extends StatelessWidget {
-  const AskCommandPlate(this.code, {super.key, this.maxLines});
+  const AskCommandPlate(this.code,
+      {super.key, this.maxLines, this.shell = false});
 
   final String code;
   final int? maxLines;
+  final bool shell;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(minHeight: 34),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-          color: kMobile ? AppColors.surface3 : AppColors.bg,
-          borderRadius: BorderRadius.circular(7),
-          border: kMobile ? null : Border.all(color: AppColors.border),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (!kMobile) ...[
-            Text('\$',
-                style: codeMono(12, height: 18 / 12, color: AppColors.fg3)),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: SelectableText(code,
-                maxLines: maxLines,
-                style: codeMono(12, height: 18 / 12, color: AppColors.fg1)),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final calm = shell && !code.trim().contains('\n');
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 34),
+      padding: calm
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+          : const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: kMobile ? AppColors.surface3 : AppColors.bg,
+        borderRadius: BorderRadius.circular(7),
+        border: kMobile ? null : Border.all(color: AppColors.border),
+      ),
+      child: calm
+          ? SelectableText.rich(calmShellSpan(code, size: 12.5, height: 1.6))
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (!kMobile) ...[
+                Text('\$',
+                    style: codeMono(12, height: 18 / 12, color: AppColors.fg3)),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: SelectableText(code,
+                    maxLines: maxLines,
+                    style: codeMono(12, height: 18 / 12, color: AppColors.fg1)),
+              ),
+            ]),
+    );
+  }
 }
 
 /// Vault secret badge shown inside approval cards when a command references a secret.
@@ -470,7 +480,8 @@ class AskChoiceRow extends StatelessWidget {
             borderRadius: radius,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (keyHint != null && keyHint!.isNotEmpty)
                   Container(
                     width: 18,
@@ -671,7 +682,9 @@ class AskOptionCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           side: selected
               ? BorderSide(color: AppColors.fg1)
-              : (kMobile ? BorderSide.none : BorderSide(color: AppColors.border)),
+              : (kMobile
+                  ? BorderSide.none
+                  : BorderSide(color: AppColors.border)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -681,7 +694,10 @@ class AskOptionCard extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.all(kMobile ? 7 : 8),
               child: Row(children: [
-                SizedBox(width: kMobile ? 64 : 80, height: kMobile ? 60 : 64, child: thumb),
+                SizedBox(
+                    width: kMobile ? 64 : 80,
+                    height: kMobile ? 60 : 64,
+                    child: thumb),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -740,12 +756,9 @@ class AskOptionGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final two = !kMobile && box.maxWidth >= 390 && options.length > 1;
         final width = two ? (box.maxWidth - 10) / 2 : box.maxWidth;
-        return Wrap(
-            spacing: 10,
-            runSpacing: kMobile ? 8 : 10,
-            children: [
-              for (final option in options) SizedBox(width: width, child: option),
-            ]);
+        return Wrap(spacing: 10, runSpacing: kMobile ? 8 : 10, children: [
+          for (final option in options) SizedBox(width: width, child: option),
+        ]);
       });
 }
 
@@ -774,8 +787,7 @@ class AskCheckboxRow extends StatelessWidget {
         color: selected ? AppColors.surface2 : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(
-              color: selected ? AppColors.fg2 : AppColors.border),
+          side: BorderSide(color: selected ? AppColors.fg2 : AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

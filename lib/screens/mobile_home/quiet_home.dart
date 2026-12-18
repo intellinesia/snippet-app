@@ -9,6 +9,7 @@ import '../../models.dart';
 import '../../presence.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
+import '../open_threads_screen.dart' show openThreadsTitle;
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
 import '../agent_card.dart' show agentMessagePreview;
@@ -469,10 +470,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           child: Center(
               child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
         ),
-        title: 'Open sessions',
-        meta: looseAsked > 0
-            ? '$openCount open \u00b7 $looseAsked asked you'
-            : '$openCount open',
+        title: openThreadsTitle,
+        meta: [
+          if (looseAsked > 0)
+            '$looseAsked ${looseAsked == 1 ? 'needs' : 'need'} you',
+          if (openCount - looseAsked > 0) '${openCount - looseAsked} waiting',
+        ].join(' \u00b7 '),
         onTap: w.onOpenThreads,
       ));
     }

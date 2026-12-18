@@ -9,7 +9,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
 import '../tool_sheet.dart' show ToolBatch;
-import '../transcript.dart' show PhoneFoldLine, QuietStepLine;
+import '../transcript.dart' show PhoneFoldLine;
 import '../mobile_kit.dart' show MkMorph;
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -235,68 +235,22 @@ class ActivityPill extends StatelessWidget {
 
 /// Phone: two or more steps fold into one summary line that opens into the
 /// quiet step lines; a tap on a step opens its detail.
-class _PhoneActivity extends StatefulWidget {
+/// Phone: one quiet sentence for the whole run; a tap opens the activity
+/// sheet, at the step itself when there is only one.
+class _PhoneActivity extends StatelessWidget {
   const _PhoneActivity({required this.steps, required this.onOpen, this.took});
   final List<ToolStep> steps;
   final Duration? took;
   final void Function(int? index) onOpen;
 
   @override
-  State<_PhoneActivity> createState() => _PhoneActivityState();
-}
-
-class _PhoneActivityState extends State<_PhoneActivity> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final steps = widget.steps;
-    // Under a fold line the steps sit on a faint rail, so they read as part
-    // of the run above them.
-    final rail = steps.length > 1;
-    final lines = Container(
-      margin: rail ? const EdgeInsets.only(left: 9, top: 2, bottom: 4) : null,
-      padding: rail
-          ? const EdgeInsets.only(left: 16, top: 2, bottom: 2)
-          : const EdgeInsets.fromLTRB(2, 2, 0, 2),
-      decoration: rail
-          ? BoxDecoration(
-              border: Border(
-                  left: BorderSide(
-                      color: AppColors.fg1.withValues(alpha: 0.08))))
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < steps.length; i++)
-            Semantics(
-              button: true,
-              label: describeWork([steps[i]]).text,
-              excludeSemantics: true,
-              child: TapDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => widget.onOpen(i),
-                child: Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : 7),
-                  child: QuietStepLine(steps[i]),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    if (steps.length < 2) return lines;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PhoneFoldLine(
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: PhoneFoldLine(
             steps: steps,
             running: false,
-            open: _open,
-            took: widget.took,
-            onTap: () => setState(() => _open = !_open)),
-        SpringExpand(open: _open, child: lines),
-      ],
-    );
-  }
+            open: false,
+            took: took,
+            onTap: () => onOpen(steps.length == 1 ? 0 : null)),
+      );
 }

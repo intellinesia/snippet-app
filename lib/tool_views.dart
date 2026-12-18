@@ -615,11 +615,8 @@ List<Widget> _bashView(Map? a, Map? d, {required bool running, String? error}) {
   if (stdout.isNotEmpty) {
     for (final l in stdout.split('\n')) {
       final comment = l.trimLeft().startsWith('#');
-      line(
-          l,
-          comment
-                  ? AppColors.fg3
-                  : (kMobile ? AppColors.fg2 : AppColors.fg1));
+      line(l,
+          comment ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg1));
     }
   }
   if (stderr.isNotEmpty) {
@@ -1290,4 +1287,70 @@ class _DiffLines extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// A few lines of an edit step's first change, as a small framed diff: the
+/// phone activity list shows it under the step's title.
+Widget? compactStepDiff(dynamic args, {int maxLines = 5}) {
+  final changes = normalizeChanges(args is Map ? args : null);
+  for (final raw in changes.whereType<Map>()) {
+    String field(String key) => raw[key]?.toString() ?? '';
+    final List<_DLine> lines = switch (field('action')) {
+      'replace' => _diff(field('find'), field('with')),
+      'create' => [
+          for (final l in _splitLines(field('content'))) _DLine(_DKind.add, l)
+        ],
+      _ => const [],
+    };
+    // Changed lines first: context above them only if room is left.
+    final first = lines.indexWhere((l) => l.kind != _DKind.ctx);
+    if (first < 0) continue;
+    final start = first > 0 ? first - 1 : 0;
+    final shown = lines.skip(start).take(maxLines).toList();
+    final more = lines.length - start - shown.length;
+    final style = codeMono(12.5, height: 1.55);
+    Widget row(_DLine l) {
+      final (Color bg, Color fg, String sign) = switch (l.kind) {
+        _DKind.add => (AppColors.diffAddBg, AppColors.diffAddFg, '+'),
+        _DKind.del => (AppColors.diffDelBg, AppColors.diffDelFg, '-'),
+        _DKind.ctx => (Colors.transparent, AppColors.fg3, ' '),
+      };
+      return Container(
+        color: bg,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+              width: 14, child: Text(sign, style: style.copyWith(color: fg))),
+          Expanded(
+            child: Text(l.text.isEmpty ? ' ' : l.text,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: style.copyWith(
+                    color:
+                        l.kind == _DKind.ctx ? AppColors.fg3 : AppColors.fg1)),
+          ),
+        ]),
+      );
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final l in shown) row(l),
+        if (more > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(34, 2, 10, 0),
+            child: Text('$more more lines',
+                style: sans(12.5, color: AppColors.fg3)),
+          ),
+      ]),
+    );
+  }
+  return null;
 }
