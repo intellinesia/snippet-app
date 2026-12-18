@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/clock.dart';
 import 'package:snippet/crew_status.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
@@ -118,6 +119,11 @@ void main() {
     final n = DateTime(2026, 11, 13, 9, 30);
     expect(
         agentRowTime(n.subtract(const Duration(seconds: 20)), now: n), 'now');
+    final oldClock = ClockFormat.instance.value;
+    addTearDown(() => ClockFormat.instance.setForTest(oldClock));
+    ClockFormat.instance.setForTest(true);
+    expect(agentRowTime(DateTime(2026, 11, 13, 8, 5), now: n), '08:05');
+    ClockFormat.instance.setForTest(false);
     expect(agentRowTime(DateTime(2026, 11, 13, 8, 5), now: n), '8:05 am');
     expect(agentRowTime(DateTime(2026, 11, 12, 18, 36), now: n), 'Thu');
     expect(agentRowTime(DateTime(2026, 10, 2, 18, 36), now: n), '2 Oct');

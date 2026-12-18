@@ -59,6 +59,7 @@ class _Mic implements PassiveMicrophone {
 class _Harness {
   _Harness({
     bool capability = true,
+    bool previews = false,
     String roomSpeech = 'passive',
     Duration cleanupWarningAfter = const Duration(seconds: 10),
   }) {
@@ -72,6 +73,7 @@ class _Harness {
             'enabled': true,
             'media_ready': false,
             'passive_input_ready': capability,
+            'passive_proposals_ready': previews,
             'gemini_model': 'gemini-live-duplex-1',
             'modes': ['ambient'],
             'providers': ['gemini_live'],
@@ -293,6 +295,64 @@ void main() {
       await h.capture.dispose();
     },
   );
+  test(
+    'preview reads only bounded, current-run daemon proposals; Stop erases them',
+    () async {
+      final h = _Harness(previews: true);
+      final started = h.capture.start(targetAgent: 'lead');
+      await h.waitFor(() => h.socket.incoming.hasListener);
+      void proposal(String note) =>
+          h.socket.incoming.add(jsonEncode({'type': 'proposal', 'note': note}));
+      proposal('before microphone opened');
+      await h.ready(started);
+      proposal('before Gemini is connected');
+      h.socket.incoming.add('{"type":"provider_ready"}');
+      h.socket.incoming.add(
+        '{"type":"transcript","text":"do not render this"}',
+      );
+      h.socket.incoming.add('{"type":"proposal","note":{"text":"not a note"}}');
+      proposal(' ');
+      proposal('bad\ncontrol');
+      proposal('🌻' * 241);
+      proposal('एक छोटा वादा');
+      await h.waitFor(() => h.capture.proposals.isNotEmpty);
+      expect(h.capture.proposals, ['एक छोटा वादा']);
+      proposal('एक छोटा वादा');
+      h.socket.incoming.add('{"type":"provider_idle"}');
+      proposal('late output from disconnected provider');
+      await h.waitFor(() => !h.capture.providerConnected);
+      expect(h.capture.proposals, ['एक छोटा वादा']);
+      h.socket.incoming.add('{"type":"provider_ready"}');
+      for (var i = 2; i <= 13; i++) {
+        proposal('Plan $i');
+      }
+      await h.waitFor(() => h.capture.proposals.last == 'Plan 12');
+      await Future<void>.delayed(Duration.zero);
+      expect(h.capture.proposals, ['Plan 10', 'Plan 11', 'Plan 12']);
+      proposal('arrived just before Stop');
+      final ending = h.capture.stop();
+      expect(h.capture.proposals, isEmpty);
+      await ending;
+      expect(h.capture.proposals, isEmpty);
+      expect(h.closes, 1);
+      await h.capture.dispose();
+    },
+  );
+
+  test(
+    'a mic-only daemon cannot populate preview, even if it sends a proposal',
+    () async {
+      final h = _Harness();
+      await h.ready(h.capture.start(targetAgent: 'lead'));
+      h.socket.incoming.add('{"type":"provider_ready"}');
+      h.socket.incoming.add('{"type":"proposal","note":"unexpected"}');
+      await Future<void>.delayed(Duration.zero);
+      expect(h.capture.previewEnabled, isFalse);
+      expect(h.capture.proposals, isEmpty);
+      await h.capture.dispose();
+    },
+  );
+
   test('unconfirmed native disposal blocks another passive recorder', () async {
     final h = _Harness()..mic.closeFails = true;
     final other = _Harness();

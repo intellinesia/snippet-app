@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'mobile_kit.dart' show kAndroidLook;
 import 'phone_heads_up.dart';
+import 'phone_notification_list.dart';
 import 'package:flutter/services.dart';
 import 'motion_routes.dart';
 import 'api.dart';
@@ -209,8 +211,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     callTracker.state.addListener(_callChanged);
     visibleNotificationSession.addListener(_visibilityChanged);
-    _revokedSubscription =
-        foregroundNotifications.revoked.listen(_dropRevoked);
+    _revokedSubscription = foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
       if (!mounted) return;
@@ -321,18 +322,29 @@ class _NotificationPopoversState extends State<NotificationPopovers>
         onOpenSession: () => onNotifTap?.call(payload));
   }
 
+  /// The full list is open: the heads-up steps aside so it can't cover the
+  /// list's own header.
+  bool _listOpen = false;
+
   void _showAll() {
     final nav = widget.navigatorKey?.currentState;
     if (nav == null) return;
-    nav.push(AppPageRoute<void>(
+    setState(() => _listOpen = true);
+    nav
+        .push(AppPageRoute<void>(
       builder: (_) => NotificationListPage(
         items: _ordered,
         onOpen: (p) {
           nav.pop();
           _remove(p, open: true);
         },
+        onDismiss: _remove,
+        onClearAll: _clearAll,
       ),
-    ));
+    ))
+        .whenComplete(() {
+      if (mounted) setState(() => _listOpen = false);
+    });
   }
 
   Widget _buildContent(BuildContext context) {
@@ -380,7 +392,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     if (kMobile) {
       // One heads-up at a time over the page bar, system style; newer ones
       // replace it and the rest show as a count.
-      final head = items.firstOrNull;
+      final head = _listOpen ? null : items.firstOrNull;
       final Widget top = call != null
           ? banner
           : AnimatedSwitcher(
@@ -418,7 +430,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
       return Stack(children: [
         Positioned.fill(child: widget.child),
         Positioned(
-          top: MediaQuery.paddingOf(context).top + 6,
+          top: _headsUpTop(context, call != null),
           left: 8,
           right: 8,
           child: top,
@@ -461,12 +473,25 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 /// carrying the banner content.
 class NotificationListPage extends StatelessWidget {
   const NotificationListPage(
-      {super.key, required this.items, required this.onOpen});
+      {super.key,
+      required this.items,
+      required this.onOpen,
+      this.onDismiss,
+      this.onClearAll});
   final List<Map<String, dynamic>> items;
   final void Function(Map<String, dynamic>) onOpen;
+  final void Function(Map<String, dynamic>)? onDismiss;
+  final VoidCallback? onClearAll;
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) {
+      return PhoneNotificationList(
+          items: items,
+          onOpen: onOpen,
+          onDismiss: onDismiss,
+          onClearAll: onClearAll);
+    }
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -489,4 +514,13 @@ class NotificationListPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where the phone's heads-up sits. On an iPhone with the Dynamic Island the
+/// pill grows out of the island itself, over the status bar; elsewhere, and
+/// for a call, it sits just under the status bar.
+double _headsUpTop(BuildContext context, bool call) {
+  final inset = MediaQuery.paddingOf(context).top;
+  if (!call && !kAndroidLook && inset >= 54) return inset - 48;
+  return inset + 6;
 }

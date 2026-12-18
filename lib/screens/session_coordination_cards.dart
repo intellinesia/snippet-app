@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../chat/ask_kit.dart';
+import '../chat/brief_disclosure.dart';
+import '../envelope.dart' show envelopeChild;
 import '../platform.dart';
 import '../transcript_card.dart';
 import '../theme.dart';
@@ -14,6 +16,7 @@ import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
 import '../mochi.dart';
 import '../tap_detector.dart';
+import '../clock.dart';
 import 'lead/lead_state.dart'
     show
         QuietWakeRun,
@@ -27,56 +30,8 @@ import 'lead/lead_state.dart'
         WorkerQuestion,
         WatchEnvelope,
         parseTaskOffer;
-import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
-class CardMarkdownBody extends StatelessWidget {
-  final String body;
-  final bool selectable;
-  const CardMarkdownBody(
-      {super.key, required this.body, this.selectable = true});
-
-  @override
-  Widget build(BuildContext context) {
-    final body = this.body.trim();
-    final text = TranscriptCard.bodyStyle;
-    final sheet = markdownStyle(context).copyWith(
-      p: text,
-      listBullet: text,
-      strong:
-          text.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong)),
-      em: text.copyWith(fontStyle: FontStyle.italic),
-      del: text.copyWith(
-          decoration: TextDecoration.lineThrough, color: AppColors.fg3),
-      a: text.copyWith(color: AppColors.accent),
-      h1: text.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong)),
-      h2: text.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong)),
-      h3: text.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong)),
-      h4: text.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong)),
-      h1Padding: EdgeInsets.zero,
-      h2Padding: EdgeInsets.zero,
-      h3Padding: EdgeInsets.zero,
-      pPadding: EdgeInsets.zero,
-      blockSpacing: 4,
-      listIndent: 16,
-      listBulletPadding: EdgeInsets.only(right: S.s4),
-      blockquote: text.copyWith(color: AppColors.fg2),
-      blockquotePadding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
-      blockquoteDecoration: BoxDecoration(
-          border: Border(left: BorderSide(color: AppColors.border2, width: 2))),
-    );
-    return SizedBox(
-      width: double.infinity,
-      child: MarkdownBody(
-        data: unwrapCodedLinks(body),
-        selectable: selectable,
-        styleSheet: sheet,
-        inlineSyntaxes: refInlineSyntaxes,
-        builders: {'pre': PreBlockBuilder(), ...refBuilders},
-        onTapLink: (_, href, __) => openMarkdownLink(href, context),
-      ),
-    );
-  }
-}
+export '../chat/brief_disclosure.dart' show CardMarkdownBody;
 
 class _ThreadCard extends StatelessWidget {
   final String icon;
@@ -85,6 +40,7 @@ class _ThreadCard extends StatelessWidget {
   final String? title;
   final String? status;
   final String body;
+  final bool discloseBrief;
   final String? reference;
   final String? footer;
 
@@ -97,6 +53,7 @@ class _ThreadCard extends StatelessWidget {
     this.title,
     this.status,
     required this.body,
+    this.discloseBrief = false,
     this.reference,
     this.footer,
     this.agentId,
@@ -210,7 +167,7 @@ class _ThreadCard extends StatelessWidget {
                     if (body.trim().isNotEmpty)
                       Padding(
                         padding: EdgeInsets.only(top: head.isEmpty ? 0 : 3),
-                        child: _PreviewBody(body: body),
+                        child: _body(),
                       ),
                     if (foot.isNotEmpty)
                       Padding(
@@ -268,7 +225,7 @@ class _ThreadCard extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(
                   top: head.isEmpty ? (kMobile ? S.s8 : S.s6) : S.s2),
-              child: _PreviewBody(body: body),
+              child: _body(),
             ),
           if (foot.isNotEmpty)
             Padding(
@@ -283,15 +240,10 @@ class _ThreadCard extends StatelessWidget {
       ),
     );
   }
-}
 
-/// Conversational markdown is shown in full in chat.
-class _PreviewBody extends StatelessWidget {
-  const _PreviewBody({required this.body});
-  final String body;
-
-  @override
-  Widget build(BuildContext context) => CardMarkdownBody(body: body);
+  Widget _body() => discloseBrief
+      ? BriefDisclosure(body: body)
+      : CardMarkdownBody(body: body);
 }
 
 /// The agent id behind a sender label, or null for sessions, you and unknowns.
@@ -372,6 +324,7 @@ class MissionEnvelopeCard extends StatelessWidget {
           : envelope.title,
       status: tag,
       body: envelope.summary,
+      discloseBrief: !envelope.isReport,
     );
   }
 }
@@ -524,6 +477,7 @@ class DirectMessageCard extends StatelessWidget {
         reference: offer.taskId.isEmpty ? null : _short(offer.taskId),
         status: 'Offered',
         body: offer.briefing,
+        discloseBrief: true,
         footer: 'Starts once claimed; the agent can also ask or decline',
       );
     }
@@ -542,7 +496,9 @@ class DirectMessageCard extends StatelessWidget {
       status: message.urgent
           ? (label.isEmpty ? 'Urgent' : '$label, urgent')
           : (label.isNotEmpty ? label : null),
-      body: notice != null ? notice.detail : message.body,
+      body: notice?.handoffBriefs.firstOrNull ?? notice?.detail ?? message.body,
+      discloseBrief:
+          notice?.kind == 'handoff' || message.messageKind == 'handoff_note',
     );
   }
 }
@@ -890,15 +846,45 @@ class AgentMessageCard extends StatelessWidget {
       if (env != null) {
         final sender = outbound ? (me.isEmpty ? 'You' : me) : them;
         final sig = envelopeSignal(env, sender);
-        return SignalRow(
+        final authoredHandoff = env.tag == 'handoff'
+            ? envelopeChild(env.text, 'handoff_brief') ?? ''
+            : '';
+        final brief = switch (env.tag) {
+          'lead_task' || 'task_dispatched' || 'coordination_assignment' =>
+            env.field('scope'),
+          'task_offer' => parseTaskOffer(body)?.briefing ?? '',
+          'handoff' => authoredHandoff.trim().isNotEmpty
+              ? authoredHandoff
+              : env.field('handoff_note').isNotEmpty
+                  ? env.field('handoff_note')
+                  : env.field('note'),
+          _ => '',
+        };
+        final showBrief = BriefDisclosure.isLong(brief);
+        final row = SignalRow(
           icon: sig.icon,
           tone: sig.tone,
           leading: outbound && meKey.isEmpty
               ? null
               : AgentMochi(outbound ? meKey : agentId, size: 20),
           text: sig.text,
-          sub: sig.sub,
+          sub: showBrief
+              ? null
+              : authoredHandoff.trim().isNotEmpty
+                  ? authoredHandoff
+                  : sig.sub,
           time: time,
+        );
+        if (!showBrief) return row;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: BriefDisclosure(body: brief),
+            ),
+          ],
         );
       }
       return _AgentBubble(
@@ -1636,6 +1622,7 @@ class AssignmentCard extends StatelessWidget {
       title: agent.isEmpty ? 'Work assigned here' : 'Assigned to $agent',
       status: 'Assigned',
       body: assignment.scope,
+      discloseBrief: true,
       footer: done.isEmpty ? null : 'Done when: $done',
     );
   }
@@ -1676,9 +1663,7 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
   @override
   Widget build(BuildContext context) {
     final at = turn.at;
-    final time = at == null
-        ? ''
-        : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final time = at == null ? '' : wallClock(at);
     final meta = [
       _where,
       if (time.isNotEmpty) time,

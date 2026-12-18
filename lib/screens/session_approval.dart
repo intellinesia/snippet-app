@@ -341,7 +341,7 @@ class ApprovalBarState extends State<ApprovalBar> {
                 child: Text(reason,
                     style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
               ),
-            if (detail.isNotEmpty) AskCommandPlate(detail),
+            if (detail.isNotEmpty) AskCommandPlate(detail, shell: isShell),
             if (isVault)
               Padding(
                 padding: EdgeInsets.only(top: detail.isEmpty ? 0 : 8),

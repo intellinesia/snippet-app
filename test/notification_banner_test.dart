@@ -82,7 +82,7 @@ void main() {
         expect(r.left, 8);
         expect(r.width, size.width - 16);
         expect(r.top, closeTo(44 + 6, .01));
-        expect(find.text('Lead'), findsOneWidget);
+        expect(find.textContaining('Lead', findRichText: true), findsOneWidget);
         expect(find.text('+4'), findsOneWidget);
         expect(t.getSize(find.byKey(const ValueKey('heads-up-more'))).height,
             greaterThanOrEqualTo(44));
@@ -112,15 +112,15 @@ void main() {
     await _pump(t, _sizes[1], 1);
     // The newest (the ask) shows first; the update waits behind it.
     await t.pump(const Duration(seconds: 4));
-    expect(find.text('Ask'), findsOneWidget);
-    expect(find.text('Info'), findsNothing);
+    expect(find.textContaining('Ask', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Info', findRichText: true), findsNothing);
     await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
-    expect(find.text('Info'), findsNothing, reason: 'expired at 5 s');
-    expect(find.text('Ask'), findsOneWidget);
+    expect(find.textContaining('Info', findRichText: true), findsNothing, reason: 'expired at 5 s');
+    expect(find.textContaining('Ask', findRichText: true), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
     await t.pumpAndSettle();
-    expect(find.text('Ask'), findsNothing);
+    expect(find.textContaining('Ask', findRichText: true), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -132,12 +132,12 @@ void main() {
         .add({'kind': 'done', 'title': 'Right', 'session': 'b', 'url': 'u'});
     await _pump(t, _sizes[1], 1);
     await t.pumpAndSettle();
-    await t.fling(find.text('Right'), const Offset(400, 0), 2000);
+    await t.fling(find.textContaining('Right', findRichText: true), const Offset(400, 0), 2000);
     await t.pumpAndSettle();
-    expect(find.text('Right'), findsNothing);
-    await t.fling(find.text('Left'), const Offset(-400, 0), 2000);
+    expect(find.textContaining('Right', findRichText: true), findsNothing);
+    await t.fling(find.textContaining('Left', findRichText: true), const Offset(-400, 0), 2000);
     await t.pumpAndSettle();
-    expect(find.text('Left'), findsNothing);
+    expect(find.textContaining('Left', findRichText: true), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 }

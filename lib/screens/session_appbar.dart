@@ -1495,33 +1495,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
 
   Widget _deskHeaderBarWith(HarnessState? s, bool running,
       {required bool actions}) {
-    final mc = _isLead;
-    final attention = s == null || running
-        ? null
-        : UserAttention.transcript(
-            status: s.status,
-            events: s.events,
-            asking: s.pendingQuestion != null);
-    // Only a wait on the user earns a pill; the sidebar dot shows working.
-    final live = attention != null && needsUserAttention(attention);
-    final status = !live
-        ? (running ? 'running' : (s?.status ?? 'idle'))
-        : attention.stoppedAtError
-            ? 'failed'
-            : 'needs_you';
+    // Status sits beside the title in the tab, never bare on the strip.
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      if (live) ...[
-        SessionStatusPill(
-            status: status,
-            startedAt: DateTime.tryParse(s?.turnStartedAt ?? '')),
-        Container(
-            width: 1,
-            height: 18,
-            margin: const EdgeInsets.symmetric(horizontal: 8),
-            color: AppColors.lineStrong),
-      ],
       // Sessions keep their tools in the pane row and the "/" menu.
-      if (actions && mc) _mcHeaderActions(s),
+      if (actions && _isLead) _mcHeaderActions(s),
     ]);
   }
 

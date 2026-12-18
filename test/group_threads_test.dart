@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/reply_focus.dart';
+import 'package:snippet/chat/inline_refs.dart' show MentionPill;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -256,13 +258,11 @@ void main() {
         findsOneWidget,
       );
 
-      final body = tester.widgetList<Text>(find.byType(Text)).firstWhere(
-            (t) => t.textSpan?.toPlainText().contains('@fable') ?? false,
-          );
-      final mention = _findSpan(body.textSpan!, '@fable');
-      expect(mention, isNotNull);
-      expect(mention!.style?.color, AppColors.fg1);
-      expect(mention.style?.fontWeight, weightFor(FontWeight.w500));
+      // A mention reads as a soft pill in the accent ink.
+      final pill = tester
+          .widgetList<MentionPill>(find.byType(MentionPill))
+          .where((p) => p.name == '@fable');
+      expect(pill, hasLength(1));
       debugDefaultTargetPlatformOverride = null;
     });
 
@@ -424,19 +424,27 @@ void main() {
           findsOneWidget);
       expect(find.byType(GroupPostHeader), findsOneWidget);
       expect(find.text('Show more'), findsNothing);
-      expect(find.text('Thanks @argon'), findsOneWidget);
+      expect(find.textContaining('Thanks ', findRichText: true), findsWidgets);
+      expect(
+          tester
+              .widgetList<MentionPill>(find.byType(MentionPill))
+              .map((p) => p.name),
+          contains('@argon'));
       expect(find.textContaining('Replied by Argon · Seen by Fable'),
           findsNothing);
-      // Variant C: no ticks; "Seen by" under your last bubble instead.
+      // No ticks; the faces of who read it sit under your last bubble.
       expect(
         find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.label == 'Delivered to all recipients'),
         findsNothing,
       );
-      expect(find.textContaining('Seen by'), findsOneWidget);
+      expect(find.textContaining('Seen by'), findsNothing);
+      final seen = tester.widget<SeenFaces>(find.byType(SeenFaces));
+      expect(seen.names, contains('Fable'));
 
-      await tester.longPress(find.text('Thanks @argon'));
+      await tester
+          .longPress(find.textContaining('Thanks ', findRichText: true).first);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -938,17 +946,6 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   });
-}
-
-InlineSpan? _findSpan(InlineSpan span, String needle) {
-  if (span is TextSpan) {
-    if ((span.text ?? '').contains(needle)) return span;
-    for (final c in span.children ?? const <InlineSpan>[]) {
-      final hit = _findSpan(c, needle);
-      if (hit != null) return hit;
-    }
-  }
-  return null;
 }
 
 class _GroupClient extends DaemonClient {

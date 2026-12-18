@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../voice_rooms/passive_settings.dart';
 import '../widgets.dart';
 import 'shell_nav.dart';
+import '../clock.dart';
 
 String _lengthLabel(int seconds) =>
     seconds % 60 == 0 ? '${seconds ~/ 60} min' : '$seconds s';
@@ -151,8 +152,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
         }, done: redact ? 'Recording redacted' : 'Recording deleted'),
       );
 
-  static String _clock(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  static String _clock(DateTime t) => wallClock(t);
 
   static String _when(int ms) {
     final t = DateTime.fromMillisecondsSinceEpoch(ms);

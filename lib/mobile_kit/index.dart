@@ -242,9 +242,11 @@ class MkIndexComposer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget circle(Widget icon, {bool primary = false}) => Container(
-          width: 40,
-          height: 40,
+    Widget circle(Widget icon, {bool primary = false, Key? faceKey}) =>
+        Container(
+          key: faceKey,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
             color: primary ? AppColors.fg1 : AppColors.surface3,
             shape: BoxShape.circle,
@@ -271,7 +273,8 @@ class MkIndexComposer extends StatelessWidget {
                 border: Border.all(color: MK.hairline),
               ),
               child: Row(children: [
-                circle(AppIcon('plus', size: 20, color: AppColors.fg1)),
+                circle(AppIcon('plus', size: 18, color: AppColors.fg1),
+                    faceKey: const ValueKey('mk-index-plus-face')),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(hint,
@@ -279,10 +282,12 @@ class MkIndexComposer extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: sans(16, color: AppColors.fg2)),
                 ),
-                circle(AppIcon('mic', size: 18, color: AppColors.fg2)),
+                circle(AppIcon('mic', size: 16, color: AppColors.fg2),
+                    faceKey: const ValueKey('mk-index-mic-face')),
                 const SizedBox(width: 8),
-                circle(AppIcon('send', size: 18, color: AppColors.bg),
-                    primary: true),
+                circle(AppIcon('send', size: 16, color: AppColors.bg),
+                    primary: true,
+                    faceKey: const ValueKey('mk-index-send-face')),
               ]),
             ),
           ),

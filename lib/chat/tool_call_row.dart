@@ -38,8 +38,12 @@ class ToolCallRow extends StatelessWidget {
     if (step.running) {
       return Spinner(size: 13, color: AppColors.fg2);
     }
+    if (step.skipped) {
+      return AppIcon('minus', size: 13, color: AppColors.fg3);
+    }
     if (stepFailed(step)) {
-      return AppIcon('x', size: 13, color: AppColors.fg3);
+      return AppIcon('x',
+          size: 13, color: kMobile ? AppColors.danger : AppColors.fg3);
     }
     if (step.result != null) {
       return AppIcon('check', size: 13, color: AppColors.fg3);
@@ -277,7 +281,13 @@ class ToolCallSubRow extends StatelessWidget {
   }
 }
 
-String toolGroupSummary(List<ToolStep> steps, {required bool running}) {
+/// [article] reads one of a kind as "a file" rather than "1 file", as the
+/// phone's quiet line does.
+String toolGroupSummary(List<ToolStep> all,
+    {required bool running, bool article = false}) {
+  // A skip did no work, so it counts toward nothing.
+  final steps = all.where((s) => !s.skipped).toList();
+  if (steps.isEmpty && all.isNotEmpty) return skippedSummary(all);
   final commands = steps.where((s) => toolBaseName(s.tool) == 'bash').length;
   final reads = steps
       .where((s) => switch (toolBaseName(s.tool)) {
@@ -298,18 +308,44 @@ String toolGroupSummary(List<ToolStep> steps, {required bool running}) {
   final edits =
       steps.where((s) => toolBaseName(s.tool) == 'change_files').length;
   final other = steps.length - commands - reads - searches - edits;
-  String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
-  final parts = <String>[
+  String plural(int n, String one, String many) =>
+      n == 1 && article ? 'a $one' : '$n ${n == 1 ? one : many}';
+  String kindOf(ToolStep s) => switch (toolBaseName(s.tool)) {
+        'bash' => 'cmd',
+        'change_files' => 'edit',
+        'read_file' || 'view_file' || 'list_dir' || 'view_image' => 'read',
+        'search_content' ||
+        'grep_search' ||
+        'find_by_name' ||
+        'glob' =>
+          'search',
+        _ => 'other',
+      };
+  final byKind = <String, String>{
     if (commands > 0)
-      '${running ? 'Running' : 'Ran'} ${plural(commands, 'command', 'commands')}',
+      'cmd':
+          '${running ? 'Running' : 'Ran'} ${plural(commands, 'command', 'commands')}',
     if (edits > 0)
-      '${running ? 'Editing' : 'Edited'} ${plural(edits, 'file', 'files')}',
+      'edit':
+          '${running ? 'Editing' : 'Edited'} ${plural(edits, 'file', 'files')}',
     if (reads > 0)
-      '${running ? 'Reading' : 'Read'} ${plural(reads, 'file', 'files')}',
+      'read':
+          '${running ? 'Reading' : 'Read'} ${plural(reads, 'file', 'files')}',
     if (searches > 0)
-      '${running ? 'Searching' : 'Searched'} ${plural(searches, 'place', 'places')}',
+      'search': article && searches == 1
+          ? (running ? 'Searching the code' : 'Searched the code')
+          : '${running ? 'Searching' : 'Searched'} ${plural(searches, 'place', 'places')}',
     if (other > 0)
-      '${running ? 'Using' : 'Used'} ${plural(other, 'tool', 'tools')}',
+      'other':
+          '${running ? 'Using' : 'Used'} ${plural(other, 'tool', 'tools')}',
+  };
+  // The phone sentence follows the order the work happened in.
+  final order = article
+      ? <String>{for (final s in steps) kindOf(s)}.toList()
+      : const ['cmd', 'edit', 'read', 'search', 'other'];
+  final parts = <String>[
+    for (final k in order)
+      if (byKind[k] != null) byKind[k]!,
   ];
   if (parts.isEmpty) return running ? 'Running tools' : 'No tool calls';
   String lowerFirst(String s) =>

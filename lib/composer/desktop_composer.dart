@@ -7,6 +7,7 @@ import '../desk_attention.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
+import '../text_size.dart';
 import 'slash_menu.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
@@ -21,10 +22,6 @@ BoxDecoration _cardDecoration(
     BoxDecoration(
       color: AppColors.surface1,
       borderRadius: BorderRadius.circular(R.of(radius ?? _kCardRadius)),
-      border: Border.all(
-          // Focus stays ringless by design: one firm resting edge.
-          color: hairline ? AppColors.border2 : Colors.transparent,
-          width: AppColors.hairline),
     );
 
 String deskEffortLabel(String effort) => switch (effort) {
@@ -66,10 +63,10 @@ class _DeskTonalChipState extends State<DeskTonalChip> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: SizedBox(
-          height: 28,
+          height: scaledChrome(context, 28),
           child: Center(
             child: Container(
-              height: 26,
+              height: scaledChrome(context, 26),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
@@ -137,8 +134,9 @@ class _DeskButtonState extends State<DeskButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          width: widget.size,
-          height: widget.size ?? widget.height,
+          width:
+              widget.size == null ? null : scaledChrome(context, widget.size!),
+          height: scaledChrome(context, widget.size ?? widget.height),
           padding: widget.padding,
           // A bare alignment would stretch a sizeless button to the full row.
           alignment: widget.size == null ? null : Alignment.center,
@@ -493,7 +491,7 @@ class DeskComposerCard extends StatelessWidget {
               _desktopComposerField(field),
               const SizedBox(height: 10),
               SizedBox(
-                height: 28,
+                height: scaledChrome(context, 28),
                 child: Row(children: [
                   if (attach != null) ...[attach!, const SizedBox(width: 8)],
                   Expanded(
@@ -608,7 +606,7 @@ class DeskRecipientChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 26,
+        height: scaledChrome(context, 26),
         padding: const EdgeInsets.fromLTRB(5, 0, 5, 0),
         decoration: BoxDecoration(
           color: Raised.fill,
@@ -638,8 +636,8 @@ class DeskRecipientChip extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           SizedBox(
-            width: 24,
-            height: 24,
+            width: scaledChrome(context, 24),
+            height: scaledChrome(context, 24),
             child: TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onClear,

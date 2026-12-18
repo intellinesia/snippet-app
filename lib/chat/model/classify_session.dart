@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
 import '../../needs_you.dart' show modelErrorIsLatest;
@@ -35,6 +36,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
   // closed by the next visible row or the end of events.
   Map<String, dynamic>? pending;
   String? pendingKey;
+  int? pendingIdx;
   final run = <RunEntry>[];
   String? runStartKey;
   int? runFirst;
@@ -117,29 +119,14 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
   final quietWakes = quietWakeRuns(events);
   final staleStalls = supersededStalls(events);
 
-  // tool_call -> tool_result pairing by tool name, first in first out. A
-  // result right after its call stays unpaired and joins through `pending`.
-  final resultOf = <int, int>{};
-  final pairedResults = <int>{};
-  {
-    final open = <String, List<int>>{};
-    for (var i = 0; i < events.length; i++) {
-      final kind = events[i]['kind'];
-      final name = _s(events[i]['tool_name']);
-      if (kind == 'tool_call') {
-        (open[name] ??= []).add(i);
-      } else if (kind == 'tool_result') {
-        final waiting = open[name];
-        if (waiting != null && waiting.isNotEmpty) {
-          final call = waiting.removeAt(0);
-          if (i > call + 1) {
-            resultOf[call] = i;
-            pairedResults.add(i);
-          }
-        }
-      }
-    }
-  }
+  // tool_call -> tool_result pairing. A result right after its call stays
+  // out of [resultOf] and joins through `pending`.
+  final pairs = pairToolEvents(events);
+  final resultOf = {
+    for (final p in pairs.entries)
+      if (p.value > p.key + 1) p.key: p.value,
+  };
+  final pairedResults = resultOf.values.toSet();
 
   for (var idx = 0; idx < events.length; idx++) {
     curIdx = idx;
@@ -159,6 +146,8 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (isSpeakTool(name)) {
           final args = e['arguments'];
           final spoken = args is Map ? _s(args['text']).trim() : '';
+          // A skipped speak was never said, so its text never shows.
+          if (callSkipped(events, pairs, idx)) break;
           if (spoken.isNotEmpty) {
             add(SpeakItem(key, idx,
                 text: spoken,
@@ -190,8 +179,12 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         }
         pending = e;
         pendingKey = abs;
+        pendingIdx = idx;
       case 'tool_result':
         if (pairedResults.contains(idx)) break;
+        // Only the call the pair map gives this result may take it; any
+        // other result is an orphan and leaves the pending call open.
+        if (pending != null && pairs[pendingIdx] != idx) flushPending(key);
         final p = pending;
         final shared =
             _sharedArtifact(key, idx, _s((p ?? e)['tool_name']), e['result']);
@@ -254,7 +247,10 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         for (var j = idx - 1; j >= 0; j--) {
           final jk = _s(events[j]['kind']);
           if (jk == 'user_input' || jk == 'steer') break;
-          if (jk == 'tool_call' && isSpeakTool(_s(events[j]['tool_name']))) {
+          // Skipped speech was never said, so a matching reply stays.
+          if (jk == 'tool_call' &&
+              isSpeakTool(_s(events[j]['tool_name'])) &&
+              !callSkipped(events, pairs, j)) {
             final args = events[j]['arguments'];
             final spoken = args is Map ? _s(args['text']).trim() : '';
             if (spoken.isNotEmpty) {
@@ -648,7 +644,7 @@ String? decisionDenialLine(Map<String, dynamic> e) {
   var time = '';
   if (at > 0) {
     final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000).toLocal();
-    time = '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+    time = wallClock(dt);
   }
   final rawSummary = _s(e['summary']).trim();
   final summary = rawSummary.isEmpty

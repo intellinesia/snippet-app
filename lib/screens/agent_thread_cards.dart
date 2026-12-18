@@ -30,6 +30,7 @@ import 'presented_file_card.dart';
 import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
+import '../clock.dart';
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -656,6 +657,7 @@ Widget _approvalCard(CoordinationEvent e, Map<dynamic, dynamic> approval) {
     from: from,
     code: parsed.shownCommand,
     secrets: parsed.secrets,
+    shell: isCommand,
   );
 }
 
@@ -665,6 +667,7 @@ Widget _approvalSegments({
   required String from,
   required String code,
   List<String> secrets = const [],
+  bool shell = false,
   Widget? trailing,
   List<Widget> extra = const [],
 }) {
@@ -702,7 +705,8 @@ Widget _approvalSegments({
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (first.isNotEmpty) AskCommandPlate(code, maxLines: 3),
+            if (first.isNotEmpty)
+              AskCommandPlate(code, maxLines: 3, shell: shell),
             if (secrets.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -1148,12 +1152,25 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
     };
   }
 
-  static Map<String, dynamic>? _resultFor(String status) =>
-      switch (status.toLowerCase()) {
-        'running' || 'pending' || 'in_progress' => null,
-        'error' || 'failed' => const {'status': 'error'},
-        _ => const {'status': 'ok'},
-      };
+  static Map<String, dynamic>? _resultFor(Map item) {
+    final status = (item['status'] ?? '').toString().trim().toLowerCase();
+    // Keep error.code: a policy_rejected item is a skip, not a failure.
+    final err = item['error'];
+    final code = (err is Map ? err['code'] : item['error_code'] ?? item['code'])
+        ?.toString();
+    final message = err is Map ? err['message']?.toString() : null;
+    final error = {
+      'status': 'error',
+      if (code != null && code.isNotEmpty)
+        'error': {'code': code, if (message != null) 'message': message},
+    };
+    return switch (status) {
+      'running' || 'pending' || 'in_progress' => null,
+      _ when code == 'policy_rejected' => error,
+      'error' || 'failed' => error,
+      _ => const {'status': 'ok'},
+    };
+  }
 
   static String _displayActor(String raw) {
     final trimmed = raw.trim();
@@ -1169,13 +1186,15 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
     List<Map<dynamic, dynamic>> items,
     String agentId, {
     required int failures,
+    Set<int> skipped = const {},
   }) {
     var edited = 0;
     var ran = 0;
     var read = 0;
     var searched = 0;
     var other = 0;
-    for (final item in items) {
+    for (final (i, item) in items.indexed) {
+      if (skipped.contains(i)) continue;
       final name = toolBaseName('${item['name'] ?? 'tool'}'.trim());
       switch (name) {
         case 'change_files':
@@ -1206,36 +1225,45 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
         'ran $other ${(edited + ran + read + searched) > 0 ? 'other ' : ''}${other == 1 ? 'tool' : 'tools'}',
     ];
     final actor = _displayActor(agentId);
-    final count = items.length;
-    final base = parts.isEmpty
-        ? '$actor ran $count tool ${count == 1 ? 'call' : 'calls'}'
-        : '$actor ${parts.join(', ')}';
-    return failures > 0 ? '$base \u00b7 $failures failed' : base;
+    final count = items.length - skipped.length;
+    final n = skipped.length;
+    final base = parts.isNotEmpty
+        ? '$actor ${parts.join(', ')}'
+        : count > 0
+            ? '$actor ran $count tool ${count == 1 ? 'call' : 'calls'}'
+            : '$actor skipped $n tool ${n == 1 ? 'call' : 'calls'}';
+    return [
+      base,
+      if (n > 0 && count > 0) '$n skipped',
+      if (failures > 0) '$failures failed',
+    ].join(' \u00b7 ');
   }
 
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
     var failures = 0;
+    final skipped = <int>{};
     final rows = <Widget>[];
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
       final name = (item['name'] ?? 'tool').toString().trim();
       final summary = (item['summary'] ?? '').toString().trim();
-      final status = (item['status'] ?? '').toString().trim();
-      final res = _resultFor(status);
-      if (res != null && res['status'] == 'error') failures++;
+      final step = ToolStep(
+          tool: name.isEmpty ? 'tool' : name,
+          args: _argsFor(name, summary),
+          result: _resultFor(item));
+      if (step.failed) failures++;
+      if (step.skipped) skipped.add(i);
       rows.add(DenseToolRow(
-        ToolStep(
-            tool: name.isEmpty ? 'tool' : name,
-            args: _argsFor(name, summary),
-            result: res),
+        step,
         key: ValueKey('agent-tool-$i-$name'),
         open: false,
         onOpenChanged: (_) {},
       ));
     }
-    final summaryText = _summaryLine(items, widget.agentId, failures: failures);
+    final summaryText = _summaryLine(items, widget.agentId,
+        failures: failures, skipped: skipped);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1379,6 +1407,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         title: isCommand ? 'Ran a command' : line,
         from: from,
         code: isCommand ? parsed.shownCommand : '',
+        shell: isCommand,
       );
     }
     final taskId = _s('task_id');
@@ -1397,9 +1426,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
       final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
-      final time = at == null
-          ? ''
-          : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+      final time = at == null ? '' : wallClock(at);
       final actor = widget.agentId.isNotEmpty
           ? widget.agentId
           : widget.event.actorId.trim();
@@ -1420,7 +1447,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
             children: [
               if (parsed.shownCommand.isNotEmpty)
                 AskCommandPlate(parsed.shownCommand,
-                    maxLines: multiline ? 8 : 3),
+                    maxLines: multiline ? 8 : 3, shell: isCommand),
               if (reason.isNotEmpty || context_.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(
@@ -1470,9 +1497,13 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           GroupedCardBody(
             child: multiline
                 ? ApprovalCode(code: parsed.shownCommand, collapsedLines: 4)
-                : SelectableText(parsed.shownCommand,
-                    maxLines: 3,
-                    style: codeMono(kMobile ? 13 : 12, color: AppColors.fg1)),
+                : isCommand
+                    ? SelectableText.rich(calmShellSpan(parsed.shownCommand,
+                        size: kMobile ? 13 : 12, height: 1.6))
+                    : SelectableText(parsed.shownCommand,
+                        maxLines: 3,
+                        style:
+                            codeMono(kMobile ? 13 : 12, color: AppColors.fg1)),
           ),
         if (reason.isNotEmpty || context_.isNotEmpty)
           GroupedCardBody(

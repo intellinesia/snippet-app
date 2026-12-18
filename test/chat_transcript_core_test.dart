@@ -114,7 +114,7 @@ void main() {
     expect(d.color, SoftBubble.mineFill);
     expect(d.borderRadius, SoftBubble.radius(mine: true));
     expect(d.border, isNull);
-    expect(c.padding, const EdgeInsets.symmetric(horizontal: 14, vertical: 9));
+    expect(c.padding, const EdgeInsets.symmetric(horizontal: 15, vertical: 10));
     expect(t.getSize(box.first).width, userBubbleCap(720));
   });
 

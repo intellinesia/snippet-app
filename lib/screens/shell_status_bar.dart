@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../solar_icons.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
+import '../clock.dart';
 
 class ShellUsageItem {
   const ShellUsageItem({
@@ -144,7 +145,7 @@ String _percentText(double usedPercent) =>
 
 String _clockText(DateTime at) {
   final local = at.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  return wallClock(local);
 }
 
 class _UsageMeter extends StatelessWidget {

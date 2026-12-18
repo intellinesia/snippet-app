@@ -10,6 +10,7 @@ import '../swr.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'usage.dart';
+import '../clock.dart';
 
 enum _Range { day, week, month, all }
 
@@ -117,7 +118,7 @@ Future<_Series> _loadSeries(DaemonClient client, _Range range) async {
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
-String _hour(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:00';
+String _hour(DateTime d) => wallClock(DateTime(d.year, d.month, d.day, d.hour));
 
 List<Color> get _palette => [
       AppColors.accent,

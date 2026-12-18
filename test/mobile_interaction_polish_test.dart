@@ -92,11 +92,11 @@ Finder get _input => find.byKey(const ValueKey('mk-search-input'));
 Finder get _close => find.byKey(const ValueKey('mk-search-close'));
 Finder get _clear => find.byKey(const ValueKey('mk-search-clear'));
 
-bool _focused(WidgetTester t) =>
-    t.widget<EditableText>(
+bool _focused(WidgetTester t) => t
+    .widget<EditableText>(
         find.descendant(of: _input, matching: find.byType(EditableText)))
-        .focusNode
-        .hasFocus;
+    .focusNode
+    .hasFocus;
 
 Finder _chip(String label) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
@@ -110,6 +110,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  group('control sizing', () {
+    testWidgets('kit icon buttons use smaller faces inside full targets',
+        (t) async {
+      await _pump(t,
+          Center(child: MkIconButton(icon: 'plus', label: 'Add', onTap: () {})),
+          platform: TargetPlatform.iOS);
+      expect(t.getSize(find.byType(MkIconButton)), const Size(44, 44));
+      expect(
+          t.getSize(find.descendant(
+              of: find.byType(MkIconButton), matching: find.byType(MkGlass))),
+          const Size(36, 36));
+      final iosIcon = t.widget<AppIcon>(find.byType(AppIcon));
+      expect(iosIcon.size, 19);
+
+      await _pump(t,
+          Center(child: MkIconButton(icon: 'plus', label: 'Add', onTap: () {})),
+          platform: TargetPlatform.android);
+      expect(t.getSize(find.byType(MkIconButton)), const Size(48, 48));
+      final androidIcon = t.widget<AppIcon>(find.byType(AppIcon));
+      expect(androidIcon.size, 20);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
 
   group('search mode', () {
     testWidgets('replaces the compact header, autofocuses, keeps the chips',
@@ -209,8 +233,7 @@ void main() {
       await t.enterText(_input, 'rag');
       await _settle(t);
       debugDefaultTargetPlatformOverride = null;
-      final header =
-          t.getRect(find.byKey(const ValueKey('mk-search-header')));
+      final header = t.getRect(find.byKey(const ValueKey('mk-search-header')));
       // Search row plus chips: well under the old title+field+chips stack.
       expect(header.bottom, lessThan(40 + kMkSearchBarHeight + 64));
       final first = t.getRect(find.text('RAG film cut 0'));
@@ -375,8 +398,8 @@ void main() {
       expect(title.center.dx, moreOrLessEquals(_w / 2, epsilon: 2));
       // Centred in the room under the filters, not hugging them.
       expect(title.top, greaterThan(300));
-      expect(find.text('Press and hold an agent to pin it here.'),
-          findsOneWidget);
+      expect(
+          find.text('Press and hold an agent to pin it here.'), findsOneWidget);
     });
 
     testWidgets('Sessions filter empty names the filter', (t) async {
@@ -453,11 +476,18 @@ void main() {
       final create = find.byKey(const ValueKey('new-canvas-create'));
       final cancel = find.byKey(const ValueKey('new-canvas-cancel'));
       expect(name, findsOneWidget);
-      // Field, Create and Cancel all sit above the keyboard.
+      // Field, compact Create and quiet Cancel all sit above the keyboard.
       expect(t.getRect(cancel).bottom, lessThanOrEqualTo(_h - _kb));
-      expect(t.getRect(create).width, greaterThan(_w - 64));
-      expect(t.getRect(create).height, greaterThanOrEqualTo(48));
-      expect(t.getRect(cancel).height, greaterThanOrEqualTo(48));
+      expect(t.getRect(create).width, lessThan(220));
+      expect(t.getRect(create).width, greaterThan(100));
+      expect(t.getRect(create).height, 48);
+      expect(t.getRect(cancel).height, 48);
+      expect(t.getRect(create).top, t.getRect(cancel).top);
+      expect(
+          find.descendant(
+              of: find.byType(NewCanvasSheet),
+              matching: find.byType(MkBigButton)),
+          findsNothing);
       // Starts empty with the default as hint, so typing does not fight it.
       expect(t.widget<TextField>(name).controller!.text, isEmpty);
       await t.tap(create);

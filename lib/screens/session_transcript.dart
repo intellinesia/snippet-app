@@ -889,7 +889,7 @@ class _PhoneDayLine extends StatelessWidget {
             : days < 7
                 ? week[at.weekday - 1]
                 : '${at.day} ${months[at.month - 1]}';
-    final time = '${at.hour}:${at.minute.toString().padLeft(2, '0')}';
+    final time = wallClock(at);
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Center(

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat/brief_disclosure.dart';
 import 'chat/ledger_line.dart';
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
@@ -153,7 +154,7 @@ class WorkLine extends StatelessWidget {
 
 /// Steps that only look something up; a run of them folds into one group row.
 bool isLookupStep(ToolStep s) =>
-    const {StepKind.search, StepKind.read}.contains(stepKind(s));
+    !s.skipped && const {StepKind.search, StepKind.read}.contains(stepKind(s));
 
 const double _rowGap = 2;
 
@@ -504,10 +505,13 @@ class _TerminalBlockState extends State<TerminalBlock> {
     final a = step.args is Map ? step.args as Map : const {};
     final d = step.data;
     final cmd = _clean(a['command'] ?? d?['command']);
-    final stdout = _clean(step.stdout);
+    var stdout = _clean(step.stdout);
     var stderr = _clean(d?['stderr']);
     final err = step.result is Map ? (step.result as Map)['error'] : null;
-    if (err is Map && step.failed && stderr.isEmpty && stdout.isEmpty) {
+    if (step.skipped) {
+      stdout = '';
+      stderr = step.skippedMessage ?? '';
+    } else if (err is Map && step.failed && stderr.isEmpty && stdout.isEmpty) {
       stderr = _clean(err['message']);
     }
     final base = codeMono(_size, height: _lineHeight, color: AppColors.fg3);
@@ -541,10 +545,12 @@ class _TerminalBlockState extends State<TerminalBlock> {
     final exit = step.exitCode;
     final (String, bool)? badge = step.running
         ? null
-        : exit != null
-            // Exit 0 is the default; only another code is worth a word.
-            ? (exit == 0 ? null : ('exit $exit', true))
-            : (step.failed ? ('failed', true) : null);
+        : step.skipped
+            ? ('skipped', false)
+            : exit != null
+                // Exit 0 is the default; only another code is worth a word.
+                ? (exit == 0 ? null : ('exit $exit', true))
+                : (step.failed ? ('failed', true) : null);
     final fill =
         widget.fill ?? (kMobile ? AppColors.surface1 : AppColors.surface2);
     return Container(
@@ -892,44 +898,41 @@ class PhoneFoldLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The quiet sentence: no failure call-outs, as on the desktop pill.
-    final summary = describeWork(steps).text;
-    final time = running ? null : (took ?? stepsDuration(steps));
-    final meta = [
-      if (running) '${steps.length} steps',
-      if (time != null) formatWorkDuration(time),
-    ].join(' \u00b7 ');
+    // One plain grey sentence of what the run did ("Read 2 files, ran a
+    // command"), then a chevron; a run that ended on a failure adds one
+    // quiet red word.
+    final work = describeWork(steps);
+    final summary = steps.length == 1 && !running
+        ? toolSentence(steps.first)
+        : toolGroupSummary(steps, running: running, article: true);
+    final failed = !running && work.failed;
     return Semantics(
       button: true,
       expanded: open,
-      label: [summary, meta].where((e) => e.isNotEmpty).join(', '),
+      label: [summary, if (failed) 'failed'].join(', '),
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
-          height: 44,
+          height: 36,
           child: Row(children: [
-            SizedBox(
-              width: 16,
-              child: running
-                  ? const MkMorph(size: 13)
-                  : AppIcon('layers', size: 15, color: AppColors.fg3),
-            ),
-            const SizedBox(width: 10),
+            if (running) ...[
+              const SizedBox(width: 16, child: MkMorph(size: 13)),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: Text(summary,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(13.5, color: AppColors.fg2)),
+                  style: sans(14.5,
+                      color: running ? AppColors.fg2 : AppColors.fg3)),
             ),
-            if (meta.isNotEmpty)
-              Text('  $meta',
-                  maxLines: 1,
-                  style: sans(13, color: AppColors.fg3, tabular: true)),
-            const SizedBox(width: 6),
-            DisclosureChevron(
-                open: open, down: true, size: 14, color: AppColors.fg3),
+            if (failed)
+              Text('  ${work.outcome ?? 'failed'}',
+                  maxLines: 1, style: sans(14, color: AppColors.danger)),
+            const SizedBox(width: 4),
+            DisclosureChevron(open: open, size: 14, color: AppColors.fg3),
           ]),
         ),
       ),
@@ -954,7 +957,10 @@ class QuietStepLine extends StatelessWidget {
       Expanded(
         child: Text.rich(
           TextSpan(children: [
-            TextSpan(text: toolVerb(step.tool, running: false)),
+            TextSpan(
+                text: step.skipped
+                    ? skippedTitle(step)
+                    : toolVerb(step.tool, running: false)),
             if (target.isNotEmpty) ...[
               const TextSpan(text: '  '),
               TextSpan(text: target, style: mono(12.5, color: AppColors.fg2)),
@@ -965,6 +971,11 @@ class QuietStepLine extends StatelessWidget {
           style: sans(13.5, color: step.failed ? AppColors.fg2 : AppColors.fg3),
         ),
       ),
+      // A failed step says so in one quiet red word, nothing louder.
+      if (stepFailed(step)) ...[
+        const SizedBox(width: 8),
+        Text('failed', style: sans(12.5, color: AppColors.danger)),
+      ],
     ]);
   }
 }
@@ -1549,7 +1560,9 @@ class HandoffNotice extends StatelessWidget {
     Theme.of(context);
     final from = '${event['from'] ?? ''}'.trim();
     final to = '${event['to'] ?? ''}'.trim();
-    final note = '${event['note'] ?? ''}'.trim();
+    final rawNote = '${event['note'] ?? ''}';
+    final note = rawNote.trim();
+    final showBrief = BriefDisclosure.isLong(rawNote);
     final by = '${event['by'] ?? ''}'.trim();
     final pending = event['pending'] == true;
     return AgentNamesBuilder(builder: (context, names) {
@@ -1569,8 +1582,8 @@ class HandoffNotice extends StatelessWidget {
       final who =
           [if (byLabel.isNotEmpty) byLabel, if (time != null) time].join(', ');
       final quote = [
-        if (note.isNotEmpty) '"$note"',
-        if (who.isNotEmpty) '${note.isEmpty ? '' : '\u00b7 '}$who',
+        if (note.isNotEmpty && !showBrief) '"$note"',
+        if (who.isNotEmpty) '${note.isEmpty || showBrief ? '' : '\u00b7 '}$who',
       ].join(' ');
       final line = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
       final rule =
@@ -1601,6 +1614,11 @@ class HandoffNotice extends StatelessWidget {
             ),
             rule,
           ]),
+          if (showBrief)
+            Padding(
+              padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
+              child: BriefDisclosure(body: rawNote),
+            ),
           if (quote.isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: S.s4),

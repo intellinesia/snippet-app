@@ -101,8 +101,9 @@ void main() {
     expect(close.width, greaterThanOrEqualTo(28));
     expect(close.height, greaterThanOrEqualTo(28));
 
-    expect(find.byKey(const Key('settings-esc-hint')), findsOneWidget);
-    expect(find.text('Esc'), findsOneWidget);
+    // No Esc label: the key still closes the window, the cross is enough.
+    expect(find.byKey(const Key('settings-esc-hint')), findsNothing);
+    expect(find.text('Esc'), findsNothing);
 
     final alpha = _barrierAlpha(t);
     debugPrint('barrier alpha dark=$alpha');

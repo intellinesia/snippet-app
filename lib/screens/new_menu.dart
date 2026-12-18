@@ -4,6 +4,7 @@ import '../mobile_kit.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../tap_detector.dart';
 
 enum _NewAction { session, agent, group, shell, task }
 
@@ -131,55 +132,139 @@ class _NewSheetBody extends StatelessWidget {
   const _NewSheetBody({required this.rows});
   final List<(_NewAction, String, String)> rows;
 
+  static const _lines = {
+    _NewAction.session: 'Pick a project, agent and model',
+    _NewAction.agent: 'A specialist with its own model and memory',
+    _NewAction.group: 'Several agents in one conversation',
+    _NewAction.task: 'Hand Lead something to get done',
+  };
+
   @override
   Widget build(BuildContext context) {
     void pick(_NewAction v) => Navigator.of(context).pop(v);
-    final scaler = MediaQuery.textScalerOf(context);
-    return LayoutBuilder(builder: (context, c) {
-      // Large text stacks every tile's icon above its label, so no action name
-      // is cut short; one tile deciding alone would make a ragged grid.
-      final tileW = (c.maxWidth - 8) / 2;
-      double widest(String l) => (TextPainter(
-            text: TextSpan(text: l, style: MkSheetTile.labelStyle),
-            textDirection: TextDirection.ltr,
-            textScaler: scaler,
-            maxLines: 1,
-          )..layout())
-              .width;
-      final stacked =
-          rows.any((r) => widest(r.$3) > tileW - MkSheetTile.inlineChrome);
-      Widget tile((_NewAction, String, String) r) => MkSheetTile(
-          key: ValueKey('new-sheet-${r.$1.name}'),
-          icon: r.$2,
-          label: r.$3,
-          wrap: true,
-          stacked: stacked,
-          onTap: () => pick(r.$1));
-      return SingleChildScrollView(
+    // One calm list: an icon tile, the name, and one line on what it makes.
+    // At very large text the sheet stops at 85% of the screen and scrolls.
+    final cap = MediaQuery.sizeOf(context).height * 0.85 - 170;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: cap),
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < rows.length; i += 2)
-              Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-                // Both tiles in a row take the taller one's height.
-                child: IntrinsicHeight(
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: tile(rows[i])),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: i + 1 < rows.length
-                                ? tile(rows[i + 1])
-                                : const SizedBox()),
-                      ]),
-                ),
-              ),
+            for (final r in rows)
+              _NewRow(
+                  key: ValueKey('new-sheet-${r.$1.name}'),
+                  icon: r.$2,
+                  label: r.$3,
+                  line: _lines[r.$1] ?? '',
+                  onTap: () => pick(r.$1)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NewRow extends StatelessWidget {
+  const _NewRow(
+      {super.key,
+      required this.icon,
+      required this.label,
+      required this.line,
+      required this.onTap});
+  final String icon, label, line;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                      color: AppColors.surface2,
+                      borderRadius: BorderRadius.circular(13)),
+                  child: Center(
+                      child: AppIcon(icon, size: 20, color: AppColors.fg1)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(label,
+                            style:
+                                sans(16.5, height: 1.3, color: AppColors.fg1)),
+                        if (line.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(line,
+                              style: sans(13.5,
+                                  height: 1.35, color: AppColors.fg3)),
+                        ],
+                      ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
       );
-    });
+}
+
+/// The phone's one create button. The shell sets it while it is up; every
+/// tab root shows a plus at the end of its bar that opens the New sheet.
+final ValueNotifier<VoidCallback?> phoneCreate = ValueNotifier(null);
+
+class PhoneCreateButton extends StatelessWidget {
+  const PhoneCreateButton({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final mark = AppIcon('plus', size: a ? 22 : 20, color: AppColors.fg1);
+    return Semantics(
+      button: true,
+      label: 'New',
+      excludeSemantics: true,
+      child: TapDetector(
+        key: const ValueKey('phone-create'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: a
+            // Android: a quiet tonal circle inside the 48 target, so the one
+            // way to make something reads apart from the bar's other icons.
+            ? SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                        color: AppColors.surface2, shape: BoxShape.circle),
+                    child: Center(child: mark),
+                  ),
+                ),
+              )
+            // iPhone: its own glass circle beside the grouped capsule.
+            : MkGlass(
+                radius: 22,
+                child:
+                    SizedBox(width: 44, height: 44, child: Center(child: mark)),
+              ),
+      ),
+    );
   }
 }

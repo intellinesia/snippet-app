@@ -6,7 +6,6 @@ import '../glass.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../toast_avoid.dart';
 import '../widgets.dart';
 import 'tokens.dart';
 
@@ -64,23 +63,67 @@ class MkGlass extends StatelessWidget {
         child: child,
       );
     }
+    final glass = Glass(
+      radius: br,
+      tint: MK.glassFill,
+      blur: 22,
+      child: child,
+    );
+    // Light glass is see-through enough that a shadow painted under it
+    // shows as a grey band across the control's lower half. Paint the lift
+    // only outside the shape there, so the frosted face stays clean.
+    if (MK.light) {
+      return CustomPaint(
+        painter: _OuterShadow(color: MK.glassShadow, radius: br),
+        child: glass,
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         shape: shape,
         borderRadius: br,
         boxShadow: [
           BoxShadow(
-              color: MK.glassShadow, blurRadius: 24, offset: const Offset(0, 8)),
+              color: MK.glassShadow,
+              blurRadius: 24,
+              offset: const Offset(0, 8)),
         ],
       ),
-      child: Glass(
-        radius: br,
-        tint: MK.glassFill,
-        blur: 22,
-        child: child,
-      ),
+      child: glass,
     );
   }
+}
+
+/// A soft drop shadow drawn only outside its shape (circle when [radius] is
+/// null), for translucent surfaces that would otherwise show it through.
+class _OuterShadow extends CustomPainter {
+  const _OuterShadow({required this.color, this.radius});
+  final Color color;
+  final BorderRadius? radius;
+
+  Path _shape(Rect r) => radius == null
+      ? (Path()..addOval(r))
+      : (Path()..addRRect(radius!.toRRect(r)));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shape = _shape(rect);
+    canvas.save();
+    canvas.clipPath(Path.combine(PathOperation.difference,
+        Path()..addRect(rect.inflate(48)), shape));
+    canvas.drawPath(
+        _shape(rect.shift(const Offset(0, 6))),
+        Paint()
+          ..color = color
+          ..maskFilter =
+              MaskFilter.blur(BlurStyle.normal, Shadow.convertRadiusToSigma(20)));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow old) =>
+      old.color != color || old.radius != radius;
 }
 
 /// A round header button: glass on iPhone, a bare 48 icon button on Android.
@@ -106,16 +149,24 @@ class MkIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = size ?? (kAndroidLook ? 48.0 : MK.glassButton);
+    final minimum = kAndroidLook ? 48.0 : 44.0;
+    final target = size ?? (kAndroidLook ? 48.0 : MK.glassButton);
+    final hit = target < minimum ? minimum : target;
+    final glass = !kAndroidLook && !bare;
+    // The visual circle steps down inside the platform touch target, matching
+    // the quieter composer treatment instead of filling the whole hit area.
+    final faceD = glass && target >= 44 ? target - 8 : target;
     Widget face = SizedBox(
-      width: d,
-      height: d,
+      width: faceD,
+      height: faceD,
       child: Center(
           child: AppIcon(icon,
-              size: kAndroidLook ? 22 : 20,
-              color: onTap == null ? AppColors.fgDisabled : color ?? AppColors.fg1)),
+              size: kAndroidLook ? 20 : 19,
+              color: onTap == null
+                  ? AppColors.fgDisabled
+                  : color ?? AppColors.fg1)),
     );
-    if (!kAndroidLook && !bare) face = MkGlass(child: face);
+    if (glass) face = MkGlass(child: face);
     return Semantics(
       button: true,
       label: label,
@@ -125,11 +176,7 @@ class MkIconButton extends StatelessWidget {
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          // Keeps a 44 target around a 40 face.
-          child: Padding(
-            padding: EdgeInsets.all(d < 44 ? (44 - d) / 2 : 0),
-            child: face,
-          ),
+          child: SizedBox(width: hit, height: hit, child: Center(child: face)),
         ),
       ),
     );
@@ -536,53 +583,6 @@ class MkIconTap extends StatelessWidget {
               child: Center(
                   child: AppIcon(icon,
                       size: kAndroidLook ? 22 : 19, color: AppColors.fg1))),
-        ),
-      );
-}
-
-/// The list search field under a large title: s2, no outline, search glyph.
-class MkSearchField extends StatelessWidget {
-  const MkSearchField(
-      {super.key,
-      required this.controller,
-      required this.hint,
-      required this.onChanged,
-      this.autofocus = true});
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) => ToastAvoid(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : MK.gutter, 8,
-              kAndroidLook ? 16 : MK.gutter, 0),
-          child: TextField(
-            controller: controller,
-            autofocus: autofocus,
-            onChanged: onChanged,
-            style: sans(15, color: AppColors.fg1),
-            cursorColor: AppColors.fg1,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: AppColors.surface2,
-              prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
-                child: AppIcon('search', size: 16, color: AppColors.fg3),
-              ),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 36, minHeight: 20),
-              hintText: hint,
-              hintStyle: sans(15, color: AppColors.fg3),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(kAndroidLook ? 28 : 12),
-                  borderSide: BorderSide.none),
-            ),
-          ),
         ),
       );
 }

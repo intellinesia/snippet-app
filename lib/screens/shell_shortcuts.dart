@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -213,6 +214,28 @@ class ShellShortcutsHandler {
       }
     }
 
+    // Text size: Cmd/Ctrl + = (or +), Cmd/Ctrl + -, Cmd/Ctrl + 0
+    if (!altDown) {
+      if (key == LogicalKeyboardKey.equal ||
+          key == LogicalKeyboardKey.add ||
+          key == LogicalKeyboardKey.numpadAdd) {
+        TextSize.instance.bigger();
+        return true;
+      }
+      if (!shiftDown &&
+          (key == LogicalKeyboardKey.minus ||
+              key == LogicalKeyboardKey.numpadSubtract)) {
+        TextSize.instance.smaller();
+        return true;
+      }
+      if (!shiftDown &&
+          (key == LogicalKeyboardKey.digit0 ||
+              key == LogicalKeyboardKey.numpad0)) {
+        TextSize.instance.reset();
+        return true;
+      }
+    }
+
     // Show shortcuts: Cmd/Ctrl + /
     if (key == LogicalKeyboardKey.slash && !shiftDown && !altDown) {
       onShowShortcuts();
@@ -261,6 +284,7 @@ void showDesktopShortcutsDialog(BuildContext context) {
       shortcutRow('⌘/Ctrl ⇧ G', 'Git diff'),
       shortcutRow('⌘/Ctrl .', 'Stop active run'),
       shortcutRow('⌘/Ctrl ,', 'Settings'),
+      shortcutRow('⌘/Ctrl + · − · 0', 'Text size: bigger, smaller, actual'),
       shortcutRow('⌘/Ctrl / · F1', 'Show shortcuts'),
       shortcutRow('Enter · ⌘/Ctrl Enter', 'Send message'),
     ]),

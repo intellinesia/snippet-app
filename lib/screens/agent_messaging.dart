@@ -24,6 +24,7 @@ import '../chat/draft_sink.dart';
 import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
+import '../chat/reply_focus.dart';
 import '../chat/message_info.dart';
 import '../chat/group_notice.dart';
 import '../chat/model/classify_thread.dart';
@@ -212,8 +213,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     if (picked == null || !mounted) return;
     setState(() {
       _agentId = picked.id;
-      _agentName =
-          picked.humanName;
+      _agentName = picked.humanName;
     });
   }
 
@@ -1196,9 +1196,36 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
   }
 
-  void _startReply(CoordinationEvent target) {
-    setState(() => _replyTo = target);
-    _inputFocus.requestFocus();
+  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+    if (!kMobile || bubble == null) {
+      setState(() => _replyTo = target);
+      _inputFocus.requestFocus();
+      return;
+    }
+    // Phone: the focused reply. What was already typed moves into it and
+    // comes back to the composer if the reply is closed unsent.
+    final draft = _input.text;
+    _input.clear();
+    final at = _eventTime(target);
+    unawaited(showPhoneReplyFocus(
+      context,
+      header: ReplyFocusHeader(name: widget.agentName, agentId: widget.agentId),
+      time: at == null ? null : '${_dayLabel(at)} ${_clockLabel(at)}',
+      mine: target.actorKind == 'human',
+      bubbleBuilder: bubble,
+      initialText: draft,
+      onSend: (text) {
+        if (!mounted) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+        unawaited(_send());
+      },
+      onClose: (text) {
+        if (!mounted || text.trim().isEmpty) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+      },
+    ));
   }
 
   GlobalKey _keyForEvent(String eventId) =>
@@ -1414,7 +1441,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   static DateTime? _eventTime(CoordinationEvent e) =>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
-  static String _clockLabel(DateTime t) => clock12(t);
+  static String _clockLabel(DateTime t) => wallClock(t);
 
   static Widget _stampLine(DateTime at) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
@@ -1718,6 +1745,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     ThreadItem item, {
     required bool mine,
     Widget Function(Widget child)? wrapText,
+    Widget? quote,
   }) {
     final e = item.event;
     final msg = item is ThreadMessage ? item : null;
@@ -1730,6 +1758,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       attachments: e.payload['attachments'],
       mine: mine,
       wrapText: wrapText,
+      quote: quote,
     );
   }
 
@@ -1752,18 +1781,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  /// Variant C: the quiet "Seen" line under your last bubble once the peer
-  /// has read it; nothing while it is only delivered or still sending.
-  Widget _seenLine(CoordinationEvent e) {
+  /// Seen: once the peer has read your last bubble, its small face sits
+  /// under the bubble's corner; nothing while it is only delivered or sending.
+  Widget _seenLine(CoordinationEvent e, {bool lift = true}) {
     if (_deliveries[e.eventId]?.readAt == null) {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
+    // The agent's small face tucked under the bubble's corner.
+    return Transform.translate(
+      offset: Offset(-6, lift ? -7 : 2),
       child: Align(
         alignment: Alignment.centerRight,
-        child: Text('Seen',
-            style: sans(12, color: AppColors.fg3, tabular: true)),
+        child: SeenFaces(
+          key: const ValueKey('seen-faces'),
+          agentIds: [widget.agentId],
+          names: [widget.agentName],
+        ),
       ),
     );
   }
@@ -1780,6 +1813,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           if (showStamp && at != null) _stampLine(at),
           GroupNotice(
             text: item.text,
+            handoffBrief: groupHandoffBrief(e),
             kind: kind,
             time: kind == GroupNoticeKind.plain || at == null
                 ? null
@@ -1835,22 +1869,34 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     final quotedLine = replyToId == null
         ? null
-        : QuotedReplyLine(
-            text: quotedTarget != null
-                ? quotePreviewText(quotedTarget.body,
-                    field: quotedTarget.payload['attachments'])
-                : replyToId,
-            mine: mine,
-            author: quotedTarget == null
-                ? null
-                : quotedTarget.actorKind == 'human'
-                    ? 'You'
-                    : widget.agentName,
-            deleted: quotedTarget == null,
-            onTap: quotedTarget != null
-                ? () => _scrollToMessage(quotedTarget.eventId)
-                : null,
-          );
+        : kMobile
+            ? ReplyContextLine(
+                text: quotedTarget != null
+                    ? quotePreviewText(quotedTarget.body,
+                        field: quotedTarget.payload['attachments'])
+                    : '',
+                mine: mine,
+                deleted: quotedTarget == null,
+                onTap: quotedTarget != null
+                    ? () => _scrollToMessage(quotedTarget.eventId)
+                    : null,
+              )
+            : QuotedReplyLine(
+                text: quotedTarget != null
+                    ? quotePreviewText(quotedTarget.body,
+                        field: quotedTarget.payload['attachments'])
+                    : replyToId,
+                mine: mine,
+                author: quotedTarget == null
+                    ? null
+                    : quotedTarget.actorKind == 'human'
+                        ? 'You'
+                        : widget.agentName,
+                deleted: quotedTarget == null,
+                onTap: quotedTarget != null
+                    ? () => _scrollToMessage(quotedTarget.eventId)
+                    : null,
+              );
     // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
     final deskReactions = reactions.isEmpty || kMobile
         ? null
@@ -1888,19 +1934,41 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final hugBody = !mine && kMobile
         ? chatHugText(item is ThreadMessage && item.forwarded == null
             ? item.text
-            : stripHarnessEnvelopes(e.payload['body'] is String
-                ? e.payload['body'] as String
-                : ''))
+            : stripHarnessEnvelopes(
+                e.payload['body'] is String ? e.payload['body'] as String : ''))
         : null;
+    Widget focusBubble(BuildContext _) {
+      if (card != null) return card;
+      if (kMobile) {
+        return _messageContent(
+          item,
+          mine: mine,
+          wrapText: (child) => ChatBubble(
+              mine: mine,
+              tail: tail,
+              hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
+              child: child),
+        );
+      }
+      return _messageContent(
+        item,
+        mine: mine,
+        wrapText: (child) =>
+            SoftBubble(mine: mine, first: head, last: tail, child: child),
+      );
+    }
+
     final Widget content = MessageBubbleInteractive(
       text: e.body,
       mine: mine,
-      onReply: () => _startReply(e),
+      onReply: () => _startReply(e, bubble: focusBubble),
       onReact: (name) => unawaited(_sendReaction(e, name)),
       onUnsend: canUnsend(e) ? () => _unsend(e) : null,
       onTrack: mine && e.eventId.isNotEmpty
           ? () => unawaited(trackMessage(context,
-              client: widget.client, event: e, nameOf: (id) => widget.agentName))
+              client: widget.client,
+              event: e,
+              nameOf: (id) => widget.agentName))
           : null,
       onInfo: !mine
           ? null
@@ -1910,23 +1978,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 delivery: receiptDelivery,
                 acceptedAt: at,
               ),
-      focusBuilder: (_) {
-        if (card != null) return card;
-        if (kMobile) {
-          return _messageContent(
-            item,
-            mine: mine,
-            wrapText: (child) => ChatBubble(
-                mine: mine, tail: tail, hug: hugBody, child: child),
-          );
-        }
-        return _messageContent(
-          item,
-          mine: mine,
-          wrapText: (child) =>
-              SoftBubble(mine: mine, first: head, last: tail, child: child),
-        );
-      },
+      focusBuilder: focusBubble,
       builder: (_, __, bubbleKey) {
         if (card != null) {
           final keyedCard = KeyedSubtree(key: bubbleKey, child: card);
@@ -2045,19 +2097,20 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (quotedLine != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: S.s2),
-                    child: quotedLine,
-                  ),
                 _withTapback(
                   KeyedSubtree(
                     key: bubbleKey,
                     child: _messageContent(
                       item,
                       mine: false,
+                      quote: quotedLine,
                       wrapText: (child) => ChatBubble(
-                          mine: false, tail: tail, hug: hugBody, child: child),
+                          mine: false,
+                          tail: tail,
+                          hug: child is ChatPieceText
+                              ? chatHugText(child.text)
+                              : hugBody,
+                          child: child),
                     ),
                   ),
                   chips,
@@ -2073,17 +2126,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (quotedLine != null)
-                Padding(
-                  padding: EdgeInsets.only(bottom: S.s2, right: S.s4),
-                  child: quotedLine,
-                ),
               _withTapback(
                 KeyedSubtree(
                   key: bubbleKey,
                   child: _messageContent(
                     item,
                     mine: mine,
+                    quote: quotedLine,
                     wrapText: (child) =>
                         ChatBubble(mine: mine, tail: tail, child: child),
                   ),
@@ -2098,7 +2147,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                   child: ReceiptTicks(delivered: false, sending: true),
                 ),
               // Variant C: "Seen" under the last bubble of your run.
-              if (mine && tail) _seenLine(e),
+              if (mine && tail) _seenLine(e, lift: chips == null),
             ],
           ),
         );

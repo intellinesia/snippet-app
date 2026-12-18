@@ -13,7 +13,15 @@ enum PassiveCapturePhase {
   cleanupBlocked,
 }
 
-enum PassiveCaptureError { unavailable, permission, connection, ended, micBusy }
+enum PassiveCaptureError {
+  unavailable,
+  permission,
+  connection,
+  ended,
+  micBusy,
+  providerUnavailable,
+  budgetReached,
+}
 
 /// A microphone stream and its daemon token must not traverse cleartext LAN.
 bool passiveDaemonAddressAllowed(String address) {
@@ -67,10 +75,15 @@ class _Run {
   final frame = Uint8List(PassiveCaptureController.frameBytes);
   int used = 0;
   bool sending = false;
+  bool permitsProposals = false;
+  bool providerConnected = false;
+  int acceptedProposals = 0;
+  final proposals = <String>[];
   Future<void> cleaning = Future.value();
 
   void stop([PassiveCaptureError? error]) {
     if (end.isCompleted) return;
+    proposals.clear();
     pending.clear();
     used = 0;
     frame.fillRange(0, frame.length, 0);
@@ -79,7 +92,7 @@ class _Run {
 }
 
 /// One foreground, opt-in input-only experiment. No local storage or playback.
-/// Do not create a microphone before the daemon confirms the provider is ready.
+/// The daemon's socket handshake is not confirmation that Gemini connected.
 class PassiveCaptureController {
   PassiveCaptureController({
     required this.rooms,
@@ -102,6 +115,13 @@ class PassiveCaptureController {
   // plus four pending frames. Drop lagging audio, never replay it on reconnect.
   static const frameBytes = 1280;
   static const _maxPendingFrames = 4;
+  static const _maxEventUnits = 2048;
+  static const _maxNoteRunes = 240;
+  static const _maxNotesPerRun = 12;
+  static const _visibleNotes = 3;
+  static final _nonDisplayText = RegExp(
+    r'[\x00-\x1F\x7F-\x9F\u2028\u2029\u202A-\u202E\u2066-\u2069]',
+  );
   static const _maxFrameAge = Duration(milliseconds: 200);
 
   final _statuses = StreamController<PassiveCaptureStatus>.broadcast();
@@ -111,6 +131,21 @@ class PassiveCaptureController {
   );
   _Run? _current;
   bool _disposed = false;
+
+  bool get previewEnabled =>
+      _current?.permitsProposals == true &&
+      status.phase == PassiveCapturePhase.listening;
+
+  bool get providerConnected =>
+      previewEnabled && _current?.providerConnected == true;
+
+  /// Only summaries from this run are exposed. They never enter status events,
+  /// which can outlive the synchronous Stop that clears this volatile buffer.
+  List<String> get proposals {
+    final current = _current;
+    if (current == null || !_live(current) || !previewEnabled) return const [];
+    return List.unmodifiable(current.proposals);
+  }
 
   bool _live(_Run run) =>
       !_disposed && identical(run, _current) && !run.end.isCompleted;
@@ -142,6 +177,7 @@ class PassiveCaptureController {
         run.stop(PassiveCaptureError.unavailable);
         return;
       }
+      run.permitsProposals = capabilities.passiveProposalsReady;
       run.room = await rooms.open(
         VoiceRoomRequest.ambient(
           provider: VoiceRoomProvider.geminiLive,
@@ -214,14 +250,41 @@ class PassiveCaptureController {
   }
 
   void _event(_Run run, Object? data) {
-    if (!_live(run) || data is! String || data.length > 512) return;
+    if (!_live(run) || data is! String || data.length > _maxEventUnits) return;
     try {
       final event = jsonDecode(data);
       if (event is! Map) return;
       if (event['type'] == 'ready' && !run.ready.isCompleted) {
         run.ready.complete();
       } else if (event['type'] == 'ended') {
-        run.stop(PassiveCaptureError.ended);
+        run.stop(switch (event['reason']) {
+          'provider_unavailable' => PassiveCaptureError.providerUnavailable,
+          'budget_exhausted' => PassiveCaptureError.budgetReached,
+          _ => PassiveCaptureError.ended,
+        });
+      } else if (previewEnabled &&
+          (event['type'] == 'provider_ready' ||
+              event['type'] == 'provider_idle')) {
+        final connected = event['type'] == 'provider_ready';
+        if (run.providerConnected != connected) {
+          run.providerConnected = connected;
+          _report(PassiveCapturePhase.listening);
+        }
+      } else if (event['type'] == 'proposal' && providerConnected) {
+        // Never render provider text, raw transcripts, binary frames or
+        // generic messages. Only the daemon's short, plain-text proposal.
+        final value = event['note'];
+        if (value is! String ||
+            value.runes.length > _maxNoteRunes ||
+            _nonDisplayText.hasMatch(value) ||
+            run.acceptedProposals >= _maxNotesPerRun)
+          return;
+        final note = value.trim();
+        if (note.isEmpty || run.proposals.contains(note)) return;
+        if (run.proposals.length == _visibleNotes) run.proposals.removeAt(0);
+        run.proposals.add(note);
+        run.acceptedProposals++;
+        _report(PassiveCapturePhase.listening);
       }
     } on FormatException {
       // Ignore unknown messages and never surface provider/daemon body text.

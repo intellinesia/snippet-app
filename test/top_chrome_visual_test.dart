@@ -65,15 +65,19 @@ void main() {
     expect(appIcons['house'], SolarIcons.house);
   });
 
-  testWidgets('desktop top chrome uses house and roster agent icons',
+  testWidgets('desktop top chrome uses roster agent icons',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(560, 112);
     addTearDown(tester.view.reset);
     final client = DaemonClient('https://daemon.invalid', 'test');
-    final home =
-        ShellTab.home(client: client, instanceUrl: 'https://daemon.invalid');
+    final home = ShellTab.session(
+      client: client,
+      instanceUrl: 'https://daemon.invalid',
+      sessionId: 'release-notes',
+      title: 'Release notes',
+    );
     final desk = ShellTab.session(
       client: client,
       instanceUrl: 'https://daemon.invalid',
@@ -117,7 +121,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
       if (light) await _warmAgentArtwork(tester);
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Release notes'), findsOneWidget);
       expect(find.byType(AgentMochi), findsWidgets);
       await _shot(tester, 'desktop-top-chrome-${light ? 'light' : 'dark'}');
     }

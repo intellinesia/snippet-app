@@ -648,10 +648,9 @@ class ChatMessageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final (pasted, text) = splitPastedBlocks(body);
     final shown = normalizeLiteralNewlines(hideAttachmentMarkers(text));
-    final attachments =
-        showAttachments
-            ? parseSentAttachments(body, field: this.attachments)
-            : const <SentAttachment>[];
+    final attachments = showAttachments
+        ? parseSentAttachments(body, field: this.attachments)
+        : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
     final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
@@ -770,6 +769,64 @@ class ChatMessageBody extends StatelessWidget {
   }
 }
 
+/// One piece of a message split for bubbles: text that goes in a bubble, or
+/// a card (artifact, canvas, link) that stands on the canvas between them.
+/// A text run of a message split at its cards, handed to `wrapText` so a
+/// bubble can size itself to this run rather than the whole message.
+class ChatPieceText extends StatelessWidget {
+  const ChatPieceText({super.key, required this.text, required this.child});
+  final String text;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+sealed class ChatBodyPiece {}
+
+class ChatTextPiece extends ChatBodyPiece {
+  ChatTextPiece(this.text);
+  final String text;
+}
+
+class ChatCardPiece extends ChatBodyPiece {
+  ChatCardPiece(this._seg);
+  final Object _seg;
+}
+
+/// Splits [body] at its cards so each run of text gets its own bubble.
+/// Null when there is nothing to split: no card, or a forward or pasted
+/// block that has to stay in one bubble.
+List<ChatBodyPiece>? chatBodyPieces(String body) {
+  final (pasted, text) = splitPastedBlocks(body);
+  if (pasted.isNotEmpty) return null;
+  final shown = normalizeLiteralNewlines(hideAttachmentMarkers(text));
+  if (shown.isEmpty) return null;
+  final segs = _splitBodySegments(shown);
+  if (!segs.any((s) => s is! _MarkdownSegment)) return null;
+  final out = <ChatBodyPiece>[];
+  for (final s in segs) {
+    if (s is _MarkdownSegment) {
+      final last = out.isEmpty ? null : out.last;
+      if (last is ChatTextPiece) {
+        out[out.length - 1] = ChatTextPiece('${last.text}\n\n${s.text}');
+      } else {
+        out.add(ChatTextPiece(s.text));
+      }
+    } else {
+      out.add(ChatCardPiece(s));
+    }
+  }
+  return out;
+}
+
+/// The card for a [ChatCardPiece], on the canvas outside any bubble.
+Widget chatCardFor(ChatCardPiece piece, DaemonClient client) =>
+    switch (piece._seg) {
+      _LinkSegment(:final url, :final uri) => _LinkCard(url: url, uri: uri),
+      _CanvasSegment(:final card) => linkCardFor(card, client),
+      _ => const SizedBox.shrink(),
+    };
+
 /// Message content with attachments in the session treatment: media sits on
 /// the canvas above the text, while only the text portion is wrapped in the
 /// chat bubble supplied by the host thread.
@@ -784,6 +841,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
+    this.quote,
   });
 
   final DaemonClient client;
@@ -797,6 +855,10 @@ class ChatMessageWithAttachments extends StatelessWidget {
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
 
+  /// Reply context. Phone chat passes a [ReplyContextLine], which sits as one
+  /// quiet line above the bubble, on the bubble's side.
+  final Widget? quote;
+
   /// Wraps only the text part, typically in the host screen's chat bubble.
   final Widget Function(Widget child)? wrapText;
 
@@ -804,22 +866,75 @@ class ChatMessageWithAttachments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget textPart() => ChatMessageBody(
-          client: client,
-          body: body,
-          mine: mine,
-          markdown: markdown,
-          showAttachments: false,
-          softLineBreak: softLineBreak,
-          forwarded: forwarded,
-        );
+    Widget textPart() {
+      final messageBody = ChatMessageBody(
+        client: client,
+        body: body,
+        mine: mine,
+        markdown: markdown,
+        showAttachments: false,
+        softLineBreak: softLineBreak,
+        forwarded: forwarded,
+      );
+      return messageBody;
+    }
+
     Widget wrappedText() {
       final child = textPart();
       return wrapText?.call(child) ?? child;
     }
 
+    Widget withQuote(Widget message) {
+      final q = quote;
+      if (q == null) return message;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+                left: mine ? 0 : 12, right: mine ? 12 : 0, bottom: 4),
+            child: q,
+          ),
+          message,
+        ],
+      );
+    }
+
+    // Text and cards take turns: each run of text is its own bubble and a
+    // card stands between them, so a long reply reads as a few messages.
+    Widget splitText(List<ChatBodyPiece> pieces) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment:
+              mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < pieces.length; i++)
+              switch (pieces[i]) {
+                ChatTextPiece(:final text) => wrapText!(ChatPieceText(
+                    text: text,
+                    child: ChatMessageBody(
+                      client: client,
+                      body: text,
+                      mine: mine,
+                      markdown: markdown,
+                      showAttachments: false,
+                      softLineBreak: softLineBreak,
+                    ))),
+                final ChatCardPiece card => Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 2 : 4, bottom: 4),
+                    child: chatCardFor(card, client),
+                  ),
+              },
+          ],
+        );
+
+    final pieces =
+        wrapText != null && forwarded == null ? chatBodyPieces(body) : null;
+    Widget textOrPieces() => pieces == null ? wrappedText() : splitText(pieces);
+
     if (!SentAttachmentMedia.hasAttachments(body, field: attachments)) {
-      return wrappedText();
+      return withQuote(textOrPieces());
     }
     final media = SentAttachmentMedia(
       client: client,
@@ -828,16 +943,16 @@ class ChatMessageWithAttachments extends StatelessWidget {
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     );
-    if (!chatMessageHasTextContent(body)) return media;
-    return Column(
+    if (!chatMessageHasTextContent(body)) return withQuote(media);
+    return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         media,
         SizedBox(height: S.s6),
-        wrappedText(),
+        textOrPieces(),
       ],
-    );
+    ));
   }
 }

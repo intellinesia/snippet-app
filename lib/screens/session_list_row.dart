@@ -13,16 +13,11 @@ import '../widgets.dart';
 import 'shell_nav.dart';
 import 'sidebar_tiles.dart';
 import '../tap_detector.dart';
+import '../text_size.dart';
+import '../clock.dart';
+import '../diff_counts.dart';
 
-/// "12.9k" style count: whole numbers to 9,999, then one decimal, then none.
-String compactCount(int n) {
-  if (n < 10000) return '$n';
-  if (n < 100000) return '${_trim((n / 1000).toStringAsFixed(1))}k';
-  if (n < 1000000) return '${(n / 1000).round()}k';
-  return '${_trim((n / 1000000).toStringAsFixed(1))}M';
-}
-
-String _trim(String s) => s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+export '../diff_counts.dart' show compactCount, diffLabel;
 
 /// Added/removed lines worth showing: null when both are zero, and a zero side
 /// is dropped rather than printed as "-0".
@@ -140,9 +135,7 @@ String? sessionWakeLabel(int? nextWakeAt) {
   final dt = DateTime.fromMillisecondsSinceEpoch(nextWakeAt * 1000).toLocal();
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   final day = days[dt.weekday - 1];
-  final hh = dt.hour.toString().padLeft(2, '0');
-  final mm = dt.minute.toString().padLeft(2, '0');
-  return 'wakes $day $hh:$mm';
+  return 'wakes $day ${wallClock(dt)}';
 }
 
 class SessionPrActionRow extends StatelessWidget {
@@ -378,6 +371,7 @@ class SessionListRow extends StatelessWidget {
     this.renameField,
     this.leading,
     this.faceOnDesktop = false,
+    this.faceWidth = 28,
     this.provider,
     this.machine,
     this.onReviewPr,
@@ -413,6 +407,10 @@ class SessionListRow extends StatelessWidget {
   /// Desktop rows omit [leading] unless this is set, as in the Agents
   /// sidebar's recent Sessions strip.
   final bool faceOnDesktop;
+
+  /// Width of the [leading] slot on desktop: 28 for a face, narrower for a
+  /// status mark that lines up with the sidebar's nav icons.
+  final double faceWidth;
 
   /// Desktop meta line: the profile's provider and the machine it runs on.
   final String? provider;
@@ -594,7 +592,7 @@ class SessionListRow extends StatelessWidget {
                               if (diff.added > 0 && diff.removed > 0)
                                 SizedBox(width: S.s4),
                               if (diff.removed > 0)
-                                Text('-${compactCount(diff.removed)}',
+                                Text('\u2212${compactCount(diff.removed)}',
                                     maxLines: 1, style: TS.meta(AppColors.run)),
                             ],
                           ],
@@ -648,7 +646,7 @@ class SessionListRow extends StatelessWidget {
             style: metaStyle);
         return Row(mainAxisSize: MainAxisSize.min, children: [
           AppIcon(icon, size: 12, color: sidebarMetaInk()),
-          const SizedBox(width: 4),
+          SizedBox(width: scaledChrome(context, 4)),
           flexible ? Flexible(child: label) : label,
         ]);
       }
@@ -656,7 +654,7 @@ class SessionListRow extends StatelessWidget {
       // Natural width of an icon + text field, to share space by priority.
       double fieldWidth(String text) => text.isEmpty
           ? 0
-          : 17 +
+          : scaledChrome(context, 17) +
               (TextPainter(
                       text: TextSpan(text: text, style: metaStyle),
                       maxLines: 1,
@@ -671,8 +669,8 @@ class SessionListRow extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: tap,
               child: SizedBox(
-                  width: 24,
-                  height: 18,
+                  width: scaledChrome(context, 24),
+                  height: scaledChrome(context, 18),
                   child: Center(
                       child: AppIcon(icon, size: 15, color: AppColors.fg3))),
             ),
@@ -717,7 +715,7 @@ class SessionListRow extends StatelessWidget {
         ],
         if (renameField == null)
           SizedBox(
-            width: 52,
+            width: scaledChrome(context, 52),
             height: scaler.scale(18),
             child: Stack(alignment: Alignment.centerRight, children: [
               Visibility.maintain(
@@ -749,10 +747,13 @@ class SessionListRow extends StatelessWidget {
               height: scaler.scale(16),
               child: LayoutBuilder(builder: (_, box) {
                 // Machine never truncates; folder gives way before branch.
-                final machineW =
-                    machineName.isEmpty ? 0.0 : 8 + fieldWidth(machineName);
-                final lead = provider == null ? 0.0 : 18.0;
-                final gap = folder.isNotEmpty && branch.isNotEmpty ? 8.0 : 0.0;
+                final machineW = machineName.isEmpty
+                    ? 0.0
+                    : scaledChrome(context, 8) + fieldWidth(machineName);
+                final lead = provider == null ? 0.0 : scaledChrome(context, 18);
+                final gap = folder.isNotEmpty && branch.isNotEmpty
+                    ? scaledChrome(context, 8)
+                    : 0.0;
                 final avail =
                     math.max(0.0, box.maxWidth - machineW - lead - gap);
                 final branchNat = fieldWidth(branch);
@@ -760,7 +761,8 @@ class SessionListRow extends StatelessWidget {
                 var branchW = math.min(branchNat, avail);
                 var folderW = math.min(folderNat, avail);
                 if (branch.isNotEmpty && folder.isNotEmpty) {
-                  final minBranch = math.min(40.0, branchNat);
+                  final minBranch =
+                      math.min(scaledChrome(context, 40), branchNat);
                   if (avail <= minBranch) {
                     branchW = avail;
                     folderW = 0.0;
@@ -769,24 +771,42 @@ class SessionListRow extends StatelessWidget {
                     branchW = math.min(branchNat, avail - folderW);
                   }
                 }
+                final minField = scaledChrome(context, 32);
+                var showFolder = folder.isNotEmpty && folderW >= minField;
+                var showBranch = branch.isNotEmpty && branchW >= minField;
+                if (folder.isNotEmpty && !showFolder) {
+                  folderW = 0;
+                  if (branch.isNotEmpty) {
+                    branchW = math.min(branchNat, avail + gap);
+                    showBranch = branchW >= scaledChrome(context, 16);
+                  }
+                }
+                if (branch.isNotEmpty && !showBranch) {
+                  branchW = 0;
+                  if (folder.isNotEmpty) {
+                    folderW = math.min(folderNat, avail + gap);
+                    showFolder = folderW >= scaledChrome(context, 16);
+                  }
+                }
+                final fieldGap = showFolder && showBranch ? gap : 0.0;
                 return Row(children: [
                   if (provider != null) ...[
                     SizedBox(
-                      width: 12,
+                      width: scaledChrome(context, 12),
                       child: ProviderLogo(provider,
                           size: 12, color: sidebarMetaInk()),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: scaledChrome(context, 6)),
                   ],
-                  if (folder.isNotEmpty)
+                  if (showFolder)
                     SizedBox(
                         width: folderW, child: metaField('folder', folder)),
-                  if (gap > 0) SizedBox(width: gap),
-                  if (branch.isNotEmpty)
+                  if (fieldGap > 0) SizedBox(width: fieldGap),
+                  if (showBranch)
                     SizedBox(
                         width: branchW, child: metaField('git-branch', branch)),
                   if (machineName.isNotEmpty) ...[
-                    const SizedBox(width: 8),
+                    SizedBox(width: scaledChrome(context, 8)),
                     // Desktop pins the machine to the row's right edge.
                     if (!kMobile) const Spacer(),
                     metaField('laptop', machineName, flexible: false),
@@ -924,10 +944,12 @@ class SessionListRow extends StatelessWidget {
                               : faceOnDesktop && leading != null
                                   ? Row(children: [
                                       SizedBox(
-                                          width: 28,
-                                          height: 28,
+                                          width:
+                                              scaledChrome(context, faceWidth),
+                                          height: scaledChrome(context, 28),
                                           child: Center(child: leading)),
-                                      const SizedBox(width: 10),
+                                      SizedBox(
+                                          width: scaledChrome(context, 10)),
                                       Expanded(child: compactContent(hover)),
                                     ])
                                   : compactContent(hover))),

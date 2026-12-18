@@ -182,12 +182,6 @@ void main() {
     expect(session.taskCount, 2);
   });
 
-  test('repeated subset assistant text is not filtered client-side', () {
-    // Dedup lives in the daemon (harness record_assistant_text) — the client
-    // renders whatever events arrive, so no helper here to assert anymore.
-    expect(true, isTrue);
-  });
-
   test('tool rows expand only when they have content', () {
     expect(
         toolHasDetail(

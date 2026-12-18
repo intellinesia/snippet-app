@@ -356,6 +356,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   color: AppColors.panelBg,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: AppColors.dialogEdge),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: FocusTraversalGroup(
@@ -727,14 +728,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       );
                     },
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ExcludeSemantics(
-                  child: Text('Esc',
-                      key: const Key('settings-esc-hint'),
-                      style: sans(11, weight: W.body, color: AppColors.fg3)),
                 ),
               ),
               _order(

@@ -430,7 +430,7 @@ class _ArtifactCollectionState extends State<ArtifactCollection> {
     final at = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
     final n = widget.now ?? DateTime.now();
     if (n.difference(at).inDays < 7 && _day(unixSec) != 'Earlier') {
-      return clock12(at);
+      return wallClock(at);
     }
     return agentRowTime(at, now: n);
   }

@@ -119,7 +119,8 @@ abstract final class Grouped {
 
   /// Desktop group card: one bordered surface, rows split by hairlines.
   static Color get card => AppColors.fg1.withValues(alpha: 0.028);
-  static Color get cardBorder => AppColors.fg1.withValues(alpha: 0.075);
+  static Color get cardBorder =>
+      AppColors.fg1.withValues(alpha: kMobile ? 0.075 : 0.035);
   static Color get hairline => AppColors.fg1.withValues(alpha: 0.06);
   static TextStyle footStyle() =>
       sans(footSize, height: footLine / footSize, color: muted);

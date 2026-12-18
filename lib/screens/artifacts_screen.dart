@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../motion_routes.dart';
 import '../toast_avoid.dart';
-import '../tap_detector.dart';
 import 'mobile_home/collapsing_root.dart';
 import '../api.dart';
 import '../canvas/artifact_cards.dart';
@@ -561,6 +560,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         bottom: false,
         child: CollapsingRoot(
           title: 'Artifacts',
+          create: !canPop,
           searchBar: _searchOpen
               ? MkSearchBar(
                   controller: _phoneQ,
@@ -1080,7 +1080,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
 }
 
 /// Phone: the New canvas sheet. It rides on the keyboard, name field first
-/// and Create full width; an empty name makes an Untitled canvas.
+/// and Create as the sheet's one compact primary pill; an empty name makes
+/// an Untitled canvas.
 class NewCanvasSheet extends StatefulWidget {
   const NewCanvasSheet({super.key});
   static const fallback = 'Untitled canvas';
@@ -1143,26 +1144,23 @@ class _NewCanvasSheetState extends State<NewCanvasSheet> {
           ),
         ),
         const SizedBox(height: 16),
-        MkBigButton('Create',
-            key: const ValueKey('new-canvas-create'), onTap: _create),
-        const SizedBox(height: 4),
-        Semantics(
-          button: true,
-          label: 'Cancel',
-          excludeSemantics: true,
-          child: TapDetector(
-            key: const ValueKey('new-canvas-cancel'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(),
-            child: SizedBox(
-              height: 48,
-              child: Center(
-                child: Text('Cancel',
-                    style: sans(16, weight: W.label, color: AppColors.fg2)),
-              ),
-            ),
+        Row(children: [
+          Expanded(
+            child: MkPill('Cancel',
+                key: const ValueKey('new-canvas-cancel'),
+                tone: MkPillTone.quiet,
+                expand: true,
+                onTap: () => Navigator.of(context).pop()),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: MkPill('Create',
+                key: const ValueKey('new-canvas-create'),
+                tone: MkPillTone.primary,
+                expand: true,
+                onTap: _create),
+          ),
+        ]),
       ],
     );
   }

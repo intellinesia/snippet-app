@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/chat/chat_info.dart';
-import 'package:snippet/screens/desktop_home.dart';
 import 'package:snippet/screens/group_messaging.dart';
 
 import 'support/agent_shell_harness.dart';
@@ -45,12 +44,7 @@ Object? _groupsExtra(String path) {
   return null;
 }
 
-Future<void> _openHomeThenGroup(WidgetTester tester) async {
-  // Places live in the sidebar's icon footer.
-  await tester.tap(find.byTooltip('Home').first);
-  await settle(tester);
-  expect(find.byType(DesktopHome), findsOneWidget);
-
+Future<void> _openGroup(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('group-row-g1')));
   await settle(tester, 8);
 }
@@ -66,23 +60,27 @@ Future<void> _collapseSidebar(WidgetTester tester) async {
 void main() {
   for (final size in const [Size(1440, 900), Size(1024, 700)]) {
     testWidgets(
-        'group conversation replaces its Home host at ${size.width.toInt()}x${size.height.toInt()}',
+        'group conversation opens cleanly at ${size.width.toInt()}x${size.height.toInt()}',
         (tester) async {
       final daemon = await tester
           .runAsync(() => FakeDaemon.start(extra: _groupsExtra));
       try {
         await mountShell(tester, daemon!, size: size);
-        await _openHomeThenGroup(tester);
+        await _openGroup(tester);
 
         expect(find.byType(GroupThreadScreen), findsOneWidget);
         // XO-03: the members panel is closed until the header opens it.
         expect(find.byType(GroupInfoPanel), findsNothing);
-        expect(find.byKey(const ValueKey('chat-header-bar')), findsOneWidget);
+        // M1: a lone group draws no pane row; the toggle is on the window strip.
+        expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
+        expect(
+            find.descendant(
+                of: find.byKey(const ValueKey('window-strip-chat-tools')),
+                matching: find.byTooltip('Show panel')),
+            findsOneWidget);
         await tester.tap(find.byTooltip('Show panel'));
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);
-        expect(find.byType(DesktopHome), findsNothing,
-            reason: 'the Home host must be offstage, not painted beneath chat');
 
         final widthBeforeCollapse =
             tester.getRect(find.byType(GroupThreadScreen)).width;
@@ -91,8 +89,6 @@ void main() {
         expect(tester.getRect(find.byType(GroupThreadScreen)).width,
             greaterThan(widthBeforeCollapse + 100),
             reason: 'the Ctrl+B collapse must actually remove the sidebar width');
-        expect(find.byType(DesktopHome), findsNothing,
-            reason: 'collapsing the sidebar must not expose the Home host');
         expect(tester.takeException(), isNull);
       } finally {
         await closeShell(tester);

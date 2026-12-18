@@ -94,80 +94,14 @@ class _MkSearchBarState extends State<MkSearchBar> {
     super.dispose();
   }
 
-  void _clear() {
-    widget.controller.clear();
-    widget.onChanged('');
-    _focus.requestFocus();
-  }
-
   @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
-    final h = a ? 48.0 : 44.0;
-    final field = Container(
-      height: h,
-      padding: EdgeInsets.only(left: a ? 20 : 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(a ? h / 2 : 12),
-      ),
-      child: Row(children: [
-        if (!a) ...[
-          AppIcon('search', size: 16, color: AppColors.fg3),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Semantics(
-            textField: true,
-            label: widget.hint,
-            child: TextField(
-              key: const ValueKey('mk-search-input'),
-              controller: widget.controller,
-              focusNode: _focus,
-              onChanged: widget.onChanged,
-              textInputAction: TextInputAction.search,
-              style: sans(a ? 16 : 15, color: AppColors.fg1),
-              cursorColor: AppColors.fg1,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: widget.hint,
-                hintStyle: sans(a ? 16 : 15, color: AppColors.fg3),
-              ),
-            ),
-          ),
-        ),
-        ListenableBuilder(
-          listenable: widget.controller,
-          builder: (_, __) => widget.controller.text.isEmpty
-              ? SizedBox(width: a ? 16 : 8)
-              : Semantics(
-                  button: true,
-                  label: 'Clear search',
-                  excludeSemantics: true,
-                  child: TapDetector(
-                    key: const ValueKey('mk-search-clear'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _clear,
-                    child: SizedBox(
-                      width: h,
-                      height: h,
-                      child: Center(
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                              color: AppColors.fg3, shape: BoxShape.circle),
-                          child: Center(
-                              child: AppIcon('x',
-                                  size: 12, color: AppColors.surface2)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-      ]),
+    final field = MkSearchInput(
+      controller: widget.controller,
+      hint: widget.hint,
+      onChanged: widget.onChanged,
+      focusNode: _focus,
     );
     final close = a
         ? Semantics(
@@ -183,7 +117,7 @@ class _MkSearchBarState extends State<MkSearchBar> {
                   height: 48,
                   child: Center(
                       child: AppIcon('arrow-left',
-                          size: 22, color: AppColors.fg1))),
+                          size: 20, color: AppColors.fg1))),
             ),
           )
         : Semantics(
@@ -254,6 +188,141 @@ class _MkSearchBarState extends State<MkSearchBar> {
   }
 }
 
+/// The one phone search field: 44 high, r12 with a leading glyph on iPhone;
+/// a 48 pill on Android. Clear shows whenever there is text. [autofocus] is
+/// for surfaces opened on purpose (a sheet, a search screen), never for a
+/// field that is simply on the page when it loads.
+class MkSearchInput extends StatefulWidget {
+  const MkSearchInput({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.onChanged,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String>? onChanged;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  @override
+  State<MkSearchInput> createState() => _MkSearchInputState();
+}
+
+class _MkSearchInputState extends State<MkSearchInput> {
+  FocusNode? _own;
+  FocusNode get _focus => widget.focusNode ?? (_own ??= FocusNode());
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    widget.controller.clear();
+    widget.onChanged?.call('');
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final h = a ? 48.0 : 44.0;
+    return Container(
+      height: h,
+      padding: EdgeInsets.only(left: a ? 20 : 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(a ? h / 2 : 12),
+      ),
+      child: Row(children: [
+        if (!a) ...[
+          AppIcon('search', size: 16, color: AppColors.fg3),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Semantics(
+            textField: true,
+            label: widget.hint,
+            child: TextField(
+              key: const ValueKey('mk-search-input'),
+              controller: widget.controller,
+              focusNode: _focus,
+              autofocus: widget.autofocus,
+              onChanged: widget.onChanged,
+              textInputAction: TextInputAction.search,
+              style: sans(a ? 16 : 15, color: AppColors.fg1),
+              cursorColor: AppColors.fg1,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: widget.hint,
+                hintStyle: sans(a ? 16 : 15, color: AppColors.fg3),
+              ),
+            ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: widget.controller,
+          builder: (_, __) => widget.controller.text.isEmpty
+              ? SizedBox(width: a ? 16 : 8)
+              : Semantics(
+                  button: true,
+                  label: 'Clear search',
+                  excludeSemantics: true,
+                  child: TapDetector(
+                    key: const ValueKey('mk-search-clear'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _clear,
+                    child: SizedBox(
+                      width: h,
+                      height: h,
+                      child: Center(
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                              color: AppColors.fg3, shape: BoxShape.circle),
+                          child: Center(
+                              child: AppIcon('x',
+                                  size: 12, color: AppColors.surface2)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The quiet no-result line for inline and sheet search: one line of fg3
+/// copy, no illustration.
+class MkSearchNoResults extends StatelessWidget {
+  const MkSearchNoResults(this.query,
+      {super.key,
+      this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 14)});
+  final String query;
+
+  /// Lines the copy up with the rows; hosts that already inset pass less.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        key: const ValueKey('mk-search-no-results'),
+        padding: padding,
+        child: Text('No results for \u201c${query.trim()}\u201d',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sans(15, color: AppColors.fg3)),
+      );
+}
+
 /// A phone list as slivers: [children] scroll as one list, then [empty]
 /// (when given) fills what is left of the viewport. Dragging the list puts
 /// the keyboard away.
@@ -302,8 +371,7 @@ class MkFillEmpty extends StatelessWidget {
     // With the keyboard up the host has already shrunk the viewport.
     final bottom = mq.viewInsets.bottom > 0 ? 8.0 : MK.bottomClearance(context);
     return SliverLayoutBuilder(builder: (context, c) {
-      final left =
-          c.viewportMainAxisExtent - c.precedingScrollExtent - bottom;
+      final left = c.viewportMainAxisExtent - c.precedingScrollExtent - bottom;
       return SliverToBoxAdapter(
         child: SizedBox(
           height: math.max(left, minHeight),

@@ -140,8 +140,8 @@ void main() {
     await _pump(tester);
     expect(host().isDrawerOpen, isFalse);
 
-    // Each footer place: Home, Tasks, Artifacts, Sessions.
-    for (final tip in ['Home', 'Tasks', 'Artifacts', 'Sessions']) {
+    // Each footer place: Tasks, Artifacts, Sessions.
+    for (final tip in ['Tasks', 'Artifacts', 'Sessions']) {
       await open();
       await tester.tap(find.byTooltip(tip).last);
       await _pump(tester);

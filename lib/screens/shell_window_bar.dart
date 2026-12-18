@@ -5,6 +5,7 @@ import '../chat/agent_cluster.dart';
 import '../mochi.dart';
 
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'shell_models.dart';
@@ -85,7 +86,6 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
 
   String get _label {
     final t = widget.tab;
-    if (t.isHome) return 'Home';
     if (t.isLead) return 'Lead';
     return t.title.isEmpty ? '(untitled)' : t.title;
   }
@@ -101,7 +101,6 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
     final groupIds = tabGroupAgentIds(t);
     final hasProvider =
         widget.provider != null && providerLogoAsset(widget.provider) != null;
-    if (t.isHome) return AppIcon('home', size: 12, color: color);
     if (t.isLead) return AgentMochi('lead', size: 16);
     if (t.isPrs) return AppIcon('pull-request', size: 12, color: color);
     if (t.isBoard) return AppIcon('kanban', size: 12, color: color);
@@ -159,7 +158,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
     final closable = widget.canClose && widget.onClose != null;
     final showClose = closable && (active || _hover);
     final folder = widget.folder?.trim();
-    final tip = folder != null && folder.isNotEmpty && !t.isHome && !t.isLead
+    final tip = folder != null && folder.isNotEmpty && !t.isLead
         ? '$_label\n$folder'
         : _label;
 
@@ -180,12 +179,12 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
           onTap: widget.onTap,
           child: SizedBox(
             key: widget.chipKey,
-            height: 32,
+            height: scaledChrome(context, 32),
             width: widget.width,
             // Pill: the active tab is a filled plate, others are bare text.
             child: Center(
               child: Container(
-                height: 28,
+                height: scaledChrome(context, 28),
                 decoration: BoxDecoration(
                   color: active
                       ? PaneRow.tabPlate
@@ -201,7 +200,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                 ),
                 padding: const EdgeInsets.fromLTRB(9, 0, 4, 0),
                 child: Row(children: [
-                  SizedBox(width: 14, child: Center(child: _icon())),
+                  SizedBox(
+                      width: scaledChrome(context, 14),
+                      child: Center(child: _icon())),
                   const SizedBox(width: 7),
                   // The marker rides right after the label, not at the far
                   // edge where it would float between tabs.
@@ -226,6 +227,16 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                         const SizedBox(width: 6),
                         marker,
                       ],
+                      // A stopped run says so beside the title it belongs to.
+                      if (widget.status == 'failed' ||
+                          widget.status == 'error') ...[
+                        const SizedBox(width: 6),
+                        Text('Failed',
+                            key: const ValueKey('tab-status-failed'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: sans(PaneRow.label, color: AppColors.fg2)),
+                      ],
                     ]),
                   ),
                   if (closable)
@@ -235,8 +246,8 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
                         child: SizedBox(
-                          width: 24,
-                          height: 24,
+                          width: scaledChrome(context, 24),
+                          height: scaledChrome(context, 24),
                           child: Center(
                             child: AppIcon('x', size: 10, color: AppColors.fg3),
                           ),
@@ -390,11 +401,13 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   }
 
   double _tabWidth(BuildContext context, ShellTab t) {
-    final title = t.isHome
-        ? 'Home'
-        : t.isLead
-            ? 'Lead'
-            : (t.title.isEmpty ? '(untitled)' : t.title);
+    final status = widget.statusForTab(t);
+    final failed = status == 'failed' || status == 'error';
+    final name = t.isLead
+        ? 'Lead'
+        : (t.title.isEmpty ? '(untitled)' : t.title);
+    // A tab grows to keep its title whole beside the status word.
+    final title = failed ? '$name  Failed' : name;
     final painter = TextPainter(
       text: TextSpan(text: title, style: sans(12, weight: W.label)),
       maxLines: 1,
@@ -408,10 +421,8 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   @override
   Widget build(BuildContext context) {
-    int fixedRank(ShellTab t) => t.isHome ? 0 : 1;
-    final fixed = widget.tabs.where((t) => t.isLead || t.isHome).toList()
-      ..sort((a, b) => fixedRank(a).compareTo(fixedRank(b)));
-    final rest = widget.tabs.where((t) => !t.isLead && !t.isHome).toList();
+    final fixed = widget.tabs.where((t) => t.isLead).toList();
+    final rest = widget.tabs.where((t) => !t.isLead).toList();
     return LayoutBuilder(builder: (context, box) {
       final plusW = 28.0 + _gap;
       final moreW = 40.0 + _gap;

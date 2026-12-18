@@ -146,15 +146,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('You approved · git push --force-with-lease · 9:52'),
+    expect(find.text('You approved · git push --force-with-lease · 09:52'),
         findsNothing);
-    expect(find.text('You denied · flutter clean · 9:52'), findsNothing);
-    expect(find.text('You answered: Blue · 9:52'), findsNothing);
-    expect(find.text('You skipped the question · 9:52'), findsNothing);
+    expect(find.text('You denied · flutter clean · 09:52'), findsNothing);
+    expect(find.text('You answered: Blue · 09:52'), findsNothing);
+    expect(find.text('You skipped the question · 09:52'), findsNothing);
     expect(find.text('Which colour?'), findsOneWidget);
     expect(find.text('Blue'), findsOneWidget);
     expect(find.textContaining('→ Blue'), findsNothing);
-    expect(find.text('Lead denied · rm -rf build · 9:52'), findsOneWidget);
+    expect(find.text('Lead denied · rm -rf build · 09:52'), findsOneWidget);
     expect(find.byType(ApprovalBar), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

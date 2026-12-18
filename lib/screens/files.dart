@@ -14,6 +14,7 @@ import '../widgets.dart';
 import 'git.dart';
 import 'file_viewer.dart';
 import '../tap_detector.dart';
+import '../toast_avoid.dart';
 export 'file_viewer.dart';
 
 /// Standalone file browser — navigate folders and view file contents on a
@@ -762,11 +763,17 @@ class _FileExplorerState extends State<FileExplorer> {
             color: AppColors.accent)),
       if (!_selecting) ...[
         box(_phoneCrumbs(listing)),
-        box(MkSearchField(
-          controller: _filterCtl,
-          hint: 'Filter this folder',
-          autofocus: false,
-          onChanged: (value) => setState(() => _filter = value),
+        // On the page from the start, so it never takes focus by itself.
+        box(ToastAvoid(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(kAndroidLook ? 16 : MK.gutter, 8,
+                kAndroidLook ? 16 : MK.gutter, 0),
+            child: MkSearchInput(
+              controller: _filterCtl,
+              hint: 'Filter this folder',
+              onChanged: (value) => setState(() => _filter = value),
+            ),
+          ),
         )),
         box(Padding(
           padding: EdgeInsets.fromLTRB(side, 12, side, 0),
@@ -786,7 +793,11 @@ class _FileExplorerState extends State<FileExplorer> {
           ]),
         )),
       ],
-      if (entries.isEmpty)
+      if (entries.isEmpty && _filter.trim().isNotEmpty)
+        box(MkSearchNoResults(_filter,
+            padding: EdgeInsets.fromLTRB(
+                kAndroidLook ? 16 : MK.gutter, 14, kAndroidLook ? 16 : MK.gutter, 0)))
+      else if (entries.isEmpty)
         box(Padding(
           padding: const EdgeInsets.only(top: 24),
           child: EmptyState(

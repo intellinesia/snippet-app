@@ -44,10 +44,18 @@ void main() {
 
   testWidgets('reads persisted sidebar_width at startup and clamps it',
       (tester) async {
-    await mountShell(tester, prefs: {'sidebar_width': 350.0});
+    await mountShell(tester, prefs: {'sidebar_width': 300.0});
     final split = tester.widget<ShellSplitView>(find.byType(ShellSplitView));
-    expect(split.sidebarWidth, 350.0);
-    expect(tester.getSize(find.byType(Sidebar)).width, 350.0);
+    expect(split.sidebarWidth, 300.0);
+    expect(tester.getSize(find.byType(Sidebar)).width, 300.0);
+    await unmountShell(tester);
+
+    await mountShell(tester, prefs: {'sidebar_width': 350.0});
+    expect(
+      tester.widget<ShellSplitView>(find.byType(ShellSplitView)).sidebarWidth,
+      kSidebarMaxWidth,
+    );
+    expect(tester.getSize(find.byType(Sidebar)).width, kSidebarMaxWidth);
     await unmountShell(tester);
 
     await mountShell(tester, prefs: {'sidebar_width': 120.0});
@@ -59,7 +67,7 @@ void main() {
   });
 
   testWidgets(
-      'sidebar resize handle drags within 220..380, persists, and resets on double-click',
+      'sidebar resize handle drags within 220..320, persists, and resets on double-click',
       (tester) async {
     await mountShell(tester);
 

@@ -2,21 +2,23 @@ import 'collapsing_root.dart';
 export 'sessions_list_phone.dart';
 import 'package:flutter/material.dart';
 
-
 import '../../chat/agent_cluster.dart' show GroupGlyph;
 import '../../crew_status.dart';
 import '../../models.dart';
 import '../../presence.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
+import '../open_threads_screen.dart' show openThreadsTitle;
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
+import '../agent_card.dart' show agentMessagePreview;
 import '../shell_nav.dart' show sessionBusy;
 import '../../pins.dart';
 import 'agent_pin_sheet.dart';
 import 'agents_home.dart';
 import 'lead_phone.dart';
 import 'home_data.dart';
+import 'groups_group.dart' show groupRowLine;
 import 'home_style.dart' show homeAge;
 import 'needs_you_pager.dart' show askText;
 
@@ -93,6 +95,7 @@ class QuietHomeScreen extends StatefulWidget {
   final VoidCallback? onNew;
   final void Function(BuildContext anchor)? onNewMenu;
   final VoidCallback? onNewAgent;
+
   /// The agent's profile page: the face on its row opens it.
   final void Function(CoordinationAgent a)? onOpenAgent;
 
@@ -191,6 +194,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
   Widget build(BuildContext context) {
     final w = widget;
     final names = {for (final a in w.agents) a.id: a.shortName};
+    final groupTitles = {for (final g in w.groups) g.id: g.title};
     final asks = needsYouItems(w.sessions);
     final rows = agentRows(w.agents, w.sessions, presence: w.presence);
     final lead = w.agents.where((a) => a.isLead).firstOrNull;
@@ -302,9 +306,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
     final needsCount = pager.length + needsAgents.length;
 
-
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
+        create: true,
         actions: [
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),
@@ -314,8 +318,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             list,
             if (composer && w.onOpenLead != null)
               MkIndexComposerDock(
-                child: MkIndexComposer(
-                    hint: 'Message Lead', onTap: w.onOpenLead),
+                child:
+                    MkIndexComposer(hint: 'Message Lead', onTap: w.onOpenLead),
               ),
           ]),
         ));
@@ -367,8 +371,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
     }
 
-    // One quiet index row per agent: face, name, time and state on one meta
-    // line (no message preview), the state glyph or unread badge at the edge.
+    // One quiet index row per agent: face, name and the newest message as
+    // its meta line. The state glyph carries Working/Needs you at the edge.
     Widget agentRow(_HomeAgent a,
         {required Key rowKey,
         required String meta,
@@ -376,6 +380,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         int unread = 0,
         Key? unreadKey}) {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
+      final preview = agentMessagePreview(a.agent, groupTitles: groupTitles);
+      final detail = preview.isNotEmpty ? preview : meta;
+      final line = [
+        if (time.isNotEmpty) time,
+        if (detail.isNotEmpty) detail,
+      ].join(' \u00b7 ');
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
@@ -384,17 +394,18 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             : () => w.onOpenAgent!(a.agent),
         leadingLabel: '${a.agent.shortName} profile',
         title: a.agent.shortName,
-        meta: [
-          if (time.isNotEmpty) time,
-          if (meta.isNotEmpty) meta,
-        ].join(' \u00b7 '),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (unread > 0) ...[
-            MkUnreadBadge(count: unread, badgeKey: unreadKey),
-            const SizedBox(width: 8),
-          ],
-          MkStateMark(state, size: 20),
-        ]),
+        meta: line,
+        // An idle mark draws nothing, so it keeps no slot: the preview
+        // runs to the edge like a group row's.
+        trailing: unread == 0 && state == MkState.idle
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                if (unread > 0)
+                  MkUnreadBadge(count: unread, badgeKey: unreadKey),
+                if (unread > 0 && state != MkState.idle)
+                  const SizedBox(width: 8),
+                if (state != MkState.idle) MkStateMark(state, size: 20),
+              ]),
         semanticLabel: [a.agent.shortName, status(a)].join(', '),
         onTap: () => open(a.agent),
         onLongPress: hold(a.agent),
@@ -447,9 +458,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
     final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
     _syncOpenCount(looseOpen + looseAsked);
-    final openCount = w.openThreadsCount == null
-        ? looseOpen + looseAsked
-        : (_openCount ?? 0);
+    final openCount =
+        w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
     if (f == HomeFilter.all && openCount > 0 && w.onOpenThreads != null) {
       body.add(const SizedBox(height: 8));
       body.add(MkIndexRow(
@@ -457,15 +467,17 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         leading: Container(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(
-              color: AppColors.surface2, shape: BoxShape.circle),
+          decoration:
+              BoxDecoration(color: AppColors.surface2, shape: BoxShape.circle),
           child: Center(
               child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
         ),
-        title: 'Open sessions',
-        meta: looseAsked > 0
-            ? '$openCount open \u00b7 $looseAsked asked you'
-            : '$openCount open',
+        title: openThreadsTitle,
+        meta: [
+          if (looseAsked > 0)
+            '$looseAsked ${looseAsked == 1 ? 'needs' : 'need'} you',
+          if (openCount - looseAsked > 0) '${openCount - looseAsked} waiting',
+        ].join(' \u00b7 '),
         onTap: w.onOpenThreads,
       ));
     }
@@ -516,10 +528,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (f == HomeFilter.all) {
       // Agents first, then their groups in a section of their own.
-      final workingIds = {
-        for (final a in all)
-          if (a.state == CrewState.working) a.agent.id
-      };
       // Lead, when standing by, sits above the three most recent workers;
       // the rest expand in place, as Working does past its four tiles.
       final idleWorkers = recent.where((a) => !a.agent.isLead).toList();
@@ -548,24 +556,57 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               key: const ValueKey('home-recent-more')));
         }
       }
+      // Earlier today: up to three sessions that finished today, so a quiet
+      // day still shows what got done. Same rows as above, one done mark.
+      final dayStart = DateTime.now()
+              .copyWith(
+                  hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0)
+              .millisecondsSinceEpoch ~/
+          1000;
+      final doneToday = [
+        for (final s in w.sessions)
+          if (!sessionBusy(s) && !s.needsInput && s.lastActive >= dayStart) s
+      ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
+      if (doneToday.isNotEmpty) {
+        body.add(const MkIndexLabel('Earlier today'));
+        for (final s in doneToday.take(3)) {
+          final id = s.displayAgentId ?? '';
+          final who = names[id] ?? (id.isEmpty ? '' : agentIdTitle(id));
+          final title = s.title.trim().isEmpty ? 'Session' : s.title.trim();
+          body.add(MkIndexRow(
+            key: ValueKey('home-done-${s.id}'),
+            leading: agentFace(id, 36),
+            title: title,
+            meta: [
+              relativeTime(s.lastActive),
+              if (who.isNotEmpty) who,
+            ].join(' \u00b7 '),
+            trailing: MkStateMark(MkState.done, size: 20),
+            semanticLabel: [title, if (who.isNotEmpty) who, 'done'].join(', '),
+            onTap: () => w.onOpenSession(s),
+          ));
+        }
+        if (doneToday.length > 3) {
+          body.add(TextLink('All sessions', w.onOpenSessions,
+              key: const ValueKey('home-done-more')));
+        }
+      }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
         body.add(const MkIndexLabel('Groups'));
         for (final g in groups) {
           final n = g.members.length;
-          final active =
-              g.members.where((m) => workingIds.contains(m.id)).length;
-          final at =
-              DateTime.tryParse(g.lastEventAt ?? '')?.millisecondsSinceEpoch ??
-                  0;
-          final ago = at == 0 ? '' : relativeTime(at ~/ 1000);
+          final line = groupRowLine(g, (id) => names[id] ?? agentIdTitle(id));
+          final at = groupActivityAt(g);
+          final ago =
+              at == null ? '' : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
             leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
             meta: [
               if (ago.isNotEmpty) ago,
-              '$n ${n == 1 ? 'member' : 'members'} · $active active',
+              if (line.text.isNotEmpty) line.text,
             ].join(' \u00b7 '),
             trailing: g.unread > 0
                 ? MkUnreadBadge(
@@ -579,35 +620,37 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
     }
 
-    return root(CustomScrollView(slivers: [
-      SliverList(
-        delegate: SliverChildListDelegate([
-          if (w.offline != null) w.offline!,
-          // Board: the shared filter group, counts on Working and Needs you.
-          MkFilterGroup<HomeFilter>(
-            padding: MK.filterPad,
-            options: [
-              const MkFilter(HomeFilter.all, 'All'),
-              MkFilter(HomeFilter.working, 'Working',
-                  count: working.isEmpty ? null : working.length),
-              MkFilter(HomeFilter.needs, 'Needs you',
-                  count: needsCount == 0 ? null : needsCount),
-              const MkFilter(HomeFilter.pinned, 'Pinned'),
-            ],
-            selected: f,
-            onSelect: (v) => setState(() => _filter = v),
+    return root(
+        CustomScrollView(slivers: [
+          SliverList(
+            delegate: SliverChildListDelegate([
+              if (w.offline != null) w.offline!,
+              // Board: the shared filter group, counts on Working and Needs you.
+              MkFilterGroup<HomeFilter>(
+                padding: MK.filterPad,
+                options: [
+                  const MkFilter(HomeFilter.all, 'All'),
+                  MkFilter(HomeFilter.working, 'Working',
+                      count: working.isEmpty ? null : working.length),
+                  MkFilter(HomeFilter.needs, 'Needs you',
+                      count: needsCount == 0 ? null : needsCount),
+                  const MkFilter(HomeFilter.pinned, 'Pinned'),
+                ],
+                selected: f,
+                onSelect: (v) => setState(() => _filter = v),
+              ),
+              ...body,
+            ]),
           ),
-          ...body,
+          if (empty != null)
+            MkFillEmpty(child: empty)
+          else
+            SliverToBoxAdapter(
+                child: SizedBox(
+                    height: w.onOpenLead != null
+                        ? MkIndexComposer.clearance(context)
+                        : MK.bottomClearance(context) + 16)),
         ]),
-      ),
-      if (empty != null)
-        MkFillEmpty(child: empty)
-      else
-        SliverToBoxAdapter(
-            child: SizedBox(
-                height: w.onOpenLead != null
-                    ? MkIndexComposer.clearance(context)
-                    : MK.bottomClearance(context) + 16)),
-    ]), composer: true);
+        composer: true);
   }
 }

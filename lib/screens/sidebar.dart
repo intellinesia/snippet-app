@@ -27,6 +27,7 @@ import 'settings_overlay.dart' show showSettings;
 import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'session_list_row.dart';
+import 'session_status_mark.dart';
 import 'sidebar_mobile.dart';
 import 'sidebar_tiles.dart';
 import '../pull_refresh.dart';
@@ -48,8 +49,10 @@ import 'phone_hero.dart';
 import '../session_quick_send.dart';
 import 'artifacts_screen.dart' show ArtifactsScreen, openArtifactsList;
 import 'sessions_inbox.dart' show openSessionsInbox;
+import 'sessions_inbox.dart' as inbox show SessionsFilter;
 import 'mobile_home/everyone_switcher.dart' show showEveryoneSwitcher;
 import 'pull_requests.dart' show openPullRequest;
+import '../clock.dart';
 export 'sidebar_mobile.dart';
 export 'sidebar_tiles.dart' show SidebarBrand;
 
@@ -155,7 +158,6 @@ class Sidebar extends StatefulWidget {
   final ValueChanged<CoordinationAgent>? onOpenAgent;
   final VoidCallback? onOpenPalette;
   final VoidCallback? onOpenTasks;
-  final VoidCallback? onOpenHome;
   final VoidCallback? onOpenPullRequests;
   final VoidCallback? onOpenArtifacts;
   final VoidCallback? onOpenWakes;
@@ -207,7 +209,6 @@ class Sidebar extends StatefulWidget {
     this.onOpenAgent,
     this.onOpenPalette,
     this.onOpenTasks,
-    this.onOpenHome,
     this.onOpenPullRequests,
     this.onOpenArtifacts,
     this.onOpenWakes,
@@ -269,6 +270,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   static void showAllSessions() {
     final st = _desktop;
     if (st != null && st.mounted) st._selectPlace(QuietPlace.sessions);
+  }
+
+  /// Opens the desktop Sessions page, optionally on one filter.
+  static void openSessionsPage({inbox.SessionsFilter? filter}) {
+    final st = _desktop;
+    if (st != null && st.mounted) st._openSessionsPage(filter: filter);
   }
 
   final Set<String> _selected = {};
@@ -431,8 +438,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (widget.sessionsError == null && widget.sessions != null) {
       final n = DateTime.now();
-      _lastSeen =
-          '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';
+      _lastSeen = wallClock(n);
     }
     _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
@@ -1215,8 +1221,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       divider: divider && !(below != null && _selected.contains(below.id)),
       showProject: showProject,
       renameField: renaming ? _inlineRenameField(s, compact: !kMobile) : null,
-      leading: _agentBadge(s),
+      // Desktop shows a quiet status mark here, not the agent's face.
+      leading: kMobile || !face
+          ? _agentBadge(s)
+          : SessionStatusMark(sessionMarkOf(s)),
       faceOnDesktop: face,
+      faceWidth: kMobile ? 28 : 17,
       provider: kMobile ? null : _providerOf(s),
       machine: null,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)
@@ -1256,20 +1266,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// Desktop sidebar: one scroll holding the agents (Lead first,
   /// then groups) and the recency-ordered sessions. Workspace is metadata on
   /// each row, never a grouping or sort key.
+  // Home here means the default agents list; desktop has no Home page.
   QuietPlace _place = QuietPlace.home;
 
   void _selectPlace(QuietPlace p) {
     setState(() => _place = p);
     switch (p) {
-      case QuietPlace.home:
-        widget.onOpenHome?.call();
       case QuietPlace.tasks:
         widget.onOpenTasks?.call();
       case QuietPlace.agents:
         final c = widget.client;
-        if (c == null) {
-          widget.onOpenHome?.call();
-        } else {
+        if (c != null) {
           presentScreen<void>(
             context,
             purpose: ShellPanelPurpose.agents,
@@ -1290,6 +1297,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             ),
           );
         }
+      case QuietPlace.home:
       case QuietPlace.sessions:
       case QuietPlace.artifacts:
         break;
@@ -1297,7 +1305,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   /// Desktop Sessions is a page (the cross-agent inbox), not a sidebar mode.
-  void _openSessionsPage() {
+  void _openSessionsPage({inbox.SessionsFilter? filter}) {
     final c = widget.client;
     if (c == null) return;
     widget.onAfterPick?.call();
@@ -1305,7 +1313,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         client: c,
         initial: widget.sessions ?? const <SessionInfo>[],
         onOpen: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-        onNewSession: widget.onOpenHome);
+        onNewSession: widget.onNewSession,
+        filter: filter);
   }
 
   /// Settings anchors the footer's left end, as a labelled row.
@@ -1340,10 +1349,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                row('home', 'Home', place == 'home',
-                    () => nav(() => _selectPlace(QuietPlace.home))),
                 row('sessions', 'Sessions', place == 'sessions',
-                    _openSessionsPage),
+                    () => _openSessionsPage()),
                 row('list-checks', 'Tasks', place == 'tasks',
                     () => nav(() => _selectPlace(QuietPlace.tasks))),
                 row('artifacts', 'Artifacts', place == 'artifacts',
@@ -1495,7 +1502,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       // Plus and more; search and filter live under more.
       moreTooltip: 'Search and filter',
       moreBuilder: (ctx) async {
-        final pick = await showAppMenu<String>(context, anchor: ctx, items: [
+        final pick = await showAppMenu<String>(context,
+            anchor: ctx, below: true, alignEnd: true, items: [
           appMenuItem(value: 'search', icon: 'search', label: 'Search agents'),
           appMenuItem(
               value: 'filter',

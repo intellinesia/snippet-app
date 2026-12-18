@@ -32,6 +32,7 @@ class _Daemon extends DaemonClient {
             'enabled': true,
             'media_ready': false,
             'passive_input_ready': true,
+            'passive_proposals_ready': true,
             'gemini_model': 'gemini-live-duplex-1',
             'modes': ['ambient'],
             'providers': ['gemini_live'],
@@ -185,6 +186,20 @@ void main() {
         expect(find.textContaining('Mic on.'), findsOneWidget);
         expect(find.widgetWithText(Btn, 'Stop listening'), findsOneWidget);
 
+        expect(find.text('No suggestions yet'), findsOneWidget);
+        expect(find.textContaining('Gemini connected'), findsNothing);
+        const note = 'Bring the sketch to the Friday review.';
+        socket._events.add('{"type":"provider_ready"}');
+        socket._events.add(jsonEncode({'type': 'proposal', 'note': note}));
+        socket._events.add(
+          '{"type":"transcript","text":"unredacted room speech"}',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(note), findsOneWidget);
+        expect(find.textContaining('Gemini connected'), findsOneWidget);
+        expect(find.text('No suggestions yet'), findsNothing);
+        expect(find.text('unredacted room speech'), findsNothing);
+
         final settings = find.byType(PassiveVoiceSettings, skipOffstage: false);
         final before = tester.element(settings);
         unawaited(
@@ -204,6 +219,8 @@ void main() {
         nav.currentState!.pop();
         await tester.pumpAndSettle();
         expect(startButtons, findsOneWidget);
+        expect(find.text(note), findsNothing);
+        expect(find.text('Note preview'), findsNothing);
         expect(mic.starts, 1);
       } finally {
         debugDefaultTargetPlatformOverride = previousPlatform;

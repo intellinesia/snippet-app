@@ -622,11 +622,6 @@ class _AmbientStageState extends State<AmbientStage>
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _close,
-        const SingleActivator(LogicalKeyboardKey.space): _toggle,
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            _setMode('passive'),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            _setMode('active'),
       },
       child: Focus(
         autofocus: true,

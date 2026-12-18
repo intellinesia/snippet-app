@@ -90,10 +90,37 @@ Future<void> _pump(WidgetTester t, Widget child,
 }
 
 List<CoordinationAgent> opened = [];
-Widget _home({Map<String, int> unread = const {}}) => QuietHomeScreen(
+GroupSummary _group(String id, String title,
+        {String? previewBody, String previewFrom = 'ana'}) =>
+    GroupSummary.fromJson({
+      'id': id,
+      'title': title,
+      'members': [
+        {'kind': 'human', 'id': 'human'},
+        {'kind': 'agent', 'id': 'ana'},
+        {'kind': 'agent', 'id': 'runner'},
+      ],
+      'created_at': '2026-11-22T10:00:00Z',
+      'last_event_at': DateTime.now()
+          .subtract(const Duration(minutes: 10))
+          .toUtc()
+          .toIso8601String(),
+      if (previewBody != null)
+        'last_message': {
+          'from_kind': 'agent',
+          'from_id': previewFrom,
+          'body': previewBody,
+        },
+    });
+
+Widget _home(
+        {Map<String, int> unread = const {},
+        List<GroupSummary> groups = const []}) =>
+    QuietHomeScreen(
       sessions: _sessions,
       agents: _agents,
       unread: unread,
+      groups: groups,
       pinHost: _host,
       onOpenSession: (_) {},
       onOpenSessions: () {},
@@ -240,6 +267,8 @@ void main() {
             onOpenAgent: opened.add,
             onOpenLead: () {},
           ));
+      expect(find.textContaining('Build is green'), findsOneWidget);
+      expect(find.textContaining('**'), findsNothing);
       await _hold(t, find.widgetWithText(MkRow, 'ana'));
       await t.tap(find.text('Pin'));
       await _settle(t);
@@ -273,29 +302,48 @@ void main() {
       }
     });
 
-    _spec('Home rows carry no message preview, only time and state',
-        (t) async {
-      for (final (w, s) in [(360.0, 1.0), (360.0, 2.0), (430.0, 1.0)]) {
-        await _pump(t, _home(), w: w, scale: s);
-        final row = find.byKey(const ValueKey('home-recent-ana'));
-        final texts = [
+    String rowText(WidgetTester t, Finder row) => [
           for (final e in find
               .descendant(of: row, matching: find.byType(RichText))
               .evaluate())
             (e.widget as RichText).text.toPlainText()
         ].join('|');
-        expect(texts.contains('Build is green'), isFalse);
+
+    _spec('Home rows carry flattened latest-message previews', (t) async {
+      for (final (w, s) in [(360.0, 1.0), (360.0, 2.0), (430.0, 1.0)]) {
+        await _pump(t, _home(), w: w, scale: s);
+        final row = find.byKey(const ValueKey('home-recent-ana'));
+        final texts = rowText(t, row);
+        expect(texts.contains('5m · Shipped'), isTrue);
+        expect(texts.contains('Build is green'), isTrue);
         for (final m in ['**', '`', '](', '## ', '- ']) {
           expect(texts.contains(m), isFalse, reason: '$m at $w x $s');
         }
         expect(t.takeException(), isNull);
       }
-      // Semantics read the plain text too.
+      // Semantics still give the compact row state rather than reading the
+      // whole conversation into the accessibility label.
       final sem = t.ensureSemantics();
       await _pump(t, _home());
       expect(find.bySemanticsLabel(RegExp(r'^ana, (Idle|Needs you|Working)')),
           findsOneWidget);
       sem.dispose();
+    });
+
+    _spec('Home group rows prefer the latest group-message preview',
+        (t) async {
+      await _pump(
+          t,
+          _home(groups: [
+            _group('g1', 'scraper crew', previewBody: 'Found **42** leads'),
+          ]));
+      final row = find.byKey(const ValueKey('home-group-g1'));
+      expect(row, findsOneWidget);
+      final texts = rowText(t, row);
+      expect(texts.contains('10m · ana: Found 42 leads'), isTrue);
+      expect(texts.contains('**'), isFalse);
+      expect(texts.contains('3 members'), isFalse);
+      expect(t.takeException(), isNull);
     });
 
     _spec('Working tile preview flattens and ellipsises', (t) async {

@@ -63,6 +63,7 @@ void main() {
         expect(onceBtn.height, 36);
         expect(always.height, 36);
         expect(deny.height, 36);
+        expect(card.left, 16);
         expect(card.width, w);
         expect(find.text('7 files changed'), findsOneWidget);
         expect(t.takeException(), isNull);

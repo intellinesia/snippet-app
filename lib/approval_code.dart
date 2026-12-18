@@ -73,6 +73,10 @@ TextSpan approvalCodeSpan(String code, {required bool shell}) {
   TextSpan part(String text, String language) => highlightedCodeSpan(text,
       language: language, fontSize: size, height: height);
   if (!shell) return part(code, '');
+  // A one-line command reads best laid out by its steps, in two quiet tones.
+  if (!code.trim().contains('\n')) {
+    return calmShellSpan(code, size: size + 0.5, height: height + 0.1);
+  }
   final lines = code.split('\n');
   final open = _heredoc.firstMatch(lines.first);
   final terminator = open == null ? -1 : lines.lastIndexOf(open[1]!);
@@ -182,4 +186,96 @@ class _ApprovalCodeState extends State<ApprovalCode> {
       );
     });
   }
+}
+
+final _setupWord = RegExp(r'^(?:cd|export|ulimit|source|set|pushd)$');
+final _envWord = RegExp(r'^[A-Za-z_]\w*=');
+final _redirect = RegExp(r'^(?:\d?>>?(?:&\d)?|<|\d?>&\d|&>)');
+const _chainOps = {'&&', '||', '|', ';'};
+
+/// Splits a one-line shell command into words and chain operators, keeping
+/// quoted text whole. Null when the command is not one line.
+List<String>? _shellWords(String code) {
+  if (code.contains('\n')) return null;
+  final out = <String>[];
+  final b = StringBuffer();
+  String? quote;
+  void flush() {
+    if (b.isNotEmpty) out.add(b.toString());
+    b.clear();
+  }
+
+  for (var i = 0; i < code.length; i++) {
+    final c = code[i];
+    if (quote != null) {
+      b.write(c);
+      if (c == quote && (i == 0 || code[i - 1] != r'\')) quote = null;
+      continue;
+    }
+    if (c == '"' || c == "'") {
+      quote = c;
+      b.write(c);
+      continue;
+    }
+    if (c == ' ' || c == '\t') {
+      flush();
+      continue;
+    }
+    final two = i + 1 < code.length ? code.substring(i, i + 2) : '';
+    if (two == '&&' || two == '||') {
+      flush();
+      out.add(two);
+      i++;
+      continue;
+    }
+    if ((c == '|' || c == ';') && !(b.toString().endsWith('>'))) {
+      flush();
+      out.add(c);
+      continue;
+    }
+    b.write(c);
+  }
+  flush();
+  return out;
+}
+
+/// A shell command laid out to be read before it is approved: each step of a
+/// chain on its own line led by its operator, the program in full ink, its
+/// arguments a step quieter, and setup (cd, env, redirects) quietest. Every
+/// character of the command is still shown.
+TextSpan calmShellSpan(String code, {double size = 12.5, double height = 1.6}) {
+  final words = _shellWords(code.trim());
+  final base = codeMono(size, height: height, color: AppColors.fg2);
+  if (words == null || words.isEmpty) {
+    return TextSpan(text: code, style: base.copyWith(color: AppColors.fg1));
+  }
+  final quiet = TextStyle(color: AppColors.fg3);
+  final ink = TextStyle(color: AppColors.fg1, fontWeight: FontWeight.w500);
+  final spans = <InlineSpan>[];
+  var start = true;
+  var setup = false;
+  var gap = false;
+  for (final w in words) {
+    if (_chainOps.contains(w)) {
+      spans.add(TextSpan(text: '\n$w ', style: quiet));
+      start = true;
+      gap = false;
+      continue;
+    }
+    if (gap) spans.add(const TextSpan(text: ' '));
+    gap = true;
+    if (start && _envWord.hasMatch(w)) {
+      spans.add(TextSpan(text: w, style: quiet));
+      continue;
+    }
+    if (start) {
+      setup = _setupWord.hasMatch(w);
+      spans.add(TextSpan(text: w, style: setup ? quiet : ink));
+      start = false;
+      continue;
+    }
+    spans.add(TextSpan(
+        text: w, style: setup || _redirect.hasMatch(w) ? quiet : null));
+  }
+  return TextSpan(style: base, children: spans);
 }

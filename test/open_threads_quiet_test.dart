@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/open_threads/open_thread.dart';
 import 'package:snippet/open_threads/open_thread_sheets.dart';
+import 'package:snippet/screens/lead/coordination_agent_detail.dart';
 import 'package:snippet/screens/open_threads_screen.dart';
+import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 
@@ -46,6 +49,10 @@ final _items = [
       taskId: 'task-1'),
 ];
 
+Finder _chip(String label) => find.descendant(
+    of: find.byType(MkFilterGroup<String>),
+    matching: find.textContaining(label, findRichText: true));
+
 Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   tester.view.physicalSize = const Size(412, 900);
@@ -61,46 +68,100 @@ Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  testWidgets('subtitle sits directly under the title', (tester) async {
+  testWidgets('header and chips match the Agents page', (tester) async {
     await _phone(tester, _items);
-    final title = tester.getRect(find.text('Open threads').first);
-    final sub = tester.getRect(find.byKey(const ValueKey('open-threads-subtitle')));
-    expect(find.text('Loose ends agents are still tracking.'), findsOneWidget);
-    expect(sub.top, greaterThanOrEqualTo(title.bottom));
-    expect(sub.top - title.bottom, lessThanOrEqualTo(12));
-    expect(sub.left, title.left);
-    final style = tester.widget<Text>(find.text(openThreadsSubtitle)).style!;
-    expect(style.color, AppColors.fg3);
-    expect(style.fontSize, 13);
+    expect(find.text(openThreadsTitle), findsOneWidget);
+    for (final chip in ['All', 'Needs you', 'Waiting', 'Closed']) {
+      expect(_chip(chip), findsWidgets);
+    }
+    // Needs you keeps only the asks; Waiting keeps the rest.
+    await tester.tap(_chip('Needs you').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-thread-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-thread-o')), findsNothing);
+    await tester.tap(_chip('Waiting').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-thread-a')), findsNothing);
+    expect(find.byKey(const ValueKey('open-thread-o')), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-thread-t')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('rows read Needs you, Waiting, Checking <when>', (tester) async {
+  testWidgets('rows read Needs you, Waiting, Checks back <when>',
+      (tester) async {
     await _phone(tester, _items);
     final when = openThreadWhen(_check, DateTime.now());
-    expect(find.text('Needs you'), findsOneWidget);
-    expect(find.text('Checking $when'), findsOneWidget);
-    expect(find.text('Waiting'), findsNWidgets(2));
+    bool meta(String text) => find
+        .byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'Scout \u00b7 $text')
+        .evaluate()
+        .isNotEmpty;
+    expect(meta('Needs you'), isTrue);
+    expect(meta('Checks back $when'), isTrue);
+    expect(meta('Waiting'), isTrue);
+    // Sections use Home's words.
+    Finder section(String t) => find.byWidgetPredicate(
+        (w) => w is MkIndexLabel && w.label == t);
+    expect(section('Needs you'), findsOneWidget);
+    expect(section('Waiting'), findsOneWidget);
     for (final word in ['Chase due', 'Asked you', 'Check ', 'In a task ']) {
       expect(find.textContaining(word), findsNothing);
     }
-    expect(
-        tester.getSize(find.byKey(const ValueKey('open-thread-a'))).height,
+    expect(tester.getSize(find.byKey(const ValueKey('open-thread-a'))).height,
         greaterThanOrEqualTo(64));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('opening le-bd70 keeps the agent profile as the back level',
+      (tester) async {
+    const item = OpenThread(
+        id: 'le-bd70a9c4-415c-4cfd-b937-ec16f490701c',
+        owner: 'scout',
+        title: 'Check the migration',
+        threadId: 'dm-scout',
+        state: 'asked',
+        version: 1,
+        cycle: 1);
+    await _phone(tester, const [item]);
+
+    await tester.tap(find.byKey(
+        const ValueKey('open-thread-le-bd70a9c4-415c-4cfd-b937-ec16f490701c')));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
+    expect(find.byType(CoordinationAgentDetail), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(CoordinationAgentDetail), findsNothing);
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
+    expect(find.byType(OpenThreadsScreen), findsNothing);
+
+    await tester.binding.handlePopRoute();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(PhoneAgentPage), findsNothing);
+    expect(find.byType(OpenThreadsScreen), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('empty state explains the screen and fills the space',
       (tester) async {
     await _phone(tester, const []);
-    expect(find.text('Nothing open'), findsOneWidget);
+    expect(find.text('No follow-ups'), findsOneWidget);
     expect(find.text(openThreadsEmptyBody), findsOneWidget);
-    expect(find.ancestor(
+    expect(
+        find.ancestor(
             of: find.byKey(const ValueKey('open-threads-empty')),
             matching: find.byType(ListView)),
         findsNothing);
-    final empty = tester.getRect(find.byKey(const ValueKey('open-threads-empty')));
-    final chips = tester.getRect(find.text('Closed'));
+    final empty =
+        tester.getRect(find.byKey(const ValueKey('open-threads-empty')));
+    final chips = tester.getRect(_chip('Closed').first);
     expect(empty.top, greaterThanOrEqualTo(chips.bottom));
     expect(empty.height, greaterThanOrEqualTo(240));
     final body = tester.getRect(find.text(openThreadsEmptyBody));
@@ -121,7 +182,57 @@ class _Client extends DaemonClient {
   DeviceEventHub get deviceEvents => _events;
 
   @override
-  Future<List<CoordinationAgent>> coordinationAgents() async => const [];
+  Future<List<CoordinationAgent>> coordinationAgents() async => [
+        CoordinationAgent.fromJson(
+            {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'})
+      ];
+
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
+      const [];
+
+  @override
+  Future<List<DirectThreadSummary>> directThreads({
+    String actorKind = 'human',
+    String actorId = 'local',
+  }) async =>
+      [
+        DirectThreadSummary.fromJson({
+          'thread_id': 'dm-scout',
+          'title': 'Scout',
+          'peer_kind': 'agent',
+          'peer_id': 'scout',
+        })
+      ];
+
+  @override
+  Future<DirectThreadPage> agentThreadPage({
+    required String peerId,
+    String actorKind = 'human',
+    String actorId = 'local',
+    int afterSequence = 0,
+    int? beforeSequence,
+    bool latest = false,
+    int limit = 100,
+  }) async =>
+      const DirectThreadPage(events: []);
+
+  @override
+  Future<List<InboxEntry>> agentInbox(
+    String agentId, {
+    String? contains,
+    String? kind,
+    int? before,
+    int limit = 50,
+  }) async =>
+      const [];
+
+  @override
+  Future<void> markAgentThreadRead({
+    required String peerId,
+    String actorKind = 'human',
+    String actorId = 'local',
+  }) async {}
 
   @override
   Future<List<GroupSummary>> groups() async => const [];

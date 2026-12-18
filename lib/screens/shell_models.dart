@@ -90,18 +90,7 @@ class ShellTab {
   RightTab? readout;
   String? readoutOrigin;
 
-  /// The Home place: Needs you, Working, Earlier today.
-  bool isHome = false;
-
   bool get isReadout => readout != null;
-
-  static ShellTab home({
-    required DaemonClient client,
-    required String instanceUrl,
-  }) =>
-      ShellTab.session(
-          client: client, instanceUrl: instanceUrl, sessionId: null, title: 'Home')
-        ..isHome = true;
 
   static ShellTab readoutTab({
     required DaemonClient client,
@@ -286,7 +275,6 @@ class ShellTab {
   bool get isSessionChat =>
       sessionId != null && !isDiff && !isDraft && !isLead;
   bool get isLead =>
-      !isHome &&
       !isDraft &&
       !isReadout &&
       !isTask &&
@@ -297,9 +285,7 @@ class ShellTab {
       !isTerminal &&
       !isWorkspace &&
       isLeadTab(sessionId: sessionId, title: title);
-  String get key => isHome
-      ? '$instanceUrl|home'
-      : isReadout
+  String get key => isReadout
       ? '$instanceUrl|readout|${readout!.key}'
       : isTask
           ? '$instanceUrl|task|$taskId'
@@ -330,9 +316,7 @@ List<String>? tabGroupAgentIds(ShellTab t) {
 
 /// Icon for a tab, by kind. One helper so the four call sites that render a
 /// tab (top bar, desktop strip, split header, tab menu) cannot drift.
-String tabIconKind(ShellTab t) => t.isHome
-    ? 'home'
-    : t.isReadout
+String tabIconKind(ShellTab t) => t.isReadout
     ? t.readout!.icon
     : t.isTask
         ? 'task'

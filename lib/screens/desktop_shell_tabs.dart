@@ -39,7 +39,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
               _chatOf(t) != null ||
               (!t.isPrs &&
                   !t.isDraft &&
-                  !t.isHome &&
                   !t.isReadout &&
                   !t.isTask &&
                   !t.isWorkspace))
@@ -426,10 +425,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       t.isPrs ||
       t.isDraft ||
       t.isReadout ||
-      t.isHome ||
       t.isBoard;
 
-  bool _canCloseTopTab(_ShellTab t) => !t.isLead && !t.isHome;
+  bool _canCloseTopTab(_ShellTab t) => !t.isLead;
 
   void _closeTab(int i, {bool force = false}) {
     if (i < 0 || i >= _tabs.length) return;
@@ -598,7 +596,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final i = _activeIndex;
     if (i < 0 || i >= _tabs.length) return -1;
     final t = _tabs[i];
-    if (t.isLead || t.isHome || t.pane != _Pane.left || _isAuxiliary(t) || t.isDraft) {
+    if (t.isLead || t.pane != _Pane.left || _isAuxiliary(t) || t.isDraft) {
       return -1;
     }
     if (_tabs.any((x) => x.groupSessionKey == t.key)) return -1;
@@ -607,10 +605,10 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     return i;
   }
 
-  /// Home, Sessions, Tasks, Artifacts, Agents and PRs: destinations that
-  /// always get their own tab and are never replaced.
+  /// Sessions, Tasks, Artifacts, Agents and PRs: destinations that always
+  /// get their own tab and are never replaced.
   bool _isPlaceTab(_ShellTab t) {
-    if (t.isHome || t.isBoard || t.isPrs) return true;
+    if (t.isBoard || t.isPrs) return true;
     final purpose = t.readout?.request?.purpose;
     return purpose == ShellPanelPurpose.sessions ||
         purpose == ShellPanelPurpose.agents ||
@@ -930,14 +928,33 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     if (i >= 0) _activateTab(i);
   }
 
-  void _openHomeTab() {
-    final client = _client;
-    final url = _active?.url;
-    if (client == null || url == null) return;
-    final existing = _tabs.indexWhere((t) => t.isHome && t.instanceUrl == url);
-    _openMainTab(
-        existing >= 0 ? null : _ShellTab.home(client: client, instanceUrl: url),
-        existing);
+  /// The footer's needs-you count: one ask opens straight to it; more open
+  /// Sessions on Needs you, with any direct agent asks marked in the
+  /// sidebar's agent list.
+  void _openNeedsYou() {
+    final sessions = [
+      for (final s in _sessions ?? const <SessionInfo>[])
+        if (sessionNeedsYou(s)) s
+    ];
+    final owners = {
+      for (final s in sessions)
+        if (crewOwner(s) != null) crewOwner(s)!
+    };
+    final asks = [
+      for (final a in _coordinationAgents)
+        if (a.needsYou > 0 && !owners.contains(a.id)) a
+    ];
+    if (sessions.length + asks.length == 1) {
+      if (sessions.isNotEmpty) {
+        final s = sessions.first;
+        _openSession(s.id, s.title, s.profile);
+      } else {
+        _openRightAgent(asks.first);
+      }
+      return;
+    }
+    SidebarState.openSessionsPage(
+        filter: sessions.isEmpty ? null : SessionsFilter.needsYou);
   }
 
   void _openTasksTab() {
@@ -1057,7 +1074,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       );
 
   String? _folderForTab(_ShellTab t) {
-    if (t.isLead || t.isBoard || t.isReadout || t.isHome) {
+    if (t.isLead || t.isBoard || t.isReadout) {
       return null;
     }
     if (t.isDraft) {

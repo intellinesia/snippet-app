@@ -34,6 +34,7 @@ import '../shell_panel.dart';
 import '../platform.dart';
 import '../share_inbound.dart';
 import '../shells.dart';
+import '../text_size.dart';
 import '../store.dart';
 import '../term.dart' show SessionTermView;
 import '../theme.dart';
@@ -62,11 +63,14 @@ import 'session.dart';
 import 'mission_board_panel.dart';
 import 'pull_requests.dart';
 import 'session_list_row.dart' show sessionNeedsYou, shellNeedsYouCount;
+import 'sessions_inbox.dart' show SessionsFilter;
+import '../crew_status.dart' show crewOwner;
 import 'artifact_viewer.dart' show SessionDeliverables;
 import 'open_threads_screen.dart';
 import 'wakes_screen.dart';
 import 'workspace_tab.dart';
 import 'settings_overlay.dart';
+import 'mac_menu_bar.dart';
 import 'file_changes.dart' show sessionChangeSteps;
 import '../tool_activity.dart' show fileChanges;
 import 'pane_add_menu.dart';
@@ -94,7 +98,6 @@ import 'shell_sidebar_host.dart';
 import 'shell_split_view.dart';
 import 'shell_status_bar.dart';
 import 'shell_welcome.dart';
-import 'desktop_home.dart';
 import 'shell_window_bar.dart';
 import 'usage.dart' show usageProviderTitle;
 import '../motion.dart';
@@ -182,7 +185,7 @@ class _DesktopShellState extends State<DesktopShell>
   String? _statusForTab(_ShellTab t) {
     final live = _macSessionStatuses[t.key];
     if (live != null) {
-      return sessionDisplayStatus(live.state, live.running);
+      return sessionTabStatus(live.state, live.running);
     }
     for (final s in _sessions ?? const <SessionInfo>[]) {
       if (s.id == t.sessionId) return s.status;
@@ -266,10 +269,16 @@ class _DesktopShellState extends State<DesktopShell>
   bool _settingsOpen = false;
   bool _paletteOpen = false;
 
+  /// The active chat column's width, so the window strip's panel toggle can
+  /// tell docked from floating while the chat draws no pane row.
+  final ValueNotifier<double> _chatWidth = ValueNotifier(0);
+
   /// The user's dragged width; null follows [sidebarWidthFor] the window.
   double? _sidebarWidthPref;
   double get _sidebarWidth =>
-      _sidebarWidthPref ?? sidebarWidthFor(MediaQuery.sizeOf(context).width);
+      _sidebarWidthPref ??
+      sidebarWidthFor(MediaQuery.sizeOf(context).width,
+          textScale: desktopTextScale(context));
   List<ShellUsageItem> _usageItems = const [];
 
   /// Secondary-pane width, dragged by its handle. Width-driven rather than a
@@ -577,6 +586,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   void dispose() {
+    _chatWidth.dispose();
     for (final tab in _rightTabs) {
       tab.request?.complete();
     }
@@ -1108,9 +1118,6 @@ class _DesktopShellState extends State<DesktopShell>
       cmd('new-session', 'plus', 'New chat', _newSessionFlow,
           shortcut: kMacOS ? '⌘ N' : 'Ctrl+N',
           keywords: const ['session', 'create', 'new']),
-      cmd('home', 'home', 'Home', _openHomeTab,
-          subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount need you' : '',
-          keywords: const ['needs you', 'working', 'today']),
       cmd('open-threads', 'list-checks', 'Open threads', _openThreadsTab,
           keywords: const ['loose ends', 'follow up', 'tracked', 'asked']),
       cmd('lead', 'layers', 'Lead',
@@ -1860,7 +1867,6 @@ class _DesktopShellState extends State<DesktopShell>
         onOpenLead: _openLeadTab,
         onOpenPalette: kMobile ? null : _openCommandPalette,
         onOpenTasks: kMobile ? null : _openTasksTab,
-        onOpenHome: kMobile ? null : _openHomeTab,
         onOpenPullRequests: kMobile ? null : _openPullRequestsTile,
         onOpenArtifacts: kMobile ? null : _openArtifactsTile,
         onOpenWakes: kMobile ? null : _openWakesTile,
@@ -1935,6 +1941,22 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) return _buildShell(context);
+    return MacMenuBar(
+      onSettings: () {
+        if (!_settingsOpen) _openShellSettings();
+      },
+      onNewChat: _newSessionFlow,
+      onNewTab: _newSessionFlow,
+      onCloseTab: _closeActiveTab,
+      onToggleSidebar: _toggleSidebar,
+      sidebarHidden: _sidebarHidden,
+      onShortcuts: _showDesktopShortcuts,
+      child: _buildShell(context),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
     final openAgent = _activeTab?.readout?.agent?.id;
     if (openAgentTab.value != openAgent) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -1946,9 +1968,7 @@ class _DesktopShellState extends State<DesktopShell>
     }
     final reqId = _activeTab?.readout?.request?.id ?? '';
     final openGroup = reqId.startsWith('group:') ? reqId.substring(6) : null;
-    final place = _activeTab?.isHome == true
-        ? 'home'
-        : reqId == 'all-agents'
+    final place = reqId == 'all-agents'
             ? 'agents'
             : reqId == 'all-sessions'
                 ? 'sessions'

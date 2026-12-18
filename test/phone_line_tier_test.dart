@@ -37,19 +37,31 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('collapsed activity pill does not call out failures', (t) async {
+  testWidgets('collapsed activity pill names a failure only when the run ended on one',
+      (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    var opened = false;
     await t.pumpWidget(_host(ActivityPill(
         steps: [_ok(), _bad()],
         agentId: 'snippet',
         took: const Duration(seconds: 42),
+        onOpen: (_) {})));
+    expect(find.textContaining('failed'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('collapsed activity pill keeps a recovered failure quiet',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    var opened = false;
+    await t.pumpWidget(_host(ActivityPill(
+        steps: [_bad(), _ok()],
+        agentId: 'snippet',
+        took: const Duration(seconds: 42),
         onOpen: (_) => opened = true)));
     expect(find.textContaining('failed'), findsNothing);
-    // Two steps fold into one line; open it, then a step opens its detail.
+    // Two steps fold into one line; tapping it opens the steps sheet.
     await t.tap(find.byType(PhoneFoldLine));
     await t.pumpAndSettle();
-    await t.tap(find.byType(QuietStepLine).first);
     expect(opened, isTrue);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -70,19 +70,25 @@ String cleanAgentStatusText(String text,
   return t;
 }
 
+/// The newest direct-thread message as a one-line preview, empty when there
+/// is no useful message to show. User messages keep their "You:" direction.
+String agentMessagePreview(CoordinationAgent agent,
+    {Map<String, String> groupTitles = const {}}) {
+  final last = agent.lastMessage;
+  // Restart notices are the harness talking, not the agent.
+  if (last == null || last.text.trim().startsWith('Snippet restarted')) {
+    return '';
+  }
+  final text = cleanAgentStatusText(last.text, groupTitles: groupTitles);
+  return last.fromUser && text.isNotEmpty ? 'You: $text' : text;
+}
+
 /// The readable second line under an agent's name on the phone list.
 String agentStatusLine(CoordinationAgent agent,
     {Presence? presence, Map<String, String> groupTitles = const {}}) {
   final last = agent.lastMessage;
-  // Restart notices are the harness talking, not the agent.
-  final noise =
-      last != null && last.text.trim().startsWith('Snippet restarted');
-  var context = last == null || noise
-      ? ''
-      : cleanAgentStatusText(last.text, groupTitles: groupTitles);
-  if (last?.fromUser ?? false) {
-    if (context.isNotEmpty) context = 'You: $context';
-  } else if (context.endsWith('?')) {
+  var context = agentMessagePreview(agent, groupTitles: groupTitles);
+  if (!(last?.fromUser ?? false) && context.endsWith('?')) {
     context = 'Asked: $context';
   }
   return switch (agentGroupFor(agent, presence: presence)) {
@@ -115,7 +121,7 @@ String agentRowTime(DateTime? at, {DateTime? now}) {
     'Dec'
   ];
   if (at.year == n.year && at.month == n.month && at.day == n.day) {
-    return clock12(at);
+    return wallClock(at);
   }
   if (n.difference(at).inDays < 7) {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -143,7 +149,7 @@ String agentRowClock(DateTime? at, {DateTime? now}) {
   at = at.toLocal();
   final n = (now ?? DateTime.now()).toLocal();
   final today = at.year == n.year && at.month == n.month && at.day == n.day;
-  return today ? '' : clock12(at);
+  return today ? '' : wallClock(at);
 }
 
 /// One agent on the phone's Agents page, in the Lead card's shape:
@@ -515,8 +521,13 @@ class _AgentCardState extends State<AgentCard> {
         : last?.at;
     final time = kMobile ? agentRowTime(at) : agentRowAgo(at);
     // Desktop previews the thread's last message, never a presence detail.
-    var line2 =
-        kMobile ? _phoneLine(agent, crew, presence) : _lastMessageLine(agent);
+    // Desktop marks a direct ask with an amber dot and shows the ask itself,
+    // so it is visible without a Home page.
+    final asking = !kMobile &&
+        (crew?.state == CrewState.needsYou || agent.needsYou > 0);
+    var line2 = kMobile || crew?.state == CrewState.needsYou
+        ? _phoneLine(agent, crew, presence)
+        : _lastMessageLine(agent);
     final running = !needs &&
         agent.available &&
         (crew?.state == CrewState.working ||
@@ -549,6 +560,7 @@ class _AgentCardState extends State<AgentCard> {
       needs: needs,
       statusKind: statusKind,
       needsCount: agent.needsYou > 0 ? agent.needsYou : (needs ? 1 : 0),
+      asking: asking,
       unread: last?.unread ?? false,
       offlineHost: widget.offlineHost,
       expanded: widget.expanded,
@@ -596,6 +608,7 @@ class AgentRowShell extends StatefulWidget {
     this.avatarFor,
     this.statusKind,
     this.needsCount = 0,
+    this.asking = false,
     this.unread = false,
     this.offlineHost,
     this.expanded = false,
@@ -644,6 +657,9 @@ class AgentRowShell extends StatefulWidget {
   /// older callers keep their meaning.
   final AgentRowStatusKind? statusKind;
   final int needsCount;
+
+  /// Desktop: the agent has asked you something directly (amber dot).
+  final bool asking;
   final bool unread;
   final String? offlineHost;
 
@@ -784,7 +800,18 @@ class _AgentRowShellState extends State<AgentRowShell> {
 
     // Live state rides on the avatar: running is a green dot, unread a count.
     Widget? mark;
-    if (kind == AgentRowStatusKind.running) {
+    if (widget.asking && !offline) {
+      mark = Container(
+        key: const ValueKey('agent-ask-dot'),
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          color: AppColors.run,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.windowChrome, width: 2),
+        ),
+      );
+    } else if (kind == AgentRowStatusKind.running) {
       mark = Container(
         key: const ValueKey('agent-live-dot'),
         width: 9,

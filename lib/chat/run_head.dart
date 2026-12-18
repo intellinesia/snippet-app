@@ -20,10 +20,9 @@ const double kPostBodyInset = 40;
 TextStyle deskBody({Color? color}) =>
     sans(13, height: 19 / 13, color: color ?? AppColors.fg2);
 
-/// Desktop chat bubbles. Yours is accent-tinted on the right; the agent's is
-/// a quiet surface bubble on the left beside its avatar. Both are radius 14,
-/// pad 14x9, with the corner nearest the speaker tucked to 4 so a run of
-/// messages reads as one stack.
+/// Desktop chat bubbles. Yours sits on the right; the agent's is a quiet
+/// surface bubble on the left beside its avatar. Both are radius 18, pad
+/// 15x10, and hug their text up to a readable width.
 class SoftBubble extends StatelessWidget {
   const SoftBubble({
     super.key,
@@ -42,54 +41,44 @@ class SoftBubble extends StatelessWidget {
   /// MSG-01 selected: a stronger fill and the one allowed fg3 outline.
   final bool selected;
 
-  /// Your bubble: a quiet accent tint over surface 2.
-  static Color get mineFill =>
-      Color.lerp(AppColors.surface2, AppColors.accent, 0.26)!;
+  /// Your bubble: surface 3, one step above the agent's, as on the phone.
+  /// Every chat (agent, group, thread) uses this pair, so bubbles match.
+  static Color get mineFill => AppColors.surface3;
 
   /// The agent's bubble: surface 2, so it lifts off the chat column.
   static Color get agentFill => AppColors.surface2;
 
+  /// Rounded all round, as in a messaging app: a run reads as one stack
+  /// from the gaps between bubbles, not from tucked corners.
   static BorderRadius radius({
     required bool mine,
     bool first = true,
     bool last = true,
-  }) {
-    const big = Radius.circular(14);
-    const tuck = Radius.circular(4);
-    return mine
-        ? BorderRadius.only(
-            topLeft: big,
-            bottomLeft: big,
-            topRight: first ? big : tuck,
-            bottomRight: last ? big : tuck,
-          )
-        : BorderRadius.only(
-            topRight: big,
-            bottomRight: big,
-            topLeft: tuck,
-            bottomLeft: last ? big : tuck,
-          );
-  }
+  }) =>
+      BorderRadius.circular(18);
+
+  /// The widest an agent bubble grows: a readable line, not the column.
+  static const double agentMax = 620;
 
   @override
   Widget build(BuildContext context) {
     final fill = mine
-        ? (selected
-            ? Color.lerp(AppColors.surface3, AppColors.accent, 0.3)!
-            : mineFill)
-        : (selected ? AppColors.surface3 : agentFill);
+        ? (selected ? Color.lerp(mineFill, AppColors.fg1, 0.08)! : mineFill)
+        : (selected ? Color.lerp(agentFill, AppColors.fg1, 0.06)! : agentFill);
     return LayoutBuilder(builder: (_, box) {
       final cap = box.hasTightWidth
           ? box.maxWidth
           : mine
               ? userBubbleCap(box.maxWidth)
-              : (box.maxWidth.isFinite ? box.maxWidth : 640.0);
+              : (box.maxWidth.isFinite
+                  ? box.maxWidth.clamp(0.0, agentMax).toDouble()
+                  : agentMax);
       return Padding(
-        padding: EdgeInsets.only(top: first ? 2 : 1, bottom: last ? 2 : 1),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: cap),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
             decoration: BoxDecoration(
               color: fill,
               borderRadius: radius(mine: mine, first: first, last: last),

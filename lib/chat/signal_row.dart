@@ -13,6 +13,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
+import '../clock.dart';
 
 enum SignalTone { neutral, ok, run, danger, accent }
 
@@ -303,8 +304,7 @@ String? formatEventTime(dynamic raw) {
     dt = DateTime.tryParse(raw)?.toLocal();
   }
   if (dt == null) return null;
-  return '${dt.hour.toString().padLeft(2, '0')}:'
-      '${dt.minute.toString().padLeft(2, '0')}';
+  return wallClock(dt);
 }
 
 // ---------------------------------------------------------------------------

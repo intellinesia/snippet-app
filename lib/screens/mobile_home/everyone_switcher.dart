@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../mobile_kit.dart' show MkSearchInput, MkSearchNoResults;
 import '../../models.dart';
 import '../../mochi.dart';
 import '../../quiet.dart';
@@ -166,40 +167,26 @@ class _EveryoneSwitcherState extends State<EveryoneSwitcher> {
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: SizedBox(
-            height: 44,
-            child: TextField(
-              key: const ValueKey('switcher-search'),
-              controller: _q,
-              onChanged: (_) => setState(() {}),
-              style: sans(14, color: AppColors.fg1),
-              cursorColor: AppColors.fg1,
-              textAlignVertical: TextAlignVertical.center,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppColors.surface2,
-                hintText: MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.5
-                    ? 'Search'
-                    : 'Search agents, groups, sessions',
-                hintStyle: sans(14, color: AppColors.fg3),
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 10),
-                  child: AppIcon('search', size: 20, color: AppColors.fg2),
-                ),
-                prefixIconConstraints:
-                    const BoxConstraints(minWidth: 0, minHeight: 0),
-                contentPadding: EdgeInsets.zero,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none),
-              ),
-            ),
+          // Opened on purpose from Search, so the field takes focus.
+          child: MkSearchInput(
+            key: const ValueKey('switcher-search'),
+            controller: _q,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            hint: MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.5
+                ? 'Search'
+                : 'Search agents, groups, sessions',
           ),
         ),
         Expanded(
           child: ListView(
             padding: EdgeInsets.only(bottom: mq.padding.bottom + 8),
             children: [
+              if (q.isNotEmpty &&
+                  agentRowsW.isEmpty &&
+                  groupRowsW.isEmpty &&
+                  sessionRowsW.isEmpty)
+                MkSearchNoResults(_q.text),
               if (agentRowsW.isNotEmpty) ...[
                 _label('Agents'),
                 ..._section('agents', agentRowsW),

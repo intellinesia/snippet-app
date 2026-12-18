@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../media_views.dart';
 import '../models.dart';
 import '../motion_routes.dart';
@@ -898,8 +899,7 @@ class _LaneDetailCardState extends State<LaneDetailCard> {
   String _hhmm(String raw) {
     final t = DateTime.tryParse(raw)?.toLocal();
     if (t == null) return '';
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(t.hour)}:${two(t.minute)}';
+    return wallClock(t);
   }
 
   Widget _section(String label, List<Widget> children,

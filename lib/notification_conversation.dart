@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'screens/agent_messaging.dart';
 import 'screens/group_messaging.dart' show openGroupThread;
+import 'screens/phone_agent_page.dart' show openPhoneAgentProfile;
 
 Future<bool> openNotificationConversation(
   BuildContext context,
   DaemonClient client,
   String threadId, {
   String? focusEventId,
+  bool directViaProfile = false,
 }) async {
   if (threadId.startsWith('group:')) {
     final groups = await client.groupsIncludingArchived();
@@ -26,12 +30,17 @@ Future<bool> openNotificationConversation(
   if (!context.mounted) return false;
   for (final thread in threads) {
     if (thread.threadId == threadId && thread.peerKind == 'agent') {
-      openAgentThread(context,
-          client: client,
-          agentId: thread.peerId,
-          agentName: thread.title,
-          initialUnread: thread.unread,
-          focusEventId: focusEventId);
+      if (directViaProfile) {
+        unawaited(openPhoneAgentProfile(context, client, thread.peerId,
+            openChat: true, focusEventId: focusEventId));
+      } else {
+        openAgentThread(context,
+            client: client,
+            agentId: thread.peerId,
+            agentName: thread.title,
+            initialUnread: thread.unread,
+            focusEventId: focusEventId);
+      }
       return true;
     }
   }

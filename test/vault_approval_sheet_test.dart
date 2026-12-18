@@ -110,13 +110,22 @@ Future<List<VaultDecision?>> _openSheet(WidgetTester t, _Sent sent,
 }
 
 void main() {
+  Future<void> grow(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('heads-up-pill')));
+    await t.pumpAndSettle();
+  }
+
   group('banner', () {
-    testWidgets('a vault request only announces, with one 48 Review',
+    testWidgets('a vault request only announces, with one 44 Review',
         (t) async {
       var reviewed = 0, opened = 0;
       final sent = _Sent();
       await _pumpBanner(t, _vault(),
           onReview: () => reviewed++, onOpen: () => opened++, sent: sent);
+      // The pill names the kind; a tap grows it into the card.
+      expect(find.textContaining('Vault approval', findRichText: true),
+          findsOneWidget);
+      await grow(t);
       expect(find.text('Vault approval'), findsOneWidget);
       expect(
           find.text('RAG poisoning demo film wants 2 secrets'), findsOneWidget);
@@ -125,7 +134,7 @@ void main() {
       expect(find.text('Not yet'), findsNothing);
       expect(find.text('Allow once'), findsNothing);
       final review = find.byKey(const ValueKey('heads-up-review'));
-      expect(t.getSize(review).height, 48);
+      expect(t.getSize(review).height, 44);
       await t.tap(review);
       await t.tap(find.text('Vault approval'));
       expect(reviewed, 2);
@@ -141,11 +150,14 @@ void main() {
           find.bySemanticsLabel(
               RegExp(r'^Vault approval, RAG poisoning demo film wants 2')),
           findsOneWidget);
+      await grow(t);
       expect(
           t.getSemantics(find.byKey(const ValueKey('heads-up-review'))),
           matchesSemantics(
               label: 'Review vault request',
               isButton: true,
+              hasEnabledState: true,
+              isEnabled: true,
               hasTapAction: true));
       handle.dispose();
     });
@@ -171,6 +183,7 @@ void main() {
                     onHold: (_) {},
                     onReview: () {},
                   )))));
+      await grow(t);
       for (final text in [
         'Vault approval',
         'RAG poisoning demo film wants 2 secrets'
@@ -184,7 +197,7 @@ void main() {
       final line =
           t.getRect(find.text('RAG poisoning demo film wants 2 secrets'));
       expect(review.top, greaterThan(line.bottom));
-      expect(review.height, 48);
+      expect(review.height, 44);
     });
 
     testWidgets('other approvals keep their in-place actions', (t) async {
@@ -192,6 +205,7 @@ void main() {
       await _pumpBanner(t, _plain(), sent: sent);
       expect(find.text('Review'), findsNothing);
       expect(find.text('Vault approval'), findsNothing);
+      await grow(t);
       await t.tap(find.text('Go ahead'));
       await t.pump(const Duration(milliseconds: 100));
       expect(sent.actions.single, isA<QuickApprove>());

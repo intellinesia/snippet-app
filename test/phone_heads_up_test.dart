@@ -35,8 +35,13 @@ void main() {
             return true;
           },
         ));
-    expect(find.text('Duke'), findsOneWidget);
+    // Collapsed: a pill with who and the count; the answer waits inside.
+    expect(find.textContaining('Duke', findRichText: true), findsOneWidget);
     expect(find.text('+2'), findsOneWidget);
+    expect(find.text('Go ahead'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('heads-up-pill')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('heads-up-card')), findsOneWidget);
     await t.tap(find.text('Go ahead'));
     await t.pump(const Duration(milliseconds: 100));
     expect(sent, isA<QuickApprove>());
@@ -56,9 +61,11 @@ void main() {
           onHold: (_) {},
         ));
     expect(find.text('Go ahead'), findsNothing);
-    await t.tap(find.text('Merged'));
+    // An update has nothing to answer, so a tap on the pill opens it.
+    final pill = find.byKey(const ValueKey('heads-up-pill'));
+    await t.tap(pill);
     expect(opened, isTrue);
-    await t.fling(find.text('Merged'), const Offset(0, -80), 800);
+    await t.fling(pill, const Offset(0, -80), 800);
     await t.pumpAndSettle();
     expect(dismissed, isTrue);
   });

@@ -48,6 +48,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     with WidgetsBindingObserver {
   PassiveCaptureController? _capture;
   StreamSubscription<PassiveCaptureStatus>? _sub;
+  bool _checking = true;
   bool _confirming = false;
   bool _foreground = true;
   bool _routeVisible = true;
@@ -88,8 +89,8 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   }
 
   Future<void> _load(DaemonClient client) async {
-    if (kIsWeb || !passiveDaemonAddressAllowed(client.baseUrl)) return;
     try {
+      if (kIsWeb || !passiveDaemonAddressAllowed(client.baseUrl)) return;
       final caps = await client.voiceRooms.capabilities();
       if (!mounted ||
           !identical(client, widget.client) ||
@@ -103,6 +104,9 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
       setState(() => _capture = capture);
     } catch (_) {
       // Existing voice settings stay usable on old or unreachable daemons.
+    } finally {
+      if (mounted && identical(client, widget.client))
+        setState(() => _checking = false);
     }
   }
 
@@ -119,6 +123,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     _sub = null;
     unawaited(_capture?.dispose());
     _capture = null;
+    _checking = true;
   }
 
   @override
@@ -159,8 +164,9 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
         body:
             'This sends nearby speech through your daemon to Google Gemini '
             'Live for processing. Make sure people nearby agree. Snippet does '
-            'not save or show audio or a transcript in this test. Lead stays '
-            'silent. Stop listening or leave this screen to end it.',
+            'not save audio or a transcript. Lead never speaks. If preview is '
+            'enabled, short proposed notes appear only on this screen, not in '
+            'chat or on a desk. Stop or leave to clear them.',
         confirmLabel: 'Start listening',
       );
       bool stillApproved() =>
@@ -204,6 +210,17 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   Widget build(BuildContext context) {
     final capture = _capture;
     if (capture == null) {
+      if (_checking) {
+        return const SettingsGroup(
+          header: 'Live voice',
+          children: [
+            SettingsRow(
+              label: 'Checking passive listening…',
+              sub: 'Microphone off.',
+            ),
+          ],
+        );
+      }
       return const SettingsGroup(
         header: 'Live voice',
         children: [
@@ -220,7 +237,11 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     final sub = switch (status.phase) {
       PassiveCapturePhase.connecting => 'Connecting to your Snippet daemon…',
       PassiveCapturePhase.listening =>
-        'Mic on. Nearby sound may be sent to Gemini Live. Lead stays silent.',
+        !capture.previewEnabled
+            ? 'Mic on. Nearby sound may be sent to Gemini Live. Lead stays silent.'
+            : capture.providerConnected
+            ? 'Mic on. Gemini connected. Lead stays silent.'
+            : 'Mic on. Waiting for Gemini to connect when there’s sound.',
       PassiveCapturePhase.stopping => 'Stopping the microphone…',
       PassiveCapturePhase.cleanupBlocked =>
         'Streaming stopped. Microphone shutdown is not confirmed. Close Snippet if the mic indicator stays on.',
@@ -230,6 +251,10 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
         PassiveCaptureError.unavailable => 'Passive input is not available.',
         PassiveCaptureError.connection => 'Could not connect or audio stopped.',
         PassiveCaptureError.ended => 'The daemon ended the passive session.',
+        PassiveCaptureError.providerUnavailable =>
+          'Gemini was unavailable. Check the daemon’s key and model access before trying again.',
+        PassiveCaptureError.budgetReached =>
+          'The listening budget was reached. The microphone is off.',
         PassiveCaptureError.micBusy =>
           'A previous microphone session has not finished stopping.',
         null =>
@@ -260,6 +285,26 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
                       : () => unawaited(capture.stop()),
                 ),
         ),
+        if (status.phase == PassiveCapturePhase.listening)
+          if (capture.previewEnabled) ...[
+            const SettingsRow(
+              label: 'Note preview',
+              sub:
+                  'Only the three latest suggestions are shown. Nothing goes to your desk. Stop clears this preview.',
+            ),
+            if (capture.proposals.isEmpty)
+              const SettingsRow(
+                label: 'No suggestions yet',
+                sub:
+                    'Try saying a specific, harmless plan without addressing Lead.',
+              ),
+            for (final note in capture.proposals.reversed)
+              SettingsRow(label: 'Proposed note', sub: note),
+          ] else
+            const SettingsRow(
+              label: 'Microphone test only',
+              sub: 'Note preview is not enabled on this daemon.',
+            ),
       ],
     );
   }

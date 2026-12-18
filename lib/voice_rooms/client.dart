@@ -25,6 +25,7 @@ class VoiceRoomCapabilities {
     : enabled = json['enabled'] == true,
       mediaReady = json['media_ready'] == true,
       passiveInputReady = json['passive_input_ready'] == true,
+      passiveProposalsReady = json['passive_proposals_ready'] == true,
       geminiModel = _optionalString(json, 'gemini_model'),
       modes = Set.unmodifiable(
         VoiceRoomMode.values.where(
@@ -42,6 +43,7 @@ class VoiceRoomCapabilities {
     : enabled = false,
       mediaReady = false,
       passiveInputReady = false,
+      passiveProposalsReady = false,
       geminiModel = null,
       modes = const {},
       providers = const {};
@@ -49,6 +51,7 @@ class VoiceRoomCapabilities {
   final bool enabled;
   final bool mediaReady;
   final bool passiveInputReady;
+  final bool passiveProposalsReady;
   final String? geminiModel;
   static const geminiDuplexModel = 'gemini-live-duplex-1';
   final Set<VoiceRoomMode> modes;

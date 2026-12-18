@@ -27,17 +27,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
 
   Widget _originTabBody(_ShellTab t,
       {required bool primary, required bool visible}) {
-    if (t.isHome) {
-      return DesktopHome(
-        key: ValueKey('body-${t.key}'),
-        client: t.client,
-        sessions: _sessions,
-        onOpenSession: (s) => _openSession(s.id, s.title, s.profile),
-        onOpenAgent: _openRightAgent,
-        onRefresh: _loadSessions,
-        onOpenAllSessions: SidebarState.showAllSessions,
-      );
-    }
     if (t.isReadout) {
       final origin = t.readoutOrigin;
       return _withChatHeader(
@@ -272,7 +261,25 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     ];
   }
 
+  /// One strip (M1): a chat alone in an unsplit pane draws no pane row; the
+  /// window strip carries its + and panel toggle. The row returns when the
+  /// pane holds another tab, the agent shows its desk work, or the view splits.
+  bool _chatRowShown(_ShellTab t) {
+    final agent = t.readout?.agent ?? (t.isLead ? _mcAgent : null);
+    if (agent != null &&
+        agent.id != 'lead' &&
+        agentWorkView.value.contains(agent.id)) {
+      return true;
+    }
+    return _paneTabsFor(t).isNotEmpty || _tabsIn(_Pane.right).isNotEmpty;
+  }
+
   Widget? _chatHeaderFor(_ShellTab t, double width) {
+    if (t == _activeTab && _chatWidth.value != width) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _chatWidth.value = width;
+      });
+    }
     final readout = t.readout;
     final agent = readout?.agent ?? (t.isLead ? _mcAgent : null);
     if (agent != null) {
@@ -284,6 +291,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       return ListenableBuilder(
         listenable: agentWorkView,
         builder: (_, __) {
+          if (!_chatRowShown(t)) return const SizedBox.shrink();
           final inDesk =
               agent.id != 'lead' && agentWorkView.value.contains(agent.id);
           return ChatHeaderBar(
@@ -332,6 +340,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       if (!request.id.startsWith('group:') || request.sidePanel == null) {
         return null;
       }
+      if (!_chatRowShown(t)) return null;
       final ids = request.iconAgentIds ?? const <String>[];
       return ChatHeaderBar(
         tabs: _paneTabsFor(t),
@@ -343,6 +352,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       );
     }
     if (!t.isSessionChat || readout != null) return null;
+    if (!_chatRowShown(t)) return null;
     final s = _sessions?.where((x) => x.id == t.sessionId).firstOrNull;
     final mac = _macSessionStatuses[t.key];
     final running = mac?.running ?? s?.running ?? false;
@@ -635,8 +645,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         // The canvas takes the inspector's place while it has content.
         rightPanel: _tabsIn(_Pane.right).isEmpty ? _sessionSidePanel() : null,
         hideRight: _activeTab != null &&
-            (_activeTab!.isHome ||
-                _activeTab!.isDraft ||
+            (_activeTab!.isDraft ||
                 (_activeTab!.isReadout && !_dockedInfo) ||
                 _activeTab!.isPrs ||
                 (_activeTab!.isBoard && _tabsIn(_Pane.right).isEmpty)),
@@ -1380,7 +1389,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             message: 'Open needs you',
             child: InkWell(
               key: const ValueKey('footer-needs-you'),
-              onTap: _openHomeTab,
+              onTap: _openNeedsYou,
               borderRadius: BorderRadius.circular(R.of(6)),
               child: Container(
                 height: 26,
@@ -1434,7 +1443,63 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                 sessionBarTools.of(_activeTab?.sessionId) ??
                 const SizedBox.shrink()),
         if (_activeTab?.readout?.agent != null) _agentBarTools(_activeTab!),
+        if (_activeTab != null && _ownsPaneRow(_activeTab!))
+          _loneChatTools(_activeTab!),
       ];
+
+  /// A lone chat's pane-row controls, on the window strip's trailing edge.
+  Widget _loneChatTools(_ShellTab t) => ListenableBuilder(
+        listenable: agentWorkView,
+        builder: (_, __) {
+          if (_chatRowShown(t)) return const SizedBox.shrink();
+          final agent = t.readout?.agent ?? (t.isLead ? _mcAgent : null);
+          final List<Widget> tools;
+          if (agent != null) {
+            final sessions = [
+              for (final s in _sessions ?? const <SessionInfo>[])
+                if (s.displayAgentId == agent.id) s
+            ];
+            tools = [
+              if (agent.id != 'lead')
+                Builder(
+                  builder: (ctx) => IconBtn('plus',
+                      key: const ValueKey('chat-header-add'),
+                      size: 28,
+                      iconSize: 12,
+                      tooltip: 'Open a tab',
+                      onTap: () =>
+                          _showAgentAddMenu(ctx, agent.id, sessions)),
+                ),
+              if (_panelHidden) _panelButton('sidebar', 'panel'),
+            ];
+          } else if (t.readout?.request != null) {
+            tools = [if (_panelHidden) _panelButton('sidebar', 'panel')];
+          } else {
+            tools = [
+              Builder(
+                builder: (ctx) => IconBtn('plus',
+                    size: 28,
+                    iconSize: 12,
+                    tooltip: 'Open a tab',
+                    onTap: () => _showPaneAddMenu(ctx)),
+              ),
+              ValueListenableBuilder<double>(
+                  valueListenable: _chatWidth,
+                  builder: (_, w, __) => _sessionPanelButton(w)),
+            ];
+          }
+          return Row(
+            key: const ValueKey('window-strip-chat-tools'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < tools.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
+                tools[i],
+              ],
+            ],
+          );
+        },
+      );
 
   Widget _macWindowBar() => MacWindowBar(
         sidebarHidden: _sidebarHidden,

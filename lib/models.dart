@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'envelope.dart';
 import 'markdown_preview.dart';
 import 'tool_surface.dart';
+import 'clock.dart';
 
 /// A saved daemon connection (one `snippet serve` instance).
 class Instance {
@@ -1186,9 +1187,7 @@ String? rateResetLabel(int resetsAt) {
   final rel = d.inHours > 0
       ? 'resets in ${m > 0 ? '${d.inHours}h ${m}m' : '${d.inHours}h'}'
       : 'resets in ${m}m';
-  final hh = reset.hour.toString().padLeft(2, '0');
-  final mm = reset.minute.toString().padLeft(2, '0');
-  return '$rel · $hh:$mm';
+  return '$rel · ${wallClock(reset)}';
 }
 
 /// Compact SI token formatting (mirrors the TUI's fmt_si: 1.2B / 91M / 425k / 512).
@@ -2104,7 +2103,7 @@ class RecurringJob {
     if (kind == 'daily') {
       final h = (raw['hour'] as num?)?.toInt() ?? 0;
       final m = (raw['minute'] as num?)?.toInt() ?? 0;
-      return 'daily ${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+      return 'daily ${wallClock(DateTime(2000, 1, 1, h, m))}';
     }
     if (kind == 'weekly') {
       const names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -2115,8 +2114,7 @@ class RecurringJob {
       ];
       final h = (raw['hour'] as num?)?.toInt() ?? 0;
       final m = (raw['minute'] as num?)?.toInt() ?? 0;
-      final at =
-          '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+      final at = wallClock(DateTime(2000, 1, 1, h, m));
       if (days.length == 5 && mask == 31) return 'weekdays $at';
       return days.isEmpty ? 'weekly $at' : '${days.join(',')} $at';
     }
@@ -2124,15 +2122,14 @@ class RecurringJob {
       final at = (raw['at'] as num?)?.toInt() ?? 0;
       if (at <= 0) return 'once';
       final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000);
-      final hh = dt.hour.toString().padLeft(2, '0');
-      final mm = dt.minute.toString().padLeft(2, '0');
+      final hm = wallClock(dt);
       final now = DateTime.now();
       final day = DateTime(dt.year, dt.month, dt.day);
       final today = DateTime(now.year, now.month, now.day);
       final tomorrow = today.add(const Duration(days: 1));
-      if (day == today) return 'once today $hh:$mm';
-      if (day == tomorrow) return 'once tomorrow $hh:$mm';
-      return 'once ${dt.month}/${dt.day} $hh:$mm';
+      if (day == today) return 'once today $hm';
+      if (day == tomorrow) return 'once tomorrow $hm';
+      return 'once ${dt.month}/${dt.day} $hm';
     }
     return kind;
   }

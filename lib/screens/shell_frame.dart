@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -58,7 +59,7 @@ class ShellTitleRow extends StatelessWidget {
     Theme.of(context);
     return SizedBox(
       key: const ValueKey('shell-title-row'),
-      height: kShellTitleRowHeight,
+      height: scaledChrome(context, kShellTitleRowHeight),
       child: LayoutBuilder(
         builder: (context, c) => c.maxWidth < 200
             // The 56 icon column (narrow Settings) keeps the toggle only.
@@ -169,7 +170,7 @@ class ShellTabStripFrame extends StatelessWidget {
     Theme.of(context);
     return Container(
       key: const ValueKey('shell-tab-strip'),
-      height: kShellTabStripHeight,
+      height: scaledChrome(context, kShellTabStripHeight),
       // Sits on the window chrome; the inset panel below draws the edge.
       color: AppColors.windowChrome,
       child: Row(
@@ -386,8 +387,8 @@ class _ShellFrameButtonState extends State<ShellFrameButton> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             child: Container(
-              width: widget.size,
-              height: widget.size,
+              width: scaledChrome(context, widget.size),
+              height: scaledChrome(context, widget.size),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color:

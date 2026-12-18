@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -8,13 +9,19 @@ import '../widgets.dart';
 const double kSidebarWidth = 264;
 const double kSidebarNarrowWidth = 232;
 const double kSidebarMinWidth = 220;
-const double kSidebarMaxWidth = 380;
+const double kSidebarMaxWidth = 320;
 const String kSidebarWidthPref = 'sidebar_width';
 
-/// Default sidebar width for a window: 264, or 232 under 1100 wide. A width
-/// the user dragged to (persisted under [kSidebarWidthPref]) wins over this.
-double sidebarWidthFor(double windowWidth) =>
-    windowWidth < 1100 ? kSidebarNarrowWidth : kSidebarWidth;
+/// Default sidebar width for a window: 264 at 1x text, or 232 under 1100
+/// wide. It follows the desktop text scale so names do not collapse into
+/// ellipses at large text, with 320 as the practical upper bound. A width the
+/// user dragged to (persisted under [kSidebarWidthPref]) wins over this.
+double sidebarWidthFor(double windowWidth, {double textScale = 1.0}) {
+  final base = windowWidth < 1100 ? kSidebarNarrowWidth : kSidebarWidth;
+  return (base * textScale)
+      .clamp(kSidebarMinWidth, kSidebarMaxWidth)
+      .toDouble();
+}
 
 /// The sidebar work areas. The strip selects which panel the sidebar
 /// shows; it never changes the conversation in the main pane.
@@ -70,8 +77,8 @@ class RailIcon extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(R.md),
           child: SizedBox(
-            width: 24,
-            height: 24,
+            width: scaledChrome(context, 24),
+            height: scaledChrome(context, 24),
             child: Center(
               child: AppIcon(
                 icon,

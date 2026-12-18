@@ -8,6 +8,7 @@ import 'package:snippet/pins.dart';
 import 'package:snippet/recent_sessions.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_list_row.dart';
+import 'package:snippet/screens/session_status_mark.dart';
 import 'package:snippet/screens/sessions_inbox.dart';
 
 import 'support/agent_shell_harness.dart';
@@ -168,11 +169,16 @@ void main() {
           of: find.text('Pinned draft'),
           matching: find.byType(SessionListRow)));
       expect(pinned.pinned, isTrue);
-      // Each row carries its agent face.
+      // Each row carries a quiet status mark, not its agent's face.
       expect(
           find.descendant(
               of: find.byType(SessionListRow),
               matching: find.byType(AgentMochi)),
+          findsNothing);
+      expect(
+          find.descendant(
+              of: find.byType(SessionListRow),
+              matching: find.byType(SessionStatusMark)),
           findsNWidgets(3));
       // Agents stay above the strip.
       expect(tester.getTopLeft(find.text('Agents').first).dy,

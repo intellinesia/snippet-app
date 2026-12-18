@@ -18,6 +18,7 @@ import '../drafts.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
+import '../chat/reply_focus.dart';
 import '../chat/message_info.dart';
 import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
@@ -52,6 +53,7 @@ import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
+import '../clock.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -1325,9 +1327,44 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       e.eventId.isNotEmpty &&
       !e.eventId.startsWith('local-');
 
-  void _startReply(CoordinationEvent target) {
-    setState(() => _replyTo = target);
-    _inputFocus.requestFocus();
+  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+    if (!kMobile || bubble == null) {
+      setState(() => _replyTo = target);
+      _inputFocus.requestFocus();
+      return;
+    }
+    // Phone: the focused reply. What was already typed moves into it and
+    // comes back to the composer if the reply is closed unsent.
+    final draft = _input.text;
+    _input.clear();
+    final at = _eventTime(target);
+    final agent = target.actorKind == 'human' ? null : target.actorId;
+    final stamp = at == null ? null : _dayTimeStamp(at);
+    unawaited(showPhoneReplyFocus(
+      context,
+      header: ReplyFocusHeader(
+        name: agent == null
+            ? (_group.title.trim().isEmpty ? 'Group' : _group.title.trim())
+            : _agentName(agent),
+        agentId: agent,
+      ),
+      time: stamp == null ? null : '${stamp.$1} ${stamp.$2}',
+      mine: agent == null,
+      bubbleBuilder: bubble,
+      initialText: draft,
+      hint: agent == null ? 'Reply' : 'Reply to ${_agentName(agent)}',
+      onSend: (text) {
+        if (!mounted) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+        unawaited(_send());
+      },
+      onClose: (text) {
+        if (!mounted || text.trim().isEmpty) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+      },
+    ));
   }
 
   String _quoteAuthor(CoordinationEvent e, {required String self}) =>
@@ -1666,9 +1703,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 ? '${t.day} ${_months[t.month - 1]}'
                 : '${t.day} ${_months[t.month - 1]} ${t.year}',
           };
-    final hour = t.hour.toString().padLeft(2, '0');
-    final minute = t.minute.toString().padLeft(2, '0');
-    return (day, '$hour:$minute');
+    return (day, wallClock(t));
   }
 
   ({
@@ -2040,6 +2075,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             if (stamp != null) _dayDivider(stamp),
             GroupNotice(
               text: sys,
+              handoffBrief: groupHandoffBrief(e),
               kind: kind,
               time: kind == GroupNoticeKind.plain ? null : time,
               fromAgent: kind == GroupNoticeKind.turn
@@ -2068,7 +2104,51 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             child: SoftBubble(
                 mine: true, first: run.first, last: run.last, child: child),
           );
-    Widget buildContent() =>
+    final replyToId = groupReplyTo(e);
+    final quotedTarget = replyToId == null ? null : byId[replyToId];
+    final quote = replyToId == null
+        ? null
+        : kMobile
+            ? ReplyContextLine(
+                text: quotedTarget != null
+                    ? quotePreviewText(quotedTarget.body,
+                        field: quotedTarget.payload['attachments'])
+                    : '',
+                author: quotedTarget == null
+                    ? null
+                    : _quoteAuthor(quotedTarget, self: 'You'),
+                mine: mine,
+                deleted: quotedTarget == null,
+                onTap: quotedTarget != null
+                    ? () => _scrollToMessage(quotedTarget.eventId)
+                    : null,
+              )
+            : QuotedReplyLine(
+            text: quotedTarget != null
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
+                : replyToId,
+            mine: mine,
+            author: quotedTarget == null
+                ? null
+                : _quoteAuthor(quotedTarget, self: 'You'),
+            deleted: quotedTarget == null,
+            onTap: quotedTarget != null
+                ? () => _scrollToMessage(quotedTarget.eventId)
+                : null,
+          );
+    final quotedLine = quote == null
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(
+              top: S.s2,
+              bottom: S.s2,
+              left: mine ? 0 : _agentIndent,
+              right: mine ? S.s4 : 0,
+            ),
+            child: quote,
+          );
+    Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
           client: widget.client,
@@ -2079,6 +2159,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,
+          quote: kMobile && withQuote ? quote : null,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
@@ -2092,7 +2173,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             return mine
                 ? _yourBubble(child, tail: run.last)
                 : ChatBubble(
-                    mine: false, hug: chatHugText(bodyText), child: child);
+                    mine: false,
+                    hug: chatHugText(bodyText),
+                    child: child);
           },
           softLineBreak: kMobile,
         );
@@ -2110,32 +2193,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final receiptSending = mine && e.eventId.startsWith('local-');
     final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
     final mineAt = !kMobile && mine && run.last ? _eventTime(e) : null;
-    final replyToId = groupReplyTo(e);
-    final quotedTarget = replyToId == null ? null : byId[replyToId];
-    final quotedLine = replyToId == null
-        ? null
-        : Padding(
-            padding: EdgeInsets.only(
-              top: S.s2,
-              bottom: S.s2,
-              left: mine ? 0 : _agentIndent,
-              right: mine ? S.s4 : 0,
-            ),
-            child: QuotedReplyLine(
-              text: quotedTarget != null
-                  ? quotePreviewText(quotedTarget.body,
-                    field: quotedTarget.payload['attachments'])
-                  : replyToId,
-              mine: mine,
-              author: quotedTarget == null
-                  ? null
-                  : _quoteAuthor(quotedTarget, self: 'You'),
-              deleted: quotedTarget == null,
-              onTap: quotedTarget != null
-                  ? () => _scrollToMessage(quotedTarget.eventId)
-                  : null,
-            ),
-          );
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
@@ -2155,7 +2212,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
-          if (quotedLine != null) quotedLine,
+          if (quotedLine != null && (!kMobile || card != null)) quotedLine,
           _indented(
               mine: mine,
               child: _sendFlight(
@@ -2164,7 +2221,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     text: e.body,
                     mine: mine,
                     onReply: _canQuote(e) && !_group.isArchived
-                        ? () => _startReply(e)
+                        ? () => _startReply(e,
+                            bubble: (_) => buildContent(withQuote: false))
                         : null,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     // The daemon allows unsend in archived groups too.
@@ -2180,7 +2238,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                       event: e,
                       agentName: _agentName,
                     ),
-                    focusBuilder: (_) => buildContent(),
+                    focusBuilder: (_) => buildContent(withQuote: false),
                     builder: (_, __, bubbleKey) => _rowFor(
                       lane: lane,
                       card: card,
@@ -2212,8 +2270,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               padding: EdgeInsets.only(top: 4),
               child: ReceiptTicks(delivered: false, sending: true),
             ),
-          // Variant C: "Seen by …" under the last bubble of your run.
-          if (mine && kMobile && run.last) _seenByLine(e),
+          // Seen: who read it, as faces under the run's last bubble.
+          if (mine && kMobile && run.last)
+            _seenByLine(e, lift: reactions.isEmpty),
           if (mineAt != null)
             SentMeta(
               time: _dayTimeStamp(mineAt).$2,
@@ -2247,30 +2306,27 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     );
   }
 
-  /// Variant C: who has seen your message, under the run's last bubble.
-  /// Names the agents whose receipt says seen (or replied); nothing until
-  /// someone has actually read it.
-  Widget _seenByLine(CoordinationEvent e) {
+  /// Seen: the faces of the agents whose receipt says seen (or replied),
+  /// tucked under the run's last bubble; nothing until someone has read it.
+  Widget _seenByLine(CoordinationEvent e, {bool lift = true}) {
     final receipts = e.receipts;
     if (receipts == null) return const SizedBox.shrink();
-    final names = <String>[
+    final ids = <String>{
       for (final r in receipts.agents)
         if (r.seenAt != null ||
             r.bestState == 'seen' ||
             r.bestState == 'replied')
-          _agentName(r.agentId),
-    ];
-    if (names.isEmpty) return const SizedBox.shrink();
-    final unique = names.toSet().toList();
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
+          r.agentId,
+    }.toList();
+    if (ids.isEmpty) return const SizedBox.shrink();
+    return Transform.translate(
+      offset: Offset(-6, lift ? -7 : 2),
       child: Align(
         alignment: Alignment.centerRight,
-        child: Text(
-          unique.length == 1
-              ? 'Seen by ${unique.first}'
-              : 'Seen by ${unique.join(', ')}',
-          style: sans(12, color: AppColors.fg3, tabular: true),
+        child: SeenFaces(
+          key: const ValueKey('seen-faces'),
+          agentIds: ids,
+          names: [for (final id in ids) _agentName(id)],
         ),
       ),
     );
@@ -2281,21 +2337,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   Widget _yourBubble(Widget body, {bool tail = true}) => ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: (MediaQuery.sizeOf(context).width - 32) * 0.8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: const Radius.circular(16),
-              bottomRight: Radius.circular(tail ? 4 : 16),
-            ),
-          ),
-          child: DefaultTextStyle.merge(
-              style: sans(15, height: 22 / 15, color: AppColors.fg1),
-              child: body),
-        ),
+        child: ChatBubble(mine: true, tail: tail, child: body),
       );
 
   /// Phone: the day alone, one 12pt line, 16 above and below.
@@ -2419,7 +2461,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   : PendingReplyBanner(
                       author: _quoteAuthor(_replyTo!, self: 'yourself'),
                       text: quotePreviewText(_replyTo!.body,
-                field: _replyTo!.payload['attachments']),
+                          field: _replyTo!.payload['attachments']),
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [

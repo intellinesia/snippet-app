@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'macos_system.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
 export 'theme_models.dart';
@@ -298,8 +299,10 @@ final _quietDesk = _palette(
   surface1: const Color(0xFF191918),
   surface2: const Color(0xFF222220),
   surface3: const Color(0xFF2C2C2A),
-  border: const Color(0xFF2A2A28),
-  border2: const Color(0xFF3A3A37),
+  // Lines on desktop sit barely above the surfaces: a neutral the eye
+  // reads as a seam, never as an outline.
+  border: const Color(0xFF1F1F1E),
+  border2: const Color(0xFF272726),
   accent: const Color(0xFFEDEDEA),
   accentFg: const Color(0xFF121211),
   fg1: const Color(0xFFEDEDEA),
@@ -845,6 +848,15 @@ class ThemeManager extends ChangeNotifier {
 
   ThemePreset get current => _resolved.effectivePreset;
 
+  /// AppKit surfaces attached to the window follow the app palette. In System
+  /// mode there is deliberately no override, so they follow the Mac itself.
+  void syncMacWindowAppearance() {
+    if (!kMacOS) return;
+    final light = _resolved.effectivePreset.bg.computeLuminance() > 0.18;
+    MacOSSystem.syncWindowAppearance(
+        followsSystem ? 'system' : (light ? 'light' : 'dark'));
+  }
+
   FontPreset get currentFont =>
       allFonts.where((f) => f.family == _resolved.type.uiFont).firstOrNull ??
       allFonts[_indexOr(allFonts.map((f) => f.family), platformFont)];
@@ -919,6 +931,7 @@ class ThemeManager extends ChangeNotifier {
           if (!_retiredThemes.contains(cached.id)) {
             _resolved = cached;
             _activeId = cached.id;
+            syncMacWindowAppearance();
             notifyListeners();
             return;
           }
@@ -933,6 +946,7 @@ class ThemeManager extends ChangeNotifier {
       codeFont: codeFont,
     );
     _activeId = _resolved.id;
+    syncMacWindowAppearance();
     notifyListeners();
   }
 
@@ -943,6 +957,7 @@ class ThemeManager extends ChangeNotifier {
         : next;
     _resolved = safe;
     _activeId = safe.id;
+    syncMacWindowAppearance();
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
@@ -983,12 +998,13 @@ class ThemeManager extends ChangeNotifier {
   Future<void> setIndex(int i) async {
     if (i < 0 || i >= allPresets.length) return;
     final preset = allPresets[i];
+    final wasSystem = _system;
     _system = false;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_systemPrefsKey, false);
     } catch (_) {}
-    if (_resolved.id == preset.name) return;
+    if (!wasSystem && _resolved.id == preset.name) return;
     await _commit(ResolvedTheme.fromPreset(
       preset,
       accentName: _resolved.accentName,
@@ -1092,7 +1108,7 @@ class AppColors {
   }
 
   static Color get paneLine => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1C1C20)
+      ? const Color(0xFF1A1A19)
       : _quietDeskLight
           ? const Color(0xFFEFEFEA)
           : currentTheme.border;
@@ -1100,7 +1116,7 @@ class AppColors {
   /// The seam between the chat and its side panel: clearly visible, unlike
   /// the in-pane hairlines.
   static Color get paneSeam => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF232327)
+      ? const Color(0xFF1D1D1C)
       : _quietDeskLight
           ? const Color(0xFFE2E2DC)
           : currentTheme.border;
@@ -1129,7 +1145,13 @@ class AppColors {
       ? Color.lerp(panelBg, const Color(0xFF000000), 0.035)!
       : Color.lerp(panelBg, const Color(0xFF000000), 0.4)!;
 
-  /// The Settings dialog's lift: a soft, wide shadow in place of an outline.
+  /// The Settings dialog's edge: a thin, quiet line that is still there, so
+  /// the window keeps a defined edge over the dimmed app.
+  static Color get dialogEdge => _light
+      ? const Color(0x14000000)
+      : const Color(0x17FFFFFF);
+
+  /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
   static List<BoxShadow> get dialogShadow => [
         BoxShadow(
           color: const Color(0xFF000000).withValues(alpha: _light ? 0.16 : 0.5),
