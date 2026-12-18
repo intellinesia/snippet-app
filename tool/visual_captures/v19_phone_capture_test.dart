@@ -98,7 +98,7 @@ Widget _coreScene() => SafeArea(
                 const ChatCardHeader(title: 'Run the migration?', subtitle: 'Approval needed'),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: const AskCommandPlate('flutter test test/v19_phone_capture_test.dart'),
+                  child: const AskCommandPlate('flutter test tool/visual_captures/v19_phone_capture_test.dart'),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
