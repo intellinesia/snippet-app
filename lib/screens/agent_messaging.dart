@@ -1443,6 +1443,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
+  /// Desktop: a message's time shows on hover, not under the bubble.
+  static Widget _hoverTime(DateTime? at, Widget child) => at == null
+      ? child
+      : Tooltip(
+          message: '${_dayLabel(at)} ${_clockLabel(at)}',
+          waitDuration: const Duration(milliseconds: 600),
+          child: child);
+
   static Widget _stampLine(DateTime at) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
       : ChatDayDivider(chatDayLabel(at));
@@ -1870,16 +1878,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final quotedLine = replyToId == null
         ? null
         : ReplyContextLine(
-                text: quotedTarget != null
-                    ? quotePreviewText(quotedTarget.body,
-                        field: quotedTarget.payload['attachments'])
-                    : '',
-                mine: mine,
-                deleted: quotedTarget == null,
-                onTap: quotedTarget != null
-                    ? () => _scrollToMessage(quotedTarget.eventId)
-                    : null,
-              );
+            text: quotedTarget != null
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
+                : '',
+            mine: mine,
+            deleted: quotedTarget == null,
+            onTap: quotedTarget != null
+                ? () => _scrollToMessage(quotedTarget.eventId)
+                : null,
+          );
     // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
     final deskReactions = reactions.isEmpty || kMobile
         ? null
@@ -1987,8 +1995,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             children: [
               if (quotedLine != null)
                 Padding(
-                  padding: EdgeInsets.only(
-                      left: kMobile ? S.s4 : 0, bottom: S.s2),
+                  padding:
+                      EdgeInsets.only(left: kMobile ? S.s4 : 0, bottom: S.s2),
                   child: quotedLine,
                 ),
               _withTapback(
@@ -2023,55 +2031,50 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     Padding(
                         padding: EdgeInsets.only(bottom: S.s2),
                         child: quotedLine),
-                  _withTapback(
-                    mine
-                        ? ConstrainedBox(
-                            constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 0.5),
-                            child: KeyedSubtree(
-                              key: bubbleKey,
-                              child: _messageContent(
-                                item,
-                                mine: true,
-                                wrapText: (child) => SoftBubble(
+                  _hoverTime(
+                      at,
+                      _withTapback(
+                        mine
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * 0.5),
+                                child: KeyedSubtree(
+                                  key: bubbleKey,
+                                  child: _messageContent(
+                                    item,
                                     mine: true,
-                                    first: head,
-                                    last: tail,
-                                    child: child),
+                                    wrapText: (child) => SoftBubble(
+                                        mine: true,
+                                        first: head,
+                                        last: tail,
+                                        child: child),
+                                  ),
+                                ),
+                              )
+                            : SoftLane(
+                                bare: true,
+                                agentId: widget.agentId,
+                                name: widget.agentName,
+                                time: at == null ? null : _clockLabel(at),
+                                first: head,
+                                last: tail,
+                                child: KeyedSubtree(
+                                  key: bubbleKey,
+                                  child: _messageContent(
+                                    item,
+                                    mine: false,
+                                    wrapText: (child) => SoftBubble(
+                                        first: head, last: tail, child: child),
+                                  ),
+                                ),
                               ),
-                            ),
-                          )
-                        : SoftLane(
-                            bare: true,
-                            agentId: widget.agentId,
-                            name: widget.agentName,
-                            time: at == null ? null : _clockLabel(at),
-                            first: head,
-                            last: tail,
-                            child: KeyedSubtree(
-                              key: bubbleKey,
-                              child: _messageContent(
-                                item,
-                                mine: false,
-                                wrapText: (child) => SoftBubble(
-                                    first: head, last: tail, child: child),
-                              ),
-                            ),
-                          ),
-                    chips,
-                    mine: mine,
-                  ),
-                  // One-to-one: no name over the agent's run, so its time
-                  // sits quietly under the run, as yours does.
-                  if (!mine && tail && at != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, left: 2),
-                      child: Text(_clockLabel(at),
-                          style: sans(11,
-                              color: AppColors.fg3, tabular: true)),
-                    ),
-                  if (mine && tail && at != null)
+                        chips,
+                        mine: mine,
+                      )),
+                  // No time under the bubbles: hover shows it, and day
+                  // dividers carry the date. Only a send in flight says so.
+                  if (mine && tail && at != null && receiptSending)
                     SentMeta(
                       time: _clockLabel(at),
                       delivered: receiptDelivered,

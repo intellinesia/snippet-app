@@ -2180,7 +2180,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         );
     final receiptSending = mine && e.eventId.startsWith('local-');
     final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
-    final mineAt = !kMobile && mine && run.last ? _eventTime(e) : null;
+    // No time under the bubbles: only a send in flight says so.
+    final mineAt =
+        !kMobile && mine && run.last && receiptSending ? _eventTime(e) : null;
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
