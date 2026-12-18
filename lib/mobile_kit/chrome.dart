@@ -9,6 +9,7 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'controls.dart';
+import 'index.dart' show MkIndexSheet;
 import 'tokens.dart';
 
 /// Compact tab header (quiet mobile L1): the 20 semibold title on the same
@@ -75,6 +76,7 @@ class MkPage extends StatefulWidget {
     this.onRefresh,
     this.bottomClearance = true,
     this.compact = false,
+    this.sheet = false,
   });
   final String title;
   final List<Widget> slivers;
@@ -95,6 +97,11 @@ class MkPage extends StatefulWidget {
   /// Quiet compact header (spec L1): 20 semibold title beside the controls,
   /// content starting ~112pt down. Used by the Settings index.
   final bool compact;
+
+  /// With [compact]: the content sits on the one rounded sheet the tab
+  /// roots use ([MkIndexSheet]), so Settings and its pages read like Agents,
+  /// Tasks and Artifacts.
+  final bool sheet;
 
   @override
   State<MkPage> createState() => _MkPageState();
@@ -292,7 +299,17 @@ class _MkPageState extends State<MkPage> {
       child: Column(children: [
         SizedBox(height: top),
         MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
-        Expanded(child: scroll),
+        Expanded(
+          child: widget.sheet
+              ? MkIndexSheet(
+                  child: ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(26)),
+                    child: scroll,
+                  ),
+                )
+              : scroll,
+        ),
       ]),
     );
   }
@@ -549,7 +566,7 @@ class _MkTabBarState extends State<MkTabBar> {
               ),
               child: Text(
                 badges[i]! > 99 ? '99+' : '${badges[i]}',
-                style: sans(11, height: 1, color: MK.onPrimary),
+                style: sans(11, height: 1, color: MK.onPrimary, tabular: true),
               ),
             ),
           )

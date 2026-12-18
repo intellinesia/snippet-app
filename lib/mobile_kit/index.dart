@@ -22,6 +22,11 @@ class MkIndexSheet extends StatelessWidget {
 
   final Widget child;
 
+  /// True under an [MkIndexSheet], so a page body can leave its own fill
+  /// off and let the sheet show.
+  static bool on(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnSheet>() != null;
+
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
         DecoratedBox(
@@ -30,8 +35,14 @@ class MkIndexSheet extends StatelessWidget {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
           ),
         ),
-        child,
+        _OnSheet(child: child),
       ]);
+}
+
+class _OnSheet extends InheritedWidget {
+  const _OnSheet({required super.child});
+  @override
+  bool updateShouldNotify(_OnSheet oldWidget) => false;
 }
 
 /// Small section label inside the sheet: 13 in the third ink, with an

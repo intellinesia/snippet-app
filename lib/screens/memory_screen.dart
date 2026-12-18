@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../mobile_kit/index.dart' show MkIndexSheet;
+
 import '../api.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, MkSearchNoResults;
 import '../mochi.dart';
@@ -179,7 +181,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
           (widget.initialKey != null &&
               ShellPanelScope.maybeOf(context) == null);
       return Material(
-        color: page ? AppColors.paneBg : Colors.transparent,
+        color: page && !MkIndexSheet.on(context)
+            ? AppColors.paneBg
+            : Colors.transparent,
         child: page ? SafeArea(bottom: false, child: scoped) : scoped,
       );
     }

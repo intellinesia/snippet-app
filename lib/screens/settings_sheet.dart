@@ -320,6 +320,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: 'Settings',
       onBack: _close,
       compact: true,
+      sheet: kMobile,
       actions: [
         MkAction(_searchOpen ? 'x' : 'search',
             _searchOpen ? 'Close search' : 'Search settings', _toggleSearch),
@@ -433,6 +434,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: _label(page),
       onBack: _back,
       compact: kMobile,
+      sheet: kMobile,
       bottomClearance: false,
       actions: [
         if (page == SettingsPage.wakes)
