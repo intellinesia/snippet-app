@@ -849,7 +849,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         if (client == null) {
           return _mobileUnavailable('Add a machine to see its tasks.');
         }
-        return TasksPanel(key: const ValueKey('phone-tasks'), client: client);
+        return TasksPanel(
+            key: const ValueKey('phone-tasks'), client: client, tabRoot: true);
 
       case MobileHome.artifacts:
         final client = widget.client;
@@ -860,7 +861,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         return ArtifactsScreen(
             key: const ValueKey('phone-artifacts'),
             client: client,
-            onBack: () => widget.onMobileHome(MobileHome.chats));
+            tabRoot: true);
 
       case MobileHome.agents:
         final client = widget.client;
