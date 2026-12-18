@@ -1813,6 +1813,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           if (showStamp && at != null) _stampLine(at),
           GroupNotice(
             text: item.text,
+            handoffBrief: groupHandoffBrief(e),
             kind: kind,
             time: kind == GroupNoticeKind.plain || at == null
                 ? null

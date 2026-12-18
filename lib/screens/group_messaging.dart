@@ -2075,6 +2075,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             if (stamp != null) _dayDivider(stamp),
             GroupNotice(
               text: sys,
+              handoffBrief: groupHandoffBrief(e),
               kind: kind,
               time: kind == GroupNoticeKind.plain ? null : time,
               fromAgent: kind == GroupNoticeKind.turn

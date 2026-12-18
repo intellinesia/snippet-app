@@ -7,12 +7,17 @@ import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'brief_disclosure.dart';
 import 'signal_row.dart' show showSignalDetails;
 
 /// A daemon envelope shown as one muted line: icon, summary, full note.
 class SystemNotice {
   const SystemNotice(this.icon, this.summary, this.detail,
-      {this.kind = '', this.rows = const [], this.memberId, this.progress});
+      {this.kind = '',
+      this.rows = const [],
+      this.memberId,
+      this.progress,
+      this.handoffBriefs = const []});
   final String icon;
   final String summary;
   final String detail;
@@ -28,6 +33,9 @@ class SystemNotice {
 
   /// MSG-18 compaction progress in the 4px track, when this is one.
   final double? progress;
+
+  /// Authored continuation briefs, distinct from the machine's routing note.
+  final List<String> handoffBriefs;
 }
 
 String _plain(String text) =>
@@ -205,7 +213,11 @@ SystemNotice? _parseSingleNotice(String text) {
     ],
   ];
   return SystemNotice(n.icon, n.summary, n.detail,
-      kind: kind, rows: rows, memberId: n.memberId, progress: n.progress);
+      kind: kind,
+      rows: rows,
+      memberId: n.memberId,
+      progress: n.progress,
+      handoffBriefs: n.handoffBriefs);
 }
 
 SystemNotice? _parseNoticeBody(String text, String kind) {
@@ -297,10 +309,13 @@ SystemNotice? _parseNoticeBody(String text, String kind) {
           note.isNotEmpty ? note : _plain(text));
     case 'handoff':
       final from = f('by').isNotEmpty ? f('by') : f('from');
+      final brief = envelopeChild(text, 'handoff_brief') ?? '';
+      final hasBrief = brief.trim().isNotEmpty;
       return SystemNotice(
           'transfer',
           from.isEmpty ? 'Handed over' : 'Handed over by $from',
-          _joinParts([f('handoff_note'), note]));
+          hasBrief ? f('request_note') : _joinParts([f('handoff_note'), note]),
+          handoffBriefs: hasBrief ? [brief] : const []);
     case 'group_added':
     case 'group_removed':
     case 'member_added':
@@ -402,6 +417,7 @@ SystemNotice? parseSystemNotice(String raw) {
     rows: [for (final n in notices) ...n.rows],
     memberId: notices.first.memberId,
     progress: notices.first.progress,
+    handoffBriefs: [for (final n in notices) ...n.handoffBriefs],
   );
 }
 
@@ -588,5 +604,20 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
   }
 
   @override
-  Widget build(BuildContext context) => kMobile ? _phone() : _desk();
+  Widget build(BuildContext context) {
+    final line = kMobile ? _phone() : _desk();
+    if (notice.handoffBriefs.isEmpty) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        line,
+        for (final brief in notice.handoffBriefs)
+          Padding(
+            padding: EdgeInsets.only(left: kMobile ? 12 : 27, right: 12),
+            child: BriefDisclosure(body: brief),
+          ),
+      ],
+    );
+  }
 }
