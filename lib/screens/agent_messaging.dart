@@ -1882,21 +1882,21 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     : null,
               )
             : QuotedReplyLine(
-            text: quotedTarget != null
-                ? quotePreviewText(quotedTarget.body,
-                    field: quotedTarget.payload['attachments'])
-                : replyToId,
-            mine: mine,
-            author: quotedTarget == null
-                ? null
-                : quotedTarget.actorKind == 'human'
-                    ? 'You'
-                    : widget.agentName,
-            deleted: quotedTarget == null,
-            onTap: quotedTarget != null
-                ? () => _scrollToMessage(quotedTarget.eventId)
-                : null,
-          );
+                text: quotedTarget != null
+                    ? quotePreviewText(quotedTarget.body,
+                        field: quotedTarget.payload['attachments'])
+                    : replyToId,
+                mine: mine,
+                author: quotedTarget == null
+                    ? null
+                    : quotedTarget.actorKind == 'human'
+                        ? 'You'
+                        : widget.agentName,
+                deleted: quotedTarget == null,
+                onTap: quotedTarget != null
+                    ? () => _scrollToMessage(quotedTarget.eventId)
+                    : null,
+              );
     // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
     final deskReactions = reactions.isEmpty || kMobile
         ? null
@@ -1943,8 +1943,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         return _messageContent(
           item,
           mine: mine,
-          wrapText: (child) =>
-              ChatBubble(mine: mine, tail: tail, hug: hugBody, child: child),
+          wrapText: (child) => ChatBubble(
+              mine: mine,
+              tail: tail,
+              hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
+              child: child),
         );
       }
       return _messageContent(
@@ -2104,7 +2107,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                       wrapText: (child) => ChatBubble(
                           mine: false,
                           tail: tail,
-                          hug: hugBody,
+                          hug: child is ChatPieceText
+                              ? chatHugText(child.text)
+                              : hugBody,
                           child: child),
                     ),
                   ),

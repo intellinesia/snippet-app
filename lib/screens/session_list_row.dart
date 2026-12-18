@@ -15,16 +15,9 @@ import 'sidebar_tiles.dart';
 import '../tap_detector.dart';
 import '../text_size.dart';
 import '../clock.dart';
+import '../diff_counts.dart';
 
-/// "12.9k" style count: whole numbers to 9,999, then one decimal, then none.
-String compactCount(int n) {
-  if (n < 10000) return '$n';
-  if (n < 100000) return '${_trim((n / 1000).toStringAsFixed(1))}k';
-  if (n < 1000000) return '${(n / 1000).round()}k';
-  return '${_trim((n / 1000000).toStringAsFixed(1))}M';
-}
-
-String _trim(String s) => s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+export '../diff_counts.dart' show compactCount, diffLabel;
 
 /// Added/removed lines worth showing: null when both are zero, and a zero side
 /// is dropped rather than printed as "-0".
@@ -599,7 +592,7 @@ class SessionListRow extends StatelessWidget {
                               if (diff.added > 0 && diff.removed > 0)
                                 SizedBox(width: S.s4),
                               if (diff.removed > 0)
-                                Text('-${compactCount(diff.removed)}',
+                                Text('\u2212${compactCount(diff.removed)}',
                                     maxLines: 1, style: TS.meta(AppColors.run)),
                             ],
                           ],

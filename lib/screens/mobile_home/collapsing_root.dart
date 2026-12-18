@@ -4,6 +4,7 @@ import '../../glass.dart' show StatusInset;
 import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../mobile_kit.dart';
+import '../new_menu.dart' show phoneCreate, PhoneCreateButton;
 
 /// Quiet mobile L1: a compact header (the 20 semibold title on the same
 /// row as the right-side controls — over a list that starts ~112pt down.
@@ -17,7 +18,8 @@ class CollapsingRoot extends StatefulWidget {
       this.actions = const [],
       this.leading,
       this.searchBar,
-      this.searchContext});
+      this.searchContext,
+      this.create = false});
   final String title;
 
   /// While set, the list is in search mode: this bar (an [MkSearchBar])
@@ -31,6 +33,9 @@ class CollapsingRoot extends StatefulWidget {
   /// Optional back target before the bar title (pushed tab roots).
   final Widget? leading;
   final List<Widget> actions;
+
+  /// A tab root: the shell's one create button ends its bar.
+  final bool create;
   final Widget child;
 
   @override
@@ -144,22 +149,39 @@ class _CollapsingRootState extends State<CollapsingRoot>
     final a = kAndroidLook;
     // iPhone groups header actions in one glass capsule; Android keeps bare
     // 48 icon buttons on the app bar.
-    final actions = widget.actions.isEmpty
+    final group = widget.actions.isEmpty
         ? null
         : a
             ? Row(mainAxisSize: MainAxisSize.min, children: widget.actions)
-            : Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: MkGlass(
-                  radius: 22,
-                  child: SizedBox(
-                    height: 44,
-                    child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: widget.actions),
-                  ),
+            : MkGlass(
+                radius: 22,
+                child: SizedBox(
+                  height: 44,
+                  child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: widget.actions),
                 ),
               );
+    Widget? trailingFor(VoidCallback? create) {
+      if (group == null && create == null) return null;
+      return Padding(
+        padding: EdgeInsets.only(right: a ? 0 : 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (group != null) group,
+          if (create != null) ...[
+            if (group != null && !a) const SizedBox(width: 8),
+            PhoneCreateButton(onTap: create),
+          ],
+        ]),
+      );
+    }
+
+    final actions = widget.create
+        ? ValueListenableBuilder<VoidCallback?>(
+            valueListenable: phoneCreate,
+            builder: (_, create, __) =>
+                trailingFor(create) ?? const SizedBox.shrink())
+        : trailingFor(null);
     final bar = ToastAvoid(
       child: MkCompactHeader(
         title: widget.title,

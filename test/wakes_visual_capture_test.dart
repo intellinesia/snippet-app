@@ -128,42 +128,45 @@ _CaptureClient _client(int now) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    for (final light in [false, true]) {
-      testWidgets('wakes grouped capture', (t) async {
-        final now = DateTime(2026, 11, 26, 11, 44);
-        wakeClock = () => now;
-        addTearDown(() => wakeClock = DateTime.now);
-        debugDefaultTargetPlatformOverride = platform;
-        await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
-        t.view.devicePixelRatio = 1;
-        t.view.physicalSize = const Size(390, 844);
-        addTearDown(t.view.reset);
-        await t.runAsync(() => CharacterRoster.load());
-        await t.pumpWidget(MaterialApp(
-          theme: buildAppTheme(),
-          home: MediaQuery(
-            data: MediaQueryData(
-                padding: EdgeInsets.only(
-                    top: platform == TargetPlatform.iOS ? 44 : 24)),
-            child: Scaffold(
-              body: RepaintBoundary(
-                key: const ValueKey('shot'),
-                child: WakesScreen(
-                    client: _client(now.millisecondsSinceEpoch ~/ 1000),
-                    embedded: true,
-                    onBack: () {}),
+  // The grouped scenes export screenshots but assert no behavior.
+  if (const String.fromEnvironment('SHOT_DIR') != '') {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      for (final light in [false, true]) {
+        testWidgets('wakes grouped capture', (t) async {
+          final now = DateTime(2026, 11, 26, 11, 44);
+          wakeClock = () => now;
+          addTearDown(() => wakeClock = DateTime.now);
+          debugDefaultTargetPlatformOverride = platform;
+          await ThemeManager.instance.setName(light ? 'quiet-light' : 'quiet');
+          t.view.devicePixelRatio = 1;
+          t.view.physicalSize = const Size(390, 844);
+          addTearDown(t.view.reset);
+          await t.runAsync(() => CharacterRoster.load());
+          await t.pumpWidget(MaterialApp(
+            theme: buildAppTheme(),
+            home: MediaQuery(
+              data: MediaQueryData(
+                  padding: EdgeInsets.only(
+                      top: platform == TargetPlatform.iOS ? 44 : 24)),
+              child: Scaffold(
+                body: RepaintBoundary(
+                  key: const ValueKey('shot'),
+                  child: WakesScreen(
+                      client: _client(now.millisecondsSinceEpoch ~/ 1000),
+                      embedded: true,
+                      onBack: () {}),
+                ),
               ),
             ),
-          ),
-        ));
-        for (var i = 0; i < 8; i++) {
-          await t.pump(const Duration(milliseconds: 150));
-        }
-        final os = platform == TargetPlatform.iOS ? 'iphone' : 'android';
-        await _shot(t, 'wakes-grouped-$os-${light ? 'light' : 'dark'}');
-        debugDefaultTargetPlatformOverride = null;
-      });
+          ));
+          for (var i = 0; i < 8; i++) {
+            await t.pump(const Duration(milliseconds: 150));
+          }
+          final os = platform == TargetPlatform.iOS ? 'iphone' : 'android';
+          await _shot(t, 'wakes-grouped-$os-${light ? 'light' : 'dark'}');
+          debugDefaultTargetPlatformOverride = null;
+        });
+      }
     }
   }
 

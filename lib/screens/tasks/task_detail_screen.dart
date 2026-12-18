@@ -1,4 +1,4 @@
-import '../session_list_row.dart' show compactCount;
+import '../session_list_row.dart' show diffLabel;
 import '../../task_reason.dart';
 import 'dart:async';
 
@@ -1195,7 +1195,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (changes != null && changes.files <= 300)
         (
           'Changes',
-          '+${compactCount(changes.added)} −${compactCount(changes.removed)}'
+          '${diffLabel(changes.added, changes.removed) ?? ''}'
               '${changes.files > 0 ? ' · ${changes.files} files' : ''}'
         ),
       if (paths.isNotEmpty) ('Owned paths', paths),
@@ -1573,7 +1573,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final changes = _fs(t)?.shownChanges;
     final files = _changedFiles();
     final changesText = changes != null
-        ? '+${changes.added} −${changes.removed}'
+        ? '${diffLabel(changes.added, changes.removed) ?? ''}'
             '${changes.files > 0 ? ' · ${changes.files} ${changes.files == 1 ? 'file' : 'files'}' : ''}'
         : files.isEmpty
             ? ''
@@ -2108,7 +2108,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         .toSet()
         .toList();
     final changesText = changes != null
-        ? '+${changes.added} −${changes.removed}'
+        ? '${diffLabel(changes.added, changes.removed) ?? ''}'
             '${changes.files > 0 ? ' · ${changes.files} ${changes.files == 1 ? 'file' : 'files'}' : ''}'
         : files.isEmpty
             ? ''

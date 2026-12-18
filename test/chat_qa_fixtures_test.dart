@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/canvas_ask_card.dart';
 import 'package:snippet/chat/chat_card.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/stage_bar.dart';
@@ -9,7 +10,6 @@ import 'package:snippet/chat/decided_card.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/screens/lead/lead_state.dart' show WorkerQuestion;
 import 'package:snippet/theme.dart';
-import 'package:snippet/turn_changes_card.dart';
 import 'package:snippet/widgets.dart' show MarkdownBody;
 import 'package:snippet/markdown_widgets.dart';
 
@@ -60,8 +60,10 @@ void main() {
         expect(t.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
       });
+    }
 
-      testWidgets('v19 ask/changes/question cards at W, $vw x$scale', (t) async {
+    for (final scale in [1.0, 1.35, 2.0]) {
+      testWidgets('chat, decision and question cards at $vw x$scale', (t) async {
         await pump(
             t,
             vw,
@@ -89,17 +91,6 @@ void main() {
                     kind: DecidedKind.answered,
                     title: 'Which density?',
                     subtitle: 'Option A'),
-                ApprovalDecideButtons(
-                    onAllowOnce: () {}, onAlways: () {}, onDeny: () {}),
-                // CH-15 changes
-                TurnChangesCard(event: const {
-                  'total_files': 7,
-                  'add': 212,
-                  'del': 48,
-                  'files': [
-                    {'path': 'lib/a.dart', 'add': 1, 'del': 1}
-                  ]
-                }, onReview: () {}),
                 // CH-14 worker question
                 WorkerQuestionCard(
                     question: const WorkerQuestion(
@@ -108,22 +99,15 @@ void main() {
                         task: 'Phone chat')),
               ]),
             ));
-        for (final type in [
-          ChatCard,
-          DecidedCard,
-          TurnChangesCard,
-          WorkerQuestionCard
-        ]) {
-          for (final el in find.byType(type).evaluate()) {
+        for (final type in [ChatCard, DecidedCard, WorkerQuestionCard]) {
+          final cards = find.byType(type);
+          expect(cards, findsWidgets);
+          for (final el in cards.evaluate()) {
             final r = t.getRect(find.byElementPredicate((e) => e == el));
             expect(r.left, 16, reason: '$type');
             expect(r.width, vw - 32, reason: '$type');
           }
         }
-        final deny = t.getSize(find
-            .ancestor(of: find.text('Deny'), matching: find.byType(Material))
-            .first);
-        expect(deny.height, 36);
         expect(t.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
       });
@@ -154,7 +138,49 @@ void main() {
     });
   }
 
-  testWidgets('reading mode rule', (t) async {
+  testWidgets('a narrow phone can choose and submit a Canvas option',
+      (t) async {
+    try {
+      final answers = <String>[];
+      await pump(
+          t,
+          360,
+          1,
+          CanvasAskCard(
+            const {
+              'id': 'ask-phone',
+              'canvas_id': 'canvas-1',
+              'kind': 'choose_one',
+              'prompt': 'Which composer density should ship?',
+              'asked_by': 'Rook',
+              'rev': 7,
+              'status': 'open',
+              'options': [
+                {'id': 'compact', 'label': 'Compact'},
+                {'id': 'roomy', 'label': 'Roomy'},
+              ],
+            },
+            onAnswer: (value, {decision}) async {
+              answers.add(value);
+              return true;
+            },
+          ));
+      await t.tap(find.text('Compact'));
+      await t.pump();
+      expect(find.text('Selected'), findsOneWidget);
+      final submit = find.text('Answer with Compact');
+      await t.ensureVisible(submit);
+      await t.tap(submit);
+      await t.pumpAndSettle();
+      expect(answers, ['compact']);
+      expect(find.byKey(const ValueKey('canvas-ask-decided-ask-phone')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  test('reading mode rule', () {
     expect(readingMode('short'), isFalse);
     expect(readingMode('x' * 601), isTrue);
     expect(readingMode('a\n\n| A | B |\n|---|---|\n| 1 | 2 |'), isTrue);
