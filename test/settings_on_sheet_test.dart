@@ -17,6 +17,7 @@ void main() {
       testWidgets('compact page ${sheet ? 'on' : 'off'} the sheet (${plat.name})',
           (t) async {
         debugDefaultTargetPlatformOverride = plat;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
         SharedPreferences.setMockInitialValues({});
         late bool onSheet;
         await t.pumpWidget(MaterialApp(
@@ -51,6 +52,7 @@ void main() {
     testWidgets('a pushed page takes the compact header (${plat.name})',
         (t) async {
       debugDefaultTargetPlatformOverride = plat;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       SharedPreferences.setMockInitialValues({});
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
@@ -74,6 +76,7 @@ void main() {
 
     testWidgets('a group header face has no plate (${plat.name})', (t) async {
       debugDefaultTargetPlatformOverride = plat;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       SharedPreferences.setMockInitialValues({});
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
