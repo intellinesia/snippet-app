@@ -320,6 +320,35 @@ final _quietDesk = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
+/// Desktop Black: the Quiet dark palette taken down to near black, for a
+/// darker room or an OLED display. Same name, so every Quiet rule holds.
+final _quietDeskBlack = _palette(
+  name: 'quiet',
+  label: 'Black',
+  bg: const Color(0xFF050505),
+  surface1: const Color(0xFF0E0E0E),
+  surface2: const Color(0xFF181818),
+  surface3: const Color(0xFF232323),
+  border: const Color(0xFF151515),
+  border2: const Color(0xFF1D1D1D),
+  accent: const Color(0xFFEDEDEA),
+  accentFg: const Color(0xFF050505),
+  fg1: const Color(0xFFEDEDEA),
+  fg2: const Color(0xFFB5B5B0),
+  fg3: const Color(0xFF9B9B91),
+  fg4: const Color(0xFF98988E),
+  ok: const Color(0xFFB5B5B0),
+  run: const Color(0xFFE9B44C),
+  danger: const Color(0xFFF08A80),
+  diffAddFg: const Color(0xFF9CC7AA),
+  diffDelFg: const Color(0xFFE8A39C),
+  diffAddBg: const Color(0xFF16201A),
+  diffDelBg: const Color(0xFF241716),
+);
+
+/// The Black palette, for its preview in Settings.
+ThemePreset get quietBlackPreset => _quietDeskBlack;
+
 final _quietLight = _palette(
   name: 'quiet-light',
   label: 'Quiet Light',
@@ -766,6 +795,22 @@ class ThemeManager extends ChangeNotifier {
 
   ResolvedTheme _resolved = ResolvedTheme.fromPreset(_quiet);
   bool _system = true;
+  bool _black = false;
+  static const _blackPrefsKey = 'desk_black';
+
+  /// Desktop only: Quiet dark taken down to near black.
+  bool get black => !kMobile && _black;
+
+  Future<void> setBlack(bool on) async {
+    if (on == _black) return;
+    _black = on;
+    syncMacWindowAppearance();
+    notifyListeners();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_blackPrefsKey, on);
+    } catch (_) {}
+  }
 
   /// True until the user picks a palette: dark or light follows the device.
   bool get followsSystem => _system;
@@ -779,7 +824,7 @@ class ThemeManager extends ChangeNotifier {
       _signedFor = _resolved;
       _signature = jsonEncode(_resolved.toJson());
     }
-    return _signature;
+    return black ? '$_signature|black' : _signature;
   }
 
   String? _activeId;
@@ -904,6 +949,7 @@ class ThemeManager extends ChangeNotifier {
     }
 
     _system = p.getBool(_systemPrefsKey) ?? true;
+    _black = p.getBool(_blackPrefsKey) ?? false;
     if (_system) name = null;
     // First run follows the system; a saved choice always wins.
     final isLight =
@@ -1065,7 +1111,8 @@ class ThemeManager extends ChangeNotifier {
 /// Convenience accessor — same as `ThemeManager.instance.current`.
 ThemePreset get currentTheme {
   final t = ThemeManager.instance.current;
-  return !kMobile && t.name == 'quiet' ? _quietDesk : t;
+  if (kMobile || t.name != 'quiet') return t;
+  return ThemeManager.instance.black ? _quietDeskBlack : _quietDesk;
 }
 
 /// Marks every descendant element dirty so theme token updates reach subtrees
@@ -1110,9 +1157,8 @@ class AppColors {
 
   /// Behind the desktop Settings dialog: deep enough that the dialog reads
   /// as the only thing on screen. The backdrop is also blurred.
-  static Color get settingsScrim => _light
-      ? const Color(0x4D000000)
-      : const Color(0xA6000000);
+  static Color get settingsScrim =>
+      _light ? const Color(0x4D000000) : const Color(0xA6000000);
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1165,9 +1211,8 @@ class AppColors {
 
   /// The Settings dialog's edge: a thin, quiet line that is still there, so
   /// the window keeps a defined edge over the dimmed app.
-  static Color get dialogEdge => _light
-      ? const Color(0x14000000)
-      : const Color(0x17FFFFFF);
+  static Color get dialogEdge =>
+      _light ? const Color(0x14000000) : const Color(0x17FFFFFF);
 
   /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
   static List<BoxShadow> get dialogShadow => [
@@ -1202,7 +1247,8 @@ class AppColors {
           alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
   // Desktop Pure Black takes the reference's window, card and outline greys.
-  static bool get _deskBlack => false;
+  static bool get _deskBlack =>
+      ThemeManager.instance.black && currentTheme.name == 'quiet';
   static bool get _quietDesk =>
       !kMobile &&
       (currentTheme.name == 'quiet' || currentTheme.name == 'quiet-light');
@@ -1216,15 +1262,16 @@ class AppColors {
   static Color get windowBg => kMobile
       ? currentTheme.bg
       : (_deskBlack
-              ? const Color(0xFF09090A)
-              : _quietDesk
-                  // Native layout: the sidebar sits a half-step above the
-                  // reading pane, as a Mac source list does, still below
-                  // the s2 hover and s3 selection.
-                  ? (_quietDeskLight
-                      ? const Color(0xFFF4F4F1)
-                      : const Color(0xFF181817))
-                  : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
+          // A half-step above the near-black reading pane.
+          ? const Color(0xFF0C0C0C)
+          : _quietDesk
+              // Native layout: the sidebar sits a half-step above the
+              // reading pane, as a Mac source list does, still below
+              // the s2 hover and s3 selection.
+              ? (_quietDeskLight
+                  ? const Color(0xFFF4F4F1)
+                  : const Color(0xFF181817))
+              : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
   /// Selected row plate: s3 is reserved for selection (and focus), so it
   /// always sits a clear step above the s2 hover plate.
@@ -1249,8 +1296,7 @@ class AppColors {
   static Color get panelBg => kMobile || _quietDesk
       ? currentTheme.bg
       : (_deskBlack ? const Color(0xFF121213) : currentTheme.surface1);
-  static Color get panelOutline =>
-      _deskBlack ? const Color(0xFF252526) : currentTheme.border;
+  static Color get panelOutline => currentTheme.border;
   static Color get sidebarPanel => currentTheme.surface1;
   static Color get paneBg =>
       kMobile ? currentTheme.bg : const Color(0x00000000);

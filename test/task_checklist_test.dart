@@ -249,6 +249,13 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
         await t.pump();
         expect(find.text('3 of 4 done'), findsOneWidget);
+        if (!phone) {
+          // The desktop page folds finished steps before the first open one.
+          expect(active, findsNothing);
+          expect(find.text('3 earlier steps'), findsOneWidget);
+          await t.tap(find.byKey(const ValueKey('checklist-earlier')));
+          await t.pump();
+        }
         expect(find.descendant(of: active, matching: find.text('Done')),
             findsOneWidget);
         expect(find.text('Build a desktop installer'), findsNothing);

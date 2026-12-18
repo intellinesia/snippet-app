@@ -1,3 +1,4 @@
+import '../desk_prefs.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -12,8 +13,9 @@ import 'composer_card.dart';
 import 'voice_note.dart';
 
 /// Desktop transcript column; the composer card uses the same measure.
-const double kChatMeasure = 840;
-const double kDesktopComposerWidth = kChatMeasure;
+/// The chat column's cap on desktop, as picked under Text width in Settings.
+double get kChatMeasure => DeskPrefs.instance.chatMeasure;
+double get kDesktopComposerWidth => kChatMeasure;
 
 /// The one composer for session chats, agent threads and group threads, on
 /// phone and desktop: field, attach, voice note, send and stop, docked with
@@ -275,86 +277,92 @@ class ChatComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom;
-    return AnimatedPadding(
-      duration: Motion.fast,
-      curve: Motion.enter,
-      padding: EdgeInsets.only(bottom: keyboard),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          // The gutter sits outside the column so it lines up with the rows.
-          constraints: BoxConstraints(
-              maxWidth: kMobile
-                  ? double.infinity
-                  : kDesktopComposerWidth + 2 * S.s20),
-          child: LiveCaptionAnchor(
-            padding: EdgeInsets.fromLTRB(
-                kMobile ? 12 : S.s20,
-                S.s8,
-                kMobile ? 12 : S.s20,
-                // Board: the phone composer floats 26 off the bottom edge.
-                kMobile
-                    ? (keyboard > 0 ? 8 : math.max(26.0, mq.padding.bottom - 8))
-                    : 18),
-            child: ListenableBuilder(
-              listenable: Listenable.merge([voice, input, listen]),
-              builder: (context, _) {
-                final recording = voice.isActive;
-                final attachmentBar = attachments?.call();
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...above,
-                    // The reply banner is the desktop strip directly above the
-                    // card; phone keeps it inside the pill layout.
-                    if (!kMobile && banner != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Align(
-                            alignment: Alignment.centerLeft, child: banner),
-                      ),
-                    // Phone attachments sit above the pill; desktop attachment
-                    // rows are chips inside the composer card itself.
-                    if (kMobile && attachmentBar != null) attachmentBar,
-                    Swap(
-                      stateKey: recording ? 'recorder' : 'composer',
-                      alignment: Alignment.bottomCenter,
-                      child: recording
-                          ? VoiceNoteRecorderStrip(
-                              controller: voice,
-                              sending: sending,
-                              recipient: recipient,
-                              onSend: onSend,
-                              onMore: onRecordMore ??
-                                  () => unawaited(voice.recordMore()),
-                            )
-                          : besideCard != null
-                              ? Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    besideCard!,
-                                    SizedBox(width: S.s8),
-                                    Expanded(
-                                      child: KeyedSubtree(
-                                        key: cardKey,
-                                        child: kMobile
-                                            ? _phoneCard()
-                                            : _deskCard(attachmentBar),
+    // Follows Text width in Settings as it changes.
+    return ListenableBuilder(
+      listenable: DeskPrefs.instance,
+      builder: (context, _) => AnimatedPadding(
+        duration: Motion.fast,
+        curve: Motion.enter,
+        padding: EdgeInsets.only(bottom: keyboard),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            // The gutter sits outside the column so it lines up with the rows.
+            constraints: BoxConstraints(
+                maxWidth: kMobile
+                    ? double.infinity
+                    : kDesktopComposerWidth + 2 * S.s20),
+            child: LiveCaptionAnchor(
+              padding: EdgeInsets.fromLTRB(
+                  kMobile ? 12 : S.s20,
+                  S.s8,
+                  kMobile ? 12 : S.s20,
+                  // Board: the phone composer floats 26 off the bottom edge.
+                  kMobile
+                      ? (keyboard > 0
+                          ? 8
+                          : math.max(26.0, mq.padding.bottom - 8))
+                      : 18),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([voice, input, listen]),
+                builder: (context, _) {
+                  final recording = voice.isActive;
+                  final attachmentBar = attachments?.call();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...above,
+                      // The reply banner is the desktop strip directly above the
+                      // card; phone keeps it inside the pill layout.
+                      if (!kMobile && banner != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Align(
+                              alignment: Alignment.centerLeft, child: banner),
+                        ),
+                      // Phone attachments sit above the pill; desktop attachment
+                      // rows are chips inside the composer card itself.
+                      if (kMobile && attachmentBar != null) attachmentBar,
+                      Swap(
+                        stateKey: recording ? 'recorder' : 'composer',
+                        alignment: Alignment.bottomCenter,
+                        child: recording
+                            ? VoiceNoteRecorderStrip(
+                                controller: voice,
+                                sending: sending,
+                                recipient: recipient,
+                                onSend: onSend,
+                                onMore: onRecordMore ??
+                                    () => unawaited(voice.recordMore()),
+                              )
+                            : besideCard != null
+                                ? Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      besideCard!,
+                                      SizedBox(width: S.s8),
+                                      Expanded(
+                                        child: KeyedSubtree(
+                                          key: cardKey,
+                                          child: kMobile
+                                              ? _phoneCard()
+                                              : _deskCard(attachmentBar),
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                )
-                              : KeyedSubtree(
-                                  key: cardKey,
-                                  child: kMobile
-                                      ? _phoneCard()
-                                      : _deskCard(attachmentBar)),
-                    ),
-                  ],
-                );
-              },
+                                    ],
+                                  )
+                                : KeyedSubtree(
+                                    key: cardKey,
+                                    child: kMobile
+                                        ? _phoneCard()
+                                        : _deskCard(attachmentBar)),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

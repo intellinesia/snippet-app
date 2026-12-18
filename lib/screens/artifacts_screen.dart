@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../mobile_kit.dart';
 import 'artifact_viewer.dart' show ArtifactViewer;
+import 'artifacts_home.dart';
 import 'tasks/task_common.dart' show TaskEmptyNote;
 import 'sessions_inbox.dart' show InboxFilterChip;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, KeyDownEvent;
@@ -64,6 +65,9 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   String? _kind;
   bool _creating = false;
   bool _searchOpen = false;
+
+  /// Desktop home: recent work as thumbnails (true) or as a list.
+  bool _gridView = true;
   final _openFolds = <String>{};
   // Phone search text; the desktop field keeps its own.
   final _phoneQ = TextEditingController();
@@ -125,6 +129,10 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   Future<void> _newCanvas() async {
     final title = await _askTitle();
     if (title == null || !mounted) return;
+    await _createCanvas(title);
+  }
+
+  Future<void> _createCanvas(String title) async {
     setState(() => _creating = true);
     try {
       final j = await widget.client.postCanvas(title);
@@ -444,7 +452,19 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       ]);
     }
 
-    final body = LayoutBuilder(builder: (context, box) => panes(box.maxWidth));
+    // A tab with nothing chosen opens on the make box and recent work; an
+    // item opens beside the list, as before.
+    final body = tabRoot && sel == null && _all != null && _error == null
+        ? ArtifactsMakeHome(
+            client: widget.client,
+            cards: shown,
+            total: total,
+            grid: _gridView,
+            list: _body(shown),
+            onOpen: (c) => setState(() => _selected = c),
+            onNewCanvas: _createCanvas,
+          )
+        : LayoutBuilder(builder: (context, box) => panes(box.maxWidth));
     return ColoredBox(
       color: AppColors.bg,
       child: tabRoot
@@ -549,6 +569,13 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
                   ),
           ),
           const SizedBox(width: 8),
+          if (_selected == null) ...[
+            _ViewToggle(
+              grid: _gridView,
+              onChanged: (g) => setState(() => _gridView = g),
+            ),
+            const SizedBox(width: 6),
+          ],
           if (_searchOpen)
             field
           else
@@ -1264,6 +1291,55 @@ class _NewCanvasSheetState extends State<NewCanvasSheet> {
           ),
         ]),
       ],
+    );
+  }
+}
+
+
+/// Grid or list, as two small icon buttons on one plate.
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.grid, required this.onChanged});
+  final bool grid;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(String icon, String label, bool on, bool value) => Semantics(
+          button: true,
+          selected: on,
+          label: label,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: ValueKey('artifacts-view-${value ? 'grid' : 'list'}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(value),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: AnimatedContainer(
+                duration: Motion.quick,
+                width: 28,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: on ? AppColors.surface3 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(R.of(5)),
+                ),
+                child: Center(
+                    child: AppIcon(icon,
+                        size: 13, color: on ? AppColors.fg1 : AppColors.fg3)),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.of(7)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        seg('grid', 'Show as grid', grid, true),
+        seg('list', 'Show as list', !grid, false),
+      ]),
     );
   }
 }

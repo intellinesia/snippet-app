@@ -1,3 +1,4 @@
+import '../desk_prefs.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1227,7 +1228,8 @@ class SettingsPanelState extends State<SettingsPanel> {
         builder: (anchor) => _V5SettingsRow(
           label: i.label,
           subtitle: hostOf(i.url),
-          leading: _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive),
+          leading:
+              _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive),
           value: isActive ? 'Active' : (canConnect ? 'Connect' : null),
           trailing: const SizedBox.shrink(),
           onTap: () => _showMachineMenu(
@@ -1990,8 +1992,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                       ),
                       child: Text('Active',
                           style: sans(11,
-                              weight: FontWeight.w500,
-                              color: AppColors.ok)),
+                              weight: FontWeight.w500, color: AppColors.ok)),
                     ),
                   ],
                 ),
@@ -2006,9 +2007,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                     Text('·', style: sans(11.5, color: AppColors.fg3)),
                     Text(status,
                         style: sans(11.5,
-                            color: health == true
-                                ? AppColors.ok
-                                : AppColors.fg3)),
+                            color:
+                                health == true ? AppColors.ok : AppColors.fg3)),
                   ],
                 ),
                 if (largeText) ...[
@@ -2122,9 +2122,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                     Text('·', style: sans(11.5, color: AppColors.fg3)),
                     Text(status,
                         style: sans(11.5,
-                            color: health == true
-                                ? AppColors.ok
-                                : AppColors.fg3)),
+                            color:
+                                health == true ? AppColors.ok : AppColors.fg3)),
                   ],
                 ),
                 if (largeText) ...[
@@ -2172,7 +2171,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         if (activeInst != null) _activeMachineCard(activeInst),
         if (others.isNotEmpty)
           SettingsGroup(
-            header: activeInst != null ? 'Other machines' : 'Connected machines',
+            header:
+                activeInst != null ? 'Other machines' : 'Connected machines',
             footer:
                 'Switch changes which machine this app talks to. Removing a machine only forgets it here.',
             children: [
@@ -2511,10 +2511,9 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             targetId: widget.targetId,
             onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
           ),
-        SettingsPage.wakes => WakesScreen(
-            key: _wakesKey, client: widget.client, embedded: true),
+        SettingsPage.wakes =>
+          WakesScreen(key: _wakesKey, client: widget.client, embedded: true),
       };
-
 
   Widget _pageBody() {
     return switch (widget.page) {
@@ -2657,7 +2656,8 @@ Future<void> showManageMachineSheet({
           body:
               '${instance.label}\n\nRemoves the saved connection from this app. The machine and its sessions are untouched.',
           confirmLabel: 'Remove',
-          typedName: instance.label.trim().isEmpty ? null : instance.label.trim(),
+          typedName:
+              instance.label.trim().isEmpty ? null : instance.label.trim(),
         );
         if (ok) onRemove(instance);
       }, danger: true),
@@ -2783,14 +2783,20 @@ class AppearanceScreen extends StatelessWidget {
         final themeRows = <(String, String, String?)>[
           ('System', 'Quiet light or dark, following this device', null),
           ('Quiet Light', 'Paper and graphite', 'quiet-light'),
-          ('Quiet Dark', 'Warm graphite, grey, amber only for needs you', 'quiet'),
+          (
+            'Quiet Dark',
+            'Warm graphite, grey, amber only for needs you',
+            'quiet'
+          ),
         ];
         final paletteChildren = <Widget>[
           for (final (label, sub, id) in themeRows)
             SettingsRow(
               label: label,
               sub: sub,
-              trailing: (id == null ? tm.followsSystem : (!tm.followsSystem && tm.activeId == id))
+              trailing: (id == null
+                      ? tm.followsSystem
+                      : (!tm.followsSystem && tm.activeId == id))
                   ? AppIcon('check', size: 18, color: AppColors.fg1)
                   : null,
               onTap: () => unawaited(_runThemeUpdate(
@@ -2847,9 +2853,58 @@ class AppearanceScreen extends StatelessWidget {
           );
         }
 
-        final tiles = <(String, String)>[
-          ('quiet', 'Quiet'),
-          ('quiet-light', 'Quiet Light'),
+        // Four looks: Light, the device's own, Dark, and Black (Quiet dark
+        // taken down to near black). Selection reads in words as well.
+        ThemePreset preset(String name) => allPresets
+            .firstWhere((p) => p.name == name, orElse: () => allPresets.first);
+        final isQuiet = tm.current.name == 'quiet';
+        final looks = <(
+          String,
+          ThemePreset,
+          ThemePreset?,
+          bool,
+          Future<void> Function()
+        )>[
+          (
+            'Light',
+            preset('quiet-light'),
+            null,
+            !tm.followsSystem && tm.current.name == 'quiet-light',
+            () async {
+              await tm.setBlack(false);
+              await tm.applyTheme('quiet-light');
+            }
+          ),
+          (
+            'System',
+            preset('quiet-light'),
+            preset('quiet'),
+            tm.followsSystem,
+            () async {
+              await tm.setBlack(false);
+              await tm.useSystem();
+            }
+          ),
+          (
+            'Dark',
+            preset('quiet'),
+            null,
+            !tm.followsSystem && isQuiet && !tm.black,
+            () async {
+              await tm.setBlack(false);
+              await tm.applyTheme('quiet');
+            }
+          ),
+          (
+            'Black',
+            quietBlackPreset,
+            null,
+            !tm.followsSystem && isQuiet && tm.black,
+            () async {
+              await tm.applyTheme('quiet');
+              await tm.setBlack(true);
+            }
+          ),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2858,43 +2913,56 @@ class AppearanceScreen extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < tiles.length; i++) ...[
+                for (var i = 0; i < looks.length; i++) ...[
                   if (i > 0) SizedBox(width: S.s12),
                   Expanded(
                     child: _ThemeTile(
-                      preset: allPresets.firstWhere(
-                          (p) => p.name == tiles[i].$1,
-                          orElse: () => allPresets.first),
-                      label: tiles[i].$2,
-                      selected: tm.current.name == tiles[i].$1,
-                      onTap: () => unawaited(_runThemeUpdate(
-                          context, () => tm.applyTheme(tiles[i].$1))),
+                      key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
+                      preset: looks[i].$2,
+                      split: looks[i].$3,
+                      label: looks[i].$1,
+                      selected: looks[i].$4,
+                      onTap: () =>
+                          unawaited(_runThemeUpdate(context, looks[i].$5)),
                     ),
                   ),
                 ],
               ],
             ),
-            SizedBox(height: S.s12),
-            SettingsGroup(
-              children: [
-                SettingsRow(
-                  label: 'Match system',
-                  sub: 'Quiet or Quiet Light, following this device',
-                  onTap: () => unawaited(_runThemeUpdate(
-                      context,
-                      () => tm.followsSystem
-                          ? tm.applyTheme(tm.current.name)
-                          : tm.useSystem())),
-                  trailing: SettingsSwitch(
-                    value: tm.followsSystem,
-                    onChanged: (on) => unawaited(_runThemeUpdate(
-                        context,
-                        () => on
-                            ? tm.useSystem()
-                            : tm.applyTheme(tm.current.name))),
-                  ),
-                ),
-              ],
+            SizedBox(height: S.s20),
+            ListenableBuilder(
+              listenable: DeskPrefs.instance,
+              builder: (context, _) {
+                final dp = DeskPrefs.instance;
+                return SettingsGroup(
+                  header: 'Reading',
+                  children: [
+                    SettingsRow(
+                      label: 'Text width',
+                      sub: 'How wide chats and transcripts can grow',
+                      trailing: SettingsPopup<ChatWidth>(
+                        key: const Key('appearance-chat-width'),
+                        label: dp.width.label,
+                        items: [for (final w in ChatWidth.values) (w, w.label)],
+                        selected: dp.width,
+                        onSelected: (w) => unawaited(dp.setWidth(w)),
+                      ),
+                    ),
+                    SettingsRow(
+                      label: 'Reduce motion',
+                      sub: 'Fewer and gentler animations. On by itself when '
+                          'the system asks for it.',
+                      onTap: () =>
+                          unawaited(dp.setReduceMotion(!dp.reduceMotion)),
+                      trailing: SettingsSwitch(
+                        key: const Key('appearance-reduce-motion'),
+                        value: dp.reduceMotion,
+                        onChanged: (on) => unawaited(dp.setReduceMotion(on)),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             SettingsGroup(
               header: 'Typography',
@@ -2936,18 +3004,55 @@ class AppearanceScreen extends StatelessWidget {
 /// selected state so selection never rests on colour alone.
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({
+    super.key,
+    this.split,
     required this.preset,
     required this.label,
     required this.selected,
     required this.onTap,
   });
   final ThemePreset preset;
+
+  /// A second palette shown on the right half (System: light and dark).
+  final ThemePreset? split;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
+  Widget _sample(ThemePreset p, BorderRadius r) => Container(
+        height: 44,
+        padding: EdgeInsets.symmetric(horizontal: S.s12),
+        alignment: Alignment.centerLeft,
+        decoration: BoxDecoration(color: p.bg, borderRadius: r),
+        child: Text('Aa', style: sans(14, weight: W.label, color: p.fg1)),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final r = R.of(6);
+    final other = split;
+    final sample = other == null
+        ? Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(r),
+              border: Border.all(color: preset.border),
+            ),
+            child: _sample(preset, BorderRadius.circular(r - 1)),
+          )
+        : Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(r),
+              border: Border.all(color: AppColors.paneLine),
+            ),
+            child: Row(children: [
+              Expanded(
+                  child: _sample(preset,
+                      BorderRadius.horizontal(left: Radius.circular(r - 1)))),
+              Expanded(
+                  child: _sample(other,
+                      BorderRadius.horizontal(right: Radius.circular(r - 1)))),
+            ]),
+          );
     return Semantics(
       button: true,
       selected: selected,
@@ -2973,18 +3078,7 @@ class _ThemeTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  height: 44,
-                  padding: EdgeInsets.symmetric(horizontal: S.s12),
-                  alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                    color: preset.bg,
-                    borderRadius: BorderRadius.circular(R.of(6)),
-                    border: Border.all(color: preset.border),
-                  ),
-                  child: Text('Aa',
-                      style: sans(14, weight: W.label, color: preset.fg1)),
-                ),
+                sample,
                 SizedBox(height: S.s8),
                 SizedBox(
                   height: 20,
@@ -3000,8 +3094,7 @@ class _ThemeTile extends StatelessWidget {
                     if (selected) ...[
                       AppIcon('check', size: 12, color: AppColors.fg2),
                       SizedBox(width: S.s4),
-                      Text('Selected',
-                          style: sans(11, color: AppColors.fg2)),
+                      Text('Selected', style: sans(11, color: AppColors.fg2)),
                     ],
                   ]),
                 ),
@@ -3062,8 +3155,7 @@ class _ThemeCardCarouselState extends State<_ThemeCardCarousel> {
       if (!mounted) return;
       setState(() {
         _agentNames = {
-          for (final a in all)
-            a.id: a.humanName,
+          for (final a in all) a.id: a.humanName,
         };
       });
     }, onError: (_) {}));
@@ -3758,7 +3850,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
   BoxDecoration get _plate => BoxDecoration(
         color: AppColors.bg,
         borderRadius: BorderRadius.circular(R.of(7)),
-        border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+        border:
+            Border.all(color: AppColors.paneLine, width: AppColors.hairline),
       );
 
   @override
@@ -3778,7 +3871,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
             decoration: BoxDecoration(
               color: AppColors.surface1,
               borderRadius: BorderRadius.circular(R.of(10)),
-              border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+              border: Border.all(
+                  color: AppColors.paneLine, width: AppColors.hairline),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -3793,7 +3887,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                             style: sans(13.5,
                                 weight: W.strong, color: AppColors.fg1)),
                         const SizedBox(height: 3),
-                        Text('Link this app to another computer running Snippet.',
+                        Text(
+                            'Link this app to another computer running Snippet.',
                             style: sans(12, color: AppColors.fg3)),
                       ],
                     ),
@@ -3856,15 +3951,16 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       if (_error != null) ...[
                         const SizedBox(height: 8),
                         Text(_error!,
-                            style: sans(12,
-                                height: 1.4, color: AppColors.danger)),
+                            style:
+                                sans(12, height: 1.4, color: AppColors.danger)),
                       ],
                       const SizedBox(height: 16),
                       Row(children: [
                         AppIcon('lock', size: 12, color: AppColors.fg3),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text('The link and its token stay on this device',
+                          child: Text(
+                              'The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
                         Btn(_busy ? 'Connecting…' : 'Connect',
