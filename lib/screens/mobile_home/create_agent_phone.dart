@@ -22,7 +22,9 @@ class PhoneCreateAgentPage extends StatefulWidget {
 class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
   final _name = TextEditingController(), _role = TextEditingController();
   String _character = '01';
+  static const _initialAvatars = 12;
   List<String> _characters = const [];
+  bool _showAllAvatars = false;
   Map<String, InferenceProfile> _profiles = const {};
   String? _profile;
   bool _wake = false, _reach = true, _busy = false;
@@ -33,7 +35,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
     super.initState();
     CharacterRoster.load().then((r) {
       if (mounted) {
-        setState(() => _characters = r.characters.keys.take(12).toList());
+        setState(() => _characters = r.characters.keys.toList());
       }
     }).catchError((_) {});
     widget.client.getConfig().then((c) {
@@ -156,7 +158,9 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
                 child: LayoutBuilder(builder: (context, c) {
                   final cell = c.maxWidth / 6;
                   return Wrap(children: [
-                    for (final id in _characters)
+                    for (final id in _showAllAvatars
+                        ? _characters
+                        : _characters.take(_initialAvatars))
                       Semantics(
                         button: true,
                         selected: id == _character,
@@ -189,6 +193,14 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
                   ]);
                 }),
               ),
+              if (!_showAllAvatars && _characters.length > _initialAvatars)
+                MkGroup(children: [
+                  MkGroupRow(
+                    icon: 'ellipsis',
+                    label: 'Show all avatars',
+                    onTap: () => setState(() => _showAllAvatars = true),
+                  ),
+                ]),
               MkGroup(header: 'Contact', children: [
                 MkGroupRow(
                   icon: 'clock',
