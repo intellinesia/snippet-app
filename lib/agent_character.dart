@@ -78,6 +78,7 @@ class CharacterSpec {
     this.over,
     this.over256,
     this.bodyTop = 0,
+    this.fitEyeWidths = false,
   });
 
   factory CharacterSpec.fromJson(Map<String, dynamic> j) {
@@ -98,6 +99,7 @@ class CharacterSpec {
       over: p['over'] as String?,
       over256: p['over_256'] as String?,
       bodyTop: (p['body_top'] as num?)?.toDouble() ?? 0,
+      fitEyeWidths: p['fit_eye_widths'] == true,
     );
   }
 
@@ -121,6 +123,7 @@ class CharacterSpec {
 
   /// Top of the body's opaque area as a fraction of the plate height.
   final double bodyTop;
+  final bool fitEyeWidths;
 }
 
 @immutable
@@ -128,12 +131,14 @@ class EyeStyleSpec {
   const EyeStyleSpec({
     required this.style,
     required this.openHFrac,
+    this.openWFrac,
     required this.files,
   });
 
   factory EyeStyleSpec.fromJson(Map<String, dynamic> j) => EyeStyleSpec(
         style: j['style'] as String,
         openHFrac: (j['open_h_frac'] as num).toDouble(),
+        openWFrac: (j['open_w_frac'] as num?)?.toDouble(),
         files: {
           for (final e in (j['files'] as Map<String, dynamic>).entries)
             e.key: e.value as String,
@@ -142,6 +147,7 @@ class EyeStyleSpec {
 
   final String style;
   final double openHFrac;
+  final double? openWFrac;
   final Map<String, String> files;
 }
 
@@ -335,11 +341,11 @@ class AgentCharacter extends StatefulWidget {
         final p = (timeSec % 3.2) / 3.2;
         var dy = 0.0;
         if (p >= 0.78 && p < 0.84) {
-          dy = lerpDouble(0.0, -0.05 * size,
-              Motion.move.transform((p - 0.78) / 0.06))!;
+          dy = lerpDouble(
+              0.0, -0.05 * size, Motion.move.transform((p - 0.78) / 0.06))!;
         } else if (p >= 0.84 && p < 0.90) {
-          dy = lerpDouble(-0.05 * size, 0.0,
-              Motion.move.transform((p - 0.84) / 0.06))!;
+          dy = lerpDouble(
+              -0.05 * size, 0.0, Motion.move.transform((p - 0.84) / 0.06))!;
         }
         return CharacterPose(bodyDy: dy, eyeState: 'wide');
       case AgentCharacterState.sleeping:
@@ -366,13 +372,13 @@ class AgentCharacter extends StatefulWidget {
     }
     if (g < 0.56) return 0.04 * size;
     if (g < 0.62) {
-      return lerpDouble(0.04 * size, -0.03 * size,
-          Motion.move.transform((g - 0.56) / 0.06))!;
+      return lerpDouble(
+          0.04 * size, -0.03 * size, Motion.move.transform((g - 0.56) / 0.06))!;
     }
     if (g < 0.80) return -0.03 * size;
     if (g < 0.86) {
-      return lerpDouble(-0.03 * size, 0.0,
-          Motion.move.transform((g - 0.80) / 0.06))!;
+      return lerpDouble(
+          -0.03 * size, 0.0, Motion.move.transform((g - 0.80) / 0.06))!;
     }
     return 0.0;
   }
@@ -558,7 +564,8 @@ class _AgentCharacterState extends State<AgentCharacter> {
     final overName = hi ? spec.over : spec.over256;
     final overAsset =
         overName == null ? null : CharacterRoster.plateAsset(spec.id, overName);
-    final openEyeFile = eyeStyle.files[pose.eyeState] ?? eyeStyle.files['open']!;
+    final openEyeFile =
+        eyeStyle.files[pose.eyeState] ?? eyeStyle.files['open']!;
     final openEyeAsset = CharacterRoster.eyeAsset(openEyeFile);
     final closedEyeAsset = widget.state == AgentCharacterState.waiting &&
             pose.blinkClosedOpacity > 0 &&
@@ -606,6 +613,16 @@ class _AgentCharacterState extends State<AgentCharacter> {
                 ],
               );
             }
+          }
+          final openWFrac = eyeStyle.openWFrac;
+          if (spec.fitEyeWidths &&
+              openWFrac != null &&
+              openWFrac > 0 &&
+              box > 0) {
+            img = Transform.scale(
+              scaleX: 2.0 * eye.rx * size / (box * openWFrac),
+              child: img,
+            );
           }
           return Positioned(
             left: (eye.x - (eye.ry / eyeStyle.openHFrac)) * size,
