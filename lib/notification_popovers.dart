@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'phone_heads_up.dart';
+import 'phone_notification_list.dart';
 import 'package:flutter/services.dart';
 import 'motion_routes.dart';
 import 'api.dart';
@@ -209,8 +210,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     callTracker.state.addListener(_callChanged);
     visibleNotificationSession.addListener(_visibilityChanged);
-    _revokedSubscription =
-        foregroundNotifications.revoked.listen(_dropRevoked);
+    _revokedSubscription = foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
       if (!mounted) return;
@@ -321,10 +321,16 @@ class _NotificationPopoversState extends State<NotificationPopovers>
         onOpenSession: () => onNotifTap?.call(payload));
   }
 
+  /// The full list is open: the heads-up steps aside so it can't cover the
+  /// list's own header.
+  bool _listOpen = false;
+
   void _showAll() {
     final nav = widget.navigatorKey?.currentState;
     if (nav == null) return;
-    nav.push(AppPageRoute<void>(
+    setState(() => _listOpen = true);
+    nav
+        .push(AppPageRoute<void>(
       builder: (_) => NotificationListPage(
         items: _ordered,
         onOpen: (p) {
@@ -332,7 +338,10 @@ class _NotificationPopoversState extends State<NotificationPopovers>
           _remove(p, open: true);
         },
       ),
-    ));
+    ))
+        .whenComplete(() {
+      if (mounted) setState(() => _listOpen = false);
+    });
   }
 
   Widget _buildContent(BuildContext context) {
@@ -380,7 +389,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     if (kMobile) {
       // One heads-up at a time over the page bar, system style; newer ones
       // replace it and the rest show as a count.
-      final head = items.firstOrNull;
+      final head = _listOpen ? null : items.firstOrNull;
       final Widget top = call != null
           ? banner
           : AnimatedSwitcher(
@@ -467,6 +476,7 @@ class NotificationListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) return PhoneNotificationList(items: items, onOpen: onOpen);
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(

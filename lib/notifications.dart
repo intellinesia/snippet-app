@@ -238,7 +238,7 @@ Future<void> notifyDownload(String name, String filePath, {int? id}) async {
       notificationDetails: NotificationDetails(
         android: _downloadAndroid(line: 'Saved $name'),
         iOS: _downloadDarwin,
-        macOS: _downloadDarwin,
+        macOS: const DarwinNotificationDetails(threadIdentifier: 'downloads'),
       ),
       payload: jsonEncode({'type': 'download', 'path': filePath}),
     );
@@ -349,7 +349,8 @@ String _machineOf(Map<String, dynamic> data) =>
     '${data['url'] ?? data['name'] ?? 'snippet'}';
 
 String plainNotificationText(String value) {
-  var text = describeAttachments(value).replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
+  var text =
+      describeAttachments(value).replaceAll(RegExp(r'```[\s\S]*?```'), ' ');
   text = text.replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m[1] ?? '');
   text = text.replaceAllMapped(
       RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m[1] ?? '');
@@ -445,6 +446,8 @@ NotificationDetails sessionNotificationDetails(
         importance: waiting ? Importance.high : Importance.defaultImportance,
         priority: waiting ? Priority.high : Priority.defaultPriority,
         category: AndroidNotificationCategory.message,
+        // A finished run lands in the shade without a sound or buzz.
+        silent: kind == 'done' || kind == 'idle',
         groupKey: group,
         onlyAlertOnce: true,
         actions: actions,
@@ -460,7 +463,15 @@ NotificationDetails sessionNotificationDetails(
                     ? messages
                     : messages.sublist(messages.length - 10))),
     iOS: darwin,
-    macOS: darwin,
+    // The desktop app keeps its own alert style.
+    macOS: DarwinNotificationDetails(
+        threadIdentifier: session.isEmpty ? null : session,
+        categoryIdentifier: category,
+        interruptionLevel: waiting
+            ? InterruptionLevel.timeSensitive
+            : (kind == 'done' || kind == 'idle'
+                ? InterruptionLevel.passive
+                : InterruptionLevel.active)),
   );
 }
 

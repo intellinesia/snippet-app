@@ -100,19 +100,19 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
     final stackReview =
         vault != null && MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
     final a = kAndroidLook;
-    final radius = a ? 28.0 : 22.0;
+    final radius = a ? 24.0 : 20.0;
 
     final face = SizedBox(
-      width: 40,
-      height: 40,
+      width: 36,
+      height: 36,
       child: Stack(clipBehavior: Clip.none, children: [
         Container(
-          width: 40,
-          height: 40,
+          width: 36,
+          height: 36,
           decoration:
               BoxDecoration(color: AppColors.surface3, shape: BoxShape.circle),
           clipBehavior: Clip.antiAlias,
-          child: AgentMochi('${p['agent_id'] ?? 'snippet'}', size: 40),
+          child: AgentMochi('${p['agent_id'] ?? 'snippet'}', size: 36),
         ),
         if (vault != null)
           const Positioned(right: -3, bottom: -2, child: VaultKeyBadge())
@@ -121,12 +121,12 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
             right: -1,
             bottom: 0,
             child: Container(
-              width: 12,
-              height: 12,
+              width: 11,
+              height: 11,
               decoration: BoxDecoration(
                 color: MK.amber,
                 shape: BoxShape.circle,
-                border: Border.all(color: AppColors.surface2, width: 2),
+                border: Border.all(color: _plate, width: 2),
               ),
             ),
           ),
@@ -134,8 +134,10 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
     );
 
     final card = Material(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(radius),
+      color: _plate,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(color: AppColors.border, width: 0.5)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _busy == null ? onTap : null,
@@ -177,17 +179,19 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
                                 child: Text(who,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: sans(14.5, color: AppColors.fg1)),
+                                    style: sans(14,
+                                        weight: W.label, color: AppColors.fg1)),
                               ),
                               Text('  ·  $ago',
-                                  style: sans(13, color: AppColors.fg3)),
+                                  style: sans(12.5, color: AppColors.fg3)),
                             ]),
                             if (line != null) ...[
                               const SizedBox(height: 2),
                               Text(line,
                                   maxLines: needs ? 2 : 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: sans(14, color: AppColors.fg2)),
+                                  style: sans(14,
+                                      height: 1.3, color: AppColors.fg2)),
                             ],
                           ],
                         ]),
@@ -247,9 +251,11 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
       ),
     );
 
+    // A soft lift and a hairline set it off the page; no dark band under it.
     final lifted = DecoratedBox(
       decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius), boxShadow: toastShadow),
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: phoneHeadsUpShadow),
       child: card,
     );
 
@@ -296,6 +302,25 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
     );
   }
 }
+
+/// The heads-up's plate: the raised surface on dark, the page's own white on
+/// light, where the hairline and a soft lift carry it.
+Color get _plate => AppColors.bg.computeLuminance() > 0.4
+    ? AppColors.surface1
+    : AppColors.surface2;
+
+/// A wide, faint lift for the phone heads-up (the desktop toast keeps its own).
+List<BoxShadow> get phoneHeadsUpShadow => AppColors.bg.computeLuminance() > 0.4
+    ? const [
+        BoxShadow(
+            color: Color(0x14000000), blurRadius: 24, offset: Offset(0, 8)),
+        BoxShadow(
+            color: Color(0x0A000000), blurRadius: 3, offset: Offset(0, 1)),
+      ]
+    : const [
+        BoxShadow(
+            color: Color(0x59000000), blurRadius: 24, offset: Offset(0, 8)),
+      ];
 
 /// The vault banner's one action: 48 high, the primary fill.
 class _ReviewButton extends StatelessWidget {
