@@ -143,7 +143,7 @@ void main() {
         closeTo(labelRect('tiled-row', 'Tiled row').left, 0.01));
   });
 
-  testWidgets('phone menu icons use the same centred slot as custom leading rows',
+  testWidgets('phone menu icons start on the sheet edge like the title',
       (tester) async {
     final item = appMenuItem<String>(
       value: 'open',
@@ -154,9 +154,9 @@ void main() {
       tester,
       Align(alignment: Alignment.topLeft, child: item.child!),
     );
-    // The sheet's custom-leading slot is 28 wide at x26, so its centre line is
-    // x40. Icons must use that centre line rather than the old 20-wide slot.
-    expect(tester.getCenter(find.byType(AppIcon)).dx, closeTo(40, 0.01));
+    // Icons start on the sheet's one 24 edge, where the title and group
+    // labels start, and the label sits at x64.
+    expect(tester.getTopLeft(find.byType(AppIcon)).dx, closeTo(24, 0.01));
     expect(tester.getTopLeft(find.text('Open thread')).dx, closeTo(64, 0.01));
   });
 

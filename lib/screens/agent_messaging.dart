@@ -1762,24 +1762,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  /// iMessage tapback: the reactions ride the bubble's top corner, on the
-  /// right of a received bubble and the left of a sent one.
-  Widget _withTapback(Widget bubble, Widget? chips, {required bool mine}) {
-    if (chips == null) return bubble;
-    if (!kMobile) return bubble;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        bubble,
-        Padding(
-          padding: EdgeInsets.only(top: 4, left: mine ? 0 : kSoftIndent),
-          child: chips,
-        ),
-      ],
-    );
-  }
+  /// Reactions ride the bubble's bottom corner as one small pill.
+  Widget _withTapback(Widget bubble, Widget Function(Widget)? tuck,
+          {required bool mine}) =>
+      tuck == null ? bubble : tuck(bubble);
 
   /// Seen: once the peer has read your last bubble, its small face sits
   /// under the bubble's corner; nothing while it is only delivered or sending.
@@ -1869,52 +1855,26 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     final quotedLine = replyToId == null
         ? null
-        : kMobile
-            ? ReplyContextLine(
-                text: quotedTarget != null
-                    ? quotePreviewText(quotedTarget.body,
-                        field: quotedTarget.payload['attachments'])
-                    : '',
-                mine: mine,
-                deleted: quotedTarget == null,
-                onTap: quotedTarget != null
-                    ? () => _scrollToMessage(quotedTarget.eventId)
-                    : null,
-              )
-            : QuotedReplyLine(
-                text: quotedTarget != null
-                    ? quotePreviewText(quotedTarget.body,
-                        field: quotedTarget.payload['attachments'])
-                    : replyToId,
-                mine: mine,
-                author: quotedTarget == null
-                    ? null
-                    : quotedTarget.actorKind == 'human'
-                        ? 'You'
-                        : widget.agentName,
-                deleted: quotedTarget == null,
-                onTap: quotedTarget != null
-                    ? () => _scrollToMessage(quotedTarget.eventId)
-                    : null,
-              );
-    // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
-    final deskReactions = reactions.isEmpty || kMobile
-        ? null
-        : Padding(
-            padding: EdgeInsets.only(top: S.s6, left: mine ? 0 : kSoftIndent),
-            child: DeskReactionRow(
-              reactions: reactions,
-              onReact: (name) => unawaited(_sendReaction(e, name)),
-              alignment: mine ? WrapAlignment.end : WrapAlignment.start,
-            ),
-          );
-    final chips = reactions.isEmpty || !kMobile
-        ? null
-        : MessageReactionChips(
-            reactions: reactions,
+        : ReplyContextLine(
+            text: quotedTarget != null
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
+                : '',
             mine: mine,
-            onReact: (name) => unawaited(_sendReaction(e, name)),
+            deleted: quotedTarget == null,
+            onTap: quotedTarget != null
+                ? () => _scrollToMessage(quotedTarget.eventId)
+                : null,
           );
+    // Reactions: one pill tucked onto the bubble's bottom corner.
+    final Widget Function(Widget)? chips = reactions.isEmpty
+        ? null
+        : (bubble) => ReactionTuck(
+              reactions: reactions,
+              mine: mine,
+              onReact: (name) => unawaited(_sendReaction(e, name)),
+              child: bubble,
+            );
     final aboutTask = e.payload['about_task'];
     final receiptDelivery = _deliveries[e.eventId];
     final receiptSending = mine && _unechoed.any((p) => p.eventId == e.eventId);
@@ -2004,14 +1964,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             children: [
               if (quotedLine != null)
                 Padding(
-                  padding: EdgeInsets.only(
-                      left: kMobile ? S.s4 : kSoftIndent, bottom: S.s2),
+                  padding:
+                      EdgeInsets.only(left: kMobile ? S.s4 : 0, bottom: S.s2),
                   child: quotedLine,
                 ),
               _withTapback(
                   kMobile
                       ? cappedCard
                       : SoftLane(
+                          bare: true,
                           agentId: widget.agentId,
                           name: widget.agentName,
                           time: at == null ? null : _clockLabel(at),
@@ -2021,7 +1982,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                           child: cappedCard),
                   chips,
                   mine: false),
-              if (deskReactions != null) deskReactions,
             ],
           );
         }
@@ -2037,8 +1997,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 children: [
                   if (quotedLine != null)
                     Padding(
-                        padding: EdgeInsets.only(
-                            bottom: S.s2, left: mine ? 0 : kSoftIndent),
+                        padding: EdgeInsets.only(bottom: S.s2),
                         child: quotedLine),
                   _withTapback(
                     mine
@@ -2060,6 +2019,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             ),
                           )
                         : SoftLane(
+                            bare: true,
                             agentId: widget.agentId,
                             name: widget.agentName,
                             time: at == null ? null : _clockLabel(at),
@@ -2078,13 +2038,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     chips,
                     mine: mine,
                   ),
-                  if (mine && tail && at != null)
+                  // No time under the bubbles: hover shows it, and day
+                  // dividers carry the date. Only a send in flight says so.
+                  if (mine && tail && at != null && receiptSending)
                     SentMeta(
                       time: _clockLabel(at),
                       delivered: receiptDelivered,
                       state: receiptSending ? SendState.sending : null,
                     ),
-                  if (deskReactions != null) deskReactions,
                 ],
               ));
         }
@@ -2189,7 +2150,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                         left: mine
                             ? 0
                             : !kMobile
-                                ? kSoftIndent
+                                ? 0
                                 : (card != null ? 0 : S.of(5)),
                         right: mine ? (card != null ? 0 : S.of(5)) : 0,
                       ),

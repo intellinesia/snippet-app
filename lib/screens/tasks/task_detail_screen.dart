@@ -26,6 +26,8 @@ import 'task_view.dart' show showWorktreeFacts;
 import 'task_rows.dart' show taskHairline, TaskStatusIcon;
 import '../../tap_detector.dart';
 import 'task_sheet_parts.dart';
+import 'task_checklist.dart';
+import '../agent_thread_cards.dart' show promptTaskReviewFinding;
 import 'task_phone.dart' show priorityWord;
 import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
@@ -62,6 +64,7 @@ class TaskDetailScreen extends StatefulWidget {
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   TaskItem? task;
+  late final TaskDetailUpdates _taskUpdates;
   List<TaskAgent> roster = const [];
   TaskLinks links = const TaskLinks();
   bool loading = true;
@@ -83,11 +86,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _taskUpdates = TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+      if (mounted && task != null) setState(() => task = fresh);
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _taskUpdates.dispose();
     room?.removeListener(_onRoomChanged);
     room?.dispose();
     _composer.dispose();
@@ -138,7 +145,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Future<void> _load() async {
     try {
-      final task = await widget.client.getTask(widget.taskId);
+      final task = await _taskUpdates.read();
       final roster = await widget.client.taskAgents(widget.taskId);
       final links = await widget.client.taskLinks(widget.taskId);
       Map<String, String> titles = const {};
@@ -172,7 +179,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (turns.lastOrNull?.open ?? false) unawaited(_refreshCrew());
           });
       setState(() {
-        this.task = task;
+        this.task = _taskUpdates.latest ?? task;
         this.roster = roster;
         this.links = links;
         this.room = room;
@@ -193,22 +200,36 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     feed.mutate([for (final x in data) x.id == t.id ? t : x]);
   }
 
-  Future<void> _setStatus(TaskStatus status) async {
+  Future<void> _setStatus(TaskStatus status, {bool sendBack = false}) async {
     final before = task;
-    if (before == null) return;
-    final moved = before.movedTo(status);
-    setState(() => task = moved);
-    _publish(moved);
+    if (before == null || busy) return;
+    if (status == TaskStatus.done && before.checklistCompletionHold != null) return;
+    String? finding;
+    if (sendBack && before.hasChecklist) {
+      finding = (await promptTaskReviewFinding(context))?.trim();
+      if (!mounted || before.id != widget.taskId || finding == null || finding.isEmpty) return;
+    }
+    setState(() => busy = true);
+    // A desk edit can invalidate a verdict while we are looking at it.
+    // Don't announce completion to the board before the daemon accepts it.
+    if (!before.hasChecklist) {
+      final moved = before.movedTo(status);
+      setState(() => task = moved);
+      _publish(moved);
+    }
     try {
-      final updated = await widget.client.setTaskStatus(widget.taskId, status);
+      final updated = await _taskUpdates.setStatus(before, status, finding: finding);
       if (!mounted) return;
       setState(() => task = updated);
       _publish(updated);
     } catch (e) {
       if (!mounted) return;
-      setState(() => task = before);
-      _publish(before);
+      final current = e is TaskVerdictConflict ? _taskUpdates.latest ?? before : before;
+      setState(() => task = current);
+      _publish(current);
       toast(context, '$e', danger: true);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -218,9 +239,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final onTask = roster.where((r) => r.active).map((r) => r.agentId).toSet();
     // Lead is not a task agent; it coordinates, so it is not
     // offered for membership either.
-    final candidates = agents
-        .where((a) => !onTask.contains(a.id) && !a.isLead)
-        .toList();
+    final candidates =
+        agents.where((a) => !onTask.contains(a.id) && !a.isLead).toList();
     if (candidates.isEmpty) {
       toast(context, 'Every agent is already on this task');
       return;
@@ -244,8 +264,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     AppIcon('agent', size: 16, color: AppColors.fg3),
                     SizedBox(width: S.of(10)),
                     Expanded(
-                      child: Text(
-                          a.humanName,
+                      child: Text(a.humanName,
                           style: sans(13, color: AppColors.fg1)),
                     ),
                   ]),
@@ -388,12 +407,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   String get _defaultAddressee {
     final holder =
         roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
-    return holder == null || _closed
-        ? 'The room'
-        : '${holder.agentId} (has the turn)';
+    return holder == null || _closed ? 'The room' : holder.agentId;
   }
 
-  Widget _addresseeBar() {
+  Widget _addresseeBar({double? side}) {
     if (!roster.any((a) => a.active)) return const SizedBox.shrink();
     return Align(
       alignment: Alignment.centerLeft,
@@ -403,7 +420,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           constraints: BoxConstraints(minHeight: kMobile ? 40 : 28),
           child: Padding(
             padding: EdgeInsets.symmetric(
-                horizontal: _tabRoot ? 24.0 : S.s20),
+                horizontal: side ?? (_tabRoot ? 24.0 : S.s20)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Flexible(
                 child: Text('To ${addressee ?? _defaultAddressee}',
@@ -616,8 +633,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             TextSpan(
                 text: ' · $kind',
                 style: sans(size,
-                    color:
-                        kind == 'blocker' ? _deskDanger : AppColors.fg3)),
+                    color: kind == 'blocker' ? _deskDanger : AppColors.fg3)),
         ]),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
@@ -817,8 +833,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: kMobile ? color.withValues(alpha: 0.13) : Grouped.card,
-          border:
-              kMobile ? null : Border.all(color: AppColors.paneLine, width: AppColors.hairline),
+          border: kMobile
+              ? null
+              : Border.all(
+                  color: AppColors.paneLine, width: AppColors.hairline),
           borderRadius: BorderRadius.circular(R.of(5)),
         ),
         child: Text(label,
@@ -833,10 +851,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         Row(children: [
           if (widget.embedded && widget.onClose != null) ...[
             IconBtn('chevron-left',
-                size: 26,
-                iconSize: 13,
-                tooltip: 'Back',
-                onTap: widget.onClose),
+                size: 26, iconSize: 13, tooltip: 'Back', onTap: widget.onClose),
             const SizedBox(width: 4),
           ],
           Text('Tasks', style: sans(12, color: AppColors.fg3)),
@@ -856,9 +871,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: sans(kMobile ? 20 : 19,
-                weight: _deskStrong,
-                spacing: -0.2,
-                color: taskTitleInk)),
+                weight: _deskStrong, spacing: -0.2, color: taskTitleInk)),
       ]),
     );
   }
@@ -869,8 +882,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       showWorktreeFacts(t, session) ? session : null;
 
   Widget _paneHead(String label,
-          {String? count, String? right, Widget? trailing}
-) =>
+          {String? count, String? right, Widget? trailing}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(children: [
@@ -886,7 +898,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           if (trailing != null) trailing,
         ]),
       );
-
 
   Widget _paneChanged() {
     final files = _changedFiles();
@@ -951,7 +962,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 borderRadius: BorderRadius.circular(R.of(6)),
                 onTap: (!_closed && a.active && !a.hasSessionLease)
                     ? () => _transferLeaseTo(a)
-                    : null,
+                    : _lastTurn(a) == null
+                        ? null
+                        : () => _showTurn(_lastTurn(a)!),
                 child: SizedBox(
                   height: 40,
                   child: Row(children: [
@@ -973,26 +986,44 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                     color: a.active
                                         ? AppColors.fg1
                                         : AppColors.fg3)),
-                            if (a.role.isNotEmpty || a.scope.isNotEmpty)
-                              Text(
-                                  [a.role, a.scope]
-                                      .where((x) => x.isNotEmpty)
-                                      .join(' · '),
+                            if (_agentSub(a).isNotEmpty)
+                              Text(_agentSub(a),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: sans(11.5, color: AppColors.fg3)),
                           ]),
                     ),
-                    Text(_memberLabel(a),
+                    Text(_agentLabel(a),
                         style: sans(11.5,
-                            color: _holdsTurn(a)
-                                ? AppColors.fg2
-                                : AppColors.fg3)),
+                            color:
+                                _holdsTurn(a) ? AppColors.fg2 : AppColors.fg3)),
                   ]),
                 ),
               ),
         ]),
       );
+
+  /// The agent's latest turn on this task, if it has had one.
+  TaskTurn? _lastTurn(TaskAgent a) =>
+      turns.where((t) => t.agentId == a.agentId).lastOrNull;
+
+  /// One status word per agent: a turn that is running reads "working
+  /// now", the same words the room and the turn sheet use.
+  String _agentLabel(TaskAgent a) {
+    final turn = _lastTurn(a);
+    if (!_closed && a.active && (turn?.open ?? false)) return 'working now';
+    return _memberLabel(a);
+  }
+
+  /// Role and owned paths, then what the last finished turn changed.
+  String _agentSub(TaskAgent a) {
+    final turn = _lastTurn(a);
+    return [
+      a.role,
+      a.scope,
+      if (turn != null && !turn.open) _turnSummary(turn),
+    ].where((x) => x.isNotEmpty).join(' · ');
+  }
 
   Widget _paneRelated() => Padding(
         padding: const EdgeInsets.only(top: 18),
@@ -1046,12 +1077,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: Btn('Send back',
                   small: true,
                   variant: BtnVariant.surface,
-                  onTap: busy ? null : () => _setStatus(TaskStatus.todo)),
+                  onTap: busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Btn('Approve',
                   small: true,
+                  disabled: busy || task?.checklistCompletionHold != null,
                   onTap: busy ? null : () => _setStatus(TaskStatus.done)),
             ),
           ]),
@@ -1065,8 +1097,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
             child: Row(children: [
               Text('The room',
-                  style: sans(12.5,
-                      weight: _deskStrong, color: taskTitleInk)),
+                  style: sans(12.5, weight: _deskStrong, color: taskTitleInk)),
               const SizedBox(width: 8),
               Text('${room?.visibleEvents.length ?? 0}',
                   style: mono(11, color: AppColors.fg3)),
@@ -1087,8 +1118,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Text(error!,
-              textAlign: TextAlign.center,
-              style: sans(12, color: _deskRun)),
+              textAlign: TextAlign.center, style: sans(12, color: _deskRun)),
         ),
       );
     }
@@ -1105,7 +1135,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// The calm reading column: summary, a quiet meta line, where it stands,
   /// the wavy rule, plain updates and the session as a resource.
-  List<Widget> _calmColumn(TaskItem t) {
+  List<Widget> _calmColumn(TaskItem t, {bool withAgents = false}) {
     final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
     final holder =
         roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
@@ -1141,11 +1171,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           status: t.status,
           text: line == null || line.trim().isEmpty ? word : line.trim(),
           sub: line == null || line.trim().isEmpty ? null : word),
+      TaskChecklistSection(t),
       if (t.status == TaskStatus.inReview) ...[
         const SizedBox(height: 12),
         _paneVerdict(),
       ],
-      if (turns.isNotEmpty) _turnsSection(),
+      // Who is on it, once: the agent row carries the turn too, so there is
+      // no separate Turns list repeating the same face.
+      if (withAgents) _paneAgents(),
       const SizedBox(height: 12),
       _paneChanged(),
       if (updates.isNotEmpty) ...[
@@ -1240,8 +1273,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ..._calmColumn(t),
-                    _paneAgents(),
+                    ..._calmColumn(t, withAgents: true),
                     _paneRelated(),
                     _paneDetails(t),
                     if (talk) ...[
@@ -1253,13 +1285,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
           )),
           if (talk)
-            for (final sl in _roomSlivers()) pad(sl),
+            for (final sl
+                in _roomSlivers(pad: const EdgeInsets.only(top: 8, bottom: 12)))
+              pad(sl),
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
         ]),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Column(children: [_addresseeBar(), _composerBar()]),
+        child: Column(children: [
+          _addresseeBar(side: 0),
+          _composerBar(side: 0),
+        ]),
       ),
     ]);
   }
@@ -1343,7 +1380,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         for (final s in allowed)
           PopupMenuItem(
             value: s,
-            enabled: s != t.status,
+            enabled: s != t.status &&
+                (s != TaskStatus.done || !t.hasChecklist),
             child: Text(s.label,
                 style: sans(15,
                     color: s == t.status ? AppColors.fg3 : AppColors.fg1)),
@@ -1389,8 +1427,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    sans(14, color: inReview ? _deskRun : AppColors.fg3)),
+                style: sans(14, color: inReview ? _deskRun : AppColors.fg3)),
           ),
         ]),
         if (inReview) ...[
@@ -1399,12 +1436,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             Expanded(
                 child: _v5Action('Send back',
                     onTap:
-                        busy ? null : () => _setStatus(TaskStatus.inProgress))),
+                        busy ? null : () => _setStatus(TaskStatus.inProgress, sendBack: true))),
             SizedBox(width: S.s8),
             Expanded(
                 child: _v5Action('Approve',
-                    primary: true,
-                    onTap: busy ? null : () => _setStatus(TaskStatus.done))),
+                    primary: !busy && t.checklistCompletionHold == null,
+                    onTap: busy || t.checklistCompletionHold != null ? null : () => _setStatus(TaskStatus.done))),
           ]),
         ],
       ]),
@@ -1464,6 +1501,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ? Text('No brief yet.', style: sans(15, color: AppColors.fg3))
               : _Description(markdown: brief, size: 13, clamp: true),
         ),
+        TaskChecklistSection(t),
         if (_detailRows(t).isNotEmpty) ...[
           _v5Label('Details'),
           _v5Card(
@@ -1663,6 +1701,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             SizedBox(height: S.s16),
           ],
           _keyCard(_keyRows(t)),
+          TaskChecklistSection(t),
           if (!kMobile)
             if (_standsCard(t) case final stands?) ...[
               SizedBox(height: S.of(10)),
@@ -1714,7 +1753,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
-                            onTap: busy || s == t.status
+                            onTap: busy || s == t.status || (s == TaskStatus.done && t.hasChecklist)
                                 ? null
                                 : () => _setStatus(s),
                             borderRadius: BorderRadius.circular(
@@ -2085,10 +2124,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           Btn('Send back',
               small: true,
               variant: BtnVariant.secondary,
-              onTap: busy ? null : () => _setStatus(TaskStatus.todo)),
+              onTap: busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
           SizedBox(width: S.s6),
           Btn('Approve',
               small: true,
+              disabled: busy || task?.checklistCompletionHold != null,
               onTap: busy ? null : () => _setStatus(TaskStatus.done)),
         ]),
       );
@@ -2211,7 +2251,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     return _turnsSection();
   }
-
 
   Widget _logTab() => log.isEmpty
       ? const EmptyState(
@@ -2378,7 +2417,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ]),
       );
 
-  List<Widget> _roomSlivers() {
+  List<Widget> _roomSlivers({EdgeInsets? pad}) {
     final room = this.room;
     if (room == null) return const [];
     final events = room.visibleEvents;
@@ -2391,11 +2430,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ? const EmptyState(
                     icon: 'message-text',
                     title: 'No messages yet',
-                    body: 'Agents on this task talk here. You can add a note too.',
+                    body:
+                        'Agents on this task talk here. You can add a note too.',
                   )
                 : const TaskEmptyNote(
                     title: 'No messages yet',
-                    body: 'Agents on this task talk here. You can add a note too.',
+                    body:
+                        'Agents on this task talk here. You can add a note too.',
                   ),
           ),
         ),
@@ -2403,9 +2444,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     return [
       SliverPadding(
-        padding: kMobile
-            ? EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.s12)
-            : EdgeInsets.all(S.s12),
+        padding: pad ??
+            (kMobile
+                ? EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.s12)
+                : EdgeInsets.all(S.s12)),
         sliver: SliverList.builder(
           itemCount: events.length,
           itemBuilder: (_, i) {
@@ -2533,9 +2575,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    AgentMochi(_speakerId(e), size: 16),
-                    SizedBox(width: S.s6),
-                    _speaker(e, 12),
+                    AgentMochi(_speakerId(e), size: 18),
+                    const SizedBox(width: 10),
+                    _speaker(e, 13),
                   ]),
                   SizedBox(height: S.of(5)),
                   withMedia(MarkdownBody(
@@ -2556,7 +2598,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ];
   }
 
-  Widget _composerBar() => kMobile
+  Widget _composerBar({double? side}) => kMobile
       ? SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(S.s12, S.s4, S.s12, S.of(10)),
@@ -2605,8 +2647,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         )
       : SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                _tabRoot ? 24.0 : S.of(10), S.s6, _tabRoot ? 24.0 : S.of(10), S.of(10)),
+            padding: EdgeInsets.fromLTRB(side ?? (_tabRoot ? 24.0 : S.of(10)),
+                S.s6, side ?? (_tabRoot ? 24.0 : S.of(10)), S.of(10)),
             child: Container(
               constraints: const BoxConstraints(minHeight: 36),
               padding: EdgeInsets.fromLTRB(S.s12, S.s4, S.s6, S.s4),

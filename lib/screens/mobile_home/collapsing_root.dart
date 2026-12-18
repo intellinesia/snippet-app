@@ -4,7 +4,7 @@ import '../../glass.dart' show StatusInset;
 import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../mobile_kit.dart';
-import '../new_menu.dart' show phoneCreate, PhoneCreateButton;
+import '../new_menu.dart' show NewKind, phoneCreate, PhoneCreateButton;
 
 /// Quiet mobile L1: a compact header (the 20 semibold title on the same
 /// row as the right-side controls — over a list that starts ~112pt down.
@@ -19,7 +19,7 @@ class CollapsingRoot extends StatefulWidget {
       this.leading,
       this.searchBar,
       this.searchContext,
-      this.create = false});
+      this.create});
   final String title;
 
   /// While set, the list is in search mode: this bar (an [MkSearchBar])
@@ -34,8 +34,10 @@ class CollapsingRoot extends StatefulWidget {
   final Widget? leading;
   final List<Widget> actions;
 
-  /// A tab root: the shell's one create button ends its bar.
-  final bool create;
+  /// What this page can make: the shell's create button ends its bar and
+  /// offers only these. Null leaves it out (pages with their own call to
+  /// action, and pushed pages).
+  final Set<NewKind>? create;
   final Widget child;
 
   @override
@@ -147,12 +149,14 @@ class _CollapsingRootState extends State<CollapsingRoot>
   @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
-    // iPhone groups header actions in one glass capsule; Android keeps bare
-    // 48 icon buttons on the app bar.
+    // iPhone groups header actions in one glass capsule; Android joins two
+    // or more into one connected tonal group, and leaves a lone icon bare.
     final group = widget.actions.isEmpty
         ? null
         : a
-            ? Row(mainAxisSize: MainAxisSize.min, children: widget.actions)
+            ? widget.actions.length > 1
+                ? MkConnectedIcons(children: widget.actions)
+                : Row(mainAxisSize: MainAxisSize.min, children: widget.actions)
             : MkGlass(
                 radius: 22,
                 child: SizedBox(
@@ -165,22 +169,35 @@ class _CollapsingRootState extends State<CollapsingRoot>
     Widget? trailingFor(VoidCallback? create) {
       if (group == null && create == null) return null;
       return Padding(
-        padding: EdgeInsets.only(right: a ? 0 : 8),
+        padding: EdgeInsets.only(
+            right: !a
+                ? 8
+                : create == null && widget.actions.length > 1
+                    ? 12
+                    : 0),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (group != null) group,
           if (create != null) ...[
-            if (group != null && !a) const SizedBox(width: 8),
+            if (group != null)
+              SizedBox(
+                  width: !a
+                      ? 8
+                      : widget.actions.length > 1
+                          ? 4
+                          : 0),
             PhoneCreateButton(onTap: create),
           ],
         ]),
       );
     }
 
-    final actions = widget.create
-        ? ValueListenableBuilder<VoidCallback?>(
+    final kinds = widget.create;
+    final actions = kinds != null && kinds.isNotEmpty
+        ? ValueListenableBuilder<void Function(Set<NewKind>)?>(
             valueListenable: phoneCreate,
-            builder: (_, create, __) =>
-                trailingFor(create) ?? const SizedBox.shrink())
+            builder: (_, open, __) =>
+                trailingFor(open == null ? null : () => open(kinds)) ??
+                const SizedBox.shrink())
         : trailingFor(null);
     final bar = ToastAvoid(
       child: MkCompactHeader(

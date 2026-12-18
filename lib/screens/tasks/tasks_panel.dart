@@ -323,7 +323,8 @@ class TasksPanelState extends State<TasksPanel> {
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
-                value: s, label: s.label, selected: s == task.status),
+                value: s, label: s.label, selected: s == task.status,
+                enabled: s != TaskStatus.done || !task.hasChecklist),
         ]);
     if (picked == null || picked == task.status || !mounted) return;
     try {

@@ -6,7 +6,7 @@ import 'package:snippet/screens/mobile_home/collapsing_root.dart';
 import 'package:snippet/screens/new_menu.dart';
 import 'package:snippet/theme.dart';
 
-Widget _root({required bool create}) => MaterialApp(
+Widget _root({Set<NewKind>? create}) => MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
         body: CollapsingRoot(
@@ -24,9 +24,13 @@ void main() {
       debugDefaultTargetPlatformOverride = platform;
       try {
         var opened = 0;
-        phoneCreate.value = () => opened++;
+        Set<NewKind>? asked;
+        phoneCreate.value = (only) {
+          opened++;
+          asked = only;
+        };
         addTearDown(() => phoneCreate.value = null);
-        await t.pumpWidget(_root(create: true));
+        await t.pumpWidget(_root(create: {NewKind.agent, NewKind.group}));
         await t.pump();
         final plus = find.byKey(const ValueKey('phone-create'));
         expect(plus, findsOneWidget);
@@ -35,15 +39,16 @@ void main() {
         expect(r.width, greaterThanOrEqualTo(44));
         await t.tap(plus);
         expect(opened, 1);
+        expect(asked, {NewKind.agent, NewKind.group});
 
         // Pushed pages leave it out.
-        await t.pumpWidget(_root(create: false));
+        await t.pumpWidget(_root());
         await t.pump();
         expect(plus, findsNothing);
 
         // No shell, no button.
         phoneCreate.value = null;
-        await t.pumpWidget(_root(create: true));
+        await t.pumpWidget(_root(create: {NewKind.task}));
         await t.pump();
         expect(plus, findsNothing);
       } finally {

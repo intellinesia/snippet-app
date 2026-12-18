@@ -1,3 +1,4 @@
+import '../new_menu.dart' show NewKind;
 import 'collapsing_root.dart';
 export 'sessions_list_phone.dart';
 import 'package:flutter/material.dart';
@@ -308,7 +309,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
 
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
-        create: true,
+        create: const {NewKind.agent, NewKind.group},
         actions: [
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),
@@ -547,48 +548,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               unreadKey: ValueKey('home-unread-${a.agent.id}')),
       ];
       if (rows.isNotEmpty) {
-        body.add(const MkIndexLabel('Recent'));
+        body.add(const MkIndexLabel('Agents'));
         body.addAll(rows);
         if (shownWorkers.length < idleWorkers.length) {
           body.add(TextLink(
               'Show ${idleWorkers.length - shownWorkers.length} more',
               () => setState(() => _showAllRecent = true),
               key: const ValueKey('home-recent-more')));
-        }
-      }
-      // Earlier today: up to three sessions that finished today, so a quiet
-      // day still shows what got done. Same rows as above, one done mark.
-      final dayStart = DateTime.now()
-              .copyWith(
-                  hour: 0, minute: 0, second: 0, millisecond: 0, microsecond: 0)
-              .millisecondsSinceEpoch ~/
-          1000;
-      final doneToday = [
-        for (final s in w.sessions)
-          if (!sessionBusy(s) && !s.needsInput && s.lastActive >= dayStart) s
-      ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
-      if (doneToday.isNotEmpty) {
-        body.add(const MkIndexLabel('Earlier today'));
-        for (final s in doneToday.take(3)) {
-          final id = s.displayAgentId ?? '';
-          final who = names[id] ?? (id.isEmpty ? '' : agentIdTitle(id));
-          final title = s.title.trim().isEmpty ? 'Session' : s.title.trim();
-          body.add(MkIndexRow(
-            key: ValueKey('home-done-${s.id}'),
-            leading: agentFace(id, 36),
-            title: title,
-            meta: [
-              relativeTime(s.lastActive),
-              if (who.isNotEmpty) who,
-            ].join(' \u00b7 '),
-            trailing: MkStateMark(MkState.done, size: 20),
-            semanticLabel: [title, if (who.isNotEmpty) who, 'done'].join(', '),
-            onTap: () => w.onOpenSession(s),
-          ));
-        }
-        if (doneToday.length > 3) {
-          body.add(TextLink('All sessions', w.onOpenSessions,
-              key: const ValueKey('home-done-more')));
         }
       }
       final groups = sortedGroups(w.groups);

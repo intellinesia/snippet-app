@@ -260,7 +260,7 @@ Future<void> openArtifact(
   return showPreviewCanvas(
     context,
     client: client,
-    sheetWidth: 960,
+    sheetWidth: 1440,
     sheet: (_, close) => ArtifactViewer(
       client: client,
       session: session,
@@ -1608,7 +1608,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
               ? SizedBox(width: double.infinity, child: body)
               : Center(
                   child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
+                      constraints: const BoxConstraints(maxWidth: 960),
                       child: body)),
         );
       });

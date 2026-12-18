@@ -8,6 +8,9 @@ import '../tap_detector.dart';
 
 enum _NewAction { session, agent, group, shell, task }
 
+/// What the phone's create button may offer on a page.
+enum NewKind { session, agent, group, task }
+
 /// Opens the desktop "New" popover below [anchor] and runs the chosen callback.
 /// [recentProjects] are folder paths; picking one calls [onNewSessionIn].
 Future<void> showNewMenu(
@@ -95,26 +98,33 @@ String _parentOf(String path) {
   return parent.isEmpty ? '~' : parent;
 }
 
-/// The phone New sheet behind the one create button: session, agent, group
-/// and task as one even two-up grid. No shell: a phone has no use for one.
+/// The phone New sheet behind the create button. [only] keeps it to what
+/// fits the page it opened from; a single choice skips the sheet. No shell:
+/// a phone has no use for one.
 Future<void> showNewSheet(
   BuildContext context, {
   required VoidCallback onNewSession,
   required VoidCallback onNewAgent,
   required VoidCallback onNewGroup,
   VoidCallback? onNewTask,
+  Set<NewKind>? only,
 }) async {
+  bool keep(NewKind k) => only == null || only.contains(k);
   final rows = <(_NewAction, String, String)>[
-    (_NewAction.session, 'chat', 'New session'),
-    (_NewAction.agent, 'bot', 'New agent'),
-    (_NewAction.group, 'users', 'New group'),
-    if (onNewTask != null) (_NewAction.task, 'kanban', 'New task'),
+    if (keep(NewKind.session)) (_NewAction.session, 'chat', 'New session'),
+    if (keep(NewKind.agent)) (_NewAction.agent, 'bot', 'New agent'),
+    if (keep(NewKind.group)) (_NewAction.group, 'users', 'New group'),
+    if (onNewTask != null && keep(NewKind.task))
+      (_NewAction.task, 'kanban', 'New task'),
   ];
-  final picked = await showMkSheet<_NewAction>(
-    context,
-    title: 'New',
-    builder: (ctx) => _NewSheetBody(rows: rows),
-  );
+  if (rows.isEmpty) return;
+  final picked = rows.length == 1
+      ? rows.single.$1
+      : await showMkSheet<_NewAction>(
+          context,
+          title: 'New',
+          builder: (ctx) => _NewSheetBody(rows: rows),
+        );
   switch (picked) {
     case _NewAction.session:
       onNewSession();
@@ -222,9 +232,11 @@ class _NewRow extends StatelessWidget {
       );
 }
 
-/// The phone's one create button. The shell sets it while it is up; every
-/// tab root shows a plus at the end of its bar that opens the New sheet.
-final ValueNotifier<VoidCallback?> phoneCreate = ValueNotifier(null);
+/// The phone's create button. The shell sets it while it is up; a tab root
+/// that names what it can make shows a plus at the end of its bar, and the
+/// plus opens the New sheet with just those choices.
+final ValueNotifier<void Function(Set<NewKind> only)?> phoneCreate =
+    ValueNotifier(null);
 
 class PhoneCreateButton extends StatelessWidget {
   const PhoneCreateButton({super.key, required this.onTap});

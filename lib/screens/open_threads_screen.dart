@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../chat/agent_cluster.dart' show GroupGlyph;
 import '../api.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
@@ -548,7 +549,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                   appMenuHeading<String>('Agent'),
                   for (final a in _agents)
                     appMenuItem(
-                        value: a.id, label: a.humanShortName, icon: 'agent'),
+                        value: a.id,
+                        label: a.humanShortName,
+                        icon: 'agent',
+                        leading: AgentMochi(a.id, size: 28)),
                 ]);
                 if (picked != null) _setFilter(owner: picked);
               },
@@ -568,7 +572,11 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                     appMenuItem(
                         value: g.id,
                         label: g.title.trim().isEmpty ? 'Group' : g.title,
-                        icon: 'users'),
+                        icon: 'users',
+                        leading: GroupGlyph(
+                            size: 28,
+                            ids: g.faceIds,
+                            count: g.members.length)),
                 ]);
                 if (picked != null) _setFilter(thread: picked);
               },
@@ -670,14 +678,19 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       appMenuItem(
                           value: 'a:${ag.id}',
                           label: ag.humanShortName,
-                          icon: 'agent'),
+                          icon: 'agent',
+                          leading: AgentMochi(ag.id, size: 28)),
                     if (_groups.isNotEmpty) ...[
                       appMenuHeading<String>('Group'),
                       for (final g in _groups)
                         appMenuItem(
                             value: 'g:${g.id}',
                             label: g.title.trim().isEmpty ? 'Group' : g.title,
-                            icon: 'users'),
+                            icon: 'users',
+                            leading: GroupGlyph(
+                                size: 28,
+                                ids: g.faceIds,
+                                count: g.members.length)),
                     ],
                   ]);
                   if (picked == null) return;

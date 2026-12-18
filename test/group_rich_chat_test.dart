@@ -794,7 +794,7 @@ void main() {
       ));
       await settle(tester);
 
-      expect(find.text('Replying to You:'), findsOneWidget);
+      expect(find.text('You: Can someone check CI?'), findsOneWidget);
       expect(find.text('Original message deleted'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);

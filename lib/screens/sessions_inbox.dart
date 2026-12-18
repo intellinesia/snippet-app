@@ -132,7 +132,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     ];
     return Row(mainAxisSize: MainAxisSize.min, children: [
       for (final (f, label) in filters) ...[
-        _FilterChip(
+        InboxFilterChip(
           label: label,
           count: _count(f, all),
           selected: _filter == f,
@@ -352,9 +352,12 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       );
 }
 
-class _FilterChip extends StatefulWidget {
-  const _FilterChip(
-      {required this.label,
+/// A quiet filter tab with its count, shared by the Sessions and Artifacts
+/// page headers.
+class InboxFilterChip extends StatefulWidget {
+  const InboxFilterChip(
+      {super.key,
+      required this.label,
       required this.count,
       required this.selected,
       required this.onTap});
@@ -364,10 +367,10 @@ class _FilterChip extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_FilterChip> createState() => _FilterChipState();
+  State<InboxFilterChip> createState() => _InboxFilterChipState();
 }
 
-class _FilterChipState extends State<_FilterChip> {
+class _InboxFilterChipState extends State<InboxFilterChip> {
   bool _hover = false;
 
   @override

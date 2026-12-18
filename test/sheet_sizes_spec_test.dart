@@ -79,8 +79,9 @@ void main() {
             final btn = t.getRect(find.byType(AppDialogButton));
             expect(btn.height, greaterThanOrEqualTo(48));
             expect(btn.bottom, closeTo(852 - 20 - 16, 1));
-            expect(btn.left, 16);
-            expect(btn.width, w - 32);
+            // Every phone sheet shares one 24 edge (kSheetEdge).
+            expect(btn.left, 24);
+            expect(btn.width, w - 48);
           }
           Navigator.of(ctx).pop();
           await t.pumpAndSettle();

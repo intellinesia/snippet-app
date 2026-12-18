@@ -172,11 +172,17 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
       // back event entirely — so back from a session backgrounded the app
       // instead of returning to the chat list. The shell now owns back
       // explicitly and reproduces the minimize-at-root behaviour itself.
-      builder: (context, child) => _StatusBarStyle(
-        child: NotificationPopovers(
-          navigatorKey: navigatorKey,
-          child: TextSizeScope(
-              child: AmbientEdgeGlow(child: child ?? const SizedBox.shrink())),
+      // No hover or long-press tooltips anywhere in the app. Each tooltip's
+      // text still reaches screen readers as its semantic label.
+      builder: (context, child) => TooltipVisibility(
+        visible: false,
+        child: _StatusBarStyle(
+          child: NotificationPopovers(
+            navigatorKey: navigatorKey,
+            child: TextSizeScope(
+                child:
+                    AmbientEdgeGlow(child: child ?? const SizedBox.shrink())),
+          ),
         ),
       ),
       home: widget.home ?? const AdaptiveHome(),

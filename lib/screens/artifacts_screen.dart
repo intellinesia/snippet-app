@@ -18,6 +18,8 @@ import '../widgets.dart';
 import '../mobile_kit.dart';
 import 'artifact_viewer.dart' show ArtifactViewer;
 import 'tasks/task_common.dart' show TaskEmptyNote;
+import 'sessions_inbox.dart' show InboxFilterChip;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, KeyDownEvent;
 
 /// Opens the one Artifacts list: a main-area shell tab on desktop, a page on
 /// phone.
@@ -63,6 +65,9 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   final _openFolds = <String>{};
   // Phone search text; the desktop field keeps its own.
   final _phoneQ = TextEditingController();
+  // Desktop tab: the search field that opens inside the header row.
+  final _deskQ = TextEditingController();
+  final _deskQFocus = FocusNode(debugLabel: 'artifacts-search');
   // Desktop: the previewed artifact, and whether its pane takes the width.
   ArtifactCard? _selected;
   bool _expanded = false;
@@ -91,6 +96,8 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
   @override
   void dispose() {
     _phoneQ.dispose();
+    _deskQ.dispose();
+    _deskQFocus.dispose();
     _poll?.cancel();
     super.dispose();
   }
@@ -370,9 +377,11 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               ]),
             ),
           ),
-        Reveal(show: _searchOpen, child: searchW),
-        SizedBox(height: tabRoot ? 0 : 8),
-        chipsW,
+        if (!tabRoot) ...[
+          Reveal(show: _searchOpen, child: searchW),
+          const SizedBox(height: 8),
+          chipsW,
+        ],
         Expanded(child: _body(shown)),
       ],
     );
@@ -407,9 +416,6 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
               headerActions: [expand, close],
             );
     }
-    final subtitle = _all == null
-        ? null
-        : '$total ${total == 1 ? 'artifact' : 'artifacts'}';
     Widget panes(double width) {
       final narrow = tabRoot && width < kShellCompact;
       if (_all != null && _all!.isEmpty) return master;
@@ -441,23 +447,118 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
       color: AppColors.bg,
       child: tabRoot
           ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              DeskTabHeader(title: 'Artifacts', subtitle: subtitle, actions: [
-                IconBtn('search',
-                    size: 28,
-                    iconSize: 13,
-                    active: _searchOpen,
-                    tooltip: 'Search artifacts',
-                    onTap: () => setState(() {
-                          _searchOpen = !_searchOpen;
-                          if (!_searchOpen) _query = '';
-                        })),
-                const SizedBox(width: 4),
-                HeaderAction('New canvas',
-                    onTap: _creating ? null : _newCanvas),
-              ]),
+              _tabHeader(),
               Expanded(child: body),
             ])
           : body,
+    );
+  }
+
+  /// Desktop tab header, laid out like the Sessions page: the title, kind
+  /// tabs with their counts, then search and New canvas on the right. Search
+  /// opens as a field in the same row, so the list never moves down.
+  Widget _tabHeader() {
+    final all = _all ?? const <ArtifactCard>[];
+    int count(String? kind) =>
+        filterArtifactCards(all, query: _query, kind: kind).length;
+    void closeSearch() => setState(() {
+          _searchOpen = false;
+          _query = '';
+          _deskQ.clear();
+        });
+    final field = Container(
+      key: const ValueKey('artifacts-search-field'),
+      width: 220,
+      height: 28,
+      padding: const EdgeInsets.only(left: 9, right: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.of(6)),
+      ),
+      child: Row(children: [
+        AppIcon('search', size: 12, color: AppColors.fg3),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Focus(
+            onKeyEvent: (_, e) {
+              if (e is KeyDownEvent &&
+                  e.logicalKey == LogicalKeyboardKey.escape) {
+                closeSearch();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: Semantics(
+              textField: true,
+              label: 'Search artifacts',
+              child: TextField(
+                controller: _deskQ,
+                focusNode: _deskQFocus,
+                autofocus: true,
+                onChanged: (v) => setState(() => _query = v),
+                style: sans(12.5, color: AppColors.fg1),
+                cursorColor: AppColors.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: 'Search artifacts',
+                  hintStyle: sans(12.5, color: AppColors.fg3),
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconBtn('x',
+            size: 24,
+            iconSize: 11,
+            tooltip: 'Close search',
+            onTap: closeSearch),
+      ]),
+    );
+    return ToastAvoid(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 14, 16, 10),
+        child: Row(children: [
+          Text('Artifacts',
+              style: sans(14.5, weight: W.title, color: AppColors.fg1)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: all.isEmpty
+                ? const SizedBox.shrink()
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      // While searching, kinds with no matches step aside.
+                      for (final (kind, label) in _kinds)
+                        if (kind == null ||
+                            _kind == kind ||
+                            _query.trim().isEmpty ||
+                            count(kind) > 0) ...[
+                        InboxFilterChip(
+                          key: ValueKey('artifacts-kind-${kind ?? 'all'}'),
+                          label: label,
+                          count: count(kind),
+                          selected: _kind == kind,
+                          onTap: () => setState(() => _kind = kind),
+                        ),
+                        const SizedBox(width: 2),
+                      ],
+                    ]),
+                  ),
+          ),
+          const SizedBox(width: 8),
+          if (_searchOpen)
+            field
+          else
+            IconBtn('search',
+                size: 28,
+                iconSize: 13,
+                tooltip: 'Search artifacts',
+                onTap: () => setState(() => _searchOpen = true)),
+          const SizedBox(width: 4),
+          HeaderAction('New canvas', onTap: _creating ? null : _newCanvas),
+        ]),
+      ),
     );
   }
 
@@ -560,7 +661,6 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         bottom: false,
         child: CollapsingRoot(
           title: 'Artifacts',
-          create: !canPop,
           searchBar: _searchOpen
               ? MkSearchBar(
                   controller: _phoneQ,

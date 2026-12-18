@@ -94,7 +94,7 @@ Future<void> presentFileOnDesktop(
   }
   return showPreviewCanvas(context,
       client: client,
-      sheetWidth: 1060,
+      sheetWidth: 1440,
       sheet: (_, close) =>
           FileViewer(client: client, path: path, name: name, onClose: close));
 }
@@ -308,7 +308,7 @@ class _FileViewerState extends State<FileViewer> {
               kMobile ? M.gutter : S.of(28), S.of(48)),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+              constraints: const BoxConstraints(maxWidth: 960),
               child: SizedBox(
                 width: double.infinity,
                 child: MarkdownBody(

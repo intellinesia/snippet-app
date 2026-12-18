@@ -2614,6 +2614,7 @@ class DaemonClient {
     String taskId,
     String verdict, [
     List<String> findings = const [],
+    int? checklistRevision,
   ]) async {
     final r = await _post(
       _uri('/coordination/tasks/${Uri.encodeComponent(taskId)}/verdict'),
@@ -2621,6 +2622,7 @@ class DaemonClient {
       body: jsonEncode({
         'verdict': verdict,
         'findings': findings,
+        if (checklistRevision != null) 'checklist_revision': checklistRevision,
       }),
     );
     if (r.statusCode == 409) {

@@ -10,7 +10,7 @@ import '../glass.dart' show GlassTopFrame, StatusInset;
 import '../quiet.dart';
 import '../theme.dart';
 import 'shell_models.dart';
-import 'new_menu.dart' show phoneCreate;
+import 'new_menu.dart' show NewKind, phoneCreate;
 import 'sidebar_mode.dart' show homeFirstTab;
 
 /// Full-screen mobile shell layout with sliding sidebar and platform back handling.
@@ -34,6 +34,9 @@ class MobileShell extends StatefulWidget {
   final VoidCallback? onNew;
   final VoidCallback? onNewLong;
 
+  /// The bar's create button: opens New with just the page's choices.
+  final void Function(Set<NewKind> only)? onNewFor;
+
   /// Opens the Artifacts list (a pushed page) from the Artifacts tab.
   final VoidCallback? onArtifacts;
 
@@ -55,6 +58,7 @@ class MobileShell extends StatefulWidget {
     this.onSwipeToSessions,
     this.onNew,
     this.onNewLong,
+    this.onNewFor,
     this.onArtifacts,
   });
 
@@ -101,13 +105,13 @@ class _MobileShellState extends State<MobileShell>
   @override
   void initState() {
     super.initState();
-    phoneCreate.value = widget.onNew;
+    phoneCreate.value = widget.onNewFor;
   }
 
   @override
   void didUpdateWidget(MobileShell old) {
     super.didUpdateWidget(old);
-    if (old.onNew != widget.onNew) phoneCreate.value = widget.onNew;
+    if (old.onNewFor != widget.onNewFor) phoneCreate.value = widget.onNewFor;
     final was = old.chatsOpen || !old.hasActiveTab;
     if (was == _chatsVisible) return;
     final to = _chatsVisible ? 0.0 : 1.0;
@@ -129,7 +133,7 @@ class _MobileShellState extends State<MobileShell>
 
   @override
   void dispose() {
-    if (phoneCreate.value == widget.onNew) phoneCreate.value = null;
+    if (phoneCreate.value == widget.onNewFor) phoneCreate.value = null;
     _v.dispose();
     super.dispose();
   }

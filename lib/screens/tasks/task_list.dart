@@ -150,7 +150,7 @@ class TaskList extends StatelessWidget {
           note: noteForTask(t, tasks),
           agentName: agentNames?[t.createdById],
           onTap: () => onOpen(t),
-          onComplete: onComplete == null ? null : () => onComplete!(t),
+          onComplete: onComplete == null || t.hasChecklist ? null : () => onComplete!(t),
         ));
       }
       for (final s in statuses) {

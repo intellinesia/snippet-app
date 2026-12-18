@@ -257,7 +257,7 @@ void main() {
       );
 
       // Two `check` reactions on `m1` render one reaction chip with count 2.
-      final chips = find.byType(MessageReactionChips);
+      final chips = find.byType(ReactionPill);
       expect(chips, findsOneWidget);
       expect(
         find.descendant(of: chips, matching: find.text('2')),
@@ -411,7 +411,7 @@ void main() {
       expect(client.sent.single['reaction'], '👀');
       expect(client.sent.single['body'], '');
       expect(find.byType(MessageFocusOverlay), findsNothing);
-      expect(find.byType(DeskReactionRow), findsOneWidget);
+      expect(find.byType(ReactionPill), findsOneWidget);
 
       await t.pumpWidget(const SizedBox());
     } finally {
