@@ -161,7 +161,6 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     return CollapsingRoot(
       title: widget.title,
       leading: widget.leading,
-      create: widget.leading == null,
       searchBar: _searching
           ? MkSearchBar(
               controller: _q,

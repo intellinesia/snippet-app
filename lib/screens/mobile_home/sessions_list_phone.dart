@@ -287,7 +287,6 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
     }
     return CollapsingRoot(
       title: 'Sessions',
-      create: !widget.selecting,
       searchBar: _searching && !widget.selecting
           ? MkSearchBar(
               controller: _q,

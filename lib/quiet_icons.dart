@@ -1,4 +1,4 @@
-/// Quiet v4 outline glyphs: 29 SVGs, stroke 2.0 on a 22-unit optical em,
+/// Quiet v4 outline glyphs: 30 SVGs, stroke 2.0 on a 22-unit optical em,
 /// round caps and joins, painted with `currentColor`. Bundled under
 /// `assets/icons/quiet/`; [AppIcon] resolves these names and the legacy
 /// Solar aliases below to them.
@@ -8,10 +8,10 @@
 /// [AppIcon.filled] is ignored for Quiet glyphs.
 library;
 
-/// Asset directory holding the 29 Quiet v4 SVGs.
+/// Asset directory holding the 30 Quiet v4 SVGs.
 const String quietIconDir = 'assets/icons/quiet/';
 
-/// The 29 Quiet v4 glyph names, also usable directly as [AppIcon] names.
+/// The 30 Quiet v4 glyph names, also usable directly as [AppIcon] names.
 const Set<String> quietGlyphNames = {
   'accounts',
   'agents',
@@ -22,6 +22,7 @@ const Set<String> quietGlyphNames = {
   'filecode',
   'filetext',
   'filter',
+  'group',
   'hand',
   'machine',
   'memory',
@@ -53,7 +54,7 @@ const Map<String, String> quietIconAliases = {
   'agents': 'agents',
   'bot': 'agents',
   'user': 'profiles',
-  'users': 'accounts',
+  'users': 'group',
   // Sessions and messages.
   'sessions': 'sessions',
   'chat': 'sessions',

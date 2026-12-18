@@ -1,3 +1,4 @@
+import '../new_menu.dart' show NewKind;
 import 'collapsing_root.dart';
 export 'sessions_list_phone.dart';
 import 'package:flutter/material.dart';
@@ -308,7 +309,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
 
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
-        create: true,
+        create: const {NewKind.agent, NewKind.group},
         actions: [
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),

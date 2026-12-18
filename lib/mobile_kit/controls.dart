@@ -221,6 +221,43 @@ class MkActionCluster extends StatelessWidget {
   }
 }
 
+/// Android's connected button group for a bar's icon actions: tonal
+/// segments 40 tall, full outer corners, small inner corners and a 2 gap,
+/// like the Material 3 pair beside a title. Each child keeps its own tap.
+class MkConnectedIcons extends StatelessWidget {
+  const MkConnectedIcons({super.key, required this.children});
+  final List<Widget> children;
+
+  static const double height = 40;
+  static const double width = 48;
+
+  @override
+  Widget build(BuildContext context) {
+    const outer = Radius.circular(height / 2);
+    const inner = Radius.circular(6);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) const SizedBox(width: 2),
+        ClipRRect(
+          borderRadius: BorderRadius.horizontal(
+            left: i == 0 ? outer : inner,
+            right: i == children.length - 1 ? outer : inner,
+          ),
+          child: ColoredBox(
+            color: AppColors.surface2,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: OverflowBox(
+                  maxWidth: 48, maxHeight: 48, child: children[i]),
+            ),
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
 /// One option in a [MkFilterGroup].
 class MkFilter<T> {
   const MkFilter(this.value, this.label, {this.count});

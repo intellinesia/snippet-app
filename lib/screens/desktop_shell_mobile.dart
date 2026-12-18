@@ -119,10 +119,12 @@ extension _DesktopShellMobileExt on _DesktopShellState {
       onActions: onActions, onBack: _showMobileChats, client: _client);
 
   /// The one create button: Session, Agent, Group or Task.
-  void _openNewSheet() {
+  void _openNewSheetFor(Set<NewKind> only) => _openNewSheet(only: only);
+
+  void _openNewSheet({Set<NewKind>? only}) {
     final c = _client;
     if (c == null) {
-      _newSessionFlow();
+      if (only == null || only.contains(NewKind.session)) _newSessionFlow();
       return;
     }
     showNewSheet(
@@ -131,6 +133,7 @@ extension _DesktopShellMobileExt on _DesktopShellState {
       onNewAgent: () => showCreateAgentDialog(context, c),
       onNewGroup: () => createAndOpenGroup(context, c),
       onNewTask: () => showCreateTask(context, c),
+      only: only,
     );
   }
 
@@ -169,6 +172,7 @@ extension _DesktopShellMobileExt on _DesktopShellState {
           !_mobileDrilledDown,
       onSwipeToSessions: () => _goMobileHome(homeFirstTab()),
       onNew: _openNewSheet,
+      onNewFor: _openNewSheetFor,
       onNewLong: _newSessionFlow,
       onArtifacts: () => openArtifactsList(context),
       canPopRoute: _mobileRouteHistory.length > 1,
