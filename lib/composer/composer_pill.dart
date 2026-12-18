@@ -398,9 +398,13 @@ class ComposerVoicePill extends StatelessWidget {
         if (recording && kMobile)
           // Phone: timer, wave and hint move together under the finger.
           Expanded(
-            child: _SlideToCancel(
+            child: _HintFade(
+              builder: (shown) => _SlideToCancel(
               onCancel: onDiscard,
               builder: (dx, progress, armed) {
+                // The hint shows for the first second, then leaves the wave
+                // alone; sliding brings it back.
+                final hintOn = math.max(shown, progress > 0 ? 1.0 : 0.0);
                 final hint = armed ? 'Release to cancel' : 'Slide to cancel';
                 final style = sans(13,
                     height: 18 / 13,
@@ -433,19 +437,23 @@ class ComposerVoicePill extends StatelessWidget {
                               offset: Offset(dx, 0),
                               child: Opacity(
                                 opacity: (1 - 1.6 * progress).clamp(0.0, 1.0),
-                                child: ShaderMask(
-                                  blendMode: BlendMode.dstIn,
-                                  shaderCallback: (r) =>
-                                      _hintGap(r, labelW + 16),
-                                  child: wave,
-                                ),
+                                child: hintOn <= 0
+                                    ? wave
+                                    : ShaderMask(
+                                        blendMode: BlendMode.dstIn,
+                                        shaderCallback: (r) =>
+                                            _hintGap(r, (labelW + 16) * hintOn),
+                                        child: wave,
+                                      ),
                               ),
                             ),
                           ),
                           Align(
                             alignment: Alignment(-progress, 0),
                             child: IgnorePointer(
-                              child: Row(
+                              child: Opacity(
+                                opacity: hintOn,
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     AppIcon('chevron-left',
@@ -453,6 +461,7 @@ class ComposerVoicePill extends StatelessWidget {
                                     const SizedBox(width: 2),
                                     Text(hint, maxLines: 1, style: style),
                                   ]),
+                              ),
                             ),
                           ),
                         ]),
@@ -461,6 +470,7 @@ class ComposerVoicePill extends StatelessWidget {
                   ),
                 ]);
               },
+            ),
             ),
           )
         else ...[
@@ -493,6 +503,36 @@ class ComposerVoicePill extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Gives [builder] 1 for the first second of a recording, then eases to 0.
+class _HintFade extends StatefulWidget {
+  const _HintFade({required this.builder});
+  final Widget Function(double shown) builder;
+
+  @override
+  State<_HintFade> createState() => _HintFadeState();
+}
+
+class _HintFadeState extends State<_HintFade>
+    with SingleTickerProviderStateMixin {
+  // One second shown, then a 360ms fade; a ticker, not a timer, so nothing
+  // is left pending when the pill goes away.
+  static const _fade = Interval(1000 / 1360, 1, curve: Curves.easeOut);
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1360))
+    ..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) => widget.builder(1 - _fade.transform(_c.value)));
 }
 
 /// Clears a soft gap in the middle of the wave for the centred hint.
