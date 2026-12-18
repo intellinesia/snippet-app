@@ -93,6 +93,9 @@ void main() {
       expect(find.text(row), findsOneWidget, reason: row);
     }
     expect(find.text('Tasks'), findsNothing);
+    // Name and Picture now lead the page, so Board sits below the fold.
+    await t.ensureVisible(find.text('Board'));
+    await _settle(t);
     await t.tap(find.text('Board'));
     await _settle(t);
 
