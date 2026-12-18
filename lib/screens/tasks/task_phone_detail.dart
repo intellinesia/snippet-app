@@ -23,6 +23,7 @@ import 'task_checklist.dart';
 Future<void> openTaskPhoneDetail(
         BuildContext context, DaemonClient client, String taskId) =>
     Navigator.of(context).push<void>(AppPageRoute<void>(
+      grow: true,
       builder: (_) => TaskPhoneDetail(client: client, taskId: taskId),
     ));
 

@@ -107,8 +107,8 @@ void main() {
 
   });
 
-  group('Material 3 motion on Android', () {
-    testWidgets('AppPageRoute fades forward and leaves back to the system',
+  group('Android pages move like iPhone pages', () {
+    testWidgets('AppPageRoute slides over the old page, never cross-fading',
         (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       t.view.devicePixelRatio = 1;
@@ -125,16 +125,20 @@ void main() {
         ));
         pushApp<void>(ctx, (_) => const Scaffold(key: Key('page2')));
         await t.pump();
-        await t.pump(const Duration(milliseconds: 120));
+        await t.pump(const Duration(milliseconds: 60));
+        // The new page comes in from the right edge, fully opaque, while the
+        // old one parallaxes left: only one header is ever readable.
         final x = t.getTopLeft(find.byKey(const Key('page2'))).dx;
-        expect(x, greaterThan(0));
-        expect(x, lessThanOrEqualTo(390 * 0.25 + 1));
+        expect(x, greaterThan(390 * 0.25));
+        expect(x, lessThan(390));
+        expect(t.getTopLeft(find.byKey(const Key('page1'))).dx, lessThan(0));
+        expect(
+            find.ancestor(
+                of: find.byKey(const Key('page2')),
+                matching: find.byType(FadeTransition)),
+            findsNothing);
         await t.pumpAndSettle();
-
-        // No in-app edge swipe: back is the system gesture.
-        await t.flingFrom(const Offset(8, 300), const Offset(200, 0), 1500);
-        await t.pumpAndSettle();
-        expect(find.byKey(const Key('page2')), findsOneWidget);
+        expect(t.getTopLeft(find.byKey(const Key('page2'))).dx, closeTo(0, .5));
 
         Navigator.of(ctx).pop();
         await t.pumpAndSettle();
@@ -144,7 +148,7 @@ void main() {
       }
     });
 
-    testWidgets('PhonePageStack opens with a quarter-width fade-forward',
+    testWidgets('PhonePageStack slides the page over the base',
         (t) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
@@ -165,10 +169,10 @@ void main() {
       ));
       set(() => open = true);
       await t.pump();
-      await t.pump(const Duration(milliseconds: 120));
+      await t.pump(const Duration(milliseconds: 60));
       final x = t.getTopLeft(find.byKey(const Key('page'))).dx;
       expect(x, greaterThan(0));
-      expect(x, lessThanOrEqualTo(390 * 0.25 + 1));
+      expect(x, lessThan(390));
       expect(t.getTopLeft(find.byKey(const Key('base'))).dx, lessThan(0));
       await t.pumpAndSettle();
       expect(t.getTopLeft(find.byKey(const Key('page'))).dx, closeTo(0, .5));

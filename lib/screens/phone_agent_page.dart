@@ -76,6 +76,7 @@ Future<void> openPhoneAgentChat(
   if (agent == null || !context.mounted) return;
   final a = agent;
   await Navigator.of(context).push<void>(AppPageRoute<void>(
+    grow: true,
     builder: (page) => PhoneAgentPage(
       agent: a,
       client: client,

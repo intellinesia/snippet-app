@@ -41,6 +41,6 @@ void openCanvas(
     return;
   }
   Navigator.of(c).push<void>(
-    AppPageRoute<void>(builder: (_) => screen(null)),
+    AppPageRoute<void>(grow: true, builder: (_) => screen(null)),
   );
 }

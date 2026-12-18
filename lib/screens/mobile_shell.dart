@@ -4,7 +4,8 @@ import '../attention_state.dart' show phoneNeedsYou;
 import 'package:flutter/services.dart';
 
 import '../gesture_physics.dart';
-import '../motion_routes.dart' show AppPageRoute, backSwipeStays;
+import '../motion_routes.dart'
+    show AppPageRoute, TapOrigin, backSwipeStays, growFrame;
 import '../page_stack.dart';
 import '../glass.dart' show GlassTopFrame, StatusInset;
 import '../quiet.dart';
@@ -97,6 +98,10 @@ class _MobileShellState extends State<MobileShell>
   double? _commitVelocity;
   bool _opening = true;
 
+  /// The row or card tapped to open the chat: the chat grows out of it and
+  /// shrinks back into it. Null slides it in from the side.
+  Rect? _origin;
+
   bool get _android => PlatformPageMotion.android && !widget.missionPair;
 
   bool get _chatsVisible => widget.chatsOpen || !widget.hasActiveTab;
@@ -119,6 +124,9 @@ class _MobileShellState extends State<MobileShell>
     _commitVelocity = null;
     final reduced = reduceMotion(context);
     _opening = to > _v.value;
+    if (to == 1.0) {
+      _origin = widget.missionPair ? null : TapOrigin.card();
+    }
     if (_android && !reduced && velocity == null) {
       _v.animateTo(to,
           duration: PlatformPageMotion.duration, curve: Curves.linear);
@@ -281,6 +289,21 @@ class _MobileShellState extends State<MobileShell>
                   builder: (context, child) {
                     final vc = _v.value.clamp(0.0, 1.0);
                     Widget c = child!;
+                    final from = _origin;
+                    final grow = from != null && !reduced && !missionPair;
+                    // One shape whether the chat grows from its row or
+                    // slides in, so it is never rebuilt mid-way.
+                    c = LayoutBuilder(
+                        builder: (context, box) => growFrame(
+                            vc,
+                            from ?? Offset.zero & box.biggest,
+                            box.biggest,
+                            child,
+                            active: grow));
+                    if (grow) {
+                      return FractionalTranslation(
+                          translation: Offset.zero, child: c);
+                    }
                     if (_android && !reduced) {
                       return PlatformPageMotion.page(vc, _opening, width, c);
                     }
@@ -307,20 +330,27 @@ class _MobileShellState extends State<MobileShell>
           ignoring: !chatsVisible,
           child: AnimatedBuilder(
             animation: _v,
-            builder: (context, child) => _android && !reduced
-                ? PlatformPageMotion.base(
-                    _v.value.clamp(0.0, 1.0), _opening, width, child!)
-                : FractionalTranslation(
-                    translation: reduced
-                        ? Offset.zero
-                        : missionPair
-                            ? Offset(_exitX * _v.value, 0)
-                            : Offset(
-                                -PhonePageStack.parallax *
-                                    _v.value.clamp(0.0, 1.0),
-                                0),
-                    child: child,
+            builder: (context, child) {
+              final v = _v.value.clamp(0.0, 1.0);
+              // Under a chat growing out of its row, the list stays put and
+              // dims; otherwise it parallaxes. Same shape either way.
+              final grow = _origin != null && !reduced && !missionPair;
+              return FractionalTranslation(
+                translation: reduced || grow
+                    ? Offset.zero
+                    : missionPair
+                        ? Offset(_exitX * _v.value, 0)
+                        : Offset(-PhonePageStack.parallax * v, 0),
+                child: Stack(fit: StackFit.expand, children: [
+                  child!,
+                  IgnorePointer(
+                    child: ColoredBox(
+                        color: Colors.black
+                            .withValues(alpha: grow ? 0.32 * v : 0)),
                   ),
+                ]),
+              );
+            },
             child: Stack(
               fit: StackFit.expand,
               children: [

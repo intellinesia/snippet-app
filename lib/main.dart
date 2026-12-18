@@ -19,6 +19,7 @@ import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'response_cache.dart';
+import 'motion_routes.dart' show TapOrigin;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -81,6 +82,8 @@ void main() async {
   trackPointer();
   // Compile the header blur shader before the first frame uses it.
   await ProgressiveBlur.precache().catchError((_) {});
+  // Lets a page grow out of the card that opened it.
+  TapOrigin.ensure();
   runApp(const SnippetApp());
 }
 

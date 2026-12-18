@@ -6,7 +6,6 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 
 import 'gesture_physics.dart';
-import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'morph_sheet.dart' show AppSheetRoute;
 import 'platform.dart';
 import 'theme.dart';
@@ -38,11 +37,16 @@ class AppPageRoute<T> extends PageRoute<T> {
     super.allowSnapshotting = true,
     super.barrierDismissible = false,
     this.backSwipe = true,
-  }) {
+    bool grow = false,
+  }) : origin = grow && kMobile ? TapOrigin.card() : null {
     assert(opaque);
   }
 
   final WidgetBuilder builder;
+
+  /// Phones: the row or card that was just tapped. The page grows out of it
+  /// and shrinks back into it, instead of sliding in from the side.
+  final Rect? origin;
 
   /// Off for screens that must not be dismissed by a drag.
   final bool backSwipe;
@@ -63,12 +67,10 @@ class AppPageRoute<T> extends PageRoute<T> {
           snapToEnd: true,
           tolerance: const Tolerance(distance: 0.001, velocity: 0.01));
 
-  /// Android pages follow Material 3: fade-forward, predictive back.
-  static bool get _android => kMobile && kAndroidLook;
-  static const Duration _androidPage = Duration(
-      milliseconds: FadeForwardsPageTransitionsBuilder.kTransitionMilliseconds);
-
-  bool get _springs => kMobile && !_reducedMotion && !_android;
+  // Android pages move like iPhone pages: the new page slides over the old
+  // one, which parallaxes and dims, so only one header is ever readable.
+  // (Material's fade-forward cross-faded both headers mid-push.)
+  bool get _springs => kMobile && !_reducedMotion;
 
   // Finger velocity handed from a committed back swipe to the pop spring.
   double _popVelocity = 0;
@@ -94,14 +96,14 @@ class AppPageRoute<T> extends PageRoute<T> {
   Duration get transitionDuration {
     if (!kMobile) return Motion.page;
     if (_reducedMotion) return _reducedDuration;
-    return _android ? _androidPage : _phoneForward;
+    return _phoneForward;
   }
 
   @override
   Duration get reverseTransitionDuration {
     if (!kMobile) return Motion.close;
     if (_reducedMotion) return _reducedDuration;
-    return _android ? _androidPage : _phoneReverse;
+    return _phoneReverse;
   }
 
   @override
@@ -127,11 +129,8 @@ class AppPageRoute<T> extends PageRoute<T> {
   String get debugLabel => '${super.debugLabel}(${settings.name})';
 
   @override
-  DelegatedTransitionBuilder? get delegatedTransition => !kMobile
-      ? null
-      : _android
-          ? const FadeForwardsPageTransitionsBuilder().delegatedTransition
-          : _delegatedTransition;
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      !kMobile || origin != null ? null : _delegatedTransition;
 
   static Widget? _delegatedTransition(
     BuildContext context,
@@ -152,6 +151,8 @@ class AppPageRoute<T> extends PageRoute<T> {
   @override
   bool canTransitionTo(TransitionRoute<dynamic> nextRoute) {
     if (nextRoute is PageRoute && nextRoute.fullscreenDialog) return false;
+    // A page growing out of a card leaves the list where it is.
+    if (nextRoute is AppPageRoute && nextRoute.origin != null) return false;
     // The sheet scales this page back through its delegated transition.
     if (nextRoute is AppSheetRoute) return kMobile;
     if (!nextRoute.opaque) return false;
@@ -196,14 +197,6 @@ class AppPageRoute<T> extends PageRoute<T> {
             child,
           );
     }
-    if (_android) {
-      if (reduceMotion(context)) {
-        return FadeTransition(opacity: animation, child: child);
-      }
-      // System back drives the predictive shrink; buttons get fade-forward.
-      return const PredictiveBackPageTransitionsBuilder()
-          .buildTransitions<T>(this, context, animation, secondaryAnimation, child);
-    }
     final gesturedChild = _BackSwipeDetector<T>(
       enabledCallback: () => popGestureEnabled && backSwipe,
       onStartPopGesture: () => _BackGestureController<T>(
@@ -218,6 +211,11 @@ class AppPageRoute<T> extends PageRoute<T> {
     );
     if (reduceMotion(context)) {
       return FadeTransition(opacity: animation, child: gesturedChild);
+    }
+    final from = origin;
+    if (from != null) {
+      return _GrowFromCard(
+          animation: animation, origin: from, child: gesturedChild);
     }
     // The spring is the curve; easing on top would distort it.
     return _AppOutgoingTransition(
@@ -699,4 +697,136 @@ class AppHero extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// The last tap on a phone, so a page can grow out of the card that was
+/// tapped (like Claude's own task pages) without every caller passing it.
+class TapOrigin {
+  static Offset? _at;
+  static DateTime? _when;
+  static bool _listening = false;
+
+  /// Starts recording taps. Safe to call more than once.
+  static void ensure() {
+    if (_listening) return;
+    _listening = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      // The down, not only the up: a tap's handler runs before global
+      // routes see the up event.
+      if (e is PointerDownEvent || e is PointerUpEvent) {
+        _at = e.position;
+        _when = DateTime.now();
+      }
+    });
+  }
+
+  /// The card under the last tap, if it was a moment ago: the innermost box
+  /// that spans most of the screen's width and is no taller than half of
+  /// it. Null when there is none, and the page slides in as usual.
+  static Rect? card() {
+    ensure();
+    final at = _at;
+    final when = _when;
+    if (at == null || when == null) return null;
+    if (DateTime.now().difference(when) > const Duration(milliseconds: 900)) {
+      return null;
+    }
+    final views = WidgetsBinding.instance.renderViews;
+    if (views.isEmpty) return null;
+    final view = views.first;
+    final screen = view.size;
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, at, view.flutterView.viewId);
+    for (final entry in result.path) {
+      final target = entry.target;
+      if (target is! RenderBox || !target.attached || !target.hasSize) {
+        continue;
+      }
+      final size = target.size;
+      if (size.width < screen.width * 0.6) continue;
+      if (size.height < 40 || size.height > screen.height * 0.5) continue;
+      final topLeft = target.localToGlobal(Offset.zero);
+      return topLeft & size;
+    }
+    return null;
+  }
+}
+
+/// A page growing out of [origin] to fill the screen: the card's own fill
+/// stretches first, then the page fades in on it; a dim settles over the
+/// list underneath. Reversed, it shrinks back into the card.
+class _GrowFromCard extends StatelessWidget {
+  const _GrowFromCard({
+    required this.animation,
+    required this.origin,
+    required this.child,
+  });
+  final Animation<double> animation;
+  final Rect origin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final page = RepaintBoundary(child: child);
+        return AnimatedBuilder(
+          animation: animation,
+          child: page,
+          builder: (context, page) => growFrame(
+              animation.value, origin, c.biggest, page!,
+              dimBehind: true),
+        );
+      });
+}
+
+/// One frame of a page growing out of [origin] (in the same coordinates as
+/// a box of [full] size) at progress [t]. The page keeps its full-size
+/// layout and is scaled to the card's width, so nothing reflows. The tree
+/// has the same shape at every [t] and with [active] off (the page simply
+/// full size), so the page is never rebuilt from scratch mid-way.
+Widget growFrame(double t, Rect origin, Size full, Widget page,
+    {bool dimBehind = false, bool active = true}) {
+  t = active ? t.clamp(0.0, 1.0) : 1.0;
+  final whole = Offset.zero & full;
+  final rect = Rect.lerp(origin, whole, t)!;
+  final radius = 16 * (1 - t);
+  final scale = rect.width / full.width;
+  final reveal =
+      const Interval(0.15, 0.6, curve: Curves.easeOut).transform(t);
+  // The card's fill itself fades in over the first moment, so at rest the
+  // row underneath shows through rather than a blank plate.
+  final fill = const Interval(0.0, 0.12).transform(t);
+  return Stack(clipBehavior: Clip.none, children: [
+    Positioned.fill(
+      child: IgnorePointer(
+        child: ColoredBox(
+            color: Colors.black
+                .withValues(alpha: dimBehind && t < 1 ? 0.32 * t : 0)),
+      ),
+    ),
+    Positioned.fromRect(
+      rect: rect,
+      child: Opacity(
+        opacity: fill,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          clipBehavior: t >= 1 ? Clip.none : Clip.antiAlias,
+          child: ColoredBox(
+            color: t >= 1 ? Colors.transparent : AppColors.surface1,
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: full.width,
+              maxWidth: full.width,
+              minHeight: full.height,
+              maxHeight: full.height,
+              child: Transform.scale(
+                scale: scale,
+                alignment: Alignment.topLeft,
+                child: Opacity(opacity: reveal, child: page),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ]);
 }

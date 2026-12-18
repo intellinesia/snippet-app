@@ -47,6 +47,7 @@ Future<void> pushFileViewerRoute(
   required String name,
 }) {
   return Navigator.of(context).push(AppPageRoute<void>(
+    grow: true,
     builder: (_) => FileViewer(
       client: client,
       path: path,
