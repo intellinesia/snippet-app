@@ -360,15 +360,12 @@ class _PlanChecklistState extends State<PlanChecklist> {
           ),
         ),
         if (steps.length > cap)
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: EdgeInsets.only(top: S.s4, left: S.s20),
-              child: Text(
-                  _open ? 'Show less' : 'Show all ${steps.length} steps',
-                  style: sans(TranscriptCard.metaSize,
-                      weight: W.label, color: AppColors.fg3)),
+          Padding(
+            padding: EdgeInsets.only(top: S.s4, left: S.s20),
+            child: QuietPillButton(
+              icon: _open ? 'chevron-up' : 'chevron-down',
+              label: _open ? 'Show less' : 'Show all ${steps.length} steps',
+              onTap: () => setState(() => _open = !_open),
             ),
           ),
       ],

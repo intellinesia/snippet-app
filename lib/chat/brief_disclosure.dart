@@ -46,12 +46,6 @@ class _BriefDisclosureState extends State<BriefDisclosure> {
     final raw = widget.body;
     if (!BriefDisclosure.isLong(raw)) return CardMarkdownBody(body: raw);
     final sections = _legacySections(raw);
-    final buttons = TextButton.styleFrom(
-      foregroundColor: AppColors.fg1,
-      minimumSize: Size(0, kMobile ? 48 : 32),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
@@ -67,24 +61,24 @@ class _BriefDisclosureState extends State<BriefDisclosure> {
                 overflow: TextOverflow.ellipsis,
                 style: TranscriptCard.bodyStyle,
               ),
-            Wrap(
-              spacing: 8,
-              children: [
-                Semantics(
-                  expanded: _expanded,
-                  child: TextButton(
-                    style: buttons,
-                    onPressed: () => setState(() => _expanded = !_expanded),
-                    child: Text(_expanded ? 'Show less' : 'Show full brief'),
+            Padding(
+              padding: EdgeInsets.only(top: kMobile ? 2 : 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  Semantics(
+                    expanded: _expanded,
+                    child: QuietPillButton(
+                      icon: _expanded ? 'chevron-up' : 'chevron-down',
+                      label: _expanded ? 'Show less' : 'Show full brief',
+                      onTap: () => setState(() => _expanded = !_expanded),
+                    ),
                   ),
-                ),
-                if (_expanded)
-                  TextButton(
-                    style: buttons,
-                    onPressed: _copy,
-                    child: const Text('Copy brief'),
-                  ),
-              ],
+                  if (_expanded)
+                    QuietPillButton(
+                        icon: 'copy', label: 'Copy brief', onTap: _copy),
+                ],
+              ),
             ),
             if (_expanded)
               CardMarkdownBody(
@@ -98,6 +92,54 @@ class _BriefDisclosureState extends State<BriefDisclosure> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A small, quiet pill button for expanding or copying inside a card: a soft
+/// fill, a 14 icon and a short label. On the phone the tap area stays 48 tall
+/// while the pill itself is 32.
+class QuietPillButton extends StatelessWidget {
+  const QuietPillButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+  });
+  final String label;
+  final String? icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.fg1,
+        minimumSize: Size(0, kMobile ? 48 : 30),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        overlayColor: Colors.transparent,
+        splashFactory: NoSplash.splashFactory,
+      ),
+      child: Container(
+        height: kMobile ? 32 : 26,
+        padding: EdgeInsets.fromLTRB(icon == null ? 12 : 9, 0, 12, 0),
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: AppColors.border, width: 0.8),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[
+            AppIcon(icon!, size: 14, color: AppColors.fg2),
+            const SizedBox(width: 6),
+          ],
+          Text(label,
+              style: sans(kMobile ? 13 : 12,
+                  height: 1.2, weight: FontWeight.w400, color: AppColors.fg1)),
+        ]),
       ),
     );
   }
