@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../chat/brief_disclosure.dart' show QuietPillButton;
 import '../../models.dart';
 import '../../platform.dart';
 import '../../swr.dart';
@@ -165,18 +166,28 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
           const SizedBox(height: 6),
           for (final item in visible) _row(item),
           if (folded)
-            TextButton(
-              onPressed: () => setState(() => _showAll = !_showAll),
-              child: Text(_showAll
-                  ? 'Show fewer items'
-                  : 'Show all ${current.length} items'),
+            Semantics(
+              expanded: _showAll,
+              child: QuietPillButton(
+                wrapLabel: true,
+                icon: _showAll ? 'chevron-up' : 'chevron-down',
+                label: _showAll
+                    ? 'Show fewer items'
+                    : 'Show all ${current.length} items',
+                onTap: () => setState(() => _showAll = !_showAll),
+              ),
             ),
           if (removed.isNotEmpty)
-            TextButton(
-              onPressed: () => setState(() => _history = !_history),
-              child: Text(_history
-                  ? 'Hide removed items'
-                  : 'Show ${removed.length} removed ${removed.length == 1 ? 'item' : 'items'}'),
+            Semantics(
+              expanded: _history,
+              child: QuietPillButton(
+                wrapLabel: true,
+                icon: _history ? 'chevron-up' : 'chevron-down',
+                label: _history
+                    ? 'Hide removed items'
+                    : 'Show ${removed.length} removed ${removed.length == 1 ? 'item' : 'items'}',
+                onTap: () => setState(() => _history = !_history),
+              ),
             ),
           if (_history)
             for (final item in removed) _row(item),
