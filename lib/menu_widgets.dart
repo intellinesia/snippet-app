@@ -11,6 +11,10 @@ import 'widgets.dart';
 
 export 'toast.dart' show toast;
 
+/// The one left and right edge of every phone sheet: its title, group
+/// labels, the first icon of each row, cards and fields all start here.
+const double kSheetEdge = 24;
+
 ShapeBorder get appMenuShape => RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(R.card),
       side: BorderSide(color: AppColors.glassBorder),
@@ -181,18 +185,18 @@ class _SheetRowBody extends StatelessWidget {
       hint: detail,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
-        // Icon at x26, label at x64, trailing text at viewport minus 20. A
-        // row with no mark starts its label at x24, with no empty slot.
+        // One edge for the whole sheet: the title, group labels and every
+        // icon or avatar start at x24, labels at x64, and the check, the
+        // trailing text and the hairlines all stop 24 from the right.
         child: Padding(
-          padding: EdgeInsets.fromLTRB(lead == null ? 24 : 26, 8, 20, 8),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           child: Row(
             children: [
-              if (leading != null) ...[
-                SizedBox(width: 28, child: Center(child: leading)),
-                const SizedBox(width: 10),
-              ] else if (lead != null) ...[
-                SizedBox(width: 28, child: Center(child: lead)),
-                const SizedBox(width: 10),
+              if (lead != null) ...[
+                SizedBox(
+                    width: 28,
+                    child: Align(alignment: Alignment.centerLeft, child: lead)),
+                const SizedBox(width: 12),
               ],
               Expanded(
                 child: Text(
@@ -556,7 +560,7 @@ List<Widget> _appMenuSheetEntries<T>(
       c is! _SheetRowBody || c.leading != null || c.icon != null;
   Widget hairline([Widget? next]) => Container(
         height: 1,
-        margin: EdgeInsets.only(left: marked(next) ? 64 : 24, right: 16),
+        margin: EdgeInsets.only(left: marked(next) ? 64 : 24, right: 24),
         color: AppColors.line,
       );
   for (var i = 0; i < items.length; i++) {
@@ -565,7 +569,7 @@ List<Widget> _appMenuSheetEntries<T>(
       out.add(
         Container(
           height: 1,
-          margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          margin: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           color: AppColors.line,
         ),
       );
@@ -582,7 +586,7 @@ List<Widget> _appMenuSheetEntries<T>(
         continue;
       }
       out.add(
-        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: child),
+        Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 4), child: child),
       );
       prevRow = false;
       continue;

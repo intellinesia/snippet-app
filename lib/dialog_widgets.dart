@@ -735,9 +735,9 @@ Future<T?> showAppSheet<T>(
                     !ShellPanelRoot.inPanel(sheetContext))
                   Padding(
                     padding: EdgeInsets.fromLTRB(
-                      M.gutter,
+                      kSheetEdge,
                       S.s4,
-                      M.gutter,
+                      kSheetEdge,
                       S.s4,
                     ),
                     child: Column(
@@ -764,9 +764,9 @@ Future<T?> showAppSheet<T>(
                     !ShellPanelRoot.inPanel(sheetContext))
                   Padding(
                     padding: EdgeInsets.fromLTRB(
-                      M.gutter,
+                      kSheetEdge,
                       S.s4,
-                      M.gutter,
+                      kSheetEdge,
                       S.s8,
                     ),
                     child: Align(
@@ -783,9 +783,9 @@ Future<T?> showAppSheet<T>(
                   child: SingleChildScrollView(
                     controller: scroll,
                     padding: EdgeInsets.fromLTRB(
-                      M.gutter,
+                      kSheetEdge,
                       S.s4,
-                      M.gutter,
+                      kSheetEdge,
                       S.s12 + (androidGap > 0 ? 0 : media.padding.bottom),
                     ),
                     child: SurfaceScope(
@@ -1088,7 +1088,7 @@ class _SizedSheetBodyState extends State<_SizedSheetBody> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         height: 56,
-        padding: const EdgeInsets.only(left: 20, right: 8),
+        padding: const EdgeInsets.only(left: kSheetEdge, right: 8),
         decoration: BoxDecoration(
             border: Border(
                 bottom: BorderSide(
@@ -1131,8 +1131,8 @@ class _SizedSheetBodyState extends State<_SizedSheetBody> {
           },
           child: SingleChildScrollView(
             controller: widget.scroll,
-            padding: EdgeInsets.fromLTRB(
-                16, 4, 16, widget.pinned == null ? 12 + bottom : 12),
+            padding: EdgeInsets.fromLTRB(kSheetEdge, 4, kSheetEdge,
+                widget.pinned == null ? 12 + bottom : 12),
             child: SurfaceScope(group: Colors.transparent, child: widget.child),
           ),
         ),
@@ -1158,7 +1158,7 @@ class _SizedSheetBodyState extends State<_SizedSheetBody> {
             ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottom),
+            padding: EdgeInsets.fromLTRB(kSheetEdge, 0, kSheetEdge, 16 + bottom),
             child: SizedBox(width: double.infinity, child: widget.pinned),
           ),
         ]),
