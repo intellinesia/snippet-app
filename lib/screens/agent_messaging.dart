@@ -1597,6 +1597,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       for (var at = 0; at < n; at++)
         ValueKey(_rowIdFor(items[at].event)): n - at,
     };
+    // Seen shows once, under your newest message, when the agent read it.
+    _seenEventId = null;
+    for (var at = n - 1; at >= 0; at--) {
+      final e = items[at].event;
+      if (e.actorKind == 'human') {
+        _seenEventId = e.eventId;
+        break;
+      }
+    }
     return PullToRefresh(
       onRefresh: () => _load(silent: true),
       reverse: true,
@@ -1767,10 +1776,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           {required bool mine}) =>
       tuck == null ? bubble : tuck(bubble);
 
-  /// Seen: once the peer has read your last bubble, its small face sits
-  /// under the bubble's corner; nothing while it is only delivered or sending.
+  /// Seen: once the peer has read your newest message, its small face sits
+  /// under that one message only; nothing while delivered or sending.
+  String? _seenEventId;
+
   Widget _seenLine(CoordinationEvent e, {bool lift = true}) {
-    if (_deliveries[e.eventId]?.readAt == null) {
+    if (e.eventId != _seenEventId || _deliveries[e.eventId]?.readAt == null) {
       return const SizedBox.shrink();
     }
     // The agent's small face tucked under the bubble's corner.
@@ -2110,8 +2121,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                   padding: EdgeInsets.only(top: 4),
                   child: ReceiptTicks(delivered: false, sending: true),
                 ),
-              // Variant C: "Seen" under the last bubble of your run.
-              if (mine && tail) _seenLine(e, lift: chips == null),
+              // Variant C: "Seen" under your newest message, once read.
+              if (mine) _seenLine(e, lift: chips == null),
             ],
           ),
         );

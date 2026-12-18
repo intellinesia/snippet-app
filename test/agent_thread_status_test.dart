@@ -203,6 +203,33 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Seen shows once, under your newest message only', (t) async {
+    final read = MessageDelivery(
+      deliveredAt: DateTime(2026, 11, 12, 10, 0, 2),
+      readAt: DateTime(2026, 11, 12, 10, 0, 3),
+    );
+    await _open(
+      t,
+      DirectThreadPage(
+        events: [
+          _ev('h1', 1, 'human', 'first'),
+          _ev('a1', 2, 'agent', 'reply'),
+          _ev('h2', 3, 'human', 'second'),
+          _ev('h3', 4, 'human', 'third'),
+        ],
+        deliveries: {'h1': read, 'h2': read, 'h3': read},
+      ),
+    );
+    expect(find.byType(SeenFaces), findsOneWidget);
+    final face = t.getRect(find.byType(SeenFaces));
+    final third = t.getRect(find.text('third'));
+    final first = t.getRect(find.text('first'));
+    // Under "third", the newest, and not under the earlier run's "first".
+    expect(face.top, greaterThan(third.top));
+    expect(face.top, greaterThan(first.bottom + 20));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('read human bubble shows Seen, no ticks', (t) async {
     await _open(
       t,
