@@ -43,6 +43,48 @@ const Set<String> quietGlyphNames = {
   'warn',
   'web',
   'working',
+  'layers',
+  'folder',
+  'sidebar',
+  'pin',
+  'terminal',
+  'download',
+  'upload',
+  'info',
+  'alertc',
+  'checkc',
+  'history',
+  'cpu',
+  'refresh',
+  'eye',
+  'inbox',
+  'board',
+  'book',
+  'sparkles',
+  'repeat',
+  'pause',
+  'stop',
+  'archive',
+  'list',
+  'grid',
+  'key',
+  'share',
+  'forward',
+  'home',
+  'bell',
+  'close',
+  'copy',
+  'down',
+  'edit',
+  'external',
+  'image',
+  'left',
+  'link',
+  'more',
+  'morev',
+  'settings',
+  'trash',
+  'up',
 };
 
 /// Legacy Solar [AppIcon] names that resolve to a Quiet glyph by metaphor.
@@ -114,11 +156,42 @@ const Map<String, String> quietIconAliases = {
   'git-fork': 'routing',
   'web': 'web',
   'globe': 'web',
+  // Desktop chrome, drawn in the same 2.0 stroke so one set covers it.
+  'layers': 'layers',
+  'folder': 'folder',
+  'folder-open': 'folder',
+  'sidebar': 'sidebar',
+  'pin': 'pin',
+  'terminal': 'terminal',
+  'download': 'download',
+  'upload': 'upload',
+  'info': 'info',
+  'alert-circle': 'alertc',
+  'check-circle': 'checkc',
+  'history': 'history',
+  'cpu': 'cpu',
+  'refresh': 'refresh',
+  'eye': 'eye',
+  'inbox': 'inbox',
+  'kanban': 'board',
+  'book': 'book',
+  'sparkles': 'sparkles',
+  'repeat': 'repeat',
+  'pause': 'pause',
+  'stop': 'stop',
+  'archive': 'archive',
+  'list': 'list',
+  'grid': 'grid',
+  'key': 'key',
+  'share': 'share',
+  'arrow-right': 'forward',
+  'home': 'home',
+  'calendar-clock': 'wakes',
 };
 
-/// Phone-only Quiet glyphs for chrome that still drew Solar's thinner
-/// strokes beside the Quiet set (the gear beside search, hollow menu dots).
-/// Desktop keeps its Solar glyphs.
+/// Quiet glyphs for chrome that still drew Solar's thinner strokes beside
+/// the Quiet set (the gear beside search, hollow menu dots). First drawn for
+/// the phone; desktop now uses them too, so both read as one set.
 const Map<String, String> quietPhoneAliases = {
   'settings': 'settings',
   'gear': 'settings',
@@ -142,7 +215,7 @@ const Map<String, String> quietPhoneAliases = {
 /// The Quiet glyph [name] resolves to, or null when it stays on Solar.
 String? quietIconFor(String name) {
   if (quietGlyphNames.contains(name)) return name;
-  return quietIconAliases[name];
+  return quietIconAliases[name] ?? quietPhoneAliases[name];
 }
 
 /// Bundled SVG asset for a Quiet glyph name.

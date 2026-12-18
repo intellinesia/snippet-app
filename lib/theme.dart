@@ -1222,7 +1222,7 @@ class AppColors {
                   // reading pane, as a Mac source list does, still below
                   // the s2 hover and s3 selection.
                   ? (_quietDeskLight
-                      ? const Color(0xFFF0F0EC)
+                      ? const Color(0xFFF4F4F1)
                       : const Color(0xFF181817))
                   : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 

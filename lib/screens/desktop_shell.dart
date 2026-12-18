@@ -1111,6 +1111,25 @@ class _DesktopShellState extends State<DesktopShell>
         act('compact', 'wrap', 'Compact history'),
         act('memory', 'brain', 'Lead memory'),
       ],
+      // This chat: the agent's own pages, as Capy's "This thread" does.
+      if (!kMobile && _activeAgent != null && !(tab?.isLead ?? false)) ...[
+        for (final (id, icon, label) in const [
+          ('inbox', 'inbox', 'Inbox'),
+          ('board', 'kanban', 'Board'),
+          ('memory', 'book', 'Memory'),
+          ('tasks', 'task', 'Tasks'),
+        ])
+          if (agentPanelPages.contains(id))
+            cmd('agent-$id', icon, '${_activeAgent!.humanName}: $label',
+                () => _agentAction(id),
+                kind: PaletteKind.session,
+                keywords: const ['this chat', 'agent']),
+      ],
+      if (!kMobile && tab != null && _canCloseTab(tab))
+        cmd('close-tab', 'x', 'Close this tab', () => _closeTabAt(tab),
+            kind: PaletteKind.session,
+            shortcut: kMacOS ? '⌘ W' : 'Ctrl+W',
+            keywords: const ['close', 'tab', 'this chat']),
       if (inSession && !mc)
         cmd('open-workspace', 'folder', 'Open workspace', _openActiveWorkspace,
             kind: PaletteKind.session,

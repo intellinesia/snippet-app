@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../platform.dart';
@@ -162,6 +164,28 @@ class DenseTaskRow extends StatefulWidget {
 class _DenseTaskRowState extends State<DenseTaskRow> {
   bool _hover = false;
 
+  /// Right-click: open the task, change its status or copy its id.
+  Future<void> _menu(Offset point, String id) async {
+    final pick = await showAppMenu<String>(context,
+        point: point,
+        minWidth: 200,
+        items: [
+          appMenuItem(value: 'open', icon: 'right', label: 'Open'),
+          if (widget.onStatus != null)
+            appMenuItem(value: 'status', icon: 'check', label: 'Change status'),
+          appMenuItem(value: 'copy', icon: 'copy', label: 'Copy ID $id'),
+        ]);
+    if (!mounted) return;
+    switch (pick) {
+      case 'open':
+        widget.onTap();
+      case 'status':
+        widget.onStatus!(context);
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: widget.task.id));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.task;
@@ -184,6 +208,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onSecondaryTapUp: (d) => _menu(d.globalPosition, id),
         child: Container(
           height: 32,
           margin: const EdgeInsets.symmetric(horizontal: 6),

@@ -1444,9 +1444,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  static Widget _stampLine(DateTime at) => kMobile
+  /// The day marker, or on desktop a quiet "4:16 pm" after a pause: the
+  /// first stamp of a day reads "Today, 18 December · 4:16 pm".
+  static Widget _stampLine(DateTime at, {bool day = true}) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
-      : ChatDayDivider(chatDayLabel(at));
+      : ChatDayDivider(day
+          ? '${chatDayLabel(at)} \u00b7 ${_clockLabel(at)}'
+          : _clockLabel(at));
 
   static String _dayLabel(DateTime t) {
     final now = DateTime.now();
@@ -1636,7 +1640,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final showStamp = kMobile ? isStamp : item.dayBreak;
+            // Desktop also marks a pause of 15 minutes or more with a
+            // quiet time, so a conversation reads in its real rhythm.
+            final showStamp = isStamp;
             final origin = _hasTaskOrigin(ev);
             final first = item.first || isStamp || origin;
             final last = item.last ||
@@ -1809,7 +1815,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at),
+          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
           GroupNotice(
             text: item.text,
             handoffBrief: groupHandoffBrief(e),
@@ -1859,7 +1865,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showStamp && at != null) _stampLine(at),
+            if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
             ChatSystemLine(systemLine),
           ],
         ),
@@ -2139,7 +2145,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at),
+          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
           if (showOrigin)
             ChatSystemLine(
               aboutTask is String && aboutTask.isNotEmpty

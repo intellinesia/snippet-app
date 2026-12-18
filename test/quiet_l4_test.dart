@@ -111,7 +111,7 @@ void main() {
       body: Column(children: [
         AppIcon('search', size: 24),
         AppIcon('list-checks', size: 24),
-        AppIcon('folder', size: 24),
+        AppIcon('git-commit', size: 24),
       ]),
     )));
     await t.pumpAndSettle();

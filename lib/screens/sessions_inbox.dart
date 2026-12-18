@@ -11,7 +11,10 @@ import '../platform.dart';
 import '../shell_panel.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../widgets.dart' show AppIcon, HeaderAction, ShellPanelRoot;
+import '../menu_widgets.dart' show appMenuItem, showAppMenu;
+import '../toast.dart' show toast;
+import '../widgets.dart'
+    show AppIcon, HeaderAction, ShellPanelRoot, middleClickOpen;
 import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
 import 'session_list_row.dart' show sessionNeedsYou, projectLabel, compactCount;
 import 'session_status_mark.dart';
@@ -266,6 +269,10 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                     setState(() => _cursor = at);
                     widget.onOpen(s);
                   },
+                  onContextMenu: (p) {
+                    setState(() => _cursor = at);
+                    _rowMenu(s, p);
+                  },
                 );
               }),
           ],
@@ -284,6 +291,30 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
             children: [header, Expanded(child: body)]),
       ),
     );
+  }
+
+  /// Right-click on a row: open it here or in a new tab, or copy its title.
+  Future<void> _rowMenu(SessionInfo s, Offset point) async {
+    final pick = await showAppMenu<String>(context,
+        point: point,
+        minWidth: 200,
+        items: [
+          appMenuItem(value: 'open', icon: 'right', label: 'Open'),
+          appMenuItem(value: 'tab', icon: 'layers', label: 'Open in new tab'),
+          appMenuItem(value: 'copy', icon: 'copy', label: 'Copy title'),
+        ]);
+    if (!mounted) return;
+    switch (pick) {
+      case 'open':
+        widget.onOpen(s);
+      case 'tab':
+        middleClickOpen = true;
+        widget.onOpen(s);
+        middleClickOpen = false;
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: s.title.trim()));
+        if (mounted) toast(context, 'Title copied');
+    }
   }
 
   /// Long histories stay cheap: the count is real, the rows stop here.
@@ -429,7 +460,8 @@ class SessionInboxRow extends StatefulWidget {
       required this.agentName,
       required this.onTap,
       this.selected = false,
-      this.inset = 16});
+      this.inset = 16,
+      this.onContextMenu});
   final SessionInfo session;
   final String agentName;
   final VoidCallback onTap;
@@ -439,6 +471,9 @@ class SessionInboxRow extends StatefulWidget {
 
   /// Left and right padding, so the row lines up with the page header.
   final double inset;
+
+  /// Right-click, at this screen point.
+  final void Function(Offset point)? onContextMenu;
 
   /// Every row is this tall.
   static const double height = 38;
@@ -533,9 +568,12 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        child: TapDetector(
+        child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
+          onSecondaryTapUp: widget.onContextMenu == null
+              ? null
+              : (d) => widget.onContextMenu!(d.globalPosition),
           child: LayoutBuilder(builder: (context, box) {
             final wide = box.maxWidth >= 760;
             final changes = wide ? _changes() : null;

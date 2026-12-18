@@ -1792,8 +1792,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             : 'Theme palette, UI typeface and code font saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
-        SettingsPage.voice => '',
-        SettingsPage.webSearch => '',
+        // Every page opens on one line that says what it is for.
+        SettingsPage.voice => widget.v5Desktop
+            ? 'Voice notes, how long they can run and how they are transcribed.'
+            : '',
+        SettingsPage.webSearch => widget.v5Desktop
+            ? 'Let agents search and read the web with an Exa key.'
+            : '',
         _ => '',
       };
 

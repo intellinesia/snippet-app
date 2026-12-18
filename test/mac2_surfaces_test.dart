@@ -99,7 +99,7 @@ void main() {
     expect(Grouped.toggleOn, AppColors.accent);
   });
 
-  _desk('M3 selected agent row: s3 r16 inset 6, title fg1 500', (t) async {
+  _desk('M3 selected agent row: s3 r7 inset 6, title fg1 500', (t) async {
     await t.pumpWidget(_app(SizedBox(
       width: 280,
       child: AgentRowShell(
@@ -116,7 +116,9 @@ void main() {
         (w.decoration as BoxDecoration).color == AppColors.surface3);
     expect(plate, findsOneWidget);
     final deco = t.widget<AnimatedContainer>(plate).decoration as BoxDecoration;
-    expect(deco.borderRadius, BorderRadius.circular(16));
+    // A Mac source-list row: a small radius, not a pill.
+    expect(deco.borderRadius, BorderRadius.circular(kSidebarRowRadius));
+    expect(kSidebarRowRadius, 7);
     expect(t.getRect(plate).left - t.getRect(find.byType(AgentRowShell)).left,
         kSidebarRowInset);
     final title = t.widget<Text>(find.text('Mira'));
