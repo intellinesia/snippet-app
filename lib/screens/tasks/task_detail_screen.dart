@@ -26,6 +26,8 @@ import 'task_view.dart' show showWorktreeFacts;
 import 'task_rows.dart' show taskHairline, TaskStatusIcon;
 import '../../tap_detector.dart';
 import 'task_sheet_parts.dart';
+import 'task_checklist.dart';
+import '../agent_thread_cards.dart' show promptTaskReviewFinding;
 import 'task_phone.dart' show priorityWord;
 import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
@@ -62,6 +64,7 @@ class TaskDetailScreen extends StatefulWidget {
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   TaskItem? task;
+  late final TaskDetailUpdates _taskUpdates;
   List<TaskAgent> roster = const [];
   TaskLinks links = const TaskLinks();
   bool loading = true;
@@ -83,11 +86,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _taskUpdates = TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+      if (mounted && task != null) setState(() => task = fresh);
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _taskUpdates.dispose();
     room?.removeListener(_onRoomChanged);
     room?.dispose();
     _composer.dispose();
@@ -138,7 +145,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Future<void> _load() async {
     try {
-      final task = await widget.client.getTask(widget.taskId);
+      final task = await _taskUpdates.read();
       final roster = await widget.client.taskAgents(widget.taskId);
       final links = await widget.client.taskLinks(widget.taskId);
       Map<String, String> titles = const {};
@@ -172,7 +179,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (turns.lastOrNull?.open ?? false) unawaited(_refreshCrew());
           });
       setState(() {
-        this.task = task;
+        this.task = _taskUpdates.latest ?? task;
         this.roster = roster;
         this.links = links;
         this.room = room;
@@ -193,22 +200,36 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     feed.mutate([for (final x in data) x.id == t.id ? t : x]);
   }
 
-  Future<void> _setStatus(TaskStatus status) async {
+  Future<void> _setStatus(TaskStatus status, {bool sendBack = false}) async {
     final before = task;
-    if (before == null) return;
-    final moved = before.movedTo(status);
-    setState(() => task = moved);
-    _publish(moved);
+    if (before == null || busy) return;
+    if (status == TaskStatus.done && before.checklistCompletionHold != null) return;
+    String? finding;
+    if (sendBack && before.hasChecklist) {
+      finding = (await promptTaskReviewFinding(context))?.trim();
+      if (!mounted || before.id != widget.taskId || finding == null || finding.isEmpty) return;
+    }
+    setState(() => busy = true);
+    // A desk edit can invalidate a verdict while we are looking at it.
+    // Don't announce completion to the board before the daemon accepts it.
+    if (!before.hasChecklist) {
+      final moved = before.movedTo(status);
+      setState(() => task = moved);
+      _publish(moved);
+    }
     try {
-      final updated = await widget.client.setTaskStatus(widget.taskId, status);
+      final updated = await _taskUpdates.setStatus(before, status, finding: finding);
       if (!mounted) return;
       setState(() => task = updated);
       _publish(updated);
     } catch (e) {
       if (!mounted) return;
-      setState(() => task = before);
-      _publish(before);
+      final current = e is TaskVerdictConflict ? _taskUpdates.latest ?? before : before;
+      setState(() => task = current);
+      _publish(current);
       toast(context, '$e', danger: true);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -1056,12 +1077,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: Btn('Send back',
                   small: true,
                   variant: BtnVariant.surface,
-                  onTap: busy ? null : () => _setStatus(TaskStatus.todo)),
+                  onTap: busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Btn('Approve',
                   small: true,
+                  disabled: busy || task?.checklistCompletionHold != null,
                   onTap: busy ? null : () => _setStatus(TaskStatus.done)),
             ),
           ]),
@@ -1149,6 +1171,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           status: t.status,
           text: line == null || line.trim().isEmpty ? word : line.trim(),
           sub: line == null || line.trim().isEmpty ? null : word),
+      TaskChecklistSection(t),
       if (t.status == TaskStatus.inReview) ...[
         const SizedBox(height: 12),
         _paneVerdict(),
@@ -1357,7 +1380,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         for (final s in allowed)
           PopupMenuItem(
             value: s,
-            enabled: s != t.status,
+            enabled: s != t.status &&
+                (s != TaskStatus.done || !t.hasChecklist),
             child: Text(s.label,
                 style: sans(15,
                     color: s == t.status ? AppColors.fg3 : AppColors.fg1)),
@@ -1412,12 +1436,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             Expanded(
                 child: _v5Action('Send back',
                     onTap:
-                        busy ? null : () => _setStatus(TaskStatus.inProgress))),
+                        busy ? null : () => _setStatus(TaskStatus.inProgress, sendBack: true))),
             SizedBox(width: S.s8),
             Expanded(
                 child: _v5Action('Approve',
-                    primary: true,
-                    onTap: busy ? null : () => _setStatus(TaskStatus.done))),
+                    primary: !busy && t.checklistCompletionHold == null,
+                    onTap: busy || t.checklistCompletionHold != null ? null : () => _setStatus(TaskStatus.done))),
           ]),
         ],
       ]),
@@ -1477,6 +1501,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ? Text('No brief yet.', style: sans(15, color: AppColors.fg3))
               : _Description(markdown: brief, size: 13, clamp: true),
         ),
+        TaskChecklistSection(t),
         if (_detailRows(t).isNotEmpty) ...[
           _v5Label('Details'),
           _v5Card(
@@ -1676,6 +1701,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             SizedBox(height: S.s16),
           ],
           _keyCard(_keyRows(t)),
+          TaskChecklistSection(t),
           if (!kMobile)
             if (_standsCard(t) case final stands?) ...[
               SizedBox(height: S.of(10)),
@@ -1727,7 +1753,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
-                            onTap: busy || s == t.status
+                            onTap: busy || s == t.status || (s == TaskStatus.done && t.hasChecklist)
                                 ? null
                                 : () => _setStatus(s),
                             borderRadius: BorderRadius.circular(
@@ -2098,10 +2124,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           Btn('Send back',
               small: true,
               variant: BtnVariant.secondary,
-              onTap: busy ? null : () => _setStatus(TaskStatus.todo)),
+              onTap: busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
           SizedBox(width: S.s6),
           Btn('Approve',
               small: true,
+              disabled: busy || task?.checklistCompletionHold != null,
               onTap: busy ? null : () => _setStatus(TaskStatus.done)),
         ]),
       );

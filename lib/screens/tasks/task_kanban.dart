@@ -163,7 +163,7 @@ class _TaskKanbanState extends State<TaskKanban> {
 
   static bool _accepts(_KanbanColumn column, TaskItem task) {
     final target = column.dropStatus;
-    if (target == null) return false;
+    if (target == null || (target == TaskStatus.done && task.hasChecklist)) return false;
     if (column.statuses.contains(task.status)) return false;
     return !_finished(task.status) || target == TaskStatus.todo;
   }

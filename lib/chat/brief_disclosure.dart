@@ -106,13 +106,21 @@ class QuietPillButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon,
+    this.wrapLabel = false,
   });
   final String label;
   final String? icon;
   final VoidCallback onTap;
 
+  /// Let a pill with a dynamic label grow at larger accessibility sizes.
+  final bool wrapLabel;
+
   @override
   Widget build(BuildContext context) {
+    final pillHeight = kMobile ? 32.0 : 26.0;
+    final title = Text(label,
+        style: sans(kMobile ? 13 : 12,
+            height: 1.2, weight: FontWeight.w400, color: AppColors.fg1));
     return TextButton(
       onPressed: onTap,
       style: TextButton.styleFrom(
@@ -124,8 +132,10 @@ class QuietPillButton extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
       ),
       child: Container(
-        height: kMobile ? 32 : 26,
-        padding: EdgeInsets.fromLTRB(icon == null ? 12 : 9, 0, 12, 0),
+        height: wrapLabel ? null : pillHeight,
+        constraints: wrapLabel ? BoxConstraints(minHeight: pillHeight) : null,
+        padding: EdgeInsets.symmetric(vertical: wrapLabel ? 3 : 0)
+            .add(EdgeInsets.only(left: icon == null ? 12 : 9, right: 12)),
         decoration: BoxDecoration(
           color: AppColors.surface2,
           borderRadius: BorderRadius.circular(999),
@@ -136,9 +146,7 @@ class QuietPillButton extends StatelessWidget {
             AppIcon(icon!, size: 14, color: AppColors.fg2),
             const SizedBox(width: 6),
           ],
-          Text(label,
-              style: sans(kMobile ? 13 : 12,
-                  height: 1.2, weight: FontWeight.w400, color: AppColors.fg1)),
+          if (wrapLabel) Flexible(child: title) else title,
         ]),
       ),
     );

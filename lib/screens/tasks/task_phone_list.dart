@@ -395,7 +395,9 @@ class PhoneTaskCard extends StatelessWidget {
         task.status == TaskStatus.done || task.status == TaskStatus.cancelled;
     final word = needsYouWord(task.status);
     final time = shortAgo(task.updatedAt);
+    final progress = task.checklistTotal > 0 ? '${task.checklistDone} of ${task.checklistTotal} done' : null;
     final rest = [
+      if (progress != null) progress,
       if (owner != null) owner!,
       if (showPriority && !finished) priorityWord(task.priority),
       if (time.isNotEmpty) time,
@@ -455,6 +457,7 @@ class PhoneTaskCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${task.title}, ${word ?? task.status.label}, '
+          '${progress == null ? '' : '$progress, '}'
           '${owner == null ? '' : '$owner, '}${showPriority ? '${priorityWord(task.priority)} priority' : ''}',
       excludeSemantics: true,
       child: TapDetector(

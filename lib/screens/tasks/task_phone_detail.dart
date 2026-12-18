@@ -17,6 +17,7 @@ import '../artifact_viewer.dart' show openArtifact;
 import '../session.dart' show SessionScreen;
 import 'task_phone.dart';
 import 'task_sheet_parts.dart';
+import 'task_checklist.dart';
 
 /// Push the phone task detail page (TK-01 detail): a page, not a sheet.
 Future<void> openTaskPhoneDetail(
@@ -40,6 +41,7 @@ class TaskPhoneDetail extends StatefulWidget {
 
 class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   TaskItem? task;
+  late final TaskDetailUpdates _taskUpdates;
   List<BoardEntry> log = const [];
   TaskLinks links = const TaskLinks();
   Map<String, String> titles = const {};
@@ -55,7 +57,16 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   @override
   void initState() {
     super.initState();
+    _taskUpdates = TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+      if (mounted && task != null) setState(() => task = fresh);
+    });
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _taskUpdates.dispose();
+    super.dispose();
   }
 
   Future<T?> _try<T>(Future<T> f) async {
@@ -69,7 +80,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   Future<void> _load() async {
     final c = widget.client;
     try {
-      final t = await c.getTask(widget.taskId);
+      final t = await _taskUpdates.read();
       final r = await Future.wait<Object?>([
         _try(c.taskLog(widget.taskId)),
         _try(c.taskLinks(widget.taskId)),
@@ -87,7 +98,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       if (!mounted) return;
       final agents = (r[2] as List<CoordinationAgent>?) ?? const [];
       setState(() {
-        task = t;
+        task = _taskUpdates.latest ?? t;
         log = (r[0] as List<BoardEntry>?) ?? const [];
         links = lnk;
         titles = {
@@ -134,17 +145,21 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     } catch (_) {}
   }
 
-  bool get _canComplete => const {
+  // A checklist task must be reported by its session before human review.
+  // No extra manual completion action for a contract still being worked.
+  bool get _canComplete => task?.checklistCompletionHold == null &&
+      const {
         TaskStatus.todo,
         TaskStatus.inProgress,
         TaskStatus.inReview,
       }.contains(task?.status);
 
   Future<void> _setStatus(TaskStatus to, {String? done}) async {
-    if (busy) return;
+    final before = task;
+    if (busy || before == null) return;
     setState(() => busy = true);
     try {
-      final t = await widget.client.setTaskStatus(widget.taskId, to);
+      final t = await _taskUpdates.setStatus(before, to);
       if (!mounted) return;
       setState(() => task = t);
       if (done != null) toast(context, done);
@@ -372,6 +387,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
             status: t.status,
             text: stands,
             sub: stands.toLowerCase() == word.toLowerCase() ? null : word),
+        TaskChecklistSection(t),
         if (updates.isNotEmpty) ...[
           const TaskWavyRule(),
           TaskSheetLabel('Updates', top: 22),
