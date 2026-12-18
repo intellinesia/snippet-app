@@ -7,7 +7,6 @@ import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/group_post.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
-import 'package:snippet/screens/desktop_home.dart';
 import 'package:snippet/screens/shell_card_tab_strip.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/wake_rows.dart';
@@ -77,38 +76,6 @@ void main() {
 
       expect(normal, greaterThanOrEqualTo(44));
       expect(large, greaterThan(normal * 1.5));
-      expect(t.takeException(), isNull);
-    });
-  });
-
-  testWidgets('B2 Home rows do not overflow at 200% text', (t) async {
-    await _desktop(() async {
-      final session = SessionInfo.fromJson({
-        'id': 's1',
-        'title': 'Desktop audit',
-        'agent_id': 'builder',
-        'status': 'running',
-        'running': true,
-      });
-      await t.pumpWidget(_scaled(
-        SizedBox(
-          width: 700,
-          height: 800,
-          child: DesktopHome(
-            client: _Client(),
-            sessions: [session],
-            onOpenSession: (_) {},
-            onOpenAgent: (_) {},
-            onRefresh: () {},
-            onOpenAllSessions: () {},
-          ),
-        ),
-        2,
-      ));
-      await t.pump();
-      await t.pump();
-
-      expect(find.text('Builder'), findsWidgets);
       expect(t.takeException(), isNull);
     });
   });

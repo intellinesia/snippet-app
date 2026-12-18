@@ -27,17 +27,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
 
   Widget _originTabBody(_ShellTab t,
       {required bool primary, required bool visible}) {
-    if (t.isHome) {
-      return DesktopHome(
-        key: ValueKey('body-${t.key}'),
-        client: t.client,
-        sessions: _sessions,
-        onOpenSession: (s) => _openSession(s.id, s.title, s.profile),
-        onOpenAgent: _openRightAgent,
-        onRefresh: _loadSessions,
-        onOpenAllSessions: SidebarState.showAllSessions,
-      );
-    }
     if (t.isReadout) {
       final origin = t.readoutOrigin;
       return _withChatHeader(
@@ -656,8 +645,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         // The canvas takes the inspector's place while it has content.
         rightPanel: _tabsIn(_Pane.right).isEmpty ? _sessionSidePanel() : null,
         hideRight: _activeTab != null &&
-            (_activeTab!.isHome ||
-                _activeTab!.isDraft ||
+            (_activeTab!.isDraft ||
                 (_activeTab!.isReadout && !_dockedInfo) ||
                 _activeTab!.isPrs ||
                 (_activeTab!.isBoard && _tabsIn(_Pane.right).isEmpty)),
@@ -1401,7 +1389,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             message: 'Open needs you',
             child: InkWell(
               key: const ValueKey('footer-needs-you'),
-              onTap: _openHomeTab,
+              onTap: _openNeedsYou,
               borderRadius: BorderRadius.circular(R.of(6)),
               child: Container(
                 height: 26,

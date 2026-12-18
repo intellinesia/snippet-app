@@ -86,7 +86,6 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
 
   String get _label {
     final t = widget.tab;
-    if (t.isHome) return 'Home';
     if (t.isLead) return 'Lead';
     return t.title.isEmpty ? '(untitled)' : t.title;
   }
@@ -102,7 +101,6 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
     final groupIds = tabGroupAgentIds(t);
     final hasProvider =
         widget.provider != null && providerLogoAsset(widget.provider) != null;
-    if (t.isHome) return AppIcon('home', size: 12, color: color);
     if (t.isLead) return AgentMochi('lead', size: 16);
     if (t.isPrs) return AppIcon('pull-request', size: 12, color: color);
     if (t.isBoard) return AppIcon('kanban', size: 12, color: color);
@@ -160,7 +158,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
     final closable = widget.canClose && widget.onClose != null;
     final showClose = closable && (active || _hover);
     final folder = widget.folder?.trim();
-    final tip = folder != null && folder.isNotEmpty && !t.isHome && !t.isLead
+    final tip = folder != null && folder.isNotEmpty && !t.isLead
         ? '$_label\n$folder'
         : _label;
 
@@ -405,11 +403,9 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   double _tabWidth(BuildContext context, ShellTab t) {
     final status = widget.statusForTab(t);
     final failed = status == 'failed' || status == 'error';
-    final name = t.isHome
-        ? 'Home'
-        : t.isLead
-            ? 'Lead'
-            : (t.title.isEmpty ? '(untitled)' : t.title);
+    final name = t.isLead
+        ? 'Lead'
+        : (t.title.isEmpty ? '(untitled)' : t.title);
     // A tab grows to keep its title whole beside the status word.
     final title = failed ? '$name  Failed' : name;
     final painter = TextPainter(
@@ -425,10 +421,8 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   @override
   Widget build(BuildContext context) {
-    int fixedRank(ShellTab t) => t.isHome ? 0 : 1;
-    final fixed = widget.tabs.where((t) => t.isLead || t.isHome).toList()
-      ..sort((a, b) => fixedRank(a).compareTo(fixedRank(b)));
-    final rest = widget.tabs.where((t) => !t.isLead && !t.isHome).toList();
+    final fixed = widget.tabs.where((t) => t.isLead).toList();
+    final rest = widget.tabs.where((t) => !t.isLead).toList();
     return LayoutBuilder(builder: (context, box) {
       final plusW = 28.0 + _gap;
       final moreW = 40.0 + _gap;

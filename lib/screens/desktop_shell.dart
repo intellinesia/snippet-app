@@ -63,6 +63,8 @@ import 'session.dart';
 import 'mission_board_panel.dart';
 import 'pull_requests.dart';
 import 'session_list_row.dart' show sessionNeedsYou, shellNeedsYouCount;
+import 'sessions_inbox.dart' show SessionsFilter;
+import '../crew_status.dart' show crewOwner;
 import 'artifact_viewer.dart' show SessionDeliverables;
 import 'open_threads_screen.dart';
 import 'wakes_screen.dart';
@@ -96,7 +98,6 @@ import 'shell_sidebar_host.dart';
 import 'shell_split_view.dart';
 import 'shell_status_bar.dart';
 import 'shell_welcome.dart';
-import 'desktop_home.dart';
 import 'shell_window_bar.dart';
 import 'usage.dart' show usageProviderTitle;
 import '../motion.dart';
@@ -1117,9 +1118,6 @@ class _DesktopShellState extends State<DesktopShell>
       cmd('new-session', 'plus', 'New chat', _newSessionFlow,
           shortcut: kMacOS ? '⌘ N' : 'Ctrl+N',
           keywords: const ['session', 'create', 'new']),
-      cmd('home', 'home', 'Home', _openHomeTab,
-          subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount need you' : '',
-          keywords: const ['needs you', 'working', 'today']),
       cmd('open-threads', 'list-checks', 'Open threads', _openThreadsTab,
           keywords: const ['loose ends', 'follow up', 'tracked', 'asked']),
       cmd('lead', 'layers', 'Lead',
@@ -1869,7 +1867,6 @@ class _DesktopShellState extends State<DesktopShell>
         onOpenLead: _openLeadTab,
         onOpenPalette: kMobile ? null : _openCommandPalette,
         onOpenTasks: kMobile ? null : _openTasksTab,
-        onOpenHome: kMobile ? null : _openHomeTab,
         onOpenPullRequests: kMobile ? null : _openPullRequestsTile,
         onOpenArtifacts: kMobile ? null : _openArtifactsTile,
         onOpenWakes: kMobile ? null : _openWakesTile,
@@ -1971,9 +1968,7 @@ class _DesktopShellState extends State<DesktopShell>
     }
     final reqId = _activeTab?.readout?.request?.id ?? '';
     final openGroup = reqId.startsWith('group:') ? reqId.substring(6) : null;
-    final place = _activeTab?.isHome == true
-        ? 'home'
-        : reqId == 'all-agents'
+    final place = reqId == 'all-agents'
             ? 'agents'
             : reqId == 'all-sessions'
                 ? 'sessions'

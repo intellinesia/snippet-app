@@ -521,8 +521,13 @@ class _AgentCardState extends State<AgentCard> {
         : last?.at;
     final time = kMobile ? agentRowTime(at) : agentRowAgo(at);
     // Desktop previews the thread's last message, never a presence detail.
-    var line2 =
-        kMobile ? _phoneLine(agent, crew, presence) : _lastMessageLine(agent);
+    // Desktop marks a direct ask with an amber dot and shows the ask itself,
+    // so it is visible without a Home page.
+    final asking = !kMobile &&
+        (crew?.state == CrewState.needsYou || agent.needsYou > 0);
+    var line2 = kMobile || crew?.state == CrewState.needsYou
+        ? _phoneLine(agent, crew, presence)
+        : _lastMessageLine(agent);
     final running = !needs &&
         agent.available &&
         (crew?.state == CrewState.working ||
@@ -555,6 +560,7 @@ class _AgentCardState extends State<AgentCard> {
       needs: needs,
       statusKind: statusKind,
       needsCount: agent.needsYou > 0 ? agent.needsYou : (needs ? 1 : 0),
+      asking: asking,
       unread: last?.unread ?? false,
       offlineHost: widget.offlineHost,
       expanded: widget.expanded,
@@ -602,6 +608,7 @@ class AgentRowShell extends StatefulWidget {
     this.avatarFor,
     this.statusKind,
     this.needsCount = 0,
+    this.asking = false,
     this.unread = false,
     this.offlineHost,
     this.expanded = false,
@@ -650,6 +657,9 @@ class AgentRowShell extends StatefulWidget {
   /// older callers keep their meaning.
   final AgentRowStatusKind? statusKind;
   final int needsCount;
+
+  /// Desktop: the agent has asked you something directly (amber dot).
+  final bool asking;
   final bool unread;
   final String? offlineHost;
 
@@ -790,7 +800,18 @@ class _AgentRowShellState extends State<AgentRowShell> {
 
     // Live state rides on the avatar: running is a green dot, unread a count.
     Widget? mark;
-    if (kind == AgentRowStatusKind.running) {
+    if (widget.asking && !offline) {
+      mark = Container(
+        key: const ValueKey('agent-ask-dot'),
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          color: AppColors.run,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.windowChrome, width: 2),
+        ),
+      );
+    } else if (kind == AgentRowStatusKind.running) {
       mark = Container(
         key: const ValueKey('agent-live-dot'),
         width: 9,

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_info.dart';
-import 'package:snippet/screens/desktop_home.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/tasks/task_board.dart';
 import 'package:snippet/screens/tasks/task_common.dart';
@@ -37,9 +36,6 @@ Finder get _infoTasksRow => find.descendant(
     of: find.byType(GroupInfoPanel), matching: find.text('Tasks'));
 
 Future<void> _openGroupInfo(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Home').first);
-  await settle(tester);
-  expect(find.byType(DesktopHome), findsOneWidget);
   await tester.tap(find.byKey(const ValueKey('group-row-g1')));
   await settle(tester, 8);
   expect(find.byType(GroupThreadScreen), findsOneWidget);

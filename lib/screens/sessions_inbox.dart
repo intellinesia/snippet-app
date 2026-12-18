@@ -19,6 +19,10 @@ import 'shell_nav.dart' show sessionBusy;
 
 enum SessionsFilter { all, needsYou, running, mine }
 
+/// A filter asked for from outside the page (the footer's needs-you count).
+/// The open page picks it up at once; a page opened after reads it on start.
+final ValueNotifier<SessionsFilter?> sessionsFilterRequest = ValueNotifier(null);
+
 enum _Group {
   needsYou('Needs you'),
   running('Running'),
@@ -60,15 +64,30 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   @override
   void initState() {
     super.initState();
+    _takeFilter();
+    sessionsFilterRequest.addListener(_onFilterRequest);
     unawaited(_load());
     _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
   }
 
   @override
   void dispose() {
+    sessionsFilterRequest.removeListener(_onFilterRequest);
     _poll?.cancel();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _takeFilter() {
+    final f = sessionsFilterRequest.value;
+    if (f == null) return;
+    _filter = f;
+    sessionsFilterRequest.value = null;
+  }
+
+  void _onFilterRequest() {
+    if (sessionsFilterRequest.value == null || !mounted) return;
+    setState(_takeFilter);
   }
 
   Future<void> _load() async {
@@ -613,7 +632,9 @@ void openSessionsInbox(BuildContext c,
     {required DaemonClient client,
     List<SessionInfo> initial = const [],
     required ValueChanged<SessionInfo> onOpen,
-    VoidCallback? onNewSession}) {
+    VoidCallback? onNewSession,
+    SessionsFilter? filter}) {
+  if (filter != null) sessionsFilterRequest.value = filter;
   presentScreen<void>(
     c,
     style: PanelStyle.drawer,
