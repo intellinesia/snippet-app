@@ -1,4 +1,3 @@
-import '../tool_activity.dart' show formatWorkDuration;
 import '../desk_prefs.dart' show ChatMeasure;
 import 'agent_profile_popover.dart';
 import 'dart:async';
@@ -1479,33 +1478,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           ? '${chatDayLabel(at)} \u00b7 ${_clockLabel(at)}'
           : _clockLabel(at));
 
-  /// How long the agent took between the person's message and its reply,
-  /// shown only on desktop and only for a reply that follows straight on
-  /// (under 20 minutes; a longer gap reads as a pause, not work).
-  static Duration? _workedFor(List<ThreadItem> items, int at) {
-    if (kMobile || at <= 0) return null;
-    final item = items[at];
-    final prev = items[at - 1];
-    if (item is ThreadSystemLine || prev is ThreadSystemLine) return null;
-    if (item.event.actorKind == 'human' || prev.event.actorKind != 'human') {
-      return null;
-    }
-    final a = _eventTime(prev.event), b = _eventTime(item.event);
-    if (a == null || b == null) return null;
-    final d = b.difference(a);
-    if (d < const Duration(seconds: 3) || d > const Duration(minutes: 20)) {
-      return null;
-    }
-    return d;
-  }
-
-  static Widget _workedLine(Duration d) => Padding(
-        key: const ValueKey('worked-for'),
-        padding: const EdgeInsets.fromLTRB(15, 2, 0, 6),
-        child: Text('Worked for ${formatWorkDuration(d)}',
-            style: sans(12.5, color: AppColors.fg3, tabular: true)),
-      );
-
   static String _dayLabel(DateTime t) {
     final now = DateTime.now();
     final days = DateTime(now.year, now.month, now.day)
@@ -1718,14 +1690,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,
             );
-            // Desktop: how long the agent took to answer, as a quiet line
-            // above its reply.
-            final worked = isStamp ? null : _workedFor(items, at);
-            final row = _wideCap(worked == null
-                ? message
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [_workedLine(worked), message]));
+            final row = _wideCap(message);
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -1747,7 +1712,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: UnreadDivider(count: _initialUnread ?? 1),
+                                child:
+                                    UnreadDivider(count: _initialUnread ?? 1),
                               ),
                               row,
                             ],
