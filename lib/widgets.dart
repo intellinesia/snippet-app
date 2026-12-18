@@ -905,12 +905,10 @@ class Btn extends StatelessWidget {
       BtnVariant.ghost || BtnVariant.outline => AppColors.surface2,
       _ => AppColors.fg1.withValues(alpha: 0.06),
     };
-    // Compact on desktop (mouse), roomy touch targets on mobile.
-    // 44 on mobile for BOTH variants. `small` was 34 — under Apple's 44pt and
-    // Material's 48dp floors — and it is the primary action of the agent thread
-    // composer and every dialog footer. Desktop keeps the compact 28/34 so a
-    // mouse-sized toolbar does not grow.
-    final h = small ? (kMobile ? 36.0 : 28.0) : (kMobile ? 48.0 : 28.0);
+    // Compact on desktop (mouse); desktop keeps 28 so a toolbar does not grow.
+    // Phone: the regular face is 40 inside a 48 target, like the kit's pills.
+    final h = small ? (kMobile ? 36.0 : 28.0) : (kMobile ? 40.0 : 28.0);
+    final targetPad = kMobile && !small ? 4.0 : 0.0;
     final radius = kMobile ? R.pill : (small ? R.sm : R.md);
     final child = Row(
       mainAxisSize: full ? MainAxisSize.max : MainAxisSize.min,
@@ -934,41 +932,51 @@ class Btn extends StatelessWidget {
         ],
       ],
     );
-    return Pressable(
-      enabled: !disabled && onTap != null,
-      child: Material(
-        color: bg,
+    final enabled = !disabled && onTap != null;
+    void tap() {
+      tapHaptic();
+      onTap!();
+    }
+
+    final face = Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(radius),
+      child: InkWell(
+        onTap: enabled ? tap : null,
         borderRadius: BorderRadius.circular(radius),
-        child: InkWell(
-          onTap: disabled || onTap == null
-              ? null
-              : () {
-                  tapHaptic();
-                  onTap!();
-                },
-          borderRadius: BorderRadius.circular(radius),
-          hoverColor: hover,
-          highlightColor: hover,
-          focusColor: hover,
-          child: Container(
-            constraints: BoxConstraints(minHeight: h),
-            width: full ? double.infinity : null,
-            alignment: full ? Alignment.center : null,
-            padding: EdgeInsets.symmetric(
-              horizontal: small ? S.s12 : S.s16,
-              vertical: 4,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              border:
-                  bd != null && !(kMobile && variant == BtnVariant.secondary)
-                  ? Border.all(color: bd)
-                  : null,
-            ),
-            child: child,
+        hoverColor: hover,
+        highlightColor: hover,
+        focusColor: hover,
+        child: Container(
+          constraints: BoxConstraints(minHeight: h),
+          width: full ? double.infinity : null,
+          alignment: full ? Alignment.center : null,
+          padding: EdgeInsets.symmetric(
+            horizontal: small ? S.s12 : S.s16,
+            vertical: 4,
           ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border:
+                bd != null && !(kMobile && variant == BtnVariant.secondary)
+                ? Border.all(color: bd)
+                : null,
+          ),
+          child: child,
         ),
       ),
+    );
+    return Pressable(
+      enabled: enabled,
+      child: targetPad == 0
+          ? face
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: enabled ? tap : null,
+              child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: targetPad),
+                  child: face),
+            ),
     );
   }
 }
@@ -1652,34 +1660,43 @@ class IconBtn extends StatelessWidget {
       );
       return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
     }
-    final btn = Pressable(
-      enabled: onTap != null,
-      child: Material(
-        // Selection is surface-only, matching the sidebar/rail selection
-        // language. The accent is reserved for state, not for "this is on".
-        color: active ? AppColors.surface2 : Colors.transparent,
+    void tap() {
+      tapHaptic();
+      onTap!();
+    }
+
+    // The face (fill and ink) is `size`; only the invisible hit box grows.
+    final face = Material(
+      // Selection is surface-only, matching the sidebar/rail selection
+      // language. The accent is reserved for state, not for "this is on".
+      color: active ? AppColors.surface2 : Colors.transparent,
+      borderRadius: BorderRadius.circular(R.md),
+      child: InkWell(
+        onTap: onTap == null ? null : tap,
         borderRadius: BorderRadius.circular(R.md),
-        child: InkWell(
-          onTap: onTap == null
-              ? null
-              : () {
-                  tapHaptic();
-                  onTap!();
-                },
-          borderRadius: BorderRadius.circular(R.md),
-          child: SizedBox(
-            width: rawBox,
-            height: rawBox,
-            child: Center(
-              child: AppIcon(
-                name,
-                size: iconSize,
-                color: active ? AppColors.fg1 : AppColors.fg2,
-              ),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Center(
+            child: AppIcon(
+              name,
+              size: iconSize,
+              color: active ? AppColors.fg1 : AppColors.fg2,
             ),
           ),
         ),
       ),
+    );
+    final btn = Pressable(
+      enabled: onTap != null,
+      child: rawBox == size
+          ? face
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: tap,
+              child: SizedBox(
+                  width: rawBox, height: rawBox, child: Center(child: face)),
+            ),
     );
     return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
   }
