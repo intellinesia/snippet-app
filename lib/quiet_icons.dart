@@ -116,6 +116,29 @@ const Map<String, String> quietIconAliases = {
   'globe': 'web',
 };
 
+/// Phone-only Quiet glyphs for chrome that still drew Solar's thinner
+/// strokes beside the Quiet set (the gear beside search, hollow menu dots).
+/// Desktop keeps its Solar glyphs.
+const Map<String, String> quietPhoneAliases = {
+  'settings': 'settings',
+  'gear': 'settings',
+  'more-vertical': 'morev',
+  'more-horizontal': 'more',
+  'x': 'close',
+  'close': 'close',
+  'chevron-down': 'down',
+  'chevron-up': 'up',
+  'chevron-left': 'left',
+  'edit': 'edit',
+  'pencil': 'edit',
+  'bell': 'bell',
+  'trash': 'trash',
+  'copy': 'copy',
+  'link': 'link',
+  'external-link': 'external',
+  'image': 'image',
+};
+
 /// The Quiet glyph [name] resolves to, or null when it stays on Solar.
 String? quietIconFor(String name) {
   if (quietGlyphNames.contains(name)) return name;

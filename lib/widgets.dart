@@ -638,7 +638,8 @@ class AppIcon extends StatelessWidget {
     }
     // Quiet v4 glyphs are outline-only SVGs; `filled` does not apply —
     // selected states come from plates and tonal fills, never glyph fill.
-    final quiet = quietIconFor(name);
+    final quiet =
+        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null);
     if (quiet != null) {
       final ink = color ?? AppColors.fg2;
       return SizedBox.square(
