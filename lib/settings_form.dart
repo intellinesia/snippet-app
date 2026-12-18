@@ -822,6 +822,7 @@ class SettingsHero extends StatelessWidget {
     required this.name,
     this.sub,
     this.plate = true,
+    this.onTap,
     this.onLongPress,
   });
 
@@ -829,6 +830,9 @@ class SettingsHero extends StatelessWidget {
   final String name;
   final String? sub;
   final bool plate;
+
+  /// Tapping the picture opens where it is changed.
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
   @override
@@ -839,6 +843,7 @@ class SettingsHero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         GestureDetector(
+          onTap: onTap,
           onLongPress: onLongPress,
           child: plate
               ? Container(

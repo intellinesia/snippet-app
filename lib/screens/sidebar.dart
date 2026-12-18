@@ -714,12 +714,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                 child: PhoneAgentPage(
                   agent: agent,
                   client: client,
-                  sessions: _sessions ?? const <SessionInfo>[],
                   onClose: () => widget.onAgent(null),
-                  onOpenSession: (s) =>
-                      widget.onOpenSession(s.id, s.title, s.profile),
-                  onAllSessions: () => widget.onMobileHome(MobileHome.chats),
-                  onDecide: _decideHero,
                 ),
               ),
             )
@@ -891,12 +886,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               child: PhoneAgentPage(
                 agent: agent,
                 client: client,
-                sessions: _sessions ?? const <SessionInfo>[],
                 onClose: () => widget.onAgent(null),
-                onOpenSession: (s) =>
-                    widget.onOpenSession(s.id, s.title, s.profile),
-                onAllSessions: () => widget.onMobileHome(MobileHome.chats),
-                onDecide: _decideHero,
               ),
             ),
         ]);

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'screens/agent_messaging.dart';
 import 'screens/group_messaging.dart' show openGroupThread;
-import 'screens/phone_agent_page.dart' show openPhoneAgentProfile;
+import 'screens/phone_agent_page.dart' show openPhoneAgentChat;
 
 Future<bool> openNotificationConversation(
   BuildContext context,
@@ -31,8 +31,8 @@ Future<bool> openNotificationConversation(
   for (final thread in threads) {
     if (thread.threadId == threadId && thread.peerKind == 'agent') {
       if (directViaProfile) {
-        unawaited(openPhoneAgentProfile(context, client, thread.peerId,
-            openChat: true, focusEventId: focusEventId));
+        unawaited(openPhoneAgentChat(context, client, thread.peerId,
+            focusEventId: focusEventId));
       } else {
         openAgentThread(context,
             client: client,

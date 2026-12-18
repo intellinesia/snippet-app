@@ -8,7 +8,6 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/agents_home.dart';
 import 'package:snippet/screens/mobile_home/all_agents_phone.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
-import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
@@ -287,37 +286,4 @@ void main() {
     expect(find.byType(MkFilterGroup<HomeFilter>), findsNothing);
   });
 
-  for (final w in [360.0, 393.0, 430.0]) {
-    for (final scale in [1.0, 2.0]) {
-      _spec('Profile tiles and rows at $w x $scale', (t) async {
-        addTearDown(t.view.reset);
-        await _pump(
-            t,
-            Column(children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(children: [
-                  Expanded(child: ProfileTile('chat', 'Chat', onTap: () {})),
-                  const SizedBox(width: 8),
-                  Expanded(child: ProfileTile('task', 'Tasks', onTap: () {})),
-                  const SizedBox(width: 8),
-                  Expanded(child: ProfileTile('clock', 'Wake', onTap: () {})),
-                ]),
-              ),
-              ProfileRow(
-                  'Profile', 'Quiet reviewer, 200k context and a long tail',
-                  onTap: () {}),
-            ]),
-            w,
-            scale);
-        expect(t.takeException(), isNull);
-        final tile = t.getSize(find.byType(ProfileTile).first);
-        expect(tile.width, closeTo((w - 32 - 16) / 3, 0.6));
-        expect(tile.height, greaterThanOrEqualTo(56));
-        expect(t.getSize(find.byType(ProfileRow)).height,
-            greaterThanOrEqualTo(48));
-        report.add('PROFILE w=$w s=$scale tile=$tile');
-      });
-    }
-  }
 }
