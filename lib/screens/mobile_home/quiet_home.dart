@@ -308,6 +308,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
 
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
+        create: true,
         actions: [
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),

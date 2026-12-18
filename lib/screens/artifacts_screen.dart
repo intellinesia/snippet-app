@@ -560,6 +560,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
         bottom: false,
         child: CollapsingRoot(
           title: 'Artifacts',
+          create: !canPop,
           searchBar: _searchOpen
               ? MkSearchBar(
                   controller: _phoneQ,

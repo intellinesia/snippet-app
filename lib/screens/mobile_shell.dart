@@ -10,6 +10,7 @@ import '../glass.dart' show GlassTopFrame, StatusInset;
 import '../quiet.dart';
 import '../theme.dart';
 import 'shell_models.dart';
+import 'new_menu.dart' show phoneCreate;
 import 'sidebar_mode.dart' show homeFirstTab;
 
 /// Full-screen mobile shell layout with sliding sidebar and platform back handling.
@@ -98,8 +99,15 @@ class _MobileShellState extends State<MobileShell>
   double get _exitX => widget.missionPair ? 1.0 : -1.0;
 
   @override
+  void initState() {
+    super.initState();
+    phoneCreate.value = widget.onNew;
+  }
+
+  @override
   void didUpdateWidget(MobileShell old) {
     super.didUpdateWidget(old);
+    if (old.onNew != widget.onNew) phoneCreate.value = widget.onNew;
     final was = old.chatsOpen || !old.hasActiveTab;
     if (was == _chatsVisible) return;
     final to = _chatsVisible ? 0.0 : 1.0;
@@ -121,6 +129,7 @@ class _MobileShellState extends State<MobileShell>
 
   @override
   void dispose() {
+    if (phoneCreate.value == widget.onNew) phoneCreate.value = null;
     _v.dispose();
     super.dispose();
   }
