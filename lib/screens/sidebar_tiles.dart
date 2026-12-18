@@ -17,7 +17,8 @@ Color sidebarTitleInk() {
 /// inset [kSidebarRowInset] from the column edge.
 Color sidebarSelectedPlate() => AppColors.sidebarPlate;
 
-const double kSidebarRowRadius = 16;
+/// Mac source-list rows: a small radius, not a pill.
+const double kSidebarRowRadius = 7;
 const double kSidebarRowInset = 6;
 
 Color sidebarMetaInk() => AppColors.fg3;

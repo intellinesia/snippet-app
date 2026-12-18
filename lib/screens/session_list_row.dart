@@ -685,8 +685,8 @@ class SessionListRow extends StatelessWidget {
           Text(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              // The reference's 14px regular title, grey until selected.
-              style: sans(13.5,
+              // Mac source-list size: 13px regular, grey until selected.
+              style: sans(13,
                   weight: selected ? FontWeight.w500 : null,
                   color: dim
                       ? AppColors.fg3

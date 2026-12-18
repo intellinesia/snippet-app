@@ -375,7 +375,15 @@ class _ShellSplitViewState extends State<ShellSplitView>
                 DecoratedBox(
                   key: const ValueKey('shell-sidebar-column'),
                   // One hairline on the right edge separates it from the pane.
-                  decoration: BoxDecoration(color: AppColors.windowChrome),
+                  decoration: BoxDecoration(
+                    color: AppColors.windowChrome,
+                    border: kMobile
+                        ? null
+                        : Border(
+                            right: BorderSide(
+                                color: AppColors.paneSeam,
+                                width: AppColors.hairline)),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -416,8 +424,10 @@ class _ShellSplitViewState extends State<ShellSplitView>
         ),
         Expanded(
           // The centre column is the reading surface: strip and panes on bg.
+          // The title bar and panes share the reading surface, so the
+          // window reads as one native toolbar over its content.
           child: ColoredBox(
-              color: kMobile ? Colors.transparent : AppColors.windowChrome,
+              color: kMobile ? Colors.transparent : AppColors.panelFill,
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -484,6 +494,22 @@ class _ShellSplitViewState extends State<ShellSplitView>
   /// never runs into the window edge.
   Widget _panel(Widget child) {
     if (kMobile) return child;
+    // Flush, as a native window: the panes run to the window edge under a
+    // hairline from the title bar, with no inset card or rounded outline.
+    return DecoratedBox(
+      key: const ValueKey('shell-panes'),
+      decoration: BoxDecoration(
+        color: AppColors.panelFill,
+        border: Border(
+            top: BorderSide(
+                color: AppColors.paneSeam, width: AppColors.hairline)),
+      ),
+      child: child,
+    );
+  }
+
+  // ignore: unused_element
+  Widget _insetPanel(Widget child) {
     const gutter = 8.0;
     final radius = BorderRadius.all(Radius.circular(R.of(10)));
     // The outline paints over the panes: a page with its own opaque fill

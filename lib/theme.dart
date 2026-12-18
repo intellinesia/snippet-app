@@ -1218,11 +1218,12 @@ class AppColors {
       : (_deskBlack
               ? const Color(0xFF09090A)
               : _quietDesk
-                  // Chrome sits one half-step off the pane, below the s2
-                  // hover and s3 selection; dark keeps its deeper black.
+                  // Native layout: the sidebar sits a half-step above the
+                  // reading pane, as a Mac source list does, still below
+                  // the s2 hover and s3 selection.
                   ? (_quietDeskLight
-                      ? const Color(0xFFF5F5F2)
-                      : const Color(0xFF0B0B0A))
+                      ? const Color(0xFFF0F0EC)
+                      : const Color(0xFF181817))
                   : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
   /// Selected row plate: s3 is reserved for selection (and focus), so it

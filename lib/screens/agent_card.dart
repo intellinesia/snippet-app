@@ -842,9 +842,9 @@ class _AgentRowShellState extends State<AgentRowShell> {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: sans(13.5,
+              style: sans(kMobile ? 13.5 : 13,
                   weight: widget.unread ? FontWeight.w600 : FontWeight.w500,
-                  height: compact ? 18 / 13.5 : 16 / 13.5,
+                  height: compact ? 18 / 13 : 16 / 13,
                   color: nameColor)),
         ),
         if (compact && widget.unread) ...[
