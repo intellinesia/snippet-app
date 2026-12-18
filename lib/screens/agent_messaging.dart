@@ -1906,6 +1906,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           wrapText: (child) => ChatBubble(
               mine: mine,
               tail: tail,
+              first: head,
               hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
               child: child),
         );
@@ -2068,6 +2069,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                       wrapText: (child) => ChatBubble(
                           mine: false,
                           tail: tail,
+                          first: head,
                           hug: child is ChatPieceText
                               ? chatHugText(child.text)
                               : hugBody,
@@ -2095,7 +2097,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     mine: mine,
                     quote: quotedLine,
                     wrapText: (child) =>
-                        ChatBubble(mine: mine, tail: tail, child: child),
+                        ChatBubble(
+                            mine: mine, tail: tail, first: head, child: child),
                   ),
                 ),
                 chips,

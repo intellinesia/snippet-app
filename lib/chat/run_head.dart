@@ -48,14 +48,15 @@ class SoftBubble extends StatelessWidget {
   /// The agent's bubble: surface 2, so it lifts off the chat column.
   static Color get agentFill => AppColors.surface2;
 
-  /// Rounded all round, as in a messaging app: a run reads as one stack
-  /// from the gaps between bubbles, not from tucked corners.
+  /// A run of messages from one sender reads as one bubble: the corners
+  /// where two bubbles of the run meet, on the sender's side, go nearly
+  /// square, and only a hairline separates them.
   static BorderRadius radius({
     required bool mine,
     bool first = true,
     bool last = true,
   }) =>
-      BorderRadius.circular(18);
+      runRadius(mine: mine, first: first, last: last, round: 18);
 
   /// The widest an agent bubble grows: a readable line, not the column.
   static const double agentMax = 620;
@@ -74,7 +75,7 @@ class SoftBubble extends StatelessWidget {
                   ? box.maxWidth.clamp(0.0, agentMax).toDouble()
                   : agentMax);
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+        padding: EdgeInsets.only(top: first ? 2 : 0, bottom: last ? 2 : 0),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: cap),
           child: Container(
