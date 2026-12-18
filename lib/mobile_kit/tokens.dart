@@ -159,9 +159,9 @@ TextStyle mkMonoSub({Color? color}) =>
 TextStyle mkTime() =>
     sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
 
-/// Asks and questions read as prose: Geist 500 at 18.5.
+/// Asks and questions read as prose: the UI face at 18.5.
 TextStyle mkAskProse({double size = 18.5}) => TextStyle(
-      fontFamily: 'Geist',
+      fontFamily: kSansFamily,
       fontSize: size,
       fontWeight: weightFor(FontWeight.w500),
       height: 1.38,

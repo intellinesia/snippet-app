@@ -748,8 +748,14 @@ class ThemeManager extends ChangeNotifier {
   static const defaultTheme = 'quiet';
   static const defaultFont = 'Inter';
 
-  /// Phones default to Geist, the face of the mobile design language.
-  static String get platformFont => kMobile ? 'Geist' : defaultFont;
+  /// Phones and desktop both default to Inter. Phones moved from Geist:
+  /// Inter's taller lowercase reads better at chat sizes and sits closest
+  /// to the iPhone's own face.
+  static String get platformFont => defaultFont;
+
+  /// Set once a phone has moved off the old Geist default, so a later
+  /// choice of Geist in settings is kept.
+  static const _phoneInterKey = 'phone_font_inter_v1';
   static const defaultMonoFont = 'GeistMono';
   static const _accentPrefsKey = 'accent_name';
   static const _fontPrefsKey = 'ui_font_family';
@@ -929,8 +935,20 @@ class ThemeManager extends ChangeNotifier {
           final cached =
               ResolvedTheme.fromJson(decoded, fallbackPreset: _quiet);
           if (!_retiredThemes.contains(cached.id)) {
-            _resolved = cached;
-            _activeId = cached.id;
+            var restored = cached;
+            if (kMobile && p.getBool(_phoneInterKey) != true) {
+              // The cached theme carries the old phone default; move it to
+              // Inter once.
+              if (restored.type.uiFont == 'Geist' && savedFont == null) {
+                restored = restored.copyWith(
+                    type: restored.type.copyWith(uiFont: platformFont));
+                await p.setString(
+                    activeJsonPrefsKey, jsonEncode(restored.toJson()));
+              }
+              await p.setBool(_phoneInterKey, true);
+            }
+            _resolved = restored;
+            _activeId = restored.id;
             syncMacWindowAppearance();
             notifyListeners();
             return;
@@ -1623,8 +1641,14 @@ FontWeight weightFor(FontWeight w) {
 
 /// Text keeps the face's own spacing; only titles from 20px tighten, to -2%
 /// at 28px.
-double _tracking(double size) =>
-    size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
+double _tracking(double size) {
+  // Phones in Inter follow Inter's own dynamic metrics: a hair looser at
+  // caption sizes, progressively tighter as the text grows.
+  if (kMobile && kSansFamily == 'Inter') {
+    return size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
+  }
+  return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
+}
 
 TextStyle sans(double size,
         {FontWeight? weight,
