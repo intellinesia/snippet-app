@@ -1769,7 +1769,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (!kMobile && !widget.docked && tabRoot) {
       // The hero is this page's head: the group's avatar, name and Rename.
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

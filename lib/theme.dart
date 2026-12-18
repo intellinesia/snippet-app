@@ -1157,8 +1157,13 @@ class AppColors {
 
   /// Behind the desktop Settings dialog: deep enough that the dialog reads
   /// as the only thing on screen. The backdrop is also blurred.
-  static Color get settingsScrim =>
-      _light ? const Color(0x4D000000) : const Color(0xA6000000);
+  /// Desktop dialogs sit on the page with no dimming; their own shadow
+  /// lifts them. Phones keep a scrim under sheets.
+  static const Color _noScrim = Color(0x00000000);
+
+  static Color get settingsScrim => !kMobile
+      ? _noScrim
+      : (_light ? const Color(0x4D000000) : const Color(0xA6000000));
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1192,8 +1197,9 @@ class AppColors {
   static const Color _deskLightScrim = Color(0x33000000);
 
   // Spec: dark rgba(0,0,0,0.58); light rgba(20,20,18,0.36) so paper stays warm.
-  static Color get scrim =>
-      ThemeManager.instance.resolved.translucency.scrim == 0.6 && _light
+  static Color get scrim => !kMobile
+      ? _noScrim
+      : ThemeManager.instance.resolved.translucency.scrim == 0.6 && _light
           ? (kMobile ? const Color(0x5C141412) : _deskLightScrim)
           : const Color(0xFF000000).withValues(
               alpha: ThemeManager.instance.resolved.translucency.scrim == 0.6
@@ -1239,8 +1245,9 @@ class AppColors {
       ];
 
   /// Behind every centred desktop dialog, Settings included.
-  static Color get modalScrim => !kMobile &&
-          _light &&
+  static Color get modalScrim => !kMobile
+      ? _noScrim
+      : _light &&
           ThemeManager.instance.resolved.translucency.modalScrim == 0.38
       ? _deskLightScrim
       : const Color(0xFF000000).withValues(
