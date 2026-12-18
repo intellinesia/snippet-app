@@ -646,8 +646,11 @@ class PanelGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = children.length;
     final radius = BorderRadius.circular(R.lg);
+    // Desktop gives the cards room from the panel's edges: 20, so they line
+    // up under the 24 inset of the header and captions.
+    final side = kMobile ? 12.0 : 20.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, top, 12, 12),
+      padding: EdgeInsets.fromLTRB(side, top, side, 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: AppColors.surface1,
