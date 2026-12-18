@@ -31,6 +31,7 @@ import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 import '../clock.dart';
+import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -802,6 +803,8 @@ class _TaskThreadCard extends StatefulWidget {
 class _TaskThreadCardState extends State<_TaskThreadCard> {
   Future<TaskItem?>? _future;
   TaskItem? _task;
+  TaskDetailUpdates? _reviewUpdates;
+  int _request = 0;
   bool _loaded = false;
   bool _busy = false;
   String? _error;
@@ -817,24 +820,50 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.taskId != widget.taskId ||
         oldWidget.client != widget.client) {
+      _reviewUpdates?.dispose();
+      _reviewUpdates = null;
+      _task = null;
+      _loaded = false;
+      _busy = false;
+      _error = null;
       _future = _load();
     }
   }
 
   Future<TaskItem?> _load({bool force = false}) async {
+    final request = ++_request;
     final t = await _TaskCardCache.fetch(
       context,
       widget.client,
       widget.taskId,
       force: force,
     );
-    if (mounted) {
-      setState(() {
-        _task = t;
-        _loaded = true;
-      });
-    }
+    if (mounted && request == _request) _apply(t);
     return t;
+  }
+
+  void _apply(TaskItem? t) {
+    setState(() {
+      _task = t;
+      _loaded = true;
+    });
+    // Only open review cards need a live snapshot. Resolved tasks in a long
+    // chat don't create subscriptions or repeatedly fetch historical tasks.
+    if (t?.status != TaskStatus.inReview) {
+      _reviewUpdates?.dispose();
+      _reviewUpdates = null;
+      return;
+    }
+    _reviewUpdates ??= TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+      _TaskCardCache.put(context, widget.taskId, fresh);
+      _apply(fresh);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reviewUpdates?.dispose();
+    super.dispose();
   }
 
   static String _headerLabel(TaskItem task) {
@@ -858,10 +887,11 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   }
 
   Future<void> _submitVerdict(
-    String verdict, [
+    String verdict, TaskItem seen, [
     List<String> findings = const [],
   ]) async {
-    if (_busy) return;
+    if (_busy || seen.id != widget.taskId) return;
+    if (verdict == 'approve' && seen.checklistCompletionHold != null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -871,6 +901,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
         widget.taskId,
         verdict,
         findings,
+        seen.hasChecklist ? seen.checklist.revision : null,
       );
       if (!mounted) return;
       final current = _task;
@@ -905,15 +936,11 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   }
 
   Future<void> _promptSendBack() async {
-    if (_busy) return;
-    final finding = await showAppSheet<String>(
-      context,
-      title: 'Send back',
-      maxWidth: 500,
-      child: const _SendBackSheet(),
-    );
+    final seen = _task;
+    if (_busy || seen == null) return;
+    final finding = await promptTaskReviewFinding(context);
     if (!mounted || finding == null || finding.trim().isEmpty) return;
-    await _submitVerdict('changes', [finding.trim()]);
+    await _submitVerdict('changes', seen, [finding.trim()]);
   }
 
   Widget _fallbackBubble(BuildContext context) {
@@ -958,6 +985,8 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (inReview && task.hasChecklist)
+                  TaskChecklistSection(task, compact: true),
                 if (inReview)
                   !kMobile
                       ? Row(
@@ -970,7 +999,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
                             AskButton('Approve',
                                 variant: AskButtonVariant.primary,
                                 busy: _busy,
-                                onTap: () => _submitVerdict('approve')),
+                                onTap: _busy || task.checklistCompletionHold != null ? null : () => _submitVerdict('approve', task)),
                           ],
                         )
                       : Row(
@@ -979,8 +1008,8 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
                               child: _chatPill(
                                 label: 'Accept',
                                 primary: true,
-                                disabled: _busy,
-                                onTap: () => _submitVerdict('approve'),
+                                disabled: _busy || task.checklistCompletionHold != null,
+                                onTap: () => _submitVerdict('approve', task),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1006,6 +1035,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
     );
   }
 }
+
+Future<String?> promptTaskReviewFinding(BuildContext context) => showAppSheet<String>(
+      context, title: 'Send back', maxWidth: 500, child: const _SendBackSheet());
 
 class _SendBackSheet extends StatefulWidget {
   const _SendBackSheet();

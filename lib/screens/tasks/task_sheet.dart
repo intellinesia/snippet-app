@@ -16,6 +16,8 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../session.dart' show SessionScreen;
 import 'task_detail_screen.dart';
+import 'task_checklist.dart';
+import '../agent_thread_cards.dart' show promptTaskReviewFinding;
 import '../../tap_detector.dart';
 
 /// The phone's task detail: a tall sheet with the summary, what the agent did,
@@ -61,6 +63,7 @@ class TaskSheet extends StatefulWidget {
 
 class _TaskSheetState extends State<TaskSheet> {
   TaskItem? task;
+  late final TaskDetailUpdates _taskUpdates;
   List<BoardEntry> log = const [];
   List<TaskTurn> turns = const [];
   String agent = '';
@@ -73,7 +76,16 @@ class _TaskSheetState extends State<TaskSheet> {
   @override
   void initState() {
     super.initState();
+    _taskUpdates = TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+      if (mounted && task != null) setState(() => task = fresh);
+    });
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _taskUpdates.dispose();
+    super.dispose();
   }
 
   Future<T?> _try<T>(Future<T> f) async {
@@ -87,7 +99,7 @@ class _TaskSheetState extends State<TaskSheet> {
   Future<void> _load() async {
     final c = widget.client;
     try {
-      final t = await c.getTask(widget.taskId);
+      final t = await _taskUpdates.read();
       final results = await Future.wait<Object?>([
         _try(c.taskLog(widget.taskId)),
         _try(c.taskTurns(widget.taskId)),
@@ -102,7 +114,7 @@ class _TaskSheetState extends State<TaskSheet> {
       final s = sessions.where((s) => s.id == t.sessionId).firstOrNull;
       final parts = (s?.projectFolder ?? '').split('/').where((p) => p.isNotEmpty);
       setState(() {
-        task = t;
+        task = _taskUpdates.latest ?? t;
         log = (results[0] as List<BoardEntry>?) ?? const [];
         turns = (results[1] as List<TaskTurn>?) ?? const [];
         agent = named != null && named.displayName.trim().isNotEmpty
@@ -125,10 +137,16 @@ class _TaskSheetState extends State<TaskSheet> {
   }
 
   Future<void> _verdict(TaskStatus to) async {
-    if (busy) return;
+    final before = task;
+    if (busy || before == null) return;
+    String? finding;
+    if (to == TaskStatus.inProgress && before.hasChecklist) {
+      finding = (await promptTaskReviewFinding(context))?.trim();
+      if (!mounted || finding == null || finding.isEmpty) return;
+    }
     setState(() => busy = true);
     try {
-      await widget.client.setTaskStatus(widget.taskId, to);
+      await _taskUpdates.setStatus(before, to, finding: finding);
       if (!mounted) return;
       await _load();
     } catch (e) {
@@ -286,6 +304,10 @@ class _TaskSheetState extends State<TaskSheet> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Text(meta, style: sans(14, color: AppColors.fg3)),
         ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: TaskChecklistSection(t),
+      ),
       _Wave(),
       _h2('Decisions and updates', 26),
       if (entries.isEmpty)
@@ -327,7 +349,7 @@ class _TaskSheetState extends State<TaskSheet> {
               child: Btn('Approve',
                   key: const ValueKey('task-sheet-approve'),
                   full: true,
-                  disabled: busy,
+                  disabled: busy || t.checklistCompletionHold != null,
                   onTap: () => _verdict(TaskStatus.done)),
             ),
           ]),

@@ -220,6 +220,13 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                       weight: widget.selected ? W.label : W.body,
                       color: finished ? AppColors.fg3 : taskTitleInk)),
             ),
+            if (t.checklistTotal > 0)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6),
+                child: Text('${t.checklistDone}/${t.checklistTotal}',
+                    semanticsLabel: '${t.checklistDone} of ${t.checklistTotal} checklist items done',
+                    style: sans(12, color: AppColors.fg2)),
+              ),
             if (agent.isNotEmpty) ...[
               const SizedBox(width: 10),
               AgentMochi(agent, size: rowAvatarSize(32)),

@@ -110,7 +110,8 @@ class _TaskListViewState extends State<TaskListView> {
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
-                value: s, label: s.label, selected: s == current),
+                value: s, label: s.label, selected: s == current,
+                enabled: s != TaskStatus.done || !tasks.any((t) => t.hasChecklist)),
         ]);
     if (picked == null || !mounted) return;
     try {

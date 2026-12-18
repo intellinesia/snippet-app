@@ -2243,6 +2243,63 @@ class TaskTurn {
             (j['commits'] as List?)?.whereType<String>().toList() ?? const [];
 }
 
+/// The desk defines the checklist; only the assigned session reports progress.
+enum ChecklistStatus {
+  pending('Not started'),
+  inProgress('In progress'),
+  blocked('Blocked'),
+  done('Done'),
+  unknown('Status unavailable');
+
+  const ChecklistStatus(this.label);
+  final String label;
+
+  static ChecklistStatus parse(Object? value) => switch (value) {
+        'pending' => pending,
+        'in_progress' => inProgress,
+        'blocked' => blocked,
+        'done' => done,
+        _ => unknown,
+      };
+}
+
+class TaskChecklistItem {
+  const TaskChecklistItem(this.id, this.text, this.status,
+      {this.note, this.updatedAt, this.removed = false});
+
+  final String id;
+  final String text;
+  final ChecklistStatus status;
+  final String? note;
+  final String? updatedAt;
+  final bool removed;
+}
+
+class TaskChecklist {
+  const TaskChecklist({this.revision = 0, this.items = const []});
+  final int revision;
+  final List<TaskChecklistItem> items;
+
+  Iterable<TaskChecklistItem> get current => items.where((i) => !i.removed);
+  int get doneCount => current.where((i) => i.status == ChecklistStatus.done).length;
+
+  static TaskChecklist parse(Object? raw) {
+    // Summary projections and older daemons omit the checklist altogether.
+    if (raw is! Map || raw['items'] is! List) return const TaskChecklist();
+    final items = <TaskChecklistItem>[];
+    for (final row in (raw['items'] as List).whereType<Map>()) {
+      final id = _optText(row['id']), text = _optText(row['text']);
+      if (id == null || text == null) continue;
+      items.add(TaskChecklistItem(id, text, ChecklistStatus.parse(row['status']),
+          note: _optText(row['note']), updatedAt: _optText(row['updated_at']),
+          removed: row['removed'] == true));
+    }
+    return TaskChecklist(
+        revision: raw['revision'] is int ? raw['revision'] as int : 0,
+        items: List.unmodifiable(items));
+  }
+}
+
 class TaskItem {
   final String id;
   final String title;
@@ -2266,6 +2323,22 @@ class TaskItem {
   final String? currentStep;
   final String? supersededBy;
 
+  final TaskChecklist checklist;
+  final int? _summaryDone, _summaryTotal;
+
+  bool get hasChecklist => checklist.items.isNotEmpty ||
+      checklist.revision > 0 || _summaryTotal != null;
+  int get checklistDone => _summaryDone ?? checklist.doneCount;
+  int get checklistTotal => _summaryTotal ?? checklist.current.length;
+  String? get checklistCompletionHold {
+    if (!hasChecklist || status.isTerminal) return null;
+    final open = checklistTotal - checklistDone;
+    if (open > 0) {
+      return open == 1 ? '1 checklist item still open' : '$open checklist items still open';
+    }
+    return status == TaskStatus.inReview ? null : 'Waiting for the session’s report';
+  }
+
   TaskItem.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String? ?? '',
         title = j['title'] as String? ?? '',
@@ -2283,7 +2356,10 @@ class TaskItem {
         statusReason = _optText(j['status_reason']),
         waitingOn = _textList(j['waiting_on']),
         currentStep = _optText(j['current_step']),
-        supersededBy = _optText(j['superseded_by']);
+        supersededBy = _optText(j['superseded_by']),
+        checklist = TaskChecklist.parse(j['checklist']),
+        _summaryDone = _checklistCount(j, 'done'),
+        _summaryTotal = _checklistCount(j, 'total');
 
   /// This task in another column, for showing a move before the daemon
   /// confirms it.
@@ -2306,7 +2382,17 @@ class TaskItem {
         statusReason = t.statusReason,
         waitingOn = t.waitingOn,
         currentStep = t.currentStep,
-        supersededBy = t.supersededBy;
+        supersededBy = t.supersededBy,
+        checklist = t.checklist,
+        _summaryDone = t._summaryDone,
+        _summaryTotal = t._summaryTotal;
+
+  static int? _checklistCount(Map<String, dynamic> task, String key) {
+    // A detail response is authoritative if it contains both shapes.
+    if (task['checklist'] is Map) return null;
+    final summary = task['checklist_summary'];
+    return summary is Map && summary[key] is int ? summary[key] as int : null;
+  }
 }
 
 String? _optText(dynamic v) {

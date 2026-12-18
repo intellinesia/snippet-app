@@ -1,0 +1,230 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../api.dart';
+import '../../models.dart';
+import '../../platform.dart';
+import '../../swr.dart';
+import '../../theme.dart';
+import 'task_rows.dart' show TaskStatusIcon;
+import 'task_sheet_parts.dart' show taskWhen;
+
+/// Subscribe before the initial detail GET so a desk edit during screen load
+/// is not lost. A frame invalidates this task; it never supplies item state.
+class TaskDetailUpdates {
+  TaskDetailUpdates(this.client, this.taskId, this.onChanged) {
+    _live = Revalidator(
+      client: client,
+      on: (frame) {
+        if (frame['kind'] != 'coordination_event') return false;
+        final event = frame['event'];
+        if (event is! Map ||
+            !const {
+              'task.checklist_updated',
+              'task.reported',
+              'task.in_review',
+              'task.report_superseded',
+              'task.review_findings',
+              'task.verdict',
+            }.contains(event['event_type'])) {
+          return false;
+        }
+        final payload = event['payload'];
+        return payload is Map && payload['task_id'] == taskId;
+      },
+      onRevalidate: ({required bool force}) => unawaited(_refresh()),
+    );
+  }
+
+  final DaemonClient client;
+  final String taskId;
+  final ValueChanged<TaskItem> onChanged;
+  late final Revalidator _live;
+  bool _disposed = false;
+  int _requested = 0;
+  int _applied = 0;
+  TaskItem? latest;
+
+  Future<TaskItem> read() async {
+    final request = ++_requested;
+    final task = await client.getTask(taskId);
+    if (request > _applied) {
+      _applied = request;
+      latest = task;
+    }
+    return latest!;
+  }
+
+  /// A tracked task can only be approved through the explicit review route.
+  /// Generic status responses may omit the full checklist: re-read the task.
+  Future<TaskItem> setStatus(TaskItem before, TaskStatus to,
+      {String? finding}) async {
+    if (!before.hasChecklist) return client.setTaskStatus(taskId, to);
+    final TaskStatus confirmed;
+    if (to == TaskStatus.done) {
+      final hold = before.checklistCompletionHold;
+      if (hold != null) throw StateError(hold);
+      confirmed = await _verdict(before, 'approve', const []);
+    } else if (finding != null) {
+      confirmed = await _verdict(before, 'changes', [finding]);
+    } else {
+      confirmed = (await client.setTaskStatus(taskId, to)).status;
+    }
+    try {
+      return await read();
+    } catch (_) {
+      // The mutation succeeded. Don't turn a failed follow-up GET into a
+      // misleading retry; keep the last known contract until reconnect.
+      return (latest ?? before).movedTo(confirmed);
+    }
+  }
+
+  Future<TaskStatus> _verdict(
+      TaskItem seen, String verdict, List<String> findings) async {
+    try {
+      return await client.submitTaskVerdict(
+          taskId, verdict, findings, seen.checklist.revision);
+    } on TaskVerdictConflict {
+      await _refresh(); // Show the changed contract; never automatically re-submit.
+      rethrow;
+    }
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final t = await read();
+      if (!_disposed) onChanged(t);
+    } catch (_) {
+      // Keep the last good detail on a transient disconnect. Revalidator
+      // fetches again on reconnect and resume.
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _live.dispose();
+  }
+}
+
+/// A read-only view, never an alternative way to check off session work.
+class TaskChecklistSection extends StatefulWidget {
+  const TaskChecklistSection(this.task, {this.compact = false, super.key});
+  final bool compact;
+  final TaskItem task;
+
+  @override
+  State<TaskChecklistSection> createState() => _TaskChecklistSectionState();
+}
+
+class _TaskChecklistSectionState extends State<TaskChecklistSection> {
+  bool _history = false;
+  bool _showAll = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final contract = widget.task.checklist;
+    if (contract.items.isEmpty) return const SizedBox.shrink();
+    final current = contract.current.toList();
+    final removed = contract.items.where((i) => i.removed).toList();
+    final count = current.isEmpty
+        ? 'No remaining items'
+        : '${contract.doneCount} of ${current.length} done';
+    final folded = widget.compact && current.length > 3;
+    final visible = folded && !_showAll ? current.take(2) : current;
+    final hold = widget.task.status == TaskStatus.inReview ||
+            (current.isNotEmpty && contract.doneCount == current.length)
+        ? widget.task.checklistCompletionHold
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 3,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Checklist',
+                    style: sans(kMobile ? 15 : 14,
+                        weight: W.label, color: AppColors.fg1)),
+                Text(count,
+                    style: sans(kMobile ? 14 : 12.5, color: AppColors.fg2)),
+              ],
+            ),
+          ),
+          if (hold != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(hold,
+                  style: sans(kMobile ? 14 : 12.5, color: AppColors.fg2)),
+            ),
+          const SizedBox(height: 6),
+          for (final item in visible) _row(item),
+          if (folded)
+            TextButton(
+              onPressed: () => setState(() => _showAll = !_showAll),
+              child: Text(_showAll
+                  ? 'Show fewer items'
+                  : 'Show all ${current.length} items'),
+            ),
+          if (removed.isNotEmpty)
+            TextButton(
+              onPressed: () => setState(() => _history = !_history),
+              child: Text(_history
+                  ? 'Hide removed items'
+                  : 'Show ${removed.length} removed ${removed.length == 1 ? 'item' : 'items'}'),
+            ),
+          if (_history)
+            for (final item in removed) _row(item),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(TaskChecklistItem item) {
+    final mark = item.removed
+        ? TaskStatus.cancelled
+        : switch (item.status) {
+            ChecklistStatus.pending ||
+            ChecklistStatus.unknown =>
+              TaskStatus.todo,
+            ChecklistStatus.inProgress => TaskStatus.inProgress,
+            ChecklistStatus.blocked => TaskStatus.blocked,
+            ChecklistStatus.done => TaskStatus.done,
+          };
+    final when = item.updatedAt == null ? '' : taskWhen(item.updatedAt!);
+    return MergeSemantics(
+      key: ValueKey(item.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: ExcludeSemantics(child: TaskStatusIcon(mark, size: 14)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.text,
+                  style: sans(kMobile ? 15 : 14, color: AppColors.fg1)),
+              Text(
+                  [
+                    item.removed ? 'Removed' : item.status.label,
+                    if (when.isNotEmpty) 'Updated $when',
+                  ].join(' · '),
+                  style: sans(kMobile ? 13 : 12, color: AppColors.fg2)),
+              if (item.note case final note?)
+                Text(note,
+                    style: sans(kMobile ? 14 : 13, color: AppColors.fg2)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}

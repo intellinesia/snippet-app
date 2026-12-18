@@ -39,7 +39,8 @@ CoordinationEvent _ev(
     });
 
 class _VerdictCall {
-  _VerdictCall(this.taskId, this.verdict, this.findings);
+  _VerdictCall(this.taskId, this.verdict, this.findings, this.revision);
+  final int? revision;
   final String taskId;
   final String verdict;
   final List<String> findings;
@@ -112,8 +113,9 @@ class _Client extends DaemonClient {
     String taskId,
     String verdict, [
     List<String> findings = const [],
+    int? checklistRevision,
   ]) async {
-    verdicts.add(_VerdictCall(taskId, verdict, findings));
+    verdicts.add(_VerdictCall(taskId, verdict, findings, checklistRevision));
     final err = verdictError;
     if (err != null) throw err;
     final next =
@@ -430,6 +432,10 @@ void main() {
     final task = TaskItem.fromJson({
       'id': 't-101',
       'title': 'Refine onboarding copy',
+      'checklist': {
+        'revision': 9,
+        'items': [{'id': 'copy', 'text': 'Edit copy', 'status': 'done'}],
+      },
       'status': 'in_review',
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -448,6 +454,28 @@ void main() {
     await t.tap(find.text('Send back'));
     await t.pumpAndSettle();
 
+    // A desk edit arrives while the review sheet is open: the card reloads,
+    // but the proposed verdict must still refer to the reviewer's snapshot.
+    client.tasksMap['t-101'] = TaskItem.fromJson({
+      'id': 't-101',
+      'title': 'Refine onboarding copy',
+      'status': 'in_review',
+      'checklist': {
+        'revision': 10,
+        'items': [{'id': 'extra', 'text': 'Check links', 'status': 'pending'}],
+      }
+    });
+    client.deviceEvents.add({
+      'kind': 'coordination_event',
+      'event': {
+        'event_type': 'task.checklist_updated',
+        'payload': {'task_id': 't-101'},
+      }
+    });
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 350));
+    await t.pump();
+    expect(find.text('Check links'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, 'Fix typo in paragraph 2');
     await t.pump();
     await t.tap(find.text('Send back').last);
@@ -456,6 +484,7 @@ void main() {
     expect(client.verdicts, hasLength(1));
     expect(client.verdicts.single.verdict, 'changes');
     expect(client.verdicts.single.findings, ['Fix typo in paragraph 2']);
+    expect(client.verdicts.single.revision, 9);
     expect(find.text('task `t-101` is done, not in_review'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
