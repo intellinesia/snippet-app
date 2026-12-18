@@ -997,9 +997,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           : (e.eventId.isNotEmpty ? e.eventId : 'seq-${e.sequence}'));
 
   bool _onScroll(ScrollNotification n) {
-    _bottom.handleScroll(n, _scroll);
+    // The floating jump button shows only while scrolled up.
+    if (_bottom.handleScroll(n, _scroll) && mounted) {
+      if (_bottom.stickToBottom) _unreadBelow = false;
+      setState(() {});
+    }
     return false;
   }
+
+  /// Unread messages wait below the reader: the jump button carries a dot.
+  late bool _unreadBelow = _startsUnread;
+  bool get _startsUnread => (_initialUnread ?? 0) > 0;
 
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
@@ -1012,6 +1020,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   }
 
   // The transcript is reversed, so the newest message is offset 0.
+  void _jumpToLatest() {
+    _bottom.stickToBottom = true;
+    _unreadBelow = false;
+    setState(() {});
+    _jumpToBottom();
+  }
+
   void _jumpToBottom({bool animated = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1306,6 +1321,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             right: 0,
                             top: 0,
                             child: _header(),
+                          ),
+                        if (_view == AgentView.thread)
+                          Positioned(
+                            right: kMobile ? 12 : 16,
+                            bottom: kMobile ? 8 : 12,
+                            child: JumpToLatest(
+                              visible: !_bottom.stickToBottom,
+                              unread: _unreadBelow,
+                              onTap: _jumpToLatest,
+                            ),
                           ),
                       ],
                     ),
@@ -1687,9 +1712,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: UnreadDivider(
-                                    count: _initialUnread ?? 1,
-                                    onJump: () => _jumpToBottom()),
+                                child: UnreadDivider(count: _initialUnread ?? 1),
                               ),
                               row,
                             ],
@@ -2493,7 +2516,8 @@ void openAgentThread(
           focusEventId: focusEventId,
           onClose: () => Navigator.pop(context),
         );
-    Navigator.of(context).push<void>(AppPageRoute<void>(builder: page));
+    Navigator.of(context)
+        .push<void>(AppPageRoute<void>(grow: true, builder: page));
     return;
   }
   presentScreen(

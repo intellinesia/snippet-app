@@ -234,7 +234,8 @@ Future<void> openGroupThread(
           focusEventId: focusEventId,
           onClose: () => Navigator.pop(context),
         );
-    await Navigator.of(context).push<void>(AppPageRoute<void>(builder: page));
+    await Navigator.of(context)
+        .push<void>(AppPageRoute<void>(grow: true, builder: page));
     return;
   }
   void Function()? reloadGroup;
@@ -1399,12 +1400,27 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   }
 
   bool _onScroll(ScrollNotification n) {
-    _bottom.handleScroll(n, _scroll);
+    // The floating jump button shows only while scrolled up.
+    if (_bottom.handleScroll(n, _scroll) && mounted) {
+      if (_bottom.stickToBottom) _unreadBelow = false;
+      setState(() {});
+    }
     return false;
   }
 
+  /// Unread messages wait below the reader: the jump button carries a dot.
+  late bool _unreadBelow = _startsUnread;
+  bool get _startsUnread => widget.group.unread > 0;
+
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
+
+  void _jumpToLatest() {
+    _bottom.stickToBottom = true;
+    _unreadBelow = false;
+    setState(() {});
+    _jumpToBottom();
+  }
 
   void _jumpToBottom({bool animated = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1545,6 +1561,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                           right: 0,
                           child: _header(),
                         ),
+                      Positioned(
+                        right: kMobile ? 12 : 16,
+                        bottom: kMobile ? 8 : 12,
+                        child: JumpToLatest(
+                          visible: !_bottom.stickToBottom,
+                          unread: _unreadBelow,
+                          onTap: _jumpToLatest,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1899,9 +1924,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
-                            child: UnreadDivider(
-                                count: widget.group.unread,
-                                onJump: () => _jumpToBottom()),
+                            child: UnreadDivider(count: widget.group.unread),
                           ),
                           item,
                         ],
