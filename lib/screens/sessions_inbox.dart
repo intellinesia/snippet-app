@@ -11,10 +11,9 @@ import '../platform.dart';
 import '../shell_panel.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../widgets.dart'
-    show AppIcon, HeaderAction, ShellPanelRoot;
+import '../widgets.dart' show AppIcon, HeaderAction, ShellPanelRoot;
 import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
-import 'session_list_row.dart' show sessionNeedsYou, projectLabel;
+import 'session_list_row.dart' show sessionNeedsYou, projectLabel, compactCount;
 import 'session_status_mark.dart';
 import 'shell_nav.dart' show sessionBusy;
 
@@ -299,12 +298,14 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 80),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(switch (_filter) {
-              SessionsFilter.needsYou => 'Nothing needs you right now',
-              SessionsFilter.running => 'Nothing is running right now',
-              SessionsFilter.mine => 'You haven\'t started a session yet',
-              SessionsFilter.all => 'No sessions',
-            }, style: sans(14, weight: W.label, color: AppColors.fg1)),
+            Text(
+                switch (_filter) {
+                  SessionsFilter.needsYou => 'Nothing needs you right now',
+                  SessionsFilter.running => 'Nothing is running right now',
+                  SessionsFilter.mine => 'You haven\'t started a session yet',
+                  SessionsFilter.all => 'No sessions',
+                },
+                style: sans(14, weight: W.label, color: AppColors.fg1)),
             const SizedBox(height: 6),
             Text('Sessions show up here as soon as they start.',
                 style: sans(13, color: AppColors.fg3)),
@@ -469,14 +470,25 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
   /// The change count, when there is one: tiny, tabular and muted.
   Widget? _changes() {
     final c = widget.session.shownChanges;
-    if (c == null || (c.added == 0 && c.removed == 0)) return null;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Text('+${c.added}',
-          style: sans(12, color: AppColors.fg3, tabular: true)),
-      const SizedBox(width: 5),
-      Text('−${c.removed}',
-          style: sans(12, color: AppColors.fgDisabled, tabular: true)),
-    ]);
+    if (c == null || (c.added <= 0 && c.removed <= 0)) return null;
+    // Big counts shorten to "14k"; the column is narrow, so anything still
+    // too wide scales down rather than spilling past its edge.
+    return FittedBox(
+      key: const ValueKey('session-diff'),
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (c.added > 0)
+          Text('+${compactCount(c.added)}',
+              maxLines: 1,
+              style: sans(12, color: AppColors.fg3, tabular: true)),
+        if (c.added > 0 && c.removed > 0) const SizedBox(width: 5),
+        if (c.removed > 0)
+          Text('−${compactCount(c.removed)}',
+              maxLines: 1,
+              style: sans(12, color: AppColors.fgDisabled, tabular: true)),
+      ]),
+    );
   }
 
   @override
@@ -503,6 +515,20 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
           child: LayoutBuilder(builder: (context, box) {
             final wide = box.maxWidth >= 760;
             final changes = wide ? _changes() : null;
+            // The title takes up to 42% of the row, but never the room the
+            // fixed columns on the right need, so a narrow window doesn't
+            // push the row past its edge.
+            final fixed = widget.inset * 2 +
+                14 + // status mark
+                12 +
+                10 + // gap before the latest line
+                16 +
+                (wide ? 72 + 20 + 140 : 0) +
+                12 +
+                (wide ? 110 : 90) +
+                40;
+            final titleMax =
+                (box.maxWidth - fixed).clamp(0.0, box.maxWidth * 0.42);
             return AnimatedContainer(
               duration: const Duration(milliseconds: 80),
               height: SessionInboxRow.height,
@@ -513,20 +539,20 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
                       ? AppColors.surface2
                       : Colors.transparent,
               child: Row(children: [
-                SessionStatusMark(mark, key: mark == SessionMark.needsYou
-                    ? const ValueKey('session-needs-dot')
-                    : null),
+                SessionStatusMark(mark,
+                    key: mark == SessionMark.needsYou
+                        ? const ValueKey('session-needs-dot')
+                        : null),
                 const SizedBox(width: 12),
                 Flexible(
                   flex: 0,
                   child: ConstrainedBox(
-                    constraints:
-                        BoxConstraints(maxWidth: box.maxWidth * 0.42),
+                    constraints: BoxConstraints(maxWidth: titleMax),
                     child: Text(title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: sans(13.5,
-                            weight: W.label, color: AppColors.fg1)),
+                        style:
+                            sans(13.5, weight: W.label, color: AppColors.fg1)),
                   ),
                 ),
                 if (summary.isNotEmpty) ...[
@@ -570,7 +596,8 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
                   child: Text(relativeTime(s.lastActive),
                       maxLines: 1,
                       textAlign: TextAlign.right,
-                      style: sans(12.5, color: AppColors.fgDisabled, tabular: true)),
+                      style: sans(12.5,
+                          color: AppColors.fgDisabled, tabular: true)),
                 ),
               ]),
             );

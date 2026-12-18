@@ -8,7 +8,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
 import '../session_list_row.dart'
-    show projectLabel, sessionNeedsYou;
+    show projectLabel, sessionNeedsYou, diffLabel;
 import '../shell_nav.dart' show sessionBusy;
 import 'collapsing_root.dart';
 
@@ -521,9 +521,7 @@ class SessionRowPhone extends StatelessWidget {
     final time = relativeTime(s.lastActive);
     final sub = _sub(s);
     final ch = s.changes ?? s.totalChanges;
-    final diff = ch == null || (ch.added == 0 && ch.removed == 0)
-        ? null
-        : '+${ch.added} \u2212${ch.removed}';
+    final diff = ch == null ? null : diffLabel(ch.added, ch.removed);
 
     Widget mark;
     if (selecting) {
