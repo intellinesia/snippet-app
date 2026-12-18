@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../platform.dart' show kMobile;
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -86,7 +87,8 @@ class MkPage extends StatefulWidget {
   final Widget? headerTrailing;
   final Widget? filters;
 
-  /// Pushed pages get a back button and keep the large title.
+  /// Pushed pages get a back button; on the phone they also take the
+  /// compact header.
   final VoidCallback? onBack;
   final ScrollController? controller;
   final Future<void> Function()? onRefresh;
@@ -109,6 +111,8 @@ class MkPage extends StatefulWidget {
 
 class _MkPageState extends State<MkPage> {
   bool _folded = false;
+
+  bool get _pushedOnPhone => kMobile && widget.onBack != null;
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
@@ -134,7 +138,11 @@ class _MkPageState extends State<MkPage> {
             label: 'Back',
             onTap: widget.onBack,
           );
-    if (widget.compact) return _compact(context, top, trailing, back);
+    // A pushed phone page wears the index header, as Settings and the tab
+    // roots do. The sheet stays opt-in: Android tiles share its surface1.
+    if (widget.compact || _pushedOnPhone) {
+      return _compact(context, top, trailing, back);
+    }
     Widget scroll = CustomScrollView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(
