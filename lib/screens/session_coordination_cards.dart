@@ -65,178 +65,108 @@ class _ThreadCard extends StatelessWidget {
     final head = title?.trim() ?? '';
     final stat = status?.trim() ?? '';
     final agent = agentId?.trim() ?? '';
-    final meta = sans(kMobile ? 11.5 : 12,
-        height: 16 / 12,
-        weight: kMobile ? W.label : null,
-        color: AppColors.fg2);
-    final label = stat.isEmpty ? kind : '$kind · $stat';
-    final lead = agent.isNotEmpty
-        ? AgentMochi(agent, size: 16)
-        : AppIcon(icon, size: 16, color: AppColors.fg2);
-    if (!kMobile) {
-      final (statusBg, statusFg) = switch (tone) {
-        Tone.run => (AppColors.run.withValues(alpha: 0.12), AppColors.run),
-        Tone.ok => (
-            AppColors.diffAddFg.withValues(alpha: 0.12),
-            AppColors.diffAddFg,
-          ),
-        Tone.danger => (
-            AppColors.danger.withValues(alpha: 0.12),
-            AppColors.danger,
-          ),
-        _ => (AppColors.surface2, AppColors.fg3),
-      };
-      final hasContent =
-          head.isNotEmpty || body.trim().isNotEmpty || foot.isNotEmpty;
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s4),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
+    final hasBody = body.trim().isNotEmpty;
+    final fs = kMobile ? 12.5 : 12.0;
+    final small = sans(fs, height: 16 / 12, color: AppColors.fg3);
+    final dot = switch (tone) {
+      Tone.run => AppColors.run,
+      Tone.ok => AppColors.diffAddFg,
+      Tone.danger => AppColors.danger,
+      Tone.accent => AppColors.accent,
+      _ => AppColors.fg3,
+    };
+    // One compact row, like an artifact card: a tile with who or what sent
+    // it, the title, and one quiet line with the status and the kind.
+    final tile = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+          color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
+      child: Center(
+        child: agent.isNotEmpty
+            ? AgentMochi(agent, size: 22)
+            : AppIcon(icon, size: 18, color: AppColors.fg2),
+      ),
+    );
+    final sub = <Widget>[
+      if (stat.isNotEmpty) ...[
+        Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+        const SizedBox(width: 5),
+        Flexible(
+          flex: 0,
+          child: Text(stat,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
         ),
-        clipBehavior: Clip.antiAlias,
+      ],
+      if (stat.isNotEmpty && head.isNotEmpty)
+        Text('  \u00b7  ', style: small),
+      if (head.isNotEmpty)
+        Flexible(
+          child: Text(kind,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+        ),
+    ];
+    final row = Row(children: [
+      tile,
+      const SizedBox(width: 11),
+      Expanded(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: hasContent
-                  ? BoxDecoration(
-                      border:
-                          Border(bottom: BorderSide(color: AppColors.border)),
-                    )
-                  : null,
-              child: Row(children: [
-                Expanded(
-                  child: Row(children: [
-                    lead,
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(kind,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              height: 16 / 12,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg2)),
-                    ),
-                    if (stat.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: statusBg,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(stat,
-                            style: sans(11,
-                                height: 15 / 11,
-                                weight: FontWeight.w500,
-                                color: statusFg)),
-                      ),
-                    ],
-                  ]),
-                ),
-                if (reference != null && reference!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(reference!,
-                      style:
-                          codeMono(11, height: 15 / 11, color: AppColors.fg3)),
-                ],
-              ]),
-            ),
-            if (hasContent)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (head.isNotEmpty)
-                      Text(head,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13,
-                              height: 18 / 13,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg1)),
-                    if (body.trim().isNotEmpty)
-                      Padding(
-                        padding: EdgeInsets.only(top: head.isEmpty ? 0 : 3),
-                        child: _body(),
-                      ),
-                    if (foot.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(foot,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                sans(11.5, height: 1.35, color: AppColors.fg3)),
-                      ),
-                  ],
-                ),
-              ),
+            Text(head.isNotEmpty ? head : kind,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: sans(kMobile ? 14.5 : 13.5,
+                    height: kMobile ? 20 / 14.5 : 18 / 13.5,
+                    weight: W.title,
+                    color: AppColors.fg1)),
+            if (sub.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Row(children: sub),
+            ],
           ],
         ),
-      );
-    }
-    return Container(
-      width: double.infinity,
-      padding: kMobile
-          ? const EdgeInsets.all(14)
-          : EdgeInsets.symmetric(vertical: S.s8),
-      // The phone chat sheet is surface1, so cards sit one step up.
-      decoration: kMobile
-          // Variant C: an agent's message wears the agent bubble chrome.
-          ? BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border2, width: 1))
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(children: [
-            lead,
-            SizedBox(width: S.s8),
-            Expanded(
-              child: Text(label,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
-            ),
-          ]),
-          if (head.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(top: kMobile ? S.s8 : S.s6),
-              child: Text(head,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(kMobile ? 15 : 13,
-                      height: kMobile ? 22 / 15 : 18 / 13,
-                      weight: W.strong,
-                      color: AppColors.fg1)),
-            ),
-          if (body.trim().isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(
-                  top: head.isEmpty ? (kMobile ? S.s8 : S.s6) : S.s2),
-              child: _body(),
-            ),
-          if (foot.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(top: S.s8),
-              child: Text(foot,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(kMobile ? 13 : 11.5,
-                      height: 1.35, color: AppColors.fg2)),
-            ),
-        ],
+      ),
+    ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ConstrainedBox(
+        constraints:
+            BoxConstraints(maxWidth: kMobile ? double.infinity : 560),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(
+              10, 10, 12, hasBody || foot.isNotEmpty ? 12 : 10),
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border, width: 0.8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              row,
+              if (hasBody)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
+                  child: _body(),
+                ),
+              if (foot.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 8, 0, 0),
+                  child: Text(foot,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(fs, height: 1.35, color: AppColors.fg3)),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -269,6 +199,13 @@ String _who(String raw) {
     return id.isEmpty ? 'a session' : 'the $id session';
   }
   return agentDisplayName(t);
+}
+
+/// "Lead, Snippet and Reviewer".
+String _names(List<String> ids) {
+  final n = [for (final i in ids) agentDisplayName(i)];
+  if (n.length < 2) return n.join();
+  return '${n.sublist(0, n.length - 1).join(', ')} and ${n.last}';
 }
 
 String _short(String id) => id.length > 8 ? id.substring(0, 8) : id;
@@ -518,9 +455,9 @@ class GroupMessageCard extends StatelessWidget {
         kind: 'Added to $group',
         status: 'Group',
         body: [
-          if (m.members.isNotEmpty) m.members.join(', '),
-          if (m.lead.isNotEmpty) 'lead ${m.lead}',
-        ].join(' · '),
+          if (m.members.isNotEmpty) _names(m.members),
+          if (m.lead.isNotEmpty) '${agentDisplayName(m.lead)} runs it',
+        ].join('. '),
       );
     }
     return _ThreadCard(
