@@ -5,6 +5,7 @@ import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'brief_disclosure.dart';
 
 enum GroupNoticeKind { turn, approved, sentBack, plain }
 
@@ -21,6 +22,19 @@ GroupNoticeKind groupNoticeKind(CoordinationEvent e) {
   return GroupNoticeKind.plain;
 }
 
+/// Only an explicit handoff may replace the usual compact system line.
+String? groupHandoffBrief(CoordinationEvent event) {
+  final kind = event.payload['kind'];
+  if (kind != 'handoff' &&
+      kind != 'handoff_note' &&
+      event.eventType != 'group.handoff' &&
+      event.eventType != 'task.lease_transferred') {
+    return null;
+  }
+  final body = event.body;
+  return BriefDisclosure.isLong(body) ? body : null;
+}
+
 /// A thread event that is not a message: a turn passing, a verdict, a
 /// handoff. One quiet line with a small icon and the time on the right.
 class GroupNotice extends StatelessWidget {
@@ -29,6 +43,7 @@ class GroupNotice extends StatelessWidget {
     required this.text,
     this.kind = GroupNoticeKind.plain,
     this.time,
+    this.handoffBrief,
     this.fromAgent,
     this.toAgent,
   });
@@ -36,6 +51,7 @@ class GroupNotice extends StatelessWidget {
   final String text;
   final GroupNoticeKind kind;
   final String? time;
+  final String? handoffBrief;
 
   /// Turn passes show both agents around the swap icon.
   final String? fromAgent;
@@ -87,6 +103,22 @@ class GroupNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brief = handoffBrief;
+    if (brief != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Handoff',
+                style: sans(kMobile ? 13 : 12,
+                    weight: W.label, color: AppColors.fg2)),
+            const SizedBox(height: 4),
+            BriefDisclosure(body: brief),
+          ],
+        ),
+      );
+    }
     if (!kMobile) return _desk();
     final style = sans(kMobile ? 13 : 12, color: AppColors.fg2);
     final Widget lead = switch (kind) {

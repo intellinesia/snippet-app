@@ -8,7 +8,8 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_profile_panel.dart';
 import 'package:snippet/theme.dart';
 
-import 'canvas_redesign_capture_test.dart' show CaptureCanvasClient;
+import '../tool/visual_captures/canvas_redesign_capture_test.dart'
+    show CaptureCanvasClient;
 import 'support/wake_fakes.dart';
 
 const _screen = 844.0;

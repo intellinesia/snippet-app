@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'chat/brief_disclosure.dart';
 import 'chat/ledger_line.dart';
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
@@ -1559,7 +1560,9 @@ class HandoffNotice extends StatelessWidget {
     Theme.of(context);
     final from = '${event['from'] ?? ''}'.trim();
     final to = '${event['to'] ?? ''}'.trim();
-    final note = '${event['note'] ?? ''}'.trim();
+    final rawNote = '${event['note'] ?? ''}';
+    final note = rawNote.trim();
+    final showBrief = BriefDisclosure.isLong(rawNote);
     final by = '${event['by'] ?? ''}'.trim();
     final pending = event['pending'] == true;
     return AgentNamesBuilder(builder: (context, names) {
@@ -1579,8 +1582,8 @@ class HandoffNotice extends StatelessWidget {
       final who =
           [if (byLabel.isNotEmpty) byLabel, if (time != null) time].join(', ');
       final quote = [
-        if (note.isNotEmpty) '"$note"',
-        if (who.isNotEmpty) '${note.isEmpty ? '' : '\u00b7 '}$who',
+        if (note.isNotEmpty && !showBrief) '"$note"',
+        if (who.isNotEmpty) '${note.isEmpty || showBrief ? '' : '\u00b7 '}$who',
       ].join(' ');
       final line = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
       final rule =
@@ -1611,6 +1614,11 @@ class HandoffNotice extends StatelessWidget {
             ),
             rule,
           ]),
+          if (showBrief)
+            Padding(
+              padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
+              child: BriefDisclosure(body: rawNote),
+            ),
           if (quote.isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: S.s4),
