@@ -1,0 +1,168 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/api.dart';
+import 'package:snippet/desktop_pick.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/screens/lead/lead_state.dart';
+import 'package:snippet/screens/session_coordination_cards.dart';
+import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart';
+
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
+
+import 'task_checklist_test.dart' show ChecklistDaemon;
+
+const _marker = '[attached file — Q4 report.pdf; read it at this exact path: '
+    '/tmp/uploads/0a1b.pdf]';
+
+class _MemoryFile extends PickedLocalFile {
+  const _MemoryFile()
+      : super(name: 'Q4 report.pdf', path: '/local/Q4 report.pdf');
+  @override
+  Future<Uint8List> readAsBytes() async => Uint8List.fromList([1, 2, 3]);
+}
+
+class _RoomDaemon extends ChecklistDaemon {
+  final posts = <(String, List<MessageAttachment>)>[];
+  @override
+  Future<String> uploadFile(List<int> bytes,
+          {String? name, String? dir}) async =>
+      '/tmp/uploads/0a1b.pdf';
+  @override
+  Future<CoordinationEvent> postCoordinationMessage(String threadId,
+      {required String actorKind,
+      required String actorId,
+      required String body,
+      String? idempotencyKey,
+      List<String> to = const [],
+      List<MessageAttachment> attachments = const []}) async {
+    posts.add((body, attachments));
+    return CoordinationEvent.fromJson({
+      'event_id': 'e${posts.length}',
+      'thread_id': threadId,
+      'sequence': posts.length,
+      'event_type': 'coordination_message.posted',
+      'actor_kind': actorKind,
+      'actor_id': actorId,
+      'payload': {
+        'body': body,
+        'attachments': [for (final a in attachments) a.toJson()],
+      },
+    });
+  }
+}
+
+Future<void> _pump(WidgetTester t, Widget child, TargetPlatform plat) async {
+  SharedPreferences.setMockInitialValues({});
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = const Size(900, 600);
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(
+    theme: buildAppTheme(),
+    home: Scaffold(body: SingleChildScrollView(child: child)),
+  ));
+  await t.pump();
+}
+
+// The platform override must be cleared before the binding checks it.
+void _on(String name, TargetPlatform plat,
+        Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) async {
+      debugDefaultTargetPlatformOverride = plat;
+      try {
+        await body(t);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+void main() {
+  final client = DaemonClient('https://daemon.invalid', 'test');
+
+  for (final plat in [TargetPlatform.android, TargetPlatform.macOS]) {
+    _on(
+        'a relayed message shows its attachment, not the marker '
+        '(${plat.name})',
+        plat, (t) async {
+      await _pump(
+          t,
+          DirectMessageCard(
+              client: client,
+              message: const DirectMessage(
+                  threadId: 't1',
+                  fromId: 'acra',
+                  fromKind: 'agent',
+                  body: 'Numbers attached.\n\n$_marker')),
+          plat);
+      expect(find.text('Message from Acra'), findsOneWidget);
+      expect(find.text('Q4 report.pdf'), findsOneWidget);
+      expect(find.text('Numbers attached.'), findsOneWidget);
+      expect(find.textContaining('attached file'), findsNothing);
+    });
+
+    _on('an agent-to-agent card shows its attachment (${plat.name})', plat,
+        (t) async {
+      await _pump(
+          t,
+          AgentMessageCard(
+              client: client, agentId: 'acra', outbound: false, body: _marker),
+          plat);
+      expect(find.text('Q4 report.pdf'), findsOneWidget);
+      expect(find.textContaining('attached file'), findsNothing);
+    });
+  }
+
+  _on('a relayed message without attachments is unchanged',
+      TargetPlatform.android, (t) async {
+    await _pump(
+        t,
+        DirectMessageCard(
+            client: client,
+            message: const DirectMessage(
+                threadId: 't1',
+                fromId: 'acra',
+                fromKind: 'agent',
+                body: 'The build is green.')),
+        TargetPlatform.android);
+    expect(find.text('The build is green.'), findsOneWidget);
+  });
+
+  _on('the task room composer sends a picked file as the attachment',
+      TargetPlatform.linux, (t) async {
+    final c = _RoomDaemon();
+    SharedPreferences.setMockInitialValues({});
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1100, 750);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: TaskDetailScreen(
+          client: c,
+          taskId: 't1',
+          pane: true,
+          pickFiles: () async => [const _MemoryFile()]),
+    ));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byTooltip('Attach'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Q4 report.pdf'), findsWidgets);
+    await t.enterText(
+        find.widgetWithText(TextField, 'Add a note…'), 'see this');
+    await t.tap(
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up'));
+    await t.pump();
+    await t.pump();
+    expect(c.posts, hasLength(1));
+    final (body, files) = c.posts.single;
+    expect(body, 'see this');
+    expect(files.single.toSend(),
+        {'path': '/tmp/uploads/0a1b.pdf', 'name': 'Q4 report.pdf'});
+    // The room renders the sent file as a chip with its original name.
+    expect(find.text('Q4 report.pdf'), findsOneWidget);
+    expect(find.textContaining('attached file'), findsNothing);
+  });
+}
