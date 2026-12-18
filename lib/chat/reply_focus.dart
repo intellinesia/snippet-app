@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 import '../glass.dart';
 import '../mobile_kit/tokens.dart' show MK;
 import '../mochi.dart';
+import '../platform.dart' show kMobile;
 import '../tap_detector.dart' show HitArea, TapDetector;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
 
-/// Phone: the reply's context, one quiet line above the bubble: a bent
-/// arrow and the start of the message it answers. No box, no bar.
+/// The reply's context, one quiet line above the bubble on phone and
+/// desktop: a bent arrow and the start of the message it answers. No box,
+/// no bar.
 class ReplyContextLine extends StatelessWidget {
   const ReplyContextLine({
     super.key,
@@ -32,14 +34,15 @@ class ReplyContextLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = sans(13, height: 18 / 13, color: AppColors.fg3);
+    final fs = kMobile ? 13.0 : 12.5;
+    final style = sans(fs, height: 18 / fs, color: AppColors.fg3);
     final line = deleted
         ? 'Original message deleted'
         : author == null
             ? text
             : '$author: $text';
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 260),
+      constraints: BoxConstraints(maxWidth: kMobile ? 260 : 420),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -63,6 +66,13 @@ class ReplyContextLine extends StatelessWidget {
       child: row,
     );
     if (onTap == null) return labelled;
+    if (!kMobile) {
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: TapDetector(
+            behavior: HitTestBehavior.opaque, onTap: onTap, child: labelled),
+      );
+    }
     return TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,

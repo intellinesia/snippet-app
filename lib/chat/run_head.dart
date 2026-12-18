@@ -112,10 +112,15 @@ class SoftLane extends StatelessWidget {
     this.streaming = false,
     this.selected = false,
     this.muted = false,
+    this.bare = false,
   });
 
   final String agentId;
   final Widget child;
+
+  /// A one-to-one chat: no avatar and no name, since the peer is obvious.
+  /// The body starts at the lane's left edge.
+  final bool bare;
 
   /// Shown beside the avatar on the first message of a run when set.
   final String? name;
@@ -165,6 +170,19 @@ class SoftLane extends StatelessWidget {
       if (muted) {
         body =
             DefaultTextStyle.merge(style: TextStyle(color: ink), child: body);
+      }
+      if (bare) {
+        Widget post = ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: box.maxWidth.isFinite ? box.maxWidth : 680.0),
+          child: body,
+        );
+        if (selected) {
+          post = kMobile
+              ? PhoneSelectedPlate(child: post)
+              : SelectedPlate(child: post);
+        }
+        return post;
       }
       Widget post = Row(
         mainAxisSize: MainAxisSize.min,

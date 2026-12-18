@@ -1869,8 +1869,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     final quotedLine = replyToId == null
         ? null
-        : kMobile
-            ? ReplyContextLine(
+        : ReplyContextLine(
                 text: quotedTarget != null
                     ? quotePreviewText(quotedTarget.body,
                         field: quotedTarget.payload['attachments'])
@@ -1880,28 +1879,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 onTap: quotedTarget != null
                     ? () => _scrollToMessage(quotedTarget.eventId)
                     : null,
-              )
-            : QuotedReplyLine(
-                text: quotedTarget != null
-                    ? quotePreviewText(quotedTarget.body,
-                        field: quotedTarget.payload['attachments'])
-                    : replyToId,
-                mine: mine,
-                author: quotedTarget == null
-                    ? null
-                    : quotedTarget.actorKind == 'human'
-                        ? 'You'
-                        : widget.agentName,
-                deleted: quotedTarget == null,
-                onTap: quotedTarget != null
-                    ? () => _scrollToMessage(quotedTarget.eventId)
-                    : null,
               );
     // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
     final deskReactions = reactions.isEmpty || kMobile
         ? null
         : Padding(
-            padding: EdgeInsets.only(top: S.s6, left: mine ? 0 : kSoftIndent),
+            padding: EdgeInsets.only(top: S.s6),
             child: DeskReactionRow(
               reactions: reactions,
               onReact: (name) => unawaited(_sendReaction(e, name)),
@@ -2005,13 +1988,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               if (quotedLine != null)
                 Padding(
                   padding: EdgeInsets.only(
-                      left: kMobile ? S.s4 : kSoftIndent, bottom: S.s2),
+                      left: kMobile ? S.s4 : 0, bottom: S.s2),
                   child: quotedLine,
                 ),
               _withTapback(
                   kMobile
                       ? cappedCard
                       : SoftLane(
+                          bare: true,
                           agentId: widget.agentId,
                           name: widget.agentName,
                           time: at == null ? null : _clockLabel(at),
@@ -2037,8 +2021,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 children: [
                   if (quotedLine != null)
                     Padding(
-                        padding: EdgeInsets.only(
-                            bottom: S.s2, left: mine ? 0 : kSoftIndent),
+                        padding: EdgeInsets.only(bottom: S.s2),
                         child: quotedLine),
                   _withTapback(
                     mine
@@ -2060,6 +2043,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             ),
                           )
                         : SoftLane(
+                            bare: true,
                             agentId: widget.agentId,
                             name: widget.agentName,
                             time: at == null ? null : _clockLabel(at),
@@ -2078,6 +2062,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     chips,
                     mine: mine,
                   ),
+                  // One-to-one: no name over the agent's run, so its time
+                  // sits quietly under the run, as yours does.
+                  if (!mine && tail && at != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: 2),
+                      child: Text(_clockLabel(at),
+                          style: sans(11,
+                              color: AppColors.fg3, tabular: true)),
+                    ),
                   if (mine && tail && at != null)
                     SentMeta(
                       time: _clockLabel(at),
@@ -2189,7 +2182,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                         left: mine
                             ? 0
                             : !kMobile
-                                ? kSoftIndent
+                                ? 0
                                 : (card != null ? 0 : S.of(5)),
                         right: mine ? (card != null ? 0 : S.of(5)) : 0,
                       ),

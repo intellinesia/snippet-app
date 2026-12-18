@@ -2108,8 +2108,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     final quote = replyToId == null
         ? null
-        : kMobile
-            ? ReplyContextLine(
+        : ReplyContextLine(
                 text: quotedTarget != null
                     ? quotePreviewText(quotedTarget.body,
                         field: quotedTarget.payload['attachments'])
@@ -2122,21 +2121,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 onTap: quotedTarget != null
                     ? () => _scrollToMessage(quotedTarget.eventId)
                     : null,
-              )
-            : QuotedReplyLine(
-            text: quotedTarget != null
-                ? quotePreviewText(quotedTarget.body,
-                    field: quotedTarget.payload['attachments'])
-                : replyToId,
-            mine: mine,
-            author: quotedTarget == null
-                ? null
-                : _quoteAuthor(quotedTarget, self: 'You'),
-            deleted: quotedTarget == null,
-            onTap: quotedTarget != null
-                ? () => _scrollToMessage(quotedTarget.eventId)
-                : null,
-          );
+              );
     final quotedLine = quote == null
         ? null
         : Padding(
@@ -2148,6 +2133,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             ),
             child: quote,
           );
+    // An agent's reply that opens a run reads quote first, then who
+    // wrote it, then the bubble.
+    final quoteFirst = quote != null && !mine && run.first;
     Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
@@ -2159,7 +2147,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,
-          quote: kMobile && withQuote ? quote : null,
+          quote: kMobile && withQuote && !quoteFirst ? quote : null,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
@@ -2202,6 +2190,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           if (stamp != null) _dayDivider(stamp),
+          if (quoteFirst)
+            Padding(
+              padding: EdgeInsets.only(
+                  top: S.s2, left: kMobile ? 12 : _agentIndent),
+              child: quote,
+            ),
           if (!mine && run.first)
             Padding(
               padding: EdgeInsets.only(top: S.s2),
@@ -2212,7 +2206,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
-          if (quotedLine != null && (!kMobile || card != null)) quotedLine,
+          if (quotedLine != null &&
+              !quoteFirst &&
+              (!kMobile || card != null))
+            quotedLine,
           _indented(
               mine: mine,
               child: _sendFlight(
