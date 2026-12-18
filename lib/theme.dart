@@ -1642,9 +1642,9 @@ FontWeight weightFor(FontWeight w) {
 /// Text keeps the face's own spacing; only titles from 20px tighten, to -2%
 /// at 28px.
 double _tracking(double size) {
-  // Phones in Inter follow Inter's own dynamic metrics: a hair looser at
-  // caption sizes, progressively tighter as the text grows.
-  if (kMobile && kSansFamily == 'Inter') {
+  // Inter follows Inter's own dynamic metrics on phone and desktop: a hair
+  // looser at caption sizes, progressively tighter as the text grows.
+  if (kSansFamily == 'Inter' && (kMobile || size >= 11)) {
     return size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
   }
   return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);

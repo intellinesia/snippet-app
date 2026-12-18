@@ -659,7 +659,12 @@ class PanelGroup extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < n; i++) ...[
-                if (i > 0) Container(height: 1, color: AppColors.line),
+                // Desktop rules start at the label, past the icon column.
+                if (i > 0)
+                  Container(
+                      height: 1,
+                      margin: EdgeInsets.only(left: kMobile ? 0 : 42),
+                      color: AppColors.line),
                 _HoverCard(child: children[i]),
               ],
             ],
@@ -724,13 +729,27 @@ class PanelRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = danger ? AppColors.danger : AppColors.fg2;
+    // Desktop rows are denser and lighter: 40 high, a bare icon, a regular
+    // label, as in a native settings list.
+    final desk = !kMobile;
     final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight + 6),
+      constraints: BoxConstraints(
+          minHeight: desk && (sub == null || sub!.isEmpty) ? 40 : minHeight + 6),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: desk ? 8 : 10),
         child: Row(children: [
           if (leading != null) ...[leading!, SizedBox(width: S.of(10))],
-          if (leading == null && icon != null) ...[
+          if (leading == null && icon != null && desk) ...[
+            SizedBox(
+              width: 18,
+              child: Center(
+                  child: AppIcon(icon!,
+                      size: 16,
+                      color: danger ? AppColors.danger : AppColors.fg3)),
+            ),
+            const SizedBox(width: 12),
+          ],
+          if (leading == null && icon != null && !desk) ...[
             Container(
               width: 28,
               height: 28,
@@ -758,7 +777,7 @@ class PanelRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13.5,
-                        weight: W.label,
+                        weight: desk ? W.body : W.label,
                         color: danger ? AppColors.danger : AppColors.fg1)),
                 if (sub != null && sub!.isNotEmpty)
                   Padding(
@@ -784,7 +803,9 @@ class PanelRow extends StatelessWidget {
           if (trailing != null) ...[SizedBox(width: S.s8), trailing!],
           if (chevron) ...[
             SizedBox(width: S.s6),
-            AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+            AppIcon('chevron-right',
+                size: desk ? 12 : 14,
+                color: desk ? AppColors.fgDisabled : AppColors.fg3),
           ],
         ]),
       ),

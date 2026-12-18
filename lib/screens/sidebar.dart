@@ -1219,6 +1219,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           : SessionStatusMark(sessionMarkOf(s)),
       faceOnDesktop: face,
       faceWidth: kMobile ? 28 : 17,
+      // The sidebar strip is one line per session; the page has the rest.
+      metaOnDesktop: !face,
       provider: kMobile ? null : _providerOf(s),
       machine: null,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)

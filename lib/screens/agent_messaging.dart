@@ -1657,6 +1657,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 showStamp: showStamp,
                 showOrigin: origin,
                 head: first,
+                prevId: at > 0 ? items[at - 1].event.eventId : null,
               ),
             );
             final unreadHere = kMobile &&
@@ -1837,6 +1838,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     required bool showStamp,
     required bool showOrigin,
     bool head = false,
+    String? prevId,
   }) {
     if (item is ThreadSystemLine) {
       return _systemRow(item, showStamp: showStamp);
@@ -1865,7 +1867,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final replyToId = e.replyTo;
     final quotedTarget = replyToId == null ? null : byId[replyToId];
-    final quotedLine = replyToId == null
+    // Desktop: a reply right under the message it answers needs no quote.
+    final adjacent = !kMobile && replyToId != null && replyToId == prevId;
+    final quotedLine = replyToId == null || adjacent
         ? null
         : ReplyContextLine(
             text: quotedTarget != null

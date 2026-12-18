@@ -782,11 +782,14 @@ void main() {
       final client = _RichFakeClient([
         _event('h1', 1, 'human', 'Can someone check CI?',
             actorId: 'local', eventType: 'group_message'),
-        _event('e2', 2, 'agent', 'On it, CI is green',
+        // A post in between, so the reply below is not right under its
+        // message and keeps its quote line (desktop drops an adjacent one).
+        _event('x1', 2, 'agent', 'Unrelated note', eventType: 'group_message'),
+        _event('e2', 3, 'agent', 'On it, CI is green',
             eventType: 'group_message', extra: {'in_reply_to': 'h1'}),
-        _event('e3', 3, 'agent', 'Following up on an old post',
+        _event('e3', 4, 'agent', 'Following up on an old post',
             eventType: 'group_message', extra: {'in_reply_to': 'gone'}),
-        _event('t1', 4, 'agent', 'Not a group post'),
+        _event('t1', 5, 'agent', 'Not a group post'),
       ]);
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),

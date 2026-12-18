@@ -130,8 +130,9 @@ class ChatColors {
 }
 
 TextStyle chatText({required bool mine, BuildContext? context}) =>
-    sans(kMobile ? ChatColors.fontSize : 14,
-        height: kMobile ? 1.3 : 21 / 14,
+    // Desktop reads a touch larger and airier, like a long-form reader.
+    sans(kMobile ? ChatColors.fontSize : 14.5,
+        height: kMobile ? 1.3 : 23 / 14.5,
         color: mine
             // Keep even the user's bubble ink well below white.
             ? (kMobile
@@ -617,33 +618,27 @@ String chatDayLabel(DateTime t, {DateTime? now}) {
   return '$day, $date';
 }
 
-/// Desktop day marker: a 28-high line, hairlines either side of the label.
+/// Desktop day marker: a 28-high line with the label alone, centred. No
+/// rules: the space around it is the break.
 class ChatDayDivider extends StatelessWidget {
   const ChatDayDivider(this.label, {super.key});
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final rule = Expanded(child: Container(height: 1, color: AppColors.line));
-    return Semantics(
-      header: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: SizedBox(
-          height: 28,
-          child: Row(children: [
-            rule,
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: SizedBox(
+            height: 28,
+            child: Center(
               child: Text(label,
-                  style: sans(11, color: AppColors.fg3, tabular: true)),
+                  style: sans(11.5,
+                      weight: W.label, color: AppColors.fg3, tabular: true)),
             ),
-            rule,
-          ]),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// Centred grey line: day stamps, "Read 18:59", handoffs, tool summaries.

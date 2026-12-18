@@ -108,8 +108,9 @@ class _StatusPainter extends CustomPainter {
 /// Left inset of a row's content from the list edge: 6 margin plus 8 padding.
 const double kTaskRowInset = 14;
 
-/// Id column width, shared so the fold text can align to the title.
-const double kTaskIdWidth = 62;
+/// Where a dense row's title starts: inset, status mark column and gap,
+/// shared so the fold and "Load more" text line up with titles.
+const double kTaskTitleLeft = kTaskRowInset + 24 + 4;
 
 /// A status group's heading: mark, label, count.
 class TaskGroupHeader extends StatelessWidget {
@@ -205,13 +206,6 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
               ),
             ),
             const SizedBox(width: 4),
-            SizedBox(
-                width: kTaskIdWidth,
-                child: Text(id,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.clip,
-                    style: mono(11.5, color: AppColors.fg3))),
             Expanded(
               child: Text(t.title,
                   maxLines: 1,
@@ -227,6 +221,15 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                     semanticsLabel: '${t.checklistDone} of ${t.checklistTotal} checklist items done',
                     style: sans(12, color: AppColors.fg2)),
               ),
+            // The id is reference, not reading: it shows at the end, on
+            // hover or when the row is open.
+            if (_hover || widget.selected) ...[
+              const SizedBox(width: 10),
+              Text(id,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: mono(11, color: AppColors.fgDisabled)),
+            ],
             if (agent.isNotEmpty) ...[
               const SizedBox(width: 10),
               AgentMochi(agent, size: rowAvatarSize(32)),
@@ -238,6 +241,85 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                     textAlign: TextAlign.right,
                     style: sans(12, color: AppColors.fg3))),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Loading stand-in for the desktop task list: quiet grey rows in the shape
+/// of real ones, so the page doesn't flash empty and then jump.
+class TaskListSkeleton extends StatefulWidget {
+  const TaskListSkeleton({super.key, this.rows = 8});
+  final int rows;
+
+  @override
+  State<TaskListSkeleton> createState() => _TaskListSkeletonState();
+}
+
+class _TaskListSkeletonState extends State<TaskListSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const widths = [0.62, 0.48, 0.71, 0.4, 0.56, 0.66, 0.44, 0.52];
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(h / 2)),
+        );
+    final still = reduceMotion(context);
+    return Semantics(
+      label: 'Loading tasks',
+      child: ExcludeSemantics(
+        child: FadeTransition(
+          opacity: still
+              ? const AlwaysStoppedAnimation(0.8)
+              : Tween(begin: 0.55, end: 1.0).animate(
+                  CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+          child: LayoutBuilder(builder: (_, box) {
+            final w = box.maxWidth - kTaskTitleLeft - 60;
+            return ListView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(top: 10),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(kTaskRowInset, 6, 0, 10),
+                  child: bar(72, 9),
+                ),
+                for (var i = 0; i < widget.rows; i++)
+                  SizedBox(
+                    height: 32,
+                    child: Row(children: [
+                      const SizedBox(width: kTaskRowInset + 5),
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                            color: AppColors.surface2, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 9),
+                      bar(math.max(40, w * widths[i % widths.length]), 9),
+                      const Spacer(),
+                      bar(22, 9),
+                      const SizedBox(width: 14),
+                    ]),
+                  ),
+              ],
+            );
+          }),
         ),
       ),
     );

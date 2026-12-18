@@ -1881,6 +1881,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               headerTime: headerTime,
               reactions: reactionsByTarget[e.eventId] ?? const [],
               byId: byId,
+              prevId: i > 0 ? items[i - 1].event.eventId : null,
             ),
           );
           return KeyedSubtree(
@@ -2032,6 +2033,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     bool headerTime = true,
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
+    String? prevId,
   }) {
     final e = rowItem.event;
     final run = (first: rowItem.first, last: rowItem.last);
@@ -2086,7 +2088,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           );
     final replyToId = groupReplyTo(e);
     final quotedTarget = replyToId == null ? null : byId[replyToId];
-    final quote = replyToId == null
+    // Desktop: a reply right under the message it answers needs no quote.
+    final adjacent = !kMobile && replyToId != null && replyToId == prevId;
+    final quote = replyToId == null || adjacent
         ? null
         : ReplyContextLine(
             text: quotedTarget != null

@@ -74,7 +74,13 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final away = state != AppLifecycleState.resumed;
+    // A desktop window that only lost focus is still on screen, so its
+    // banners keep their clock; only a hidden or minimised window holds them.
+    // (Otherwise a banner sat for minutes while you worked in another app.)
+    final away = kMobile
+        ? state != AppLifecycleState.resumed
+        : state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused;
     if (away == _background) return;
     _background = away;
     _arm();

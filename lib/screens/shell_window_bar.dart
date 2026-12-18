@@ -192,9 +192,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                           ? AppColors.hoverPlate
                           : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
-                  // The active window tab is a defined plate with a firm
-                  // hairline, so it reads as the first tab level.
-                  border: _focus || (active && !kMobile)
+                  // The active tab is a plate alone, with no outline; a ring
+                  // shows only for keyboard focus.
+                  border: _focus
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),

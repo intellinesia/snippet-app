@@ -60,11 +60,12 @@ void main() {
     expect(sans(28).letterSpacing!, lessThan(sans(15).letterSpacing!));
   });
 
-  test('desktop spacing is unchanged', () async {
+  test('desktop Inter uses the same dynamic spacing from 11px up', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     SharedPreferences.setMockInitialValues({});
     ThemeManager.instance.resetForTest();
-    expect(sans(13).letterSpacing, 0);
-    expect(sans(15).letterSpacing, 0);
+    expect(sans(13).letterSpacing, closeTo(-0.04, 0.01));
+    expect(sans(15).letterSpacing, closeTo(-0.13, 0.01));
+    expect(sans(10).letterSpacing, 0);
   });
 }

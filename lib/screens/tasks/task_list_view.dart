@@ -313,7 +313,7 @@ class _TaskListViewState extends State<TaskListView> {
         Container(height: AppColors.hairline, color: AppColors.paneLine),
         Expanded(
           child: _feed.loading
-              ? Center(child: Spinner(size: 20, color: AppColors.fg3))
+              ? const TaskListSkeleton()
               : _feed.error != null
                   ? Center(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -380,8 +380,10 @@ class _TaskListViewState extends State<TaskListView> {
         child: Row(children: [
           Text('Tasks', style: sans(13, weight: W.label, color: taskTitleInk)),
           const SizedBox(width: 8),
-          Text('${openTaskCount(_feed.tasks)} open',
-              style: sans(12, color: AppColors.fg3)),
+          // No count until the list has loaded, so it never reads "0 open".
+          if (!_feed.loading)
+            Text('${openTaskCount(_feed.tasks)} open',
+                style: sans(12, color: AppColors.fg3)),
           const Spacer(),
           if (widget.viewToggle != null) ...[
             widget.viewToggle!,
@@ -498,10 +500,15 @@ class _TaskListViewState extends State<TaskListView> {
               onStatus: (a) => _setStatus([t], a, current: t.status),
             ),
           );
-      if (status == TaskStatus.done && items.length > taskDoneVisible) {
+      // Finished work folds: the latest few show, the rest wait behind
+      // "Show N more", so the page reads as what's open, not a log.
+      final finished =
+          status == TaskStatus.done || status == TaskStatus.cancelled;
+      const keep = 3;
+      if (finished && items.length > keep) {
         out.add(FoldedTasks(
-            visible: [for (final t in items.take(taskDoneVisible)) row(t)],
-            hidden: [for (final t in items.skip(taskDoneVisible)) row(t)]));
+            visible: [for (final t in items.take(keep)) row(t)],
+            hidden: [for (final t in items.skip(keep)) row(t)]));
       } else {
         out.addAll(items.map(row));
       }

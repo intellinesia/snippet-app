@@ -603,7 +603,7 @@ class AgentRowShell extends StatefulWidget {
     this.onLongPress,
     this.onSecondaryTapUp,
     this.wideAvatar = false,
-    this.compact = false,
+    this.compact,
     this.tint,
     this.avatarFor,
     this.statusKind,
@@ -628,8 +628,9 @@ class AgentRowShell extends StatefulWidget {
   /// so a group's side-by-side faces stay full size while names line up.
   final bool wideAvatar;
 
-  /// Desktop Agents-list rows are one line at the 32 pt pitch.
-  final bool compact;
+  /// Desktop Agents-list rows are one line at the 32 pt pitch. Null lets the
+  /// row decide: one line unless it asks you something, is unread or stuck.
+  final bool? compact;
   final String name;
   final String preview;
   final String time;
@@ -746,7 +747,14 @@ class _AgentRowShellState extends State<AgentRowShell> {
     final still = reduceMotion(context);
     final kind = _kind;
     final offline = kind == AgentRowStatusKind.offline;
-    final compact = widget.compact;
+    // One calm line per agent; the preview line comes back only when the
+    // agent asked you something, has unread news or is stuck.
+    final compact = widget.compact ??
+        !(widget.asking ||
+            widget.unread ||
+            kind == AgentRowStatusKind.error ||
+            kind == AgentRowStatusKind.rateLimited ||
+            kind == AgentRowStatusKind.paused);
     // The sidebar: titles a step below white, metadata well back.
     final nameColor = offline
         ? AppColors.fg3
@@ -757,11 +765,14 @@ class _AgentRowShellState extends State<AgentRowShell> {
     final statusStyle = sans(12,
         height: 15 / 12, color: widget.unread ? AppColors.fg2 : metaInk);
 
+    // Every row in the auto list keeps a 22 px face, so names line up
+    // whether or not a row shows its preview line.
+    final small = compact || widget.compact == null;
     Widget avatar = widget.avatar;
-    if (compact && avatar is AgentMochi && avatar.size != 22) {
+    if (small && avatar is AgentMochi && avatar.size != 22) {
       avatar = AgentMochi(avatar.agentId,
           size: 22, state: avatar.state, badge: avatar.badge);
-    } else if (compact && avatar is AgentCluster && avatar.size != 22) {
+    } else if (small && avatar is AgentCluster && avatar.size != 22) {
       avatar = AgentCluster(ids: avatar.ids, size: 22, count: avatar.count);
     }
     if (avatar is AgentMochi) avatar = ClipOval(child: avatar);
@@ -899,7 +910,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
                 : CrossAxisAlignment.start,
             children: [
               SizedBox.square(
-                dimension: compact ? 22 : 28,
+                dimension: small ? 22 : 28,
                 child: Stack(clipBehavior: Clip.none, children: [
                   Positioned.fill(child: avatar),
                   if (mark != null)

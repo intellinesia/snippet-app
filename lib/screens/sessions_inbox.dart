@@ -517,16 +517,18 @@ class _SessionInboxRowState extends State<SessionInboxRow> {
   Widget build(BuildContext context) {
     final s = widget.session;
     final title = s.title.trim().isEmpty ? 'Untitled session' : s.title.trim();
+    // An agent we can't name stays blank rather than repeating "Agent" on
+    // every row.
     final who = widget.agentName.isNotEmpty
         ? widget.agentName
-        : (s.agentManaged ? 'Agent' : 'You');
+        : (s.agentManaged ? '' : 'You');
     final summary = _summary;
     final meta = sans(12.5, color: AppColors.fg3);
     final mark = _mark;
     return Semantics(
       button: true,
       selected: widget.selected,
-      label: '$who, $title',
+      label: who.isEmpty ? title : '$who, $title',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),

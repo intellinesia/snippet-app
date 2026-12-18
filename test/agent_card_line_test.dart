@@ -262,7 +262,12 @@ void main() {
     await t.pump();
 
     expect(find.text('Quiet Build QA'), findsNothing);
-    expect(find.text('Old direct message'), findsOneWidget);
+    // The row's preview is the last message, though an idle desktop row
+    // shows it only when something needs you.
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is AgentRowShell && w.preview == 'Old direct message'),
+        findsOneWidget);
     expect(find.byType(Spinner), findsNothing);
     expect(find.byKey(const ValueKey('agent-live-dot')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
