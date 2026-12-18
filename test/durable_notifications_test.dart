@@ -154,16 +154,16 @@ void main() {
     visibleNotificationSession.value = notificationSessionKey('a', 'worker');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Other instance'), findsOneWidget);
+    expect(find.textContaining('Other instance', findRichText: true), findsOneWidget);
     await tester.drag(
         find.ancestor(
-            of: find.text('Other instance'),
+            of: find.textContaining('Other instance', findRichText: true),
             matching: find.byType(Dismissible)),
         const Offset(-500, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Queued'), findsNothing);
-    expect(find.text('Other instance'), findsNothing);
-    expect(find.text('First'), findsOneWidget);
+    expect(find.textContaining('Queued', findRichText: true), findsNothing);
+    expect(find.textContaining('Other instance', findRichText: true), findsNothing);
+    expect(find.textContaining('First', findRichText: true), findsOneWidget);
   });
 
   test('live rejects malformed events and ignores expired receipts', () async {

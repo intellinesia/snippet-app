@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'mobile_kit.dart' show kAndroidLook;
 import 'phone_heads_up.dart';
 import 'phone_notification_list.dart';
 import 'package:flutter/services.dart';
@@ -429,7 +430,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
       return Stack(children: [
         Positioned.fill(child: widget.child),
         Positioned(
-          top: MediaQuery.paddingOf(context).top + 6,
+          top: _headsUpTop(context, call != null),
           left: 8,
           right: 8,
           child: top,
@@ -513,4 +514,13 @@ class NotificationListPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where the phone's heads-up sits. On an iPhone with the Dynamic Island the
+/// pill grows out of the island itself, over the status bar; elsewhere, and
+/// for a call, it sits just under the status bar.
+double _headsUpTop(BuildContext context, bool call) {
+  final inset = MediaQuery.paddingOf(context).top;
+  if (!call && !kAndroidLook && inset >= 54) return inset - 48;
+  return inset + 6;
 }

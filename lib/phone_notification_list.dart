@@ -14,13 +14,13 @@ import 'notification_card.dart' show CardAction, cardActionFor;
 import 'screens/mobile_home/agents_home.dart' show agentFace;
 import 'screens/mobile_home/collapsing_root.dart';
 import 'session_quick_send.dart';
+import 'tap_detector.dart';
 import 'theme.dart';
-import 'toast.dart';
 
 /// The phone's notifications, in the same frame as Agents, Artifacts and
-/// Follow-ups. Asks come first and read in full, with their answer right
-/// under them; updates follow as quiet two-line notes. No cards, no
-/// hairlines: whitespace and two small labels carry it, as in the transcript.
+/// Follow-ups: All and Needs you filters, then asks and earlier updates as
+/// quiet two-line sentences. No buttons in the rows; a tap opens the
+/// conversation, where the answer is.
 class PhoneNotificationList extends StatefulWidget {
   const PhoneNotificationList({
     super.key,
@@ -42,7 +42,7 @@ class PhoneNotificationList extends StatefulWidget {
 
 class _PhoneNotificationListState extends State<PhoneNotificationList> {
   late final List<Map<String, dynamic>> _items = [...widget.items];
-  final Map<Map<String, dynamic>, String> _busy = {};
+  bool _asksOnly = false;
 
   void _drop(Map<String, dynamic> p) {
     setState(() => _items.removeWhere((x) => identical(x, p)));
@@ -55,25 +55,9 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
     widget.onClearAll?.call();
   }
 
-  Future<void> _decide(Map<String, dynamic> p, bool approve) async {
-    if (_busy.containsKey(p)) return;
-    setState(() => _busy[p] = approve ? 'Approving' : 'Declining');
-    final ok = await widget.send(
-        p,
-        approve
-            ? const QuickApprove(via: 'notification')
-            : const QuickDeny(via: 'notification'));
-    if (!mounted) return;
-    setState(() => _busy.remove(p));
-    if (ok) {
-      HapticFeedback.lightImpact();
-      toast(context, approve ? 'Approved' : 'Declined');
-      _drop(p);
-    } else {
-      toast(context, 'Could not send. Open it to answer.', danger: true);
-    }
-  }
-
+  /// One notification as a line in the shell's index: the face in the 36
+  /// slot, then who and what in one sentence, its time at the right. Asks
+  /// say "asks"; every answer is one tap away in the conversation.
   Widget _entry(Map<String, dynamic> p) {
     final needs = notificationKind(p) == 'waiting';
     final raw = '${p['title'] ?? ''}'.trim();
@@ -87,66 +71,60 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
             : informationTitle(p);
     final ago = notificationAgo(p['created_at']);
     final approval = needs && cardActionFor(p) == CardAction.approval;
-    final busy = _busy[p];
+    final style = sans(15, height: 1.4, color: AppColors.fg2);
 
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(
-                text: who,
-                style: TextStyle(color: AppColors.fg1, fontWeight: W.label)),
-            if (ago.isNotEmpty)
-              TextSpan(
-                  text: '  $ago',
-                  style: TextStyle(color: AppColors.fg3, fontSize: 12.5)),
-          ]),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: sans(14),
-        ),
-        const SizedBox(height: 3),
-        Text(what,
-            maxLines: needs ? 4 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: sans(needs ? 15 : 14,
-                height: 1.35, color: needs ? AppColors.fg1 : AppColors.fg2)),
-        if (approval) ...[
-          const SizedBox(height: 10),
-          Row(children: [
-            MkPill(busy == 'Declining' ? 'Declining' : 'Not yet',
-                onTap: busy == null ? () => _decide(p, false) : null),
-            const SizedBox(width: 8),
-            MkPill(busy == 'Approving' ? 'Approving' : 'Go ahead',
-                tone: MkPillTone.primary,
-                onTap: busy == null ? () => _decide(p, true) : null),
-          ]),
-        ] else if (needs) ...[
-          const SizedBox(height: 10),
-          Row(children: [MkPill('Answer', onTap: () => widget.onOpen(p))]),
-        ],
-      ],
-    );
-
-    final row = InkWell(
+    final row = TapDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => widget.onOpen(p),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: agentFace('${p['agent_id'] ?? 'snippet'}', 32),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: words),
-        ]),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                    child: agentFace('${p['agent_id'] ?? 'snippet'}', 36))),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: who, style: TextStyle(color: AppColors.fg1)),
+                    TextSpan(
+                        text:
+                            needs ? (approval ? ' asks to ' : ' asks: ') : ': ',
+                        style: TextStyle(color: AppColors.fg3)),
+                    TextSpan(
+                        text: approval && what.isNotEmpty
+                            ? what[0].toLowerCase() + what.substring(1)
+                            : what),
+                  ]),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ),
+            if (ago.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(ago,
+                    style: sans(13, color: AppColors.fg3, tabular: true)),
+              ),
+            ],
+          ]),
+        ),
       ),
     );
     return Semantics(
       container: true,
+      button: true,
       label: [who, if (needs) 'needs you', what, ago].join(', '),
+      excludeSemantics: true,
       customSemanticsActions: {
         const CustomSemanticsAction(label: 'Dismiss'): () => _drop(p),
       },
@@ -169,6 +147,27 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
       for (final p in _items)
         if (notificationKind(p) != 'waiting') p
     ];
+    final a = kAndroidLook;
+    final chips = MkFilterGroup<bool>(
+      padding: MK.filterPad,
+      options: [
+        MkFilter(false, 'All', count: _items.isEmpty ? null : _items.length),
+        MkFilter(true, 'Needs you', count: asks.isEmpty ? null : asks.length),
+      ],
+      selected: _asksOnly,
+      onSelect: (v) => setState(() => _asksOnly = v),
+    );
+    final shownRest = _asksOnly ? const <Map<String, dynamic>>[] : rest;
+    final Widget? empty = _items.isEmpty
+        ? const MkIndexEmpty(
+            title: 'All caught up', body: 'New notifications show here.')
+        : (_asksOnly && asks.isEmpty)
+            ? const MkIndexEmpty(
+                title: 'Nothing needs you',
+                body: 'Questions and approvals show here.')
+            : null;
+    // Same frame as Artifacts and Follow-ups: the header clears the status
+    // bar, filters lead the sheet, labels carry the sections.
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -176,7 +175,7 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
         child: CollapsingRoot(
           title: 'Notifications',
           leading: MkIconButton(
-              icon: kAndroidLook ? 'arrow-left' : 'chevron-left',
+              icon: a ? 'arrow-left' : 'chevron-left',
               label: 'Back',
               onTap: () => Navigator.maybePop(context)),
           actions: [
@@ -185,24 +184,21 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
                   key: const ValueKey('notifications-clear-all'),
                   icon: 'check-check',
                   label: 'Clear all',
-                  bare: !kAndroidLook,
+                  bare: !a,
                   onTap: _clear),
           ],
           child: MkIndexSheet(
             child: MkScrollList(
-              empty: _items.isEmpty
-                  ? const MkIndexEmpty(
-                      title: 'All caught up',
-                      body: 'New notifications show here.')
-                  : null,
+              empty: empty == null ? null : _withChips(chips, empty),
               children: [
+                chips,
                 if (asks.isNotEmpty) ...[
-                  MkIndexLabel('Needs you', dot: MK.amber, top: 14),
+                  const MkIndexLabel('Needs you'),
                   for (final p in asks) _entry(p),
                 ],
-                if (rest.isNotEmpty) ...[
-                  MkIndexLabel('Earlier', top: asks.isEmpty ? 14 : 18),
-                  for (final p in rest) _entry(p),
+                if (shownRest.isNotEmpty) ...[
+                  const MkIndexLabel('Earlier'),
+                  for (final p in shownRest) _entry(p),
                 ],
               ],
             ),
@@ -211,4 +207,9 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
       ),
     );
   }
+
+  /// Keeps the filters in view over an empty filter, as Follow-ups does.
+  Widget _withChips(Widget chips, Widget empty) => _items.isEmpty
+      ? empty
+      : Column(children: [chips, Expanded(child: empty)]);
 }
