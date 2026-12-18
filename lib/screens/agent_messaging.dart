@@ -1443,14 +1443,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  /// Desktop: a message's time shows on hover, not under the bubble.
-  static Widget _hoverTime(DateTime? at, Widget child) => at == null
-      ? child
-      : Tooltip(
-          message: '${_dayLabel(at)} ${_clockLabel(at)}',
-          waitDuration: const Duration(milliseconds: 600),
-          child: child);
-
   static Widget _stampLine(DateTime at) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
       : ChatDayDivider(chatDayLabel(at));
@@ -2007,47 +1999,45 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     Padding(
                         padding: EdgeInsets.only(bottom: S.s2),
                         child: quotedLine),
-                  _hoverTime(
-                      at,
-                      _withTapback(
-                        mine
-                            ? ConstrainedBox(
-                                constraints: BoxConstraints(
-                                    maxWidth:
-                                        MediaQuery.sizeOf(context).width * 0.5),
-                                child: KeyedSubtree(
-                                  key: bubbleKey,
-                                  child: _messageContent(
-                                    item,
+                  _withTapback(
+                    mine
+                        ? ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.5),
+                            child: KeyedSubtree(
+                              key: bubbleKey,
+                              child: _messageContent(
+                                item,
+                                mine: true,
+                                wrapText: (child) => SoftBubble(
                                     mine: true,
-                                    wrapText: (child) => SoftBubble(
-                                        mine: true,
-                                        first: head,
-                                        last: tail,
-                                        child: child),
-                                  ),
-                                ),
-                              )
-                            : SoftLane(
-                                bare: true,
-                                agentId: widget.agentId,
-                                name: widget.agentName,
-                                time: at == null ? null : _clockLabel(at),
-                                first: head,
-                                last: tail,
-                                child: KeyedSubtree(
-                                  key: bubbleKey,
-                                  child: _messageContent(
-                                    item,
-                                    mine: false,
-                                    wrapText: (child) => SoftBubble(
-                                        first: head, last: tail, child: child),
-                                  ),
-                                ),
+                                    first: head,
+                                    last: tail,
+                                    child: child),
                               ),
-                        chips,
-                        mine: mine,
-                      )),
+                            ),
+                          )
+                        : SoftLane(
+                            bare: true,
+                            agentId: widget.agentId,
+                            name: widget.agentName,
+                            time: at == null ? null : _clockLabel(at),
+                            first: head,
+                            last: tail,
+                            child: KeyedSubtree(
+                              key: bubbleKey,
+                              child: _messageContent(
+                                item,
+                                mine: false,
+                                wrapText: (child) => SoftBubble(
+                                    first: head, last: tail, child: child),
+                              ),
+                            ),
+                          ),
+                    chips,
+                    mine: mine,
+                  ),
                   // No time under the bubbles: hover shows it, and day
                   // dividers carry the date. Only a send in flight says so.
                   if (mine && tail && at != null && receiptSending)
