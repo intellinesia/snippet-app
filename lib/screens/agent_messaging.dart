@@ -464,6 +464,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         client: widget.client,
         agentId: widget.agentId,
         name: widget.agentName,
+        agent: _agent,
         // Phone: each opens as a page over the agent page, so back returns
         // to it instead of leaving the conversation.
         onOpenInbox: kMobile

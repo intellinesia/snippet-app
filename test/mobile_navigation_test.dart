@@ -230,60 +230,49 @@ void main() {
     expect(find.byType(PhoneAgentPage), findsOneWidget);
   }
 
-  void expectOnProfile(WidgetTester tester) {
+  void expectOnChat(WidgetTester tester) {
     expect(find.byType(PhoneAgentPage), findsOneWidget);
-    expect(find.byType(CoordinationAgentDetail), findsNothing);
-    expect(_visible(find.bySemanticsLabel('Message')), findsOneWidget);
+    expect(find.byType(CoordinationAgentDetail), findsOneWidget);
     expect(tester.widget<MobileShell>(find.byType(MobileShell)).mobileHome,
         MobileHome.agents);
   }
 
-  testWidgets('back from an agent conversation lands on its profile',
+  void expectHome(WidgetTester tester) {
+    expect(find.byType(PhoneAgentPage), findsNothing);
+    expect(find.byType(QuietHomeScreen), findsOneWidget);
+  }
+
+  testWidgets('an agent opens straight into its chat and back leaves it',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       await openScout(tester);
-      await tester.tap(find.bySemanticsLabel('Message'));
-      await settle(tester);
-      expect(find.byType(CoordinationAgentDetail), findsOneWidget);
+      expectOnChat(tester);
+      // No profile layer: nothing offers a separate Message button.
+      expect(_visible(find.bySemanticsLabel('Message')), findsNothing);
 
-      // System back (predictive back commits the same pop) closes the
-      // conversation only; the profile stays.
+      // One system back leaves the agent for the home it came from.
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expectOnProfile(tester);
+      expectHome(tester);
 
-      // The next back leaves the profile for the home it came from.
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      expect(find.byType(PhoneAgentPage), findsNothing);
-      expect(find.byType(QuietHomeScreen), findsOneWidget);
-
-      // Reopening and closing from the page's own back leaves no stale back
-      // entry: one system back then leaves the profile.
+      // The chat's own back does the same and leaves no stale back entry.
       tester.widget<Sidebar>(find.byType(Sidebar)).onAgent(
           CoordinationAgent.fromJson(
               {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
       await settle(tester);
-      await tester.tap(find.bySemanticsLabel('Message'));
-      await settle(tester);
+      expectOnChat(tester);
       tester
           .widget<CoordinationAgentDetail>(
               find.byType(CoordinationAgentDetail))
           .onClose!();
       await settle(tester);
-      expectOnProfile(tester);
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      expect(find.byType(PhoneAgentPage), findsNothing);
-      expect(find.byType(QuietHomeScreen), findsOneWidget);
+      expectHome(tester);
 
       // Leaving the agent with its conversation open releases the hold.
       tester.widget<Sidebar>(find.byType(Sidebar)).onAgent(
           CoordinationAgent.fromJson(
               {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
-      await settle(tester);
-      await tester.tap(find.bySemanticsLabel('Message'));
       await settle(tester);
       tester.widget<MobileShell>(find.byType(MobileShell))
           .onMobileHome(MobileHome.home);
@@ -301,13 +290,14 @@ void main() {
     }
   });
 
-  testWidgets('back from a group chat opened on a profile lands on it',
+  testWidgets('back from a group chat opened over an agent chat lands on it',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       await openScout(tester);
       final page = tester.widget<PhoneAgentPage>(find.byType(PhoneAgentPage));
-      unawaited(openGroupThread(tester.element(find.byType(PhoneAgentPage)),
+      unawaited(openGroupThread(
+          tester.element(find.byType(CoordinationAgentDetail)),
           client: page.client,
           group: GroupSummary.fromJson({
             'id': 'g1',
@@ -322,24 +312,11 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.byType(GroupThreadScreen), findsNothing);
-      expectOnProfile(tester);
+      expectOnChat(tester);
 
-      // Group chat over an open conversation: back peels one layer at a time.
-      await tester.tap(find.bySemanticsLabel('Message'));
-      await settle(tester);
-      unawaited(openGroupThread(
-          tester.element(find.byType(CoordinationAgentDetail)),
-          client: page.client,
-          group: GroupSummary.fromJson({'id': 'g1', 'title': 'Harness'})));
-      await settle(tester);
-      expect(find.byType(GroupThreadScreen), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(find.byType(GroupThreadScreen), findsNothing);
-      expect(find.byType(CoordinationAgentDetail), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      expectOnProfile(tester);
+      expectHome(tester);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

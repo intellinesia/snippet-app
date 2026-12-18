@@ -8,7 +8,6 @@ import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/mochi.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/wake_models.dart';
-import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/theme.dart';
 
 class _Client extends DaemonClient {
@@ -63,71 +62,6 @@ Future<void> _pump(WidgetTester t, Widget child) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
-
-  testWidgets('Android agent profile shares one x16 edge', (t) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      await _pump(
-          t,
-          PhoneAgentPage(
-            agent: _rook,
-            client: _Client(),
-            sessions: [
-              SessionInfo.fromJson({
-                'id': 's1',
-                'agent_id': 'rook',
-                'title': 'Ship the build',
-                'status': 'waiting_for_input',
-                'attention': {'type': 'question', 'text': 'Tag it?'},
-                'last_active': _now - 60,
-              }),
-            ],
-            onClose: () {},
-            onOpenSession: (_) {},
-            onAllSessions: () {},
-          ));
-
-      final hero = t.getRect(find
-          .byWidgetPredicate((w) => w is AgentMochi && w.size == 72));
-      final filter = t.getRect(find
-          .descendant(
-              of: find.byType(MkFilterGroup<String>),
-              matching: find.byType(AnimatedContainer))
-          .first);
-      final ask = t.getRect(find.byType(MkAskCard));
-      final tile = t.getRect(find
-          .descendant(
-              of: find.byType(MkList), matching: find.byType(ColoredBox))
-          .first);
-      final label = t.getRect(find.text('Sessions'));
-      final about = t.getRect(find.text('About'));
-      expect(hero.left, 16);
-      expect(filter.left, 16);
-      expect(ask.left, 16);
-      expect(tile.left, 16);
-      expect(label.left, 16);
-      expect(about.left, 16);
-      expect(tile.right, 390 - 16);
-
-      // Filter face 16 below the hero, ask card 16 below the filter face.
-      expect(filter.top - hero.bottom, 16);
-      expect(ask.top - filter.bottom, 16);
-
-      final row = find.byType(MkRow).first;
-      final rail = t.getRect(find
-          .descendant(
-              of: row,
-              matching: find.byWidgetPredicate((w) =>
-                  w is SizedBox && w.width == MK.rail && w.height == MK.rail))
-          .first);
-      expect(rail.width, 40);
-      expect(rail.left, 32);
-      expect(t.getRect(find.text('Ship the build')).left, 32 + 40 + 16);
-      expect(t.getSize(row).height, greaterThanOrEqualTo(MK.rowTwoLine));
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
 
   testWidgets('Android MkGroup header aligns to the tile edge', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

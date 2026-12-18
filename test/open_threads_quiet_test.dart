@@ -112,7 +112,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('opening le-bd70 keeps the agent profile as the back level',
+  testWidgets('opening le-bd70 goes straight to the chat and back returns to the list',
       (tester) async {
     const item = OpenThread(
         id: 'le-bd70a9c4-415c-4cfd-b937-ec16f490701c',
@@ -131,14 +131,6 @@ void main() {
     }
     expect(find.byType(PhoneAgentPage), findsOneWidget);
     expect(find.byType(CoordinationAgentDetail), findsOneWidget);
-
-    await tester.binding.handlePopRoute();
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.byType(CoordinationAgentDetail), findsNothing);
-    expect(find.byType(PhoneAgentPage), findsOneWidget);
-    expect(find.byType(OpenThreadsScreen), findsNothing);
 
     await tester.binding.handlePopRoute();
     for (var i = 0; i < 6; i++) {

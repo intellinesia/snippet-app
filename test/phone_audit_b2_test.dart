@@ -5,7 +5,6 @@ import 'package:snippet/chat/signal_row.dart' show agentNames;
 import 'package:snippet/models.dart';
 import 'package:snippet/needs_you.dart';
 import 'package:snippet/screens/memory_screen.dart';
-import 'package:snippet/screens/mobile_home/wake_reach_phone.dart';
 import 'package:snippet/screens/settings_panel.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/wake_models.dart';
@@ -57,33 +56,6 @@ void main() {
     j['title'] = 'Morning build sweep';
     final entry = WakeEntry.every(WakeSchedule.fromJson(j), now: nowSecs);
     expect(entry.title, 'Morning build sweep');
-  });
-
-  phone('agent wake page lists one-offs, failures and human wake titles',
-      (tester) async {
-    freezeWakeClock();
-    final j =
-        wakeJson(name: 'morning-build-sweep', lastError: 'Session was busy');
-    j['title'] = 'Morning build sweep';
-    final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(j))
-      ..onceList = [
-        OnceWake.fromJson({
-          'id': 'once-1',
-          'owner': 'scout',
-          'owner_kind': 'agent',
-          'title': 'Check launch once',
-          'note': 'Check the launch once',
-          'session_id': 'inbox-scout',
-          'next_run_at': nowSecs + 600,
-        })
-      ];
-    await pumpPhone(
-        tester, PhoneWakePage(client: c, owner: 'scout', name: 'Scout'));
-    expect(find.text('Morning build sweep'), findsOneWidget);
-    expect(find.textContaining('failed: Session was busy'), findsOneWidget);
-    expect(find.text('One-offs'), findsOneWidget);
-    expect(find.text('Check launch once'), findsOneWidget);
-    expect(find.text('morning-build-sweep'), findsNothing);
   });
 
   phone('settings wakes plus opens the owner picker', (tester) async {

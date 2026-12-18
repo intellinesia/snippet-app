@@ -18,7 +18,7 @@ import '../widgets.dart';
 import 'agent_messaging.dart' show openAgentThread;
 import 'mobile_home/agents_home.dart' show TextLink, agentFace;
 import 'mobile_home/collapsing_root.dart';
-import 'phone_agent_page.dart' show openPhoneAgentProfile;
+import 'phone_agent_page.dart' show openPhoneAgentChat;
 import 'tasks/task_common.dart' show openTaskDetail;
 
 const _deskMeasure = 860.0;
@@ -335,8 +335,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       return;
     }
     if (kMobile) {
-      unawaited(openPhoneAgentProfile(context, widget.client, t.owner,
-          openChat: true, focusEventId: focus));
+      unawaited(openPhoneAgentChat(context, widget.client, t.owner,
+          focusEventId: focus));
     } else {
       openAgentThread(context,
           client: widget.client,
@@ -422,9 +422,6 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         child: MkIndexRow(
           key: ValueKey('open-thread-${t.id}'),
           leading: agentFace(t.owner, 36),
-          onLeadingTap: () =>
-              unawaited(openPhoneAgentProfile(context, widget.client, t.owner)),
-          leadingLabel: '${_name(t.owner)} profile',
           title: title,
           meta: [_name(t.owner), _line(t, now, withOwner: false)]
               .where((p) => p.isNotEmpty)
