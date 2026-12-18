@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/message_focus_overlay.dart';
@@ -240,12 +241,12 @@ void main() {
       // Variant C: both sides are bubbles (agent left, yours right).
       expect(find.byType(ChatBubble), findsNWidgets(2));
 
-      // The reply renders its quoted context inside the same bubble.
-      final quoted = find.byType(QuotedReplyLine);
+      // The reply's context is one quiet line above the bubble, not in it.
+      final quoted = find.byType(ReplyContextLine);
       expect(quoted, findsOneWidget);
       expect(
         find.ancestor(of: quoted, matching: find.byType(ChatBubble)),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(
@@ -297,27 +298,56 @@ void main() {
         );
       }
 
-      // Tap Reply -> pending reply banner appears above composer.
+      // Tap Reply -> the focused reply view opens over the blurred chat.
       await t.tap(find.text('Reply'));
       await _pumpFrames(t);
-      expect(find.byType(PendingReplyBanner), findsOneWidget);
-      expect(find.text('Replying to Growth'), findsOneWidget);
+      expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(PhoneReplyFocus), matching: find.text('Growth')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('reply-focus-bubble')),
+              matching: find.text('Ready for review on branch feat/x.',
+                  findRichText: true)),
+          findsOneWidget);
 
-      // Clear button dismisses the pending reply.
+      // Closing it empty leaves no pending reply behind.
+      await t.tap(find.byKey(const ValueKey('reply-focus-close')));
+      await _pumpFrames(t);
+      expect(find.byType(PhoneReplyFocus), findsNothing);
+      expect(find.byType(PendingReplyBanner), findsNothing);
+
+      // Closing it with text typed keeps the text and the reply.
+      await t.longPress(find.text('Ready for review on branch feat/x.'));
+      await _pumpFrames(t);
+      await t.tap(find.text('Reply'));
+      await _pumpFrames(t);
+      await t.enterText(
+          find.byKey(const ValueKey('reply-focus-field')), 'Half a thought');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('reply-focus-close')));
+      await _pumpFrames(t);
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      expect(find.text('Half a thought'), findsOneWidget);
       await t.tap(find.byTooltip('Clear reply'));
+      await t.enterText(find.byType(TextField), '');
       await _pumpFrames(t);
       expect(find.byType(PendingReplyBanner), findsNothing);
 
-      // Long-press again, choose Reply, and send a message -> passes reply_to.
+      // Long-press again, choose Reply, and send -> passes reply_to.
       await t.longPress(find.text('Ready for review on branch feat/x.'));
       await _pumpFrames(t);
       await t.tap(find.text('Reply'));
       await _pumpFrames(t);
 
-      await t.enterText(find.byType(TextField), 'Looks good to merge');
+      await t.enterText(find.byKey(const ValueKey('reply-focus-field')),
+          'Looks good to merge');
       await t.pump();
-      await t.tap(find.byType(ComposerSendButton));
+      await t.tap(find.byKey(const ValueKey('reply-focus-send')));
       await _pumpFrames(t);
+      expect(find.byType(PhoneReplyFocus), findsNothing);
 
       expect(client.sent.length, 1);
       expect(client.sent.single['body'], 'Looks good to merge');
@@ -522,7 +552,7 @@ void main() {
       final client = _FakeClient(items);
       await _open(t, client);
 
-      expect(find.byType(QuotedReplyLine), findsOneWidget);
+      expect(find.byType(ReplyContextLine), findsOneWidget);
       // The only copy in the tree is the embedded quote preview; the original
       // is still outside the lazy transcript's cache.
       expect(find.text('Initial spec note at top of thread.'), findsOneWidget);
@@ -534,7 +564,7 @@ void main() {
       );
       expect(originalMarkdownCopy, findsNothing);
 
-      await t.tap(find.byType(QuotedReplyLine));
+      await t.tap(find.byType(ReplyContextLine));
       await _pumpFrames(t, 20);
 
       // The replying row is far enough away that it leaves the lazy cache. At
@@ -561,17 +591,21 @@ void main() {
       await t.drag(
           find.text('Can you review this plan?'), const Offset(100, 0));
       await _pumpFrames(t);
-      expect(find.byType(PendingReplyBanner), findsOneWidget);
-      expect(find.text('Replying to Growth'), findsOneWidget);
+      expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(t.widget<PhoneReplyFocus>(find.byType(PhoneReplyFocus)).mine,
+          isFalse);
 
-      await t.tap(find.byTooltip('Clear reply'));
+      await t.tap(find.byKey(const ValueKey('reply-focus-close')));
       await _pumpFrames(t);
-      expect(find.byType(PendingReplyBanner), findsNothing);
+      expect(find.byType(PhoneReplyFocus), findsNothing);
 
       await t.drag(find.text('Yes, I will look now.'), const Offset(100, 0));
       await _pumpFrames(t);
-      expect(find.byType(PendingReplyBanner), findsOneWidget);
-      expect(find.text('Replying to yourself'), findsOneWidget);
+      expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(t.widget<PhoneReplyFocus>(find.byType(PhoneReplyFocus)).mine,
+          isTrue);
+      await t.tap(find.byKey(const ValueKey('reply-focus-close')));
+      await _pumpFrames(t);
 
       await t.pumpWidget(const SizedBox());
     } finally {

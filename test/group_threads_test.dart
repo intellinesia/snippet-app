@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/chat/inline_refs.dart' show MentionPill;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -431,14 +432,16 @@ void main() {
           contains('@argon'));
       expect(find.textContaining('Replied by Argon · Seen by Fable'),
           findsNothing);
-      // Variant C: no ticks; "Seen by" under your last bubble instead.
+      // No ticks; the faces of who read it sit under your last bubble.
       expect(
         find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.label == 'Delivered to all recipients'),
         findsNothing,
       );
-      expect(find.textContaining('Seen by'), findsOneWidget);
+      expect(find.textContaining('Seen by'), findsNothing);
+      final seen = tester.widget<SeenFaces>(find.byType(SeenFaces));
+      expect(seen.names, contains('Fable'));
 
       await tester
           .longPress(find.textContaining('Thanks ', findRichText: true).first);

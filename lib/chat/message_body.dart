@@ -797,8 +797,8 @@ class ChatMessageWithAttachments extends StatelessWidget {
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
 
-  /// Quoted reply context embedded with the text part. Phone chat passes this
-  /// so the quote sits inside the same bubble rather than floating above it.
+  /// Reply context. Phone chat passes a [ReplyContextLine], which sits as one
+  /// quiet line above the bubble, on the bubble's side.
   final Widget? quote;
 
   /// Wraps only the text part, typically in the host screen's chat bubble.
@@ -818,19 +818,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
         softLineBreak: softLineBreak,
         forwarded: forwarded,
       );
-      final q = quote;
-      if (q == null) return messageBody;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          q,
-          if (chatMessageHasTextContent(body) || forwarded != null) ...[
-            const SizedBox(height: 7),
-            messageBody,
-          ],
-        ],
-      );
+      return messageBody;
     }
 
     Widget wrappedText() {
@@ -838,8 +826,26 @@ class ChatMessageWithAttachments extends StatelessWidget {
       return wrapText?.call(child) ?? child;
     }
 
+    Widget withQuote(Widget message) {
+      final q = quote;
+      if (q == null) return message;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(
+                left: mine ? 0 : 12, right: mine ? 12 : 0, bottom: 4),
+            child: q,
+          ),
+          message,
+        ],
+      );
+    }
+
     if (!SentAttachmentMedia.hasAttachments(body, field: attachments)) {
-      return wrappedText();
+      return withQuote(wrappedText());
     }
     final media = SentAttachmentMedia(
       client: client,
@@ -848,8 +854,8 @@ class ChatMessageWithAttachments extends StatelessWidget {
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     );
-    if (!chatMessageHasTextContent(body) && quote == null) return media;
-    return Column(
+    if (!chatMessageHasTextContent(body)) return withQuote(media);
+    return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -858,6 +864,6 @@ class ChatMessageWithAttachments extends StatelessWidget {
         SizedBox(height: S.s6),
         wrappedText(),
       ],
-    );
+    ));
   }
 }

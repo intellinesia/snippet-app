@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -699,28 +700,34 @@ void main() {
       await settle(tester);
 
       bubbleFor(tester, 'Build is green on main').onReply!();
-      await tester.pump();
-      expect(find.byType(PendingReplyBanner), findsOneWidget);
-      expect(find.text('Replying to Argon'), findsOneWidget);
+      await settle(tester);
+      // The focused reply opens with Argon's face and name on top.
+      expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(PhoneReplyFocus), matching: find.text('Argon')),
+          findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).last, 'Ship it');
+      await tester.enterText(
+          find.byKey(const ValueKey('reply-focus-field')), 'Ship it');
       await tester.pump();
-      await tester.tap(find.bySemanticsLabel('Send').last);
+      await tester.tap(find.byKey(const ValueKey('reply-focus-send')));
       await settle(tester);
 
+      expect(find.byType(PhoneReplyFocus), findsNothing);
       expect(client.groupPosts, hasLength(1));
       expect(client.groupPosts.single.body, 'Ship it');
       expect(client.groupPosts.single.inReplyTo, 'e1');
       expect(find.byType(PendingReplyBanner), findsNothing);
-      // The sent post carries the quote inside its bubble.
+      // The sent post shows its context as a quiet line above the bubble.
       expect(
         find.ancestor(
-            of: find.byType(QuotedReplyLine),
+            of: find.byType(ReplyContextLine),
             matching: find.byType(ChatBubble)),
-        findsOneWidget,
+        findsNothing,
       );
       final quote =
-          tester.widget<QuotedReplyLine>(find.byType(QuotedReplyLine));
+          tester.widget<ReplyContextLine>(find.byType(ReplyContextLine));
       expect(quote.text, 'Build is green on main');
       expect(quote.author, 'Argon');
       expect(quote.mine, isTrue);
@@ -744,18 +751,24 @@ void main() {
       ));
       await settle(tester);
       bubbleFor(tester, 'Build is green on main').onReply!();
+      await settle(tester);
+      // Closing the focused reply with text keeps it as a pending reply.
+      await tester.enterText(
+          find.byKey(const ValueKey('reply-focus-field')), 'Unrelated');
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('reply-focus-close')));
+      await settle(tester);
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
       tester
           .widget<PendingReplyBanner>(find.byType(PendingReplyBanner))
           .onClear();
       await tester.pump();
       expect(find.byType(PendingReplyBanner), findsNothing);
-      await tester.enterText(find.byType(TextField).last, 'Unrelated');
       await tester.pump();
       await tester.tap(find.bySemanticsLabel('Send').last);
       await settle(tester);
       expect(client.groupPosts.single.inReplyTo, isNull);
-      expect(find.byType(QuotedReplyLine), findsNothing);
+      expect(find.byType(ReplyContextLine), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

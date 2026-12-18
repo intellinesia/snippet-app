@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -216,7 +217,9 @@ void main() {
       ),
     );
     expect(find.byIcon(SolarIcons.checks), findsNothing);
-    expect(find.text('Seen'), findsOneWidget);
+    // The agent's small face under the bubble's corner says it was read.
+    expect(find.byType(SeenFaces), findsOneWidget);
+    expect(find.text('Seen'), findsNothing);
     expect(find.text('Read 10:00 am'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });

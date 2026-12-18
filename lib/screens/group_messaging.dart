@@ -18,6 +18,7 @@ import '../drafts.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
+import '../chat/reply_focus.dart';
 import '../chat/message_info.dart';
 import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
@@ -1326,9 +1327,44 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       e.eventId.isNotEmpty &&
       !e.eventId.startsWith('local-');
 
-  void _startReply(CoordinationEvent target) {
-    setState(() => _replyTo = target);
-    _inputFocus.requestFocus();
+  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+    if (!kMobile || bubble == null) {
+      setState(() => _replyTo = target);
+      _inputFocus.requestFocus();
+      return;
+    }
+    // Phone: the focused reply. What was already typed moves into it and
+    // comes back to the composer if the reply is closed unsent.
+    final draft = _input.text;
+    _input.clear();
+    final at = _eventTime(target);
+    final agent = target.actorKind == 'human' ? null : target.actorId;
+    final stamp = at == null ? null : _dayTimeStamp(at);
+    unawaited(showPhoneReplyFocus(
+      context,
+      header: ReplyFocusHeader(
+        name: agent == null
+            ? (_group.title.trim().isEmpty ? 'Group' : _group.title.trim())
+            : _agentName(agent),
+        agentId: agent,
+      ),
+      time: stamp == null ? null : '${stamp.$1} ${stamp.$2}',
+      mine: agent == null,
+      bubbleBuilder: bubble,
+      initialText: draft,
+      hint: agent == null ? 'Reply' : 'Reply to ${_agentName(agent)}',
+      onSend: (text) {
+        if (!mounted) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+        unawaited(_send());
+      },
+      onClose: (text) {
+        if (!mounted || text.trim().isEmpty) return;
+        setState(() => _replyTo = target);
+        _input.text = text;
+      },
+    ));
   }
 
   String _quoteAuthor(CoordinationEvent e, {required String self}) =>
@@ -2071,7 +2107,22 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     final quote = replyToId == null
         ? null
-        : QuotedReplyLine(
+        : kMobile
+            ? ReplyContextLine(
+                text: quotedTarget != null
+                    ? quotePreviewText(quotedTarget.body,
+                        field: quotedTarget.payload['attachments'])
+                    : '',
+                author: quotedTarget == null
+                    ? null
+                    : _quoteAuthor(quotedTarget, self: 'You'),
+                mine: mine,
+                deleted: quotedTarget == null,
+                onTap: quotedTarget != null
+                    ? () => _scrollToMessage(quotedTarget.eventId)
+                    : null,
+              )
+            : QuotedReplyLine(
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
@@ -2096,7 +2147,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             ),
             child: quote,
           );
-    Widget buildContent() =>
+    Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
           client: widget.client,
@@ -2107,7 +2158,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,
-          quote: kMobile ? quote : null,
+          quote: kMobile && withQuote ? quote : null,
           markdown: (text) => kMobile
               ? groupBubbleMarkdown(text, _mentionIds)
               : groupMarkdownWithMentions(text, _mentionIds),
@@ -2122,7 +2173,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 ? _yourBubble(child, tail: run.last)
                 : ChatBubble(
                     mine: false,
-                    hug: quote == null ? chatHugText(bodyText) : null,
+                    hug: chatHugText(bodyText),
                     child: child);
           },
           softLineBreak: kMobile,
@@ -2169,7 +2220,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     text: e.body,
                     mine: mine,
                     onReply: _canQuote(e) && !_group.isArchived
-                        ? () => _startReply(e)
+                        ? () => _startReply(e,
+                            bubble: (_) => buildContent(withQuote: false))
                         : null,
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     // The daemon allows unsend in archived groups too.
@@ -2185,7 +2237,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                       event: e,
                       agentName: _agentName,
                     ),
-                    focusBuilder: (_) => buildContent(),
+                    focusBuilder: (_) => buildContent(withQuote: false),
                     builder: (_, __, bubbleKey) => _rowFor(
                       lane: lane,
                       card: card,
@@ -2217,8 +2269,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               padding: EdgeInsets.only(top: 4),
               child: ReceiptTicks(delivered: false, sending: true),
             ),
-          // Variant C: "Seen by …" under the last bubble of your run.
-          if (mine && kMobile && run.last) _seenByLine(e),
+          // Seen: who read it, as faces under the run's last bubble.
+          if (mine && kMobile && run.last)
+            _seenByLine(e, lift: reactions.isEmpty),
           if (mineAt != null)
             SentMeta(
               time: _dayTimeStamp(mineAt).$2,
@@ -2252,30 +2305,27 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     );
   }
 
-  /// Variant C: who has seen your message, under the run's last bubble.
-  /// Names the agents whose receipt says seen (or replied); nothing until
-  /// someone has actually read it.
-  Widget _seenByLine(CoordinationEvent e) {
+  /// Seen: the faces of the agents whose receipt says seen (or replied),
+  /// tucked under the run's last bubble; nothing until someone has read it.
+  Widget _seenByLine(CoordinationEvent e, {bool lift = true}) {
     final receipts = e.receipts;
     if (receipts == null) return const SizedBox.shrink();
-    final names = <String>[
+    final ids = <String>{
       for (final r in receipts.agents)
         if (r.seenAt != null ||
             r.bestState == 'seen' ||
             r.bestState == 'replied')
-          _agentName(r.agentId),
-    ];
-    if (names.isEmpty) return const SizedBox.shrink();
-    final unique = names.toSet().toList();
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
+          r.agentId,
+    }.toList();
+    if (ids.isEmpty) return const SizedBox.shrink();
+    return Transform.translate(
+      offset: Offset(-6, lift ? -7 : 2),
       child: Align(
         alignment: Alignment.centerRight,
-        child: Text(
-          unique.length == 1
-              ? 'Seen by ${unique.first}'
-              : 'Seen by ${unique.join(', ')}',
-          style: sans(12, color: AppColors.fg3, tabular: true),
+        child: SeenFaces(
+          key: const ValueKey('seen-faces'),
+          agentIds: ids,
+          names: [for (final id in ids) _agentName(id)],
         ),
       ),
     );
