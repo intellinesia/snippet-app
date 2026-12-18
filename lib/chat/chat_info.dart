@@ -418,7 +418,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     final nav = DockedInfoNav.maybeOf(ctx);
     if (nav != null) {
       nav.push(
-          'Nickname',
+          'Name',
           (_) => _NicknameEditor(
                 client: widget.client,
                 agent: agent,
@@ -777,8 +777,9 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                   client: widget.client,
                   agentId: widget.agentId,
                   name: widget.name)),
-      AgentSettingRow('sparkles', 'Appearance',
-          'Avatar and colour across the app', () => _openAppearance(ctx)),
+      if (agent != null && !mc)
+        AgentSettingRow(_paused ? 'play' : 'pause',
+            _paused ? 'Resume agent' : 'Pause agent', '', _togglePause),
     ];
     return AgentPanelBody(
       sessionId: widget.sessionId,
@@ -803,6 +804,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       onTasks: () => _openTasks(ctx),
       onDesk: widget.onOpenDesk,
       onNickname: agent != null && !mc ? () => _editNickname(ctx) : null,
+      onPicture: () => _openAppearance(ctx),
       onDelete: agent != null && !mc ? () => _deleteAgent(ctx) : null,
       onHeroLongPress: () {
         Clipboard.setData(ClipboardData(text: widget.agentId));

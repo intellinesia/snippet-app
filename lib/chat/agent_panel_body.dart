@@ -8,6 +8,7 @@ import '../mochi.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../models.dart';
+import '../screens/agent_panel.dart' show PanelGroup, PanelRow;
 import '../screens/tasks/task_common.dart' show openTaskDetail;
 import '../settings_form.dart' show Grouped, SettingsSwitch;
 import '../theme.dart';
@@ -44,6 +45,7 @@ class AgentPanelBody extends StatefulWidget {
     this.onTasks,
     this.onDesk,
     this.onNickname,
+    this.onPicture,
     this.onDelete,
     this.onHeroLongPress,
     this.sessionId,
@@ -68,6 +70,9 @@ class AgentPanelBody extends StatefulWidget {
   final VoidCallback? onTasks;
   final VoidCallback? onDesk;
   final VoidCallback? onNickname;
+
+  /// Opens the avatar and colour picker.
+  final VoidCallback? onPicture;
   final VoidCallback? onDelete;
   final VoidCallback? onHeroLongPress;
 
@@ -684,18 +689,26 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     );
   }
 
-  /// Desktop: no dashboard. The agent's face and state, an actionable
-  /// waiting card when there is one, and two quiet ways in: open a tab
-  /// (Inbox, Board, Memory, Tasks, Desk work) or its settings.
+  /// Desktop: no dashboard. The agent's face and state, then plain rows:
+  /// its name and picture, what opens beside the chat, and its settings.
   Widget _deskEmpty(Widget? presence) {
     final p = widget.agent?.presence;
     final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
     final word =
         waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
     final since = waiting && p.since != null ? _elapsed(p.since!) : null;
-    final hasSettings = widget.settings.isNotEmpty ||
-        widget.onNickname != null ||
-        widget.onDelete != null;
+    final opens = <(String, String, VoidCallback)>[
+      if (widget.onInbox != null) ('inbox', 'Inbox', widget.onInbox!),
+      if (widget.onBoard != null) ('kanban', 'Board', widget.onBoard!),
+      if (widget.onMemory != null) ('book', 'Memory', widget.onMemory!),
+      if (widget.onTasks != null) ('task', 'Tasks', widget.onTasks!),
+      if (widget.onDesk != null && !_mc)
+        ('layers', 'Desk work', widget.onDesk!),
+    ];
+    Widget caption(String s) => Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+          child: Text(s, style: sans(12, color: AppColors.fg3)),
+        );
     return Column(
       key: const ValueKey('agent-panel-empty'),
       mainAxisSize: MainAxisSize.min,
@@ -709,129 +722,93 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           Padding(
               padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
               child: presence),
-        SizedBox(height: presence == null ? 104 : 48),
         Semantics(
           label: '${widget.name}, ${widget.sub}',
           container: true,
           child: GestureDetector(
             onLongPress: widget.onHeroLongPress,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AgentMochi(widget.agentId, size: 56),
-              const SizedBox(height: 14),
-              Text(widget.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(16, weight: W.title, color: AppColors.fg1)),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text.rich(
-                  TextSpan(children: [
-                    if (word != null)
-                      TextSpan(
-                          text: since == null ? word : '$word $since',
-                          style: sans(12.5,
-                              weight: W.label,
-                              color: AppColors.run,
-                              tabular: true)),
-                    if (word != null && widget.sub.isNotEmpty)
-                      const TextSpan(text: '  \u00b7  '),
-                    TextSpan(text: widget.sub),
-                  ]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: sans(12.5, color: AppColors.fg3),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+              child: Row(children: [
+                AgentMochi(widget.agentId, size: 44),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(16, color: AppColors.fg1)),
+                        const SizedBox(height: 2),
+                        Text.rich(
+                          TextSpan(children: [
+                            if (word != null)
+                              TextSpan(
+                                  text: since == null ? word : '$word $since',
+                                  style: sans(12.5,
+                                      color: AppColors.run, tabular: true)),
+                            if (word != null && widget.sub.isNotEmpty)
+                              const TextSpan(text: '  \u00b7  '),
+                            TextSpan(text: widget.sub),
+                          ]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(12.5, color: AppColors.fg3),
+                        ),
+                      ]),
                 ),
-              ),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 22),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240),
-            child: Text(
-                'Inbox, board, memory and tasks open as tabs beside this one.',
-                textAlign: TextAlign.center,
-                style: sans(13, color: AppColors.fg3, height: 1.45)),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Builder(
-              builder: (bc) => Btn('Open a tab',
-                  key: const ValueKey('agent-panel-open-tab'),
-                  icon: 'plus',
-                  small: true,
-                  variant: BtnVariant.surface,
-                  onTap: () => _openMenu(bc)),
+              ]),
             ),
-            if (hasSettings)
-              Builder(
-                builder: (bc) => Btn('Settings',
-                    key: const ValueKey('agent-panel-settings'),
-                    icon: 'settings',
-                    small: true,
-                    variant: BtnVariant.ghost,
-                    onTap: () => _settingsMenu(bc)),
-              ),
-          ],
+          ),
         ),
-        const SizedBox(height: 32),
+        if (widget.onNickname != null || widget.onPicture != null)
+          PanelGroup(children: [
+            if (widget.onNickname != null)
+              PanelRow(
+                  key: const ValueKey('agent-panel-name'),
+                  label: 'Name',
+                  value: widget.name,
+                  icon: 'edit',
+                  chevron: true,
+                  onTap: widget.onNickname),
+            if (widget.onPicture != null)
+              PanelRow(
+                  key: const ValueKey('agent-panel-picture'),
+                  label: 'Picture',
+                  icon: 'sparkles',
+                  chevron: true,
+                  onTap: widget.onPicture),
+          ]),
+        if (opens.isNotEmpty) ...[
+          caption('Opens beside the chat'),
+          PanelGroup(children: [
+            for (final o in opens)
+              PanelRow(label: o.$2, icon: o.$1, chevron: true, onTap: o.$3),
+          ]),
+        ],
+        if (widget.settings.isNotEmpty) ...[
+          caption('Settings'),
+          PanelGroup(children: [
+            for (final r in widget.settings)
+              PanelRow(
+                  label: r.label,
+                  icon: r.icon,
+                  chevron: r.sub.isNotEmpty,
+                  onTap: r.onTap),
+          ]),
+        ],
+        if (widget.onDelete != null)
+          PanelGroup(children: [
+            PanelRow(
+                label: 'Delete agent',
+                icon: 'trash',
+                danger: true,
+                onTap: widget.onDelete),
+          ]),
+        const SizedBox(height: 12),
       ],
     );
-  }
-
-  Future<void> _openMenu(BuildContext anchor) async {
-    final items = <(String, String, String, VoidCallback)>[
-      if (widget.onInbox != null) ('inbox', 'inbox', 'Inbox', widget.onInbox!),
-      if (widget.onBoard != null)
-        ('board', 'kanban', 'Board', widget.onBoard!),
-      if (widget.onMemory != null)
-        ('memory', 'book', 'Memory', widget.onMemory!),
-      if (widget.onTasks != null) ('tasks', 'task', 'Tasks', widget.onTasks!),
-      if (widget.onDesk != null && !_mc)
-        ('desk', 'layers', 'Desk work', widget.onDesk!),
-    ];
-    final pick = await showAppMenu<String>(anchor,
-        anchor: anchor,
-        minWidth: 200,
-        items: [
-          for (final i in items)
-            appMenuItem(value: i.$1, icon: i.$2, label: i.$3),
-        ]);
-    for (final i in items) {
-      if (i.$1 == pick) i.$4();
-    }
-  }
-
-  Future<void> _settingsMenu(BuildContext anchor) async {
-    final rows = widget.settings;
-    final pick = await showAppMenu<String>(anchor,
-        anchor: anchor,
-        minWidth: 220,
-        items: [
-          for (var i = 0; i < rows.length; i++)
-            appMenuItem(value: 's$i', icon: rows[i].icon, label: rows[i].label),
-          if (widget.onNickname != null)
-            appMenuItem(value: 'nickname', icon: 'edit', label: 'Nickname'),
-          if (widget.onDelete != null)
-            appMenuItem(
-                value: 'delete',
-                icon: 'trash',
-                label: 'Delete agent',
-                danger: true),
-        ]);
-    if (pick == null) return;
-    if (pick == 'nickname') return widget.onNickname?.call();
-    if (pick == 'delete') return widget.onDelete?.call();
-    final i = int.tryParse(pick.substring(1));
-    if (i != null && i < rows.length) rows[i].onTap();
   }
 
   @override
