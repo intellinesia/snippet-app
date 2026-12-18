@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
@@ -271,11 +272,13 @@ void main() {
           'devin': const [],
         };
       final launched = <Uri>[];
+      final accounts = GlobalKey<AccountsScreenState>();
 
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
           body: AccountsScreen(
+            key: accounts,
             client: client,
             embedded: true,
             launchExternal: (uri) async => launched.add(uri),
@@ -284,7 +287,8 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add account'));
+      // On the phone the Settings header's plus opens the provider list.
+      unawaited(accounts.currentState!.addAccount());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Devin').last);
       await tester.pumpAndSettle();
