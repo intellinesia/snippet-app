@@ -614,12 +614,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return homes;
   }
 
-  // Shared axis: the old page leaves in the first third while the new one
-  // slides in from the side of the picked tab and settles.
-  static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
+  // Fade through with a short drift: the old page is fully gone before the
+  // new one starts, so two titles or two composers never show at once, and
+  // the new page arrives from the side of the picked tab and settles.
+  static const _axisOut = Interval(0.0, 0.3, curve: Easing.standardAccelerate);
   static const _axisIn =
-      Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
-  static const _axisShift = 36.0;
+      Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisShift = 20.0;
 
   Widget _homeLayer(
     MobileHome h, {
