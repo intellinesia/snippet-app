@@ -325,14 +325,16 @@ final _quietDesk = _palette(
 final _quietDeskBlack = _palette(
   name: 'quiet',
   label: 'Black',
-  bg: const Color(0xFF050505),
-  surface1: const Color(0xFF0E0E0E),
-  surface2: const Color(0xFF181818),
-  surface3: const Color(0xFF232323),
-  border: const Color(0xFF151515),
-  border2: const Color(0xFF1D1D1D),
+  // Softer than pure black: a deep warm grey a clear step under Dark, so
+  // cards and seams still read without the hard contrast of #000.
+  bg: const Color(0xFF0D0D0C),
+  surface1: const Color(0xFF141413),
+  surface2: const Color(0xFF1C1C1B),
+  surface3: const Color(0xFF262624),
+  border: const Color(0xFF191918),
+  border2: const Color(0xFF21211F),
   accent: const Color(0xFFEDEDEA),
-  accentFg: const Color(0xFF050505),
+  accentFg: const Color(0xFF0D0D0C),
   fg1: const Color(0xFFEDEDEA),
   fg2: const Color(0xFFB5B5B0),
   fg3: const Color(0xFF9B9B91),
@@ -342,8 +344,8 @@ final _quietDeskBlack = _palette(
   danger: const Color(0xFFF08A80),
   diffAddFg: const Color(0xFF9CC7AA),
   diffDelFg: const Color(0xFFE8A39C),
-  diffAddBg: const Color(0xFF16201A),
-  diffDelBg: const Color(0xFF241716),
+  diffAddBg: const Color(0xFF18221B),
+  diffDelBg: const Color(0xFF261918),
 );
 
 /// The Black palette, for its preview in Settings.
