@@ -417,8 +417,8 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
           behavior: HitTestBehavior.opaque,
           onTap: _close,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(box.maxWidth < 900 ? 24 : 56, 64,
-                box.maxWidth < 900 ? 24 : 56, 36),
+            padding: EdgeInsets.fromLTRB(box.maxWidth < 900 ? 24 : 40, 64,
+                box.maxWidth < 900 ? 24 : 40, 36),
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: widget.sheetWidth),
