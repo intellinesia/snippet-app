@@ -26,25 +26,29 @@ class _RecordMicrophone implements PassiveMicrophone {
 
   @override
   Future<Stream<Uint8List>> start() => _recorder.startStream(
-    const RecordConfig(
-      encoder: AudioEncoder.pcm16bits,
-      sampleRate: 16000,
-      numChannels: 1,
-      echoCancel: true,
-      noiseSuppress: true,
-      audioInterruption: AudioInterruptionMode.none,
-      androidConfig: AndroidRecordConfig(manageBluetooth: false),
-    ),
-  );
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 16000,
+          numChannels: 1,
+          echoCancel: true,
+          noiseSuppress: true,
+          audioInterruption: AudioInterruptionMode.none,
+          androidConfig: AndroidRecordConfig(manageBluetooth: false),
+        ),
+      );
+
+  @override
+  Future<void> interruptStart() => _recorder.cancel();
 
   @override
   Future<void> close() async {
     try {
       // Cancel rather than flushing post-stop samples into an audio stream.
       await _recorder.cancel();
-    } finally {
-      await _recorder.dispose();
+    } catch (_) {
+      // Successful native disposal can still confirm that the mic is released.
     }
+    await _recorder.dispose();
   }
 }
 
@@ -76,15 +80,14 @@ class _PassiveWebSocket implements PassiveAudioSocket {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     var abandoned = false;
     try {
-      final pending =
-          WebSocket.connect(
-            uri.toString(),
-            customClient: _NoRedirectClient(client),
-            compression: CompressionOptions.compressionOff,
-          ).then((socket) {
-            if (abandoned) unawaited(socket.close());
-            return socket;
-          });
+      final pending = WebSocket.connect(
+        uri.toString(),
+        customClient: _NoRedirectClient(client),
+        compression: CompressionOptions.compressionOff,
+      ).then((socket) {
+        if (abandoned) unawaited(socket.close());
+        return socket;
+      });
       final socket = await pending.timeout(const Duration(seconds: 8));
       return _PassiveWebSocket(socket, client);
     } catch (_) {

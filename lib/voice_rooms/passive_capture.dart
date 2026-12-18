@@ -5,9 +5,15 @@ import 'dart:typed_data';
 
 import 'client.dart';
 
-enum PassiveCapturePhase { idle, connecting, listening, stopping }
+enum PassiveCapturePhase {
+  idle,
+  connecting,
+  listening,
+  stopping,
+  cleanupBlocked,
+}
 
-enum PassiveCaptureError { unavailable, permission, connection, ended }
+enum PassiveCaptureError { unavailable, permission, connection, ended, micBusy }
 
 /// A microphone stream and its daemon token must not traverse cleartext LAN.
 bool passiveDaemonAddressAllowed(String address) {
@@ -18,9 +24,8 @@ bool passiveDaemonAddressAllowed(String address) {
       const {'localhost', '127.0.0.1', '::1'}.contains(uri.host);
 }
 
-typedef PassiveAudioConnect = Future<PassiveAudioSocket> Function(
-  String roomId,
-);
+typedef PassiveAudioConnect =
+    Future<PassiveAudioSocket> Function(String roomId);
 
 abstract interface class PassiveAudioSocket {
   Stream<Object?> get events;
@@ -31,6 +36,7 @@ abstract interface class PassiveAudioSocket {
 abstract interface class PassiveMicrophone {
   Future<bool> hasPermission();
   Future<Stream<Uint8List>> start();
+  Future<void> interruptStart();
   Future<void> close();
 }
 
@@ -51,6 +57,8 @@ class _Run {
   PassiveAudioSocket? socket;
   PassiveMicrophone? mic;
   Future<Stream<Uint8List>>? micStart;
+  bool nativeStartSettled = false;
+  bool micCleanupFailed = false;
   StreamSubscription<Object?>? incoming;
   StreamSubscription<Uint8List>? incomingMic;
 
@@ -78,12 +86,17 @@ class PassiveCaptureController {
     required this.connect,
     required this.microphone,
     this.readyTimeout = const Duration(seconds: 12),
+    this.cleanupWarningAfter = const Duration(seconds: 10),
   });
 
   final VoiceRoomClient rooms;
   final PassiveAudioConnect connect;
   final PassiveMicrophone Function() microphone;
   final Duration readyTimeout;
+  final Duration cleanupWarningAfter;
+
+  // Retained across settings routes and daemon changes until native shutdown.
+  static _Run? _micOwner;
 
   // 16 kHz * 2 bytes/sample * 40 ms. Transport has at most one write in flight
   // plus four pending frames. Drop lagging audio, never replay it on reconnect.
@@ -110,6 +123,10 @@ class PassiveCaptureController {
   /// Invoke only in response to an explicit, disclosed start action.
   Future<void> start({required String targetAgent}) async {
     if (_disposed || _current != null) return;
+    if (_micOwner != null) {
+      _report(PassiveCapturePhase.idle, PassiveCaptureError.micBusy);
+      return;
+    }
     final run = _Run();
     _current = run;
     _report(PassiveCapturePhase.connecting);
@@ -149,16 +166,25 @@ class PassiveCaptureController {
         onError: (Object _) => run.stop(PassiveCaptureError.connection),
         onDone: () => run.stop(PassiveCaptureError.ended),
       );
-      await Future.any<void>([run.ready.future, run.end.future.then((_) {})])
-          .timeout(readyTimeout);
+      await Future.any<void>([
+        run.ready.future,
+        run.end.future.then((_) {}),
+      ]).timeout(readyTimeout);
       if (!_live(run) || !run.ready.isCompleted) return;
+      if (_micOwner != null) {
+        run.stop(PassiveCaptureError.micBusy);
+        return;
+      }
       final mic = run.mic = microphone();
+      _micOwner = run;
       if (!await mic.hasPermission()) {
         run.stop(PassiveCaptureError.permission);
         return;
       }
       if (!_live(run)) return;
-      final pendingStart = run.micStart = mic.start();
+      final pendingStart = run.micStart = Future<Stream<Uint8List>>.sync(
+        mic.start,
+      ).whenComplete(() => run.nativeStartSettled = true);
       final audio = await pendingStart.timeout(const Duration(seconds: 8));
       if (!_live(run)) return;
       run.incomingMic = audio.listen(
@@ -173,8 +199,12 @@ class PassiveCaptureController {
       run.stop(PassiveCaptureError.connection);
     } finally {
       run.stop();
+      if (identical(run, _current) &&
+          status.phase != PassiveCapturePhase.cleanupBlocked) {
+        _report(PassiveCapturePhase.stopping);
+      }
       await _clean(run);
-      if (identical(run, _current)) {
+      if (identical(run, _current) && !run.micCleanupFailed) {
         _current = null;
         _report(PassiveCapturePhase.idle, await run.end.future);
       }
@@ -258,27 +288,51 @@ class PassiveCaptureController {
         }),
       if (incoming != null) _quiet(incoming.cancel),
       if (micSub != null) _quiet(micSub.cancel),
-      if (mic != null)
-        _quiet(() async {
-          // A platform recorder can open after cancellation was requested.
-          // Only dispose once that start settles, independently of socket close.
-          try {
-            await pendingStart;
-          } catch (_) {}
-          await mic.close();
-        }),
+      if (mic != null) _releaseMic(run, mic, pendingStart),
     ]).then((_) {});
+  }
+
+  Future<void> _releaseMic(
+    _Run run,
+    PassiveMicrophone mic,
+    Future<Stream<Uint8List>>? pendingStart,
+  ) async {
+    final warning = Timer(cleanupWarningAfter, () {
+      if (identical(run, _current)) _report(PassiveCapturePhase.cleanupBlocked);
+    });
+    try {
+      final abort = pendingStart != null && !run.nativeStartSettled
+          ? Future<void>.sync(mic.interruptStart).catchError((Object _) {})
+          : Future<void>.value();
+      try {
+        await pendingStart;
+      } catch (_) {}
+      // Even a successful interrupt cannot prove a late start didn't open
+      // the device. Finish native cleanup before releasing the process slot.
+      await abort;
+      await mic.close();
+      if (identical(_micOwner, run)) _micOwner = null;
+    } catch (_) {
+      run.micCleanupFailed = true;
+      if (identical(run, _current)) _report(PassiveCapturePhase.cleanupBlocked);
+    } finally {
+      warning.cancel();
+    }
   }
 
   Future<void> stop() async {
     final run = _current;
     if (run == null) return;
     run.stop();
-    _report(PassiveCapturePhase.stopping);
+    if (status.phase != PassiveCapturePhase.cleanupBlocked) {
+      _report(PassiveCapturePhase.stopping);
+    }
     final cleaning = _clean(run);
     try {
-      await Future.wait([cleaning, run.finished.future])
-          .timeout(const Duration(seconds: 2));
+      await Future.wait([
+        cleaning,
+        run.finished.future,
+      ]).timeout(const Duration(seconds: 2));
     } on TimeoutException {
       // Resources acquired late are still closed by the run's finally path.
     }

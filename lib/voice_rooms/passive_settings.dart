@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../ambient/hold.dart';
 import '../api.dart';
@@ -10,18 +11,34 @@ import '../widgets.dart';
 import 'passive_capture.dart';
 import 'passive_native.dart';
 
+Future<bool> _passivePermission(bool request) async {
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.android &&
+          defaultTargetPlatform != TargetPlatform.iOS)) {
+    return true;
+  }
+  final status = request
+      ? await Permission.microphone.request()
+      : await Permission.microphone.status;
+  return status.isGranted;
+}
+
 /// Temporary, foreground-only entry point for exercising passive live input.
 class PassiveVoiceSettings extends StatefulWidget {
   const PassiveVoiceSettings({
     super.key,
     required this.client,
     this.captureFactory = nativePassiveCapture,
+    this.permission = _passivePermission,
   });
 
   final DaemonClient client;
 
   @visibleForTesting
   final PassiveCaptureController Function(DaemonClient) captureFactory;
+
+  @visibleForTesting
+  final Future<bool> Function(bool request) permission;
 
   @override
   State<PassiveVoiceSettings> createState() => _PassiveVoiceSettingsState();
@@ -146,14 +163,37 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
             'silent. Stop listening or leave this screen to end it.',
         confirmLabel: 'Start listening',
       );
-      if (approved &&
+      bool stillApproved() =>
           mounted &&
           _foreground &&
           (ModalRoute.of(context)?.isCurrent ?? true) &&
           _consentEpoch == consentEpoch &&
           identical(_capture, capture) &&
-          !AmbientHold.recording.value) {
-        await capture.start(targetAgent: 'lead');
+          !AmbientHold.recording.value;
+      if (!approved || !stillApproved()) return;
+      final permissionAlreadyGranted = await widget.permission(false);
+      if (!stillApproved()) return;
+      if (!permissionAlreadyGranted) {
+        final granted = await widget.permission(true);
+        if (mounted &&
+            identical(_capture, capture) &&
+            _foreground &&
+            (ModalRoute.of(context)?.isCurrent ?? true)) {
+          toast(
+            context,
+            granted
+                ? 'Microphone allowed. Tap Start listening when ready.'
+                : 'Allow microphone access in system settings before trying again.',
+          );
+        }
+        // System permission is not consent to stream. A fresh foreground
+        // Start is necessary after the OS prompt, even on approval.
+        return;
+      }
+      await capture.start(targetAgent: 'lead');
+    } catch (_) {
+      if (mounted && identical(_capture, capture) && _foreground) {
+        toast(context, 'Could not check microphone access.');
       }
     } finally {
       _confirming = false;
@@ -182,12 +222,16 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
       PassiveCapturePhase.listening =>
         'Mic on. Nearby sound may be sent to Gemini Live. Lead stays silent.',
       PassiveCapturePhase.stopping => 'Stopping the microphone…',
+      PassiveCapturePhase.cleanupBlocked =>
+        'Streaming stopped. Microphone shutdown is not confirmed. Close Snippet if the mic indicator stays on.',
       PassiveCapturePhase.idle => switch (status.error) {
         PassiveCaptureError.permission =>
           'Allow microphone access in system settings, then retry.',
         PassiveCaptureError.unavailable => 'Passive input is not available.',
         PassiveCaptureError.connection => 'Could not connect or audio stopped.',
         PassiveCaptureError.ended => 'The daemon ended the passive session.',
+        PassiveCaptureError.micBusy =>
+          'A previous microphone session has not finished stopping.',
         null =>
           'Sends microphone audio to Gemini Live while this screen is open.',
       },
@@ -199,7 +243,9 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
           label: 'Lead passive listening',
           icon: 'mic',
           sub: sub,
-          trailing: status.phase == PassiveCapturePhase.stopping
+          trailing:
+              status.phase == PassiveCapturePhase.stopping ||
+                  status.phase == PassiveCapturePhase.cleanupBlocked
               ? null
               : Btn(
                   switch (status.phase) {

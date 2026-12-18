@@ -32,8 +32,13 @@ class _Mic implements PassiveMicrophone {
   final opening = Completer<Stream<Uint8List>>();
   bool blocked = false;
   bool permitted = true;
+  bool closeFails = false;
   int starts = 0;
+  int interrupts = 0;
   int closes = 0;
+
+  @override
+  Future<void> interruptStart() async => interrupts++;
 
   @override
   Future<bool> hasPermission() async => permitted;
@@ -45,11 +50,18 @@ class _Mic implements PassiveMicrophone {
   }
 
   @override
-  Future<void> close() async => closes++;
+  Future<void> close() async {
+    closes++;
+    if (closeFails) throw StateError('native cleanup failed');
+  }
 }
 
 class _Harness {
-  _Harness({bool capability = true, String roomSpeech = 'passive'}) {
+  _Harness({
+    bool capability = true,
+    String roomSpeech = 'passive',
+    Duration cleanupWarningAfter = const Duration(seconds: 10),
+  }) {
     final rooms = VoiceRoomClient(
       baseUrl: 'https://daemon.example',
       token: 'secret',
@@ -100,6 +112,7 @@ class _Harness {
         return mic;
       },
       readyTimeout: const Duration(milliseconds: 300),
+      cleanupWarningAfter: cleanupWarningAfter,
     );
   }
 
@@ -231,7 +244,9 @@ void main() {
   test(
     'stop during microphone startup closes socket before plugin settles',
     () async {
-      final h = _Harness()..mic.blocked = true;
+      final h = _Harness(cleanupWarningAfter: const Duration(milliseconds: 20))
+        ..mic.blocked = true;
+      final other = _Harness();
       final started = h.capture.start(targetAgent: 'lead');
       await h.waitFor(() => h.socket.incoming.hasListener);
       h.socket.incoming.add('{"type":"ready"}');
@@ -239,11 +254,24 @@ void main() {
       final stopped = h.capture.stop();
       await h.waitFor(() => h.closes == 1 && h.socket.closes == 1);
       expect(h.mic.closes, 0);
+      expect(h.mic.interrupts, 1);
+      await h.waitFor(
+        () => h.capture.status.phase == PassiveCapturePhase.cleanupBlocked,
+      );
+      await h.capture.start(targetAgent: 'lead');
+      await other.capture.start(targetAgent: 'lead');
+      expect(h.mic.starts, 1);
+      expect(other.opens, 0);
+      expect(other.capture.status.error, PassiveCaptureError.micBusy);
       h.mic.opening.complete(h.mic.samples.stream);
       h.mic.samples.add(Uint8List(1280));
       await Future.wait([started, stopped]);
       expect(h.mic.closes, 1);
       expect(h.socket.sent, isEmpty);
+      expect(h.capture.status.phase, PassiveCapturePhase.idle);
+      await other.ready(other.capture.start(targetAgent: 'lead'));
+      expect(other.mic.starts, 1);
+      await other.capture.dispose();
       await h.capture.dispose();
     },
   );
@@ -265,4 +293,19 @@ void main() {
       await h.capture.dispose();
     },
   );
+  test('unconfirmed native disposal blocks another passive recorder', () async {
+    final h = _Harness()..mic.closeFails = true;
+    final other = _Harness();
+    await h.ready(h.capture.start(targetAgent: 'lead'));
+    await h.capture.stop();
+    expect(h.capture.status.phase, PassiveCapturePhase.cleanupBlocked);
+    expect(h.socket.closes, 1);
+    expect(h.closes, 1);
+    await other.capture.start(targetAgent: 'lead');
+    expect(other.capture.status.error, PassiveCaptureError.micBusy);
+    expect(other.opens, 0);
+    expect(other.mic.starts, 0);
+    await h.capture.dispose();
+    await other.capture.dispose();
+  });
 }
