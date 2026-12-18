@@ -319,7 +319,7 @@ void main() {
       }
 
       expect(find.text('shipped'), findsOneWidget);
-      expect(find.byType(MessageReactionChips), findsOneWidget);
+      expect(find.byType(ReactionPill), findsOneWidget);
       expect(find.text('Show more'), findsNothing,
           reason: 'the reaction is a chip on the full inline post');
       debugDefaultTargetPlatformOverride = null;

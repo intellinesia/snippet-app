@@ -1285,31 +1285,237 @@ class _SwipeRightReplyRecognizer extends HorizontalDragGestureRecognizer {
           pointerDeviceKind, deviceTouchSlop);
 }
 
-/// Who reacted with what; tapping your own chip removes it.
-void showReactionPeople(BuildContext context, List<ReactionGroup> reactions) {
+/// Who reacted with what; tapping your own row removes it.
+void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
+    {ValueChanged<String>? onReact}) {
+  final canRemove = onReact != null && reactions.any((r) => r.mine);
   showAppSheet(context,
       title: 'Reactions',
-      subtitle: reactions.any((r) => r.mine)
-          ? 'Tap your reaction to remove it'
-          : null,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final r in reactions)
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(
-                  width: 32,
-                  child: Text(messageReactionEmoji(r.name),
-                      style: emojiTextStyle(18))),
-              Expanded(
-                child: Text(
-                  r.actors.map(reactionActorLabel).join(', '),
-                  style: sans(14, height: 1.4, color: AppColors.fg2),
+      subtitle: canRemove ? 'Tap your reaction to remove it' : null,
+      child: Builder(
+        builder: (sheet) => Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final r in reactions)
+            InkWell(
+              onTap: canRemove && r.mine
+                  ? () {
+                      Navigator.of(sheet).maybePop();
+                      onReact(r.name);
+                    }
+                  : null,
+              child: Padding(
+                padding:
+                    EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                          width: 32,
+                          child: Text(messageReactionEmoji(r.name),
+                              style: emojiTextStyle(18))),
+                      Expanded(
+                        child: Text(
+                          r.actors.map(reactionActorLabel).join(', '),
+                          style: sans(14, height: 1.4, color: AppColors.fg2),
+                        ),
+                      ),
+                    ]),
+              ),
+            ),
+        ]),
+      ));
+}
+
+/// Reactions tucked onto a bubble's bottom corner, as in Messages or
+/// WhatsApp: one small pill with up to three emoji, a count only past one,
+/// half on the bubble and ringed in the page colour so it reads as a tab.
+/// Tap it to see who reacted. On desktop a quiet add button shows beside
+/// it only while the message is hovered.
+class ReactionTuck extends StatefulWidget {
+  const ReactionTuck({
+    super.key,
+    required this.child,
+    required this.reactions,
+    required this.mine,
+    required this.onReact,
+    this.inset = 12,
+  });
+
+  final Widget child;
+  final List<ReactionGroup> reactions;
+  final bool mine;
+  final ValueChanged<String> onReact;
+
+  /// From the bubble's start edge (left when received, right when sent).
+  final double inset;
+
+  static double get pillHeight => kMobile ? 28 : 22;
+
+  /// How much of the pill sits on the bubble.
+  static const double onBubble = 8;
+
+  @override
+  State<ReactionTuck> createState() => _ReactionTuckState();
+}
+
+class _ReactionTuckState extends State<ReactionTuck> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.reactions;
+    if (r.isEmpty) return widget.child;
+    final h = ReactionTuck.pillHeight;
+    final pill = ReactionPill(
+      reactions: r,
+      onTap: () => showReactionPeople(context, r, onReact: widget.onReact),
+    );
+    final add = kMobile
+        ? null
+        : IgnorePointer(
+            ignoring: !_hover,
+            child: AnimatedOpacity(
+              opacity: _hover ? 1 : 0,
+              duration: const Duration(milliseconds: 120),
+              child: Builder(
+                builder: (anchor) => _TuckAdd(
+                  size: h,
+                  onTap: () =>
+                      showReactionPicker(anchor, onReact: widget.onReact),
                 ),
               ),
-            ]),
+            ),
+          );
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: widget.mine
+          ? [
+              if (add != null) ...[add, const SizedBox(width: 4)],
+              pill
+            ]
+          : [
+              pill,
+              if (add != null) ...[const SizedBox(width: 4), add]
+            ],
+    );
+    final body = Stack(clipBehavior: Clip.none, children: [
+      Padding(
+        padding: EdgeInsets.only(bottom: h - ReactionTuck.onBubble),
+        child: widget.child,
+      ),
+      Positioned(
+        bottom: 0,
+        left: widget.mine ? null : widget.inset,
+        right: widget.mine ? widget.inset : null,
+        child: row,
+      ),
+    ]);
+    if (kMobile) return body;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: body,
+    );
+  }
+}
+
+/// The pill itself: page-coloured ring, s3 fill, emoji 13 and an 11/400
+/// count. Your own reaction gives the pill no colour, only the people
+/// sheet says whose is whose.
+class ReactionPill extends StatelessWidget {
+  const ReactionPill({super.key, required this.reactions, required this.onTap});
+
+  final List<ReactionGroup> reactions;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = [...reactions]..sort((a, b) => b.count.compareTo(a.count));
+    final shown = sorted.take(3).toList();
+    final total = reactions.fold<int>(0, (n, g) => n + g.count);
+    final h = ReactionTuck.pillHeight;
+    final people = [
+      for (final g in reactions)
+        '${messageReactionEmoji(g.name)} ${g.actors.map(reactionActorLabel).join(', ')}'
+    ].join('\n');
+    Widget pill = Semantics(
+      button: true,
+      label: '${shown.map((g) => messageReactionEmoji(g.name)).join(' ')}'
+          '${total > 1 ? ' $total' : ''}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: h,
+          padding: EdgeInsets.symmetric(
+              horizontal: total > 1 ? (kMobile ? 9 : 7) : (kMobile ? 6 : 5)),
+          decoration: BoxDecoration(
+            color: AppColors.surface3,
+            borderRadius: BorderRadius.circular(h / 2),
+            border: Border.all(color: AppColors.pageBg, width: 2),
           ),
-      ]));
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final g in shown)
+              Text(messageReactionEmoji(g.name),
+                  style: emojiTextStyle(kMobile ? 15 : 12)),
+            if (total > 1) ...[
+              const SizedBox(width: 3),
+              Text('$total',
+                  style:
+                      sans(11, height: 1, color: AppColors.fg2, tabular: true)),
+            ],
+          ]),
+        ),
+      ),
+    );
+    if (!kMobile && people.trim().isNotEmpty) {
+      pill = Tooltip(
+        message: people,
+        waitDuration: const Duration(milliseconds: 400),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.surface3,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: overlayShadow,
+        ),
+        textStyle: sans(12, height: 16 / 12, color: AppColors.fg1),
+        child: pill,
+      );
+    }
+    return MouseRegion(cursor: SystemMouseCursors.click, child: pill);
+  }
+}
+
+class _TuckAdd extends StatelessWidget {
+  const _TuckAdd({required this.size, required this.onTap});
+  final double size;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Add reaction',
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: AppColors.surface2,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.pageBg, width: 2),
+              ),
+              child: Center(
+                child: Icon(Icons.add_reaction_outlined,
+                    size: 12, color: AppColors.fg2),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Desktop reaction chip (MSG-05): 24 high, radius 12, s2; icon 14 and

@@ -2011,38 +2011,18 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   static double get _agentIndent =>
       kMobile ? GroupPostHeader.indent : kSoftIndent;
 
-  /// Desktop: reactions as chips under the message, plus a quiet add chip.
-  Widget _deskReactions(CoordinationEvent e, List<ReactionGroup> reactions,
-      {required bool mine}) {
-    if (reactions.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(top: S.s6, left: mine ? 0 : kSoftIndent),
-      child: Align(
-        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-        child: DeskReactionRow(
-          reactions: reactions,
-          onReact: (name) => unawaited(_sendReaction(e, name)),
-          alignment: mine ? WrapAlignment.end : WrapAlignment.start,
-        ),
-      ),
-    );
-  }
-
-  Widget _withTapback(Widget bubble, Widget? chips, {required bool mine}) {
-    if (chips == null) return bubble;
-    return Padding(
-      padding: const EdgeInsets.only(top: MessageReactionChips.rise),
-      child: Stack(clipBehavior: Clip.none, children: [
-        bubble,
-        Positioned(
-          top: -MessageReactionChips.rise,
-          left: mine ? -MessageReactionChips.overhang : null,
-          right: mine ? null : -MessageReactionChips.overhang,
-          child: chips,
-        ),
-      ]),
-    );
-  }
+  /// Reactions ride the bubble's bottom corner as one small pill.
+  Widget _withTapback(
+          Widget bubble, CoordinationEvent e, List<ReactionGroup> reactions,
+          {required bool mine}) =>
+      reactions.isEmpty
+          ? bubble
+          : ReactionTuck(
+              reactions: reactions,
+              mine: mine,
+              onReact: (name) => unawaited(_sendReaction(e, name)),
+              child: bubble,
+            );
 
   Widget _item(
     ThreadItem rowItem, {
@@ -2109,19 +2089,19 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final quote = replyToId == null
         ? null
         : ReplyContextLine(
-                text: quotedTarget != null
-                    ? quotePreviewText(quotedTarget.body,
-                        field: quotedTarget.payload['attachments'])
-                    : '',
-                author: quotedTarget == null
-                    ? null
-                    : _quoteAuthor(quotedTarget, self: 'You'),
-                mine: mine,
-                deleted: quotedTarget == null,
-                onTap: quotedTarget != null
-                    ? () => _scrollToMessage(quotedTarget.eventId)
-                    : null,
-              );
+            text: quotedTarget != null
+                ? quotePreviewText(quotedTarget.body,
+                    field: quotedTarget.payload['attachments'])
+                : '',
+            author: quotedTarget == null
+                ? null
+                : _quoteAuthor(quotedTarget, self: 'You'),
+            mine: mine,
+            deleted: quotedTarget == null,
+            onTap: quotedTarget != null
+                ? () => _scrollToMessage(quotedTarget.eventId)
+                : null,
+          );
     final quotedLine = quote == null
         ? null
         : Padding(
@@ -2155,15 +2135,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             if (!kMobile) {
               return mine
                   ? wrapMine(child)
-                  : SoftBubble(
-                      first: run.first, last: run.last, child: child);
+                  : SoftBubble(first: run.first, last: run.last, child: child);
             }
             return mine
                 ? _yourBubble(child, tail: run.last)
                 : ChatBubble(
-                    mine: false,
-                    hug: chatHugText(bodyText),
-                    child: child);
+                    mine: false, hug: chatHugText(bodyText), child: child);
           },
           softLineBreak: kMobile,
         );
@@ -2194,8 +2171,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           if (stamp != null) _dayDivider(stamp),
           if (quoteFirst)
             Padding(
-              padding: EdgeInsets.only(
-                  top: S.s2, left: kMobile ? 12 : _agentIndent),
+              padding:
+                  EdgeInsets.only(top: S.s2, left: kMobile ? 12 : _agentIndent),
               child: quote,
             ),
           if (!mine && run.first)
@@ -2208,9 +2185,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
-          if (quotedLine != null &&
-              !quoteFirst &&
-              (!kMobile || card != null))
+          if (quotedLine != null && !quoteFirst && (!kMobile || card != null))
             quotedLine,
           _indented(
               mine: mine,
@@ -2244,23 +2219,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                       mine: mine,
                       avatar: null,
                       avatarSlot: false,
-                      child: !kMobile
-                          ? KeyedSubtree(key: bubbleKey, child: buildContent())
-                          : _withTapback(
-                              KeyedSubtree(
-                                key: bubbleKey,
-                                child: buildContent(),
-                              ),
-                              reactions.isEmpty
-                                  ? null
-                                  : MessageReactionChips(
-                                      reactions: reactions,
-                                      mine: mine,
-                                      onReact: (name) =>
-                                          unawaited(_sendReaction(e, name)),
-                                    ),
-                              mine: mine,
-                            ),
+                      child: _withTapback(
+                        KeyedSubtree(key: bubbleKey, child: buildContent()),
+                        e,
+                        reactions,
+                        mine: mine,
+                      ),
                     ),
                   ))),
           // Variant C drops read ticks; only an in-flight send shows.
@@ -2278,7 +2242,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               delivered: receiptDelivered,
               state: receiptSending ? SendState.sending : null,
             ),
-          if (!kMobile) _deskReactions(e, reactions, mine: mine),
           if (choices.isNotEmpty)
             LayoutBuilder(
               builder: (_, box) {

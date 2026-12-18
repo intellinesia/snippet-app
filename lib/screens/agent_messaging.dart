@@ -1770,24 +1770,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  /// iMessage tapback: the reactions ride the bubble's top corner, on the
-  /// right of a received bubble and the left of a sent one.
-  Widget _withTapback(Widget bubble, Widget? chips, {required bool mine}) {
-    if (chips == null) return bubble;
-    if (!kMobile) return bubble;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        bubble,
-        Padding(
-          padding: EdgeInsets.only(top: 4, left: mine ? 0 : kSoftIndent),
-          child: chips,
-        ),
-      ],
-    );
-  }
+  /// Reactions ride the bubble's bottom corner as one small pill.
+  Widget _withTapback(Widget bubble, Widget Function(Widget)? tuck,
+          {required bool mine}) =>
+      tuck == null ? bubble : tuck(bubble);
 
   /// Seen: once the peer has read your last bubble, its small face sits
   /// under the bubble's corner; nothing while it is only delivered or sending.
@@ -1888,24 +1874,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 ? () => _scrollToMessage(quotedTarget.eventId)
                 : null,
           );
-    // Phone: tapback chips on the bubble. Desktop: a row under it (MSG-05).
-    final deskReactions = reactions.isEmpty || kMobile
+    // Reactions: one pill tucked onto the bubble's bottom corner.
+    final Widget Function(Widget)? chips = reactions.isEmpty
         ? null
-        : Padding(
-            padding: EdgeInsets.only(top: S.s6),
-            child: DeskReactionRow(
+        : (bubble) => ReactionTuck(
               reactions: reactions,
+              mine: mine,
               onReact: (name) => unawaited(_sendReaction(e, name)),
-              alignment: mine ? WrapAlignment.end : WrapAlignment.start,
-            ),
-          );
-    final chips = reactions.isEmpty || !kMobile
-        ? null
-        : MessageReactionChips(
-            reactions: reactions,
-            mine: mine,
-            onReact: (name) => unawaited(_sendReaction(e, name)),
-          );
+              child: bubble,
+            );
     final aboutTask = e.payload['about_task'];
     final receiptDelivery = _deliveries[e.eventId];
     final receiptSending = mine && _unechoed.any((p) => p.eventId == e.eventId);
@@ -2013,7 +1990,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                           child: cappedCard),
                   chips,
                   mine: false),
-              if (deskReactions != null) deskReactions,
             ],
           );
         }
@@ -2080,7 +2056,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                       delivered: receiptDelivered,
                       state: receiptSending ? SendState.sending : null,
                     ),
-                  if (deskReactions != null) deskReactions,
                 ],
               ));
         }
