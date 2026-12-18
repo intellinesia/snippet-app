@@ -25,6 +25,8 @@ import 'task_common.dart'
 import 'task_view.dart' show showWorktreeFacts;
 import 'task_rows.dart' show taskHairline, TaskStatusIcon;
 import '../../tap_detector.dart';
+import 'task_sheet_parts.dart';
+import 'task_phone.dart' show priorityWord;
 import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 /// One task: its state, its roster, its links, and its own message room.
@@ -553,6 +555,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ),
       );
 
+  void _openSession(TaskItem t) {
+    if (t.sessionId.isEmpty) return;
+    final name = (session?.title ?? '').trim();
+    final title = name.isEmpty ? 'Session' : name;
+    final tab = openSessionInTab;
+    if (!kMobile && tab != null) {
+      tab(widget.client, t.sessionId, title);
+      return;
+    }
+    presentScreen(context,
+        builder: (_, close) => SessionScreen(
+            client: widget.client,
+            sessionId: t.sessionId,
+            title: title,
+            onMenu: close));
+  }
+
   String _speakerId(CoordinationEvent e) =>
       e.eventType == 'task.lease_transferred'
           ? (e.payload['from_agent_id']?.toString() ?? e.actorId)
@@ -808,7 +827,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       );
 
   Widget _paneHeader(TaskItem? t) {
-    final id = t == null ? '' : (t.id.length > 8 ? t.id.substring(0, 8) : t.id);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -822,8 +840,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             const SizedBox(width: 4),
           ],
           Text('Tasks', style: sans(12, color: AppColors.fg3)),
-          Text('  /  ', style: sans(12, color: AppColors.fg3)),
-          Text(id, style: mono(12, color: AppColors.fg3)),
           const Spacer(),
           if (t != null)
             _paneChip(
@@ -839,7 +855,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         Text(t?.title ?? 'Task',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: sans(kMobile ? 20 : 16,
+            style: sans(kMobile ? 20 : 19,
                 weight: _deskStrong,
                 spacing: -0.2,
                 color: taskTitleInk)),
@@ -847,109 +863,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
-  Widget _fact(String k, Widget v, {bool last = false}) => Container(
-        padding: const EdgeInsets.fromLTRB(0, 9, 0, 9),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(k, style: sans(11, color: AppColors.fg3)),
-          const SizedBox(height: 2),
-          v,
-        ]),
-      );
-
-  Widget _factText(String v, {bool code = false}) => Text(v,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: code
-          ? mono(12, color: taskTitleInk)
-          : sans(12.5, color: taskTitleInk));
-
-  Widget _factNames(List<TaskAgent> list) => list.isEmpty
-      ? _factText('—')
-      : Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < list.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            AgentMochi(list[i].agentId, size: 14),
-            const SizedBox(width: 6),
-            Text(list[i].agentId, style: sans(12.5, color: taskTitleInk)),
-          ],
-        ]);
-
   /// The session only when its repo numbers are this task's own (see
   /// [showWorktreeFacts]); otherwise Branch and Changes stay hidden.
   SessionInfo? _fs(TaskItem t) =>
       showWorktreeFacts(t, session) ? session : null;
 
-  Widget _paneFacts(TaskItem t) {
-    final active = roster.where((a) => a.active).toList();
-    final holder = active.where((a) => a.hasSessionLease).firstOrNull;
-    final reviewers =
-        active.where((a) => a.role.toLowerCase().contains('review')).toList();
-    final branch = (_fs(t)?.branch ?? '').trim();
-    final changes = _fs(t)?.shownChanges;
-    final workspace = session?.projectFolder.split('/').last ?? '';
-    final age = taskAge(t);
-    final paths = {
-      for (final a in active)
-        if (a.scope.trim().isNotEmpty) a.scope.trim()
-    }.join(', ');
-    final related = [
-      for (final b in links.blockedBy) 'Blocked by $b',
-      for (final l in links.links)
-        if (l.kind == TaskLinkKind.relatesTo)
-          'Relates to ${l.toTaskId == t.id ? l.fromTaskId : l.toTaskId}',
-    ];
-    final facts = <(String, Widget)>[
-      if (holder != null) ('Holder', _factNames([holder])),
-      if (reviewers.isNotEmpty) ('Review', _factNames(reviewers)),
-      if (workspace.isNotEmpty || age.isNotEmpty)
-        (
-          'Seat',
-          _factText([
-            workspace,
-            if (age.isNotEmpty) age == 'now' ? 'just now' : age
-          ].where((x) => x.isNotEmpty).join(' · '))
-        ),
-      if (branch.isNotEmpty) ('Branch', _factText(branch, code: true)),
-      if (changes != null && changes.files <= 300)
-        (
-          'Changes',
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('+${compactCount(changes.added)}',
-                style: mono(12, color: kMobile ? AppColors.ok : AppColors.fg2)),
-            const SizedBox(width: 6),
-            Text('−${compactCount(changes.removed)}',
-                style: mono(12, color: kMobile ? AppColors.danger : AppColors.fg3)),
-            if (changes.files > 0) ...[
-              const SizedBox(width: 6),
-              Text('${changes.files} files',
-                  style: mono(12, color: AppColors.fg3)),
-            ],
-          ])
-        ),
-      if (paths.isNotEmpty) ('Owned paths', _factText(paths, code: true)),
-      if (related.isNotEmpty) ('Related', _factText(related.first)),
-    ];
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      width: double.infinity,
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: taskHairline),
-          bottom: BorderSide(color: taskHairline),
-        ),
-      ),
-      child: Wrap(
-        spacing: 26,
-        children: [
-          for (var i = 0; i < facts.length; i++)
-            _fact(facts[i].$1, facts[i].$2, last: true),
-        ],
-      ),
-    );
-  }
-
   Widget _paneHead(String label,
-          {String? count, String? right, Widget? trailing}) =>
+          {String? count, String? right, Widget? trailing}
+) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(children: [
@@ -966,19 +887,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ]),
       );
 
-  Widget _paneBrief(TaskItem t) {
-    final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
-    final by = t.createdByKind == 'agent' && t.createdById.isNotEmpty
-        ? 'from ${t.createdById}${taskAge(t).isEmpty ? '' : ' · ${taskAge(t)}'}'
-        : null;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _paneHead('Brief', right: by),
-      if (brief.trim().isEmpty)
-        Text('No brief yet.', style: sans(13, color: AppColors.fg3))
-      else
-        _Description(markdown: brief, clamp: true),
-    ]);
-  }
 
   Widget _paneChanged() {
     final files = _changedFiles();
@@ -1195,45 +1103,157 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   }
 
+  /// The calm reading column: summary, a quiet meta line, where it stands,
+  /// the wavy rule, plain updates and the session as a resource.
+  List<Widget> _calmColumn(TaskItem t) {
+    final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
+    final holder =
+        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
+    final updated =
+        taskWhen(t.updatedAt.isNotEmpty ? t.updatedAt : t.createdAt);
+    final meta = [
+      if (holder != null) holder.agentId,
+      '${priorityWord(t.priority).toLowerCase()} priority',
+      if (updated.isNotEmpty) 'updated $updated',
+    ].join(' · ');
+    final note = _note(t);
+    final line = note.step ?? note.reason ?? note.replacedBy;
+    final word = switch (t.status) {
+      TaskStatus.inReview => 'Ready for review',
+      _ => t.status.label,
+    };
+    final updates = [
+      for (final e in log)
+        if (taskUpdateText(e).isNotEmpty) e,
+    ];
+    const fold = 6;
+    final shown = logExpanded || updates.length <= fold
+        ? updates
+        : updates.take(fold).toList();
+    return [
+      if (brief.trim().isNotEmpty) _Description(markdown: brief, clamp: true),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(meta, style: sans(12.5, color: AppColors.fg3)),
+      ),
+      const TaskSheetLabel('Where it stands', top: 22),
+      TaskStatusLine(
+          status: t.status,
+          text: line == null || line.trim().isEmpty ? word : line.trim(),
+          sub: line == null || line.trim().isEmpty ? null : word),
+      if (t.status == TaskStatus.inReview) ...[
+        const SizedBox(height: 12),
+        _paneVerdict(),
+      ],
+      if (turns.isNotEmpty) _turnsSection(),
+      const SizedBox(height: 12),
+      _paneChanged(),
+      if (updates.isNotEmpty) ...[
+        const TaskWavyRule(),
+        const TaskSheetLabel('Updates', top: 20),
+        for (final e in shown)
+          TaskUpdateLine(text: taskUpdateText(e), when: taskWhen(e.createdAt)),
+        if (updates.length > fold)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => logExpanded = !logExpanded),
+              child: Text(
+                  logExpanded ? 'Show fewer' : 'Show all ${updates.length}',
+                  style: sans(12.5, color: AppColors.fg2)),
+            ),
+          ),
+      ],
+      if (t.sessionId.isNotEmpty) ...[
+        const TaskSheetLabel('Resources', top: 22),
+        TaskResourceRow(
+          icon: 'terminal',
+          title: (session?.title ?? '').trim().isEmpty
+              ? 'Session'
+              : session!.title.trim(),
+          sub: 'Session',
+          onTap: () => _openSession(t),
+        ),
+      ],
+    ];
+  }
+
+  /// The facts that used to sit in a strip, as a quiet list on the side.
+  Widget _paneDetails(TaskItem t) {
+    final active = roster.where((a) => a.active).toList();
+    final branch = (_fs(t)?.branch ?? '').trim();
+    final changes = _fs(t)?.shownChanges;
+    final workspace = session?.projectFolder.split('/').last ?? '';
+    final age = taskAge(t);
+    final paths = {
+      for (final a in active)
+        if (a.scope.trim().isNotEmpty) a.scope.trim()
+    }.join(', ');
+    final rows = <(String, String)>[
+      if (workspace.isNotEmpty) ('Repo', workspace),
+      if (branch.isNotEmpty) ('Branch', branch),
+      if (changes != null && changes.files <= 300)
+        (
+          'Changes',
+          '+${compactCount(changes.added)} −${compactCount(changes.removed)}'
+              '${changes.files > 0 ? ' · ${changes.files} files' : ''}'
+        ),
+      if (paths.isNotEmpty) ('Owned paths', paths),
+      ('Priority', priorityWord(t.priority)),
+      if (age.isNotEmpty) ('Started', age == 'now' ? 'just now' : '$age ago'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _paneHead('Details'),
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                  width: 96,
+                  child: Text(r.$1, style: sans(12.5, color: AppColors.fg3))),
+              Expanded(
+                child: Text(r.$2,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(12.5, color: AppColors.fg2)),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+
   /// A 470pt split pane: one scrolling column, the room pinned underneath.
   Widget _narrowPaneBody(TaskItem t, BoardEntry? report, Widget? stands) {
     const gutter = EdgeInsets.symmetric(horizontal: 20);
     SliverPadding pad(Widget sliver) =>
         SliverPadding(padding: gutter, sliver: sliver);
+    final talk = (room?.visibleEvents.length ?? 0) > 0;
     return Column(children: [
-      Padding(padding: gutter, child: _paneFacts(t)),
       Expanded(
         child: CustomScrollView(slivers: [
           pad(SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.only(top: 14),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _paneBrief(t),
-                    if (stands != null) ...[
-                      const SizedBox(height: 18),
-                      stands,
-                    ],
-                    if (report != null) ...[
-                      const SizedBox(height: 10),
-                      _reportCard(report),
-                    ],
-                    if (t.status == TaskStatus.inReview) ...[
-                      const SizedBox(height: 18),
-                      _paneVerdict(),
-                    ],
+                    ..._calmColumn(t),
                     _paneAgents(),
                     _paneRelated(),
-                    if (turns.isNotEmpty) _turnsSection(),
-                    _paneChanged(),
-                    if (log.isNotEmpty) _logSection(),
-                    const SizedBox(height: 18),
-                    _paneHead('The room', count: '${room?.visibleEvents.length ?? 0}'),
+                    _paneDetails(t),
+                    if (talk) ...[
+                      const SizedBox(height: 18),
+                      _paneHead('The room',
+                          count: '${room?.visibleEvents.length ?? 0}'),
+                    ],
                   ]),
             ),
           )),
-          for (final sl in _roomSlivers()) pad(sl),
+          if (talk)
+            for (final sl in _roomSlivers()) pad(sl),
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
         ]),
       ),
@@ -1248,45 +1268,33 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(children: [
-        _paneFacts(t),
+        Container(
+            margin: const EdgeInsets.only(top: 14),
+            height: 1,
+            color: taskHairline),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 20),
+            padding: const EdgeInsets.only(top: 6, bottom: 20),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 10, bottom: 24),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _paneBrief(t),
-                        if (stands != null || report != null) ...[
-                          const SizedBox(height: 18),
-                          if (stands != null) stands,
-                          if (stands != null && report != null)
-                            const SizedBox(height: 10),
-                          if (report != null) _reportCard(report),
-                        ],
-                        if (turns.isNotEmpty) _turnsSection(),
-                        const SizedBox(height: 18),
-                        _paneChanged(),
-                        if (log.isNotEmpty) _logSection(),
-                      ]),
+                      children: _calmColumn(t)),
                 ),
               ),
-              const SizedBox(width: 24),
+              const SizedBox(width: 28),
               SizedBox(
-                width: 380,
+                width: 340,
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (t.status == TaskStatus.inReview) ...[
-                        _paneVerdict(),
-                        const SizedBox(height: 12),
-                      ],
                       _paneAgents(),
-                      const SizedBox(height: 12),
+                      _paneDetails(t),
+                      const SizedBox(height: 4),
                       _paneRelated(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       Expanded(child: _paneRoom()),
                     ]),
               ),

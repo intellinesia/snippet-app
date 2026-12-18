@@ -100,53 +100,33 @@ void main() {
       phoneTest('detail w=$w s=$scale', (tester) async {
         await pump(tester, Fake(row('in_review')), w, scale);
         expect(tester.takeException(), isNull);
-        final title = tester.getTopLeft(find.text('Re-QA toast principle'));
-        expect(tester.widget<Text>(find.text('Re-QA toast principle')).style!.fontSize, 24);
-        expect(title.dx, 16);
+        // The fake answers every task id with this row, so the blocker
+        // row repeats the title; the heading is the first.
+        final heading = find.text('Re-QA toast principle').first;
+        final title = tester.getTopLeft(heading);
+        expect(tester.widget<Text>(heading).style!.fontSize, 26);
+        expect(title.dx, 20);
+        // One full-width pill pinned at the bottom, like the task sheet.
         final btn = tester.getRect(find.byKey(const ValueKey('mark-done')));
-        expect(btn.width, lessThan(300));
-        expect(btn.height, 48);
+        expect(btn.height, 52);
+        expect(btn.left, 16);
         expect(btn.right, w - 16);
-        expect(852 - btn.bottom, 16);
-        final visual = tester.getRect(find
-            .descendant(
-                of: find.byKey(const ValueKey('mark-done')),
-                matching: find.byType(Container))
-            .first);
-        expect(visual.height, 40);
+        expect(852 - btn.bottom, 12);
         expect(find.text('Approve and mark done'), findsOneWidget);
-        // tags
-        final tag = tester.getRect(find.text('Review').first);
-        final facts = [
-          tester.getRect(find.text('Owner')),
-          tester.getRect(find.text('Created by')),
-        ];
-        final val = tester.getTopLeft(find.text('Buddy'));
-        // Facts are a segmented group on Android: label over value at x32.
-        expect(facts[0].left, 32);
-        expect(val.dx, 32);
-        final card = tester.getRect(find.byKey(const ValueKey('result-a1')));
-        for (final k in ['session-row', 'blocked-other']) {
-          // The taller grouped rows can push these past the build extent.
+        // The sheet's sections, in order.
+        final stands = tester.getTopLeft(find.text('Where it stands'));
+        expect(stands.dy, greaterThan(title.dy));
+        expect(find.byKey(const ValueKey('task-summary')), findsOneWidget);
+        expect(find.byKey(const ValueKey('task-meta')), findsOneWidget);
+        for (final k in ['result-a1', 'session-row', 'blocked-other']) {
           await tester.scrollUntilVisible(find.byKey(ValueKey(k)), 120,
               scrollable: find.byType(Scrollable).first);
           final r = tester.getRect(find.byKey(ValueKey(k)).first);
           expect(r.height, greaterThanOrEqualTo(56), reason: k);
-          expect(r.width, w - 32);
+          expect(r.left, 20, reason: k);
+          expect(r.width, w - 40, reason: k);
         }
-        final blockedRect =
-            tester.getRect(find.byKey(const ValueKey('blocked-other')).first);
-        final blockedIcon = tester.widget<AppIcon>(find.descendant(
-            of: find.byKey(const ValueKey('blocked-other')),
-            matching: find.byWidgetPredicate(
-                (x) => x is AppIcon && x.name == 'x')));
-        expect(blockedIcon.size, 19);
-        expect(blockedIcon.color, AppColors.fg2);
-        expect(card.left, 16);
-        expect(card.width, w - 32);
-        expect(card.height, greaterThanOrEqualTo(68));
-        // ignore: avoid_print
-        print('w=$w s=$scale title=$title button=$btn ownerLabel=${facts[0]} value=$val card=$card tag=$tag blocked=$blockedRect iconSize=${blockedIcon.size}');
+        expect(find.text('Resources'), findsOneWidget);
         expect(find.text('Activity'), findsNothing);
         expect(find.text('Decisions and updates'), findsNothing);
         // body scrolls above the pinned button
@@ -166,7 +146,7 @@ void main() {
     });
   }
 
-  phoneTest('review keeps the primary fill while doing stays tonal', (tester) async {
+  phoneTest('mark done is the primary pill in every state', (tester) async {
     Future<(Color, Color)> colours(String status) async {
       await pump(tester, Fake(row(status, desc: '')), 393, 1);
       final container = tester.widget<Container>(find
@@ -181,7 +161,9 @@ void main() {
       return (decoration.color!, text.style!.color!);
     }
 
-    expect(await colours('in_progress'), (AppColors.surface3, AppColors.fg1));
+    // The pinned pill is the one primary action in every state, as on the
+    // task sheet it follows.
+    expect(await colours('in_progress'), (AppColors.fg1, MK.onPrimary));
     expect(await colours('in_review'), (AppColors.fg1, MK.onPrimary));
   });
 
@@ -203,17 +185,17 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
-  phoneTest('activity and brief appear when present', (tester) async {
+  phoneTest('updates and the long brief appear when present', (tester) async {
     final c = Fake(row('todo', desc: List.filled(30, 'line').join('\n')), entries: [
       {'id': 1, 'agent_id': 'buddy', 'kind': 'noted', 'summary': 'Picked it up', 'created_at': '2026-11-25T10:00:00Z'}
     ]);
     await pump(tester, c, 393, 1);
-    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Updates'), findsOneWidget);
     expect(find.text('Picked it up'), findsOneWidget);
-    expect(find.text('Brief'), findsOneWidget);
+    expect(find.text('Brief'), findsNothing);
     expect(find.byKey(const ValueKey('brief-more')), findsOneWidget);
     final more = tester.getRect(find.byKey(const ValueKey('brief-more')));
-    expect(more.height, 48);
+    expect(more.height, 44);
     // ignore: avoid_print
     print('brief-more height=${more.height}');
   });

@@ -4,20 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
-import '../../clock.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
 import '../../tap_detector.dart';
+import '../../task_reason.dart';
 import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../widgets.dart';
 import '../../mobile_kit.dart';
-import '../../mochi.dart';
-import '../agent_messaging.dart' show openAgentThread;
 import '../artifact_viewer.dart' show openArtifact;
 import '../session.dart' show SessionScreen;
 import 'task_phone.dart';
+import 'task_sheet_parts.dart';
 
 /// Push the phone task detail page (TK-01 detail): a page, not a sheet.
 Future<void> openTaskPhoneDetail(
@@ -26,8 +25,9 @@ Future<void> openTaskPhoneDetail(
       builder: (_) => TaskPhoneDetail(client: client, taskId: taskId),
     ));
 
-/// Bar A, title, state and priority tags, fact rows, brief, activity, results,
-/// session row and a pinned Mark done.
+/// A calm task page: the title, a short summary, where it stands, a wavy
+/// rule, plain updates with their times, resources, and Mark done pinned at
+/// the bottom.
 class TaskPhoneDetail extends StatefulWidget {
   const TaskPhoneDetail(
       {super.key, required this.client, required this.taskId});
@@ -50,6 +50,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   bool loading = true;
   bool busy = false;
   bool briefOpen = false;
+  bool allUpdates = false;
 
   @override
   void initState() {
@@ -240,7 +241,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
 
   Widget _bar() => ToastAvoid(
         child: SizedBox(
-          height: kAndroidLook ? 64 : 52,
+          height: kAndroidLook ? 56 : 48,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: kAndroidLook ? 4 : 12),
             child: Row(children: [
@@ -248,29 +249,14 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
                   icon: kAndroidLook ? 'arrow-left' : 'chevron-left',
                   label: 'Back',
                   onTap: () => Navigator.of(context).maybePop()),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text('Task',
-                      textAlign:
-                          kAndroidLook ? TextAlign.start : TextAlign.center,
-                      style: kAndroidLook
-                          ? sans(22, weight: W.label, color: AppColors.fg1)
-                          : sans(16.5,
-                              weight: FontWeight.w600, color: AppColors.fg1)),
-                ),
-              ),
-              const SizedBox(width: 8),
+              const Spacer(),
               if (task != null)
                 Builder(
                   builder: (a) => MkIconButton(
                       icon: 'more-horizontal',
                       label: 'More',
                       onTap: () => _more(a)),
-                )
-              else
-                SizedBox(width: kAndroidLook ? 48 : 44),
+                ),
             ]),
           ),
         ),
@@ -289,124 +275,74 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     );
   }
 
-  Widget _tag(Widget? glyph, String word) => Container(
-        constraints: const BoxConstraints(minHeight: 32),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-            color: AppColors.surface2, borderRadius: BorderRadius.circular(16)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (glyph != null) ...[glyph, const SizedBox(width: 8)],
-          Flexible(
-            child: Text(word,
-                style: sans(13.5, weight: W.label, color: AppColors.fg2)),
-          ),
-        ]),
-      );
+  double get _gutter => kAndroidLook ? 20 : 22;
 
-  Widget _label(String t) => MkSection(t);
-
-  double get _gutter => kAndroidLook ? 16 : MK.gutter;
-
-  Widget _fact(String label, String name,
-          {String? agentId, VoidCallback? onTap}) =>
-      MkGroupRow(
-        label: label,
-        value: name,
-        onTap: onTap,
-        trailing: agentId != null && agentId.isNotEmpty
-            ? ExcludeSemantics(child: AgentMochi(agentId, size: 26))
-            : OwnerAvatar(name, size: 26),
-      );
-
-  Widget _navRow(String text, VoidCallback onTap, {Key? key, String? icon}) =>
-      Semantics(
-        button: true,
-        label: text,
-        excludeSemantics: true,
-        child: KeyedSubtree(
-          key: key,
-          child: MkGroupRow(label: text, icon: icon, onTap: onTap),
-        ),
-      );
-
-  static String _hhmm(String iso) {
-    final at = DateTime.tryParse(iso)?.toLocal();
-    if (at == null) return '';
-    return wallClock(at);
+  /// The sentence under "Where it stands".
+  String _stands(TaskItem t) {
+    final note = taskNote(
+      status: t.status.wire,
+      statusReason: t.statusReason,
+      waitingOn: t.waitingOn,
+      currentStep: t.currentStep,
+      supersededBy: t.supersededBy,
+      titleOf: (id) => titles[id],
+    );
+    final line = note.step ?? note.reason ?? note.replacedBy;
+    if (line != null && line.trim().isNotEmpty) return line.trim();
+    return switch (t.status) {
+      TaskStatus.inProgress => 'Working on it',
+      TaskStatus.todo => 'Not started yet',
+      TaskStatus.inReview => 'Ready for your review',
+      TaskStatus.blocked => 'Blocked',
+      TaskStatus.done => 'Done',
+      TaskStatus.failed => 'Failed',
+      TaskStatus.cancelled => 'Cancelled',
+    };
   }
 
   Widget _body(TaskItem t) {
     final owner = taskOwnerAgent(t, sessions, agentNames);
-    final creator = t.createdByKind == 'agent'
-        ? (agentNames[t.createdById] ??
-            (t.createdById.isEmpty
-                ? null
-                : t.createdById[0].toUpperCase() + t.createdById.substring(1)))
-        : (t.createdByKind == 'human' ? 'You' : null);
-    final brief = t.description.trim();
+    final brief = t.description.trim().isNotEmpty ? t.description.trim() : t.plan.trim();
     final briefLong = brief.split('\n').length > 8 || brief.length > 480;
-    final entries = log.take(8).toList();
+    final stands = _stands(t);
+    final word = taskStateWord(t.status);
+    final updated = taskWhen(t.updatedAt.isNotEmpty ? t.updatedAt : t.createdAt);
+    final meta = [
+      if (owner != null) owner.name,
+      '${priorityWord(t.priority).toLowerCase()} priority',
+      if (updated.isNotEmpty) 'updated $updated',
+    ].join(' · ');
+    final updates = [
+      for (final e in log)
+        if (taskUpdateText(e).isNotEmpty) e,
+    ];
+    const fold = 5;
+    final shown =
+        allUpdates || updates.length <= fold ? updates : updates.take(fold);
+    final hasResources = t.sessionId.isNotEmpty ||
+        results.isNotEmpty ||
+        links.blockedBy.isNotEmpty;
     return ListView(
       key: const ValueKey('task-detail-scroll'),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.fromLTRB(_gutter, 2, _gutter, 24),
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(_gutter, 4, _gutter, 14),
-          child: Semantics(
-            header: true,
-            child: Text(t.title,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: kAndroidLook
-                    ? display(24,
-                        weight: FontWeight.w500,
-                        height: 1.25,
-                        color: AppColors.fg1)
-                    : display(24,
-                        weight: FontWeight.w600,
-                        height: 1.25,
-                        color: AppColors.fg1)),
-          ),
+        Semantics(
+          header: true,
+          child: Text(t.title,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: display(26,
+                  weight: kAndroidLook ? FontWeight.w500 : FontWeight.w600,
+                  height: 1.25,
+                  color: AppColors.fg1)),
         ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: _gutter),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
-            _tag(TaskGlyph(t.status, size: 14), taskStateWord(t.status)),
-            _tag(null, '${priorityWord(t.priority)} priority'),
-          ]),
-        ),
-        if (owner != null || creator != null) ...[
-          // iOS groups bring an 8 margin; Android groups have none.
-          SizedBox(height: kAndroidLook ? 12 : 4),
-          MkGroup(children: [
-            if (owner != null)
-              Semantics(
-                button: owner.id != null && owner.id != 'lead',
-                label: 'Owner',
-                child: _fact('Owner', owner.name,
-                    agentId: owner.id,
-                    onTap: owner.id == null || owner.id == 'lead'
-                        ? null
-                        : () => openAgentThread(context,
-                            client: widget.client,
-                            agentId: owner.id!,
-                            agentName: owner.name)),
-              ),
-            if (creator != null)
-              _fact('Created by', creator,
-                  agentId: t.createdByKind == 'agent' ? t.createdById : null),
-          ]),
-        ],
         if (brief.isNotEmpty) ...[
-          _label('Brief'),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: _gutter),
-            child: Text(brief,
-                maxLines: briefOpen ? null : 8,
-                overflow:
-                    briefOpen ? TextOverflow.visible : TextOverflow.ellipsis,
-                style: sans(15.5, height: 1.45, color: AppColors.fg1)),
-          ),
+          const SizedBox(height: 16),
+          Text(brief,
+              key: const ValueKey('task-summary'),
+              maxLines: briefOpen ? null : 8,
+              overflow: briefOpen ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: sans(16, height: 1.45, color: AppColors.fg1)),
           if (briefLong && !briefOpen)
             Semantics(
               button: true,
@@ -417,77 +353,73 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => setState(() => briefOpen = true),
                 child: Container(
-                  height: 48,
-                  padding: EdgeInsets.symmetric(horizontal: _gutter),
+                  height: 44,
                   alignment: Alignment.centerLeft,
                   child: Text('More',
-                      style: sans(14.5, weight: W.label, color: AppColors.fg2)),
+                      style: sans(15, color: AppColors.fg2)),
                 ),
               ),
             ),
         ],
-        if (entries.isNotEmpty) ...[
-          _label('Activity'),
-          for (final e in entries)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(width: _gutter + 1.5),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 7),
-                        child: Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                                color: AppColors.fg3, shape: BoxShape.circle)),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 52,
-                        child: Text(_hhmm(e.createdAt),
-                            style: mono(12, color: AppColors.fg3)),
-                      ),
-                      Expanded(
-                        child: Text(e.summary,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(14, height: 1.4, color: AppColors.fg2)),
-                      ),
-                      SizedBox(width: _gutter),
-                    ]),
+        Padding(
+          padding: EdgeInsets.only(top: briefLong && !briefOpen ? 2 : 12),
+          child: Text(meta,
+              key: const ValueKey('task-meta'),
+              style: sans(14, color: AppColors.fg3)),
+        ),
+        const TaskSheetLabel('Where it stands'),
+        TaskStatusLine(
+            status: t.status,
+            text: stands,
+            sub: stands.toLowerCase() == word.toLowerCase() ? null : word),
+        if (updates.isNotEmpty) ...[
+          const TaskWavyRule(),
+          TaskSheetLabel('Updates', top: 22),
+          for (final e in shown)
+            TaskUpdateLine(text: taskUpdateText(e), when: taskWhen(e.createdAt)),
+          if (updates.length > fold)
+            Semantics(
+              button: true,
+              label: allUpdates ? 'Show fewer' : 'Show all ${updates.length}',
+              excludeSemantics: true,
+              child: TapDetector(
+                key: const ValueKey('updates-more'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => allUpdates = !allUpdates),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.only(left: 36),
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                      allUpdates ? 'Show fewer' : 'Show all ${updates.length}',
+                      style: sans(15, color: AppColors.fg2)),
+                ),
               ),
             ),
         ],
-        if (results.isNotEmpty) ...[
-          _label('Results'),
-          MkList(children: [
-            for (var i = 0; i < results.length; i++)
-              _result(t, results[i], owner?.name,
-                  last: i == results.length - 1),
-          ]),
-        ],
-        if (t.sessionId.isNotEmpty || links.blockedBy.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          MkGroup(children: [
-            for (final b in links.blockedBy)
-              _navRow('Blocked by ${titles[b] ?? b}',
-                  () => openTaskPhoneDetail(context, widget.client, b),
-                  icon: 'x', key: ValueKey('blocked-$b')),
-            if (t.sessionId.isNotEmpty)
-              _navRow('Session: ${_sessionTitle()}', _openSession,
-                  icon: 'terminal', key: const ValueKey('session-row')),
-          ]),
+        if (hasResources) ...[
+          const TaskSheetLabel('Resources'),
+          for (final b in links.blockedBy)
+            TaskResourceRow(
+                key: ValueKey('blocked-$b'),
+                icon: 'layers',
+                title: titles[b] ?? 'Another task',
+                sub: 'Blocks this task',
+                onTap: () => openTaskPhoneDetail(context, widget.client, b)),
+          if (t.sessionId.isNotEmpty)
+            TaskResourceRow(
+                key: const ValueKey('session-row'),
+                icon: 'terminal',
+                title: _sessionTitle(),
+                sub: 'Session',
+                onTap: _openSession),
+          for (final a in results) _result(t, a, owner?.name),
         ],
       ],
     );
   }
 
-  Widget _result(TaskItem t, ArtifactInfo a, String? owner,
-      {bool last = false}) {
+  Widget _result(TaskItem t, ArtifactInfo a, String? owner) {
     final at = a.latest == null
         ? ''
         : shortAgo(
@@ -497,35 +429,18 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     final kind = a.kind == 'canvas'
         ? 'Canvas'
         : (a.kind == 'document' ? 'Document' : 'File');
-    final sub = [kind, if (owner != null) owner].join(' · ');
-    return Semantics(
-      button: true,
-      label: '${a.title}, $sub${at.isEmpty ? '' : ', $at'}',
-      excludeSemantics: true,
-      child: KeyedSubtree(
-        key: ValueKey('result-${a.id}'),
-        child: MkRow(
-          title: a.title,
-          subtitle: sub,
-          time: at.isEmpty ? null : at,
-          divider: !last,
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-                color: AppColors.surface3,
-                borderRadius: BorderRadius.circular(12)),
-            child: Center(
-                child: AppIcon(a.kind == 'canvas' ? 'layout' : 'file-text',
-                    size: 19, color: AppColors.fg2)),
-          ),
-          onTap: () => openArtifact(context,
-              client: widget.client,
-              session: t.sessionId,
-              id: a.id,
-              version: a.latest?.n),
-        ),
-      ),
+    final sub = [kind, if (owner != null) owner, if (at.isNotEmpty) at]
+        .join(' · ');
+    return TaskResourceRow(
+      key: ValueKey('result-${a.id}'),
+      icon: a.kind == 'canvas' ? 'layout' : 'file-text',
+      title: a.title,
+      sub: sub,
+      onTap: () => openArtifact(context,
+          client: widget.client,
+          session: t.sessionId,
+          id: a.id,
+          version: a.latest?.n),
     );
   }
 
@@ -534,58 +449,40 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     final label = busy
         ? 'Marking done'
         : (review ? 'Approve and mark done' : 'Mark done');
-    final fill = busy
-        ? AppColors.surface2
-        : review
-            ? AppColors.fg1
-            : AppColors.surface3;
-    final ink = busy
-        ? AppColors.fg2
-        : review
-            ? MK.onPrimary
-            : AppColors.fg1;
+    final fill = busy ? AppColors.surface2 : AppColors.fg1;
+    final ink = busy ? AppColors.fg2 : MK.onPrimary;
     return Padding(
-      padding: EdgeInsets.fromLTRB(_gutter, 4, _gutter, 16),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: Semantics(
-          button: true,
-          enabled: !busy,
-          label: label,
-          excludeSemantics: true,
-          child: TapDetector(
-            key: const ValueKey('mark-done'),
-            behavior: HitTestBehavior.opaque,
-            onTap: busy
-                ? null
-                : () => _setStatus(TaskStatus.done, done: 'Marked done'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Container(
-                height: MK.pill,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                decoration: BoxDecoration(
-                    color: fill, borderRadius: BorderRadius.circular(20)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (busy)
-                    MkMorph(size: 15, color: ink)
-                  else
-                    AppIcon('check', size: 17, color: ink),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: 1.35,
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: sans(14.5, weight: W.label, color: ink)),
-                    ),
-                  ),
-                ]),
+      padding: EdgeInsets.fromLTRB(_gutter - 4, 8, _gutter - 4, 12),
+      child: Semantics(
+        button: true,
+        enabled: !busy,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          key: const ValueKey('mark-done'),
+          behavior: HitTestBehavior.opaque,
+          onTap: busy
+              ? null
+              : () => _setStatus(TaskStatus.done, done: 'Marked done'),
+          child: Container(
+            height: 52,
+            decoration: BoxDecoration(
+                color: fill, borderRadius: BorderRadius.circular(26)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (busy) ...[
+                MkMorph(size: 15, color: ink),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.35,
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(16.5, color: ink)),
+                ),
               ),
-            ),
+            ]),
           ),
         ),
       ),
