@@ -48,6 +48,9 @@ class _ThreadCard extends StatelessWidget {
   final String? reference;
   final String? footer;
 
+  /// A relayed message's attachment, shown above the body.
+  final Widget? media;
+
   /// When the sender is an agent, its character leads the card.
   final String? agentId;
   const _ThreadCard({
@@ -61,6 +64,7 @@ class _ThreadCard extends StatelessWidget {
     this.reference,
     this.footer,
     this.agentId,
+    this.media,
   });
 
   @override
@@ -144,7 +148,7 @@ class _ThreadCard extends StatelessWidget {
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.fromLTRB(
-              10, 10, 12, hasBody || foot.isNotEmpty ? 12 : 10),
+              10, 10, 12, hasBody || media != null || foot.isNotEmpty ? 12 : 10),
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(14),
@@ -155,6 +159,11 @@ class _ThreadCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               row,
+              if (media != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
+                  child: media,
+                ),
               if (hasBody)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
@@ -571,13 +580,15 @@ class DirectMessageCard extends StatelessWidget {
 }
 
 class GroupMessageCard extends StatelessWidget {
-  const GroupMessageCard({super.key, required this.message});
+  const GroupMessageCard({super.key, required this.message, this.client});
   final GroupMessage message;
+  final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
     final m = message;
     final group = m.title.isEmpty ? 'a group' : m.title;
+    final media = _relayedMedia(client, m.body, mine: false);
     if (m.added) {
       return _ThreadCard(
         icon: 'users',
@@ -599,7 +610,8 @@ class GroupMessageCard extends StatelessWidget {
           : (m.mentions.isNotEmpty
               ? 'Mentioned ${m.mentions.join(', ')}'
               : 'Group'),
-      body: m.body,
+      body: _relayedText(m.body, media),
+      media: media,
     );
   }
 }

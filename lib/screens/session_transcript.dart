@@ -85,8 +85,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           EnvelopeKind.coordinationReply =>
             DirectMessageCard(
                 message: parsed as DirectMessage, client: widget.client),
-          EnvelopeKind.group =>
-            GroupMessageCard(message: parsed as GroupMessage),
+          EnvelopeKind.group => GroupMessageCard(
+              message: parsed as GroupMessage, client: widget.client),
           EnvelopeKind.watch =>
             WatchEnvelopeCard(watch: parsed as WatchEnvelope),
           EnvelopeKind.wakeNote => WakeNoteCard(note: parsed as String),

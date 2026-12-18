@@ -26,6 +26,7 @@ class _MemoryFile extends PickedLocalFile {
 
 class _RoomDaemon extends ChecklistDaemon {
   final posts = <(String, List<MessageAttachment>)>[];
+  var failNext = false;
   @override
   Future<String> uploadFile(List<int> bytes,
           {String? name, String? dir}) async =>
@@ -38,6 +39,10 @@ class _RoomDaemon extends ChecklistDaemon {
       String? idempotencyKey,
       List<String> to = const [],
       List<MessageAttachment> attachments = const []}) async {
+    if (failNext) {
+      failNext = false;
+      throw Exception('offline');
+    }
     posts.add((body, attachments));
     return CoordinationEvent.fromJson({
       'event_id': 'e${posts.length}',
@@ -114,6 +119,28 @@ void main() {
     });
   }
 
+  for (final plat in [TargetPlatform.android, TargetPlatform.macOS]) {
+    _on(
+        'a group message relayed into a session shows its attachment '
+        '(${plat.name})',
+        plat, (t) async {
+      await _pump(
+          t,
+          GroupMessageCard(
+              client: client,
+              message: const GroupMessage(
+                  threadId: 'group:g1',
+                  title: 'Release',
+                  fromId: 'acra',
+                  fromKind: 'agent',
+                  body: 'For the release.\n\n$_marker')),
+          plat);
+      expect(find.text('Q4 report.pdf'), findsOneWidget);
+      expect(find.text('For the release.'), findsOneWidget);
+      expect(find.textContaining('attached file'), findsNothing);
+    });
+  }
+
   _on('a relayed message without attachments is unchanged',
       TargetPlatform.android, (t) async {
     await _pump(
@@ -164,5 +191,42 @@ void main() {
     // The room renders the sent file as a chip with its original name.
     expect(find.text('Q4 report.pdf'), findsOneWidget);
     expect(find.textContaining('attached file'), findsNothing);
+  });
+
+  _on('a failed task room send puts the text and file back',
+      TargetPlatform.linux, (t) async {
+    final c = _RoomDaemon()..failNext = true;
+    SharedPreferences.setMockInitialValues({});
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1100, 750);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: TaskDetailScreen(
+          client: c,
+          taskId: 't1',
+          pane: true,
+          pickFiles: () async => [const _MemoryFile()]),
+    ));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byTooltip('Attach'));
+    await t.pump();
+    await t.pump();
+    await t.enterText(
+        find.widgetWithText(TextField, 'Add a note…'), 'see this');
+    final send =
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up');
+    await t.tap(send);
+    await t.pump();
+    await t.pump();
+    expect(c.posts, isEmpty);
+    expect(find.text('see this'), findsOneWidget);
+    expect(find.text('Q4 report.pdf'), findsOneWidget);
+    await t.tap(send);
+    await t.pump();
+    await t.pump();
+    expect(c.posts.single.$2.single.path, '/tmp/uploads/0a1b.pdf');
+    await t.pump(const Duration(seconds: 5));
   });
 }
