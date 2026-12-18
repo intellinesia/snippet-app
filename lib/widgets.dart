@@ -1330,6 +1330,28 @@ class _SpringExpandState extends State<SpringExpand>
 /// [Motion.base] while the content fades in just behind it, and closes faster
 /// over [Motion.close]. The child leaves the tree once collapsed. Reduced
 /// motion keeps the fade and drops the size change.
+/// A slot that something comes and goes from (an offline banner, a notice)
+/// without making the content under it jump: it fades and the space grows or
+/// closes smoothly. Pass null for nothing.
+class SmoothSlot extends StatelessWidget {
+  const SmoothSlot({super.key, this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = reduceMotion(context);
+    return AnimatedSize(
+      duration: reduced ? Duration.zero : Motion.base,
+      curve: Motion.enter,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: reduced ? Duration.zero : Motion.fast,
+        child: child ?? const SizedBox(width: double.infinity),
+      ),
+    );
+  }
+}
+
 class Reveal extends StatefulWidget {
   const Reveal({
     super.key,

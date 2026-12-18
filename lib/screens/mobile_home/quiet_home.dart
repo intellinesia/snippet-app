@@ -345,7 +345,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
       return root(MkScrollList(
         empty: empty,
-        children: [if (w.offline != null) w.offline!],
+        children: [SmoothSlot(child: w.offline)],
       ));
     }
 
@@ -590,7 +590,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         CustomScrollView(slivers: [
           SliverList(
             delegate: SliverChildListDelegate([
-              if (w.offline != null) w.offline!,
+              SmoothSlot(child: w.offline),
               // Board: the shared filter group, counts on Working and Needs you.
               MkFilterGroup<HomeFilter>(
                 padding: MK.filterPad,
