@@ -1480,6 +1480,8 @@ class SettingsSectionView extends StatefulWidget {
 
 class SettingsSectionViewState extends State<SettingsSectionView> {
   late final List<Instance> _instances = [...widget.instances];
+  final GlobalKey<AccountsScreenState> _accountsKey =
+      GlobalKey<AccountsScreenState>();
   final GlobalKey<VaultScreenState> _vaultKey = GlobalKey<VaultScreenState>();
   final GlobalKey<InferenceProfilesScreenState> _modelsKey =
       GlobalKey<InferenceProfilesScreenState>();
@@ -1565,6 +1567,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     switch (page) {
       case SettingsPage.general:
         _addMachine();
+      case SettingsPage.accounts:
+        _accountsKey.currentState?.addAccount();
       case SettingsPage.models:
         _modelsKey.currentState?.addProfile();
       case SettingsPage.vault:
@@ -1577,7 +1581,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       case SettingsPage.routing:
       case SettingsPage.voice:
       case SettingsPage.webSearch:
-      case SettingsPage.accounts:
         break;
     }
   }
@@ -2293,13 +2296,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                 )
               else
                 for (final i in _instances) _machineRow(i),
-              MkGroupRow(
-                key: const ValueKey('add-machine'),
-                label: 'Add machine',
-                subtitle: 'Scan its QR code or paste its link',
-                icon: 'plus',
-                onTap: _addMachine,
-              ),
             ],
           ),
           MkGroup(
@@ -2500,8 +2496,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           VoiceScreen(client: widget.client, embedded: true),
         SettingsPage.webSearch =>
           WebSearchScreen(client: widget.client, embedded: true),
-        SettingsPage.accounts =>
-          AccountsScreen(client: widget.client, embedded: true),
+        SettingsPage.accounts => AccountsScreen(
+            key: _accountsKey, client: widget.client, embedded: true),
         SettingsPage.memory =>
           MemoryScreen(client: widget.client, embedded: true),
         SettingsPage.vault => VaultScreen(
@@ -2527,6 +2523,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
               setState(() => _modelsEditing = editing),
         ),
       SettingsPage.accounts => AccountsScreen(
+          key: _accountsKey,
           client: widget.client,
           embedded: true,
         ),
@@ -3979,3 +3976,14 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
     );
   }
 }
+
+/// The phone Settings header's plus on pages that add something, labelled
+/// for screen readers. Null where the page adds nothing.
+String? settingsAddLabel(SettingsPage page) => switch (page) {
+      SettingsPage.general => 'Add machine',
+      SettingsPage.models => 'Add profile',
+      SettingsPage.accounts => 'Add account',
+      SettingsPage.vault => 'Add secret',
+      SettingsPage.wakes => 'New wake',
+      _ => null,
+    };

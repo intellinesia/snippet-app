@@ -22,7 +22,8 @@ void main() {
             title: 'Settings',
             compact: true,
             sheet: sheet,
-            onBack: () {},
+            // A pushed page (with a back) is always on the sheet.
+            onBack: sheet ? () {} : null,
             slivers: [
               SliverToBoxAdapter(child: Builder(builder: (c) {
                 onSheet = MkIndexSheet.on(c);

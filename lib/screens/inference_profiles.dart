@@ -309,16 +309,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
                       icon: 'plus', small: true, onTap: () => _edit(null)),
             )
           else if (kMobile) ...[
-            ListGroup(children: [
-              SettingsRow(
-                key: const Key('profiles-add'),
-                label: 'Add profile',
-                sub: 'An API key, a subscription or a local model',
-                icon: 'plus',
-                onTap: () => _edit(null),
-              ),
-            ]),
-            SizedBox(height: Grouped.sectionGap),
+            // The header's plus adds a profile.
             ListGroup(children: [
               for (final p in profiles)
                 _mark(

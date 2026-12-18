@@ -5,7 +5,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
-import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead;
+import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead, mkTileFill;
 
 // ---------------------------------------------------------------------------
 // Grouped rows, design language v7 (option A).
@@ -272,7 +272,7 @@ class GroupedTiles extends StatelessWidget {
       final radius = BorderRadius.circular(R.lg);
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: color ?? AppColors.surface1,
+          color: color ?? mkTileFill(context),
           borderRadius: radius,
         ),
         child: ClipRRect(
@@ -305,7 +305,7 @@ class GroupedTiles extends StatelessWidget {
               ClipRRect(
                 borderRadius: Grouped.tileRadius(i, n),
                 child: Material(
-                    color: color ?? AppColors.surface1, child: children[i]),
+                    color: color ?? mkTileFill(context), child: children[i]),
               ),
             ],
           ],
@@ -315,7 +315,7 @@ class GroupedTiles extends StatelessWidget {
     final radius = BorderRadius.circular(MK.groupRadius);
     return Container(
       decoration: BoxDecoration(
-        color: color ?? AppColors.surface1,
+        color: color ?? mkTileFill(context),
         borderRadius: radius,
       ),
       child: ClipRRect(
