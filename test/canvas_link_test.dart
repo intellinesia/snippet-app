@@ -346,9 +346,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('Q4 report'), findsOneWidget);
-    expect(find.text('PDF · rev 2'), findsOneWidget);
-    expect(find.text('By You, just now'), findsOneWidget);
-    expect(find.text('Open'), findsOneWidget);
+    // One quiet line: the type, a later revision, and when.
+    expect(find.textContaining('PDF · rev 2 · '), findsOneWidget);
+    // The whole card opens it, so there is no separate Open button.
+    expect(find.text('Open'), findsNothing);
+    expect(find.byKey(const ValueKey('artifact-card-file')), findsOneWidget);
     expect(find.byType(ArtifactLinkCard), findsNWidgets(2));
   });
 
@@ -358,7 +360,7 @@ void main() {
     expect(canvasCount(24, 'frame'), '24 frames');
   });
 
-  testWidgets('narrow card drops the thumbnail and keeps a readable title',
+  testWidgets('narrow card keeps a small type tile and a readable title',
       (tester) async {
     final daemon = DaemonClient('https://daemon.invalid', 'test');
     await tester.pumpWidget(MaterialApp(
@@ -381,7 +383,10 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    expect(tester.getTopLeft(find.text('Q4 report')).dx, lessThan(40));
+    final title = tester.getRect(find.text('Q4 report'));
+    expect(title.left, lessThan(80));
+    expect(250 - title.left, greaterThan(150));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('canvas: link in chat transcript renders CanvasLinkCard',
