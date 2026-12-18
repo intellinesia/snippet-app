@@ -64,6 +64,23 @@ void main() {
           expect(row.height, greaterThanOrEqualTo(56));
           expect(t.getTopLeft(find.text(l)).dx, 64);
         }
+        // Every line in the sheet runs the full row: from the icon edge at
+        // x24 to 24 from the right, never indented under the label.
+        final lines = find.descendant(
+            of: find.byType(AppSheetSurface),
+            matching: find.byWidgetPredicate((wd) =>
+                wd is Container &&
+                wd.color == AppColors.line &&
+                wd.constraints?.maxHeight == 1));
+        expect(lines, findsWidgets);
+        for (final e in lines.evaluate()) {
+          final r = t.getRect(find
+              .descendant(
+                  of: find.byWidget(e.widget), matching: find.byType(ColoredBox))
+              .first);
+          expect(r.left, 24);
+          expect(r.right, w - 24);
+        }
         expect(find.text('Needs a running session'), findsOneWidget);
         expect(t.getRect(find.byType(AppSheetSurface)).height,
             lessThanOrEqualTo(852 * 0.85 + 40));

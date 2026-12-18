@@ -187,7 +187,8 @@ class _SheetRowBody extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 56),
         // One edge for the whole sheet: the title, group labels and every
         // icon or avatar start at x24, labels at x64, and the check, the
-        // trailing text and the hairlines all stop 24 from the right.
+        // trailing text and the hairlines all stop 24 from the right. The
+        // hairlines between rows also start at x24, under the icon.
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           child: Row(
@@ -555,12 +556,11 @@ List<Widget> _appMenuSheetEntries<T>(
   final out = <Widget>[];
   var prevRow = false;
   var first = true;
-  // Hairlines start under the label: x64 after a mark, x24 without one.
-  bool marked(Widget? c) =>
-      c is! _SheetRowBody || c.leading != null || c.icon != null;
+  // Hairlines run the full row, from the icon edge at x24 to 24 from the
+  // right, so every line in the sheet shares the title's edge.
   Widget hairline([Widget? next]) => Container(
         height: 1,
-        margin: EdgeInsets.only(left: marked(next) ? 64 : 24, right: 24),
+        margin: const EdgeInsets.symmetric(horizontal: kSheetEdge),
         color: AppColors.line,
       );
   for (var i = 0; i < items.length; i++) {
