@@ -2036,11 +2036,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final e = rowItem.event;
     final run = (first: rowItem.first, last: rowItem.last);
     final sys = rowItem is ThreadSystemLine ? rowItem.text : null;
-    // Phone rhythm: 12 post to post, 28 run to run.
+    // Phone rhythm: a hairline inside a run, 28 run to run.
     final topGap = index == 0
         ? 0.0
         : kMobile
-            ? (run.first ? 28.0 : 12.0)
+            ? (run.first ? 28.0 : ChatColors.runGap)
             : (run.first ? ChatColors.groupGap : ChatColors.runGap);
     if (sys != null) {
       final at = _eventTime(e);
@@ -2138,9 +2138,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   : SoftBubble(first: run.first, last: run.last, child: child);
             }
             return mine
-                ? _yourBubble(child, tail: run.last)
+                ? _yourBubble(child, first: run.first, tail: run.last)
                 : ChatBubble(
-                    mine: false, hug: chatHugText(bodyText), child: child);
+                    mine: false,
+                    first: run.first,
+                    tail: run.last,
+                    hug: chatHugText(bodyText),
+                    child: child);
           },
           softLineBreak: kMobile,
         );
@@ -2296,10 +2300,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   /// Your post on the phone, variant C: s3, radius 16, a squared tail corner
   /// on the run's last bubble, at most 80 percent of the width.
-  Widget _yourBubble(Widget body, {bool tail = true}) => ConstrainedBox(
+  Widget _yourBubble(Widget body, {bool first = true, bool tail = true}) =>
+      ConstrainedBox(
         constraints: BoxConstraints(
             maxWidth: (MediaQuery.sizeOf(context).width - 32) * 0.8),
-        child: ChatBubble(mine: true, tail: tail, child: body),
+        child: ChatBubble(mine: true, first: first, tail: tail, child: body),
       );
 
   /// Phone: the day alone, one 12pt line, 16 above and below.
