@@ -337,6 +337,8 @@ class _NotificationPopoversState extends State<NotificationPopovers>
           nav.pop();
           _remove(p, open: true);
         },
+        onDismiss: _remove,
+        onClearAll: _clearAll,
       ),
     ))
         .whenComplete(() {
@@ -470,13 +472,25 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 /// carrying the banner content.
 class NotificationListPage extends StatelessWidget {
   const NotificationListPage(
-      {super.key, required this.items, required this.onOpen});
+      {super.key,
+      required this.items,
+      required this.onOpen,
+      this.onDismiss,
+      this.onClearAll});
   final List<Map<String, dynamic>> items;
   final void Function(Map<String, dynamic>) onOpen;
+  final void Function(Map<String, dynamic>)? onDismiss;
+  final VoidCallback? onClearAll;
 
   @override
   Widget build(BuildContext context) {
-    if (kMobile) return PhoneNotificationList(items: items, onOpen: onOpen);
+    if (kMobile) {
+      return PhoneNotificationList(
+          items: items,
+          onOpen: onOpen,
+          onDismiss: onDismiss,
+          onClearAll: onClearAll);
+    }
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(

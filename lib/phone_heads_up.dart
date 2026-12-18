@@ -137,7 +137,7 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
       color: _plate,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radius),
-          side: BorderSide(color: AppColors.border, width: 0.5)),
+          side: BorderSide(color: AppColors.border2, width: 1)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: _busy == null ? onTap : null,
@@ -251,13 +251,9 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
       ),
     );
 
-    // A soft lift and a hairline set it off the page; no dark band under it.
-    final lifted = DecoratedBox(
-      decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: phoneHeadsUpShadow),
-      child: card,
-    );
+    // No shadow: an opaque plate and a soft hairline edge set it off the
+    // page, the way the transcript's sheets sit.
+    final lifted = card;
 
     // Up flicks it away; sideways is the Dismissible.
     return Semantics(
@@ -304,23 +300,10 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
 }
 
 /// The heads-up's plate: the raised surface on dark, the page's own white on
-/// light, where the hairline and a soft lift carry it.
+/// light, where the hairline edge carries it.
 Color get _plate => AppColors.bg.computeLuminance() > 0.4
     ? AppColors.surface1
     : AppColors.surface2;
-
-/// A wide, faint lift for the phone heads-up (the desktop toast keeps its own).
-List<BoxShadow> get phoneHeadsUpShadow => AppColors.bg.computeLuminance() > 0.4
-    ? const [
-        BoxShadow(
-            color: Color(0x14000000), blurRadius: 24, offset: Offset(0, 8)),
-        BoxShadow(
-            color: Color(0x0A000000), blurRadius: 3, offset: Offset(0, 1)),
-      ]
-    : const [
-        BoxShadow(
-            color: Color(0x59000000), blurRadius: 24, offset: Offset(0, 8)),
-      ];
 
 /// The vault banner's one action: 48 high, the primary fill.
 class _ReviewButton extends StatelessWidget {
