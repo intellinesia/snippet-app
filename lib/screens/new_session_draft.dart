@@ -1198,7 +1198,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// as one group. iPhone draws a large sheet with round cancel and confirm
   /// buttons; Android a full-screen dialog with a filled Start button.
   /// How much of the picture shows above the message box on a phone.
-  static const double _artTop = 168;
+  static const double _artTop = 176;
 
   Widget _phoneCard() {
     final a = kAndroidLook;
@@ -1501,9 +1501,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         top: 0,
         left: 0,
         right: 0,
-        height: _artTop + 150,
+        height: _artTop + 56,
         child: IgnorePointer(
-          child: ChatArt(fadeTo: sheetBg, alignment: const Alignment(0.3, 0)),
+          child: ChatArt(fadeTo: sheetBg, alignment: Alignment.bottomCenter),
         ),
       ),
       list,

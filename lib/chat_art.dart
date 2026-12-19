@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// The picture behind an empty new chat: an original dithered meadow,
-/// drawn by tool/make_art.py. Pixels stay sharp when it is scaled.
+/// The picture behind an empty new chat: snippet's own characters in a
+/// dithered pixel-print scene, drawn by tool/make_snippet_art.py. Pixels
+/// stay sharp when it is scaled.
 ///
 /// [fadeTo] fades the lower part of the picture into that colour, for a
 /// screen where the picture fills only the top.
 class ChatArt extends StatelessWidget {
   const ChatArt({super.key, this.fadeTo, this.alignment = Alignment.center});
 
-  static const asset = 'assets/art/meadow.png';
+  static const asset = 'assets/art/snippet.png';
 
   final Color? fadeTo;
   final Alignment alignment;
@@ -36,10 +37,10 @@ class ChatArt extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: const [0, 0.55, 1],
+              stops: const [0, 0.72, 1],
               colors: [
                 fadeTo!.withValues(alpha: 0),
-                fadeTo!.withValues(alpha: 0.35),
+                fadeTo!.withValues(alpha: 0),
                 fadeTo!,
               ],
             ),

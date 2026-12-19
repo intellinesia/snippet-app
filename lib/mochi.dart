@@ -75,27 +75,79 @@ double rowAvatarSize(double rowHeight, {double min = 14, double max = 44}) =>
     (rowHeight * 0.66).roundToDouble().clamp(min, max).toDouble();
 
 /// An agent's character, kept in step with the remembered picks.
+/// The round tile behind a character: its own hue, flipped in lightness so
+/// the character stands out. A bright character sits on a deep tile and a
+/// strong one on a soft tint of itself.
+Color tileForCharacterColor(Color c) {
+  final hsl = HSLColor.fromColor(c);
+  if (c.computeLuminance() > 0.42) {
+    return hsl
+        .withSaturation((hsl.saturation * 0.55).clamp(0.0, 0.5))
+        .withLightness(0.27)
+        .toColor();
+  }
+  return hsl
+      .withSaturation((hsl.saturation * 0.8).clamp(0.0, 0.75))
+      .withLightness(0.86)
+      .toColor();
+}
+
+/// The agent's tile colour; null until the roster loads.
+Color? agentTileFor(String agentId) {
+  final c = agentTintFor(agentId);
+  return c == null ? null : tileForCharacterColor(c);
+}
+
 class AgentMochi extends StatelessWidget {
   const AgentMochi(this.agentId,
       {super.key,
       this.size = 18,
       this.state = AgentCharacterState.idle,
-      this.badge});
+      this.badge,
+      this.tile = true});
 
   final String agentId;
   final double size;
   final AgentCharacterState state;
   final String? badge;
 
+  /// Sits the character on a round tile in a colour matched to it.
+  final bool tile;
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: agentCharacters,
-        builder: (_, __, ___) => AgentCharacter(
-          characterForAgent(agentId),
-          size: size,
-          state: state,
-          staggerKey: agentId,
-          badge: badge,
-        ),
+        builder: (_, __, ___) {
+          final fill = tile ? agentTileFor(agentId) : null;
+          if (fill == null) {
+            return AgentCharacter(
+              characterForAgent(agentId),
+              size: size,
+              state: state,
+              staggerKey: agentId,
+              badge: badge,
+            );
+          }
+          final inner = size * 0.74;
+          return SizedBox.square(
+            dimension: size,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              child: Padding(
+                padding: EdgeInsets.only(top: size * 0.15),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: AgentCharacter(
+                    characterForAgent(agentId),
+                    size: inner,
+                    state: state,
+                    staggerKey: agentId,
+                    badge: badge,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       );
 }
