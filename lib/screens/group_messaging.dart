@@ -48,7 +48,7 @@ import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart'
-    show AgentRowShell, LitTile, TeamRow, agentRowAgo, agentRowTime;
+    show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
@@ -396,7 +396,6 @@ class GroupRow extends StatelessWidget {
     return AgentRowShell(
       onTap: onTap,
       onLongPress: onLongPress,
-      time: agentRowAgo(DateTime.tryParse(group.lastEventAt ?? '')),
       avatar: shown.isEmpty
           ? const Center(child: AppIcon('users', size: 14))
           : shown.length == 1

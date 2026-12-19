@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'agent_card.dart' show AgentRowShell, agentRowAgo;
+import 'agent_card.dart' show AgentRowShell;
 import '../api.dart';
 import '../mochi.dart';
 import '../models.dart';
@@ -132,9 +132,6 @@ class _LeadCardState extends State<LeadCard> {
                 : null,
         dotKey: working ? const ValueKey('mc-working') : null,
         name: 'Lead',
-        time: widget.lastMessage == null
-            ? ''
-            : agentRowAgo(widget.lastMessage!.at),
         preview: waiting ? 'Waiting on you' : line,
         needs: waiting,
       );

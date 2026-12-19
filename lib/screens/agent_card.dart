@@ -419,12 +419,6 @@ class _AgentCardState extends State<AgentCard> {
       final crew = widget.crew;
       final group = widget.group ?? agentGroupFor(agent, presence: presence);
       final status = _phoneLine(agent, crew, presence);
-      final lead = crew?.lead;
-      final time =
-          crew != null && crew.state != CrewState.standingBy && lead != null
-              ? agentRowTime(
-                  DateTime.fromMillisecondsSinceEpoch(lead.lastActive * 1000))
-              : agentRowTime(agent.lastMessage?.at);
       final needs = group == AgentGroup.needsYou;
       final busy = group == AgentGroup.working;
       final characterState = !agent.available
@@ -492,8 +486,6 @@ class _AgentCardState extends State<AgentCard> {
                       child: Text.rich(markdownPreviewSpan(sub, subStyle),
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
-                    if (time.isNotEmpty && !busy)
-                      Text(', $time', maxLines: 1, style: subStyle),
                   ]),
                 ],
               ),
@@ -515,14 +507,6 @@ class _AgentCardState extends State<AgentCard> {
     final needs =
         kMobile && (group == AgentGroup.needsYou || agent.needsYouCount > 0);
     final crew = widget.crew;
-    final lead = crew?.lead;
-    final at = kMobile &&
-            crew != null &&
-            crew.state != CrewState.standingBy &&
-            lead != null
-        ? DateTime.fromMillisecondsSinceEpoch(lead.lastActive * 1000)
-        : last?.at;
-    final time = kMobile ? agentRowTime(at) : agentRowAgo(at);
     // Desktop previews the thread's last message, never a presence detail.
     // Desktop marks a direct ask with an amber dot and shows the ask itself,
     // so it is visible without a Home page.
@@ -557,8 +541,6 @@ class _AgentCardState extends State<AgentCard> {
       working: running,
       name: name,
       pinned: _isPinned,
-      time: time,
-      timeDetail: kMobile ? agentRowClock(at) : '',
       preview: line2,
       needs: needs,
       statusKind: statusKind,

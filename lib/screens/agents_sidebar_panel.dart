@@ -755,7 +755,6 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                 : AgentCluster(ids: g.faceIds, size: 28, count: memberCount),
             name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
             pinned: pinned,
-            time: agentRowAgo(DateTime.tryParse(g.lastEventAt ?? g.createdAt)),
             preview: g.preview ?? 'No messages yet',
             needs: needsCount > 0,
             statusKind: kind,
@@ -954,7 +953,6 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                   name: 'Lead',
                   preview:
                       _lastMessagePreview(_mcLast, groupTitles: groupTitles),
-                  time: _mcLast?.at == null ? '' : agentRowAgo(_mcLast!.at),
                   onTap: onOpenMc,
                   needs: leadNeeds,
                   statusKind: leadKind,
