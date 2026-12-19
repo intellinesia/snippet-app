@@ -101,6 +101,7 @@ class MkIndexRow extends StatelessWidget {
     required this.title,
     this.meta,
     this.metaWidget,
+    this.detail,
     this.leading,
     this.trailing,
     this.onTap,
@@ -122,6 +123,9 @@ class MkIndexRow extends StatelessWidget {
 
   /// Rich meta line (mixed styles: mono branch, diff tokens).
   final InlineSpan? metaWidget;
+
+  /// Optional short explanation underneath the status.
+  final String? detail;
 
   /// Leading mark, centred in a 36 slot 14 before the text.
   final Widget? leading;
@@ -152,6 +156,11 @@ class MkIndexRow extends StatelessWidget {
           const SizedBox(height: 2),
           Text.rich(meta,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: metaStyle),
+        ],
+        if (detail case final value? when value.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(value,
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: metaStyle),
         ],
       ],
     );

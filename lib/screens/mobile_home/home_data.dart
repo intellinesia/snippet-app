@@ -34,10 +34,19 @@ AskKind askKindOf(SessionInfo s) {
 
 /// Every session that needs the user, managed or not: approvals, then
 /// questions, then handoffs, newest first within each.
-List<AskItem> needsYouItems(Iterable<SessionInfo> sessions) {
+List<AskItem> needsYouItems(Iterable<SessionInfo> sessions,
+    {Iterable<CoordinationAgent> agents = const []}) {
+  final byAgent = {for (final agent in agents) agent.id: agent};
+  bool pending(SessionInfo session) {
+    final items = byAgent[crewOwner(session)]?.needsYouItems;
+    if (items == null) return sessionNeedsYou(session);
+    return items.any((item) =>
+        item.sessionId == session.id &&
+        (item.kind == 'session_question' || item.kind == 'approval'));
+  }
   final items = [
     for (final s in sessions)
-      if (sessionNeedsYou(s)) AskItem(askKindOf(s), s),
+      if (pending(s)) AskItem(askKindOf(s), s),
   ];
   items.sort((a, b) {
     final r = a.kind.index.compareTo(b.kind.index);
@@ -126,7 +135,8 @@ String? _sessionNeedsYouCopy(CrewEntry e) {
   return null;
 }
 
-String _needsYouLine(CrewEntry e) => _sessionNeedsYouCopy(e) ?? 'Needs you';
+String _needsYouLine(CrewEntry e) =>
+    e.agent.nextAttention?.label ?? _sessionNeedsYouCopy(e) ?? 'Needs you';
 
 /// An agent row: what it is doing, for ordering and the status line.
 class AgentRow {

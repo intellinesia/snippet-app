@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/open_threads/chase_card.dart';
 import 'package:snippet/open_threads/open_thread.dart';
 import 'package:snippet/open_threads/open_thread_sheets.dart';
 import 'package:snippet/screens/lead/coordination_agent_detail.dart';
 import 'package:snippet/screens/open_threads_screen.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
+import 'package:snippet/screens/tasks/task_common.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 
@@ -118,7 +120,10 @@ void main() {
         id: 'le-bd70a9c4-415c-4cfd-b937-ec16f490701c',
         owner: 'scout',
         title: 'Check the migration',
-        threadId: 'dm-scout',
+        threadId: 'older-thread',
+        originMessage: 'original',
+        askedThread: 'dm-scout',
+        askedMessage: 'question',
         state: 'asked',
         version: 1,
         cycle: 1);
@@ -130,7 +135,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.byType(PhoneAgentPage), findsOneWidget);
-    expect(find.byType(CoordinationAgentDetail), findsOneWidget);
+    expect(
+        tester.widget<CoordinationAgentDetail>(
+            find.byType(CoordinationAgentDetail)).focusEventId,
+        'question');
 
     await tester.binding.handlePopRoute();
     for (var i = 0; i < 6; i++) {
@@ -139,6 +147,63 @@ void main() {
     expect(find.byType(PhoneAgentPage), findsNothing);
     expect(find.byType(OpenThreadsScreen), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('tasked shows a real blocker and opens its task in one tap',
+      (tester) async {
+    final client = _Client([
+      OpenThread.fromJson({
+        'id': 'blocked',
+        'owner': 'scout',
+        'title': 'Confirm the migration',
+        'state': 'tasked',
+        'task_id': 'task-1',
+        'task_status': 'blocked',
+        'task_blocker': 'Needs the staging logs',
+      }),
+    ]);
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    String? opened;
+    openTaskInTab = (_, id) => opened = id;
+    addTearDown(() => openTaskInTab = null);
+    await tester.pumpWidget(
+        MaterialApp(home: OpenThreadsScreen(client: client, tab: true)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Blocked'), findsOneWidget);
+    expect(find.text('Needs the staging logs'), findsOneWidget);
+    expect(find.textContaining('In progress'), findsNothing);
+    await tester.tap(find.text('Confirm the migration'));
+    expect(opened, 'task-1');
+  });
+
+  testWidgets('reopened chat does not offer an already-answered chase',
+      (tester) async {
+    final client = _Client([
+      OpenThread.fromJson({
+        'id': 'answered',
+        'owner': 'scout',
+        'state': 'tasked',
+        'version': 8,
+        'cycle': 2,
+        'task_id': 'task-2',
+      }),
+    ]);
+    final event = CoordinationEvent.fromJson(
+        {'event_id': 'question', 'thread_id': 'dm-scout'});
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: OpenThreadChaseCard(
+          client: client,
+          event: event,
+          items: const [
+            ChaseItem(id: 'answered', cycle: 2, version: 7, title: 'Asked'),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('No longer pending · In a task'), findsOneWidget);
+    expect(find.text('Do it'), findsNothing);
   });
 
   testWidgets('empty state explains the screen and fills the space',
@@ -172,6 +237,10 @@ class _Client extends DaemonClient {
 
   @override
   DeviceEventHub get deviceEvents => _events;
+
+  @override
+  Future<OpenThread?> openThreadById(String id) async =>
+      items.where((item) => item.id == id).firstOrNull;
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => [

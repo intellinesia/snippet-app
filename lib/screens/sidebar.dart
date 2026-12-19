@@ -41,6 +41,7 @@ import '../shell_panel.dart' show ShellPanelPurpose;
 import '../swr.dart';
 import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
 import 'mobile_home/quiet_home.dart';
+import 'agent_attention_navigation.dart';
 import 'open_threads_screen.dart';
 import '../motion_routes.dart' show AppPageRoute;
 import 'mobile_home/quiet_lists.dart';
@@ -734,6 +735,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         presence: client.presence,
         onOpenGroup: (g) => openGroupThread(context, client: client, group: g),
         onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onOpenAttention: (agent, _) => unawaited(openAgentAttentionList(
+            context, client, agent,
+            sessions: list,
+            onSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+            onFallback: () => widget.onAgent(agent))),
         onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
         onSettings: _openSettings,
         onSearch: () => showEveryoneSwitcher(

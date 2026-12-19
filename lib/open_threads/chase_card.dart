@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'open_thread.dart';
 import 'open_thread_sheets.dart';
+import '../swr.dart' show DeviceEventHub;
 
 const _stateWords = {
   'open': 'Open',
@@ -41,6 +42,74 @@ class _OpenThreadChaseCardState extends State<OpenThreadChaseCard> {
   final _keys = RequestKeys();
   final _pending = <String>{};
   final _outcome = <String, String>{};
+  final _checked = <String>{};
+  StreamSubscription<Map<String, dynamic>>? _events;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(covariant OpenThreadChaseCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client != widget.client ||
+        oldWidget.event.eventId != widget.event.eventId) {
+      _events?.cancel();
+      _outcome.clear();
+      _checked.clear();
+      _subscribe();
+    }
+  }
+
+  void _subscribe() {
+    _events = widget.client.deviceEvents.stream.listen((frame) {
+      final kind = frame['kind'];
+      if (kind == DeviceEventHub.reconnected ||
+          (kind == 'open_thread' &&
+              widget.items.any((item) => item.id == frame['id']))) {
+        unawaited(_refresh());
+      }
+    });
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final generation = ++_generation;
+    final eventId = widget.event.eventId;
+    final thread = widget.event.threadId;
+    final results = await Future.wait([
+      for (final item in widget.items)
+        () async {
+          try {
+            return (item, await widget.client.openThreadById(item.id));
+          } catch (_) {
+            // Don't silently remove working actions on an older or offline daemon.
+            return (item, null as OpenThread?);
+          }
+        }(),
+    ]);
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      for (final (posted, current) in results) {
+        _checked.add(posted.id);
+        if (current == null || current.isCurrentChase(posted, eventId, thread)) {
+          continue;
+        }
+        final state = _stateWords[current.state];
+        _outcome.putIfAbsent(posted.id, () =>
+            state == null ? 'No longer pending' : 'No longer pending · $state');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    super.dispose();
+  }
 
   Future<void> _act(ChaseItem item, String action) async {
     if (_pending.contains(item.id) || _outcome.containsKey(item.id)) return;
@@ -88,7 +157,7 @@ class _OpenThreadChaseCardState extends State<OpenThreadChaseCard> {
 
   Widget _row(ChaseItem item) {
     final done = _outcome[item.id];
-    final busy = _pending.contains(item.id);
+    final busy = _pending.contains(item.id) || !_checked.contains(item.id);
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
