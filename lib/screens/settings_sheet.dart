@@ -247,53 +247,67 @@ class _SettingsSheetState extends State<SettingsSheet> {
     );
   }
 
+  // The field sits on the sheet like one of its tiles: the same fill and
+  // side inset as the rows below, so it reads as a box you can type in.
   Widget _searchField() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
         child: Semantics(
           textField: true,
           label: 'Search settings',
-          child: Container(
-            key: const Key('settings-sheet-search'),
-            constraints: const BoxConstraints(minHeight: 44),
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(kAndroidLook ? 28 : 12),
-            ),
-            child: Row(children: [
-              const SizedBox(width: 14),
-              AppIcon('search', size: 16, color: AppColors.fg3),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _query,
-                  focusNode: _searchFocus,
-                  style: sans(15.5, color: AppColors.fg1),
-                  cursorColor: AppColors.fg1,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) {
-                    final r = searchSettingsPages(_query.text, values: _values);
-                    if (r.isNotEmpty) _open(r.first.row.page);
-                  },
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    hintText: 'Search settings',
-                    hintStyle: sans(15.5, color: AppColors.fg3),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _searchFocus.requestFocus,
+            // WHY: Builder so the fill reads the sheet scope MkPage puts
+            // around this slot, not the one above the page.
+            child: Builder(builder: (context) => Container(
+              key: const Key('settings-sheet-search'),
+              constraints: const BoxConstraints(minHeight: 52),
+              decoration: BoxDecoration(
+                color: mkTileFill(context),
+                borderRadius: BorderRadius.circular(kAndroidLook ? 26 : 14),
+              ),
+              child: Row(children: [
+                const SizedBox(width: 18),
+                AppIcon('search', size: 20, color: AppColors.fg3),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: TextField(
+                    controller: _query,
+                    focusNode: _searchFocus,
+                    autofocus: true,
+                    style: sans(15.5, color: AppColors.fg1),
+                    cursorColor: AppColors.accent,
+                    cursorWidth: 2,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) {
+                      final r =
+                          searchSettingsPages(_query.text, values: _values);
+                      if (r.isNotEmpty) _open(r.first.row.page);
+                    },
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                      hintText: 'Search settings',
+                      hintStyle: sans(15.5, color: AppColors.fg3),
+                    ),
                   ),
                 ),
-              ),
-              if (_query.text.isNotEmpty)
-                MkIconButton(
-                  icon: 'x',
-                  label: 'Clear search',
-                  bare: true,
-                  size: 44,
-                  onTap: () => _query.clear(),
-                )
-              else
-                const SizedBox(width: 14),
-            ]),
+                if (_query.text.isNotEmpty)
+                  MkIconButton(
+                    icon: 'x',
+                    label: 'Clear search',
+                    bare: true,
+                    size: 44,
+                    onTap: () => _query.clear(),
+                  )
+                else
+                  const SizedBox(width: 16),
+              ]),
+            )),
           ),
         ),
       );
@@ -401,31 +415,28 @@ class _SettingsSheetState extends State<SettingsSheet> {
         ),
       );
     }
+    // Results wear the index's own tiles, so a search reads as the same
+    // list narrowed down rather than a second kind of list.
     return Column(
       key: const Key('settings-sheet-results'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           liveRegion: true,
-          child: KeyedSubtree(
+          child: Padding(
             key: const Key('settings-sheet-result-count'),
-            child: MkSection('$n ${n == 1 ? 'result' : 'results'}'),
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
+            child: Text('$n ${n == 1 ? 'result' : 'results'}',
+                style: sans(13, color: AppColors.fg3)),
           ),
         ),
-        MkList(children: [
-          for (var i = 0; i < n; i++)
-            KeyedSubtree(
-              key: Key('settings-sheet-result-${hits[i].row.page.name}'),
-              child: MkRow(
-                title: _label(hits[i].row.page),
-                subtitle: hits[i].snippet,
-                semanticLabel:
-                    '${hits[i].row.label}, ${settingsPageGroup(hits[i].row.page)}',
-                leading: _ToneIcon(
-                    _phoneIcon[hits[i].row.page] ?? hits[i].row.icon ?? 'laptop'),
-                divider: i < n - 1,
-                onTap: () => _open(hits[i].row.page),
-              ),
+        MkSeamBlock(children: [
+          for (final h in hits)
+            MkSeamRow(
+              key: Key('settings-sheet-result-${h.row.page.name}'),
+              label: _label(h.row.page),
+              icon: _phoneIcon[h.row.page] ?? h.row.icon ?? 'laptop',
+              onTap: () => _open(h.row.page),
             ),
         ]),
       ],
@@ -503,24 +514,4 @@ class _MachineCard extends StatelessWidget {
       ),
     ]);
   }
-}
-
-/// Tonal icon disc for search results, matching the group rows.
-class _ToneIcon extends StatelessWidget {
-  const _ToneIcon(this.icon);
-  final String icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: kAndroidLook ? 40 : 30,
-        height: kAndroidLook ? 40 : 30,
-        decoration: BoxDecoration(
-          color: AppColors.surface3,
-          shape: kAndroidLook ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: kAndroidLook ? null : BorderRadius.circular(9),
-        ),
-        child: Center(
-            child: AppIcon(icon, size: kAndroidLook ? 19 : 17,
-                color: AppColors.fg2)),
-      );
 }
