@@ -39,6 +39,20 @@ class MkIndexSheet extends StatelessWidget {
       ]);
 }
 
+/// A pushed phone page's body on the index sheet, clipped to its rounded
+/// top, as Settings and its pages read.
+class MkSubPageSheet extends StatelessWidget {
+  const MkSubPageSheet({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MkIndexSheet(
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          child: child,
+        ),
+      );
+}
 
 /// Small section label inside the sheet: 13 in the third ink, with an
 /// optional count and a right-aligned note ("13 finished today").

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'solar_icons.dart';
 
-import 'mobile_kit.dart' show MkIconButton, kAndroidLook;
+import 'mobile_kit.dart' show MkCompactHeader, MkIconButton, kAndroidLook;
 import 'platform.dart';
 import 'settings_form.dart';
 import 'theme.dart';
@@ -509,43 +509,19 @@ class SettingsHeader extends StatelessWidget {
     final hosted = _hosted(context);
     if (hosted != null) return hosted;
     if (compact && kMobile) {
-      // The kit page bar: Android start-aligned, iPhone centred.
+      // The same bar as Settings and the tab roots: back, the compact
+      // title, actions at the top right.
       final android = kAndroidLook;
       final backBtn = MkIconButton(
           icon: android ? 'arrow-left' : 'chevron-left',
           label: 'Back',
-          bare: android,
           onTap: onBack ?? () => Navigator.maybePop(context));
-      return SizedBox(
-        height: android ? 64 : 56,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: android ? 4 : 12),
-          child: android
-              ? Row(children: [
-                  backBtn,
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(22, weight: W.label, color: AppColors.fg1)),
-                  ),
-                  ...actions,
-                  const SizedBox(width: 8),
-                ])
-              : Stack(alignment: Alignment.center, children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 56),
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: sans(16.5,
-                            weight: FontWeight.w600, color: AppColors.fg1)),
-                  ),
-                  Row(children: [backBtn, const Spacer(), ...actions]),
-                ]),
-        ),
+      return MkCompactHeader(
+        title: title,
+        leading: backBtn,
+        trailing: actions.isEmpty
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: actions),
       );
     }
     if (compact) {

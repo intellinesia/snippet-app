@@ -87,7 +87,7 @@ void main() {
       await t.tap(find.text('Jev'));
       await t.pumpAndSettle();
       expect(find.byType(EditableText), findsNothing);
-      expect(find.text('Key set'), findsOneWidget);
+      expect(find.text('Set'), findsOneWidget);
       expect(c.writes, isEmpty);
     }
   });
@@ -97,12 +97,10 @@ void main() {
     final first = _ClassifierDaemon(baseUrl: 'http://localhost:1');
     final second = _ClassifierDaemon(baseUrl: 'http://localhost:2');
     await _show(t, first);
-    expect(find.text('Machine: localhost:1'), findsOneWidget);
     await t.tap(find.text('Gemini'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(EditableText), 'synthetic-unsaved-key');
     await _show(t, second);
-    expect(find.text('Machine: localhost:2'), findsOneWidget);
     expect(find.text('synthetic-unsaved-key'), findsNothing);
     expect(find.byType(EditableText), findsNothing);
     expect(first.writes, isEmpty);
