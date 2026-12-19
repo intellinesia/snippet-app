@@ -273,6 +273,13 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
+  /// Space under the phone pill: [rest] with no keyboard, 8 above it, and
+  /// in between while the keyboard slides, in step with it.
+  static double _dockGap(double keyboard, double rest) {
+    final t = (keyboard / 120).clamp(0.0, 1.0);
+    return rest + (8 - rest) * t;
+  }
+
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
@@ -280,9 +287,10 @@ class ChatComposer extends StatelessWidget {
     // Follows Text width in Settings as it changes.
     return ListenableBuilder(
       listenable: DeskPrefs.instance,
-      builder: (context, _) => AnimatedPadding(
-        duration: Motion.fast,
-        curve: Motion.enter,
+      // The system already moves the keyboard inset a frame at a time, so
+      // the composer follows it directly; easing it again made the box lag
+      // behind the keyboard and cover it while it opened.
+      builder: (context, _) => Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -299,10 +307,10 @@ class ChatComposer extends StatelessWidget {
                   S.s8,
                   kMobile ? 12 : S.s20,
                   // Board: the phone composer floats 26 off the bottom edge.
+                  // Over the keyboard it sits 8 off; the gap eases between
+                  // the two as the keyboard moves, so it never snaps.
                   kMobile
-                      ? (keyboard > 0
-                          ? 8
-                          : math.max(26.0, mq.padding.bottom - 8))
+                      ? _dockGap(keyboard, math.max(26.0, mq.padding.bottom - 8))
                       : 18),
               child: ListenableBuilder(
                 listenable: Listenable.merge([voice, input, listen]),
@@ -313,18 +321,32 @@ class ChatComposer extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ...above,
-                      // The reply banner is the desktop strip directly above the
-                      // card; phone keeps it inside the pill layout.
-                      if (!kMobile && banner != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Align(
-                              alignment: Alignment.centerLeft, child: banner),
+                      // Rows over the card (mentions, queue, reply, files)
+                      // open and close by growing from the card's top edge.
+                      AnimatedSize(
+                        duration: Motion.base,
+                        curve: Motion.enter,
+                        alignment: Alignment.bottomCenter,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...above,
+                            // The reply banner is the desktop strip directly
+                            // above the card; phone keeps it inside the pill.
+                            if (!kMobile && banner != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: banner),
+                              ),
+                            // Phone attachments sit above the pill; desktop
+                            // attachment rows are chips inside the card.
+                            if (kMobile && attachmentBar != null) attachmentBar,
+                          ],
                         ),
-                      // Phone attachments sit above the pill; desktop attachment
-                      // rows are chips inside the composer card itself.
-                      if (kMobile && attachmentBar != null) attachmentBar,
+                      ),
                       Swap(
                         stateKey: recording ? 'recorder' : 'composer',
                         alignment: Alignment.bottomCenter,
