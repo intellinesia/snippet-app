@@ -49,20 +49,22 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     });
     try {
       final d = await widget.client.vaultRules(widget.name);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _doc = d;
           _loaded = true;
           _missing = d == null;
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _doc = null;
           _loaded = true;
           _missing = false;
           _error = 'Couldn’t load approval rules.';
         });
+      }
     }
   }
 
@@ -88,11 +90,12 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         _result = null;
       });
   void _changed() {
-    if (_error != null || _result != null)
+    if (_error != null || _result != null) {
       setState(() {
         _error = null;
         _result = null;
       });
+    }
   }
 
   Future<void> _submit({bool remove = false}) async {
@@ -110,7 +113,9 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       setState(() => _error = 'Choose whether to share your rule text first.');
       return;
     }
+    final shareThisAttempt = _preview && _provider != 'local' && _share;
     setState(() {
+      _share = false;
       _busy = true;
       _error = null;
       _result = null;
@@ -122,13 +127,14 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           d.revision,
           _intent,
           _provider,
-          shareRuleText: _provider != 'local' && _share,
+          shareRuleText: shareThisAttempt,
         );
-        if (mounted)
+        if (mounted) {
           setState(() {
             _result = v;
             _share = false;
           });
+        }
       } else {
         final next = [...d.rules];
         final i = _index;
@@ -144,43 +150,48 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           d.revision,
           next,
         );
-        if (mounted)
+        if (mounted) {
           setState(() {
             _doc = updated;
             _editing = false;
             _index = null;
           });
+        }
       }
     } on VaultRuleConflict {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _stale = true;
           _error = 'These rules changed. Reload before continuing.';
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = _preview
               ? 'No preview available. Nothing was approved.'
               : 'Couldn’t save this change. Your draft is still here.',
         );
+      }
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _share = false;
         });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded)
+    if (!_loaded) {
       return const SettingsGroup(
         children: [SettingsRow(label: 'Loading approval rules…')],
       );
+    }
     final d = _doc;
-    if (d == null)
+    if (d == null) {
       return SettingsGroup(
         header: widget.name,
         children: [
@@ -200,6 +211,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           ),
         ],
       );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -333,13 +345,13 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             ),
           if (_result != null)
             SettingsGroup(
+              footer: 'This was a preview. No secret was used.',
               children: [
                 SettingsRow(
                   label: _result!.matches ? 'Would match' : 'Would ask',
                   sub: _result!.reason,
                 ),
               ],
-              footer: 'This was a preview. No secret was used.',
             ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: S.s12),

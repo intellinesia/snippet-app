@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/screens/vault.dart';
 import 'package:snippet/theme.dart';
@@ -37,8 +36,7 @@ void main() {
     testWidgets('capture the Vault rules on ${mobile ? "phone" : "desktop"}', (
       t,
     ) async {
-      SharedPreferences.setMockInitialValues({});
-      final size = mobile ? const Size(390, 810) : const Size(780, 680);
+      final size = mobile ? const Size(390, 810) : const Size(780, 720);
       debugDefaultTargetPlatformOverride =
           mobile ? TargetPlatform.android : TargetPlatform.macOS;
       t.view.devicePixelRatio = 1;

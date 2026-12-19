@@ -120,7 +120,7 @@ void main() {
       expect(find.text('Approval rules unavailable'), findsOneWidget);
       expect(find.text('Save rule'), findsNothing);
       expect(find.text('Run preview'), findsNothing);
-      await t.pageBack();
+      await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.text('STAGING_TOKEN'), findsOneWidget);
       expect(find.text('Remove'), findsNWidgets(2));
