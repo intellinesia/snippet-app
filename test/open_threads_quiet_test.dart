@@ -174,6 +174,7 @@ void main() {
     expect(find.textContaining('In progress'), findsNothing);
     await tester.tap(find.text('Confirm the migration'));
     expect(opened, 'task-1');
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('reopened chat does not offer an already-answered chase',
