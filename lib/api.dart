@@ -1802,7 +1802,7 @@ class DaemonClient {
         .map((e) => CoordinationAgent.fromJson(e as Map<String, dynamic>))
         .toList();
     rememberAgentCharacters(agents.map((a) => (a.id, a.character)));
-    phoneNeedsYou.value = agents.fold<int>(0, (n, a) => n + a.needsYou);
+    phoneNeedsYou.value = agents.fold<int>(0, (n, a) => n + a.needsYouCount);
     return agents;
   }
 

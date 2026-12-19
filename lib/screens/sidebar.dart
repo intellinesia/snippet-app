@@ -112,7 +112,7 @@ class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
             e.agent.id: e,
         };
         bool needsYou(CoordinationAgent a) =>
-            crew[a.id]?.state == CrewState.needsYou || a.needsYou > 0;
+            crew[a.id]?.state == CrewState.needsYou || a.needsYouCount > 0;
         bool working(CoordinationAgent a) {
           return crew[a.id]?.state == CrewState.working ||
               a.tasksIn({'in_progress'}) > 0;

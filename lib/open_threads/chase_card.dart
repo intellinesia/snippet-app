@@ -99,8 +99,9 @@ class _OpenThreadChaseCardState extends State<OpenThreadChaseCard> {
           continue;
         }
         final state = _stateWords[current.state];
-        _outcome.putIfAbsent(posted.id, () =>
-            state == null ? 'No longer pending' : 'No longer pending · $state');
+        _outcome.putIfAbsent(posted.id, () => current.state == 'asked'
+            ? 'Question changed'
+            : state == null ? 'No longer pending' : 'No longer pending · $state');
       }
     });
   }
