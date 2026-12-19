@@ -1325,11 +1325,11 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
       ));
 }
 
-/// Reactions tucked onto a bubble's bottom corner, as in Messages or
-/// WhatsApp: one small pill with up to three emoji, a count only past one,
-/// half on the bubble and ringed in the page colour so it reads as a tab.
-/// Tap it to see who reacted. On desktop a quiet add button shows beside
-/// it only while the message is hovered.
+/// Reactions on a bubble: one small pill with up to three emoji and a count
+/// only past one, tucked half onto the bubble's top-right corner and ringed
+/// in the page colour so it reads as a tab. Tap it to see who reacted. On
+/// desktop a quiet add button shows beside it only while the message is
+/// hovered.
 class ReactionTuck extends StatefulWidget {
   const ReactionTuck({
     super.key,
@@ -1337,7 +1337,7 @@ class ReactionTuck extends StatefulWidget {
     required this.reactions,
     required this.mine,
     required this.onReact,
-    this.inset = 12,
+    this.inset = -6,
   });
 
   final Widget child;
@@ -1345,10 +1345,10 @@ class ReactionTuck extends StatefulWidget {
   final bool mine;
   final ValueChanged<String> onReact;
 
-  /// From the bubble's start edge (left when received, right when sent).
+  /// From the bubble's right edge; negative hangs the pill past it.
   final double inset;
 
-  static double get pillHeight => kMobile ? 28 : 22;
+  static double get pillHeight => kMobile ? 24 : 19;
 
   /// How much of the pill sits on the bubble.
   static const double onBubble = 8;
@@ -1385,29 +1385,22 @@ class _ReactionTuckState extends State<ReactionTuck> {
               ),
             ),
           );
+    // The pill rides the bubble's top-right corner, half on it, on every
+    // bubble and both form factors. On desktop the add button waits to its
+    // left until the message is hovered.
     final row = Row(
       mainAxisSize: MainAxisSize.min,
-      children: widget.mine
-          ? [
-              if (add != null) ...[add, const SizedBox(width: 4)],
-              pill
-            ]
-          : [
-              pill,
-              if (add != null) ...[const SizedBox(width: 4), add]
-            ],
+      children: [
+        if (add != null) ...[add, const SizedBox(width: 4)],
+        pill,
+      ],
     );
     final body = Stack(clipBehavior: Clip.none, children: [
       Padding(
-        padding: EdgeInsets.only(bottom: h - ReactionTuck.onBubble),
+        padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
         child: widget.child,
       ),
-      Positioned(
-        bottom: 0,
-        left: widget.mine ? null : widget.inset,
-        right: widget.mine ? widget.inset : null,
-        child: row,
-      ),
+      Positioned(top: 0, right: widget.inset, child: row),
     ]);
     if (kMobile) return body;
     return MouseRegion(
@@ -1448,7 +1441,7 @@ class ReactionPill extends StatelessWidget {
         child: Container(
           height: h,
           padding: EdgeInsets.symmetric(
-              horizontal: total > 1 ? (kMobile ? 9 : 7) : (kMobile ? 6 : 5)),
+              horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
           decoration: BoxDecoration(
             color: AppColors.surface3,
             borderRadius: BorderRadius.circular(h / 2),
@@ -1457,12 +1450,12 @@ class ReactionPill extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final g in shown)
               Text(messageReactionEmoji(g.name),
-                  style: emojiTextStyle(kMobile ? 15 : 12)),
+                  style: emojiTextStyle(kMobile ? 13 : 10.5)),
             if (total > 1) ...[
               const SizedBox(width: 3),
               Text('$total',
                   style:
-                      sans(11, height: 1, color: AppColors.fg2, tabular: true)),
+                      sans(10, height: 1, color: AppColors.fg2, tabular: true)),
             ],
           ]),
         ),
@@ -1510,7 +1503,7 @@ class _TuckAdd extends StatelessWidget {
               ),
               child: Center(
                 child: Icon(Icons.add_reaction_outlined,
-                    size: 12, color: AppColors.fg2),
+                    size: 11, color: AppColors.fg2),
               ),
             ),
           ),
