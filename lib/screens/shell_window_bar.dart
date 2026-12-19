@@ -783,8 +783,6 @@ class _TabOverflowMenuState extends State<_TabOverflowMenu> {
         borderRadius: BorderRadius.circular(R.lg),
         side: BorderSide(color: AppColors.lineStrong),
       ),
-      elevation: 6,
-      shadowColor: overlayShadow.first.color,
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Column(mainAxisSize: MainAxisSize.min, children: [

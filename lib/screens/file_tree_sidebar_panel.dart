@@ -945,8 +945,6 @@ Widget _fileSearchFrame(Widget child) => Material(
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(R.lg),
           side: BorderSide(color: AppColors.line)),
-      elevation: 4,
-      shadowColor: overlayShadow.first.color,
       clipBehavior: Clip.antiAlias,
       child: child,
     );
