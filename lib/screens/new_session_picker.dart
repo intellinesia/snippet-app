@@ -409,7 +409,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Center(child: AgentMochi('snippet', size: 96)),
+                          Center(child: AgentMochi('snippet', size: 96, tile: false)),
                           SizedBox(height: S.s12),
                           Text('What are we making?',
                               textAlign: TextAlign.center,

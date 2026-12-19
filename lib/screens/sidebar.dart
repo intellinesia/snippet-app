@@ -1675,7 +1675,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
           child: Row(children: [
-            const AgentMochi('snippet', size: 20),
+            const AgentMochi('snippet', size: 20, tile: false),
             const SizedBox(width: 9),
             Expanded(
               child: Text('snippet',

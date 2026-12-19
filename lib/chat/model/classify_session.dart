@@ -264,6 +264,21 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           }
         }
         if (reply.isEmpty) break;
+        // The provider's "you've hit your limit" line is not the agent
+        // talking. When a limit card or switch line follows it says the same
+        // thing, so the line goes; otherwise it is one quiet note, not a
+        // reply, and a repeat of it right after is dropped.
+        if (isProviderLimitLine(reply)) {
+          if (limitEventFollows(events, idx)) break;
+          final last = items.isEmpty ? null : items.last;
+          if (last is NoticeItem &&
+              last.kind == NoticeKind.limit &&
+              last.text == reply) {
+            break;
+          }
+          add(NoticeItem(key, idx, NoticeKind.limit, reply, icon: 'clock'));
+          break;
+        }
         add(AgentReplyItem(key, idx, reply, quiet: e['quiet'] == true));
       case 'agent_message':
         final voiceNote = e['outbound'] == true
@@ -369,14 +384,18 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           'steer',
           'assistant_text',
         };
+        final settled =
+            events.skip(idx + 1).any((x) => later.contains(x['kind']));
+        // Handled by moving to another profile: the switch line that follows
+        // ("Opus hit its limit · now on Astra") already says it all.
+        if (settled && switchedAwayFrom(events, idx, _s(e['profile']))) break;
         add(LimitItem(key, idx,
             profile: _s(e['profile']),
             resetsAt: (e['resets_at'] as num?)?.toInt() ?? 0,
             options: [
               for (final o in (e['options'] as List? ?? const [])) '$o'
             ],
-            settled:
-                events.skip(idx + 1).any((x) => later.contains(x['kind']))));
+            settled: settled));
       case 'invalid_tool_call':
         add(NoticeItem(key, idx, NoticeKind.invalidCall, _s(e['error']),
             error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
@@ -658,4 +677,49 @@ String? decisionDenialLine(Map<String, dynamic> e) {
     if (summary.isNotEmpty) summary,
     if (time.isNotEmpty) time,
   ].join(' · ');
+}
+
+
+final _providerLimit = RegExp(
+    r"^(?:you(?:'|\u2019)ve|you have) (?:hit|reached) (?:your|the) .{0,40}limit",
+    caseSensitive: false);
+
+/// A provider's own short notice that the account hit a usage limit, such as
+/// "You've hit your 5-hour limit · resets 1:30pm (UTC)".
+bool isProviderLimitLine(String text) =>
+    text.length < 160 && !text.contains('\n') && _providerLimit.hasMatch(text);
+
+/// A limit card, switch, wait or limit error comes after [idx] in the same
+/// turn (before the next message from the user).
+bool limitEventFollows(List<Map<String, dynamic>> events, int idx) {
+  for (var j = idx + 1; j < events.length; j++) {
+    final k = _s(events[j]['kind']);
+    if (k == 'user_input' || k == 'steer') return false;
+    if (k == 'limit_reached' || k == 'profile_switched' || k == 'limit_wait') {
+      return true;
+    }
+    if (k == 'model_error' &&
+        RegExp(r'limit|quota', caseSensitive: false)
+            .hasMatch(_s(events[j]['message']))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The session moved off [profile] after the limit at [idx], before the
+/// user wrote again.
+bool switchedAwayFrom(
+    List<Map<String, dynamic>> events, int idx, String profile) {
+  final p = profile.trim().toLowerCase();
+  if (p.isEmpty) return false;
+  for (var j = idx + 1; j < events.length; j++) {
+    final e = events[j];
+    final k = _s(e['kind']);
+    if (k == 'user_input' || k == 'steer') return false;
+    if (k == 'profile_switched' && _s(e['from']).trim().toLowerCase() == p) {
+      return true;
+    }
+  }
+  return false;
 }

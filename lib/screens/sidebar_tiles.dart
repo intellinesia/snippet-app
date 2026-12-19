@@ -383,7 +383,7 @@ class SidebarBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-        const AgentMochi('snippet', size: 22),
+        const AgentMochi('snippet', size: 22, tile: false),
         const Spacer(),
         ...trailing,
       ]);
