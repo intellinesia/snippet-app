@@ -905,28 +905,21 @@ Future<T?> showAnchoredPanel<T>(
                       ),
                     ),
                   )
-                // The same soft lift and quiet edge as the app's menus, not a
-                // Material elevation, whose dark shadow reads as a halo.
-                : DecoratedBox(
-                    decoration: BoxDecoration(
+                // Flat: a thin edge and no shadow at all.
+                : Material(
+                    color: AppColors.surface2,
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(R.of(12)),
-                      boxShadow: overlayShadow,
+                      side: BorderSide(
+                          color: borderColor ?? AppColors.panelOutline,
+                          width: AppColors.hairline),
                     ),
-                    child: Material(
-                      color: AppColors.surface2,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(R.of(12)),
-                        side: BorderSide(
-                            color: borderColor ?? AppColors.panelOutline,
-                            width: AppColors.hairline),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: room),
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.all(S.s8),
-                          child: child,
-                        ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: room),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.all(S.s8),
+                        child: child,
                       ),
                     ),
                   ),
