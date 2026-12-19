@@ -140,7 +140,8 @@ Future<void> _pump(
 
 Future<void> tap(WidgetTester t, String text) async {
   final finder = find.text(text).last;
-  await t.ensureVisible(finder);
+  await Scrollable.ensureVisible(t.element(finder), alignment: 0.5);
+  await t.pumpAndSettle();
   await t.tap(finder);
   await t.pumpAndSettle();
 }
@@ -203,7 +204,8 @@ void main() {
           await t.pumpAndSettle();
           final sw = find.byType(SettingsSwitch);
           Future<void> consent() async {
-            await t.ensureVisible(sw);
+            await Scrollable.ensureVisible(t.element(sw), alignment: 0.5);
+            await t.pumpAndSettle();
             await t.tap(sw);
             await t.pumpAndSettle();
           }
