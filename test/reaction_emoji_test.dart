@@ -260,7 +260,7 @@ void main() {
   );
 
   platformTestWidgets(
-    'reaction people sheet maps legacy names and uses the shared style',
+    'reaction people chip maps legacy names and uses the shared style',
     TargetPlatform.linux,
     (t) async {
       const reactions = [
@@ -284,7 +284,7 @@ void main() {
       for (final emoji in ['👍', '👀']) {
         final match = find.text(emoji);
         expect(match, findsOneWidget, reason: emoji);
-        expectSharedEmojiStyle(t.widget<Text>(match), 18, TargetPlatform.linux);
+        expectSharedEmojiStyle(t.widget<Text>(match), 15, TargetPlatform.linux);
       }
     },
   );
