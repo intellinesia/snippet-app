@@ -48,6 +48,75 @@ class _IconTap extends StatelessWidget {
       );
 }
 
+/// Follow-ups in the header: the list icon with a count. The count turns
+/// amber while any follow-up waits on you; with none open it is the bare
+/// icon, so the way in is always in the same place.
+class _FollowUpsButton extends StatelessWidget {
+  const _FollowUpsButton(
+      {required this.open, required this.asked, required this.onTap});
+  final int open, asked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final waiting = open - asked;
+    return Semantics(
+      key: const ValueKey('home-followups'),
+      button: true,
+      label: [
+        openThreadsTitle,
+        if (asked > 0) '$asked ${asked == 1 ? 'needs' : 'need'} you',
+        if (waiting > 0) '$waiting waiting',
+      ].join(', '),
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: a ? 48 : 44,
+          height: a ? 48 : 44,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Center(
+                child: AppIcon('list-checks',
+                    size: a ? 22 : 19, color: AppColors.fg1)),
+            Positioned(
+              right: a ? 3 : 1,
+              top: a ? 5 : 3,
+              child: AnimatedSwitcher(
+                duration: Motion.fast,
+                transitionBuilder: (c, an) =>
+                    ScaleTransition(scale: an, child: c),
+                child: open == 0
+                    ? const SizedBox.shrink()
+                    : AnimatedContainer(
+                        key: const ValueKey('home-followups-count'),
+                        duration: Motion.fast,
+                        constraints:
+                            const BoxConstraints(minWidth: 18, minHeight: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: asked > 0 ? MK.amber : AppColors.accent,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: AppColors.bg, width: 2),
+                        ),
+                        child: Text(open > 99 ? '99+' : '$open',
+                            maxLines: 1,
+                            style: sans(10.5,
+                                color: asked > 0
+                                    ? AppColors.bg
+                                    : AppColors.accentFg)),
+                      ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 String _agentName(SessionInfo s, Map<String, String> names) {
   final id = s.displayAgentId ?? '';
   return names[id] ?? (id.isEmpty ? 'Snippet' : id);
@@ -339,10 +408,20 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
     final needsCount = pager.length + needsAgents.length;
 
+    final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
+    final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
+    _syncOpenCount(looseOpen + looseAsked);
+    final openCount =
+        w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
         create: const {NewKind.agent, NewKind.group},
         actions: [
+          if (w.onOpenThreads != null)
+            _FollowUpsButton(
+                open: openCount,
+                asked: openCount == 0 ? 0 : looseAsked,
+                onTap: w.onOpenThreads!),
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),
         ],
@@ -499,32 +578,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         }
       }
     }
-    final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
-    final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
-    _syncOpenCount(looseOpen + looseAsked);
-    final openCount =
-        w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
-    if (f == HomeFilter.all && openCount > 0 && w.onOpenThreads != null) {
-      body.add(const SizedBox(key: ValueKey('home-open-gap'), height: 8));
-      body.add(MkIndexRow(
-        key: const ValueKey('home-open-threads'),
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration:
-              BoxDecoration(color: AppColors.surface2, shape: BoxShape.circle),
-          child: Center(
-              child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
-        ),
-        title: openThreadsTitle,
-        meta: [
-          if (looseAsked > 0)
-            '$looseAsked ${looseAsked == 1 ? 'needs' : 'need'} you',
-          if (openCount - looseAsked > 0) '${openCount - looseAsked} waiting',
-        ].join(' \u00b7 '),
-        onTap: w.onOpenThreads,
-      ));
-    }
+    // Follow-ups live in the header (the list icon with its count).
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();
       if (tiles.isNotEmpty) {
