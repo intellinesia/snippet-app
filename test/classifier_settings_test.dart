@@ -56,6 +56,7 @@ void main() {
     final field = find.byType(EditableText);
     expect(t.widget<EditableText>(field).obscureText, isTrue);
     await t.enterText(field, 'synthetic-gemini-fixture');
+    await t.pump(); // The form enables Save on the next frame.
     await t.tap(find.text('Save key'));
     await t.pumpAndSettle();
     expect(c.writes, [(null, 'synthetic-gemini-fixture')]);
