@@ -195,11 +195,11 @@ void main() {
     final client = _VoiceClassifier();
     await pump(t, null, client: client);
     expect(find.byKey(const ValueKey('voice-jev-consent')), findsNothing);
-    final link = find.text('Classifier settings');
+    final link = find.text('API keys');
     await t.ensureVisible(link);
     await t.tap(link);
     await t.pumpAndSettle();
-    expect(find.text('Classifiers'), findsOneWidget);
+    expect(find.text('API keys'), findsOneWidget);
     expect(find.text('Jev'), findsOneWidget);
     expect(client.writes, isEmpty);
     debugDefaultTargetPlatformOverride = null;

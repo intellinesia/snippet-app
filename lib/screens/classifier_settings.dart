@@ -7,8 +7,8 @@ import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-Future<void> openClassifierSettings(
-        BuildContext context, DaemonClient client) =>
+/// The canonical Accounts → API keys route. Feature shortcuts use it too.
+Future<void> openClassifierApiKeys(BuildContext context, DaemonClient client) =>
     Navigator.of(context).push<void>(AppPageRoute<void>(
       builder: (ctx) => Scaffold(
         body: SafeArea(
@@ -81,7 +81,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
       });
     } catch (_) {
       if (mounted && generation == _generation) {
-        setState(() => _error = 'Couldn’t load classifier settings.');
+        setState(() => _error = 'Couldn’t load API keys.');
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -224,12 +224,23 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
   @override
   Widget build(BuildContext context) {
     final edit = _editGemini;
+    // Display the settings destination, not the paired URL or authorization.
+    final uri = Uri.tryParse(widget.client.baseUrl);
+    final host = uri?.host ?? '';
+    final daemon = host.isEmpty
+        ? 'Connected machine'
+        : 'Machine: ${host.contains(':') ? '[$host]' : host}'
+            '${uri!.hasPort ? ':${uri.port}' : ''}';
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SettingsSectionLabel(daemon),
+        const SettingsNote(
+            'Keys are stored on this machine and don’t sync to your account.'),
+        SizedBox(height: S.s16),
         if (_loading)
-          const SettingsNote('Loading classifiers…')
+          const SettingsNote('Loading API keys…')
         else if (_available) ...[
           if (edit != null)
             _editor(edit, edit ? _gemini : _jev)
@@ -267,7 +278,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsHeader(title: 'Classifiers', compact: true, onBack: back),
+        SettingsHeader(title: 'API keys', compact: true, onBack: back),
         Expanded(child: PageBody(children: [content])),
       ],
     );

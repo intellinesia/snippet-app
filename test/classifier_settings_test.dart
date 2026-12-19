@@ -92,6 +92,23 @@ void main() {
     }
   });
 
+  testWidgets('changing paired machines discards an unsaved key draft',
+      (t) async {
+    final first = _ClassifierDaemon(baseUrl: 'http://localhost:1');
+    final second = _ClassifierDaemon(baseUrl: 'http://localhost:2');
+    await _show(t, first);
+    expect(find.text('Machine: localhost:1'), findsOneWidget);
+    await t.tap(find.text('Gemini'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(EditableText), 'synthetic-unsaved-key');
+    await _show(t, second);
+    expect(find.text('Machine: localhost:2'), findsOneWidget);
+    expect(find.text('synthetic-unsaved-key'), findsNothing);
+    expect(find.byType(EditableText), findsNothing);
+    expect(first.writes, isEmpty);
+    expect(second.writes, isEmpty);
+  });
+
   testWidgets('write-only key form sends only the selected classifier',
       (t) async {
     final c = _ClassifierDaemon();
@@ -124,7 +141,7 @@ void main() {
     final error = _ClassifierDaemon(failure: true);
     await _show(t, error);
     expect(error.ambientReads, 0);
-    expect(find.text('Couldn’t load classifier settings.'), findsOneWidget);
+    expect(find.text('Couldn’t load API keys.'), findsOneWidget);
     expect(find.textContaining('raw errors'), findsNothing);
   });
 }

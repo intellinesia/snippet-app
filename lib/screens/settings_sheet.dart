@@ -41,7 +41,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
     [
       SettingsPage.models,
       SettingsPage.routing,
-      SettingsPage.classifiers,
       SettingsPage.accounts,
       SettingsPage.usage,
     ]
@@ -60,7 +59,6 @@ const List<(String, List<SettingsPage>)> _phoneGroups = [
 const Map<SettingsPage, String> _phoneIcon = {
   SettingsPage.models: 'bot',
   SettingsPage.routing: 'zap',
-  SettingsPage.classifiers: 'sparkles',
   SettingsPage.accounts: 'users',
   SettingsPage.usage: 'analytics',
   SettingsPage.memory: 'brain',

@@ -100,10 +100,10 @@ void main() {
           await t.pumpAndSettle();
           expect(find.text('Preview request'), findsOneWidget);
           await capture('phone-preview-rule');
-          await t.tap(find.text('Classifier settings'));
+          await t.tap(find.text('API keys'));
           await t.pumpAndSettle();
-          expect(find.text('Classifiers'), findsOneWidget);
-          await capture('phone-classifier-settings');
+          expect(find.text('API keys'), findsOneWidget);
+          await capture('phone-account-api-keys');
           await t.tap(find.byTooltip('Back'));
           await t.pumpAndSettle();
           expect(find.text('Approval rules'), findsOneWidget);

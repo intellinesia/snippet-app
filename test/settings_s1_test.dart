@@ -15,6 +15,9 @@ class _FakeClient extends DaemonClient {
   _FakeClient() : super('http://127.0.0.1:1', 'tok');
 
   @override
+  Future<Map<String, List<Account>>> getAccounts() async => {};
+
+  @override
   Future<ClassifierSettingsStatus?> classifierSettings() async =>
       const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
 
@@ -117,8 +120,7 @@ List<String> _labels(WidgetTester t) {
 }
 
 void main() {
-  _spec('D2 settings list keeps row spacing and opens shared Classifiers',
-      (t) async {
+  _spec('Desktop Settings opens API keys only through Accounts', (t) async {
     final ctx = await _host(t, 1440, 900);
     await _open(t, ctx, page: SettingsPage.general);
     final a = t.getRect(find.byKey(const Key('settings-row-models')));
@@ -137,10 +139,22 @@ void main() {
             of: find.byKey(const Key('settings-card')),
             matching: find.byType(BackdropFilter)),
         findsNothing);
-    await t.tap(find.byKey(const Key('settings-row-classifiers')));
+    expect(find.byKey(const Key('settings-row-classifiers')), findsNothing);
+    await t.tap(find.byKey(const Key('settings-row-accounts')));
     await t.pumpAndSettle();
+    final entry = find.byKey(const Key('accounts-api-keys'));
+    expect(entry, findsOneWidget);
+    expect(find.text('Jev'), findsNothing);
+    await t.tap(entry);
+    await t.pumpAndSettle();
+    expect(find.text('API keys'), findsOneWidget);
+    expect(find.text('Machine: 127.0.0.1:1'), findsOneWidget);
     expect(find.text('Jev'), findsOneWidget);
     expect(find.text('Gemini'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(entry, findsOneWidget);
+    expect(find.text('Jev'), findsNothing);
   });
 
   _spec('D2 at 1440x560 the list scrolls and stays inside the card',
@@ -304,8 +318,31 @@ void main() {
       });
     }
 
-    _spec('P3/P6 row opens its page; back: page, index, closed',
+    _spec('340dp with 200% text opens API keys from Accounts and goes back',
         (t) async {
+      final ctx = await phone(t, 340, 740, textScale: 2);
+      await _open(t, ctx);
+      expect(find.byKey(const Key('settings-sheet-row-classifiers')),
+          findsNothing);
+      final accounts = find.byKey(const Key('settings-sheet-row-accounts'));
+      await t.ensureVisible(accounts);
+      await t.tap(accounts);
+      await t.pumpAndSettle();
+      final entry = find.byKey(const Key('accounts-api-keys'));
+      expect(entry, findsOneWidget);
+      await t.tap(entry);
+      await t.pumpAndSettle();
+      expect(find.text('API keys'), findsOneWidget);
+      expect(find.text('Machine: 127.0.0.1:1'), findsOneWidget);
+      expect(find.textContaining('don’t sync to your account'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(entry, findsOneWidget);
+      expect(find.text('Jev'), findsNothing);
+    });
+
+    _spec('P3/P6 row opens its page; back: page, index, closed', (t) async {
       final ctx = await phone(t, 393, 852);
       await _open(t, ctx);
       await t.tap(find.byKey(const Key('settings-sheet-row-models')));

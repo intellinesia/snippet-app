@@ -603,9 +603,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
     );
   }
 
-  Future<void> _openClassifierSettings() async {
+  Future<void> _openApiKeys() async {
     final client = widget.client;
-    await openClassifierSettings(context, client);
+    await openClassifierApiKeys(context, client);
     if (!mounted || client != widget.client) return;
     try {
       final settings = await client.getAmbientSettings();
@@ -1026,10 +1026,10 @@ class _VoiceScreenState extends State<VoiceScreen> {
               ),
             ),
           SettingsRow(
-            label: 'Classifier settings',
-            sub: 'Manage the Jev key for this machine.',
+            label: 'API keys',
+            sub: 'Manage the Jev key in Accounts.',
             chevron: true,
-            onTap: _openClassifierSettings,
+            onTap: _openApiKeys,
           ),
         ],
       ),

@@ -42,12 +42,6 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
         iconData: null,
       ),
       (
-        page: SettingsPage.classifiers,
-        label: 'Classifiers',
-        icon: 'sparkles',
-        iconData: null,
-      ),
-      (
         page: SettingsPage.accounts,
         label: 'Accounts',
         icon: 'users',
@@ -143,10 +137,6 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     'Which model does each kind of work',
     ['fallback', 'limits', 'priority'],
   ),
-  SettingsPage.classifiers: (
-    'Jev and Gemini keys for this machine',
-    ['jev', 'typesafe', 'gemini', 'google', 'classifier', 'keys'],
-  ),
   SettingsPage.usage: (
     'Tokens and rate limits by provider',
     ['tokens', 'cost', 'billing', 'limits'],
@@ -172,8 +162,19 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     ['exa', 'search', 'internet', 'browse'],
   ),
   SettingsPage.accounts: (
-    'Signed-in subscriptions and rotation',
-    ['subscription', 'rotation', 'chatgpt', 'xai', 'claude'],
+    'Signed-in subscriptions and API keys for this machine',
+    [
+      'subscription',
+      'rotation',
+      'chatgpt',
+      'xai',
+      'claude',
+      'api keys',
+      'jev',
+      'typesafe',
+      'gemini',
+      'classifier',
+    ],
   ),
 };
 

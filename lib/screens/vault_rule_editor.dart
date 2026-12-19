@@ -310,12 +310,12 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           if (_preview) ...[
             _previewFields(d),
             SettingsRow(
-              label: 'Classifier settings',
+              label: 'API keys',
               chevron: true,
               onTap: _busy
                   ? null
                   : () async {
-                      await openClassifierSettings(context, widget.client);
+                      await openClassifierApiKeys(context, widget.client);
                       if (mounted) await _load();
                     },
             ),
