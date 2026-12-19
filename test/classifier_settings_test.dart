@@ -127,6 +127,30 @@ void main() {
     expect(c.ambientReads, 0);
   });
 
+  testWidgets(
+      'a stale Vault shortcut cannot save a provider key on the old machine',
+      (t) async {
+    final c = _ClassifierDaemon();
+    var current = true;
+    await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: ClassifierSettings(client: c, isCurrent: () => current),
+        )));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gemini'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(EditableText), 'synthetic-preview-key');
+    await t.pump();
+    current = false;
+    await t.tap(find.text('Save key'));
+    await t.pumpAndSettle();
+    expect(c.writes, isEmpty);
+    expect(find.text('The selected machine changed. Reopen API keys.'),
+        findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
+  });
+
   testWidgets('only an unsupported daemon falls back to the existing Jev setup',
       (t) async {
     final unsupported = _ClassifierDaemon(legacy: true);

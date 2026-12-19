@@ -8,13 +8,15 @@ import '../theme.dart';
 import '../widgets.dart';
 
 /// The canonical Accounts → API keys route. Feature shortcuts use it too.
-Future<void> openClassifierApiKeys(BuildContext context, DaemonClient client) =>
+Future<void> openClassifierApiKeys(BuildContext context, DaemonClient client,
+        {bool Function()? isCurrent}) =>
     Navigator.of(context).push<void>(AppPageRoute<void>(
       builder: (ctx) => Scaffold(
         body: SafeArea(
           bottom: false,
           child: ClassifierSettings(
             client: client,
+            isCurrent: isCurrent,
             onBack: () => Navigator.pop(ctx),
           ),
         ),
@@ -22,9 +24,11 @@ Future<void> openClassifierApiKeys(BuildContext context, DaemonClient client) =>
     ));
 
 class ClassifierSettings extends StatefulWidget {
-  const ClassifierSettings({super.key, required this.client, this.onBack});
+  const ClassifierSettings(
+      {super.key, required this.client, this.onBack, this.isCurrent});
   final DaemonClient client;
   final VoidCallback? onBack;
+  final bool Function()? isCurrent;
 
   @override
   State<ClassifierSettings> createState() => _ClassifierSettingsState();
@@ -103,6 +107,14 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
   }
 
   Future<void> _save(bool gemini, String value) async {
+    if (widget.isCurrent?.call() == false) {
+      _key.clear();
+      setState(() {
+        _editGemini = null;
+        _error = 'The selected machine changed. Reopen API keys.';
+      });
+      return;
+    }
     if (_busy ||
         !_available ||
         (_legacy && gemini) ||
@@ -248,7 +260,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
             SettingsGroup(
               footer: _legacy
                   ? 'Keys aren’t shown after saving. On this older daemon, adding a Jev key may turn it on for Voice.'
-                  : 'Keys aren’t shown after saving. A key doesn’t enable Voice or Vault previews. Enable Vault providers on the daemon.',
+                  : 'Keys aren’t shown after saving. Adding a key doesn’t enable Voice or Vault use. Choose live approvals separately for each Vault secret.',
               children: [
                 _provider('Jev', _jev, false),
                 if (_legacy)

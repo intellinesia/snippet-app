@@ -579,11 +579,11 @@ class DaemonClient {
             const {'localhost', '127.0.0.1', '::1'}.contains(uri.host));
   }
 
-  Future<http.Response> _writeClassifierKey(
+  Future<http.Response> _writeSensitiveSetting(
       String method, String route, Map<String, dynamic> patch) async {
     if (!canWriteClassifierKeys) {
       throw StateError(
-          'Use HTTPS or a local connection to change classifier keys');
+          'Use HTTPS or a local connection to change sensitive settings');
     }
     final request = http.Request(method, _uri(route))
       ..followRedirects = false
@@ -608,7 +608,7 @@ class DaemonClient {
     String? jevApiKey,
     String? geminiApiKey,
   }) async {
-    final r = await _writeClassifierKey('PUT', '/settings/classifier', {
+    final r = await _writeSensitiveSetting('PUT', '/settings/classifier', {
       if (jevApiKey != null) 'jev_api_key': jevApiKey,
       if (geminiApiKey != null) 'gemini_api_key': geminiApiKey,
     });
@@ -637,6 +637,23 @@ class DaemonClient {
     if (r.statusCode != 200) throw StateError('Could not save vault rules');
     return VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// Consent is distinct from a saved rule, provider credential or preview.
+  Future<VaultRuleDocument> setVaultLiveScope(String name, String revision,
+      VaultLiveScope? live, {bool shareContext = false}) async {
+    if (token.trim().isEmpty || (live != null && (!shareContext ||
+        !liveVaultProviders.containsKey(live.provider)))) {
+      throw StateError('A paired connection and explicit consent are required');
+    }
+    final r = await _writeSensitiveSetting('PUT', '/vault/rules/live', {
+      'name': name, 'revision': revision,
+      'live': live == null ? null : {'agent': live.agent, 'repository': live.repository,
+        'provider': live.provider, 'share_context': true},
+    });
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) throw StateError('Could not change live approval');
+    return VaultRuleDocument.fromJson(name, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   Future<VaultRulePreview> previewVaultRules(
@@ -876,7 +893,7 @@ class DaemonClient {
       if (stt != null) 'stt': stt,
     };
     final r = typesafeKey != null
-        ? await _writeClassifierKey('POST', '/ambient/settings', patch)
+        ? await _writeSensitiveSetting('POST', '/ambient/settings', patch)
         : await _post(_uri('/ambient/settings'),
             headers: _json, body: jsonEncode(patch));
     if (r.statusCode != 200) {

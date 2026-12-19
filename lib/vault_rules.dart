@@ -1,4 +1,4 @@
-/// A Vault rule describes a hypothetical use, never the value of a secret.
+/// Fixed samples used only by the preview endpoint.
 const vaultRuleIntents = <String, String>{
   'read_status': 'Read staging deployment status.',
   'deploy_staging': 'Deploy the service to staging.',
@@ -10,14 +10,51 @@ const vaultRuleProviders = <String, String>{
   'google': 'Google',
 };
 
+const liveVaultProviders = {'jev': 'Jev', 'google': 'Gemini'};
+
+class VaultLiveScope {
+  const VaultLiveScope(this.provider, this.agent, this.repository);
+  final String provider, agent, repository;
+
+  factory VaultLiveScope.fromJson(Map<String, dynamic> json) {
+    final provider = json['provider'],
+        agent = json['agent'],
+        repo = json['repository'];
+    if (!liveVaultProviders.containsKey(provider) ||
+        agent is! String ||
+        agent.isEmpty ||
+        repo is! String ||
+        repo.isEmpty) {
+      throw const FormatException('Unrecognized live approval scope');
+    }
+    return VaultLiveScope(provider as String, agent, repo);
+  }
+}
+
 class VaultRuleDocument {
-  const VaultRuleDocument(this.name, this.revision, this.rules, this.providers);
+  const VaultRuleDocument(
+    this.name,
+    this.revision,
+    this.rules,
+    this.providers, {
+    this.liveSupported = false,
+    this.liveProviders = const [],
+    this.live,
+  });
   final String name, revision;
   final List<String> rules;
   final List<String> providers;
+  final bool liveSupported;
+  final List<String> liveProviders;
+  final VaultLiveScope? live;
   factory VaultRuleDocument.fromJson(String expected, Map<String, dynamic> j) {
+    final live = j['live'] == null
+        ? null
+        : VaultLiveScope.fromJson(j['live'] as Map<String, dynamic>);
+    final supports = j['live_supported'] == true;
     if (j['name'] != expected ||
-        j['mode'] != 'preview_only' ||
+        (live != null && !supports) ||
+        j['mode'] != (live == null ? 'preview_only' : 'scoped_live') ||
         (j['revision'] as String).isEmpty) {
       throw const FormatException('Unsupported vault rule document');
     }
@@ -29,6 +66,15 @@ class VaultRuleDocument {
           .whereType<String>()
           .where(vaultRuleProviders.containsKey)
           .toList(),
+      liveSupported: supports,
+      liveProviders: supports
+          ? (j['live_providers'] as List)
+              .whereType<String>()
+              .where(liveVaultProviders.containsKey)
+              .toSet()
+              .toList()
+          : const [],
+      live: live,
     );
   }
 }

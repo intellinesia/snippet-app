@@ -7,6 +7,93 @@ import 'package:snippet/vault_rules.dart';
 
 void main() {
   test(
+    'live consent reaches only the paired revision; no redirects or credentials in payload',
+    () async {
+      final old = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = old);
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final calls = <Map<String, dynamic>>[];
+      final paths = <String>[];
+      var redirect = false;
+      server.listen((r) async {
+        paths.add(r.uri.path);
+        final j = jsonDecode(await utf8.decoder.bind(r).join())
+            as Map<String, dynamic>;
+        calls.add(j);
+        if (redirect) {
+          r.response.statusCode = 307;
+          r.response.headers.set('location', '/untrusted');
+        } else if (j['revision'] != 'first') {
+          r.response.statusCode = 409;
+        } else {
+          r.response.headers.contentType = ContentType.json;
+          r.response.write(
+            jsonEncode({
+              'name': j['name'],
+              'revision': 'second',
+              'mode': 'scoped_live',
+              'rules': ['Repository status only.'],
+              'providers': ['local'],
+              'live_supported': true,
+              'live_providers': ['google'],
+              'live': {
+                'provider': 'google',
+                'agent': 'duke',
+                'repository': 'example/project',
+              },
+            }),
+          );
+        }
+        await r.response.close();
+      });
+      final c = DaemonClient('http://127.0.0.1:${server.port}', 'fictional');
+      const scope = VaultLiveScope('google', 'duke', 'example/project');
+      await expectLater(
+        c.setVaultLiveScope('SAMPLE', 'first', scope),
+        throwsStateError,
+      );
+      final result = await c.setVaultLiveScope(
+        'SAMPLE',
+        'first',
+        scope,
+        shareContext: true,
+      );
+      expect(result.live?.repository, 'example/project');
+      expect(calls.single, {
+        'name': 'SAMPLE',
+        'revision': 'first',
+        'live': {
+          'agent': 'duke',
+          'repository': 'example/project',
+          'provider': 'google',
+          'share_context': true,
+        },
+      });
+      await expectLater(
+        c.setVaultLiveScope('SAMPLE', 'stale', null),
+        throwsA(isA<VaultRuleConflict>()),
+      );
+      redirect = true;
+      await expectLater(
+        c.setVaultLiveScope('SAMPLE', 'first', null),
+        throwsStateError,
+      );
+      expect(paths, List.filled(3, '/vault/rules/live'));
+      for (final c in [
+        DaemonClient('http://192.0.2.1', 'fake'),
+        DaemonClient('http://127.0.0.1:${server.port}', ''),
+      ]) {
+        await expectLater(
+          c.setVaultLiveScope('SAMPLE', 'first', scope, shareContext: true),
+          throwsStateError,
+        );
+      }
+      expect(calls, hasLength(3));
+    },
+  );
+  test(
       'paired client handles revision changes without granting or loading a value',
       () async {
     final old = HttpOverrides.current;

@@ -1453,7 +1453,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         : null;
     final asked = approvalTitle(widget.approval['title']);
     final reason = _s('reason');
-    final ruleLabel = approvalRuleLabel(widget.approval['rule']);
+    final ruleLabel = parsed.secrets.isEmpty ? approvalRuleLabel(widget.approval['rule']) : null;
     final multiline = parsed.shownCommand.contains('\n');
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {

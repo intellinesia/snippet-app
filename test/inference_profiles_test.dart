@@ -129,11 +129,18 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      final headers = tester
+      // API keys is its own Accounts destination, not a sign-in provider.
+      final keys = find.byKey(const ValueKey('accounts-api-keys'));
+      expect(keys, findsOneWidget);
+      final keysGroup = tester.widget<SettingsGroup>(
+        find.ancestor(of: keys, matching: find.byType(SettingsGroup)),
+      );
+      final providerHeaders = tester
           .widgetList<SettingsGroup>(find.byType(SettingsGroup))
+          .where((g) => !identical(g, keysGroup))
           .map((g) => g.header)
           .toList();
-      expect(headers, ['mystery-cli']);
+      expect(providerHeaders, ['mystery-cli']);
       await tester.tap(find.text('Add account'));
       await tester.pumpAndSettle();
       for (final t in ['ChatGPT', 'xAI / SuperGrok', 'Claude Code', 'Devin']) {

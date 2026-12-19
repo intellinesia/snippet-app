@@ -296,10 +296,10 @@ class ApprovalBarState extends State<ApprovalBar> {
     final title = approvalTitle(req?['title']);
     final headline = title ?? (callLabel.isNotEmpty ? callLabel : action);
     final reason = '${req?['reason'] ?? ''}'.trim();
-    final ruleLabel = approvalRuleLabel(req?['rule']);
+    final ruleLabel = isVault ? null : approvalRuleLabel(req?['rule']);
     final isShell = tool == 'bash' || customTool != null;
 
-    // The daemon only offers a rule when one is safe, so it needs no gating.
+    // Vault exceptions are configured per secret, never on a review prompt.
     final canAlways = ruleLabel == null &&
         widget.showApproveAll &&
         !isVault &&

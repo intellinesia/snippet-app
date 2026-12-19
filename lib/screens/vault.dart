@@ -233,6 +233,7 @@ class VaultScreenState extends State<VaultScreen> {
             bottom: false,
             child: VaultRuleEditor(
               client: client,
+              isCurrent: () => mounted && identical(client, widget.client),
               name: name,
               onBack: () => Navigator.pop(ctx),
             ),
