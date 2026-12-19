@@ -202,7 +202,8 @@ void main() {
     expect(find.byType(AudioTranscriptCard), findsNothing);
     expect(find.byType(VoiceNote), findsOneWidget);
     expect(find.text('Here is my quick voice update.'), findsNothing);
-    expect(find.text('0:05'), findsOneWidget);
+    // No duration shows on a voice note.
+    expect(find.text('0:05'), findsNothing);
     expect(find.bySemanticsLabel('Play voice note'), findsOneWidget);
     expect(find.byType(ChatBubble), findsNothing);
     final note = t.widget<VoiceNote>(find.byType(VoiceNote));

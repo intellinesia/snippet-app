@@ -892,9 +892,10 @@ class ChatMessageWithAttachments extends StatelessWidget {
         crossAxisAlignment:
             mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
+          // The quote sits right on its bubble: its spine meets the top edge.
           Padding(
-            padding: EdgeInsets.only(
-                left: mine ? 0 : 12, right: mine ? 12 : 0, bottom: 4),
+            padding:
+                EdgeInsets.only(left: mine ? 0 : 10, right: mine ? 10 : 0),
             child: q,
           ),
           message,

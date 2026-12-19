@@ -190,14 +190,18 @@ Widget _audioCard(
   final fromAttachment = (attachment['transcript'] ?? '').toString().trim();
   final transcriptText =
       fromAttachment.isNotEmpty ? fromAttachment : e.body.trim();
+  // One card per note: the phone draws it here around a bare player; the
+  // desktop player is its own bordered card.
   return Container(
-    constraints: BoxConstraints(maxWidth: kMobile ? 272 : 340),
-    padding: EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.of(10)),
-    decoration: BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius:
-          BorderRadius.circular(kMobile ? ChatColors.radius : R.of(8)),
-    ),
+    constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
+    padding:
+        kMobile ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8) : EdgeInsets.zero,
+    decoration: kMobile
+        ? BoxDecoration(
+            color: AppColors.surface2,
+            borderRadius: BorderRadius.circular(ChatColors.radius),
+          )
+        : null,
     child: VoiceNote(
       client: client,
       ink: AppColors.fg1,
