@@ -15,6 +15,9 @@ import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
 import 'inline_refs.dart';
+import 'link_preview.dart';
+export 'link_preview.dart'
+    show LinkPreviewData, LinkPreviewLoader, linkPreviewLoader, linkPreviewClient;
 import 'model/thread_item.dart' show ForwardedQuote;
 
 final _standaloneUrlRe =
@@ -296,21 +299,6 @@ class _DraftCardState extends State<_DraftCard> {
   }
 }
 
-/// Metadata for RC-10. The daemon does not currently expose an unfurl endpoint;
-/// when one is added it can be wired through [phoneLinkPreviewLoader] without
-/// changing the chat renderer.
-class LinkPreviewData {
-  const LinkPreviewData({this.title = '', this.snippet = ''});
-  final String title;
-  final String snippet;
-}
-
-typedef LinkPreviewLoader = Future<LinkPreviewData?> Function(Uri uri);
-
-/// Phone-only preview resolver. Null means no daemon metadata path exists yet,
-/// so the card uses the deterministic URL-derived ready treatment.
-LinkPreviewLoader? phoneLinkPreviewLoader;
-
 class _LinkCard extends StatefulWidget {
   const _LinkCard({required this.url, required this.uri});
 
@@ -340,8 +328,9 @@ class _LinkCardState extends State<_LinkCard> {
   }
 
   Future<void> _load() async {
-    final loader = phoneLinkPreviewLoader;
-    if (!kMobile || loader == null) return;
+    final loader = linkPreviewLoader;
+    // No machine to ask: the card keeps its link-derived look.
+    if (loader == null || linkPreviewClient == null) return;
     final seq = ++_seq;
     setState(() {
       _loading = true;
@@ -351,12 +340,10 @@ class _LinkCardState extends State<_LinkCard> {
     try {
       final data = await loader(widget.uri);
       if (!mounted || seq != _seq) return;
-      final empty = data == null ||
-          (data.title.trim().isEmpty && data.snippet.trim().isEmpty);
+      // A site that gave nothing keeps the plain, link-derived card.
       setState(() {
         _data = data;
         _loading = false;
-        _failed = empty;
       });
     } catch (_) {
       if (!mounted || seq != _seq) return;
@@ -372,12 +359,19 @@ class _LinkCardState extends State<_LinkCard> {
     Theme.of(context);
     final info = describeLinkUrl(widget.uri);
     if (!kMobile) {
+      final d = _data;
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s4),
         child: DesktopLinkPreviewCard(
           url: widget.url,
-          title: info.title,
-          host: info.host,
+          // A site that gave nothing keeps the plain domain card.
+          title: d?.title.isNotEmpty == true ? d!.title : info.title,
+          host: d?.site.isNotEmpty == true ? d!.site : info.host,
+          snippet: d?.snippet ?? '',
+          image: d?.image,
+          state: _loading
+              ? DesktopLinkPreviewState.loading
+              : DesktopLinkPreviewState.ready,
           onTap: () => openMarkdownLink(widget.url, context),
         ),
       );
@@ -498,6 +492,8 @@ class _LinkCardState extends State<_LinkCard> {
       );
 
   Widget _readyCard(({String host, String title}) info) {
+    final image = _data?.image;
+    if (image != null) return _pictureCard(info, image);
     final title = _data?.title.trim().isNotEmpty == true
         ? _data!.title.trim()
         : info.title;
@@ -536,6 +532,70 @@ class _LinkCardState extends State<_LinkCard> {
           ),
         ),
       ]),
+    );
+  }
+
+  /// A kept preview with a picture: the picture on top, then the site,
+  /// the title and one line of summary.
+  Widget _pictureCard(({String host, String title}) info, Uint8List image) {
+    final d = _data!;
+    final title = d.title.isNotEmpty ? d.title : info.title;
+    final site = d.site.isNotEmpty ? d.site : info.host;
+    final w = d.imageWidth, h = d.imageHeight;
+    final ratio = (w > 0 && h > 0 ? w / h : 1.91).clamp(1.2, 2.4).toDouble();
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => openMarkdownLink(widget.url, context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AspectRatio(
+                aspectRatio: ratio,
+                child: Image.memory(image,
+                    fit: BoxFit.cover, gaplessPlayback: true),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(site,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12, color: AppColors.fg3)),
+                    const SizedBox(height: 2),
+                    Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(15,
+                            weight: FontWeight.w500,
+                            height: 21 / 15,
+                            color: AppColors.fg1)),
+                    if (d.snippet.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(d.snippet,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(13,
+                              height: 18 / 13, color: AppColors.fg2)),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
