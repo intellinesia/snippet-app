@@ -41,6 +41,8 @@ class PresenceStore extends ChangeNotifier {
     if (kind != 'agent_presence') return;
     final e = DeviceEvent.fromJson(frame);
     if (e.session.isEmpty) return;
+    final previous = _bySession[e.session];
+    if (e.since > 0 && previous != null && previous.since > e.since) return;
     _bySession[e.session] =
         Presence(state: e.state, detail: e.detail, since: e.since);
     if (e.agent.isNotEmpty) _agentOf[e.session] = e.agent;
@@ -48,6 +50,10 @@ class PresenceStore extends ChangeNotifier {
   }
 
   Presence? forSession(String session) => _live(_bySession[session]);
+
+  /// A recent idle frame is still authoritative against a cached waiting
+  /// snapshot. Keep it separate from the active-only rendering API.
+  Presence? observedForSession(String session) => _bySession[session];
 
   Presence? _live(Presence? p) {
     if (p == null || !p.active) return null;
@@ -69,6 +75,20 @@ class PresenceStore extends ChangeNotifier {
       if (p != null && (best == null || p.since > best.since)) best = p;
     }
     return best;
+  }
+
+  /// A wait in one session is not cleared by work in another.
+  bool hasUserWait(String agentId, Iterable<SessionInfo> sessions) {
+    final ids = <String>{
+      for (final s in sessions)
+        if (s.displayAgentId == agentId) s.id,
+      for (final entry in _agentOf.entries)
+        if (entry.value == agentId) entry.key,
+    };
+    return ids.any((id) {
+      final p = forSession(id);
+      return p?.state == 'waiting' || p?.state == 'blocked';
+    });
   }
 
   /// Latest live presence among sessions the service tagged with [agentId].

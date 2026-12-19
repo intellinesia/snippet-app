@@ -2,6 +2,7 @@ import 'sidebar.dart' show SidebarBrand, SidebarState;
 import 'dart:async';
 
 import '../desk_attention.dart';
+import 'agent_attention_navigation.dart';
 import '../chat/chat_header_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

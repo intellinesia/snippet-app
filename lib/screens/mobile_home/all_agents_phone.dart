@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
@@ -12,6 +14,7 @@ import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../agent_card.dart' show agentMessagePreview;
+import '../agent_attention_navigation.dart';
 import '../group_messaging.dart' show openGroupThread;
 import '../shell_nav.dart' show sessionBusy;
 import 'agents_home.dart';
@@ -263,9 +266,20 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                         ? const MkStateMark(MkState.working)
                         : null,
                 divider: i < visible.length - 1 || folded,
-                onTap: () => l.agent.isLead
-                    ? widget.onOpenLead()
-                    : widget.onOpenAgent(l.agent),
+                onTap: () {
+                  void openAgent() => l.agent.isLead
+                      ? widget.onOpenLead()
+                      : widget.onOpenAgent(l.agent);
+                  if (ask && l.agent.nextAttention != null) {
+                    unawaited(openAgentAttentionList(
+                        context, widget.client, l.agent,
+                        sessions: widget.sessions,
+                        onSession: widget.onOpenSession,
+                        onFallback: openAgent));
+                  } else {
+                    openAgent();
+                  }
+                },
                 onLongPress: () => showAgentPinSheet(context, l.agent,
                     host: widget.client.baseUrl),
               );

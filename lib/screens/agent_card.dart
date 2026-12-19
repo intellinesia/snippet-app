@@ -33,7 +33,8 @@ AgentGroup agentGroupFor(CoordinationAgent agent, {Presence? presence}) {
       p.state == 'waiting' &&
       (p.detail.isEmpty || p.detail == 'user');
   final blocked = agent.tasksIn({'blocked', 'failed'});
-  if (agent.available && (waitingYou || blocked > 0)) {
+  final needsYou = agent.needsYouItems?.isNotEmpty ?? (waitingYou || blocked > 0);
+  if (agent.available && needsYou) {
     return AgentGroup.needsYou;
   }
   final open = agent.tasksIn({'in_progress', 'todo'});
@@ -88,6 +89,7 @@ String agentStatusLine(CoordinationAgent agent,
     {Presence? presence, Map<String, String> groupTitles = const {}}) {
   final last = agent.lastMessage;
   var context = agentMessagePreview(agent, groupTitles: groupTitles);
+  if (agent.nextAttention case final item?) return item.label;
   if (!(last?.fromUser ?? false) && context.endsWith('?')) {
     context = 'Asked: $context';
   }
@@ -510,7 +512,7 @@ class _AgentCardState extends State<AgentCard> {
     // Desktop agent rows carry state but no needs-you count/badge; session
     // surfaces own that attention signal.
     final needs =
-        kMobile && (group == AgentGroup.needsYou || agent.needsYou > 0);
+        kMobile && (group == AgentGroup.needsYou || agent.needsYouCount > 0);
     final crew = widget.crew;
     final lead = crew?.lead;
     final at = kMobile &&
@@ -524,7 +526,7 @@ class _AgentCardState extends State<AgentCard> {
     // Desktop marks a direct ask with an amber dot and shows the ask itself,
     // so it is visible without a Home page.
     final asking = !kMobile &&
-        (crew?.state == CrewState.needsYou || agent.needsYou > 0);
+        (crew?.state == CrewState.needsYou || agent.needsYouCount > 0);
     var line2 = kMobile || crew?.state == CrewState.needsYou
         ? _phoneLine(agent, crew, presence)
         : _lastMessageLine(agent);
@@ -559,7 +561,7 @@ class _AgentCardState extends State<AgentCard> {
       preview: line2,
       needs: needs,
       statusKind: statusKind,
-      needsCount: agent.needsYou > 0 ? agent.needsYou : (needs ? 1 : 0),
+      needsCount: agent.needsYouCount > 0 ? agent.needsYouCount : (needs ? 1 : 0),
       asking: asking,
       unread: last?.unread ?? false,
       offlineHost: widget.offlineHost,

@@ -2275,15 +2275,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   /// Desktop: the agent's identity at the top of its transcript (V2/V3).
   Widget _agentHead() {
     final a = _agent;
+    final pending = a?.needsYouItems;
+    bool askingForInput(SessionInfo s) =>
+        pending?.any((item) => item.sessionId == s.id) ?? sessionNeedsYou(s);
     final live = [
       for (final s in _agentSessions)
-        if (!s.settled && (sessionNeedsYou(s) || sessionBusy(s))) s
+        if (!s.settled && (askingForInput(s) || sessionBusy(s))) s
     ];
     final asking = [
       for (final s in _agentSessions)
-        if (sessionNeedsYou(s)) s
+        if (askingForInput(s)) s
     ];
-    final needs = (a?.needsYou ?? 0) > 0 || asking.isNotEmpty;
+    final needs = (a?.needsYouCount ?? 0) > 0 || asking.isNotEmpty;
     final working = !needs && live.isNotEmpty;
     final asleep = a != null && !a.available && !needs && !working;
     final Widget? stateIcon = needs
