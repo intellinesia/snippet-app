@@ -343,7 +343,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       context,
       title: 'Pass the turn',
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s4, vertical: S.s8),
+        padding: EdgeInsets.symmetric(vertical: S.s8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

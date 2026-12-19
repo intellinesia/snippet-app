@@ -632,7 +632,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         maxHeight: 600,
         child: Column(children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
+            padding: EdgeInsets.only(bottom: S.s12),
             child: Text(
               'Creates a new session with history up to the point you pick. '
               'This chat is left unchanged. Workspace files are shared.',

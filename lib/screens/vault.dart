@@ -685,8 +685,10 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
   }
 
   @override
+  // The sheet already sets the side inset; the form adds none of its own,
+  // so the fields line up with the title.
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s16),
+        padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s16),
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -695,16 +697,13 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                   label: 'Name',
                   controller: _name,
                   hint: 'STRIPE_KEY',
-                  mono: true,
-                  helper: 'Use it as \$NAME in shell commands.'),
+                  mono: true),
               SizedBox(height: S.s12),
               AppField(
                   label: 'Value',
                   controller: _value,
                   obscure: true,
                   mono: true,
-                  helper:
-                      'Sent to the daemon on save and redacted from output.',
                   onSubmitted: (_) => _save()),
               if (_error != null) ...[
                 SizedBox(height: S.s8),

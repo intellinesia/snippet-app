@@ -1304,7 +1304,7 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
                   : null,
               child: Padding(
                 padding:
-                    EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
+                    EdgeInsets.symmetric(horizontal: kMobile ? 0 : S.s16, vertical: S.s8),
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

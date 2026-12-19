@@ -400,8 +400,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     await showAppSheet<void>(context,
         title: 'Finish sign-in',
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-              kMobile ? S.s4 : 0, S.s4, kMobile ? S.s4 : 0, S.s8),
+          padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s8),
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,

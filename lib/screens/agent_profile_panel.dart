@@ -57,7 +57,7 @@ Future<void> showAgentProfileSettings(
       maxHeight: 640,
       child: Builder(
         builder: (ctx) => Padding(
-          padding: EdgeInsets.fromLTRB(M.gutter, S.s4, M.gutter, S.s12),
+          padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s12),
           child: AgentProfilePanel(
             client: client,
             agent: agent,
