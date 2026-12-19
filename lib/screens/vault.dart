@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../vault_rules.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -54,6 +55,12 @@ class VaultScreenState extends State<VaultScreen> {
   bool _loading = true;
   String? _error;
 
+  VaultLiveControl? _gate;
+  bool _gateBusy = true;
+  String? _gateError;
+  int _gateGeneration = 0;
+  bool? _changedGate;
+
   /// Desktop only: the inline add form is open in the list.
   bool _adding = false;
 
@@ -90,6 +97,7 @@ class VaultScreenState extends State<VaultScreen> {
   @override
   void initState() {
     super.initState();
+    _readGate();
     _load();
   }
 
@@ -107,8 +115,96 @@ class VaultScreenState extends State<VaultScreen> {
       _adding = false;
       _name.clear();
       _value.clear();
+      _changedGate = null;
+      _readGate();
       _load();
     }
+  }
+
+  Future<void> _readGate() async {
+    final generation = ++_gateGeneration;
+    setState(() {
+      _gate = null;
+      _gateBusy = true;
+      _gateError = null;
+    });
+    try {
+      final result = await widget.client.vaultLiveControl();
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gate = result;
+        _gateBusy = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gateBusy = false;
+        _gateError = 'Couldn’t check the setting on this daemon.';
+      });
+    }
+  }
+
+  Future<void> _setGate(bool enabled) async {
+    final gate = _gate;
+    if (_gateBusy || gate == null) return;
+    final generation = ++_gateGeneration;
+    setState(() => _gateBusy = true);
+    try {
+      final next =
+          await widget.client.setVaultLiveControl(gate.revision, enabled);
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gate = next;
+        _changedGate = next.enabled;
+        _gateBusy = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        // A timeout can follow a committed write. Don't assume or retry it.
+        _gate = null;
+        _changedGate = null;
+        _gateBusy = false;
+        _gateError = e is VaultRuleConflict
+            ? 'This setting changed elsewhere. Reload to check it.'
+            : 'Couldn’t confirm the change. Reload to check the setting.';
+      });
+    }
+  }
+
+  Widget _gateRow() {
+    final state = _gate;
+    final secure = widget.client.canWriteClassifierKeys &&
+        widget.client.token.trim().isNotEmpty;
+    const label = 'Vault live approvals';
+    if (_gateBusy || state == null) {
+      return SettingsRow(
+        label: label,
+        sub: _gateBusy
+            ? (state == null ? 'Checking…' : 'Saving…')
+            : _gateError ??
+                'Update this daemon to control all Vault live approvals here.',
+        trailing: !_gateBusy && _gateError != null
+            ? Btn('Reload', small: true, onTap: _readGate)
+            : null,
+      );
+    }
+    return SettingsRow(
+      label: label,
+      sub: !secure
+          ? 'Use a paired HTTPS or local connection to change this setting.'
+          : state.enabled
+              ? 'The classifier checks live requests only for opted-in secrets.'
+              : 'Paused for all secrets. Requests need your approval.',
+      trailing: Semantics(
+        label: label,
+        child: SettingsSwitch(
+          key: const ValueKey('vault-live-control'),
+          value: state.enabled,
+          onChanged: secure ? _setGate : null,
+        ),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -307,6 +403,7 @@ class VaultScreenState extends State<VaultScreen> {
         body = CardGroupScope(
           child: PageBody(children: [
             ListGroup(children: [
+              _gateRow(),
               for (final n in names) _secretRow(n),
               if (!widget.embedded) _addRow(names.isEmpty),
             ]),
@@ -325,12 +422,17 @@ class VaultScreenState extends State<VaultScreen> {
           SettingsGroup(
             footer: 'Values stay on this machine and are never shown again.',
             children: [
+              _gateRow(),
               for (final n in names) _secretRow(n),
               if (_adding) ..._desktopForm() else _addRow(names.isEmpty),
             ],
           ),
         ]);
       }
+    }
+    // A names-list failure must not hide the daemon-wide switch.
+    if (_names == null) {
+      body = Column(children: [_gateRow(), Expanded(child: body)]);
     }
     if (widget.embedded) {
       // See usage.dart: a null back action means the host owns navigation.
@@ -433,6 +535,7 @@ class VaultScreenState extends State<VaultScreen> {
             VaultRuleEditor(
                 key: ValueKey(_selectedSecret),
                 client: widget.client,
+                globalLiveEnabled: _changedGate,
                 name: _selectedSecret!),
           ],
         ],
@@ -450,7 +553,7 @@ class VaultScreenState extends State<VaultScreen> {
         description:
             'Secrets agents can use. Values are never shown again after saving.',
         action: addBtn,
-        children: [content],
+        children: [_gateRow(), SizedBox(height: S.s12), content],
       );
     }
     return SettingsColumn(children: [
@@ -460,6 +563,8 @@ class VaultScreenState extends State<VaultScreen> {
         actions: [if (addBtn != null) addBtn],
       ),
       SizedBox(height: S.s8),
+      _gateRow(),
+      SizedBox(height: S.s12),
       content,
     ]);
   }

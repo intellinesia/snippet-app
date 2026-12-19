@@ -639,6 +639,41 @@ class DaemonClient {
         name, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// A missing endpoint means unsupported, not disabled.
+  Future<VaultLiveControl?> vaultLiveControl() async {
+    final request = http.Request('GET', _uri('/vault/live-approvals'))
+      ..followRedirects = false;
+    final streamed = await _http.send(request).timeout(_timeout);
+    final r = await http.Response.fromStream(streamed).timeout(_timeout);
+    if (r.statusCode == 404 || r.statusCode == 405) return null;
+    if (r.statusCode != 200) {
+      throw StateError('Vault live approvals unavailable');
+    }
+    return VaultLiveControl.fromJson(
+        jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<VaultLiveControl> setVaultLiveControl(
+      String revision, bool enabled) async {
+    if (token.trim().isEmpty) {
+      throw StateError('A paired connection is required');
+    }
+    final r = await _writeSensitiveSetting('PUT', '/vault/live-approvals', {
+      'revision': revision,
+      'enabled': enabled,
+    });
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) {
+      throw StateError('Could not change Vault live approvals');
+    }
+    final result =
+        VaultLiveControl.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+    if (result.enabled != enabled) {
+      throw StateError('Unconfirmed Vault live approvals');
+    }
+    return result;
+  }
+
   /// Consent is distinct from a saved rule, provider credential or preview.
   Future<VaultRuleDocument> setVaultLiveScope(String name, String revision,
       VaultLiveScope? live, {bool shareContext = false}) async {
