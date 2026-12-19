@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desktop_layout.dart';
 import 'package:snippet/screens/vault.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/vault_rules.dart';
@@ -79,11 +80,28 @@ void main() {
         }
 
         await capture(mobile ? 'phone-rules' : 'desktop-vault');
+        await t.tap(find.text('Only the Release desk may deploy to staging.'));
+        await t.pumpAndSettle();
+        expect(find.byType(EditableText), findsOneWidget);
         if (mobile) {
-          await t.tap(find.text('Rule 1'));
+          expect(find.byType(SettingsHeader), findsOneWidget);
+          expect(find.byTooltip('Back'), findsOneWidget);
+        }
+        await capture(mobile ? 'phone-edit-rule' : 'desktop-edit-rule');
+        if (mobile) {
+          await t.tap(find.byTooltip('Back'));
           await t.pumpAndSettle();
-          expect(find.byType(EditableText), findsOneWidget);
-          await capture('phone-edit-rule');
+          expect(find.text('Approval rules'), findsOneWidget);
+          await t.tap(find.text('Preview a request'));
+          await t.pumpAndSettle();
+          expect(find.text('Preview request'), findsOneWidget);
+          await capture('phone-preview-rule');
+          await t.tap(find.byTooltip('Back'));
+          await t.pumpAndSettle();
+          await t.tap(find.byTooltip('Back'));
+          await t.pumpAndSettle();
+          expect(find.text('STAGING_DEPLOY_TOKEN'), findsOneWidget);
+          expect(find.text('Approval rules'), findsNothing);
         }
       } finally {
         debugDefaultTargetPlatformOverride = null;

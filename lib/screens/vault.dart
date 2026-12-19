@@ -226,21 +226,20 @@ class VaultScreenState extends State<VaultScreen> {
       return;
     }
     final client = widget.client;
-    Navigator.of(context).push<void>(AppPageRoute<void>(
+    Navigator.of(context).push<void>(
+      AppPageRoute<void>(
         builder: (ctx) => Scaffold(
-                body: SafeArea(
-                    child: Column(children: [
-              SnAppBar(
-                  title: 'Approval rules',
-                  compact: true,
-                  onBack: () => Navigator.pop(ctx),
-                  actions: const []),
-              Expanded(
-                child: PageBody(children: [
-                  VaultRuleEditor(client: client, name: name),
-                ]),
-              ),
-            ])))));
+          body: SafeArea(
+            bottom: false,
+            child: VaultRuleEditor(
+              client: client,
+              name: name,
+              onBack: () => Navigator.pop(ctx),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String? _removing;

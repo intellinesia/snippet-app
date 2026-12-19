@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desktop_layout.dart';
+import 'package:snippet/widgets.dart';
 import 'package:snippet/screens/vault.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/settings_form.dart';
@@ -125,10 +127,18 @@ void main() {
     try {
       await _pump(t, c, mobile: true, width: 340, textScale: 2);
       await tap(t, 'STAGING_TOKEN');
-      final group = t.getRect(find.byType(SettingsGroup).first);
+      final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
       expect(group.left, closeTo(S.s16, 0.01));
       expect(340 - group.right, closeTo(S.s16, 0.01));
-      await tap(t, 'Rule 1');
+      expect(find.byType(SettingsHeader), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      await tap(t, c.saved.single);
+      expect(find.byType(SettingsHeader), findsOneWidget);
+      expect(find.text('Edit rule'), findsOneWidget);
+      expect(
+        find.ancestor(of: find.byType(AppField), matching: find.byType(GroupedTiles)),
+        findsNothing,
+      );
       for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
         final f = find.text(text);
         await t.ensureVisible(f);
@@ -136,10 +146,20 @@ void main() {
         expect(r.left, greaterThanOrEqualTo(S.s16));
         expect(r.right, lessThanOrEqualTo(340 - S.s16));
       }
-      await tap(t, 'Cancel');
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('Approval rules'), findsOneWidget);
       await tap(t, 'Preview a request');
+      expect(find.byType(SettingsHeader), findsOneWidget);
       await tap(t, 'Run preview');
       expect(find.text('Would ask'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Approval rules'), findsOneWidget);
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('STAGING_TOKEN'), findsOneWidget);
+      expect(find.text('Approval rules'), findsNothing);
       expect(t.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;
