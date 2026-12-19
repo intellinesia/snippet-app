@@ -1012,12 +1012,12 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  void _loadSettled() {
+  void _loadSettled([Future<List<SessionInfo>>? sessions]) {
     if (_isLead) {
       _loadMcInFlight();
       return;
     }
-    widget.client.sessions().then((list) {
+    (sessions ?? widget.client.sessions()).then((list) {
       if (!mounted) return;
       final me = list.where((x) => x.id == widget.sessionId).firstOrNull;
       _keepAwake = me?.keepAwake ?? false;
@@ -1164,9 +1164,11 @@ class _SessionScreenState extends State<SessionScreen>
     Future<void>.delayed(const Duration(milliseconds: 250), () {
       if (!mounted || _closed) return;
       _loadGithubStatus();
-      _loadSettled();
+      // Both need this session's row, and the full list is a heavy read.
+      final sessions = _isLead ? null : widget.client.sessions();
+      _loadSettled(sessions);
       _checkCold();
-      _loadModel();
+      _loadModel(sessions);
     });
     if (widget.inboundShare != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1395,7 +1397,7 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
-  Future<void> _loadModel() async {
+  Future<void> _loadModel([Future<List<SessionInfo>>? sessions]) async {
     final generation = ++_modelLoadGeneration;
     try {
       final cfg = await widget.client.getConfig();
@@ -1416,7 +1418,7 @@ class _SessionScreenState extends State<SessionScreen>
       var found = false;
       if (wanted == null) {
         try {
-          final list = await widget.client.sessions();
+          final list = await (sessions ?? widget.client.sessions());
           for (final s in list) {
             if (s.id == widget.sessionId) {
               me = s;
