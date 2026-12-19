@@ -136,6 +136,16 @@ class _ShellSplitViewState extends State<ShellSplitView>
   Widget? _lastRight;
 
   @override
+  void didUpdateWidget(ShellSplitView old) {
+    super.didUpdateWidget(old);
+    final open = {
+      for (final t in widget.leftTabs) t.key,
+      for (final t in widget.rightTabs) t.key,
+    };
+    _shownTabs.retainWhere(open.contains);
+  }
+
+  @override
   void dispose() {
     _revealCurve.dispose();
     _reveal.dispose();
@@ -179,6 +189,12 @@ class _ShellSplitViewState extends State<ShellSplitView>
   }
 
   final _filesTab = RightTab.panel(RightPanel.files);
+
+  /// Tabs that have been on screen since launch. A tab restored at startup
+  /// builds its body only when first shown, so a long strip of saved tabs
+  /// does not load every transcript into memory before anyone looks at it.
+  /// Once shown, a tab stays mounted as before.
+  final Set<String> _shownTabs = {};
 
   ShellPane? _dragOverPane;
   bool _dragActive = false;
@@ -241,15 +257,19 @@ class _ShellSplitViewState extends State<ShellSplitView>
       final host = shownTab == null ? null : widget.hostFor?.call(shownTab);
       Widget body(ShellTab t) {
         final hosted = host != null && t == shownTab;
+        final visible = t == shownTab || t == host;
+        if (visible) _shownTabs.add(t.key);
         final b = Offstage(
-          offstage: t != shownTab && t != host,
+          offstage: !visible,
           child: TabEnter(
-            active: t == shownTab || t == host,
-            child: widget.tabBodyBuilder(
-              t,
-              t == shownTab && widget.focusedPane == p,
-              t == shownTab || t == host,
-            ),
+            active: visible,
+            child: _shownTabs.contains(t.key)
+                ? widget.tabBodyBuilder(
+                    t,
+                    t == shownTab && widget.focusedPane == p,
+                    visible,
+                  )
+                : const SizedBox.shrink(),
           ),
         );
         // Same tree shape hosted or not, so a tab keeps its state.

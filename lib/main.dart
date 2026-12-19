@@ -20,6 +20,7 @@ import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'response_cache.dart';
+import 'memory_budget.dart';
 import 'motion_routes.dart' show TapOrigin;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -49,6 +50,7 @@ Widget _buildErrorWidget(FlutterErrorDetails details) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  applyMemoryBudget();
   await Diag.init();
   // Keep a build failure inside a tool panel visible and dismissible instead of
   // leaving only the modal barrier over the previous screen.
@@ -149,6 +151,7 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
     final fg = state == AppLifecycleState.resumed;
     if (fg) ClockFormat.instance.sync();
     Diag.lifecycle(state);
+    trimMemoryForLifecycle(state);
     // iOS goes inactive for a glance at Notification or Control Center while
     // the chat stays on screen; only paused or hidden means it left.
     if (state == AppLifecycleState.inactive &&
