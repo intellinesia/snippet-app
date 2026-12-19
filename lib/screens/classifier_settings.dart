@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../platform.dart';
 import '../desktop_layout.dart';
 import '../motion_routes.dart';
 import '../settings_form.dart';
@@ -160,13 +161,21 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
   }
 
   Widget _provider(String name, bool configured, bool gemini) {
+    // Phone: one word says it all; tapping the row is how you change it.
+    final state = kMobile
+        ? (configured ? 'Set' : 'Not set')
+        : (configured ? 'Key set' : 'No key');
     if (!widget.client.canWriteClassifierKeys) {
-      return SettingsRow(label: name, sub: configured ? 'Key set' : 'No key');
+      return SettingsRow(label: name, sub: state);
     }
     return SettingsPickerRow<void>(
       label: name,
-      value: configured ? 'Key set' : 'No key',
-      detail: configured ? 'Replace or remove the key' : 'Add a key',
+      value: state,
+      detail: kMobile
+          ? null
+          : configured
+              ? 'Replace or remove the key'
+              : 'Add a key',
       onTap: () {
         _key.clear();
         setState(() {
@@ -247,10 +256,12 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSectionLabel(daemon),
-        const SettingsNote(
-            'Keys are stored on this machine and don’t sync to your account.'),
-        SizedBox(height: S.s16),
+        if (!kMobile) ...[
+          SettingsSectionLabel(daemon),
+          const SettingsNote(
+              'Keys are stored on this machine and don’t sync to your account.'),
+          SizedBox(height: S.s16),
+        ],
         if (_loading)
           const SettingsNote('Loading API keys…')
         else if (_available) ...[
@@ -258,9 +269,12 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
             _editor(edit, edit ? _gemini : _jev)
           else
             SettingsGroup(
-              footer: _legacy
-                  ? 'Keys aren’t shown after saving. On this older daemon, adding a Jev key may turn it on for Voice.'
-                  : 'Keys aren’t shown after saving. Adding a key doesn’t enable Voice or Vault use. Choose live approvals separately for each Vault secret.',
+              // Phone keeps only the warning that changes what a save does.
+              footer: kMobile
+                  ? (_legacy ? 'Adding a Jev key may turn it on for Voice.' : null)
+                  : _legacy
+                      ? 'Keys aren’t shown after saving. On this older daemon, adding a Jev key may turn it on for Voice.'
+                      : 'Keys aren’t shown after saving. Adding a key doesn’t enable Voice or Vault use. Choose live approvals separately for each Vault secret.',
               children: [
                 _provider('Jev', _jev, false),
                 if (_legacy)

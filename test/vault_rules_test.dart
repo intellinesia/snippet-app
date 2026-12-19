@@ -155,7 +155,13 @@ void main() {
         try {
           await _pump(t, c, mobile: mobile);
           await tap(t, 'STAGING_TOKEN');
-          await tap(t, 'Add rule');
+          if (mobile) {
+            // Phone: add sits in the header.
+            await t.tap(find.byKey(const ValueKey('vault-rule-add')));
+            await t.pumpAndSettle();
+          } else {
+            await tap(t, 'Add rule');
+          }
           const words =
               'Ask me before every production change. Staging reads are fine.';
           await t.enterText(find.byType(EditableText), words);
@@ -231,7 +237,7 @@ void main() {
           expect(c.history.last.$2, 'r1x');
           expect(
             find.text('Ask every time. Live approvals are off.'),
-            findsOneWidget,
+            mobile ? findsNothing : findsOneWidget,
           );
           expect(t.takeException(), isNull);
         } finally {
@@ -297,7 +303,7 @@ void main() {
     try {
       await _pump(t, c, mobile: true, width: 340, textScale: 2);
       await tap(t, 'STAGING_TOKEN');
-      final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
+      final group = t.getRect(find.byType(SettingsGroup).first);
       expect(group.left, closeTo(S.s16, 0.01));
       expect(340 - group.right, closeTo(S.s16, 0.01));
       expect(find.byType(SettingsHeader), findsOneWidget);

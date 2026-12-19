@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../mobile_kit.dart' show MkIconButton;
+import '../platform.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../settings_form.dart';
@@ -311,7 +313,25 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SettingsHeader(title: _title, compact: true, onBack: _back),
+          SettingsHeader(
+            title: _title,
+            compact: true,
+            onBack: _back,
+            // Phone: add sits at the top right, as on Settings.
+            actions: [
+              if (kMobile &&
+                  _doc != null &&
+                  !_editing &&
+                  !_preview &&
+                  !_live &&
+                  _doc!.rules.length < 8)
+                MkIconButton(
+                    key: const ValueKey('vault-rule-add'),
+                    icon: 'plus',
+                    label: 'Add rule',
+                    onTap: _start),
+            ],
+          ),
           Expanded(child: PageBody(children: [content])),
         ],
       ),
@@ -348,8 +368,9 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSectionLabel(d.name, key: const ValueKey('vault-rule-inset')),
-        if (!_live)
+        if (!kMobile)
+          SettingsSectionLabel(d.name, key: const ValueKey('vault-rule-inset')),
+        if (!_live && !kMobile)
           SettingsNote(
             !d.liveSupported
                 ? 'Ask every time. Rules are preview only and never grant access.'
@@ -357,10 +378,11 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                     ? 'Ask every time. Live approvals are off.'
                     : 'Only matching GitHub repository status checks can run without asking. Other requests still need your approval.',
           ),
-        SizedBox(height: S.s16),
+        if (!kMobile) SizedBox(height: S.s16),
         if (!_editing && !_preview && !_live)
           SettingsGroup(
-            header: 'Your rules',
+            // Phone: the secret's name heads its rules; no notes around it.
+            header: kMobile ? d.name : 'Your rules',
             children: [
               for (var i = 0; i < d.rules.length; i++)
                 SettingsRow(
@@ -370,15 +392,17 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                   onTap: () => _start(index: i),
                 ),
               if (d.rules.isEmpty)
-                const SettingsRow(
+                SettingsRow(
                   label: 'No rules yet',
-                  sub: 'Add a rule to see which requests would match.',
+                  sub: kMobile
+                      ? null
+                      : 'Add a rule to see which requests would match.',
                 ),
-              if (d.rules.length < 8)
+              if (d.rules.length < 8 && !kMobile)
                 SettingsRow(label: 'Add rule', icon: 'plus', onTap: _start),
               SettingsRow(
                 label: 'Preview a request',
-                sub: 'Try an example without using the secret.',
+                sub: kMobile ? null : 'Try an example without using the secret.',
                 chevron: true,
                 onTap: () => _start(preview: true),
               ),
