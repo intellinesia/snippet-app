@@ -59,7 +59,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case SpeakItem(:final text, :final expecting):
         return SpeakCard(text: text, expecting: expecting);
       case SharedArtifactItem a:
-        return SharedArtifactLine(
+        return PhoneBubbleWidth(
+            child: SharedArtifactLine(
           client: widget.client,
           session: a.session.isEmpty ? widget.sessionId : a.session,
           id: a.id,
@@ -68,7 +69,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           kind: a.kind,
           url: a.url,
           to: a.to,
-        );
+        ));
       case ToolRunItem run:
         return _toolRun(run);
       case EnvelopeItem(:final kind, :final parsed):
@@ -312,35 +313,39 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case PresentedFilesItem(:final files):
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),
-          child: PresentedFiles(
-            client: widget.client,
-            files: files,
-            onOpenFileTab: widget.onOpenFileTab,
+          child: PhoneBubbleWidth(
+            child: PresentedFiles(
+              client: widget.client,
+              files: files,
+              onOpenFileTab: widget.onOpenFileTab,
+            ),
           ),
         );
       case ArtifactItem a:
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),
-          child: a.newest && artifactShowsInline(a.kind, a.display)
-              ? ArtifactInline(
-                  key: ValueKey('artifact-inline-${a.id}-${a.version}'),
-                  client: widget.client,
-                  session: widget.sessionId,
-                  id: a.id,
-                  version: a.version,
-                  title: a.title,
-                  kind: a.kind,
-                  caption: a.caption,
-                )
-              : ArtifactRow(
-                  client: widget.client,
-                  session: widget.sessionId,
-                  id: a.id,
-                  version: a.version,
-                  title: a.title,
-                  kind: a.kind,
-                  caption: a.caption,
-                ),
+          child: PhoneBubbleWidth(
+            child: a.newest && artifactShowsInline(a.kind, a.display)
+                ? ArtifactInline(
+                    key: ValueKey('artifact-inline-${a.id}-${a.version}'),
+                    client: widget.client,
+                    session: widget.sessionId,
+                    id: a.id,
+                    version: a.version,
+                    title: a.title,
+                    kind: a.kind,
+                    caption: a.caption,
+                  )
+                : ArtifactRow(
+                    client: widget.client,
+                    session: widget.sessionId,
+                    id: a.id,
+                    version: a.version,
+                    title: a.title,
+                    kind: a.kind,
+                    caption: a.caption,
+                  ),
+          ),
         );
       case QuestionRecordItem(:final event, :final answer):
         return _QuestionRecord(event, answer: answer);

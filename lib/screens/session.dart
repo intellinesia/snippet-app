@@ -4,6 +4,7 @@ import '../quiet.dart' show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredL
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu;
 import 'artifacts_screen.dart' show openArtifactsList;
+import '../chat/chat_style.dart' show PhoneBubbleWidth;
 import '../chat/state_card.dart';
 import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';

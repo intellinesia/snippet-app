@@ -234,21 +234,25 @@ Widget _artifactCard(
   if (id.isEmpty) {
     final path = (artifact['path'] ?? artifact['url'] ?? '').toString().trim();
     if (path.isNotEmpty) {
-      return PresentedFileCard(
-        client: client,
-        path: path,
-        caption: title,
+      return PhoneBubbleWidth(
+        child: PresentedFileCard(
+          client: client,
+          path: path,
+          caption: title,
+        ),
       );
     }
   }
-  return ArtifactRow(
-    client: client,
-    session: session,
-    id: id,
-    version: version,
-    title: title,
-    kind: kind.isEmpty ? 'file' : kind,
-    caption: caption,
+  return PhoneBubbleWidth(
+    child: ArtifactRow(
+      client: client,
+      session: session,
+      id: id,
+      version: version,
+      title: title,
+      kind: kind.isEmpty ? 'file' : kind,
+      caption: caption,
+    ),
   );
 }
 
