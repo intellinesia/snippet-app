@@ -233,6 +233,17 @@ class DaemonClient {
           Duration timeout = _timeout}) =>
       _http.delete(uri, headers: headers, body: body).timeout(timeout);
 
+  /// A link's preview as the machine keeps it (fetched there once). Null
+  /// when the machine has no preview route yet.
+  Future<Map<String, dynamic>?> linkPreview(String url) async {
+    final r = await _get(_uri('/link-preview', {'url': url}),
+        timeout: const Duration(seconds: 25));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw _err('link preview', r);
+    final j = jsonDecode(r.body);
+    return j is Map<String, dynamic> ? j : null;
+  }
+
   Future<bool> health({Duration timeout = const Duration(seconds: 2)}) async {
     try {
       final r = await _get(_uri('/health'), timeout: timeout);

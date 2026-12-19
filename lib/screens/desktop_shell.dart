@@ -4,6 +4,7 @@ import 'dart:async';
 import '../desk_attention.dart';
 import '../needs_you_popover.dart';
 import 'agent_attention_navigation.dart';
+import '../chat/link_preview.dart' show linkPreviewClient;
 import '../chat/chat_header_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1338,6 +1339,7 @@ class _DesktopShellState extends State<DesktopShell>
       // `_syncGlobalShellTabs` -> setState, and calling setState during setState
       // throws. Global shells are per-machine, so they reconnect here.
       _shells.setClient(_client);
+      linkPreviewClient = _client;
       _connectEventsWatch();
     }
     final notificationId = m['notification_id'] as String?;
@@ -1389,6 +1391,7 @@ class _DesktopShellState extends State<DesktopShell>
     // `/shells` connection, so a shell created from the sidebar was an optimistic
     // local row with no pty behind it — a black pane with only a caret.
     _shells.setClient(_client);
+    linkPreviewClient = _client;
     await _restoreTabs(items);
     _ensurePinnedLead();
     _startOnChats();
@@ -1677,6 +1680,7 @@ class _DesktopShellState extends State<DesktopShell>
     if (client != null) _seedCachedHomeSessions(client);
     // See `_onInboundShare`: must follow the setState block.
     _shells.setClient(_client);
+    linkPreviewClient = _client;
     _ensurePinnedLead();
     _startOnChats();
     _connectEventsWatch();
