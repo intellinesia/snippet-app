@@ -64,7 +64,7 @@ int shellNeedsYouCount(
   }
   var count = waiting.length;
   for (final a in agents) {
-    if (a.needsYou > 0 && !waitingOwners.contains(a.id)) count++;
+    if (a.needsYouCount > 0 && !waitingOwners.contains(a.id)) count++;
   }
   return count;
 }

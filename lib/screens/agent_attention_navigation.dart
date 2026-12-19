@@ -18,7 +18,7 @@ Future<void> openAgentAttentionList(
   required void Function(SessionInfo)? onSession,
   required VoidCallback onFallback,
 }) async {
-  final items = agent.needsYouItems ?? const <AgentAttentionItem>[];
+  final items = agent.externalAttention ?? const <AgentAttentionItem>[];
   if (items.isEmpty) {
     onFallback();
     return;

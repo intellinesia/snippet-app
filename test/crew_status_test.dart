@@ -78,6 +78,35 @@ void main() {
     expect(pending.single.agent.nextAttention?.eventId, 'question-2');
   });
 
+  test('chat questions do not put an agent in Needs you', () {
+    const ask = {
+      'kind': 'desk_question',
+      'event_id': 'ask',
+      'thread_id': 'direct:agent:a|human:local',
+    };
+    CoordinationAgent withAttention(List<Map<String, String>> items) =>
+        CoordinationAgent.fromJson({
+          'id': 'a',
+          'needs_you': items.length,
+          'needs_you_items': items,
+        });
+    final quiet = withAttention([ask]);
+    expect(deriveCrew([quiet], const []).single.state, CrewState.standingBy);
+    expect(quiet.needsYouCount, 0);
+    expect(quiet.nextAttention, isNull);
+    expect(quiet.questionsIn(ask['thread_id']!).single.eventId, 'ask');
+    expect(quiet.questionsIn('another-chat'), isEmpty);
+
+    final mixed = withAttention([
+      ask,
+      {'kind': 'task_review', 'task_id': 'review-me'},
+      {'kind': 'approval', 'session_id': 'approve-me'},
+    ]);
+    expect(deriveCrew([mixed], const []).single.state, CrewState.needsYou);
+    expect(mixed.needsYouCount, 2);
+    expect(mixed.nextAttention?.taskId, 'review-me');
+  });
+
   test('status is derived from sessions only', () {
     final crew = deriveCrew([
       a('r'),
