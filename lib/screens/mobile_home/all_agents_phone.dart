@@ -192,15 +192,11 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
               final members = g.members.length;
               final active =
                   g.members.where((m) => workingIds.contains(m.id)).length;
-              final at = groupActivityAt(g);
               final roster =
                   '$members ${members == 1 ? 'member' : 'members'}, $active active';
               return MkRow(
                 title: g.title.isEmpty ? 'Group' : g.title,
                 leading: groupMark(40, radius: 14),
-                time: at == null
-                    ? null
-                    : relativeTime(at.millisecondsSinceEpoch ~/ 1000),
                 subtitle: (g.preview ?? '').isEmpty ? roster : g.preview,
                 divider: i < shownGroups.length - 1,
                 onTap: () =>
