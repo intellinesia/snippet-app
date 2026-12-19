@@ -252,13 +252,19 @@ class SentAttachmentMedia extends StatelessWidget {
           : (transcripts.isEmpty
               ? Text('Transcribing…', style: TS.meta())
               : null);
+      // One card per note: the phone draws it here around a bare player;
+      // the desktop player is its own bordered card.
       add(Container(
-        constraints: BoxConstraints(maxWidth: kMobile ? 272 : 340),
-        padding: EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.of(10)),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(kMobile ? 16 : R.card),
-        ),
+        constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
+        padding: kMobile
+            ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8)
+            : EdgeInsets.zero,
+        decoration: kMobile
+            ? BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(16),
+              )
+            : null,
         child:
             VoiceNote(client: client, path: audio[i], transcript: transcript),
       ));
@@ -949,29 +955,13 @@ class _VoiceNoteState extends State<VoiceNote> {
 
   Future<void> _seekTo(double fraction) => _pb.seek(_src, fraction);
 
-  static String _clock(Duration d) {
-    final s = d.inSeconds.clamp(0, 359999);
-    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
-  }
-
   Widget _mobile(double progress) {
-    final active = _playing || _position > Duration.zero;
-    final time = _error ??
-        (_duration == Duration.zero
-            ? (active ? _clock(_position) : '')
-            : active && _position > Duration.zero
-                ? '${_clock(_position)} / ${_clock(_duration)}'
-                : _clock(_duration));
-    return Container(
+    // One surface: the note's own card holds the button and the wave, with
+    // no inner box and no duration.
+    return SizedBox(
       width: double.infinity,
-      height: 56,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      height: 44,
       child: Row(children: [
-        const SizedBox(width: 8),
         Semantics(
           button: true,
           label: _playing ? 'Pause voice note' : 'Play voice note',
@@ -1036,22 +1026,7 @@ class _VoiceNoteState extends State<VoiceNote> {
               );
             }),
           ),
-          const SizedBox(width: 8),
-          // The hidden 0:00 holds the slot so a late duration does not reflow the wave.
-          Stack(alignment: Alignment.centerRight, children: [
-            ExcludeSemantics(
-              child: Visibility.maintain(
-                visible: false,
-                child: Text('0:00',
-                    maxLines: 1,
-                    style: sans(13, tabular: true, color: AppColors.fg2)),
-              ),
-            ),
-            Text(time,
-                maxLines: 1,
-                style: sans(13, tabular: true, color: AppColors.fg2)),
-          ]),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
         ],
       ]),
     );
@@ -1063,7 +1038,6 @@ class _VoiceNoteState extends State<VoiceNote> {
     final progress =
         total <= 0 ? 0.0 : (_position.inMilliseconds / total).clamp(0.0, 1.0);
     if (!kMobile) {
-      final active = _playing || _position > Duration.zero;
       final state = _error != null
           ? DesktopVoiceNoteState.failed
           : _loading
@@ -1073,15 +1047,11 @@ class _VoiceNoteState extends State<VoiceNote> {
                   : _position > Duration.zero
                       ? DesktopVoiceNoteState.paused
                       : DesktopVoiceNoteState.idle;
-      final duration = _duration == Duration.zero
-          ? (active ? _clock(_position) : '')
-          : _clock(active ? _position : _duration);
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DesktopVoiceNoteRow(
-            durationLabel: duration,
             state: state,
             progress: progress,
             seed: (widget.url ?? widget.path).hashCode,

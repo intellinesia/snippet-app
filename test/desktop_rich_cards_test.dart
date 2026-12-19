@@ -46,7 +46,7 @@ void main() {
       const DesktopFileChip(
           icon: 'file-text', name: 'report.pdf', sizeLabel: '1.2 MB'),
       const SizedBox(height: 8),
-      const DesktopVoiceNoteRow(durationLabel: '0:12'),
+      const DesktopVoiceNoteRow(),
       const SizedBox(height: 8),
       DesktopRichButton('Open', onTap: () {}),
     ])));
@@ -60,20 +60,13 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  desktopTestWidgets(
-      'voice row shows no duration placeholder and keeps its width', (t) async {
+  desktopTestWidgets('voice row shows no duration', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(900, 700);
     await t.pumpWidget(_shell(const Align(
-        alignment: Alignment.centerLeft,
-        child: DesktopVoiceNoteRow(durationLabel: ''))));
-    final before = t.getSize(find.byType(DesktopVoiceNoteRow)).width;
-    expect(find.text('--:--'), findsNothing);
-    await t.pumpWidget(_shell(const Align(
-        alignment: Alignment.centerLeft,
-        child: DesktopVoiceNoteRow(durationLabel: '0:12'))));
-    expect(t.getSize(find.byType(DesktopVoiceNoteRow)).width, before);
+        alignment: Alignment.centerLeft, child: DesktopVoiceNoteRow())));
+    expect(find.textContaining(RegExp(r'\d:\d\d')), findsNothing);
     expect(t.takeException(), isNull);
   });
 
