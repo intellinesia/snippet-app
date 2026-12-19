@@ -60,6 +60,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/art/
     - assets/providers/
     - assets/avatars/
     - assets/avatars/eyes/

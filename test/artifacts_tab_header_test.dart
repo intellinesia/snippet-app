@@ -33,7 +33,7 @@ void main() {
         (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
-    await tester.tap(find.text('Artifacts').hitTestable().first);
+    await tester.tap(find.byKey(const ValueKey('sidebar-nav-artifacts')));
     await settle(tester);
 
     final docs = find.byKey(const ValueKey('artifacts-kind-document'));

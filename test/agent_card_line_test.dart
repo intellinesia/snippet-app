@@ -217,8 +217,8 @@ void main() {
     // MAC-2 M3: plate inset 6; the avatar stays on the 16 pt edge.
     expect(row.left, 6);
     final avatar = t.getRect(find.byKey(const ValueKey('test-avatar')));
-    expect(avatar.width, 28);
-    expect(avatar.height, 28);
+    expect(avatar.width, 30);
+    expect(avatar.height, 30);
     expect(avatar.left - row.left, 10);
     expect(avatar.top - row.top, 7);
     final status = t.getRect(find.text('Running visual QA'));
