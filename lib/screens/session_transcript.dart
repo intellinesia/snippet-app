@@ -83,9 +83,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             BoardMessageCard(message: parsed as BoardMessage),
           EnvelopeKind.direct ||
           EnvelopeKind.coordinationReply =>
-            DirectMessageCard(message: parsed as DirectMessage),
-          EnvelopeKind.group =>
-            GroupMessageCard(message: parsed as GroupMessage),
+            DirectMessageCard(
+                message: parsed as DirectMessage, client: widget.client),
+          EnvelopeKind.group => GroupMessageCard(
+              message: parsed as GroupMessage, client: widget.client),
           EnvelopeKind.watch =>
             WatchEnvelopeCard(watch: parsed as WatchEnvelope),
           EnvelopeKind.wakeNote => WakeNoteCard(note: parsed as String),
@@ -176,6 +177,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case AgentMessageItem m:
         ensureAgentNames(widget.client);
         return AgentMessageCard(
+          client: widget.client,
           agentId: m.agentId,
           body: m.body,
           outbound: m.outbound,

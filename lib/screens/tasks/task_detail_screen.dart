@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../media_views.dart' show SentAttachmentMedia;
+import '../../composer/composer_attachments.dart';
+import '../../desktop_pick.dart' show PickedLocalFile;
+import '../../composer/composer_card.dart' show ComposerIconButton;
 import '../../swr.dart';
 import '../../coordination/coordination_thread_state.dart';
 import '../../glass.dart';
@@ -53,9 +56,11 @@ class TaskDetailScreen extends StatefulWidget {
     this.pane = false,
     this.position,
     this.onStep,
+    @visibleForTesting this.pickFiles,
   });
 
   final DaemonClient client;
+  final Future<List<PickedLocalFile>> Function()? pickFiles;
   final String taskId;
   final VoidCallback? onClose;
   final bool embedded;
@@ -83,6 +88,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   CoordinationThreadState? room;
   final _composer = TextEditingController();
+  bool _postingNote = false;
+  late final ComposerAttachmentController _attachments =
+      ComposerAttachmentController(
+    client: widget.client,
+    onToast: (msg, {bool danger = false}) {
+      if (mounted) toast(context, msg, danger: danger);
+    },
+    pickFilesOverride: widget.pickFiles,
+  )..addListener(_onAttachments);
+
+  void _onAttachments() {
+    if (mounted) setState(() {});
+  }
+
   List<TaskTurn> turns = const [];
   List<BoardEntry> log = const [];
   bool logExpanded = false;
@@ -108,6 +127,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     room?.removeListener(_onRoomChanged);
     room?.dispose();
     _composer.dispose();
+    _attachments.dispose();
     _crewDebounce?.cancel();
     _crewLive?.dispose();
     super.dispose();
@@ -720,23 +740,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Future<void> _send() async {
     final text = _composer.text.trim();
     final room = this.room;
-    if (text.isEmpty || room == null) return;
-    _composer.clear();
+    if (_postingNote || room == null ||
+        (text.isEmpty && _attachments.isEmpty)) return;
+    if (_attachments.isUploading) {
+      toast(context, 'Please wait for attachments to upload');
+      return;
+    }
+    final body = _attachments.bodyWith(text);
+    final files = _attachments.outgoing();
+    // Keep the draft intact until it is accepted. A second submit must not
+    // clear or restore attachments from the first outstanding send.
+    setState(() => _postingNote = true);
     final to = addressee;
     final sent = await room.send(
       to: to == null ? const [] : [to],
       actorKind: 'human',
       actorId: 'local',
-      body: text,
+      body: body,
+      attachments: files,
       // Stable per attempt so a retried send cannot double-post.
       idempotencyKey:
           'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}',
     );
     if (!mounted) return;
+    setState(() => _postingNote = false);
     if (sent == null) {
-      _composer.text = text;
       if (room.error != null) toast(context, room.error!, danger: true);
     } else {
+      _composer.clear();
+      _attachments.clear();
       setState(() => addressee = null);
     }
   }
@@ -2566,12 +2598,38 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ];
   }
 
+  Widget _attachButton() => Builder(
+        builder: (anchor) => ComposerIconButton('plus',
+            tooltip: 'Attach',
+            target: kMobile ? 36 : 26,
+            onTap: () {
+              if (!_postingNote) {
+                unawaited(_attachments.pickFromSheet(context, anchor: anchor));
+              }
+            }),
+      );
+
+  // The picked file sits above the input, as in the chat composers.
+  Widget _withAttachmentBar(Widget row) => _attachments.isEmpty
+      ? row
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+              IgnorePointer(
+                ignoring: _postingNote,
+                child: _attachments.buildBar(context,
+                    onInsertText: (t) => appendToInput(_composer, t)),
+              ),
+              row,
+            ]);
+
   Widget _composerBar({double? side}) => kMobile
       ? SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(S.s12, S.s4, S.s12, S.of(10)),
             child: Container(
-              padding: EdgeInsets.fromLTRB(S.of(18), S.s4, S.s6, S.s4),
+              padding: EdgeInsets.fromLTRB(S.s6, S.s4, S.s6, S.s4),
               decoration: BoxDecoration(
                 color: AppColors.surface1,
                 borderRadius: BorderRadius.circular(R.of(26)),
@@ -2581,10 +2639,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       spreadRadius: 1),
                 ],
               ),
-              child: Row(children: [
+              child: _withAttachmentBar(Row(children: [
+                _attachButton(),
                 Expanded(
                   child: TextField(
                     controller: _composer,
+                    readOnly: _postingNote,
                     minLines: 1,
                     maxLines: 4,
                     onSubmitted: (_) => _send(),
@@ -2598,7 +2658,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   ),
                 ),
                 TapDetector(
-                  onTap: (room?.sending ?? false) ? null : _send,
+                  onTap: _postingNote ? null : _send,
                   child: Container(
                     width: 36,
                     height: 36,
@@ -2609,7 +2669,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         size: 16, color: AppColors.accentFg),
                   ),
                 ),
-              ]),
+              ])),
             ),
           ),
         )
@@ -2625,10 +2685,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 borderRadius: BorderRadius.circular(R.card),
                 border: Border.all(color: Grouped.cardBorder),
               ),
-              child: Row(children: [
+              child: _withAttachmentBar(Row(children: [
+                _attachButton(),
                 Expanded(
                   child: TextField(
                     controller: _composer,
+                    readOnly: _postingNote,
                     minLines: 1,
                     maxLines: 4,
                     onSubmitted: (_) => _send(),
@@ -2644,7 +2706,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
                 SizedBox(width: S.s6),
                 TapDetector(
-                  onTap: (room?.sending ?? false) ? null : _send,
+                  onTap: _postingNote ? null : _send,
                   child: Container(
                     width: 26,
                     height: 26,
@@ -2655,7 +2717,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         size: 13, color: AppColors.accentFg),
                   ),
                 ),
-              ]),
+              ])),
             ),
           ),
         );
