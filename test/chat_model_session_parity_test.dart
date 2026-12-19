@@ -232,7 +232,8 @@ void main() {
     for (final phone in [true, false]) {
       final view = classifySession(
           events, SessionCtx(sessionId: 'worker', phone: phone));
-      for (final i in view.items) {
+      // Stops that are the newest thing sit above the composer.
+      for (final i in [...view.items, ...view.above]) {
         types.add(i.runtimeType);
         if (i is EnvelopeItem) envelopes.add(i.kind);
         if (i is NoticeItem) notices.add(i.kind);
@@ -243,9 +244,9 @@ void main() {
         containsAll(<Type>[
           QuietWakesItem, SpeakItem, SharedArtifactItem, ToolRunItem, //
           EnvelopeItem, AmbientTurnItem, UserTurnItem, DayItem,
-          // ErrorRunItem: the fixture's errors were got past, so they hide.
+          // ErrorRunItem, LimitItem: the fixture got past them, so they hide.
           AgentReplyItem, LaneThreadItem, AgentMessageItem,
-          SignalItem, LimitItem, NoticeItem, SystemLineItem, TurnChangesItem,
+          SignalItem, NoticeItem, SystemLineItem, TurnChangesItem,
           PresentedFilesItem, ArtifactItem, QuestionRecordItem,
         ]));
     expect(

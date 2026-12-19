@@ -506,13 +506,55 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         : 'agent-message-$i-${ev['thread']}';
     items.add(AgentEventItem(key, i, ev));
   }
+  // A stop that is the newest thing in the chat sits above the composer;
+  // once the agent or the user moves on it leaves the chat entirely.
+  final above = <TranscriptItem>[];
+  items.removeWhere((i) {
+    switch (i) {
+      case ErrorRunItem e:
+        if (e.latest) above.add(e);
+        return true;
+      case LimitItem l:
+        if (!l.settled && !chatMovedOn(events, l.index)) above.add(l);
+        return true;
+      case NoticeItem n
+          when n.kind == NoticeKind.restart ||
+              n.kind == NoticeKind.limit ||
+              n.kind == NoticeKind.invalidCall:
+        if (!chatMovedOn(events, n.index)) above.add(n);
+        return true;
+      case SystemLineItem l when l.step == 'runtime_reseeded':
+        if (!chatMovedOn(events, l.index)) above.add(l);
+        return true;
+      default:
+        return false;
+    }
+  });
+  // Only the newest stop: it says where things stand now.
+  if (above.length > 1) above.removeRange(0, above.length - 1);
   return SessionView(
       items: items,
       liveRun: liveRun,
       finishedRuns: finishedRuns,
       dock: dock,
+      above: above,
       pendingWake: pendingWakeOf(events),
       limitWait: limitWaitOf(events));
+}
+
+/// Someone spoke or acted after [idx]: the agent replied or called a tool,
+/// or the user wrote. A provider's own limit line is not the agent moving on.
+bool chatMovedOn(List<Map<String, dynamic>> events, int idx) {
+  for (var j = idx + 1; j < events.length; j++) {
+    final e = events[j];
+    switch (_s(e['kind'])) {
+      case 'assistant_text':
+        if (!isProviderLimitLine(_s(e['text']))) return true;
+      case 'tool_call' || 'user_input' || 'steer':
+        return true;
+    }
+  }
+  return false;
 }
 
 /// The agent replied or called a tool after [idx].

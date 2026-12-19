@@ -98,25 +98,38 @@ void main() {
       expect(resumed.limitWait, isNull);
     });
 
-    test('a bad call, a restart or an error the agent got past hides', () {
+    test('a stop that is the newest thing sits above the composer', () {
       final bad = {
         'kind': 'invalid_tool_call',
         'tool_name': 'x',
         'error': 'no'
       };
       final err = {'kind': 'model_error', 'message': 'overloaded'};
+      final restart = {
+        'kind': 'system_decision',
+        'step': 'restart',
+        'reasoning': 'Snippet restarted while this turn was running.'
+      };
+      SessionView v(List<Map<String, dynamic>> ev) =>
+          classifySession(ev, const SessionCtx(sessionId: 'w', phone: true));
+      for (final stop in [bad, err, restart]) {
+        final now = v([_events().first, stop]);
+        expect(now.above, hasLength(1), reason: '${stop['kind']}');
+        expect(now.items.whereType<NoticeItem>(), isEmpty);
+        expect(now.items.whereType<ErrorRunItem>(), isEmpty);
+        for (final next in [
+          {'kind': 'assistant_text', 'text': 'Done.'},
+          {'kind': 'user_input', 'text': 'go on'},
+        ]) {
+          final past = v([_events().first, stop, next]);
+          expect(past.above, isEmpty, reason: '${stop['kind']}');
+          expect(past.items.whereType<NoticeItem>(), isEmpty);
+          expect(past.items.whereType<ErrorRunItem>(), isEmpty);
+        }
+      }
+      // Two stops in a row: only the newest says where things stand.
       expect(
-          items([_events().first, bad]).whereType<NoticeItem>(), hasLength(1));
-      expect(items([_events().first, err]).whereType<ErrorRunItem>(),
-          hasLength(1));
-      final past = items([
-        _events().first,
-        bad,
-        err,
-        {'kind': 'assistant_text', 'text': 'Done.'}
-      ]);
-      expect(past.whereType<NoticeItem>(), isEmpty);
-      expect(past.whereType<ErrorRunItem>(), isEmpty);
+          v([_events().first, err, restart]).above.single, isA<NoticeItem>());
     });
   });
 

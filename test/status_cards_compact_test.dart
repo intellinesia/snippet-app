@@ -9,10 +9,10 @@ import 'package:snippet/theme.dart';
 
 const _line = "You've hit your 5-hour limit · resets 1:30pm (UTC)";
 
+SessionView _view(List<Map<String, dynamic>> events) => classifySession(events,
+    const SessionCtx(sessionId: 's', phone: true, sessionRunning: false));
 List<TranscriptItem> _items(List<Map<String, dynamic>> events) =>
-    classifySession(events,
-            const SessionCtx(sessionId: 's', phone: true, sessionRunning: false))
-        .items;
+    _view(events).items;
 
 /// Limit chatter folds into one line, and the state cards stay compact.
 void main() {
@@ -31,31 +31,44 @@ void main() {
     expect(items.whereType<SignalItem>(), hasLength(1));
   });
 
-  test('a lone provider limit line is one quiet note, not two replies', () {
-    final items = _items([
+  test('a lone provider limit line is one note above the composer', () {
+    final view = _view([
       {'kind': 'user_input', 'text': 'go'},
       {'kind': 'assistant_text', 'text': _line},
       {'kind': 'assistant_text', 'text': _line},
     ]);
-    expect(items.whereType<AgentReplyItem>(), isEmpty);
-    final notes = items.whereType<NoticeItem>().toList();
+    expect(view.items.whereType<AgentReplyItem>(), isEmpty);
+    expect(view.items.whereType<NoticeItem>(), isEmpty);
+    final notes = view.above.whereType<NoticeItem>().toList();
     expect(notes, hasLength(1));
     expect(notes.single.kind, NoticeKind.limit);
   });
 
-  test('a limit card that was not switched away from still shows', () {
-    final items = _items([
+  test('an open limit card sits above the composer, and a wait replaces it',
+      () {
+    final open = _view([
+      {'kind': 'user_input', 'text': 'go'},
+      {'kind': 'limit_reached', 'profile': 'opus', 'resets_at': 0},
+    ]);
+    expect(open.items.whereType<LimitItem>(), isEmpty);
+    expect(open.above.whereType<LimitItem>(), hasLength(1));
+    final waiting = _view([
       {'kind': 'user_input', 'text': 'go'},
       {'kind': 'limit_reached', 'profile': 'opus', 'resets_at': 0},
       {'kind': 'limit_wait', 'profile': 'opus', 'resets_at': 0},
     ]);
-    expect(items.whereType<LimitItem>(), hasLength(1));
+    expect(waiting.above, isEmpty);
+    expect(waiting.items.whereType<LimitItem>(), isEmpty);
+    expect(waiting.limitWait?.profile, 'opus');
   });
 
   test('ordinary replies that mention a limit stay replies', () {
     final items = _items([
       {'kind': 'user_input', 'text': 'go'},
-      {'kind': 'assistant_text', 'text': 'The rate limit on that API is 60 a minute.'},
+      {
+        'kind': 'assistant_text',
+        'text': 'The rate limit on that API is 60 a minute.'
+      },
     ]);
     expect(items.whereType<AgentReplyItem>(), hasLength(1));
   });

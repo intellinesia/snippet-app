@@ -342,7 +342,30 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       valueListenable: _viewFeed,
       builder: (context, view, _) {
         final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final lines = <Widget>[];
+        final lines = <Widget>[
+          // A stop that is the newest thing in the chat: a limit, an error,
+          // a restart. It leaves once anyone moves on.
+          for (final item in view.above)
+            KeyedSubtree(
+              key: ValueKey('above-${item.key}'),
+              child: switch (item) {
+                // Lines that ask nothing read as the same quiet line as a
+                // pending wake-up; cards keep their actions.
+                NoticeItem(:final text, :final kind, error: false) =>
+                  kind == NoticeKind.restart
+                      ? const ComposerWaitLine(
+                          icon: 'refresh',
+                          text: 'Restarted mid-turn. Your next message picks it up')
+                      : ComposerWaitLine(icon: 'alert-circle', text: text),
+                SystemLineItem() => const ComposerWaitLine(
+                    icon: 'play', text: 'Resumed in a fresh conversation'),
+                _ => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: _transcriptRow(item, const []),
+                  ),
+              },
+            ),
+        ];
         final limit = view.limitWait;
         if (limit != null) {
           final who = prettyProfile(limit.profile);
@@ -363,7 +386,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             text: at > now
                 ? 'Wake-up pending at ${limitLabel(at)}'
                 : 'Wake-up pending',
-            detail: wake?.note,
           ));
         }
         return AnimatedSize(

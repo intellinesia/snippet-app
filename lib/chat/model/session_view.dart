@@ -35,10 +35,16 @@ class SessionView {
     this.liveRun,
     this.finishedRuns = const [],
     this.dock,
+    this.above = const [],
     this.pendingWake,
     this.limitWait,
   });
   final List<TranscriptItem> items;
+
+  /// A stop that is the newest thing in the chat (a limit, an error, a
+  /// restart): shown above the composer, not in [items], until someone
+  /// moves on, and then not at all.
+  final List<TranscriptItem> above;
 
   /// A wake the agent set itself that has not fired yet. Shown above the
   /// composer while it waits, never as a row.
