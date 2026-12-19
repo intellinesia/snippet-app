@@ -142,7 +142,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final file = File('${dir.path}/$name');
     await file.writeAsBytes(bytes);
     if (mounted) {
-      setState(() => _files.add(PickedLocalFile(name: name, path: file.path)));
+      setState(() => _files.add(
+            PickedLocalFile(name: name, path: file.path, voiceNote: true),
+          ));
     }
   }
 
@@ -861,7 +863,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
             child: Text(
                 _input.text.trim().isNotEmpty
                     ? _input.text.trim()
-                    : _files.any((f) => f.name.startsWith('voice-'))
+                    : _files.any((f) => f.voiceNote)
                         ? 'Voice note'
                         : _files.map((f) => f.name).join(', '),
                 style: sans(15, height: 1.35, color: AppColors.fg1)),

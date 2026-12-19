@@ -239,8 +239,10 @@ class DesktopVoiceNoteRow extends StatelessWidget {
     this.onToggle,
     this.onSeek,
     this.onRetry,
+    this.recorded = true,
   });
 
+  final bool recorded;
   final DesktopVoiceNoteState state;
   final double progress;
   final int seed;
@@ -267,7 +269,7 @@ class DesktopVoiceNoteRow extends StatelessWidget {
         children: [
           Semantics(
             button: true,
-            label: playing ? 'Pause voice note' : 'Play voice note',
+            label: '${playing ? 'Pause' : 'Play'} ${recorded ? 'voice note' : 'audio'}',
             child: Material(
               color: AppColors.surface2,
               shape: const CircleBorder(),

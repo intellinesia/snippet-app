@@ -149,7 +149,8 @@ class SentAttachment {
   final MediaKind kind;
   final String? name;
   final int? size;
-  const SentAttachment(this.path, this.kind, {this.name, this.size});
+  final bool voiceNote;
+  const SentAttachment(this.path, this.kind, {this.name, this.size, this.voiceNote = false});
 
   factory SentAttachment.of(MessageAttachment a) {
     final byPath = mediaKindOf(a.path);
@@ -164,6 +165,7 @@ class SentAttachment {
       },
       name: a.name,
       size: a.size,
+      voiceNote: a.voiceNote,
     );
   }
 }
@@ -209,7 +211,7 @@ class SentAttachmentMedia extends StatelessWidget {
     ];
     final audio = [
       for (final a in items)
-        if (a.kind == MediaKind.audio) a.path
+        if (a.kind == MediaKind.audio) a
     ];
     final files = [
       for (final a in items)
@@ -246,12 +248,17 @@ class SentAttachmentMedia extends StatelessWidget {
         ),
       ));
     }
-    for (var i = 0; i < audio.length; i++) {
-      final transcript = i < transcripts.length
-          ? AudioTranscriptCard(items: [transcripts[i]])
-          : (transcripts.isEmpty
-              ? Text('Transcribing…', style: TS.meta())
-              : null);
+    for (final clip in audio) {
+      // A transcript belongs to its source, not the position of the card.
+      // Older unavailable markers omit a path and are unambiguous only when
+      // the message carries one clip.
+      final matched = transcripts
+          .where((t) => t.sourcePath == clip.path ||
+              (audio.length == 1 && t.unavailable && t.sourcePath == null))
+          .toList();
+      final transcript = matched.isEmpty
+          ? Text('No transcript available', style: TS.meta())
+          : AudioTranscriptCard(items: matched);
       // One card per note: the phone draws it here around a bare player;
       // the desktop player is its own bordered card.
       add(Container(
@@ -265,8 +272,12 @@ class SentAttachmentMedia extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               )
             : null,
-        child:
-            VoiceNote(client: client, path: audio[i], transcript: transcript),
+        child: VoiceNote(
+          client: client,
+          path: clip.path,
+          recorded: clip.voiceNote,
+          transcript: transcript,
+        ),
       ));
     }
     return Column(
@@ -835,6 +846,7 @@ class VoiceNote extends StatefulWidget {
 
   /// Text colour of the bubble it sits in; controls and wave follow it.
   final Color? ink;
+  final bool recorded;
   const VoiceNote(
       {super.key,
       required this.client,
@@ -842,6 +854,7 @@ class VoiceNote extends StatefulWidget {
       this.url,
       this.duration,
       this.transcript,
+      this.recorded = true,
       this.ink});
 
   @override
@@ -933,7 +946,7 @@ class _VoiceNoteState extends State<VoiceNote> {
   }
 
   String? get _error =>
-      _pb.failed == _src ? "Couldn't play this voice note" : null;
+      _pb.failed == _src ? "Couldn't play this ${widget.recorded ? 'voice note' : 'audio file'}" : null;
 
   void _changed() {
     if (mounted) setState(() {});
@@ -964,7 +977,7 @@ class _VoiceNoteState extends State<VoiceNote> {
       child: Row(children: [
         Semantics(
           button: true,
-          label: _playing ? 'Pause voice note' : 'Play voice note',
+          label: '${_playing ? 'Pause' : 'Play'} ${widget.recorded ? 'voice note' : 'audio'}',
           child: Material(
             color: AppColors.surface3,
             borderRadius: BorderRadius.circular(22),
@@ -990,7 +1003,7 @@ class _VoiceNoteState extends State<VoiceNote> {
         const SizedBox(width: 8),
         if (_error != null) ...[
           Expanded(
-            child: Text('Could not play voice note',
+            child: Text(widget.recorded ? 'Could not play voice note' : 'Could not play audio',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: sans(13, color: AppColors.fg2)),
@@ -1052,6 +1065,7 @@ class _VoiceNoteState extends State<VoiceNote> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DesktopVoiceNoteRow(
+            recorded: widget.recorded,
             state: state,
             progress: progress,
             seed: (widget.url ?? widget.path).hashCode,

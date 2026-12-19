@@ -1041,9 +1041,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     });
   }
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments
-      .ingest([(name: name, localPath: null, readBytes: () async => bytes)],
-          upload: _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
 
   Future<void> _send() async {
     if (_sending) return;

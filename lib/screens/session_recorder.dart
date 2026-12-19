@@ -80,7 +80,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   }
 
   Future<void> _attachVoiceTake(Uint8List bytes, String name) =>
-      _ingest([(name: name, localPath: null, readBytes: () async => bytes)]);
+      _ingest([(name: name, localPath: null, readBytes: () async => bytes)], voiceNote: true);
 
   Future<void> _pickDesktopPhoto() async {
     final path = await pickLocalImage();
@@ -261,7 +261,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
                 String? localPath,
                 Future<Uint8List> Function() readBytes
               })>
-          picked) async {
+          picked, {bool voiceNote = false}) async {
     if (picked.isEmpty) return;
     _makeRoomForOne(many: picked.length > 1);
     picked = picked.take(1).toList();
@@ -270,6 +270,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
             name: p.name,
             isImage: _isImageName(p.name),
             isAudio: isAudioAttachmentPath(p.name),
+            voiceNote: voiceNote,
             localPath: p.localPath))
         .toList();
     if (entries.isEmpty) return;
@@ -344,7 +345,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
             localPath: share.paths[i],
             readBytes: () => File(share.paths[i]).readAsBytes(),
           ),
-      ]);
+      ], voiceNote: share.recordedPaths.contains(share.paths.first));
     }
     if (share.send) {
       for (var i = 0; i < 50 && mounted && _channel == null; i++) {

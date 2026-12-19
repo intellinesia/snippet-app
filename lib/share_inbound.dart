@@ -7,6 +7,8 @@ class SharedInbound {
   final String text;
   final List<String> paths;
   final List<String> names;
+  // Only in-app New Chat recordings use these paths, not OS share payloads.
+  final Set<String> recordedPaths;
   final bool send;
 
   const SharedInbound({
@@ -14,6 +16,7 @@ class SharedInbound {
     this.text = '',
     this.paths = const [],
     this.names = const [],
+    this.recordedPaths = const {},
     this.send = false,
   });
 

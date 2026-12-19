@@ -2379,9 +2379,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           ? SendFlightTarget(child: child)
           : child;
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments
-      .ingest([(name: name, localPath: null, readBytes: () async => bytes)],
-          upload: _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
 
   bool _canSend() =>
       (_input.text.trim().isNotEmpty ||

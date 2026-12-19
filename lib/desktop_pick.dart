@@ -8,7 +8,12 @@ import 'platform.dart';
 class PickedLocalFile {
   final String name;
   final String path;
-  const PickedLocalFile({required this.name, required this.path});
+  final bool voiceNote;
+  const PickedLocalFile({
+    required this.name,
+    required this.path,
+    this.voiceNote = false,
+  });
 
   Future<Uint8List> readAsBytes() => File(path).readAsBytes();
 }
