@@ -243,7 +243,8 @@ void main() {
         containsAll(<Type>[
           QuietWakesItem, SpeakItem, SharedArtifactItem, ToolRunItem, //
           EnvelopeItem, AmbientTurnItem, UserTurnItem, DayItem,
-          AgentReplyItem, LaneThreadItem, AgentMessageItem, ErrorRunItem,
+          // ErrorRunItem: the fixture's errors were got past, so they hide.
+          AgentReplyItem, LaneThreadItem, AgentMessageItem,
           SignalItem, LimitItem, NoticeItem, SystemLineItem, TurnChangesItem,
           PresentedFilesItem, ArtifactItem, QuestionRecordItem,
         ]));
@@ -254,12 +255,14 @@ void main() {
           EnvelopeKind.ambientResume, EnvelopeKind.routingNote,
           EnvelopeKind.ambientAlert, EnvelopeKind.ambientCheckIn,
           EnvelopeKind.ambientTurn,
+          // Housekeeping that means nothing once past: no row at all.
+          EnvelopeKind.wakeNote, EnvelopeKind.watch,
         }));
+    // The background voice notes, and a bad call or a restart the agent
+    // then got past, no longer take a row.
     expect(notices, {
-      NoticeKind.stalledMission, NoticeKind.ambientResume, //
-      NoticeKind.routing, NoticeKind.ambientAlert, NoticeKind.ambientCheckIn,
-      NoticeKind.voiceClassifier, NoticeKind.invalidCall, NoticeKind.restart,
-      NoticeKind.denied,
+      NoticeKind.stalledMission, NoticeKind.routing, //
+      NoticeKind.voiceClassifier, NoticeKind.denied,
     });
   });
 
@@ -285,8 +288,8 @@ void main() {
     expect(view.liveRun, isNull);
     final files = view.items.whereType<PresentedFilesItem>().single;
     expect(files.files.map((f) => f.path), ['/tmp/a.md', '/tmp/b.md']);
-    final errors = view.items.whereType<ErrorRunItem>().single;
-    expect((errors.count, errors.latest), (2, false));
+    // The model errors were got past, so they no longer take a row.
+    expect(view.items.whereType<ErrorRunItem>(), isEmpty);
 
     final running = classifySession(
         events,

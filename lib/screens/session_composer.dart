@@ -335,6 +335,47 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _steerQueuedAt(visible);
   }
 
+  /// A wake-up or limit wait that only matters while it lasts, shown above
+  /// the composer instead of as a transcript row.
+  Widget _waitLine() {
+    return ValueListenableBuilder<SessionView>(
+      valueListenable: _viewFeed,
+      builder: (context, view, _) {
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        final lines = <Widget>[];
+        final limit = view.limitWait;
+        if (limit != null) {
+          final who = prettyProfile(limit.profile);
+          lines.add(ComposerWaitLine(
+            key: const ValueKey('wait-limit'),
+            icon: 'timer',
+            text: limit.resetsAt > now
+                ? 'Waiting for $who to reset at ${limitLabel(limit.resetsAt)}'
+                : 'Waiting for $who to reset',
+          ));
+        }
+        final at = _me?.nextWakeAt ?? 0;
+        final wake = view.pendingWake;
+        if (wake != null || at > now) {
+          lines.add(ComposerWaitLine(
+            key: const ValueKey('wait-wake'),
+            icon: 'clock',
+            text: at > now
+                ? 'Wake-up pending at ${limitLabel(at)}'
+                : 'Wake-up pending',
+            detail: wake?.note,
+          ));
+        }
+        return AnimatedSize(
+          duration: Motion.base,
+          curve: Motion.enter,
+          alignment: Alignment.bottomCenter,
+          child: Column(mainAxisSize: MainAxisSize.min, children: lines),
+        );
+      },
+    );
+  }
+
   Widget _queuedCard() {
     final queue = _heldQueue;
     if (queue.isEmpty) return const SizedBox.shrink();
@@ -945,6 +986,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (_mentionQuery != null && !_isLead) _mentionList(),
         SlashMenuPopover(controller: _slash),
         if (top != null) top,
+        _waitLine(),
       ],
       attachments: () => _attachments.isNotEmpty ? _attachmentBar() : null,
       attach: _composerPlus(),
