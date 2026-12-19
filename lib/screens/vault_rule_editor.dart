@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../vault_rules.dart';
 import '../widgets.dart';
 import 'classifier_settings.dart';
+import 'vault_live_settings.dart';
 
 /// Shared by the inline desktop Vault pane and the pushed phone page.
 class VaultRuleEditor extends StatefulWidget {
@@ -14,12 +15,14 @@ class VaultRuleEditor extends StatefulWidget {
     required this.client,
     required this.name,
     this.onBack,
+    this.isCurrent,
   });
   final DaemonClient client;
   final String name;
 
   /// Present only when a standalone settings route owns the header.
   final VoidCallback? onBack;
+  final bool Function()? isCurrent;
   @override
   State<VaultRuleEditor> createState() => _VaultRuleEditorState();
 }
@@ -28,7 +31,8 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   VaultRuleDocument? _doc;
   bool _loaded = false, _busy = false, _missing = false, _stale = false;
   String? _error;
-  bool _editing = false, _preview = false;
+  bool _editing = false, _preview = false, _live = false;
+  int _generation = 0;
   int? _index;
   final _text = TextEditingController();
   bool _share = false;
@@ -43,14 +47,24 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   }
 
   @override
+  void didUpdateWidget(covariant VaultRuleEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.client, widget.client) ||
+        oldWidget.name != widget.name) _load();
+  }
+
+  @override
   void dispose() {
     _text.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final generation = ++_generation;
     setState(() {
       _loaded = false;
+      _live = false;
+      _busy = false;
       _stale = false;
       _editing = false;
       _preview = false;
@@ -59,7 +73,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     });
     try {
       final d = await widget.client.vaultRules(widget.name);
-      if (mounted) {
+      if (mounted && _generation == generation) {
         setState(() {
           _doc = d;
           _loaded = true;
@@ -67,7 +81,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && _generation == generation) {
         setState(() {
           _doc = null;
           _loaded = true;
@@ -100,6 +114,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   void _close() => setState(() {
         _editing = false;
         _preview = false;
+        _live = false;
         _error = null;
         _result = null;
       });
@@ -113,6 +128,8 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   }
 
   Future<void> _submit({bool remove = false}) async {
+    final generation = _generation;
+    if (!_rightMachine()) return;
     if (_busy || _stale || _doc == null) return;
     final d = _doc!, r = _text.text.trim();
     if (_editing && !remove && (r.isEmpty || r.runes.length > 320)) {
@@ -143,7 +160,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           _provider,
           shareRuleText: shareThisAttempt,
         );
-        if (mounted) {
+        if (mounted && _generation == generation) {
           setState(() {
             _result = v;
             _share = false;
@@ -164,7 +181,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           d.revision,
           next,
         );
-        if (mounted) {
+        if (mounted && _generation == generation) {
           setState(() {
             _doc = updated;
             _editing = false;
@@ -173,14 +190,14 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         }
       }
     } on VaultRuleConflict {
-      if (mounted) {
+      if (mounted && _generation == generation) {
         setState(() {
           _stale = true;
           _error = 'These rules changed. Reload before continuing.';
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && _generation == generation) {
         setState(
           () => _error = _preview
               ? 'No preview available. Nothing was approved.'
@@ -188,7 +205,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         );
       }
     } finally {
-      if (mounted) {
+      if (mounted && _generation == generation) {
         setState(() {
           _busy = false;
           _share = false;
@@ -197,17 +214,67 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     }
   }
 
-  String get _title => _preview
-      ? 'Preview request'
-      : _editing
-          ? _index == null
-              ? 'Add rule'
-              : 'Edit rule'
-          : 'Approval rules';
+  bool _rightMachine() {
+    if (widget.isCurrent?.call() != false) return true;
+    setState(
+      () => _error = 'The selected machine changed. Go back and reopen Vault.',
+    );
+    return false;
+  }
+
+  Future<void> _saveLive(VaultLiveScope? scope, bool consent) async {
+    final d = _doc;
+    if (_busy || _stale || d == null || !d.liveSupported || !_rightMachine())
+      return;
+    final generation = _generation;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final saved = await widget.client.setVaultLiveScope(
+        d.name,
+        d.revision,
+        scope,
+        shareContext: consent,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _doc = saved;
+        _live = false;
+      });
+    } on VaultRuleConflict {
+      if (mounted && generation == _generation)
+        setState(() {
+          _stale = true;
+          _error = 'These rules changed. Reload before continuing.';
+        });
+    } catch (_) {
+      // An interrupted response doesn't tell us whether the daemon committed.
+      if (mounted && generation == _generation)
+        setState(() {
+          _stale = true;
+          _error =
+              'Couldn’t confirm the change. Reload to check live approvals.';
+        });
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+  }
+
+  String get _title => _live
+      ? 'Live approvals'
+      : _preview
+          ? 'Preview request'
+          : _editing
+              ? _index == null
+                  ? 'Add rule'
+                  : 'Edit rule'
+              : 'Approval rules';
 
   void _back() {
     if (_busy) return;
-    if (_editing || _preview) {
+    if (_editing || _preview || _live) {
       _close();
     } else {
       widget.onBack!();
@@ -219,9 +286,9 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     final content = _content();
     if (widget.onBack == null) return content;
     return PopScope<void>(
-      canPop: !_busy && !_editing && !_preview,
+      canPop: !_busy && !_editing && !_preview && !_live,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && (_editing || _preview)) _back();
+        if (!didPop && (_editing || _preview || _live)) _back();
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,11 +331,16 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionLabel(d.name, key: const ValueKey('vault-rule-inset')),
-        const SettingsNote(
-          'Ask every time. Rules are preview only and never grant access.',
-        ),
+        if (!_live)
+          SettingsNote(
+            !d.liveSupported
+                ? 'Ask every time. Rules are preview only and never grant access.'
+                : d.live == null
+                    ? 'Ask every time. Live approvals are off.'
+                    : 'Only matching GitHub repository status checks can run without asking. Other requests still need your approval.',
+          ),
         SizedBox(height: S.s16),
-        if (!_editing && !_preview)
+        if (!_editing && !_preview && !_live)
           SettingsGroup(
             header: 'Your rules',
             children: [
@@ -292,10 +364,39 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                 chevron: true,
                 onTap: () => _start(preview: true),
               ),
+              if (d.liveSupported)
+                SettingsRow(
+                  label: 'Live approvals',
+                  value: d.live == null ? 'Off' : 'On',
+                  sub: d.live?.repository,
+                  chevron: true,
+                  onTap: () => _stale
+                      ? _load()
+                      : setState(() {
+                          _live = true;
+                          _error = null;
+                        }),
+                ),
             ],
           )
         else ...[
           if (widget.onBack == null) SettingsSectionLabel(_title),
+          if (_live)
+            VaultLiveSettings(
+              client: widget.client,
+              doc: d,
+              locked: _busy || _stale,
+              onSave: _saveLive,
+              onApiKeys: () async {
+                if (!_rightMachine()) return;
+                await openClassifierApiKeys(context, widget.client);
+                if (mounted) await _load();
+              },
+            ),
+          if (_editing && d.live != null)
+            const SettingsNote(
+              'Changing these rules turns off live approvals for this secret.',
+            ),
           if (_editing)
             AppField(
               label: 'Rule',
@@ -354,13 +455,14 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                 variant: BtnVariant.surface,
                 onTap: _close,
               ),
-              Btn(
-                _preview ? 'Run preview' : 'Save rule',
-                small: true,
-                busy: _busy,
-                disabled: _stale,
-                onTap: _submit,
-              ),
+              if (!_live)
+                Btn(
+                  _preview ? 'Run preview' : 'Save rule',
+                  small: true,
+                  busy: _busy,
+                  disabled: _stale,
+                  onTap: _submit,
+                ),
             ],
           ),
         ],

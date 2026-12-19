@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/models.dart';
 import 'package:snippet/desktop_layout.dart';
 import 'package:snippet/widgets.dart';
 import 'package:snippet/screens/vault.dart';
@@ -54,8 +55,63 @@ class _Daemon extends DaemonClient {
   }
 }
 
-Future<void> _pump(WidgetTester t, _Daemon c,
-    {required bool mobile, double textScale = 1, double width = 320}) async {
+class _LiveDaemon extends _Daemon {
+  VaultLiveScope? scope;
+  String revision = 'r1';
+  final history = <(String, String, VaultLiveScope?, bool)>[];
+  _LiveDaemon() {
+    saved.add('Allow only reading whether this repository is archived.');
+  }
+  VaultRuleDocument doc(String name) => VaultRuleDocument(
+        name,
+        revision,
+        [...saved],
+        ['local'],
+        liveSupported: true,
+        live: scope,
+        liveProviders: const ['google'],
+      );
+  @override
+  Future<VaultRuleDocument?> vaultRules(String name) async => doc(name);
+  @override
+  Future<List<CoordinationAgent>> coordinationAgents() async => [
+        CoordinationAgent.fromJson({'id': 'duke', 'display_name': 'Duke'}),
+      ];
+  @override
+  Future<VaultRuleDocument> setVaultLiveScope(
+    String name,
+    String version,
+    VaultLiveScope? next, {
+    bool shareContext = false,
+  }) async {
+    if (conflict || revision != version) throw const VaultRuleConflict();
+    history.add((name, version, next, shareContext));
+    scope = next;
+    revision += 'x';
+    return doc(name);
+  }
+
+  @override
+  Future<VaultRuleDocument> saveVaultRules(
+    String name,
+    String version,
+    List<String> rules,
+  ) async {
+    await super.saveVaultRules(name, version, rules);
+    scope = null;
+    revision += 'x';
+    return doc(name);
+  }
+}
+
+Future<void> _pump(
+  WidgetTester t,
+  _Daemon c, {
+  required bool mobile,
+  double textScale = 1,
+  double width = 320,
+  ValueNotifier<_Daemon>? connection,
+}) async {
   debugDefaultTargetPlatformOverride =
       mobile ? TargetPlatform.android : TargetPlatform.linux;
   t.view.devicePixelRatio = 1;
@@ -64,12 +120,18 @@ Future<void> _pump(WidgetTester t, _Daemon c,
     MaterialApp(
       theme: buildAppTheme(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
       home: Scaffold(
-        body: VaultScreen(client: c, embedded: !mobile),
+        body: connection == null
+            ? VaultScreen(client: c, embedded: !mobile)
+            : ValueListenableBuilder<_Daemon>(
+                valueListenable: connection,
+                builder: (_, daemon, __) =>
+                    VaultScreen(client: daemon, embedded: !mobile)),
       ),
     ),
   );
@@ -118,55 +180,165 @@ void main() {
     );
   }
 
-  testWidgets(
-      '340dp phone at double text scale preserves the Vault gutter and every edit action',
+  for (final mobile in [true, false]) {
+    testWidgets(
+      'scope a real read, re-consent after edits, then revoke (${mobile ? 'phone' : 'desktop'})',
       (t) async {
-    final c = _Daemon()
-      ..saved.add(
-          'Ask before publishing a production release. Read the staging status first.');
+        final c = _LiveDaemon();
+        try {
+          await _pump(
+            t,
+            c,
+            mobile: mobile,
+            width: 340,
+            textScale: mobile ? 2 : 1,
+          );
+          await tap(t, 'STAGING_TOKEN');
+          await tap(t, 'Live approvals');
+          expect(find.textContaining('private or archived'), findsOneWidget);
+          await tap(t, 'Choose an agent');
+          await tap(t, 'Duke (duke)');
+          await t.ensureVisible(find.byType(EditableText));
+          await t.enterText(find.byType(EditableText), 'example/project');
+          await t.pumpAndSettle();
+          final sw = find.byType(SettingsSwitch);
+          Future<void> consent() async {
+            await t.ensureVisible(sw);
+            await t.tap(sw);
+            await t.pumpAndSettle();
+          }
+
+          await consent();
+          await t.enterText(find.byType(EditableText), 'example/changed');
+          await t.pumpAndSettle();
+          expect(t.widget<SettingsSwitch>(sw).value, isFalse);
+          await tap(t, 'Enable live approvals');
+          expect(c.history, isEmpty);
+          await consent();
+          await tap(t, 'Enable live approvals');
+          expect(c.scope?.repository, 'example/changed');
+          expect(c.scope?.agent, 'duke');
+          expect(c.scope?.provider, 'google');
+          expect(c.history.single.$1, 'STAGING_TOKEN');
+          expect(c.history.single.$2, 'r1');
+          expect(c.history.single.$4, isTrue);
+          await tap(t, 'Live approvals');
+          await tap(t, 'Turn off');
+          expect(c.scope, isNull);
+          expect(c.history.last.$4, isFalse);
+          expect(c.history.last.$2, 'r1x');
+          expect(
+            find.text('Ask every time. Live approvals are off.'),
+            findsOneWidget,
+          );
+          expect(t.takeException(), isNull);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+          t.view.reset();
+        }
+      },
+    );
+  }
+  testWidgets('an open phone editor cannot write after switching machines',
+      (t) async {
+    final original = _LiveDaemon()
+      ..scope = const VaultLiveScope('google', 'duke', 'example/original');
+    final other = _LiveDaemon()
+      ..scope = const VaultLiveScope('google', 'duke', 'example/other');
+    final connection = ValueNotifier<_Daemon>(original);
     try {
-      await _pump(t, c, mobile: true, width: 340, textScale: 2);
+      await _pump(t, original, mobile: true, connection: connection);
       await tap(t, 'STAGING_TOKEN');
-      final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
-      expect(group.left, closeTo(S.s16, 0.01));
-      expect(340 - group.right, closeTo(S.s16, 0.01));
-      expect(find.byType(SettingsHeader), findsOneWidget);
-      expect(find.byTooltip('Back'), findsOneWidget);
-      await tap(t, c.saved.single);
-      expect(find.byType(SettingsHeader), findsOneWidget);
-      expect(find.text('Edit rule'), findsOneWidget);
+      await tap(t, 'Live approvals');
+      connection.value = other;
+      await t.pumpAndSettle();
+      await tap(t, 'Turn off');
+      expect(find.textContaining('selected machine changed'), findsOneWidget);
+      expect(original.history, isEmpty);
+      expect(other.history, isEmpty);
+      expect(original.scope?.repository, 'example/original');
+      expect(other.scope?.repository, 'example/other');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      t.view.reset();
+      connection.dispose();
+    }
+  });
+
+  testWidgets('a pending live change never overrides a newer scope', (t) async {
+    final c = _LiveDaemon()
+      ..scope = const VaultLiveScope('google', 'duke', 'example/project')
+      ..conflict = true;
+    try {
+      await _pump(t, c, mobile: true);
+      await tap(t, 'STAGING_TOKEN');
+      await tap(t, 'Live approvals');
+      await tap(t, 'Turn off');
+      expect(c.history, isEmpty);
       expect(
-        find.ancestor(
-            of: find.byType(AppField), matching: find.byType(GroupedTiles)),
-        findsNothing,
+        find.text('These rules changed. Reload before continuing.'),
+        findsOneWidget,
       );
-      for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
-        final f = find.text(text);
-        await t.ensureVisible(f);
-        final r = t.getRect(f);
-        expect(r.left, greaterThanOrEqualTo(S.s16));
-        expect(r.right, lessThanOrEqualTo(340 - S.s16));
-      }
-      await t.tap(find.byTooltip('Back'));
-      await t.pumpAndSettle();
-      expect(find.text('Approval rules'), findsOneWidget);
-      await tap(t, 'Preview a request');
-      expect(find.byType(SettingsHeader), findsOneWidget);
-      await tap(t, 'Run preview');
-      expect(find.text('Would ask'), findsOneWidget);
-      await t.binding.handlePopRoute();
-      await t.pumpAndSettle();
-      expect(find.text('Approval rules'), findsOneWidget);
-      await t.tap(find.byTooltip('Back'));
-      await t.pumpAndSettle();
-      expect(find.text('STAGING_TOKEN'), findsOneWidget);
-      expect(find.text('Approval rules'), findsNothing);
-      expect(t.takeException(), isNull);
+      await tap(t, 'Reload');
+      expect(find.text('example/project'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
       t.view.reset();
     }
   });
+  testWidgets(
+    '340dp phone at double text scale preserves the Vault gutter and every edit action',
+    (t) async {
+      final c = _Daemon()
+        ..saved.add(
+          'Ask before publishing a production release. Read the staging status first.',
+        );
+      try {
+        await _pump(t, c, mobile: true, width: 340, textScale: 2);
+        await tap(t, 'STAGING_TOKEN');
+        final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
+        expect(group.left, closeTo(S.s16, 0.01));
+        expect(340 - group.right, closeTo(S.s16, 0.01));
+        expect(find.byType(SettingsHeader), findsOneWidget);
+        expect(find.byTooltip('Back'), findsOneWidget);
+        await tap(t, c.saved.single);
+        expect(find.byType(SettingsHeader), findsOneWidget);
+        expect(find.text('Edit rule'), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byType(AppField),
+            matching: find.byType(GroupedTiles),
+          ),
+          findsNothing,
+        );
+        for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
+          final f = find.text(text);
+          await t.ensureVisible(f);
+          final r = t.getRect(f);
+          expect(r.left, greaterThanOrEqualTo(S.s16));
+          expect(r.right, lessThanOrEqualTo(340 - S.s16));
+        }
+        await t.tap(find.byTooltip('Back'));
+        await t.pumpAndSettle();
+        expect(find.text('Approval rules'), findsOneWidget);
+        await tap(t, 'Preview a request');
+        expect(find.byType(SettingsHeader), findsOneWidget);
+        await tap(t, 'Run preview');
+        expect(find.text('Would ask'), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.text('Approval rules'), findsOneWidget);
+        await t.tap(find.byTooltip('Back'));
+        await t.pumpAndSettle();
+        expect(find.text('STAGING_TOKEN'), findsOneWidget);
+        expect(find.text('Approval rules'), findsNothing);
+        expect(t.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        t.view.reset();
+      }
+    },
+  );
 
   testWidgets('old daemon keeps Vault and presents no writes or previews', (
     t,

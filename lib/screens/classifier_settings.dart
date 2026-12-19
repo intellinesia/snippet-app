@@ -248,7 +248,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
             SettingsGroup(
               footer: _legacy
                   ? 'Keys aren’t shown after saving. On this older daemon, adding a Jev key may turn it on for Voice.'
-                  : 'Keys aren’t shown after saving. A key doesn’t enable Voice or Vault previews. Enable Vault providers on the daemon.',
+                  : 'Keys aren’t shown after saving. Adding a key doesn’t enable Voice or Vault use. Choose live approvals separately for each Vault secret.',
               children: [
                 _provider('Jev', _jev, false),
                 if (_legacy)
