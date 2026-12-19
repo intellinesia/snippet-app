@@ -524,33 +524,29 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   Widget _mcStageHeader(HarnessState? s, bool stuck) {
     final n = _mcInFlight ?? 0;
     final working = s?.status == 'running';
-    return ListenableBuilder(
-        listenable: AmbientController.instance,
-        builder: (_, __) => StageBar(
-              framed: false,
-              members: [
-                StageMember('lead',
-                    state: working
-                        ? AgentCharacterState.working
-                        : AgentCharacterState.idle),
-              ],
-              title: 'Lead',
-              subtitle: AmbientController.instance.running
-                  ? 'Listening - ambient'
-                  : working
-                      ? 'Coordinator \u00b7 Working'
-                      : n > 0
-                          ? 'Coordinator \u00b7 $n ${n == 1 ? 'task' : 'tasks'} in flight'
-                          : 'Coordinator',
-              onTap: stuck ? _retryNow : () => _openActionsDrawer(s),
-              trailing: RoundBtn(
-                icon: 'phone',
-                tooltip: 'Start voice',
-                size: 44,
-                iconSize: 18,
-                onTap: () => startMobileVoice(context, widget.client),
-              ),
-            ));
+    return StageBar(
+      framed: false,
+      members: [
+        StageMember(
+          'lead',
+          state: working ? AgentCharacterState.working : AgentCharacterState.idle,
+        ),
+      ],
+      title: 'Lead',
+      subtitle: working
+          ? 'Coordinator · Working'
+          : n > 0
+          ? 'Coordinator · $n ${n == 1 ? 'task' : 'tasks'} in flight'
+          : 'Coordinator',
+      onTap: stuck ? _retryNow : () => _openActionsDrawer(s),
+      trailing: RoundBtn(
+        icon: 'mic',
+        tooltip: 'Voice settings',
+        size: 44,
+        iconSize: 18,
+        onTap: () => openPassiveVoiceSettings(context, widget.client),
+      ),
+    );
   }
 
   bool get _hasTermDock => !kMobile && !_isLead && !widget.readOnly;

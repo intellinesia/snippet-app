@@ -8,21 +8,17 @@ import 'package:flutter/services.dart';
 import '../../../ambient/ambient_edge_glow.dart';
 import '../../../ambient/ambient_model.dart';
 import '../../../ambient/live_caption.dart';
-import '../../../ambient/controller.dart';
-import '../../../ambient/voice.dart';
 import '../../../api.dart';
 import '../../../swr.dart';
 import '../../../gesture_physics.dart';
 import '../../../models.dart';
 import '../../../platform.dart';
-import '../../../settings_form.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
 import '../../mobile_voice_page.dart';
 import 'ambient_desktop_panel.dart';
 import '../../../tap_detector.dart';
 
-final ValueNotifier<AmbientStateEvent?> _emptyAmbientState = ValueNotifier(null);
 
 /// The words being heard right now (or the last finished utterance) under the status line.
 class AmbientHeardLine extends StatelessWidget {
@@ -243,23 +239,13 @@ class _AmbientHeaderOrbState extends State<AmbientHeaderOrb> {
     final color = ambientStateColor(_m.settings, _m.status);
     return Semantics(
       button: true,
-      label: 'Ambient listening',
+      label: 'Voice history',
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => kMobile
             ? openMobileVoicePage(context, client: widget.client)
             : showAmbientStage(context, widget.client),
-        onLongPress: () {
-          if (_m.settings == null) return;
-          HapticFeedback.mediumImpact();
-          _m.press();
-        },
-        onHorizontalDragEnd: (d) {
-          final v = d.primaryVelocity ?? 0;
-          if (v.abs() < 150) return;
-          HapticFeedback.selectionClick();
-          _m.shiftMode(v < 0 ? 1 : -1);
-        },
+        onLongPress: () => openPassiveVoiceSettings(context, widget.client),
         child: SizedBox(
           width: widget.size + 6,
           height: widget.size + 6,
@@ -367,31 +353,6 @@ class _AmbientStageState extends State<AmbientStage>
 
   void _close() => Navigator.of(context).maybePop();
 
-  String get _mode => _m.settings?.shownMode ?? 'passive';
-  bool get _live => _m.on && _m.listening;
-  bool get _canToggle => !kIsWeb && _m.settings != null && !_m.busy;
-
-  void _toggle() {
-    if (!_canToggle) return;
-    HapticFeedback.mediumImpact();
-    _m.press();
-  }
-
-  void _setMode(String mode) {
-    if (_mode == mode) return;
-    HapticFeedback.selectionClick();
-    _m.setMode(mode);
-  }
-
-  String _caption(AmbientStateEvent? event) => ambientStatusText(
-        settings: _m.settings,
-        status: _m.status,
-        event: event,
-        elsewhere: _m.elsewhere,
-        busy: _m.busy,
-        liveOverride: _live,
-      );
-
   String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inSeconds < 60) return 'now';
@@ -400,63 +361,25 @@ class _AmbientStageState extends State<AmbientStage>
     return '${d.inDays}d';
   }
 
-  Widget _statusText({required double fontSize, TextAlign? align}) =>
-      ValueListenableBuilder<AmbientVoice?>(
-        valueListenable: AmbientController.instance.voice,
-        builder: (context, voice, _) =>
-            ValueListenableBuilder<AmbientStateEvent?>(
-          valueListenable: voice?.state ?? _emptyAmbientState,
-          builder: (context, event, _) => Text(
-            _caption(event),
-            textAlign: align,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: sans(fontSize,
-                weight: W.label, color: _live ? AppColors.fg1 : AppColors.fg3),
-          ),
-        ),
-      );
+  Widget _statusText({required double fontSize, TextAlign? align}) => Text(
+    'Saved voice history',
+    textAlign: align,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: sans(fontSize, weight: W.label, color: AppColors.fg3),
+  );
 
-  Widget _toggleControl() => _m.elsewhere
-      ? Btn('Take over',
-          small: true,
-          variant: BtnVariant.secondary,
-          disabled: !_canToggle,
-          onTap: _canToggle ? _toggle : null)
-      : SettingsSwitch(
-          value: _live,
-          onChanged: _canToggle ? (_) => _toggle() : null,
-        );
-
-  Widget _modePills() => Pills<String>(
-        items: const [
-          ('passive', 'Passive'),
-          ('active', 'Active'),
-        ],
-        selected: _mode,
-        onSelect: _setMode,
-      );
+  Widget _settingsButton() => Btn(
+    'Voice settings',
+    small: true,
+    variant: BtnVariant.secondary,
+    onTap: () => openPassiveVoiceSettings(context, widget.client),
+  );
 
   Widget _panel(bool wide, double orb) {
-    final err = _m.error ?? _m.status.error;
     final color = ambientStateColor(_m.settings, _m.status);
     final popover = wide && widget.anchor != null;
-    final orbWidget = Semantics(
-      button: true,
-      label: _live ? 'Stop listening' : 'Start listening',
-      child: TapDetector(
-        onTap: _canToggle ? _toggle : null,
-        onLongPress: _canToggle ? _toggle : null,
-        child: _Orb(
-          size: orb,
-          color: color,
-          alive: _live,
-          level: _live && (_m.status.speaking || _m.status.assistantSpeaking)
-              ? 1
-              : 0,
-        ),
-      ),
-    );
+    final orbWidget = _Orb(size: orb, color: color, alive: false, level: 0);
     return Container(
       width: popover ? 296 : (wide ? 312 : double.infinity),
       padding: wide
@@ -480,19 +403,11 @@ class _AmbientStageState extends State<AmbientStage>
                 SizedBox(width: S.of(10)),
                 Expanded(child: _statusText(fontSize: 13)),
                 SizedBox(width: S.s8),
-                _toggleControl(),
+                _settingsButton(),
               ],
             ),
             AmbientHeardLine(wide: true),
-            SizedBox(height: S.of(10)),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text('Mode', style: sans(12, color: AppColors.fg3)),
-                const Spacer(),
-                _modePills(),
-              ],
-            ),
+
           ] else ...[
             Center(
               child: Container(
@@ -510,18 +425,7 @@ class _AmbientStageState extends State<AmbientStage>
             _statusText(fontSize: 15, align: TextAlign.center),
             AmbientHeardLine(wide: false),
             SizedBox(height: S.s20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _modePills(),
-                const Spacer(),
-                _toggleControl(),
-              ],
-            ),
-          ],
-          if (err != null && !kIsWeb) ...[
-            SizedBox(height: S.of(10)),
-            NoteLine(err, error: true),
+            Center(child: _settingsButton()),
           ],
           if (_recent.isNotEmpty) ...[
             SizedBox(height: wide ? 10 : 14),
@@ -552,35 +456,22 @@ class _AmbientStageState extends State<AmbientStage>
     );
   }
 
-  Widget _desktopPanel() => ValueListenableBuilder<AmbientVoice?>(
-        valueListenable: AmbientController.instance.voice,
-        builder: (context, voice, _) =>
-            ValueListenableBuilder<AmbientStateEvent?>(
-          valueListenable: voice?.state ?? _emptyAmbientState,
-          builder: (context, event, _) {
-            final word = _caption(event);
-            return AmbientDesktopPanel(
-              stateWord: word,
-              live: _live,
-              color: ambientStateColor(_m.settings, _m.status),
-              canToggle: _canToggle,
-              onToggle: _toggle,
-              onClose: _close,
-              recent: _recentAll,
-              orb: _Orb(
-                size: 112,
-                color: ambientStateColor(_m.settings, _m.status),
-                alive: _live,
-                level: _live &&
-                        (_m.status.speaking || _m.status.assistantSpeaking)
-                    ? 1
-                    : 0,
-              ),
-              error: kIsWeb ? null : (_m.error ?? _m.status.error),
-            );
-          },
-        ),
-      );
+  Widget _desktopPanel() => AmbientDesktopPanel(
+    stateWord: 'Saved voice history',
+    live: false,
+    color: ambientStateColor(_m.settings, _m.status),
+    canToggle: false,
+    onToggle: () {},
+    onClose: _close,
+    recent: _recentAll,
+    footer: _settingsButton(),
+    orb: _Orb(
+      size: 112,
+      color: ambientStateColor(_m.settings, _m.status),
+      alive: false,
+      level: 0,
+    ),
+  );
 
   Widget _buildDesktop(Size size) {
     final anchor = widget.anchor;
@@ -730,11 +621,6 @@ class _AmbientStageState extends State<AmbientStage>
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _close,
-        const SingleActivator(LogicalKeyboardKey.space): _toggle,
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-            _setMode('passive'),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-            _setMode('active'),
       },
       child: Focus(
         autofocus: true,

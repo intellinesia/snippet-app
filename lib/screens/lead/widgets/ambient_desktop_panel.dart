@@ -122,6 +122,7 @@ class AmbientDesktopPanel extends StatelessWidget {
                       children: [for (final e in recent) _Row(e)],
                     ),
             ),
+            if (canToggle) ...[
             Divider(height: 1, thickness: 1, color: AppColors.line),
             Padding(
               padding: EdgeInsets.symmetric(vertical: S.of(14)),
@@ -134,6 +135,8 @@ class AmbientDesktopPanel extends StatelessWidget {
                 ),
               ),
             ),
+            ],
+
           ],
         ),
       ),

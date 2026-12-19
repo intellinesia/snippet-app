@@ -7,7 +7,7 @@ import '../motion_routes.dart';
 import '../ambient/ambient_model.dart';
 import '../ambient/live_caption.dart';
 import '../ambient/controller.dart';
-import '../ambient/voice.dart';
+import '../ambient/status.dart';
 import '../api.dart';
 import '../media_views.dart';
 import '../models.dart';
@@ -17,30 +17,18 @@ import '../widgets.dart';
 import 'mobile_home/agents_home.dart' show PushedBar, BarIcon;
 import 'mobile_home/autonomy_phone.dart';
 import '../tap_detector.dart';
+import 'voice_screen.dart';
 
 final ValueNotifier<AmbientStateEvent?> _emptyVoiceState = ValueNotifier(null);
 
-/// Opens Voice, first turning ambient on and starting to listen on this phone
-/// when it is off.
-Future<void> startMobileVoice(BuildContext context, DaemonClient client) async {
-  if (AmbientController.instance.running) {
-    return openMobileVoicePage(context, client: client);
-  }
-  final m = AmbientModel(client);
-  try {
-    await m.load();
-    await m.press();
-    final err = m.error;
-    if (!context.mounted) return;
-    if (err != null) {
-      toast(context, err);
-      return;
-    }
-    await openMobileVoicePage(context, client: client);
-  } finally {
-    m.dispose();
-  }
-}
+/// Opens the explicit Duplex opt-in without starting a microphone.
+Future<void> openPassiveVoiceSettings(
+  BuildContext context,
+  DaemonClient client,
+) =>
+    Navigator.of(context).push<void>(AppPageRoute(
+      builder: (_) => VoiceScreen(client: client),
+    ));
 
 Future<void> openMobileVoicePage(
   BuildContext context, {
@@ -173,19 +161,9 @@ class _MobileVoicePageState extends State<MobileVoicePage>
     BuildContext context,
     Widget Function(BuildContext, AmbientStateEvent?) builder,
   ) {
-    final direct = _m.ambient.stateListenable;
-    if (direct != null) {
-      return ValueListenableBuilder<AmbientStateEvent?>(
-        valueListenable: direct,
-        builder: (context, event, _) => builder(context, event),
-      );
-    }
-    return ValueListenableBuilder<AmbientVoice?>(
-      valueListenable: _m.ambient.voice,
-      builder: (context, voice, _) => ValueListenableBuilder<AmbientStateEvent?>(
-        valueListenable: voice?.state ?? _emptyVoiceState,
-        builder: (context, event, _) => builder(context, event),
-      ),
+    return ValueListenableBuilder<AmbientStateEvent?>(
+      valueListenable: _m.ambient.stateListenable ?? _emptyVoiceState,
+      builder: (context, event, _) => builder(context, event),
     );
   }
 
@@ -229,13 +207,13 @@ class _MobileVoicePageState extends State<MobileVoicePage>
       backgroundColor: AppColors.bg,
       body: SafeArea(
         child: _stateBuilder(context, (context, event) {
-          final live = _m.liveOrRunning && !_m.elsewhere && !_m.status.displaced;
-          final statusText = ambientStatusText(
+          final live = _m.liveOrRunning && !_m.status.displaced;
+          final statusText = widget.controller == null
+              ? 'Saved voice history'
+              : ambientStatusText(
             settings: _m.settings,
             status: _m.status,
             event: event,
-            elsewhere: _m.elsewhere,
-            busy: _m.busy,
             liveOverride: live,
           );
           // Static at rest: a state change cross-fades, nothing pulses.
@@ -248,7 +226,7 @@ class _MobileVoicePageState extends State<MobileVoicePage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PushedBar(
-                  title: 'Lead ambient',
+                  title: widget.controller == null ? 'Voice history' : 'Lead ambient',
                   onBack: _pop,
                   actions: [
                     if (widget.client != null)

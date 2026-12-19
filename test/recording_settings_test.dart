@@ -13,7 +13,7 @@ class _Fake extends DaemonClient {
   @override
   Future<ServerConfig> getConfig({bool force = false}) async =>
       ServerConfig.fromJson({
-        'voice': {'enabled': true, 'max_seconds': 180}
+        'voice': {'enabled': true, 'max_seconds': 180},
       });
   @override
   Future<AmbientSettings> getAmbientSettings() async =>
@@ -35,9 +35,9 @@ final _json = {
         'keywords': ['standup'],
         'weekdays': [1],
         'from_hhmm': '09:00',
-        'to_hhmm': null
+        'to_hhmm': null,
       },
-      'created_at': 1
+      'created_at': 1,
     },
     {
       'id': 'r2',
@@ -45,8 +45,8 @@ final _json = {
       'mode': 'never',
       'basis': '',
       'when': {'keywords': [], 'weekdays': null},
-      'created_at': 2
-    }
+      'created_at': 2,
+    },
   ],
   'windows': [
     {
@@ -56,11 +56,17 @@ final _json = {
       'basis': '',
       'from_ms': 1000,
       'to_ms': 2000,
-      'created_at': 3
-    }
+      'created_at': 3,
+    },
   ],
   'recordings': [
-    {'id': 'a', 'started': 1700000000000, 'ended': 1700000600000, 'lines': 12, 'path': '/x'}
+    {
+      'id': 'a',
+      'started': 1700000000000,
+      'ended': 1700000600000,
+      'lines': 12,
+      'path': '/x',
+    },
   ],
 };
 
@@ -83,7 +89,7 @@ void main() {
       'call_id': 'c1',
       'state': 'tracking',
       'auto': true,
-      'label': 'Monday standup'
+      'label': 'Monday standup',
     })!;
     expect(e.auto, isTrue);
     final t = CallTracker();
@@ -97,53 +103,61 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 3000);
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(body: VoiceScreen(client: _Fake(p))),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: VoiceScreen(client: _Fake(p))),
+      ),
+    );
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
   }
 
-  testWidgets('Recording section lists rules, windows and recordings',
-      (t) async {
-    await pump(t, RecordingPolicy.fromJson(_json));
-    expect(sectionHeader('Recording'), findsOneWidget);
-    expect(find.text('Snooze'), findsOneWidget);
-    expect(find.text('Keep recordings'), findsOneWidget);
-    expect(find.text('30 days'), findsOneWidget);
-    expect(find.text('Monday standup'), findsOneWidget);
-    expect(find.textContaining('always record my Monday standup'),
-        findsOneWidget);
-    expect(find.text('Family calls'), findsOneWidget);
-    expect(find.text('Lunch off'), findsOneWidget);
-    expect(find.text('12 lines'), findsOneWidget);
-    expect(find.text('Remove'), findsNWidgets(3));
-    debugDefaultTargetPlatformOverride = null;
-  });
+  testWidgets(
+    'saved recordings keep retention controls but not old auto rules',
+    (t) async {
+      await pump(t, RecordingPolicy.fromJson(_json));
+      expect(sectionHeader('Recording history'), findsOneWidget);
+      expect(find.text('Keep recordings'), findsOneWidget);
+      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('12 lines'), findsOneWidget);
+      expect(find.text('Snooze'), findsNothing);
+      expect(find.text('Monday standup'), findsNothing);
+      expect(find.text('Voice notes'), findsWidgets);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
-  testWidgets('empty rules show the hint', (t) async {
+  testWidgets('empty recording history remains visible', (t) async {
     await pump(
-        t,
-        RecordingPolicy.fromJson(
-            {'retention_days': 0, 'rules': [], 'windows': [], 'recordings': []}));
-    expect(find.textContaining('Ask Lead, for example'),
-        findsOneWidget);
+      t,
+      RecordingPolicy.fromJson({
+        'retention_days': 0,
+        'rules': [],
+        'windows': [],
+        'recordings': [],
+      }),
+    );
+    expect(find.text('No recordings yet'), findsOneWidget);
     expect(find.text('Forever'), findsOneWidget);
+    expect(find.textContaining('Ask Lead, for example'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a 404 hides the section', (t) async {
+  testWidgets('a 404 hides recording history, not manual voice settings', (
+    t,
+  ) async {
     await pump(t, null);
-    expect(sectionHeader('Recording'), findsNothing);
-    expect(sectionHeader('Rules'), findsNothing);
-    expect(sectionHeader('Replies'), findsOneWidget);
+    expect(sectionHeader('Recording history'), findsNothing);
+    expect(sectionHeader('Recordings'), findsNothing);
+    expect(sectionHeader('Voice notes'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }
 
 Finder sectionHeader(String text) => find.descendant(
-      of: find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.header == true),
-      matching: find.text(text),
-    );
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.header == true,
+  ),
+  matching: find.text(text),
+);

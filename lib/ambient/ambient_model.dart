@@ -5,9 +5,8 @@ import '../api.dart';
 import '../models.dart';
 import '../swr.dart';
 import '../theme.dart';
-import 'capture.dart';
 import 'controller.dart';
-import 'voice.dart';
+import 'status.dart';
 
 Color ambientModeColor(String mode) =>
     mode == 'active' ? AppColors.accent : AppColors.ok;
@@ -69,12 +68,6 @@ class AmbientModel extends ChangeNotifier {
         settings = initialSettings {
     this.ambient.addListener(_onAmbient);
     if (client != null) {
-      this.ambient.bind();
-      this.ambient.deviceId.then((v) {
-        if (_disposed) return;
-        selfId = v;
-        notifyListeners();
-      });
       load();
       _live = Revalidator(
           client: client!,
@@ -87,9 +80,6 @@ class AmbientModel extends ChangeNotifier {
   final DaemonClient? client;
   final AmbientControl ambient;
   AmbientSettings? settings;
-  String selfId = '';
-  String? error;
-  bool busy = false;
   Revalidator? _live;
   bool _disposed = false;
 
@@ -109,67 +99,6 @@ class AmbientModel extends ChangeNotifier {
       settings = await c.getAmbientSettings();
       if (!_disposed) notifyListeners();
     } catch (_) {}
-  }
-
-  bool get elsewhere {
-    final id = settings?.listeningId;
-    return id != null && selfId.isNotEmpty && id != selfId;
-  }
-
-  Future<void> press() async {
-    final c = client;
-    if (c == null) return;
-    if (on && listening) return toggle(false);
-    if (on) {
-      if (busy) return;
-      busy = true;
-      notifyListeners();
-      error = await ambient.start(c);
-      busy = false;
-      if (!_disposed) notifyListeners();
-      load();
-      return;
-    }
-    return toggle(true);
-  }
-
-  Future<void> toggle(bool value) async {
-    final c = client;
-    if (c == null || busy) return;
-    busy = true;
-    error = null;
-    notifyListeners();
-    final (saved, err) = await ambient.setEnabled(c, value);
-    if (saved != null) settings = saved;
-    error = err;
-    busy = false;
-    if (!_disposed) notifyListeners();
-    if (value && err == null && !await ambient.ignoringBattery) {
-      await ambient.requestBatteryExemption();
-    }
-  }
-
-  Future<void> shiftMode(int dir) =>
-      setMode(dir > 0 ? 'active' : 'passive');
-
-  Future<void> setMode(String mode) async {
-    final c = client;
-    final before = settings;
-    if (c == null ||
-        before == null ||
-        (before.mode == mode && before.shownMode == mode)) {
-      return;
-    }
-    settings = before.withMode(mode);
-    notifyListeners();
-    try {
-      final saved = await c.setAmbientSettings(mode: mode);
-      settings = saved.withMode(mode);
-    } catch (e) {
-      settings = before;
-      error = '$e';
-    }
-    if (!_disposed) notifyListeners();
   }
 
   @override
