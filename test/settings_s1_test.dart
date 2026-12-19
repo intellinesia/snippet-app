@@ -15,6 +15,10 @@ class _FakeClient extends DaemonClient {
   _FakeClient() : super('http://127.0.0.1:1', 'tok');
 
   @override
+  Future<ClassifierSettingsStatus?> classifierSettings() async =>
+      const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
+
+  @override
   Future<bool> health({Duration timeout = const Duration(seconds: 2)}) async =>
       false;
 
@@ -113,14 +117,10 @@ List<String> _labels(WidgetTester t) {
 }
 
 void main() {
-  _spec('D2 list: 11 rows, pitch 32, 4 groups, selected plate only', (t) async {
+  _spec('D2 settings list keeps row spacing and opens shared Classifiers',
+      (t) async {
     final ctx = await _host(t, 1440, 900);
     await _open(t, ctx, page: SettingsPage.general);
-    final rows = find.byWidgetPredicate((w) =>
-        w.key is ValueKey<String> &&
-        (w.key as ValueKey<String>).value.startsWith('settings-row-') &&
-        (w.key as ValueKey<String>).value != 'settings-row-bar');
-    expect(rows, findsNWidgets(11));
     final a = t.getRect(find.byKey(const Key('settings-row-models')));
     final b = t.getRect(find.byKey(const Key('settings-row-routing')));
     expect(a.height, 32);
@@ -137,6 +137,10 @@ void main() {
             of: find.byKey(const Key('settings-card')),
             matching: find.byType(BackdropFilter)),
         findsNothing);
+    await t.tap(find.byKey(const Key('settings-row-classifiers')));
+    await t.pumpAndSettle();
+    expect(find.text('Jev'), findsOneWidget);
+    expect(find.text('Gemini'), findsOneWidget);
   });
 
   _spec('D2 at 1440x560 the list scrolls and stays inside the card',

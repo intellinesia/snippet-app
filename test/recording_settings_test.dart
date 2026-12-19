@@ -5,6 +5,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/call_tracking.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/voice_screen.dart';
+import 'package:snippet/settings_form.dart';
 import 'package:snippet/theme.dart';
 
 class _Fake extends DaemonClient {
@@ -20,6 +21,57 @@ class _Fake extends DaemonClient {
       AmbientSettings.fromJson({'stt': 'flux', 'tts_provider': 'deepgram'});
   @override
   Future<RecordingPolicy?> getRecording() async => policy;
+}
+
+class _VoiceClassifier extends _Fake {
+  _VoiceClassifier({this.jevConsent, this.includeChat = false}) : super(null);
+  bool? jevConsent;
+  final bool includeChat;
+  final writes = <bool>[];
+
+  @override
+  Future<AmbientTuning> ambientTuning() async =>
+      throw StateError('Fixture has no tuning.');
+
+  @override
+  Future<AmbientSettings> getAmbientSettings() async =>
+      AmbientSettings.fromJson({
+        'watcher_key_set': true,
+        'watcher_chat_context': includeChat,
+        if (jevConsent != null) 'watcher_jev_enabled': jevConsent,
+      });
+
+  @override
+  Future<ClassifierSettingsStatus?> classifierSettings() async =>
+      const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
+
+  @override
+  Future<AmbientSettings> setAmbientSettings({
+    bool? enabled,
+    String? mode,
+    String? watcher,
+    bool? watcherChatContext,
+    bool? watcherJevEnabled,
+    String? typesafeKey,
+    int? conversationTimeoutSecs,
+    List<String>? wakePhrases,
+    String? assemblyaiKey,
+    String? deepgramKey,
+    String? rimeKey,
+    String? ttsProvider,
+    String? rimeModel,
+    String? rimeVoice,
+    String? deepgramHost,
+    String? ttsVoice,
+    int? ttsSpeed,
+    String? stt,
+  }) async {
+    if (watcherJevEnabled != null) {
+      writes.add(watcherJevEnabled);
+      jevConsent = watcherJevEnabled;
+    }
+    return getAmbientSettings();
+  }
 }
 
 final _json = {
@@ -92,18 +144,66 @@ void main() {
     expect(t.state.value!.label, 'Monday standup');
   });
 
-  Future<void> pump(WidgetTester t, RecordingPolicy? p) async {
+  Future<void> pump(WidgetTester t, RecordingPolicy? p,
+      {DaemonClient? client}) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 3000);
     addTearDown(t.view.reset);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
-      home: Scaffold(body: VoiceScreen(client: _Fake(p))),
+      home: Scaffold(body: VoiceScreen(client: client ?? _Fake(p))),
     ));
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
   }
+
+  for (final includeChat in [false, true]) {
+    testWidgets('a saved Jev key is neutral (chat context: $includeChat)', (t) async {
+      final client = _VoiceClassifier(jevConsent: false, includeChat: includeChat);
+      await pump(t, null, client: client);
+      final row = find.byKey(const ValueKey('voice-jev-consent'));
+      final control =
+          find.descendant(of: row, matching: find.byType(SettingsSwitch));
+      expect(t.widget<SettingsSwitch>(control).value, isFalse);
+      expect(
+        find.text(includeChat
+            ? 'When on, Jev receives speech transcripts, recent Lead chat, and tool activity.'
+            : 'When on, Jev receives speech transcripts.'),
+        findsOneWidget,
+      );
+      expect(client.writes, isEmpty);
+
+      await t.ensureVisible(control);
+      await t.tap(control);
+      await t.pumpAndSettle();
+      expect(client.writes, [true]);
+      expect(t.widget<SettingsSwitch>(control).value, isTrue);
+
+      await t.tap(control);
+      await t.pumpAndSettle();
+      expect(client.writes, [true, false]);
+      expect(t.widget<SettingsSwitch>(control).value, isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets(
+      'older Voice settings keep the Classifiers link without new consent',
+      (t) async {
+    final client = _VoiceClassifier();
+    await pump(t, null, client: client);
+    expect(find.byKey(const ValueKey('voice-jev-consent')), findsNothing);
+    final link = find.text('Classifier settings');
+    await t.ensureVisible(link);
+    await t.tap(link);
+    await t.pumpAndSettle();
+    expect(find.text('Classifiers'), findsOneWidget);
+    expect(find.text('Jev'), findsOneWidget);
+    expect(client.writes, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('Recording section lists rules, windows and recordings',
       (t) async {
