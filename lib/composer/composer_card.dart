@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'composer_pill.dart';
+import 'flip_move.dart';
 import '../mobile_kit.dart' show kAndroidLook;
 
 export 'composer_pill.dart';
@@ -100,14 +101,22 @@ class _ComposerCardState extends State<ComposerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final field = KeyedSubtree(key: _fieldKey, child: _w.field);
+    // Each control slides to its new place when the draft wraps or clears,
+    // instead of jumping there (phone only; desktop has its own card).
+    Widget move(Object id, Widget w, {bool fade = false}) =>
+        kMobile ? FlipMove(id: id, fade: fade, child: w) : w;
+    final field = KeyedSubtree(
+        key: _fieldKey, child: move('field', _w.field, fade: true));
     final banner = _w.banner,
-        attach = _w.attach,
-        trailing = _w.trailing,
-        mic = _w.mic,
-        send = _w.send,
+        attach = _w.attach == null ? null : move('attach', _w.attach!),
+        rawTrailing = _w.trailing,
+        mic = _w.mic == null ? null : move('mic', _w.mic!),
+        send = move('send', _w.send),
         text = _w.text,
         highlight = _w.highlight;
+    final Widget Function(bool)? trailing = rawTrailing == null
+        ? null
+        : (compact) => move('trailing', rawTrailing(compact));
     final pill = ComposerPillSurface(
       highlight: highlight,
       quiet: _w.quiet,
@@ -121,8 +130,10 @@ class _ComposerCardState extends State<ComposerCard> {
                 child: Center(child: w));
             // Phone: past one line the field takes the width and the controls
             // drop to a footer row (attach, chips, voice, send).
-            if (kMobile && ComposerCard._wraps(box.maxWidth, v.text, context)) {
-              return Column(
+            final wraps =
+                kMobile && ComposerCard._wraps(box.maxWidth, v.text, context);
+            if (wraps) {
+              return FlipScope(mode: wraps, child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -143,9 +154,9 @@ class _ComposerCardState extends State<ComposerCard> {
                     if (!_sendOutside) inSlot(send),
                   ]),
                 ],
-              );
+              ));
             }
-            return Column(
+            return FlipScope(mode: wraps, child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -174,7 +185,7 @@ class _ComposerCardState extends State<ComposerCard> {
                   ],
                 ),
               ],
-            );
+            ));
           },
         ),
       )),
@@ -194,7 +205,7 @@ class _ComposerCardState extends State<ComposerCard> {
   Widget _grow(Widget child) => !kMobile
       ? child
       : AnimatedSize(
-          duration: Motion.fast,
+          duration: Motion.base,
           curve: Motion.enter,
           alignment: Alignment.bottomCenter,
           child: child,
@@ -405,20 +416,44 @@ class ComposerSendButton extends StatelessWidget {
           child: SizedBox.square(
             dimension: target,
             child: Center(
-              child: Container(
+              // The plate fades between off, armed and stop, and the glyph
+              // turns over with a small scale, instead of snapping.
+              child: AnimatedContainer(
                 key: const ValueKey('composer-send-face'),
+                duration: Motion.fast,
+                curve: Motion.enter,
                 width: face,
                 height: face,
                 decoration: ShapeDecoration(color: fill, shape: shape),
                 child: Center(
-                  child: sending
-                      ? Spinner(size: 16, color: ink)
-                      : AppIcon(
-                          stop
+                  child: AnimatedSwitcher(
+                    duration: Motion.fast,
+                    switchInCurve: Motion.enter,
+                    switchOutCurve: Motion.exit,
+                    transitionBuilder: (child, a) => FadeTransition(
+                      opacity: a,
+                      child: ScaleTransition(
+                          scale: Tween(begin: 0.7, end: 1.0).animate(a),
+                          child: child),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(sending
+                          ? 'sending'
+                          : stop
                               ? 'stop'
-                              : (android ? 'send-right' : 'arrow-up'),
-                          size: stop ? 13 : 19,
-                          color: ink),
+                              : enabled
+                                  ? 'send-on'
+                                  : 'send-off'),
+                      child: sending
+                          ? Spinner(size: 16, color: ink)
+                          : AppIcon(
+                              stop
+                                  ? 'stop'
+                                  : (android ? 'send-right' : 'arrow-up'),
+                              size: stop ? 13 : 19,
+                              color: ink),
+                    ),
+                  ),
                 ),
               ),
             ),
