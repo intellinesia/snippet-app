@@ -7,7 +7,6 @@ import '../chat/chat_info.dart'
     show
         AgentPageButton,
         AgentPageCaption,
-        AgentPageRow,
         DockedInfoNav,
         dockedPick,
         dockedPromptText;
@@ -39,11 +38,11 @@ Future<void> showAgentWakeSettings(
     nav.push(
         'Wakes and reporting',
         (_) => Padding(
-              // Desktop: sits 12 in from the panel edge, like the panel's own
+              // Desktop: 20 in from both panel edges, like the panel's own
               // cards. Phones keep their layout.
               padding: kMobile
                   ? EdgeInsets.zero
-                  : const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                  : const EdgeInsets.fromLTRB(20, 6, 20, 16),
               child: AgentWakePanel(
                   client: client,
                   owner: owner,
@@ -781,7 +780,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
 
   /// One row of the grouped list; `edit` rows open the editor, as Edit does.
   Widget _line(String label, String value,
-          {Color? color, Key? key, bool edit = false}) =>
+          {Color? color, Key? key, bool edit = false, VoidCallback? onTap}) =>
       SettingsRow(
         key: key,
         label: label,
@@ -793,9 +792,133 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               textAlign: TextAlign.end,
               style: sans(kMobile ? 14 : 13, color: color ?? AppColors.fg3)),
         ),
-        chevron: edit,
-        onTap: edit ? _startEdit : null,
+        chevron: edit || onTap != null,
+        onTap: onTap ?? (edit ? _startEdit : null),
       );
+
+  /// The wake at a glance: schedule as the title with its on/off switch,
+  /// when it runs next and last ran, then the brief in full.
+  Widget _summary(WakeSchedule w) {
+    final next = !w.enabled
+        ? 'Paused'
+        : w.queued
+            ? 'Queued behind the current goal'
+            : w.nextRunAt > 0
+                ? _clock(w.nextRunAt)
+                : 'No next run';
+    final last = w.lastRunAt == null ? 'Never run' : _clock(w.lastRunAt!);
+    final failed = w.lastError != null && w.lastError!.trim().isNotEmpty;
+    final pad = kMobile ? Grouped.padX : S.of(14);
+    final small = sans(kMobile ? 14 : 12.5, color: AppColors.fg3, height: 1.35);
+    final value = sans(kMobile ? 14 : 12.5, color: AppColors.fg2, height: 1.35);
+    return Padding(
+      key: const ValueKey('wake-summary'),
+      padding: EdgeInsets.fromLTRB(pad, kMobile ? 14 : 12, pad - 4, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: TapDetector(
+              onTap: _startEdit,
+              behavior: HitTestBehavior.opaque,
+              child: Text(w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
+                  key: const ValueKey('wake-schedule'),
+                  style: sans(kMobile ? 17 : 15,
+                      weight: W.label,
+                      height: 1.3,
+                      color: w.enabled ? AppColors.fg1 : AppColors.fg3)),
+            ),
+          ),
+          SizedBox(width: S.s8),
+          Semantics(
+            label: w.enabled ? 'Pause this wake' : 'Turn this wake on',
+            child: SettingsSwitch(
+                key: const ValueKey('wake-enabled'),
+                value: w.enabled,
+                onChanged: _toggleWake),
+          ),
+        ]),
+        SizedBox(height: S.s6),
+        Wrap(spacing: 14, runSpacing: 2, children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Next ', style: small),
+            Text(next,
+                key: const ValueKey('wake-next'),
+                style: w.enabled ? value : small),
+          ]),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Last ', style: small),
+            Text(last, style: value),
+            if (w.lastStatus != null && !failed) ...[
+              SizedBox(width: S.s6),
+              _statusDot(w.lastStatus),
+            ],
+          ]),
+        ]),
+        if (failed)
+          Padding(
+            padding: EdgeInsets.only(top: S.s8),
+            child: Text('Last run failed: ${w.lastError!.trim()}',
+                key: const ValueKey('wake-error'),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: sans(kMobile ? 14 : 12.5,
+                    color: AppColors.danger, height: 1.4)),
+          ),
+        if (w.brief.isNotEmpty) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: kMobile ? 12 : 10),
+            child: Container(
+                height: AppColors.hairline,
+                color: AppColors.fg1.withValues(alpha: 0.07)),
+          ),
+          TapDetector(
+            onTap: _startEdit,
+            behavior: HitTestBehavior.opaque,
+            child: Text(w.brief,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: sans(kMobile ? 15 : 13,
+                    color: AppColors.fg2, height: 1.45)),
+          ),
+        ],
+        if (w.setBy.isNotEmpty) ...[
+          SizedBox(height: S.s8),
+          Text('Set by ${w.setBy}', style: small),
+        ],
+      ]),
+    );
+  }
+
+  /// Picks who hears about each run, from the row that shows it.
+  Future<void> _chooseReport(BuildContext anchor) async {
+    final w = _wake;
+    if (w == null) return;
+    final picked = await dockedPick<String>(
+      context,
+      title: 'Report to',
+      options: [
+        for (final (v, label, _) in _reports) (v, label, 'check-circle')
+      ],
+      selected: w.report.to,
+      fallback: () => showAppMenu<String>(
+        context,
+        anchor: anchor,
+        alignEnd: true,
+        minWidth: 240,
+        maxWidth: 300,
+        title: 'Report to',
+        items: [
+          for (final (v, label, sub) in _reports)
+            appMenuRow<String>(
+                value: v,
+                label: label,
+                description: sub,
+                selected: v == w.report.to),
+        ],
+      ),
+    );
+    if (picked != null && mounted) await _setReport(picked);
+  }
 
   static const _reports = [
     ('lead', 'Lead', 'Summarised in its feed'),
@@ -857,58 +980,20 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               style: sans(13, color: AppColors.fg3, height: 1.45)),
         ),
       if (w != null && !_editing) ...[
+        // One card that answers "when, and what": the schedule, the next and
+        // last run, the brief, and the switch that pauses it.
+        SettingsGroup(children: [_summary(w)]),
         SettingsGroup(children: [
-          _line(
-              'Schedule', w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
-              key: const ValueKey('wake-schedule'), edit: true),
-          if (w.brief.isNotEmpty) _line('Brief', w.brief, edit: true),
-          if (w.planPath != null) _line('Plan file', w.planPath!, edit: true),
-          _line('Quiet hours', w.quietHours?.label ?? 'None', edit: true),
-          _line('Reports to',
-              '${_reportLabel(w.report)}${w.report.onlyOnChange ? ', only on change' : ''}',
-              edit: true),
-          _line(
-              'Next',
-              !w.enabled
-                  ? 'Paused'
-                  : w.queued
-                      ? 'Queued behind the current goal'
-                      : w.nextRunAt > 0
-                          ? _clock(w.nextRunAt)
-                          : 'No next run',
-              key: const ValueKey('wake-next')),
-          _line(
-              'Last',
-              w.lastRunAt == null
-                  ? 'Never run'
-                  : '${_clock(w.lastRunAt!)}${w.lastStatus == null ? '' : ' · ${w.lastStatus}'}'),
-          if (w.lastError != null)
-            _line('Error', w.lastError!, color: AppColors.danger),
-        ]),
-        const AgentPageCaption('Report to'),
-        SettingsGroup(children: [
-          for (final (v, label, sub) in _reports)
-            AgentPageRow(
-              key: ValueKey('report-$v'),
-              label: v == 'group' && w.report.to == 'group'
-                  ? _reportLabel(w.report)
-                  : label,
-              subtitle: sub,
-              checked: w.report.to == v,
-              chevron: false,
-              onTap: () => _setReport(v),
-            ),
-        ]),
-        SettingsGroup(children: [
-          AgentPageRow(
-            label: 'Wake enabled',
-            subtitle: [
-              if (w.setBy.isNotEmpty) 'Set by ${w.setBy}',
-              '${w.runsLastDay} of ${w.maxRunsPerDay} runs today',
-            ].join(' · '),
-            trailing: SettingsSwitch(value: w.enabled, onChanged: _toggleWake),
-            onTap: () => _toggleWake(!w.enabled),
+          Builder(
+            builder: (row) => _line('Reports to',
+                '${_reportLabel(w.report)}${w.report.onlyOnChange ? ', only on change' : ''}',
+                key: const ValueKey('wake-report'),
+                onTap: () => _chooseReport(row)),
           ),
+          _line('Quiet hours', w.quietHours?.label ?? 'None', edit: true),
+          if (w.planPath != null) _line('Plan file', w.planPath!, edit: true),
+          if (w.maxRunsPerDay > 0)
+            _line('Runs today', '${w.runsLastDay} of ${w.maxRunsPerDay}'),
         ]),
       ],
       Reveal(show: _editing, child: _form()),
@@ -937,17 +1022,99 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: _statusDot(r.status),
           ),
           Expanded(
-            child: Text(
-                r.summary == null ? r.status : '${r.status}: ${r.summary}',
+            child: Text(_runText(r),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: sans(13, color: AppColors.fg2)),
+                style: sans(kMobile ? 14 : 13,
+                    color: _runFailed(r) ? AppColors.danger : AppColors.fg2,
+                    height: 1.35)),
           ),
           SizedBox(width: S.s8),
-          Text(wakeWhen(r.firedAt), style: mono(11, color: AppColors.fg3)),
+          Text(wakeWhen(r.firedAt),
+              style:
+                  sans(kMobile ? 13 : 12, color: AppColors.fg3, tabular: true)),
         ]),
       );
 
+  static bool _runFailed(WakeRun r) =>
+      r.status == 'failed' || r.status == 'error';
+
+  /// "Two deals stalled", or "Failed: Session was busy"; the status word
+  /// alone only when there is nothing else to say.
+  static String _runText(WakeRun r) {
+    final summary = (r.summary ?? '').trim();
+    final word = switch (r.status) {
+      'ok' || 'done' || 'completed' || 'success' => 'Finished',
+      'failed' || 'error' => 'Failed',
+      'running' || 'started' || 'fired' => 'Running',
+      'skipped' => 'Skipped',
+      final other => other.isEmpty
+          ? 'Ran'
+          : '${other[0].toUpperCase()}${other.substring(1)}',
+    };
+    if (summary.isEmpty) return word;
+    return _runFailed(r) || word == 'Skipped' ? '$word: $summary' : summary;
+  }
+
+  /// Schedules most wakes use, one tap away from typing the syntax.
+  static const _presets = [
+    ('Every 30 min', 'every 30m'),
+    ('Every hour', 'every 60m'),
+    ('Daily 09:00', 'daily 09:00'),
+    ('Weekdays 09:00', 'weekdays 09:00'),
+  ];
+
+  Widget _preset(String label, String value) {
+    final on = _schedule.text.trim() == value;
+    return TapDetector(
+      key: ValueKey('wake-preset-$value'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _schedule.text = value,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+            horizontal: kMobile ? 14 : 10, vertical: kMobile ? 8 : 5),
+        decoration: BoxDecoration(
+          color: on ? AppColors.fg1 : AppColors.surface2,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(label,
+            style: sans(kMobile ? 14 : 12.5,
+                weight: on ? W.label : null,
+                color: on ? AppColors.bg : AppColors.fg2)),
+      ),
+    );
+  }
+
+  /// A group's caption; [first] when a group above already leaves its gap.
+  Widget _caption(String text, {bool first = false}) => Padding(
+        padding: EdgeInsets.only(top: first ? 0 : (kMobile ? 20 : 16)),
+        child: AgentPageCaption(text),
+      );
+
+  Widget _pickRow(String label, String value, bool empty,
+          void Function(BuildContext) onTap) =>
+      Builder(
+        builder: (ctx) => SettingsRow(
+          label: label,
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: kMobile ? 190 : 170),
+              child: Text(value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(kMobile ? 14 : 13,
+                      color: empty ? AppColors.fg3 : AppColors.fg2)),
+            ),
+            SizedBox(width: S.s6),
+            AppIcon('chevron-down', size: 14, color: AppColors.fg3),
+          ]),
+          onTap: () => onTap(ctx),
+        ),
+      );
+
+  /// The editor, in the order people think about a wake: when it runs,
+  /// what it does, who hears about it, and how often it may run. Fields
+  /// carry their own labels; captions name only the grouped rows.
   Widget _form() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       AppField(
@@ -957,20 +1124,14 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           hint: 'every 30m, daily 09:00, weekdays 09:00, mon,thu 18:00',
           helper:
               'Shortest interval ${_wakeLimits.minAgentIntervalSecs ~/ 60} minutes. Times are in your time zone.'),
-      SizedBox(height: S.s12),
-      AppField(
-          label: 'Brief',
-          controller: _brief,
-          minLines: 2,
-          maxLines: 5,
-          hint: 'What to do on each wake'),
-      SizedBox(height: S.s12),
-      AppField(
-          label: 'Plan file',
-          controller: _plan,
-          mono: true,
-          hint: 'notes/plan.md',
-          helper: 'Optional. Reread and added to the brief on every run.'),
+      SizedBox(height: S.s8),
+      // Follows the field, so a typed schedule lights its preset too.
+      ListenableBuilder(
+        listenable: _schedule,
+        builder: (_, __) => Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (label, value) in _presets) _preset(label, value),
+        ]),
+      ),
       SizedBox(height: S.s12),
       Row(children: [
         Expanded(
@@ -987,94 +1148,55 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                 mono: true,
                 hint: '07:00')),
       ]),
+      SizedBox(height: kMobile ? 20 : 16),
+      AppField(
+          label: 'Brief',
+          controller: _brief,
+          minLines: 2,
+          maxLines: 5,
+          hint: 'What to do on each wake'),
       SizedBox(height: S.s12),
-      Builder(
-        builder: (ctx) => ListRow(
-          title: 'Report to',
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(WakeReport.labelFor(_reportTo),
-                style: sans(13, color: AppColors.fg3)),
-            SizedBox(width: S.s6),
-            AppIcon('chevron-down', size: 15, color: AppColors.fg3),
-          ]),
-          onTap: () => _pickReport(ctx),
+      AppField(
+          label: 'Plan file',
+          controller: _plan,
+          mono: true,
+          hint: 'notes/plan.md',
+          helper: 'Optional. Reread and added to the brief on every run.'),
+      _caption('Who hears about it'),
+      SettingsGroup(children: [
+        _pickRow(
+            'Report to', WakeReport.labelFor(_reportTo), false, _pickReport),
+        if (_reportTo == 'task_room')
+          _pickRow('Task', _selectedTaskLabel(), _taskId.text.trim().isEmpty,
+              _pickTask),
+        if (_reportTo == 'group')
+          _pickRow('Group', _selectedGroupLabel(), _group == null, _pickGroup),
+        SettingsRow(
+          label: 'Only when something changed',
+          sub: 'Skip the report when nothing is new',
+          trailing: SettingsSwitch(
+              value: _onlyOnChange,
+              onChanged: (v) => setState(() => _onlyOnChange = v)),
+          onTap: () => setState(() => _onlyOnChange = !_onlyOnChange),
         ),
-      ),
-      Reveal(
-        show: _reportTo == 'task_room',
-        child: Padding(
-          padding: EdgeInsets.only(top: S.s4),
-          child: Builder(
-            builder: (ctx) => ListRow(
-              title: 'Task',
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
-                    _selectedTaskLabel(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        color: _taskId.text.trim().isEmpty
-                            ? AppColors.fg3
-                            : AppColors.fg2),
-                  ),
-                ),
-                SizedBox(width: S.s6),
-                AppIcon('chevron-down', size: 15, color: AppColors.fg3),
-              ]),
-              onTap: () => _pickTask(ctx),
-            ),
-          ),
+      ]),
+      _caption('Runs', first: true),
+      SettingsGroup(children: [
+        SettingsRow(
+          label: 'Wake on',
+          sub: 'Off keeps the schedule but skips its runs',
+          trailing: SettingsSwitch(
+              value: _enabled, onChanged: (v) => setState(() => _enabled = v)),
+          onTap: () => setState(() => _enabled = !_enabled),
         ),
-      ),
-      Reveal(
-        show: _reportTo == 'group',
-        child: Padding(
-          padding: EdgeInsets.only(top: S.s4),
-          child: Builder(
-            builder: (ctx) => ListRow(
-              title: 'Group',
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
-                    _selectedGroupLabel(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13,
-                        color: _group == null ? AppColors.fg3 : AppColors.fg2),
-                  ),
-                ),
-                SizedBox(width: S.s6),
-                AppIcon('chevron-down', size: 15, color: AppColors.fg3),
-              ]),
-              onTap: () => _pickGroup(ctx),
-            ),
-          ),
-        ),
-      ),
-      SizedBox(height: S.s8),
-      AppToggle(
-          flat: true,
-          on: _onlyOnChange,
-          onChanged: (v) => setState(() => _onlyOnChange = v),
-          label: 'Report only on change',
-          sub: 'Skip reports when nothing is new'),
-      SizedBox(height: S.s4),
-      AppToggle(
-          flat: true,
-          on: _enabled,
-          onChanged: (v) => setState(() => _enabled = v),
-          label: 'Enabled'),
-      SizedBox(height: S.s12),
+      ]),
       AppField(
           label: 'Runs per day',
           controller: _cap,
           mono: true,
           keyboardType: TextInputType.number,
           helper: 'Up to ${_wakeLimits.maxRunsPerDayUser}'),
-      SizedBox(height: S.s12),
+      SizedBox(height: kMobile ? 20 : 16),
       Row(children: [
         if (_wake != null)
           Btn('Remove',
