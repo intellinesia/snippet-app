@@ -508,7 +508,7 @@ Future<T?> showAppMenu<T>(
   // when the press that opened it is well away from its anchor, the press
   // wins. A keyboard opening has no recent press and keeps its anchor.
   if (point == null && anchor != null) {
-    final press = recentPointerDown();
+    final press = recentPressWasInMenu ? null : recentPointerDown();
     if (press != null) {
       final near = rectOf(anchor).inflate(24);
       final alsoNear =

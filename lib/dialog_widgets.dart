@@ -379,6 +379,14 @@ Offset? recentPointerDown(
         ? _rawPointerDown
         : null;
 
+// Whether the last press landed while a menu was open, so it picked an item
+// in that menu rather than opening a new one.
+bool _pressInMenu = false;
+
+/// The last press picked an item in a menu that has since closed; a menu
+/// that item opens belongs to its own anchor, not to where that item was.
+bool get recentPressWasInMenu => _pressInMenu;
+
 // The control (or row) a menu opened from. A confirmation or prompt that a
 // menu item leads to anchors here rather than at the item the pointer hit,
 // which sits in a menu that has already closed.
@@ -415,6 +423,7 @@ void trackPointer() {
     if (e is! PointerDownEvent) return;
     _rawPointerDown = e.position;
     _rawPointerAt = DateTime.now();
+    _pressInMenu = _menusOpen > 0;
     if (_menusOpen == 0) _trigger = null;
   });
 }
