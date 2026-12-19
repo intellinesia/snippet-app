@@ -111,14 +111,23 @@ Future<void> _sync(
       continue;
     }
     if ((seen[t.threadId] ?? 0) >= t.lastSequence) continue;
-    seen[t.threadId] = t.lastSequence;
-    if (!enabled) continue;
-    if (foreground && visibleNotificationThread.value == t.threadId) continue;
+    if (!enabled ||
+        (foreground && visibleNotificationThread.value == t.threadId)) {
+      seen[t.threadId] = t.lastSequence;
+      continue;
+    }
     try {
       // The agent's Reach decides whether it may alert you.
       final reach = await client.agentReach(t.peerId);
-      if (!reach.channel('push').enabled) continue;
-    } catch (_) {}
+      if (!reach.channel('push').enabled) {
+        seen[t.threadId] = t.lastSequence;
+        continue;
+      }
+    } catch (_) {
+      // Unknown permission isn't consent. Retry this sequence on the next sync.
+      continue;
+    }
+    seen[t.threadId] = t.lastSequence;
     final page =
         await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 5);
     final last = page.events.where((e) => !isUnsentEvent(e)).lastOrNull;

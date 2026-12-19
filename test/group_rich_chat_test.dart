@@ -249,9 +249,13 @@ void main() {
         _event('e3', 3, 'human', '',
             actorId: 'local',
             extra: {'kind': 'reaction', 'reaction': '👍', 'reply_to': 'e2'}),
+        _event('clarify', 3, 'human', 'Which environment?',
+            extra: {'in_reply_to': 'e2'}),
         _event('e4', 4, 'human', '  Option B  ',
             actorId: 'local', extra: {'in_reply_to': 'e2'}),
       ];
+      expect(
+          chosenReplyFor(target, events.sublist(0, events.length - 1)), isNull);
       expect(chosenReplyFor(target, events), 'Option B');
     });
 
@@ -274,6 +278,8 @@ void main() {
         _event('e1', 1, 'agent', 'Ready to publish?', extra: {
           'choices': ['Publish now', 'Save draft'],
         }),
+        _event('clarify', 2, 'human', 'Which environment?',
+            actorId: 'local', extra: {'in_reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -352,6 +358,8 @@ void main() {
         _event('e1', 1, 'agent', 'Pick a tone:', actorId: 'growth', extra: {
           'choices': ['Direct', 'Warm'],
         }),
+        _event('clarify', 2, 'human', 'Who is the audience?',
+            actorId: 'local', extra: {'reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -382,6 +390,29 @@ void main() {
   });
 
   group('Draft blockquote copy card', () {
+    testWidgets('an ordinary chat quote is not a draft on either layout',
+        (tester) async {
+      try {
+        for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+          debugDefaultTargetPlatformOverride = platform;
+          await tester.pumpWidget(MaterialApp(
+              theme: buildAppTheme(),
+              home: Scaffold(
+                  body: ChatMessageBody(
+                      client: DaemonClient('https://daemon.invalid', 'test'),
+                      body: '> Error: build failed',
+                      mine: false))));
+          expect(find.textContaining('Error: build failed', findRichText: true),
+              findsWidgets);
+          expect(find.text('Draft message'), findsNothing);
+          expect(find.text('Post to group'), findsNothing);
+          expect(find.text('Use draft'), findsNothing);
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('renders card with Copy button, copies plain text and toasts',
         (tester) async {
       String? clipboardText;
@@ -408,10 +439,10 @@ void main() {
         ),
       ));
 
-      // v19 phone draft blocks use Copy + Post to group; desktop keeps Use draft.
+      // A labeled legacy draft still works without a structured flag.
       final action = find.text(kMobile ? 'Copy' : 'Use draft');
       expect(action, findsOneWidget);
-      if (kMobile) expect(find.text('Post to group'), findsOneWidget);
+      if (kMobile) expect(find.text('Use draft'), findsOneWidget);
       expect(find.textContaining('First line of the draft.'), findsOneWidget);
 
       await tester.tap(action);
@@ -798,7 +829,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('You: Can someone check CI?'), findsOneWidget);
-      expect(find.text('Original message deleted'), findsOneWidget);
+      expect(find.text('Original message unavailable'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
       await tester.pumpWidget(const SizedBox());

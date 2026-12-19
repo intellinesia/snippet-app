@@ -1,3 +1,4 @@
+import '../../task_reason.dart' show taskVerdictLine;
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../message_reactions.dart'
     show isReactionEvent, groupMessageReactions;
@@ -189,6 +190,9 @@ String? threadSystemText(
     CoordinationEvent e, String Function(String id) agentName) {
   final body = e.body.trim();
   if (e.payload['auto'] == 'ack') return body.isEmpty ? null : body;
+  if (e.eventType == 'task.verdict') {
+    return taskVerdictLine(e, agentName) ?? (body.isEmpty ? null : body);
+  }
   final kind = e.payload['kind'];
   if (e.actorKind == 'system' ||
       kind == 'system' ||
@@ -206,18 +210,6 @@ String? threadSystemText(
     return toId.isEmpty
         ? '$from passed the turn'
         : '$from passed the turn to ${agentName(toId)}';
-  }
-  if (e.eventType == 'task.verdict') {
-    final verdict = e.payload['verdict']?.toString() ?? '';
-    final by = e.payload['by']?.toString() ?? e.actorId;
-    final taskId = e.payload['task_id']?.toString() ?? '';
-    final who =
-        by == 'human' || by == 'user' || by == 'local' ? 'You' : agentName(by);
-    return switch (verdict) {
-      'approved' => '$who approved $taskId',
-      'sent_back' => '$who sent back $taskId',
-      _ => body.isEmpty ? null : body,
-    };
   }
   return null;
 }
