@@ -237,7 +237,7 @@ class AgentCard extends StatelessWidget {
               border: Border.all(color: AppColors.border, width: 1),
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ClipOval(child: AgentMochi(data.agent.id, size: 64)),
+              AgentMochi(data.agent.id, size: 64),
               const SizedBox(height: 5),
               Text(data.agent.shortName,
                   maxLines: 1,
@@ -432,7 +432,7 @@ class MarkRow extends StatelessWidget {
 }
 
 Widget agentFace(String id, double size) =>
-    ClipOval(child: AgentMochi(id, size: size));
+    AgentMochi(id, size: size);
 
 /// Group mark: the people glyph straight on the screen, no plate.
 Widget groupMark(double size, {double radius = 10.1}) => SizedBox.square(

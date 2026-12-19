@@ -150,8 +150,8 @@ class SidebarSectionHeader extends StatelessWidget {
                           child: Text(title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: sans(13,
-                                  weight: W.label, color: sidebarTitleInk())),
+                              style: sans(12,
+                                  weight: W.label, color: sidebarMetaInk())),
                         ),
                         // Show no count; it stays as a hint once collapsed.
                         if (count != null && collapsed) ...[

@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-import 'dart:ui' show PointMode;
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../chat_art.dart';
 import '../composer/desktop_composer.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit.dart';
@@ -748,6 +747,16 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     );
   }
 
+  /// A soft pill that keeps a line readable on the picture.
+  Widget _onArt(Widget child) => Container(
+        padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.surface1.withValues(alpha: 0.86),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: child,
+      );
+
   /// While the session opens, the message shows as sent and waits for the agent.
   Widget _sentMessage() => Padding(
         padding: EdgeInsets.only(bottom: S.s16),
@@ -767,11 +776,18 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ]),
       );
 
-  Widget _hero() => Stack(children: [
-        const Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _DotField()))),
-        _heroBody(),
-      ]);
+  /// The empty new chat sits on a full-bleed picture, in a rounded pane
+  /// inset from the window, with the message box floating in the middle.
+  Widget _hero() => Padding(
+        padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, S.s8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(R.of(12)),
+          child: Stack(children: [
+            const Positioned.fill(child: IgnorePointer(child: ChatArt())),
+            _heroBody(),
+          ]),
+        ),
+      );
 
   Widget _heroBody() {
     final canSend = !_starting && _input.text.trim().isNotEmpty;
@@ -791,7 +807,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _contextLine(),
+                      Center(child: _onArt(_contextLine())),
                       SizedBox(height: S.s12),
                       if (_starting && _input.text.trim().isNotEmpty)
                         _sentMessage(),
@@ -802,8 +818,14 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                               S.of(16), S.of(14), S.of(6), S.s8),
                           decoration: BoxDecoration(
                             color: AppColors.surface1,
-                            borderRadius: BorderRadius.circular(R.of(8)),
+                            borderRadius: BorderRadius.circular(R.of(12)),
                             border: Border.all(color: AppColors.line),
+                            boxShadow: const [
+                              BoxShadow(
+                                  color: Color(0x33000000),
+                                  blurRadius: 28,
+                                  offset: Offset(0, 10)),
+                            ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1175,6 +1197,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// Phone page: the prompt first, then Agent, Folder, Model and Workspace
   /// as one group. iPhone draws a large sheet with round cancel and confirm
   /// buttons; Android a full-screen dialog with a filled Start button.
+  /// How much of the picture shows above the message box on a phone.
+  static const double _artTop = 176;
+
   Widget _phoneCard() {
     final a = kAndroidLook;
     final canSend = !_starting && _input.text.trim().isNotEmpty;
@@ -1282,7 +1307,12 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       constraints: const BoxConstraints(minHeight: 150),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: BoxDecoration(
-          color: box, borderRadius: BorderRadius.circular(MK.groupRadius)),
+          color: box,
+          borderRadius: BorderRadius.circular(MK.groupRadius),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x1A000000), blurRadius: 16, offset: Offset(0, 2)),
+          ]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 96, maxHeight: 220),
@@ -1441,9 +1471,12 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       _Wt.existing => 'Continues in the $_worktreeLabel worktree.',
       _ => 'Starts in this folder.',
     };
-    final body = ListView(
+    final sheetBg = a
+        ? AppColors.bg
+        : Color.lerp(AppColors.surface1, AppColors.surface2, 0.5)!;
+    final list = ListView(
       padding: EdgeInsets.fromLTRB(
-          16, a ? 12 : 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          16, _artTop, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (_startError != null) _startFailure(_startError!),
         prompt,
@@ -1461,6 +1494,20 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ),
       ],
     );
+    // The picture sits behind the top of the empty chat and fades into
+    // the page; the message box floats over its lower edge.
+    final body = Stack(children: [
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        height: _artTop + 14,
+        child: IgnorePointer(
+          child: ChatArt(fadeTo: sheetBg, alignment: Alignment.bottomCenter),
+        ),
+      ),
+      list,
+    ]);
     final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [header, Expanded(child: body)]);
@@ -1479,7 +1526,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
             child: ColoredBox(
-              color: Color.lerp(AppColors.surface1, AppColors.surface2, 0.5)!,
+              color: sheetBg,
               child: Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: content,
@@ -2211,38 +2258,3 @@ class _FolderPopoverState extends State<_FolderPopover> {
   }
 }
 
-/// The new-thread canvas: a blue halftone whose dots shrink away from
-/// The top-left corner.
-class _DotField extends CustomPainter {
-  const _DotField();
-
-  static const _step = 6.3;
-  static const _bands = 8;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rx = size.width * 0.6, ry = size.height * 0.5;
-    final points = List.generate(_bands, (_) => <Offset>[]);
-    for (var y = _step / 2; y < ry; y += _step) {
-      for (var x = _step / 2; x < rx; x += _step) {
-        final d = math.sqrt((x / rx) * (x / rx) + (y / ry) * (y / ry));
-        final v = 1 - d;
-        if (v <= 0.03) continue;
-        points[(v * _bands).floor().clamp(0, _bands - 1)].add(Offset(x, y));
-      }
-    }
-    final paint = Paint()..strokeCap = StrokeCap.round;
-    for (var b = 0; b < _bands; b++) {
-      if (points[b].isEmpty) continue;
-      final v = (b + 1) / _bands;
-      paint
-        ..strokeWidth = 1.0 + 2.6 * v
-        ..color = Color.lerp(AppColors.accent, AppColors.panelBg, 0.55)!
-            .withValues(alpha: 0.25 + 0.5 * v);
-      canvas.drawPoints(PointMode.points, points[b], paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DotField old) => false;
-}
