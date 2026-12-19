@@ -116,6 +116,9 @@ void main() {
     await _show(t, unsupported);
     expect(find.text('Requires a newer daemon.'), findsOneWidget);
     expect(unsupported.ambientReads, 1);
+    await t.tap(find.text('Jev'));
+    await t.pumpAndSettle();
+    expect(find.text('Voice Jev API key'), findsOneWidget);
     final error = _ClassifierDaemon(failure: true);
     await _show(t, error);
     expect(error.ambientReads, 0);

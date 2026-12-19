@@ -169,7 +169,11 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppField(
-            label: gemini ? 'Gemini API key' : 'Jev API key',
+            label: gemini
+                ? 'Gemini API key'
+                : _legacy
+                    ? 'Voice Jev API key'
+                    : 'Jev API key',
             hint: 'Enter a new key',
             obscure: true,
             enabled: !_busy,
