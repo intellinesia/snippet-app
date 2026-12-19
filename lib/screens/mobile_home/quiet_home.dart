@@ -491,15 +491,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         required MkState state,
         int unread = 0,
         Key? unreadKey}) {
-      final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
       final preview = agentMessagePreview(a.agent, groupTitles: groupTitles);
       final attention =
           state == MkState.needsYou ? a.agent.nextAttention : null;
       final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
-      final line = [
-        if (time.isNotEmpty) time,
-        if (detail.isNotEmpty) detail,
-      ].join(' \u00b7 ');
+      // The preview alone: when it was sent tells you nothing you act on.
+      final line = detail;
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
@@ -665,17 +662,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         for (final g in groups) {
           final n = g.members.length;
           final line = groupRowLine(g, (id) => names[id] ?? agentIdTitle(id));
-          final at = groupActivityAt(g);
-          final ago =
-              at == null ? '' : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
             leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
-            meta: [
-              if (ago.isNotEmpty) ago,
-              if (line.text.isNotEmpty) line.text,
-            ].join(' \u00b7 '),
+            meta: line.text,
             trailing: g.unread > 0
                 ? MkUnreadBadge(
                     count: g.unread, badgeKey: ValueKey('group-unread-${g.id}'))
