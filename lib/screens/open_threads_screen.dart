@@ -469,10 +469,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         ),
       );
 
-  String _line(OpenThread t, DateTime now, {bool withOwner = true}) {
+  String _line(OpenThread t, DateTime now) {
     final when = openThreadWhen(t.nextTime, now);
     final parts = <String>[
-      if (withOwner) _name(t.owner),
+      _name(t.owner),
       if (kMobile)
         openThreadLabel(t, now)
       else
@@ -498,6 +498,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final busy = _pending.contains(t.id);
     final title = t.title.isEmpty ? 'Untitled' : t.title;
     final face = AgentMochi(t.owner, size: 34);
+    final meta = _line(t, now);
     final notBefore = t.notBefore;
     final detail = switch (t.state) {
       'tasked' => t.taskBlocker,
@@ -514,9 +515,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           key: ValueKey('open-thread-${t.id}'),
           leading: agentFace(t.owner, 36),
           title: title,
-          meta: [_name(t.owner), _line(t, now, withOwner: false)]
-              .where((p) => p.isNotEmpty)
-              .join(' \u00b7 '),
+          meta: meta,
+          semanticLabel: [title, meta, if (detail != null) detail].join('. '),
           trailing: busy
               ? Spinner(size: 16)
               : asked
@@ -556,7 +556,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       style: sans(14,
                           weight: FontWeight.w500, color: AppColors.fg1)),
                   const SizedBox(height: 2),
-                  Text(_line(t, now),
+                  Text(meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(12.5, color: AppColors.fg3)),
