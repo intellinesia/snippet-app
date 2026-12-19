@@ -155,8 +155,9 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           }
           break;
         }
-        // Meta tools render through their own events.
-        if (isMetaTool(name)) break;
+        // Meta tools render through their own events; a wake the agent set
+        // shows above the composer while it waits.
+        if (isMetaTool(name) || isWakeTool(name)) break;
         final paired = resultOf[idx];
         if (paired != null) {
           final r = events[paired];
@@ -208,7 +209,9 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           pendingKey = null;
         } else {
           final name = _s(e['tool_name']);
-          if (isMetaTool(name) || isSpeakTool(name)) break;
+          if (isMetaTool(name) || isWakeTool(name) || isSpeakTool(name)) {
+            break;
+          }
           addEntry(
               StepEntry(abs, ToolStep(tool: name, result: e['result'])), abs);
         }
@@ -364,8 +367,10 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           }
           break;
         }
-        // Only the latest stop still needs the user; older ones were got past.
+        // Only the latest stop still needs the user; older ones were got
+        // past, and once got past they are no longer worth a row.
         final latest = modelErrorIsLatest(events, idx);
+        if (!latest) break;
         add(ErrorRunItem(key, curIdx,
             message: msg, count: count, latest: latest));
       case 'profile_switched':
@@ -375,7 +380,8 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       case 'task_dispatched':
         add(SignalItem(key, idx, SignalKind.taskDispatched, e));
       case 'limit_wait':
-        add(SignalItem(key, idx, SignalKind.limitWait, e));
+        // While it lasts it shows above the composer; afterwards it is past.
+        break;
       case 'limit_reached':
         const later = {
           'profile_switched',
@@ -397,6 +403,8 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
             ],
             settled: settled));
       case 'invalid_tool_call':
+        // A bad call the agent then got past is not worth a row.
+        if (agentActsAfter(events, idx)) break;
         add(NoticeItem(key, idx, NoticeKind.invalidCall, _s(e['error']),
             error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
       case 'system_decision':
@@ -426,6 +434,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
               isRestartNote(_s(events[prev]['reasoning']))) {
             break;
           }
+          if (agentActsAfter(events, idx)) break;
           add(NoticeItem(key, idx, NoticeKind.restart,
               'Snippet restarted mid-turn; the next message picks it up'));
           break;
@@ -497,8 +506,106 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         : 'agent-message-$i-${ev['thread']}';
     items.add(AgentEventItem(key, i, ev));
   }
+  // A stop that is the newest thing in the chat sits above the composer;
+  // once the agent or the user moves on it leaves the chat entirely.
+  final above = <TranscriptItem>[];
+  items.removeWhere((i) {
+    switch (i) {
+      case ErrorRunItem e:
+        if (e.latest) above.add(e);
+        return true;
+      case LimitItem l:
+        if (!l.settled && !chatMovedOn(events, l.index)) above.add(l);
+        return true;
+      case NoticeItem n
+          when n.kind == NoticeKind.restart ||
+              n.kind == NoticeKind.limit ||
+              n.kind == NoticeKind.invalidCall:
+        if (!chatMovedOn(events, n.index)) above.add(n);
+        return true;
+      case SystemLineItem l when l.step == 'runtime_reseeded':
+        if (!chatMovedOn(events, l.index)) above.add(l);
+        return true;
+      default:
+        return false;
+    }
+  });
+  // Only the newest stop: it says where things stand now.
+  if (above.length > 1) above.removeRange(0, above.length - 1);
   return SessionView(
-      items: items, liveRun: liveRun, finishedRuns: finishedRuns, dock: dock);
+      items: items,
+      liveRun: liveRun,
+      finishedRuns: finishedRuns,
+      dock: dock,
+      above: above,
+      pendingWake: pendingWakeOf(events),
+      limitWait: limitWaitOf(events));
+}
+
+/// Someone spoke or acted after [idx]: the agent replied or called a tool,
+/// or the user wrote. A provider's own limit line is not the agent moving on.
+bool chatMovedOn(List<Map<String, dynamic>> events, int idx) {
+  for (var j = idx + 1; j < events.length; j++) {
+    final e = events[j];
+    switch (_s(e['kind'])) {
+      case 'assistant_text':
+        if (!isProviderLimitLine(_s(e['text']))) return true;
+      case 'tool_call' || 'user_input' || 'steer':
+        return true;
+    }
+  }
+  return false;
+}
+
+/// The agent replied or called a tool after [idx].
+bool agentActsAfter(List<Map<String, dynamic>> events, int idx) {
+  for (var j = idx + 1; j < events.length; j++) {
+    final k = _s(events[j]['kind']);
+    if (k == 'assistant_text' || k == 'tool_call') return true;
+  }
+  return false;
+}
+
+/// The newest wake the agent set itself, if no wake has fired since.
+PendingWake? pendingWakeOf(List<Map<String, dynamic>> events) {
+  for (var j = events.length - 1; j >= 0; j--) {
+    final e = events[j];
+    final k = _s(e['kind']);
+    if ((k == 'user_input' || k == 'steer') &&
+        parseWakeNote(_s(e['text'])) != null) {
+      return null;
+    }
+    if (k == 'tool_call' && isWakeTool(_s(e['tool_name']))) {
+      final args = e['arguments'];
+      return PendingWake(args is Map ? _s(args['note']).trim() : '');
+    }
+  }
+  return null;
+}
+
+/// The session is parked on a profile's reset: a limit wait with nothing
+/// after it.
+LimitWait? limitWaitOf(List<Map<String, dynamic>> events) {
+  for (var j = events.length - 1; j >= 0; j--) {
+    final e = events[j];
+    final k = _s(e['kind']);
+    if (k == 'limit_wait') {
+      return LimitWait(
+          _s(e['profile']), (e['resets_at'] as num?)?.toInt() ?? 0);
+    }
+    if (const {
+      'assistant_text',
+      'tool_call',
+      'user_input',
+      'steer',
+      'profile_switched',
+      'limit_reached',
+      'model_error',
+    }.contains(k)) {
+      return null;
+    }
+  }
+  return null;
 }
 
 TranscriptItem? _envelopeItem(
@@ -528,21 +635,22 @@ TranscriptItem? _envelopeItem(
           direct.body.trim().isNotEmpty) {
         return UserTurnItem(key, idx, direct.body.trim(), direct: true);
       }
-    case EnvelopeKind.ambientResume:
-      return NoticeItem(
-          key, idx, NoticeKind.ambientResume, 'Resumed after background noise');
+    // Housekeeping that means nothing once it has passed stays out of the
+    // stream: the wake an agent set itself (a pending one shows above the
+    // composer instead), a watch's new lines (the reply that follows says
+    // what mattered), and the background voice notes.
+    case EnvelopeKind.wakeNote || EnvelopeKind.watch:
+      return null;
+    case EnvelopeKind.ambientResume ||
+          EnvelopeKind.ambientAlert ||
+          EnvelopeKind.ambientCheckIn:
+      return null;
     case EnvelopeKind.routingNote:
       final prevSwitched =
           idx > 0 && events[idx - 1]['kind'] == 'profile_switched';
       if (prevSwitched) return null;
       return NoticeItem(key, idx, NoticeKind.routing, parsed as String,
           icon: 'transfer');
-    case EnvelopeKind.ambientAlert:
-      return NoticeItem(key, idx, NoticeKind.ambientAlert,
-          'Voice classifier flagged out-of-context speech');
-    case EnvelopeKind.ambientCheckIn:
-      return NoticeItem(key, idx, NoticeKind.ambientCheckIn,
-          'Checked recent microphone activity');
     case EnvelopeKind.ambientTurn:
       final turn = parsed as AmbientTurn;
       if (turn.ids.isNotEmpty && turn.ids.every(superseded.contains)) {
@@ -603,6 +711,10 @@ bool isMetaTool(String raw) => switch (toolBaseName(raw)) {
         true,
       _ => false,
     };
+
+/// Setting a wake: shown above the composer while it waits, never as a row.
+bool isWakeTool(String raw) =>
+    const {'schedule_wake', 'schedule_followup'}.contains(toolBaseName(raw));
 
 bool isRestartNote(String s) => s.trim().startsWith('Snippet restarted while');
 
@@ -678,7 +790,6 @@ String? decisionDenialLine(Map<String, dynamic> e) {
     if (time.isNotEmpty) time,
   ].join(' · ');
 }
-
 
 final _providerLimit = RegExp(
     r"^(?:you(?:'|\u2019)ve|you have) (?:hit|reached) (?:your|the) .{0,40}limit",

@@ -2,6 +2,40 @@
 /// is, what it is doing now, and what replaced it.
 library;
 
+import 'models.dart' show CoordinationEvent;
+
+/// The same verdict line in a chat or the task's own room. Older events may
+/// carry only a count and an internal ID; neither is a human-readable title.
+String? taskVerdictLine(CoordinationEvent e, String Function(String) agentName,
+    {String? knownTitle}) {
+  if (e.eventType != 'task.verdict') return null;
+  final p = e.payload;
+  String? text(Object? value) => value is String ? value.trim() : null;
+  final by = text(p['by']) ?? e.actorId;
+  final who =
+      const {'human', 'user', 'local'}.contains(by) ? 'You' : agentName(by);
+  final title = text(p['task_title']);
+  final subject = [title, knownTitle?.trim()]
+          .whereType<String>()
+          .where((s) => s.isNotEmpty && s != p['task_id'])
+          .firstOrNull ??
+      'the task';
+  final action = switch (p['verdict']) {
+    'approved' => 'approved',
+    'sent_back' => 'sent back',
+    _ => null,
+  };
+  if (action == null) return null;
+  final reason = text(p['reason']);
+  final count = p['findings_count'];
+  final detail = reason != null && reason.isNotEmpty
+      ? reason
+      : count is int && count > 0
+          ? "$count review ${count == 1 ? 'finding' : 'findings'}"
+          : null;
+  return '$who $action $subject${detail == null ? '' : ': $detail'}';
+}
+
 class TaskNote {
   const TaskNote(this.reason, this.step, this.replacedBy);
   final String? reason;

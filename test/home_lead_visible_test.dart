@@ -73,7 +73,7 @@ void main() {
   const workers = ['ana', 'bo', 'cy', 'di'];
 
   // Boss ruling on PR #356: Lead is not a row on the phone Agents home.
-  testWidgets('idle Lead has no Recent row; the three newest workers do',
+  testWidgets('idle Lead has no Recent row; every worker does',
       (tester) async {
     await _pump(tester, agents: [
       _agent('lead', lead: true),
@@ -90,11 +90,11 @@ void main() {
       for (final e in rows.evaluate())
         (e.widget.key! as ValueKey<String>).value.substring(12)
     ];
-    expect(ids, ['ana', 'bo', 'cy']);
+    expect(ids, ['ana', 'bo', 'cy', 'di']);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('working Lead has no Working row; four workers fill the cut',
+  testWidgets('working Lead has no Working row; every worker shows',
       (tester) async {
     final more = [...workers, 'ed', 'fi'];
     await _pump(tester, agents: [
@@ -109,7 +109,7 @@ void main() {
     expect(find.byKey(const ValueKey('home-recent-lead')), findsNothing);
     final ids = _rowIds(tester, 'home-working-');
     expect(ids, isNot(contains('lead')));
-    expect(ids.length, 4);
+    expect(ids.length, more.length);
     debugDefaultTargetPlatformOverride = null;
   });
   Iterable<String> gridIds(WidgetTester tester) =>

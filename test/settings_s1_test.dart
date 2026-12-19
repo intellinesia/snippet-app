@@ -333,8 +333,8 @@ void main() {
       await t.tap(entry);
       await t.pumpAndSettle();
       expect(find.text('API keys'), findsOneWidget);
-      expect(find.text('Machine: 127.0.0.1:1'), findsOneWidget);
-      expect(find.textContaining('don’t sync to your account'), findsOneWidget);
+      expect(find.text('Machine: 127.0.0.1:1'), findsNothing);
+      expect(find.textContaining('don’t sync to your account'), findsNothing);
       expect(t.takeException(), isNull);
       await t.tap(find.byTooltip('Back'));
       await t.pumpAndSettle();

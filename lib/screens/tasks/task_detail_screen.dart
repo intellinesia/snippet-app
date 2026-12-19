@@ -343,7 +343,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       context,
       title: 'Pass the turn',
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s4, vertical: S.s8),
+        padding: EdgeInsets.symmetric(vertical: S.s8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -631,18 +631,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           : e.actorId;
 
   /// A review verdict reads as one quiet line, not a message bubble.
-  String? _verdictLine(CoordinationEvent e) {
-    if (e.eventType != 'task.verdict') return null;
-    final verdict = e.payload['verdict']?.toString() ?? '';
-    final by = e.payload['by']?.toString() ?? e.actorId;
-    final taskId = e.payload['task_id']?.toString() ?? '';
-    final who = by == 'human' || by == 'user' || by == 'local' ? 'You' : by;
-    return switch (verdict) {
-      'approved' => '$who approved $taskId',
-      'sent_back' => '$who sent back $taskId',
-      _ => null,
-    };
-  }
+  String? _verdictLine(CoordinationEvent e) =>
+      taskVerdictLine(e, (id) => id, knownTitle: task?.title);
 
   /// The speaker's name and what the post is doing: who it names, whose turn
   /// it passes, or that it needs an answer.

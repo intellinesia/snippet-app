@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../mobile_kit/index.dart' show MkIndexSheet;
+import '../mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
 
 import '../api.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, MkSearchNoResults;
@@ -104,8 +104,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
                         title: scopeTitle(scope, key),
                         onBack: () => Navigator.of(ctx).maybePop()),
                   Expanded(
-                    child: _ScopeView(
-                        client: widget.client, scopeKey: key, scope: scope),
+                    child: MkSubPageSheet(
+                      child: _ScopeView(
+                          client: widget.client, scopeKey: key, scope: scope),
+                    ),
                   ),
                 ],
               ),
@@ -171,7 +173,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
             NavBackRow(title: title, onBack: _close)
         else if (!widget.embedded)
           const SizedBox.shrink(),
-        Expanded(child: body),
+        Expanded(
+            child: kMobile && back && !MkIndexSheet.on(context)
+                ? MkSubPageSheet(child: body)
+                : body),
       ],
     );
     final scoped = kMobile ? CardGroupScope(child: content) : content;
@@ -261,14 +266,16 @@ class _MemoryScreenState extends State<MemoryScreen> {
       child: PageBody(
         maxWidth: tabRoot ? double.infinity : 720,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-                kMobile ? 0 : S.s4, 0, kMobile ? 0 : S.s4, S.s16),
-            child: Text(
-                'What your agents remember, kept as files in git. Agents write it as they work, and it is consolidated in the background.',
-                style: sans(kMobile ? 15 : 13,
-                    height: kMobile ? 20 / 15 : 19 / 13, color: AppColors.fg3)),
-          ),
+          if (!kMobile)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  kMobile ? 0 : S.s4, 0, kMobile ? 0 : S.s4, S.s16),
+              child: Text(
+                  'What your agents remember, kept as files in git. Agents write it as they work, and it is consolidated in the background.',
+                  style: sans(kMobile ? 15 : 13,
+                      height: kMobile ? 20 / 15 : 19 / 13,
+                      color: AppColors.fg3)),
+            ),
           group('', global),
           group('Projects', projects),
           group('Agents', agents),
@@ -618,7 +625,8 @@ class _ScopeViewState extends State<_ScopeView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (s != null && !widget.hideSubtitle)
+          // Phone: the tabs lead; the entry count adds nothing to act on.
+          if (s != null && !widget.hideSubtitle && !kMobile)
             Padding(
               padding:
                   EdgeInsets.fromLTRB(side + S.s4, widget.topPad, side, S.s8),
@@ -628,7 +636,9 @@ class _ScopeViewState extends State<_ScopeView> {
                   style: sans(13, color: AppColors.fg3)),
             )
           else if (widget.topPad > 0)
-            SizedBox(height: widget.topPad),
+            SizedBox(height: widget.topPad)
+          else if (kMobile)
+            const SizedBox(height: 12),
           if (kMobile)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -837,7 +847,7 @@ class _ScopeViewState extends State<_ScopeView> {
             for (final e in d.value)
               MemoryEntryRow(entry: e, onTap: () => _openEntry(e)),
           ]),
-        if (shown.isNotEmpty)
+        if (shown.isNotEmpty && !kMobile)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text('Saved by agents while they work.',
@@ -952,7 +962,7 @@ class _MemoryLevelPage extends StatelessWidget {
                     title: title,
                     compact: true,
                     onBack: () => Navigator.of(context).maybePop()),
-                Expanded(child: child),
+                Expanded(child: MkSubPageSheet(child: child)),
               ],
             ),
           ),

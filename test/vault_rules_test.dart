@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,23 @@ import 'package:snippet/vault_rules.dart';
 class _Daemon extends DaemonClient {
   _Daemon() : super('http://127.0.0.1:1', 'unused');
   final names = ['STAGING_TOKEN', 'PRODUCTION_TOKEN'];
+  VaultLiveControl? gate;
+  bool failWrite = false;
+  Completer<VaultLiveControl>? pendingWrite;
+  @override
+  Future<VaultLiveControl?> vaultLiveControl() async => gate;
+  @override
+  Future<VaultLiveControl> setVaultLiveControl(
+      String revision, bool enabled) async {
+    if (revision != gate?.revision) throw const VaultRuleConflict();
+    if (failWrite) throw StateError('Unconfirmed');
+    final next = pendingWrite != null
+        ? await pendingWrite!.future
+        : VaultLiveControl(enabled, '${revision}x');
+    gate = next;
+    return next;
+  }
+
   bool legacy = false, conflict = false;
   final saved = <String>[];
   final writes = <String>[];
@@ -68,6 +87,7 @@ class _LiveDaemon extends _Daemon {
         [...saved],
         ['local'],
         liveSupported: true,
+        vaultLiveEnabled: gate?.enabled,
         live: scope,
         liveProviders: const ['google'],
       );
@@ -147,7 +167,71 @@ Future<void> tap(WidgetTester t, String text) async {
 }
 
 void main() {
+  testWidgets('legacy and failed writes do not show a fictional switch state',
+      (t) async {
+    final c = _Daemon();
+    final toggle = find.byKey(const ValueKey('vault-live-control'));
+    final connection = ValueNotifier(c);
+    try {
+      await _pump(t, c, mobile: false, connection: connection);
+      expect(toggle, findsNothing);
+      expect(find.textContaining('Update this daemon'), findsOneWidget);
+      expect(find.text('STAGING_TOKEN'), findsOneWidget);
+      final other = _Daemon()
+        ..gate = const VaultLiveControl(true, 'b')
+        ..failWrite = true;
+      connection.value = other;
+      await t.pumpAndSettle();
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(
+          find.textContaining('Couldn’t confirm the change.'), findsOneWidget);
+      expect(toggle, findsNothing);
+      await tap(t, 'Reload');
+      expect(t.widget<SettingsSwitch>(toggle).value, isTrue);
+      other.failWrite = false;
+      final pending = Completer<VaultLiveControl>();
+      other.pendingWrite = pending;
+      await t.tap(toggle);
+      await t.pump();
+      connection.value = c;
+      await t.pumpAndSettle();
+      pending.complete(const VaultLiveControl(false, 'c'));
+      await t.pumpAndSettle();
+      expect(toggle, findsNothing);
+      expect(find.textContaining('Update this daemon'), findsOneWidget);
+    } finally {
+      connection.dispose();
+      debugDefaultTargetPlatformOverride = null;
+      t.view.reset();
+    }
+  });
   for (final mobile in [true, false]) {
+    testWidgets(
+        'first Vault row pauses all scopes without erasing them ($mobile)',
+        (t) async {
+      final c = _LiveDaemon()
+        ..gate = const VaultLiveControl(true, 'one')
+        ..scope = const VaultLiveScope('google', 'duke', 'example/repo');
+      final toggle = find.byKey(const ValueKey('vault-live-control'));
+      try {
+        await _pump(t, c, mobile: mobile);
+        expect(t.getTopLeft(find.text('Vault live approvals')).dy,
+            lessThan(t.getTopLeft(find.text('STAGING_TOKEN')).dy));
+        expect(t.widget<SettingsSwitch>(toggle).value, isTrue);
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        expect(t.widget<SettingsSwitch>(toggle).value, isFalse);
+        expect(c.gate?.enabled, isFalse);
+        expect(c.history, isEmpty);
+        await tap(t, 'STAGING_TOKEN');
+        expect(find.text('Paused'), findsOneWidget);
+        expect(c.scope?.repository, 'example/repo');
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        t.view.reset();
+      }
+    });
     testWidgets(
       'author and preview natural language on the selected secret (${mobile ? "phone" : "desktop"})',
       (t) async {
@@ -155,7 +239,13 @@ void main() {
         try {
           await _pump(t, c, mobile: mobile);
           await tap(t, 'STAGING_TOKEN');
-          await tap(t, 'Add rule');
+          if (mobile) {
+            // Phone: add sits in the header.
+            await t.tap(find.byKey(const ValueKey('vault-rule-add')));
+            await t.pumpAndSettle();
+          } else {
+            await tap(t, 'Add rule');
+          }
           const words =
               'Ask me before every production change. Staging reads are fine.';
           await t.enterText(find.byType(EditableText), words);
@@ -231,7 +321,7 @@ void main() {
           expect(c.history.last.$2, 'r1x');
           expect(
             find.text('Ask every time. Live approvals are off.'),
-            findsOneWidget,
+            mobile ? findsNothing : findsOneWidget,
           );
           expect(t.takeException(), isNull);
         } finally {
@@ -297,7 +387,7 @@ void main() {
     try {
       await _pump(t, c, mobile: true, width: 340, textScale: 2);
       await tap(t, 'STAGING_TOKEN');
-      final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
+      final group = t.getRect(find.byType(SettingsGroup).first);
       expect(group.left, closeTo(S.s16, 0.01));
       expect(340 - group.right, closeTo(S.s16, 0.01));
       expect(find.byType(SettingsHeader), findsOneWidget);

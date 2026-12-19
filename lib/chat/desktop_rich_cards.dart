@@ -233,7 +233,6 @@ enum DesktopVoiceNoteState { idle, loading, playing, paused, failed }
 class DesktopVoiceNoteRow extends StatelessWidget {
   const DesktopVoiceNoteRow({
     super.key,
-    required this.durationLabel,
     this.state = DesktopVoiceNoteState.idle,
     this.progress = 0,
     this.seed = 0,
@@ -243,7 +242,6 @@ class DesktopVoiceNoteRow extends StatelessWidget {
     this.recorded = true,
   });
 
-  final String durationLabel;
   final bool recorded;
   final DesktopVoiceNoteState state;
   final double progress;
@@ -321,19 +319,9 @@ class DesktopVoiceNoteRow extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            // Empty until the duration is known; the hidden 0:00 holds the slot.
-            Stack(alignment: Alignment.centerLeft, children: [
-              ExcludeSemantics(
-                child: Visibility.maintain(
-                  visible: false,
-                  child: Text('0:00',
-                      style: sans(12, tabular: true, color: AppColors.fg2)),
-                ),
-              ),
-              Text(durationLabel,
-                  style: sans(12, tabular: true, color: AppColors.fg2)),
-            ]),
+            // No duration: the wave is the note; its length tells nothing
+            // you act on.
+            const SizedBox(width: 4),
           ],
         ],
       ),

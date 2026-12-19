@@ -26,6 +26,22 @@ void main() {
       expect(normalizeLiteralNewlines('no escapes\nhere'), 'no escapes\nhere');
     });
 
+    test('keeps Windows paths intact, including spaces within quotes', () {
+      for (final path in [
+        r'C:\new\notes.md',
+        r'\\host\new\notes',
+        r'..\new\notes',
+        r'"C:\Team Files\new folder\notes.md"'
+      ]) {
+        expect(normalizeLiteralNewlines('Open $path now.'), 'Open $path now.');
+      }
+    });
+
+    test('prose labels are not drive letters and a path stays on its line', () {
+      expect(normalizeLiteralNewlines('Before:\\n' r'"C:\new\notes"\nAfter'),
+          'Before:\n' r'"C:\new\notes"' '\nAfter');
+    });
+
     test('keeps escaped backslashes literal', () {
       expect(normalizeLiteralNewlines(r'print \\n then\nstop'),
           'print \\\\n then\nstop');

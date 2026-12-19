@@ -13,6 +13,7 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../toast.dart' show toast;
+import '../components.dart' show LoadingInline;
 import '../widgets.dart'
     show AppIcon, HeaderAction, ShellPanelRoot, middleClickOpen;
 import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
@@ -65,6 +66,20 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
   Timer? _poll;
   int _loadSeq = 0;
 
+  /// Rows shown per group. It grows by a page as the list nears its end, so
+  /// a long history scrolls on by itself instead of stopping.
+  int _rowCap = _rowPage;
+  final _scroll = ScrollController();
+
+  void _onScroll() {
+    if (!_scroll.hasClients || !_hasMore) return;
+    if (_scroll.position.extentAfter < 600) {
+      setState(() => _rowCap += _rowPage);
+    }
+  }
+
+  bool _hasMore = false;
+
   @override
   void initState() {
     super.initState();
@@ -72,12 +87,14 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     sessionsFilterRequest.addListener(_onFilterRequest);
     unawaited(_load());
     _poll = ActivityPoll(const Duration(seconds: 5), (_) => _load());
+    _scroll.addListener(_onScroll);
   }
 
   @override
   void dispose() {
     sessionsFilterRequest.removeListener(_onFilterRequest);
     _poll?.cancel();
+    _scroll.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -143,6 +160,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
           onTap: () => setState(() {
             _filter = f;
             _cursor = -1;
+            _rowCap = _rowPage;
           }),
         ),
         const SizedBox(width: 2),
@@ -224,6 +242,14 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
       for (final (_, rows) in groups) ...rows.take(_rowCap),
     ];
     if (_cursor >= _flat.length) _cursor = _flat.length - 1;
+    _hasMore = groups.any((g) => g.$2.length > _rowCap);
+    // A short window can show every row with nothing to scroll: grow until
+    // the list overflows or runs out.
+    if (_hasMore) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _onScroll();
+      });
+    }
     final tabRoot = !kMobile && ShellPanelRoot.isRoot(context);
     final pad = tabRoot ? 24.0 : 14.0;
 
@@ -253,6 +279,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     } else {
       var i = 0;
       body = ListView(
+        controller: _scroll,
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           for (final (group, rows) in groups) ...[
@@ -277,6 +304,10 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
                 );
               }),
           ],
+          if (_hasMore)
+            const Center(
+                key: ValueKey('sessions-loading-more'),
+                child: LoadingInline(label: 'Loading more')),
         ],
       );
     }
@@ -318,8 +349,8 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     }
   }
 
-  /// Long histories stay cheap: the count is real, the rows stop here.
-  static const _rowCap = 60;
+  /// Long histories stay cheap: rows build a page at a time as you scroll.
+  static const _rowPage = 60;
 
   /// A small header bar over each group: its mark, name and count, on a
   /// faint fill that runs the full width, as in an issue list.

@@ -2189,7 +2189,7 @@ void _messageActions(BuildContext context, String text) {
           maxWidth: 620,
           maxHeight: 640,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s4),
+            padding: EdgeInsets.zero,
             child: SelectionArea(
               child: MarkdownBody(
                 data: unwrapCodedLinks(text),

@@ -345,7 +345,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
             localPath: share.paths[i],
             readBytes: () => File(share.paths[i]).readAsBytes(),
           ),
-      ]);
+      ], voiceNote: share.recordedPaths.contains(share.paths.first));
     }
     if (share.send) {
       for (var i = 0; i < 50 && mounted && _channel == null; i++) {

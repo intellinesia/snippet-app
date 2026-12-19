@@ -778,6 +778,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   void _noteFetched(Iterable<CoordinationEvent> fetched) {
     for (final e in fetched) {
+      if (isUnsentEvent(e)) _unsentIds.add(e.eventId);
       if (e.sequence > 0 &&
           (_oldestFetched == null || e.sequence < _oldestFetched!)) {
         _oldestFetched = e.sequence;
@@ -1798,6 +1799,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       body: msg?.text ??
           stripHarnessEnvelopes(
               e.payload['body'] is String ? e.payload['body'] as String : ''),
+      draft: !mine && e.payload['is_draft'] == true,
       forwarded: msg?.forwarded,
       attachments: e.payload['attachments'],
       mine: mine,
@@ -1908,9 +1910,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
-                : '',
+                : 'Original message unavailable',
             mine: mine,
-            deleted: quotedTarget == null,
+            deleted: _unsentIds.contains(replyToId),
             onTap: quotedTarget != null
                 ? () => _scrollToMessage(quotedTarget.eventId)
                 : null,

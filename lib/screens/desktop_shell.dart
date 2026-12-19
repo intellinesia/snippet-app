@@ -1543,6 +1543,7 @@ class _DesktopShellState extends State<DesktopShell>
           text: text,
           paths: [for (final f in files) f.path],
           names: [for (final f in files) f.name],
+          recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
           send: true,
         ));
     _loadSessions();
@@ -1588,6 +1589,7 @@ class _DesktopShellState extends State<DesktopShell>
             text: text,
             paths: [for (final f in files) f.path],
             names: [for (final f in files) f.name],
+            recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
             send: true,
           ));
       final i = _tabs.indexOf(draft);
@@ -1648,6 +1650,7 @@ class _DesktopShellState extends State<DesktopShell>
                   text: text,
                   paths: [for (final f in files) f.path],
                   names: [for (final f in files) f.name],
+                  recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
                   send: true,
                 ));
             _loadSessions();

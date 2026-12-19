@@ -6,6 +6,57 @@ import 'package:snippet/api.dart';
 import 'package:snippet/vault_rules.dart';
 
 void main() {
+  test('global switch uses a revision-bound paired write; unknown is not off',
+      () async {
+    final old = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = old);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <String>[];
+    var status = 404;
+    server.listen((r) async {
+      requests.add(r.uri.path);
+      expect(r.uri.path, '/vault/live-approvals');
+      expect(r.uri.queryParameters['token'], 'paired');
+      r.response.statusCode = status;
+      if (status == 200) {
+        if (r.method == 'PUT') {
+          expect(jsonDecode(await utf8.decoder.bind(r).join()),
+              {'enabled': false, 'revision': 'r1'});
+        }
+        r.response.write(jsonEncode({
+          'enabled': r.method == 'GET',
+          'revision': r.method == 'GET' ? 'r1' : 'r2'
+        }));
+      } else if (status == 307) {
+        r.response.headers.set('location', '/wrong');
+      }
+      await r.response.close();
+    });
+    final origin = 'http://127.0.0.1:${server.port}';
+    final c = DaemonClient(origin, 'paired');
+    expect(await c.vaultLiveControl(), isNull);
+    status = 200;
+    final first = (await c.vaultLiveControl())!;
+    expect(first.enabled, isTrue);
+    expect(
+        (await c.setVaultLiveControl(first.revision, false)).enabled, isFalse);
+    status = 409;
+    await expectLater(
+        c.setVaultLiveControl('r1', true), throwsA(isA<VaultRuleConflict>()));
+    status = 307;
+    await expectLater(c.vaultLiveControl(), throwsStateError);
+    await expectLater(c.setVaultLiveControl('r1', true), throwsStateError);
+    expect(requests, hasLength(6));
+    await expectLater(
+        DaemonClient('http://192.0.2.1', 'paired')
+            .setVaultLiveControl('r1', true),
+        throwsStateError);
+    await expectLater(DaemonClient(origin, '').setVaultLiveControl('r1', true),
+        throwsStateError);
+    expect(requests, hasLength(6));
+  });
   test(
     'live consent reaches only the paired revision; no redirects or credentials in payload',
     () async {

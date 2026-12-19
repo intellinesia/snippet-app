@@ -82,15 +82,15 @@ void main() {
       for (final (i, w) in older.indexed) _session(w, 3600 * (i + 1)),
     ]);
     expect(find.text('Divine'), findsOneWidget);
-    // The new agent leads the workers (no Lead row on the phone); the oldest
-    // active worker moves behind the in-place expander.
-    expect(_recentIds(tester), ['video-director', 'ana', 'bo']);
+    // The new agent leads the workers (no Lead row on the phone), and every
+    // worker shows.
+    expect(_recentIds(tester), ['video-director', 'ana', 'bo', 'cy']);
     await tester.tap(find.text('Divine'));
     expect(opened, ['video-director']);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('rows past the cut expand in place, none are unreachable',
+  testWidgets('every agent shows, with no expander to reach the rest',
       (tester) async {
     await _pump(tester, agents: [
       _agent('lead', lead: true),
@@ -99,17 +99,8 @@ void main() {
     ], sessions: [
       for (final (i, w) in older.indexed) _session(w, 3600 * (i + 1)),
     ]);
-    expect(find.text('cy'), findsNothing);
-    final more = find.byKey(const ValueKey('home-recent-more'));
-    expect(more, findsOneWidget);
-    expect(find.text('Show 1 more'), findsOneWidget);
-    expect(tester.getSize(more).height, greaterThanOrEqualTo(48));
-    await tester.tap(more);
-    await tester.pump();
     expect(_recentIds(tester), ['video-director', 'ana', 'bo', 'cy']);
-    // The link eases out, then is gone.
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(more, findsNothing);
+    expect(find.byKey(const ValueKey('home-recent-more')), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -124,13 +115,13 @@ void main() {
     ];
     final sessions = [_session('ana', 60), _session('bo', 7200)];
     await _pump(tester, agents: agents, sessions: sessions);
-    expect(_recentIds(tester), ['shop', 'video-director', 'ana']);
+    expect(_recentIds(tester), ['shop', 'video-director', 'ana', 'bo']);
     await _pump(tester, agents: agents, sessions: sessions);
-    expect(_recentIds(tester), ['shop', 'video-director', 'ana']);
+    expect(_recentIds(tester), ['shop', 'video-director', 'ana', 'bo']);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('three or fewer workers show no expander', (tester) async {
+  testWidgets('a short list shows no expander either', (tester) async {
     await _pump(tester, agents: [
       _agent('lead', lead: true),
       _agent('ana'),

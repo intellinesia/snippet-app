@@ -67,8 +67,7 @@ sealed class ThreadItem {
   ThreadItemKind get kind;
 }
 
-/// A text message. D2: a `>` quote is a plain quote, never a draft card,
-/// until the service sends a draft flag.
+/// A text message. Ordinary blockquotes are not draft cards.
 class ThreadMessage extends ThreadItem {
   const ThreadMessage(super.event,
       {required super.first,

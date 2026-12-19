@@ -12,6 +12,20 @@ const vaultRuleProviders = <String, String>{
 
 const liveVaultProviders = {'jev': 'Jev', 'google': 'Gemini'};
 
+class VaultLiveControl {
+  const VaultLiveControl(this.enabled, this.revision);
+  final bool enabled;
+  final String revision;
+
+  factory VaultLiveControl.fromJson(Map<String, dynamic> j) {
+    final enabled = j['enabled'], revision = j['revision'];
+    if (enabled is! bool || revision is! String || revision.isEmpty) {
+      throw const FormatException('Invalid Vault live approvals status');
+    }
+    return VaultLiveControl(enabled, revision);
+  }
+}
+
 class VaultLiveScope {
   const VaultLiveScope(this.provider, this.agent, this.repository);
   final String provider, agent, repository;
@@ -38,6 +52,7 @@ class VaultRuleDocument {
     this.rules,
     this.providers, {
     this.liveSupported = false,
+    this.vaultLiveEnabled,
     this.liveProviders = const [],
     this.live,
   });
@@ -45,6 +60,7 @@ class VaultRuleDocument {
   final List<String> rules;
   final List<String> providers;
   final bool liveSupported;
+  final bool? vaultLiveEnabled;
   final List<String> liveProviders;
   final VaultLiveScope? live;
   factory VaultRuleDocument.fromJson(String expected, Map<String, dynamic> j) {
@@ -67,6 +83,7 @@ class VaultRuleDocument {
           .where(vaultRuleProviders.containsKey)
           .toList(),
       liveSupported: supports,
+      vaultLiveEnabled: j['vault_live_enabled'] as bool?,
       liveProviders: supports
           ? (j['live_providers'] as List)
               .whereType<String>()

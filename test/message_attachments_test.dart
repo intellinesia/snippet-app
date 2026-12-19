@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
@@ -111,6 +110,54 @@ void main() {
     expect((missing.transcript as Text).data, 'No transcript available');
     final matching = await show('/tmp/clip.m4a');
     expect((matching.transcript as AudioTranscriptCard).items.single.text, 'Spoken example');
+  });
+
+  testWidgets('posted audio remains playable on both daemon wire versions',
+      (tester) async {
+    const path = '/uploads/voice-clip.m4a';
+    final client = DaemonClient('https://daemon.invalid', 'test');
+    final semantics = tester.ensureSemantics();
+    try {
+      for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        for (final persistedAsVoiceNote in [false, true]) {
+          final marker = persistedAsVoiceNote
+              ? 'recorded voice note'
+              : 'read it at this exact path';
+          final body = '[attached file — $marker: $path]';
+          final attachments = [
+            {
+              'path': path,
+              'name': 'voice-clip.m4a',
+              'kind': 'audio',
+              'mime': 'audio/mp4',
+              if (persistedAsVoiceNote) 'voice_note': true,
+            },
+          ];
+          await tester.pumpWidget(MaterialApp(
+            theme: buildAppTheme(),
+            home: Scaffold(
+              body: ChatMessageWithAttachments(
+                client: client,
+                body: body,
+                attachments: attachments,
+                mine: true,
+              ),
+            ),
+          ));
+          expect(tester.widget<VoiceNote>(find.byType(VoiceNote)).path, path);
+          expect(find.bySemanticsLabel(
+              persistedAsVoiceNote ? 'Play voice note' : 'Play audio'),
+              findsOneWidget);
+          expect(describeAttachments(body, field: attachments),
+              persistedAsVoiceNote ? 'Voice note' : 'Audio');
+          expect(find.textContaining('Transcribing'), findsNothing);
+        }
+      }
+    } finally {
+      semantics.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('an attachment-only chat message renders just the chip',

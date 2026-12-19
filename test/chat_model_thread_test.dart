@@ -120,6 +120,26 @@ String _name(String id) => id.toUpperCase();
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
+  test('verdict shows its title and reason, not internal ids', () {
+    final event = _ev({
+      'verdict': 'sent_back',
+      'by': 'human',
+      'task_title': 'Upload',
+      'reason': 'Missing receipt',
+      'task_id': 't-123'
+    }, eventType: 'task.verdict');
+    expect(threadSystemText(event, _name),
+        'You sent back Upload: Missing receipt');
+    final old = _ev({
+      'verdict': 'sent_back',
+      'by': 'human',
+      'findings_count': 2,
+      'task_id': 't-123'
+    }, eventType: 'task.verdict');
+    expect(threadSystemText(old, _name),
+        'You sent back the task: 2 review findings');
+  });
+
   test('card precedence', () {
     ThreadCardKind? k(CoordinationEvent e, {bool desktop = true}) =>
         threadCardKind(e, events: _all, desktop: desktop);
@@ -204,7 +224,7 @@ void main() {
     };
     expect(system, {
       _ack: 'Got it',
-      _verdict: 'You approved t2',
+      _verdict: 'You approved the task',
       _lease: 'astra passed the turn to acra',
     });
     expect(view.indexOf(_ack.eventId), 1);
@@ -227,7 +247,7 @@ void main() {
     };
     expect(system, {
       _ack: 'Got it',
-      _verdict: 'You approved t2',
+      _verdict: 'You approved the task',
       _lease: 'ASTRA passed the turn to ACRA',
     });
   });

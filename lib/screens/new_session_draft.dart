@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../chat_art.dart';
 import '../composer/desktop_composer.dart';
+import '../composer/voice_note.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit.dart';
 import '../mochi.dart';
@@ -119,7 +123,35 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   void dispose() {
     _input.dispose();
     _focus.dispose();
+    _voice.dispose();
     super.dispose();
+  }
+
+  /// A voice note joins the first message as an audio file, the same way a
+  /// take joins a message in an open session.
+  late final VoiceNoteController _voice = VoiceNoteController(
+    client: widget.client,
+    onToast: (msg, {bool danger = false}) {
+      if (mounted) toast(context, msg, danger: danger);
+    },
+    onConfirmTake: _keepVoiceTake,
+  );
+
+  Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
+    final dir = await Directory.systemTemp.createTemp('snippet-voice');
+    final file = File('${dir.path}/$name');
+    await file.writeAsBytes(bytes);
+    if (mounted) {
+      setState(() => _files.add(
+            PickedLocalFile(name: name, path: file.path, voiceNote: true),
+          ));
+    }
+  }
+
+  bool get _canRecord => kCanRecord && widget.onStartWithFiles != null;
+
+  Future<void> _sendVoice() async {
+    if (await _voice.confirmTake()) await _start();
   }
 
   CoordinationAgent? get _agent =>
@@ -289,7 +321,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       await _pickFolder();
       return;
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty && _files.isEmpty) return;
     final mode = _isRepo && _wt == _Wt.fresh
         ? WorkspaceMode.worktree
         : WorkspaceMode.folder;
@@ -642,7 +674,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   Widget _messageBox(bool sheet) => TextField(
         controller: _input,
         focusNode: _focus,
-        minLines: sheet ? 3 : 2,
+        minLines: sheet ? 3 : 1,
         maxLines: 10,
         style: sans(sheet ? 16 : 13.5, height: 1.5, color: AppColors.fg1),
         decoration: InputDecoration(
@@ -710,52 +742,113 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ]),
       );
 
-  /// The context line above the card: who, where, and on which tree.
-  Widget _contextLine() {
-    final where = [
-      if (_folder != null) _folderLabel,
-      if (_folder != null) _worktreeLabel,
-    ].join(' \u00b7 ');
-    final text = _starting
-        ? (where.isEmpty ? 'Starting' : 'Starting on $where')
-        : (where.isEmpty ? 'Choose a folder to start' : where);
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (_starting) ...[
-          const Spinner(size: 11),
-          const SizedBox(width: 6),
-        ] else ...[
-          AgentMochi(_agentId, size: 14),
-          const SizedBox(width: 6),
-        ],
-        Text(_agentName, style: sans(12, color: AppColors.fg2)),
-        const SizedBox(width: 10),
-        AppIcon('folder', size: 12, color: AppColors.fg3),
-        const SizedBox(width: 5),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-              maxWidth:
-                  MediaQuery.textScalerOf(context).scale(1) > 1.5 ? 420 : 260),
-          child: Text(text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12, color: AppColors.fg3)),
+  /// The desktop message box, as in every chat: attach, the text and send in
+  /// one row, and a strip inside the box with where it runs on the left and
+  /// who and which model on the right. Flat, with one thin edge.
+  /// While a voice note records or waits, the recorder stands in the box's
+  /// place, as it does in every chat.
+  Widget _deskBox(bool canSend, InferenceProfile? current) => ListenableBuilder(
+        listenable: _voice,
+        builder: (context, _) => _voice.isActive
+            ? VoiceNoteRecorderStrip(
+                controller: _voice,
+                recipient: _agentName,
+                onSend: () => unawaited(_sendVoice()),
+              )
+            : _deskCard(canSend, current),
+      );
+
+  Widget _deskCard(bool canSend, InferenceProfile? current) {
+    final strip = Container(
+      key: const ValueKey('desk-composer-strip'),
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+      color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
+      child: Row(children: [
+        Expanded(
+          child: Wrap(
+            spacing: S.s4,
+            runSpacing: S.s4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
+                  _folderLabel,
+                  key: _folderKey, onTap: _pickFolder),
+              Builder(
+                builder: (a) => _chip(
+                    AppIcon('git-branch', size: 12, color: AppColors.fg3),
+                    _worktreeLabel,
+                    onTap: () => _pickWorktree(a)),
+              ),
+              for (var i = 0; i < _files.length; i++) _fileChip(i),
+            ],
+          ),
         ),
-      ],
+        Builder(
+          builder: (a) => _chip(_agentMark(), _agentName,
+              onTap: () => _pickAgent(a)),
+        ),
+        if (current != null)
+          Builder(
+            builder: (a) => DeskModelChip(
+                icon: 'provider:${current.provider}',
+                label: current.name,
+                effort: deskEffortLabel(current.reasoningEffort),
+                onTap: () => _pickProfile(a)),
+          ),
+      ]),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.of(12)),
+        border:
+            Border.all(color: AppColors.panelOutline, width: AppColors.hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (widget.onStartWithFiles != null) ...[
+                DeskIconButton('plus',
+                    size: 28,
+                    iconSize: 14,
+                    color: AppColors.fg2,
+                    tooltip: 'Add context',
+                    onTap: _addFiles),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.enter): _start,
+                    },
+                    child: _messageBox(false),
+                  ),
+                ),
+              ),
+              if (_canRecord) ...[
+                const SizedBox(width: 4),
+                DeskIconButton('mic',
+                    key: const ValueKey('new-chat-mic'),
+                    tooltip: 'Record',
+                    onTap: () => unawaited(_voice.toggleRecording()),
+                    iconSize: 14,
+                    color: AppColors.fg3),
+              ],
+              const SizedBox(width: 6),
+              _sendButton(canSend),
+            ]),
+          ),
+          strip,
+        ],
+      ),
     );
   }
-
-  /// A soft pill that keeps a line readable on the picture.
-  Widget _onArt(Widget child) => Container(
-        padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface1.withValues(alpha: 0.86),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: child,
-      );
 
   /// While the session opens, the message shows as sent and waits for the agent.
   Widget _sentMessage() => Padding(
@@ -767,7 +860,12 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
               color: AppColors.surface2,
               borderRadius: BorderRadius.circular(R.of(16)),
             ),
-            child: Text(_input.text.trim(),
+            child: Text(
+                _input.text.trim().isNotEmpty
+                    ? _input.text.trim()
+                    : _files.any((f) => f.voiceNote)
+                        ? 'Voice note'
+                        : _files.map((f) => f.name).join(', '),
                 style: sans(15, height: 1.35, color: AppColors.fg1)),
           ),
           SizedBox(height: S.s4),
@@ -790,7 +888,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       );
 
   Widget _heroBody() {
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final current = _current;
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
@@ -807,97 +906,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Center(child: _onArt(_contextLine())),
-                      SizedBox(height: S.s12),
-                      if (_starting && _input.text.trim().isNotEmpty)
+                      if (_starting &&
+                          (_input.text.trim().isNotEmpty || _files.isNotEmpty))
                         _sentMessage(),
                       if (_startError != null) _startFailure(_startError!),
-                      if (!_starting)
-                        Container(
-                          padding: EdgeInsets.fromLTRB(
-                              S.of(16), S.of(14), S.of(6), S.s8),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface1,
-                            borderRadius: BorderRadius.circular(R.of(12)),
-                            border: Border.all(color: AppColors.line),
-                            boxShadow: const [
-                              BoxShadow(
-                                  color: Color(0x33000000),
-                                  blurRadius: 28,
-                                  offset: Offset(0, 10)),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              CallbackShortcuts(
-                                bindings: {
-                                  const SingleActivator(
-                                      LogicalKeyboardKey.enter): _start,
-                                },
-                                child: _messageBox(false),
-                              ),
-                              SizedBox(height: S.s16),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  if (widget.onStartWithFiles != null) ...[
-                                    DeskIconButton('plus',
-                                        size: 28,
-                                        iconSize: 12,
-                                        color: AppColors.fg3,
-                                        tooltip: 'Add context',
-                                        onTap: _addFiles),
-                                    SizedBox(width: S.s4),
-                                  ],
-                                  Expanded(
-                                    child: Wrap(
-                                      spacing: S.s4,
-                                      runSpacing: S.s4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        _chip(
-                                            AppIcon('folder',
-                                                size: 12, color: AppColors.fg3),
-                                            _folderLabel,
-                                            key: _folderKey,
-                                            onTap: _pickFolder),
-                                        Builder(
-                                          builder: (a) => _chip(
-                                              _agentMark(), _agentName,
-                                              onTap: () => _pickAgent(a)),
-                                        ),
-                                        if (current != null)
-                                          Builder(
-                                            builder: (a) => DeskModelChip(
-                                                icon:
-                                                    'provider:${current.provider}',
-                                                label: current.name,
-                                                effort: deskEffortLabel(
-                                                    current.reasoningEffort),
-                                                onTap: () => _pickProfile(a)),
-                                          ),
-                                        Builder(
-                                          builder: (a) => _chip(
-                                              AppIcon('git-branch',
-                                                  size: 12,
-                                                  color: AppColors.fg3),
-                                              _worktreeLabel,
-                                              onTap: () => _pickWorktree(a)),
-                                        ),
-                                        for (var i = 0; i < _files.length; i++)
-                                          _fileChip(i),
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(width: S.s4),
-                                  _sendButton(canSend),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                      if (!_starting) _deskBox(canSend, current),
                       if (widget.footer != null)
                         widget.footer!
                       else if (widget.onOpenSession != null &&
@@ -930,7 +943,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Widget _sheetCard() {
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final current = _current;
     final hint = switch (_wt) {
       _Wt.fresh =>
@@ -1202,7 +1216,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   Widget _phoneCard() {
     final a = kAndroidLook;
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final cancel = widget.onCancel ?? () => Navigator.of(context).maybePop();
     final current = _current;
     final profileLabel = current?.name ?? _agentName;

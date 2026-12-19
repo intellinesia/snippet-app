@@ -48,7 +48,7 @@ import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart'
-    show AgentRowShell, LitTile, TeamRow, agentRowAgo, agentRowTime;
+    show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
@@ -396,7 +396,6 @@ class GroupRow extends StatelessWidget {
     return AgentRowShell(
       onTap: onTap,
       onLongPress: onLongPress,
-      time: agentRowAgo(DateTime.tryParse(group.lastEventAt ?? '')),
       avatar: shown.isEmpty
           ? const Center(child: AppIcon('users', size: 14))
           : shown.length == 1
@@ -1139,7 +1138,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           e['kind'] == 'session_decision',
       onChange: _sync,
     );
-    _events = withoutUnsent(_thread.data ?? const []);
+    final cached = _thread.data ?? const <CoordinationEvent>[];
+    _unsentIds.addAll(cached.where(isUnsentEvent).map((e) => e.eventId));
+    _events = withoutUnsent(cached, _unsentIds);
     _loading = _thread.data == null;
     _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
       final unsent = MessageUnsentFrame.parse(frame);
@@ -1269,6 +1270,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     if (!mounted) return;
     final next = _thread.data;
     if (next != null) {
+      _unsentIds.addAll(next.where(isUnsentEvent).map((e) => e.eventId));
       final ids = {for (final e in next) e.eventId};
       final keys = {for (final e in next) e.idempotencyKey};
       _pending.removeWhere(
@@ -2119,12 +2121,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
-                : '',
+                : 'Original message unavailable',
             author: quotedTarget == null
                 ? null
                 : _quoteAuthor(quotedTarget, self: 'You'),
             mine: mine,
-            deleted: quotedTarget == null,
+            deleted: _unsentIds.contains(replyToId),
             onTap: quotedTarget != null
                 ? () => _scrollToMessage(quotedTarget.eventId)
                 : null,
@@ -2151,6 +2153,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
               stripHarnessEnvelopes(e.payload['body'] is String
                   ? e.payload['body'] as String
                   : ''),
+          draft: !mine && e.payload['is_draft'] == true,
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,

@@ -314,7 +314,8 @@ void main() {
         await _pump(t, _home(), w: w, scale: s);
         final row = find.byKey(const ValueKey('home-recent-ana'));
         final texts = rowText(t, row);
-        expect(texts.contains('5m · Shipped'), isTrue);
+        expect(texts.contains('Shipped'), isTrue);
+        expect(texts.contains('5m · '), isFalse);
         expect(texts.contains('Build is green'), isTrue);
         for (final m in ['**', '`', '](', '## ', '- ']) {
           expect(texts.contains(m), isFalse, reason: '$m at $w x $s');
@@ -340,7 +341,8 @@ void main() {
       final row = find.byKey(const ValueKey('home-group-g1'));
       expect(row, findsOneWidget);
       final texts = rowText(t, row);
-      expect(texts.contains('10m · ana: Found 42 leads'), isTrue);
+      expect(texts.contains('ana: Found 42 leads'), isTrue);
+      expect(texts.contains('10m · '), isFalse);
       expect(texts.contains('**'), isFalse);
       expect(texts.contains('3 members'), isFalse);
       expect(t.takeException(), isNull);

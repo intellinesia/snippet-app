@@ -56,7 +56,16 @@ class QuietSessionsScreen extends StatefulWidget {
     this.onExitSelect,
     this.onSelectAll,
     this.loading = false,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onLoadMore,
   });
+
+  /// Older sessions wait on the machine; [onLoadMore] fetches them when the
+  /// list nears its end, and [loadingMore] shows a quiet row meanwhile.
+  final bool hasMore;
+  final bool loadingMore;
+  final VoidCallback? onLoadMore;
   final bool selecting;
   final bool loading;
   final Set<String> selected;
@@ -303,7 +312,24 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
         ],
       ],
       child: MkIndexSheet(
-        child: MkScrollList(empty: empty, children: children),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (widget.hasMore &&
+                !widget.loadingMore &&
+                n.metrics.axis == Axis.vertical &&
+                n.metrics.extentAfter < 600) {
+              widget.onLoadMore?.call();
+            }
+            return false;
+          },
+          child: MkScrollList(empty: empty, children: [
+            ...children,
+            if (empty == null && widget.loadingMore)
+              const Center(
+                  key: ValueKey('sessions-loading-more'),
+                  child: LoadingInline(label: 'Loading more')),
+          ]),
+        ),
       ),
     );
   }
