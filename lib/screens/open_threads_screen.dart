@@ -820,7 +820,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         if ((_only == 'asked') != (s == 'asked')) continue;
       }
       if (kMobile) {
-        out.add(MkIndexLabel(_stateTitles[s]!));
+        out.add(MkIndexLabel(_stateTitles[s]!,
+            key: ValueKey('label-${_stateTitles[s]}')));
         for (final t in b.items) {
           out.add(_row(t, now, last: false));
         }

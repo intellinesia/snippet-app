@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'motion_column.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
@@ -120,21 +121,24 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
         ),
       ),
     );
-    return Semantics(
-      container: true,
-      button: true,
-      label: [who, if (needs) 'needs you', what, ago].join(', '),
-      excludeSemantics: true,
-      customSemanticsActions: {
-        const CustomSemanticsAction(label: 'Dismiss'): () => _drop(p),
-      },
-      child: Dismissible(
+    // A swiped row runs its own exit, so the list drops it at once.
+    return MotionInstantExit(
         key: ObjectKey(p),
-        direction: DismissDirection.horizontal,
-        onDismissed: (_) => _drop(p),
-        child: row,
-      ),
-    );
+        child: Semantics(
+          container: true,
+          button: true,
+          label: [who, if (needs) 'needs you', what, ago].join(', '),
+          excludeSemantics: true,
+          customSemanticsActions: {
+            const CustomSemanticsAction(label: 'Dismiss'): () => _drop(p),
+          },
+          child: Dismissible(
+            key: ObjectKey(p),
+            direction: DismissDirection.horizontal,
+            onDismissed: (_) => _drop(p),
+            child: row,
+          ),
+        ));
   }
 
   @override
@@ -193,11 +197,13 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
               children: [
                 chips,
                 if (asks.isNotEmpty) ...[
-                  const MkIndexLabel('Needs you'),
+                  const MkIndexLabel('Needs you',
+                      key: ValueKey('label-needs')),
                   for (final p in asks) _entry(p),
                 ],
                 if (shownRest.isNotEmpty) ...[
-                  const MkIndexLabel('Earlier'),
+                  const MkIndexLabel('Earlier',
+                      key: ValueKey('label-earlier')),
                   for (final p in shownRest) _entry(p),
                 ],
               ],
