@@ -740,43 +740,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ]),
       );
 
-  /// The context line above the card: who, where, and on which tree.
-  Widget _contextLine() {
-    final where = [
-      if (_folder != null) _folderLabel,
-      if (_folder != null) _worktreeLabel,
-    ].join(' \u00b7 ');
-    final text = _starting
-        ? (where.isEmpty ? 'Starting' : 'Starting on $where')
-        : (where.isEmpty ? 'Choose a folder to start' : where);
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (_starting) ...[
-          const Spinner(size: 11),
-          const SizedBox(width: 6),
-        ] else ...[
-          AgentMochi(_agentId, size: 14),
-          const SizedBox(width: 6),
-        ],
-        Text(_agentName, style: sans(12, color: AppColors.fg2)),
-        const SizedBox(width: 10),
-        AppIcon('folder', size: 12, color: AppColors.fg3),
-        const SizedBox(width: 5),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-              maxWidth:
-                  MediaQuery.textScalerOf(context).scale(1) > 1.5 ? 420 : 260),
-          child: Text(text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12, color: AppColors.fg3)),
-        ),
-      ],
-    );
-  }
-
   /// The desktop message box, as in every chat: attach, the text and send in
   /// one row, and a strip inside the box with where it runs on the left and
   /// who and which model on the right. Flat, with one thin edge.
@@ -885,16 +848,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     );
   }
 
-  /// A soft pill that keeps a line readable on the picture.
-  Widget _onArt(Widget child) => Container(
-        padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface1.withValues(alpha: 0.86),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: child,
-      );
-
   /// While the session opens, the message shows as sent and waits for the agent.
   Widget _sentMessage() => Padding(
         padding: EdgeInsets.only(bottom: S.s16),
@@ -951,9 +904,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Center(child: _onArt(_contextLine())),
-                      SizedBox(height: S.s12),
-                      if (_starting && _input.text.trim().isNotEmpty)
+                      if (_starting &&
+                          (_input.text.trim().isNotEmpty || _files.isNotEmpty))
                         _sentMessage(),
                       if (_startError != null) _startFailure(_startError!),
                       if (!_starting) _deskBox(canSend, current),
