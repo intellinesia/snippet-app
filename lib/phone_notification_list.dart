@@ -193,7 +193,7 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
           ],
           child: MkIndexSheet(
             child: MkScrollList(
-              empty: empty == null ? null : _withChips(chips, empty),
+              empty: empty,
               children: [
                 chips,
                 if (asks.isNotEmpty) ...[
@@ -213,9 +213,4 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
       ),
     );
   }
-
-  /// Keeps the filters in view over an empty filter, as Follow-ups does.
-  Widget _withChips(Widget chips, Widget empty) => _items.isEmpty
-      ? empty
-      : Column(children: [chips, Expanded(child: empty)]);
 }
