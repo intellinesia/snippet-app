@@ -46,6 +46,8 @@ class CrewEntry {
   }
 
   String get _askText {
+    final item = agent.nextAttention;
+    if (item != null) return item.label;
     final t = '${attention?['text'] ?? ''}'.trim();
     if (t.isNotEmpty) return t;
     final p = agent.presence;
@@ -96,10 +98,21 @@ Set<String> crewWorkOwners(SessionInfo s) {
   return out;
 }
 
-Presence? _latestPresence(Presence? a, Presence? b) {
-  if (a == null) return b;
-  if (b == null) return a;
-  return b.since >= a.since ? b : a;
+bool _snapshotWait(CoordinationAgent agent, PresenceStore? live) {
+  final snapshot = agent.presence;
+  if (snapshot == null ||
+      !needsUserAttention(UserAttention.agent(presenceState: snapshot.state))) {
+    return false;
+  }
+  final observation = live?.observedForSession(snapshot.session);
+  final since = snapshot.since?.millisecondsSinceEpoch;
+  if (observation != null &&
+      (observation.since <= 0 ||
+          since == null ||
+          observation.since >= since ~/ 1000)) {
+    return false; // The same session's current state is checked separately.
+  }
+  return true;
 }
 
 /// Any waiting -> needs you, else active sessions/lanes -> working, else
@@ -122,22 +135,17 @@ List<CrewEntry> deriveCrew(
     final ss = (by[a.id] ?? const <SessionInfo>[]).toList()
       ..sort((x, y) => y.lastActive.compareTo(x.lastActive));
     final asking = ss
-        .where((s) => needsUserAttention(UserAttention.session(s)))
+        .where((s) => a.needsYouItems == null
+            ? needsUserAttention(UserAttention.session(s))
+            : a.needsYouItems!.any((item) => item.sessionId == s.id))
         .firstOrNull;
     final workingSession = ss.where((s) => s.isWorking).firstOrNull;
-    final p = _latestPresence(
-      presence?.presenceForAgent(a.id, ss),
-      presence?.presenceForAgentId(a.id),
-    );
-    final waitingOnUser =
-        (p != null &&
-            needsUserAttention(UserAttention.agent(presenceState: p.state))) ||
-        needsUserAttention(
-          UserAttention.agent(presenceState: a.presence?.state),
-        );
-    final agentNeedsYou =
-        includeAgentNeedsYou &&
-        needsUserAttention(UserAttention.agent(openCount: a.needsYou));
+    final waitingOnUser = a.needsYouItems == null &&
+        ((presence?.hasUserWait(a.id, ss) ?? false) ||
+            _snapshotWait(a, presence));
+    final agentNeedsYou = a.needsYouItems?.isNotEmpty ??
+        (includeAgentNeedsYou &&
+            needsUserAttention(UserAttention.agent(openCount: a.needsYou)));
     final working = workingSession != null;
     final state = asking != null || waitingOnUser || agentNeedsYou
         ? CrewState.needsYou

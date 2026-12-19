@@ -1,7 +1,4 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
-import 'package:progressive_background_blur/progressive_background_blur.dart';
 
 import 'theme.dart';
 import 'mobile_kit.dart' show MkThreadCap;
@@ -20,8 +17,9 @@ class GlassStyle {
       .withValues(alpha: ThemeManager.instance.resolved.border.glassEdgeAlpha);
 }
 
-/// Frosted surface for elements floating over content: blur behind a tinted,
-/// hairline-bordered fill. [radius] null means a circle.
+/// Surface for elements floating over content: a near-opaque tinted,
+/// hairline-bordered fill. [radius] null means a circle. There is no blur
+/// behind it: blur cost a full-size offscreen texture per surface.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -29,41 +27,25 @@ class Glass extends StatelessWidget {
     this.radius,
     this.tint,
     this.border = true,
-    this.blur,
   });
 
   final Widget child;
   final BorderRadius? radius;
   final Color? tint;
   final bool border;
-  final double? blur;
-
-  /// Escape hatch for perf and tests: skips the blur and hardens the fill.
-  static bool enabled = true;
-
-  static bool get effectiveEnabled =>
-      enabled && ThemeManager.instance.resolved.translucency.enabled;
 
   @override
   Widget build(BuildContext context) {
-    final on = Glass.effectiveEnabled;
     final fill = tint ?? GlassStyle.fill;
-    final sigma = blur ?? ThemeManager.instance.resolved.translucency.glassBlur;
-    Widget w = DecoratedBox(
+    final w = DecoratedBox(
       decoration: BoxDecoration(
-        color: on ? fill : fill.withValues(alpha: 0.96),
+        color: fill.withValues(alpha: 0.96),
         shape: radius == null ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: radius,
         border: border ? Border.all(color: GlassStyle.edgeColor) : null,
       ),
       child: child,
     );
-    if (on && sigma > 0 && !_Frosted.on(context)) {
-      final f = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
-      w = BackdropGroup.of(context) == null
-          ? BackdropFilter(filter: f, child: w)
-          : BackdropFilter.grouped(filter: f, child: w);
-    }
     return radius == null
         ? ClipOval(child: w)
         : ClipRRect(borderRadius: radius!, child: w);
@@ -146,7 +128,7 @@ class GlassTopFrame extends StatelessWidget {
     final up = StatusInset.of(context);
     // Quiet v10: the status bar and header sit on solid ground, no blur;
     // a 24pt eased fade on the content side is the only transition.
-    final frame = Stack(clipBehavior: Clip.none, children: [
+    return Stack(clipBehavior: Clip.none, children: [
       if (thread)
         Positioned(
           top: -up,
@@ -186,76 +168,9 @@ class GlassTopFrame extends StatelessWidget {
         ),
       Padding(
           padding: const EdgeInsets.only(bottom: fade),
-          child: _Frosted(child: child)),
+          child: child),
     ]);
-    return BackdropGroup.of(context) == null
-        ? BackdropGroup(child: frame)
-        : frame;
   }
-}
-
-/// The blur reads its screen position only when it paints, and a sliding
-/// page does not repaint it, so rebuild it fresh whenever a page settles.
-class _SettledBlur extends StatefulWidget {
-  const _SettledBlur({required this.sigma});
-  final double sigma;
-
-  @override
-  State<_SettledBlur> createState() => _SettledBlurState();
-}
-
-class _SettledBlurState extends State<_SettledBlur> {
-  int _gen = 0;
-  Animation<double>? _route;
-
-  @override
-  void initState() {
-    super.initState();
-    GlassTopFrame._settled.addListener(_bump);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final a = ModalRoute.of(context)?.animation;
-    if (a == _route) return;
-    _route?.removeStatusListener(_onStatus);
-    _route = a?..addStatusListener(_onStatus);
-  }
-
-  void _onStatus(AnimationStatus s) {
-    if (s == AnimationStatus.completed) _bump();
-  }
-
-  void _bump() {
-    if (mounted) setState(() => _gen++);
-  }
-
-  @override
-  void dispose() {
-    _route?.removeStatusListener(_onStatus);
-    GlassTopFrame._settled.removeListener(_bump);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ProgressiveBlur(
-      key: ValueKey(_gen),
-      begin: const Alignment(0, 0.45),
-      end: Alignment.bottomCenter,
-      sigmaStart: widget.sigma,
-      sigmaEnd: 0);
-}
-
-/// Marks content already sitting on frost, so nested [Glass] skips its blur.
-class _Frosted extends InheritedWidget {
-  const _Frosted({required super.child});
-
-  static bool on(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_Frosted>() != null;
-
-  @override
-  bool updateShouldNotify(_Frosted oldWidget) => false;
 }
 
 /// Fades a scrolling body out under a floating header without painting a fill,
@@ -330,39 +245,3 @@ class _ScrolledTopFadeMaskState extends State<ScrolledTopFadeMask> {
       );
 }
 
-/// Blurs the window behind a centred desktop modal, fading with its route.
-class ModalGlass extends StatelessWidget {
-  const ModalGlass({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final anim = ModalRoute.of(context)?.animation;
-    if (anim == null || !Glass.effectiveEnabled || _phone(context)) {
-      return child;
-    }
-    return Stack(fit: StackFit.passthrough, children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: AnimatedBuilder(
-            animation: anim,
-            builder: (_, __) {
-              final t = anim.value;
-              if (t < 0.01) return const SizedBox.shrink();
-              return BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 14 * t, sigmaY: 14 * t),
-                child: const SizedBox.expand(),
-              );
-            },
-          ),
-        ),
-      ),
-      child,
-    ]);
-  }
-
-  static bool _phone(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < 700 ||
-      const {TargetPlatform.android, TargetPlatform.iOS}
-          .contains(Theme.of(context).platform);
-}

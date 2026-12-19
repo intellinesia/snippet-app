@@ -17,7 +17,7 @@ void main() {
       testWidgets('compact page ${sheet ? 'on' : 'off'} the sheet (${plat.name})',
           (t) async {
         debugDefaultTargetPlatformOverride = plat;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         SharedPreferences.setMockInitialValues({});
         late bool onSheet;
         await t.pumpWidget(MaterialApp(
@@ -26,7 +26,8 @@ void main() {
             title: 'Settings',
             compact: true,
             sheet: sheet,
-            onBack: () {},
+            // A pushed page (with a back) is always on the sheet.
+            onBack: sheet ? () {} : null,
             slivers: [
               SliverToBoxAdapter(child: Builder(builder: (c) {
                 onSheet = MkIndexSheet.on(c);
@@ -65,8 +66,8 @@ void main() {
       await t.pump();
       expect(find.byType(MkCompactHeader), findsOneWidget);
       expect(find.text('Work'), findsOneWidget);
-      // Grouped tiles share the sheet's fill, so the sheet stays opt-in.
-      expect(find.byType(MkIndexSheet), findsNothing);
+      // Current main places pushed pages on the index sheet automatically.
+      expect(find.byType(MkIndexSheet), findsOneWidget);
       // Back and title share one row.
       final back = t.getRect(find.bySemanticsLabel('Back'));
       expect((back.center.dy - t.getRect(find.text('Work')).center.dy).abs(),

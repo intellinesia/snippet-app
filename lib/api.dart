@@ -1802,7 +1802,7 @@ class DaemonClient {
         .map((e) => CoordinationAgent.fromJson(e as Map<String, dynamic>))
         .toList();
     rememberAgentCharacters(agents.map((a) => (a.id, a.character)));
-    phoneNeedsYou.value = agents.fold<int>(0, (n, a) => n + a.needsYou);
+    phoneNeedsYou.value = agents.fold<int>(0, (n, a) => n + a.needsYouCount);
     return agents;
   }
 
@@ -2543,6 +2543,16 @@ class DaemonClient {
     }));
     if (r.statusCode != 200) throw _err('list open threads', r);
     return OpenThreadPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// Fetch the current record for a chase card without paging unrelated work.
+  /// Older daemons may ignore the ID filter; never use another record's state.
+  Future<OpenThread?> openThreadById(String id) async {
+    final r = await _get(_uri('/loose-ends', {'id': id, 'limit': '1'}));
+    if (r.statusCode != 200) throw _err('read follow-up', r);
+    final page =
+        OpenThreadPage.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+    return page.items.where((item) => item.id == id).firstOrNull;
   }
 
   /// POST /loose-ends — track a message as an open thread.

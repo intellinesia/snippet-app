@@ -1,5 +1,4 @@
 import 'dart:math' show max;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -61,7 +60,7 @@ class MkCompactHeader extends StatelessWidget {
 
 /// A top-level phone page: large title with header actions, an optional
 /// filter row, then content. Scrolling folds the title into a compact bar
-/// (blurred with a hairline on iPhone, a tonal app bar on Android). With
+/// (solid with a hairline on iPhone, a tonal app bar on Android). With
 /// [compact] the page pins the quiet compact header instead: no large
 /// title, no fold.
 class MkPage extends StatefulWidget {
@@ -87,8 +86,7 @@ class MkPage extends StatefulWidget {
   final Widget? headerTrailing;
   final Widget? filters;
 
-  /// Pushed pages get a back button; on the phone they also take the
-  /// compact header.
+  /// Pushed pages get a back button and keep the large title.
   final VoidCallback? onBack;
   final ScrollController? controller;
   final Future<void> Function()? onRefresh;
@@ -111,8 +109,6 @@ class MkPage extends StatefulWidget {
 
 class _MkPageState extends State<MkPage> {
   bool _folded = false;
-
-  bool get _pushedOnPhone => kMobile && widget.onBack != null;
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
@@ -138,10 +134,13 @@ class _MkPageState extends State<MkPage> {
             label: 'Back',
             onTap: widget.onBack,
           );
-    // A pushed phone page wears the index header, as Settings and the tab
-    // roots do. The sheet stays opt-in: Android tiles share its surface1.
-    if (widget.compact || _pushedOnPhone) {
-      return _compact(context, top, trailing, back);
+    // A pushed phone page (it has a back) wears the same header as Settings:
+    // the title beside the back arrow, actions at the top right, content on
+    // the rounded sheet. The large folding title is for roots only.
+    final pushed = kMobile && widget.onBack != null;
+    if (widget.compact || pushed) {
+      return _compact(context, top, trailing, back,
+          sheet: widget.sheet || pushed);
     }
     Widget scroll = CustomScrollView(
       controller: widget.controller,
@@ -199,18 +198,13 @@ class _MkPageState extends State<MkPage> {
               duration: Motion.fast,
               child: a
                   ? ColoredBox(color: AppColors.surface1)
-                  : ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppColors.bg.withValues(alpha: 0.72),
-                            border: Border(
-                              bottom: BorderSide(
-                                color: AppColors.fg1.withValues(alpha: 0.10),
-                                width: 0.5,
-                              ),
-                            ),
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.bg.withValues(alpha: 0.96),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: AppColors.fg1.withValues(alpha: 0.10),
+                            width: 0.5,
                           ),
                         ),
                       ),
@@ -273,7 +267,8 @@ class _MkPageState extends State<MkPage> {
   /// The quiet compact header (spec L1): status strip, then the 20 semibold
   /// title beside the controls, then content starting ~112pt down.
   Widget _compact(
-      BuildContext context, double top, Widget? trailing, Widget? back) {
+      BuildContext context, double top, Widget? trailing, Widget? back,
+      {required bool sheet}) {
     final a = kAndroidLook;
     Widget scroll = CustomScrollView(
       controller: widget.controller,
@@ -308,7 +303,7 @@ class _MkPageState extends State<MkPage> {
         SizedBox(height: top),
         MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
         Expanded(
-          child: widget.sheet
+          child: sheet
               ? MkIndexSheet(
                   child: ClipRRect(
                     borderRadius:

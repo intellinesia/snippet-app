@@ -267,7 +267,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
           ),
         _SheetButton(
           key: const ValueKey('vault-allow'),
-          label: _phase == _Phase.allowing ? 'Allowing' : 'Allow once',
+          label: 'Allow once',
           semantics: 'Allow once: release ${joinNames(_a.secrets)} to this '
               'command',
           primary: true,
@@ -277,7 +277,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
         const SizedBox(height: 8),
         _SheetButton(
           key: const ValueKey('vault-deny'),
-          label: _phase == _Phase.denying ? 'Denying' : 'Deny',
+          label: 'Deny',
           semantics: 'Deny: release nothing',
           busy: _phase == _Phase.denying,
           onTap: busy ? null : () => _decide(false),

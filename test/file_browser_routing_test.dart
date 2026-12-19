@@ -202,7 +202,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('main.dart'), findsOneWidget);
-      // The compact title plus the bold last breadcrumb.
+      // The header title plus the bold last breadcrumb.
       expect(find.text('lib'), findsNWidgets(2));
       expect(find.text('root'), findsOneWidget);
 

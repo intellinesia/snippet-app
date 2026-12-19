@@ -1,3 +1,4 @@
+import '../desk_prefs.dart' show ChatMeasure;
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
 
@@ -677,14 +678,13 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
             child: Text(_error!, style: TS.meta(AppColors.danger)),
           ),
         Btn(
-            _creating
-                ? 'Creating…'
-                : n == 0
-                    ? 'Create group'
-                    : 'Create group · $n ${n == 1 ? 'agent' : 'agents'}',
+            n == 0
+                ? 'Create group'
+                : 'Create group · $n ${n == 1 ? 'agent' : 'agents'}',
+            busy: _creating,
             full: true,
             small: !kMobile,
-            disabled: !canCreate,
+            disabled: !canCreate && !_creating,
             onTap: _create),
       ],
     );
@@ -2368,10 +2368,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   Widget _wideCap(Widget child) => kMobile
       ? child
-      : Center(
-          child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kChatMeasure),
-              child: SizedBox(width: double.infinity, child: child)));
+      : ChatMeasure(child: child);
 
   Widget _sendFlight(String id, Widget child) =>
       kMobile && _sendInIds.contains(id)

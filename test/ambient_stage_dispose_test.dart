@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/glass.dart';
 import 'package:snippet/screens/lead/widgets/ambient_stage.dart';
 import 'package:snippet/theme.dart';
 
@@ -11,8 +10,6 @@ void main() {
   testWidgets('desktop stage closes without creating a ticker in dispose',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    Glass.enabled = false;
-    addTearDown(() => Glass.enabled = true);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);

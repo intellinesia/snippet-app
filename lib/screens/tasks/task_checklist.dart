@@ -8,6 +8,7 @@ import '../../models.dart';
 import '../../platform.dart';
 import '../../swr.dart';
 import '../../theme.dart';
+import '../../widgets.dart' show AppIcon;
 import 'task_rows.dart' show TaskStatusIcon;
 import 'task_sheet_parts.dart' show taskWhen;
 
@@ -110,8 +111,13 @@ class TaskDetailUpdates {
 
 /// A read-only view, never an alternative way to check off session work.
 class TaskChecklistSection extends StatefulWidget {
-  const TaskChecklistSection(this.task, {this.compact = false, super.key});
+  const TaskChecklistSection(this.task,
+      {this.compact = false, this.foldEarlier = false, super.key});
   final bool compact;
+
+  /// Folds the finished steps before the first open one into one
+  /// "N earlier steps" row (the desktop task page).
+  final bool foldEarlier;
   final TaskItem task;
 
   @override
@@ -121,6 +127,7 @@ class TaskChecklistSection extends StatefulWidget {
 class _TaskChecklistSectionState extends State<TaskChecklistSection> {
   bool _history = false;
   bool _showAll = false;
+  bool _earlier = false;
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +139,18 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
         ? 'No remaining items'
         : '${contract.doneCount} of ${current.length} done';
     final folded = widget.compact && current.length > 3;
-    final visible = folded && !_showAll ? current.take(2) : current;
+    var visible = folded && !_showAll ? current.take(2) : current;
+    var lead = 0;
+    if (widget.foldEarlier) {
+      while (lead < current.length &&
+          current[lead].status == ChecklistStatus.done) {
+        lead++;
+      }
+      // Fold only when it saves room; an all-done list keeps its last step.
+      if (lead == current.length) lead -= 1;
+      if (lead < 2) lead = 0;
+      if (lead > 0 && !_earlier) visible = current.skip(lead);
+    }
     final hold = widget.task.status == TaskStatus.inReview ||
             (current.isNotEmpty && contract.doneCount == current.length)
         ? widget.task.checklistCompletionHold
@@ -164,6 +182,7 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
                   style: sans(kMobile ? 14 : 12.5, color: AppColors.fg2)),
             ),
           const SizedBox(height: 6),
+          if (lead > 0) _earlierRow(lead),
           for (final item in visible) _row(item),
           if (folded)
             Semantics(
@@ -195,6 +214,33 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
       ),
     );
   }
+
+  Widget _earlierRow(int n) => Semantics(
+        button: true,
+        expanded: _earlier,
+        child: InkWell(
+          key: const ValueKey('checklist-earlier'),
+          borderRadius: BorderRadius.circular(R.of(6)),
+          onTap: () => setState(() => _earlier = !_earlier),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              SizedBox(
+                width: 14,
+                child: AnimatedRotation(
+                  turns: _earlier ? 0.25 : 0,
+                  duration: Motion.quick,
+                  child:
+                      AppIcon('chevron-right', size: 12, color: AppColors.fg3),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(_earlier ? 'Hide earlier steps' : '$n earlier steps',
+                  style: sans(13.5, color: AppColors.fg2)),
+            ]),
+          ),
+        ),
+      );
 
   Widget _row(TaskChecklistItem item) {
     final mark = item.removed

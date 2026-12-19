@@ -109,12 +109,9 @@ Map<String, dynamic> _translucencyGroup() => {
       'canvasAlpha': {'phone': 1.0, 'desktop': 0.78},
       'windowTint': 0.35,
       'glassFill': 0.62,
-      'glassBlur': 24.0,
-      'edgeBlur': true,
       'scrim': 0.6,
       'glassScrim': 0.35,
       'modalScrim': 0.38,
-      'enabled': true,
     };
 
 Map<String, dynamic> _spaceGroup() => {

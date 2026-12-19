@@ -177,7 +177,7 @@ void main() {
     expect(find.text('Admin'), findsNothing);
     expect(find.text('Member'), findsNothing);
 
-    await tester.tap(find.text('Add member'));
+    await tester.tap(find.bySemanticsLabel('Add member'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Snippet'));
     await tester.pumpAndSettle();
@@ -209,10 +209,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(_groupLeadTooltip(), findsOneWidget);
 
-    await tester.tap(find.text('Add member'));
+    await tester.tap(find.bySemanticsLabel('Add member'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
-    expect(find.text('Add member'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add member'), findsOneWidget);
     expect(find.text('Snippet'), findsOneWidget);
     await tester.tap(find.text('Snippet'));
     await tester.pumpAndSettle();

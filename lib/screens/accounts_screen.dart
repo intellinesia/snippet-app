@@ -210,10 +210,10 @@ class AccountsScreen extends StatefulWidget {
   final Future<void> Function(Uri uri)? launchExternal;
 
   @override
-  State<AccountsScreen> createState() => _AccountsScreenState();
+  State<AccountsScreen> createState() => AccountsScreenState();
 }
 
-class _AccountsScreenState extends State<AccountsScreen> {
+class AccountsScreenState extends State<AccountsScreen> {
   Map<String, List<Account>> _accounts = {};
   Object? _error;
   bool _loading = true;
@@ -489,40 +489,48 @@ class _AccountsScreenState extends State<AccountsScreen> {
       kind.signIn == _SignIn.pasteToken ||
       (kind.allowPasteFallback && _pasteKey);
 
-  Widget _addAccountButton() => Builder(
-        builder: (anchor) => Padding(
-          padding: EdgeInsets.only(right: kMobile ? S.s12 : 0),
-          child: Btn('Add account',
+  /// Pick a provider, then sign in. On the phone the menu is a sheet, so
+  /// the header's plus can call this without an anchor.
+  Future<void> addAccount([BuildContext? anchor]) async {
+    if (_busy) return;
+    final picked = await showAppMenu<String>(
+      context,
+      anchor: anchor,
+      below: true,
+      alignEnd: true,
+      minWidth: 240,
+      maxWidth: 320,
+      title: kMobile ? 'Add account' : null,
+      items: [
+        for (final e in _kinds.entries)
+          appMenuRow<String>(
+            value: e.key,
+            icon: 'provider:${e.key}',
+            label: e.value.title,
+            description: e.value.footer,
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    if (kMobile) {
+      await _add(picked);
+    } else {
+      _startAdd(picked);
+    }
+  }
+
+  Widget _addAccountButton() => kMobile
+      ? MkActionCluster(actions: [
+          MkAction('plus', 'Add account', () => addAccount()),
+        ])
+      : Builder(
+          builder: (anchor) => Btn('Add account',
               icon: 'plus',
               small: true,
               variant: BtnVariant.secondary,
-              disabled: _busy, onTap: () async {
-            final picked = await showAppMenu<String>(
-              context,
-              anchor: anchor,
-              below: true,
-              alignEnd: true,
-              minWidth: 240,
-              maxWidth: 320,
-              items: [
-                for (final e in _kinds.entries)
-                  appMenuRow<String>(
-                    value: e.key,
-                    icon: 'provider:${e.key}',
-                    label: e.value.title,
-                    description: e.value.footer,
-                  ),
-              ],
-            );
-            if (picked == null || !mounted) return;
-            if (kMobile) {
-              await _add(picked);
-            } else {
-              _startAdd(picked);
-            }
-          }),
-        ),
-      );
+              disabled: _busy,
+              onTap: () => addAccount(anchor)),
+        );
 
   Iterable<String> get _signedIn => [
         for (final p in _displayProviders)
@@ -531,7 +539,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
 
   List<Widget> _groups() => [
         // Hosts without their own header (onBack null) still need the action.
-        if (widget.onBack == null)
+        // On the phone the host's header carries the plus.
+        if (widget.onBack == null && !kMobile)
           Align(alignment: Alignment.centerRight, child: _addAccountButton()),
         for (final provider in _signedIn)
           SettingsGroup(
@@ -779,9 +788,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
           ),
         ),
     ];
-    final actionLabel = pasted
-        ? (_busy ? 'Adding…' : 'Add account')
-        : (_busy ? 'Starting…' : 'Sign in');
+    final actionLabel = pasted ? 'Add account' : 'Sign in';
     if (SettingsChromeScope.of(context)) {
       return SettingsNestedPage(
         parent: 'Accounts',
@@ -791,7 +798,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
           Btn('Cancel',
               small: true, variant: BtnVariant.ghost, onTap: _cancelAdd),
           const SizedBox(width: 8),
-          Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
+          Btn(actionLabel, small: true, busy: _busy, onTap: _submitAdd),
         ]),
         children: fields,
       );
@@ -801,7 +808,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
         back: _backTo('Accounts', _cancelAdd),
         title: 'Add ${kind.title} account',
         actions: [
-          Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
+          Btn(actionLabel, small: true, busy: _busy, onTap: _submitAdd),
         ],
       ),
       SizedBox(height: S.s8),
@@ -879,9 +886,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
           ],
           if (needsCode) ...[
             const SizedBox(width: 8),
-            Btn(_busy ? 'Finishing…' : 'Finish',
+            Btn('Finish', busy: _busy,
                 small: true,
-                disabled: _busy,
                 onTap: () => _submitComplete(pending)),
           ],
         ]),
@@ -898,9 +904,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
             Btn('Open sign-in page',
                 small: true, onTap: () => _openExternal(uri)),
           if (needsCode)
-            Btn(_busy ? 'Finishing…' : 'Finish',
+            Btn('Finish', busy: _busy,
                 small: true,
-                disabled: _busy,
                 onTap: () => _submitComplete(pending)),
         ],
       ),

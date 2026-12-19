@@ -280,7 +280,7 @@ void main() {
       );
       await tester.tap(find.text('open group info'));
       await tester.pumpAndSettle();
-      expect(find.text('Add member'), findsOneWidget);
+      expect(find.bySemanticsLabel('Add member'), findsOneWidget);
       expect(find.text('Leave group'), findsOneWidget);
       await _shot(tester, 'group-info-actions-$suffix');
       expect(tester.takeException(), isNull);

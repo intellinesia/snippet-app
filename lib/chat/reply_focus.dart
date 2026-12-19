@@ -1,9 +1,7 @@
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../glass.dart';
 import '../mobile_kit/tokens.dart' show MK;
 import '../mochi.dart';
 import '../platform.dart' show kMobile;
@@ -174,7 +172,7 @@ class SeenFaces extends StatelessWidget {
   }
 }
 
-/// Phone: the focused reply. Everything else blurs back; the message being
+/// Phone: the focused reply. Everything else dims back; the message being
 /// answered sits sharp above a plain "Reply" field with the keyboard up.
 /// [onSend] gets the typed text and sends it as the reply. Closing with text
 /// still in the field hands it to [onClose] so nothing typed is lost.
@@ -320,14 +318,8 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
       animation: widget.animation,
       builder: (context, child) {
         final t = Curves.easeOut.transform(widget.animation.value);
-        Widget backdrop = ColoredBox(
+        final backdrop = ColoredBox(
             color: AppColors.bg.withValues(alpha: 0.72 * t));
-        if (Glass.effectiveEnabled && t > 0.001) {
-          backdrop = BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18 * t, sigmaY: 18 * t),
-            child: backdrop,
-          );
-        }
         return Stack(children: [
           Positioned.fill(
             child: GestureDetector(

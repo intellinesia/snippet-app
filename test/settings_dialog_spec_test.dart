@@ -65,11 +65,16 @@ Future<void> _open(WidgetTester t, BuildContext ctx,
 
 Rect _card(WidgetTester t) => t.getRect(find.byKey(const Key('settings-card')));
 
-double _barrierAlpha(WidgetTester t) => t
-    .widget<AnimatedModalBarrier>(find.byType(AnimatedModalBarrier))
-    .color
-    .value!
-    .a;
+/// A clear barrier is drawn as a plain [ModalBarrier], so no tinted
+/// [AnimatedModalBarrier] means no dimming at all.
+double _barrierAlpha(WidgetTester t) {
+  final tinted = find.byType(AnimatedModalBarrier);
+  if (tinted.evaluate().isEmpty) {
+    expect(find.byType(ModalBarrier), findsWidgets);
+    return 0;
+  }
+  return t.widget<AnimatedModalBarrier>(tinted.first).color.value?.a ?? 0;
+}
 
 void main() {
   _spec('D1 1440x900: card 960x640 centred, list 240, header 48', (t) async {
@@ -107,12 +112,10 @@ void main() {
 
     final alpha = _barrierAlpha(t);
     debugPrint('barrier alpha dark=$alpha');
-    expect(alpha, closeTo(0.65, 0.01));
+    // No dimming and no blur behind the dialog; its shadow sets it apart.
+    expect(alpha, 0);
+    expect(find.byType(BackdropFilter), findsNothing);
 
-    // The window behind is blurred so the dialog reads on its own.
-    expect(find.byType(BackdropFilter), findsOneWidget);
-
-    // MAC-2 m6: light takes a lighter 20 percent scrim; the sheet shadow lifts it.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await ThemeManager.instance.setName('quiet-light');
@@ -120,7 +123,7 @@ void main() {
     await _open(t, ctx);
     final lightAlpha = _barrierAlpha(t);
     debugPrint('barrier alpha light=$lightAlpha');
-    expect(lightAlpha, closeTo(0.3, 0.01));
+    expect(lightAlpha, 0);
   });
 
   _spec('D1 1024x768: card 921.6x640, list 208', (t) async {

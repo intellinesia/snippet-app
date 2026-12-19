@@ -65,6 +65,10 @@ class GroupPanelMemberName extends StatelessWidget {
       );
 }
 
+/// The group panel's side margin, the same as the agent panel's, so the
+/// cards, headers, hints and hero sit evenly between the panel's edges.
+const double kGroupPanelSide = 20;
+
 /// Desktop group panel hero: a compact group mark, title, and count line.
 class GroupPanelHero extends StatelessWidget {
   const GroupPanelHero({
@@ -124,7 +128,10 @@ class GroupPanelHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(S.of(18), S.s8, S.s12, S.s12),
+        // Lines up with the cards below: the same 20 on both sides, less
+        // the Rename button's own inset on the right.
+        padding: const EdgeInsets.fromLTRB(
+            kGroupPanelSide, 8, kGroupPanelSide - 8, 12),
         child: Row(children: [
           _mark(),
           SizedBox(width: S.of(10)),
@@ -175,7 +182,8 @@ class GroupPanelSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = children.length;
     return Padding(
-      padding: EdgeInsets.fromLTRB(S.s8, top, S.s8, bottom),
+      padding:
+          EdgeInsets.fromLTRB(kGroupPanelSide, top, kGroupPanelSide, bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -211,7 +219,7 @@ class GroupPanelSection extends StatelessWidget {
           ),
           if (footer != null && footer!.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+              padding: const EdgeInsets.only(top: 8),
               child: Text(footer!,
                   style: sans(12, height: 16 / 12, color: _muted)),
             ),

@@ -1,3 +1,4 @@
+import '../desk_prefs.dart' show ChatMeasure;
 import 'agent_profile_popover.dart';
 import 'dart:async';
 import '../chat/signal_row.dart'
@@ -330,8 +331,8 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
             SizedBox(width: S.of(10)),
           ],
           Expanded(
-            child: Btn(_sending ? 'Sending…' : 'Send',
-                full: true, disabled: _sending, onTap: _submit),
+            child: Btn('Send', busy: _sending,
+                full: true, onTap: _submit),
           ),
         ]),
       ],
@@ -1678,19 +1679,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             final topGap = at == 0
                 ? 0.0
                 : (first ? ChatColors.groupGap : ChatColors.runGap);
-            final row = _wideCap(
-              _messageRow(
-                item,
-                card: cards[ev],
-                byId: byId,
-                reactions: reactionsByTarget[ev.eventId] ?? const [],
-                tail: last,
-                showStamp: showStamp,
-                showOrigin: origin,
-                head: first,
-                prevId: at > 0 ? items[at - 1].event.eventId : null,
-              ),
+            final message = _messageRow(
+              item,
+              card: cards[ev],
+              byId: byId,
+              reactions: reactionsByTarget[ev.eventId] ?? const [],
+              tail: last,
+              showStamp: showStamp,
+              showOrigin: origin,
+              head: first,
+              prevId: at > 0 ? items[at - 1].event.eventId : null,
             );
+            final row = _wideCap(message);
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -1712,7 +1712,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: UnreadDivider(count: _initialUnread ?? 1),
+                                child:
+                                    UnreadDivider(count: _initialUnread ?? 1),
                               ),
                               row,
                             ],
@@ -2141,9 +2142,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     item,
                     mine: mine,
                     quote: quotedLine,
-                    wrapText: (child) =>
-                        ChatBubble(
-                            mine: mine, tail: tail, first: head, child: child),
+                    wrapText: (child) => ChatBubble(
+                        mine: mine, tail: tail, first: head, child: child),
                   ),
                 ),
                 chips,
@@ -2275,15 +2275,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   /// Desktop: the agent's identity at the top of its transcript (V2/V3).
   Widget _agentHead() {
     final a = _agent;
+    final pending = a?.needsYouItems;
+    bool askingForInput(SessionInfo s) =>
+        pending?.any((item) => item.sessionId == s.id) ?? sessionNeedsYou(s);
     final live = [
       for (final s in _agentSessions)
-        if (!s.settled && (sessionNeedsYou(s) || sessionBusy(s))) s
+        if (!s.settled && (askingForInput(s) || sessionBusy(s))) s
     ];
     final asking = [
       for (final s in _agentSessions)
-        if (sessionNeedsYou(s)) s
+        if (askingForInput(s)) s
     ];
-    final needs = (a?.needsYou ?? 0) > 0 || asking.isNotEmpty;
+    final needs = (a?.needsYouCount ?? 0) > 0 || asking.isNotEmpty;
     final working = !needs && live.isNotEmpty;
     final asleep = a != null && !a.available && !needs && !working;
     final Widget? stateIcon = needs
@@ -2379,12 +2382,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  Widget _wideCap(Widget child) => kMobile
-      ? child
-      : Center(
-          child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kChatMeasure),
-              child: SizedBox(width: double.infinity, child: child)));
+  Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);
 
   Widget _composer() {
     final liveAsk = liveDeskAskSession(_agentSessions, widget.agentId);

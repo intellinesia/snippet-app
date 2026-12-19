@@ -503,6 +503,22 @@ Future<T?> showAppMenu<T>(
     return box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   }
 
+  // A menu opened from one place but anchored to another (a panel row that
+  // reuses the composer's model menu, say) opens where it was asked for:
+  // when the press that opened it is well away from its anchor, the press
+  // wins. A keyboard opening has no recent press and keeps its anchor.
+  if (point == null && anchor != null) {
+    final press = recentPointerDown();
+    if (press != null) {
+      final near = rectOf(anchor).inflate(24);
+      final alsoNear =
+          verticalAnchor == null ? false : rectOf(verticalAnchor).contains(press);
+      if (!near.contains(press) && !alsoNear) {
+        point = press;
+        verticalAnchor = null;
+      }
+    }
+  }
   final Rect control;
   Rect vertical;
   if (point != null) {

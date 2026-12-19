@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import '../glass.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -51,13 +50,11 @@ Future<Instance?> showAddMachineDialog(BuildContext context) {
     transitionBuilder: (_, anim, __, child) {
       final curved = CurvedAnimation(
           parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
-      return ModalGlass(
-        child: FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-              scale: Tween(begin: 0.98, end: 1.0).animate(curved),
-              child: child),
-        ),
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+            scale: Tween(begin: 0.98, end: 1.0).animate(curved),
+            child: child),
       );
     },
   );
@@ -245,7 +242,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                           child: Text('The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
-                        Btn(_busy ? 'Connecting…' : 'Connect',
+                        Btn('Connect', busy: _busy,
                             small: true,
                             disabled: !canConnect,
                             onTap: canConnect ? () => _connect(_paste.text) : null),
@@ -547,7 +544,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
           Text(_error!, style: sans(13, color: AppColors.danger)),
         ],
         const Spacer(),
-        MkBigButton(_busy ? 'Connecting' : 'Connect',
+        MkBigButton('Connect', busy: _busy,
             onTap: empty || _busy ? null : () => _connect(_paste.text)),
       ]),
     );

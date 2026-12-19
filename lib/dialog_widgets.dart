@@ -367,7 +367,17 @@ Future<String?> promptText(
 }
 
 Offset? _rawPointerDown;
+DateTime _rawPointerAt = DateTime.fromMillisecondsSinceEpoch(0);
 bool _tracking = false;
+
+/// The last press, when it happened within [within]: a menu opened by that
+/// press belongs beside it.
+Offset? recentPointerDown(
+        [Duration within = const Duration(milliseconds: 900)]) =>
+    _rawPointerDown != null &&
+            DateTime.now().difference(_rawPointerAt) < within
+        ? _rawPointerDown
+        : null;
 
 // The control (or row) a menu opened from. A confirmation or prompt that a
 // menu item leads to anchors here rather than at the item the pointer hit,
@@ -404,6 +414,7 @@ void trackPointer() {
   GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
     if (e is! PointerDownEvent) return;
     _rawPointerDown = e.position;
+    _rawPointerAt = DateTime.now();
     if (_menusOpen == 0) _trigger = null;
   });
 }
@@ -839,6 +850,14 @@ Future<T?> showAnchoredPanel<T>(
   );
   final top = origin.dy + box.size.height + 6;
   final bottom = screen.height - origin.dy + 6;
+  // Opens above when the window has too little room below, and the other
+  // way round, so it never runs past an edge.
+  final roomBelow = screen.height - top - 12, roomAbove = origin.dy - 18;
+  if (!above && roomBelow < 220 && roomAbove > roomBelow) {
+    above = true;
+  } else if (above && roomAbove < 220 && roomBelow > roomAbove) {
+    above = false;
+  }
   final room = (above ? origin.dy - 18 : screen.height - top - 12).clamp(
     160.0,
     maxHeight,
@@ -865,8 +884,7 @@ Future<T?> showAnchoredPanel<T>(
             child: kMobile
                 ? Glass(
                     radius: BorderRadius.circular(R.of(16)),
-                    tint: AppColors.surface2.withValues(alpha: 0.7),
-                    blur: 28,
+                    tint: AppColors.surface2,
                     child: Material(
                       type: MaterialType.transparency,
                       child: ConstrainedBox(

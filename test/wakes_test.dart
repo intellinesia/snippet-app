@@ -94,8 +94,8 @@ void main() {
       await _pump(tester, _panel(c));
       expect(find.text('Wakes and reporting'), findsOneWidget);
       expect(find.text('Weekdays at 09:00'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^(today|tomorrow) \d\d:\d\d$')),
-          findsOneWidget);
+      final next = tester.widget<Text>(find.byKey(const ValueKey('wake-next')));
+      expect(next.data, matches(RegExp(r'^(today|tomorrow) \d\d:\d\d$')));
       expect(find.text('22:00 to 07:00'), findsOneWidget);
       expect(find.text('Recent runs'), findsOneWidget);
       expect(find.byKey(const ValueKey('run-12')), findsOneWidget);
@@ -116,8 +116,9 @@ void main() {
       await _pump(tester, _panel(c));
       await tester.tap(find.text('Set schedule'));
       await tester.pumpAndSettle();
+      // Fields run schedule, quiet from, quiet until, brief, plan file.
       await tester.enterText(find.byType(TextField).first, 'weekdays 09:00');
-      await tester.enterText(find.byType(TextField).at(1), 'Check pipeline');
+      await tester.enterText(find.byType(TextField).at(3), 'Check pipeline');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(c.puts, hasLength(1));
@@ -152,8 +153,8 @@ void main() {
       await tester.tap(find.text('linkedin-sync'));
       await tester.pumpAndSettle();
       expect(find.text('Daily at 21:00'), findsOneWidget);
-      // The Reports to line and the checked Report to row.
-      expect(find.text('Group'), findsNWidgets(2));
+      // One Reports to row names the group; the choices live in its menu.
+      expect(find.text('Group'), findsOneWidget);
 
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
@@ -171,6 +172,33 @@ void main() {
       expect(find.text('Weekdays at 09:00'), findsOneWidget);
     });
 
+    phone('one Reports to row changes who hears about each run',
+        (tester) async {
+      final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
+      await _pump(tester, _panel(c));
+      // The summary card carries the switch; there is no second report list.
+      expect(find.byKey(const ValueKey('wake-summary')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wake-enabled')), findsOneWidget);
+      expect(find.text('Summarised in its feed'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('wake-report')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('You').last);
+      await tester.pumpAndSettle();
+      expect((c.puts.single['report'] as Map)['to'], 'user');
+    });
+
+    phone('a schedule preset fills the field', (tester) async {
+      final c = FakeWakeClient();
+      await _pump(tester, _panel(c));
+      await tester.tap(find.text('Set schedule'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('wake-preset-daily 09:00')));
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(c.puts.single['schedule'], 'daily 09:00');
+    });
+
     phone('a new wake opens in the editor and keeps a plan file',
         (tester) async {
       final c = FakeWakeClient();
@@ -181,7 +209,7 @@ void main() {
       expect(find.text('Save'), findsOneWidget);
       expect(find.text('Plan file'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'daily 09:00');
-      await tester.enterText(find.byType(TextField).at(2), 'notes/plan.md');
+      await tester.enterText(find.byType(TextField).at(4), 'notes/plan.md');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(c.puts.single['plan_path'], 'notes/plan.md');
