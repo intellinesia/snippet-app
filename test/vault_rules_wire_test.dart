@@ -40,7 +40,7 @@ void main() {
               'live_providers': ['google'],
               'live': {
                 'provider': 'google',
-                'agent': 'lead',
+                'agent': 'duke',
                 'repository': 'example/project',
               },
             }),
@@ -49,7 +49,7 @@ void main() {
         await r.response.close();
       });
       final c = DaemonClient('http://127.0.0.1:${server.port}', 'fictional');
-      const scope = VaultLiveScope('google', 'lead', 'example/project');
+      const scope = VaultLiveScope('google', 'duke', 'example/project');
       await expectLater(
         c.setVaultLiveScope('SAMPLE', 'first', scope),
         throwsStateError,
@@ -65,7 +65,7 @@ void main() {
         'name': 'SAMPLE',
         'revision': 'first',
         'live': {
-          'agent': 'lead',
+          'agent': 'duke',
           'repository': 'example/project',
           'provider': 'google',
           'share_context': true,
