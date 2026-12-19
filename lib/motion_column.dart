@@ -139,7 +139,11 @@ class _MotionColumnState extends State<MotionColumn>
           for (final e in _entries)
             KeyedSubtree(
               key: _Slot(e.key),
-              child: _Ease(controller: e.c, child: e.child),
+              child: _Ease(
+                controller: e.c,
+                stretch: widget.crossAxisAlignment == CrossAxisAlignment.stretch,
+                child: e.child,
+              ),
             ),
         ],
       );
@@ -157,8 +161,10 @@ class _Slot extends LocalKey {
 }
 
 class _Ease extends StatelessWidget {
-  const _Ease({required this.controller, required this.child});
+  const _Ease(
+      {required this.controller, required this.stretch, required this.child});
   final AnimationController controller;
+  final bool stretch;
   final Widget child;
 
   @override
@@ -175,7 +181,13 @@ class _Ease extends StatelessWidget {
         reverseCurve: const Interval(0.4, 1, curve: Curves.easeIn));
     return AnimatedBuilder(
       animation: controller,
-      child: child,
+      // Align hands its child a loose width; a stretched column keeps each
+      // child at full width, so a chip row still starts at the left edge.
+      child: stretch
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: double.infinity),
+              child: child)
+          : child,
       // The same widgets at rest and in motion, so a row's state survives
       // the end of its animation; at rest nothing is clipped.
       builder: (context, child) => ClipRect(

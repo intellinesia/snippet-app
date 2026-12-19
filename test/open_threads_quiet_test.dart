@@ -70,6 +70,13 @@ Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
+  testWidgets('the filter chips start at the left edge', (tester) async {
+    await _phone(tester, _items);
+    final all = tester.getTopLeft(_chip('All').first);
+    expect(all.dx, lessThan(40));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('header and chips match the Agents page', (tester) async {
     await _phone(tester, _items);
     expect(find.text(openThreadsTitle), findsOneWidget);
