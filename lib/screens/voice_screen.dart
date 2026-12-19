@@ -1014,8 +1014,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
               label: 'Use Jev for Voice',
               sub: [
                 a.watcherChatContext
-                    ? 'When on, sends speech snippets and recent Lead chat to Jev for classification.'
-                    : 'When on, sends speech snippets to Jev for classification.',
+                    ? 'When on, Jev receives speech transcripts, recent Lead chat, and tool activity.'
+                    : 'When on, Jev receives speech transcripts.',
                 if (!a.watcherKeySet && !jevEnabled) 'Add a Jev key first.',
               ].join(' '),
               trailing: SettingsSwitch(

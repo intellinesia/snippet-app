@@ -159,29 +159,35 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
   }
 
-  testWidgets('a saved key does not turn on Jev for Voice', (t) async {
-    final client = _VoiceClassifier(jevConsent: false, includeChat: true);
-    await pump(t, null, client: client);
-    final row = find.byKey(const ValueKey('voice-jev-consent'));
-    final control =
-        find.descendant(of: row, matching: find.byType(SettingsSwitch));
-    expect(t.widget<SettingsSwitch>(control).value, isFalse);
-    expect(find.textContaining('speech snippets and recent Lead chat'),
-        findsOneWidget);
-    expect(client.writes, isEmpty);
+  for (final includeChat in [false, true]) {
+    testWidgets('a saved Jev key is neutral (chat context: $includeChat)', (t) async {
+      final client = _VoiceClassifier(jevConsent: false, includeChat: includeChat);
+      await pump(t, null, client: client);
+      final row = find.byKey(const ValueKey('voice-jev-consent'));
+      final control =
+          find.descendant(of: row, matching: find.byType(SettingsSwitch));
+      expect(t.widget<SettingsSwitch>(control).value, isFalse);
+      expect(
+        find.text(includeChat
+            ? 'When on, Jev receives speech transcripts, recent Lead chat, and tool activity.'
+            : 'When on, Jev receives speech transcripts.'),
+        findsOneWidget,
+      );
+      expect(client.writes, isEmpty);
 
-    await t.ensureVisible(control);
-    await t.tap(control);
-    await t.pumpAndSettle();
-    expect(client.writes, [true]);
-    expect(t.widget<SettingsSwitch>(control).value, isTrue);
+      await t.ensureVisible(control);
+      await t.tap(control);
+      await t.pumpAndSettle();
+      expect(client.writes, [true]);
+      expect(t.widget<SettingsSwitch>(control).value, isTrue);
 
-    await t.tap(control);
-    await t.pumpAndSettle();
-    expect(client.writes, [true, false]);
-    expect(t.widget<SettingsSwitch>(control).value, isFalse);
-    debugDefaultTargetPlatformOverride = null;
-  });
+      await t.tap(control);
+      await t.pumpAndSettle();
+      expect(client.writes, [true, false]);
+      expect(t.widget<SettingsSwitch>(control).value, isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   testWidgets(
       'older Voice settings keep the Classifiers link without new consent',

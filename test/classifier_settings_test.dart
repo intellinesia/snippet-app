@@ -119,6 +119,8 @@ void main() {
     await t.tap(find.text('Jev'));
     await t.pumpAndSettle();
     expect(find.text('Voice Jev API key'), findsOneWidget);
+    expect(find.textContaining('recent Lead chat and tool activity'),
+        findsOneWidget);
     final error = _ClassifierDaemon(failure: true);
     await _show(t, error);
     expect(error.ambientReads, 0);

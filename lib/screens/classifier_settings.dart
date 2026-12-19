@@ -175,6 +175,11 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
                     ? 'Voice Jev API key'
                     : 'Jev API key',
             hint: 'Enter a new key',
+            helper: _legacy
+                ? 'Saving a key can enable Jev when Voice is on. Jev receives '
+                    'speech transcripts and, if chat context is on, recent Lead '
+                    'chat and tool activity.'
+                : null,
             obscure: true,
             enabled: !_busy,
             controller: _key,
