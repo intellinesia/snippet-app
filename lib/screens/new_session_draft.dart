@@ -642,7 +642,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   Widget _messageBox(bool sheet) => TextField(
         controller: _input,
         focusNode: _focus,
-        minLines: sheet ? 3 : 2,
+        minLines: sheet ? 3 : 1,
         maxLines: 10,
         style: sans(sheet ? 16 : 13.5, height: 1.5, color: AppColors.fg1),
         decoration: InputDecoration(
@@ -747,6 +747,92 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     );
   }
 
+  /// The desktop message box, as in every chat: attach, the text and send in
+  /// one row, and a strip inside the box with where it runs on the left and
+  /// who and which model on the right. Flat, with one thin edge.
+  Widget _deskBox(bool canSend, InferenceProfile? current) {
+    final strip = Container(
+      key: const ValueKey('desk-composer-strip'),
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+      color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
+      child: Row(children: [
+        Expanded(
+          child: Wrap(
+            spacing: S.s4,
+            runSpacing: S.s4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
+                  _folderLabel,
+                  key: _folderKey, onTap: _pickFolder),
+              Builder(
+                builder: (a) => _chip(
+                    AppIcon('git-branch', size: 12, color: AppColors.fg3),
+                    _worktreeLabel,
+                    onTap: () => _pickWorktree(a)),
+              ),
+              for (var i = 0; i < _files.length; i++) _fileChip(i),
+            ],
+          ),
+        ),
+        Builder(
+          builder: (a) => _chip(_agentMark(), _agentName,
+              onTap: () => _pickAgent(a)),
+        ),
+        if (current != null)
+          Builder(
+            builder: (a) => DeskModelChip(
+                icon: 'provider:${current.provider}',
+                label: current.name,
+                effort: deskEffortLabel(current.reasoningEffort),
+                onTap: () => _pickProfile(a)),
+          ),
+      ]),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(R.of(12)),
+        border:
+            Border.all(color: AppColors.panelOutline, width: AppColors.hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (widget.onStartWithFiles != null) ...[
+                DeskIconButton('plus',
+                    size: 28,
+                    iconSize: 14,
+                    color: AppColors.fg2,
+                    tooltip: 'Add context',
+                    onTap: _addFiles),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: CallbackShortcuts(
+                    bindings: {
+                      const SingleActivator(LogicalKeyboardKey.enter): _start,
+                    },
+                    child: _messageBox(false),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _sendButton(canSend),
+            ]),
+          ),
+          strip,
+        ],
+      ),
+    );
+  }
+
   /// A soft pill that keeps a line readable on the picture.
   Widget _onArt(Widget child) => Container(
         padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: 6),
@@ -812,92 +898,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                       if (_starting && _input.text.trim().isNotEmpty)
                         _sentMessage(),
                       if (_startError != null) _startFailure(_startError!),
-                      if (!_starting)
-                        Container(
-                          padding: EdgeInsets.fromLTRB(
-                              S.of(16), S.of(14), S.of(6), S.s8),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface1,
-                            borderRadius: BorderRadius.circular(R.of(12)),
-                            border: Border.all(color: AppColors.line),
-                            boxShadow: const [
-                              BoxShadow(
-                                  color: Color(0x33000000),
-                                  blurRadius: 28,
-                                  offset: Offset(0, 10)),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              CallbackShortcuts(
-                                bindings: {
-                                  const SingleActivator(
-                                      LogicalKeyboardKey.enter): _start,
-                                },
-                                child: _messageBox(false),
-                              ),
-                              SizedBox(height: S.s16),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  if (widget.onStartWithFiles != null) ...[
-                                    DeskIconButton('plus',
-                                        size: 28,
-                                        iconSize: 12,
-                                        color: AppColors.fg3,
-                                        tooltip: 'Add context',
-                                        onTap: _addFiles),
-                                    SizedBox(width: S.s4),
-                                  ],
-                                  Expanded(
-                                    child: Wrap(
-                                      spacing: S.s4,
-                                      runSpacing: S.s4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        _chip(
-                                            AppIcon('folder',
-                                                size: 12, color: AppColors.fg3),
-                                            _folderLabel,
-                                            key: _folderKey,
-                                            onTap: _pickFolder),
-                                        Builder(
-                                          builder: (a) => _chip(
-                                              _agentMark(), _agentName,
-                                              onTap: () => _pickAgent(a)),
-                                        ),
-                                        if (current != null)
-                                          Builder(
-                                            builder: (a) => DeskModelChip(
-                                                icon:
-                                                    'provider:${current.provider}',
-                                                label: current.name,
-                                                effort: deskEffortLabel(
-                                                    current.reasoningEffort),
-                                                onTap: () => _pickProfile(a)),
-                                          ),
-                                        Builder(
-                                          builder: (a) => _chip(
-                                              AppIcon('git-branch',
-                                                  size: 12,
-                                                  color: AppColors.fg3),
-                                              _worktreeLabel,
-                                              onTap: () => _pickWorktree(a)),
-                                        ),
-                                        for (var i = 0; i < _files.length; i++)
-                                          _fileChip(i),
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(width: S.s4),
-                                  _sendButton(canSend),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                      if (!_starting) _deskBox(canSend, current),
                       if (widget.footer != null)
                         widget.footer!
                       else if (widget.onOpenSession != null &&

@@ -17,8 +17,7 @@ import '../app_activity.dart';
 /// never grows a focus ring.
 const double _kCardRadius = 12;
 
-BoxDecoration _cardDecoration(
-        {bool focus = false, bool hairline = true, double? radius}) =>
+BoxDecoration _cardDecoration({bool hairline = true, double? radius}) =>
     BoxDecoration(
       color: AppColors.surface1,
       borderRadius: BorderRadius.circular(R.of(radius ?? _kCardRadius)),
@@ -219,7 +218,12 @@ class DeskActionButton extends StatelessWidget {
     final Color ink;
     BorderSide? border;
     final enabled = onTap != null && (icon == 'mic' || on || soft || danger);
-    if (icon == 'arrow-up') {
+    if (icon == 'arrow-up' && !enabled && !busy) {
+      // Nothing to send yet: a quiet grey button.
+      fill = AppColors.surface3;
+      hoverFill = AppColors.surface3;
+      ink = AppColors.fg3;
+    } else if (icon == 'arrow-up') {
       fill = AppColors.fg1;
       hoverFill = AppColors.fg1.withValues(alpha: 0.86);
       ink = AppColors.bg;
@@ -382,58 +386,6 @@ class DeskComposerMeta extends InheritedWidget {
       online != old.online;
 }
 
-/// The quiet machine, project and branch line under the desktop composer.
-class DeskMachineLine extends StatelessWidget {
-  const DeskMachineLine({super.key, this.meta, this.trailing});
-
-  final DeskComposerMeta? meta;
-
-  /// Right-aligned, e.g. context usage.
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final meta = this.meta;
-    final parts = meta == null
-        ? ''
-        : [
-            meta.machine.trim(),
-            meta.project.trim(),
-            meta.branch.trim(),
-          ].where((p) => p.isNotEmpty).join(' · ');
-    if (parts.isEmpty && trailing == null) return const SizedBox.shrink();
-    return Padding(
-      // Aligned with the card's content.
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 0),
-      child: Row(children: [
-        Expanded(
-            child: Row(children: [
-          if (parts.isNotEmpty) ...[
-            AppIcon('laptop', size: 13, color: AppColors.fg3),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(parts,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, height: 16 / 12, color: AppColors.fg3)),
-            ),
-            if (meta!.online) ...[
-              const SizedBox(width: 7),
-              Container(
-                width: 5,
-                height: 5,
-                decoration:
-                    BoxDecoration(shape: BoxShape.circle, color: AppColors.ok),
-              ),
-            ],
-          ],
-        ])),
-        if (trailing != null) trailing!,
-      ]),
-    );
-  }
-}
-
 /// The composer card: attachments and quiet status sit outside it; inside are
 /// The text, then a toolbar with attach, model and chips left, mic/action right.
 class DeskComposerCard extends StatelessWidget {
@@ -496,51 +448,117 @@ class DeskComposerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final meta = DeskComposerMeta.maybeOf(context);
+    // The details strip inside the box: where the work runs on the left,
+    // and the model, any chips and context usage on the right.
+    final where = meta == null || !meta.hasParts
+        ? ''
+        : (meta.branch.trim().isNotEmpty
+            ? meta.branch.trim()
+            : [meta.machine.trim(), meta.project.trim()]
+                .where((p) => p.isNotEmpty)
+                .join(' \u00b7 '));
+    final right = <Widget>[
+      if (model != null) model!,
+      if (cold != null) cold!,
+      if (hint != null) hint!,
+      if (recipient != null) recipient!,
+      if (usage != null) usage!,
+    ];
+    final hasStrip = where.isNotEmpty || right.isNotEmpty;
+    Widget strip() => Container(
+          key: const ValueKey('desk-composer-strip'),
+          constraints: BoxConstraints(minHeight: scaledChrome(context, 30)),
+          padding: const EdgeInsets.fromLTRB(12, 1, 8, 1),
+          color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
+          child: Row(children: [
+            Expanded(
+              child: Row(children: [
+                if (where.isNotEmpty) ...[
+                  AppIcon(
+                      meta!.branch.trim().isNotEmpty ? 'git-branch' : 'laptop',
+                      size: 12,
+                      color: AppColors.fg3),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(where,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            sans(12, height: 16 / 12, color: AppColors.fg3)),
+                  ),
+                  if (meta.online) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle, color: AppColors.ok),
+                    ),
+                  ],
+                ],
+              ]),
+            ),
+            for (var k = 0; k < right.length; k++) ...[
+              const SizedBox(width: 6),
+              right[k],
+            ],
+          ]),
+        );
     Widget card(bool focused) => Container(
-          padding: const EdgeInsets.fromLTRB(14, 13, 10, 9),
-          decoration: _cardDecoration(
-              focus: focused || highlight, hairline: true, radius: 14),
+          // Flat: one thin edge, no shadow; a step brighter while typing.
+          decoration: BoxDecoration(
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.of(12)),
+            border: Border.all(
+                color: focused || highlight
+                    ? AppColors.lineStrong
+                    : AppColors.panelOutline,
+                width: AppColors.hairline),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (banner != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Align(alignment: Alignment.centerLeft, child: banner),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (banner != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 2, 0, 8),
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: banner),
+                      ),
+                    // One row: attach, the text, then mic and send.
+                    Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (attach != null) ...[
+                            attach!,
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 4),
+                              child: _desktopComposerField(field),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (mic != null) ...[mic!, const SizedBox(width: 4)],
+                          action,
+                        ]),
+                  ],
                 ),
-              _desktopComposerField(field),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: scaledChrome(context, 28),
-                child: Row(children: [
-                  if (attach != null) ...[attach!, const SizedBox(width: 8)],
-                  Expanded(
-                    child: Row(children: [
-                      if (model != null)
-                        Flexible(fit: FlexFit.loose, child: model!),
-                      if (cold != null) ...[
-                        const SizedBox(width: 8),
-                        Flexible(fit: FlexFit.loose, child: cold!),
-                      ],
-                      if (hint != null) ...[
-                        const SizedBox(width: 8),
-                        Flexible(fit: FlexFit.loose, child: hint!),
-                      ],
-                      if (recipient != null) ...[
-                        const SizedBox(width: 8),
-                        Flexible(fit: FlexFit.loose, child: recipient!),
-                      ],
-                    ]),
-                  ),
-                  if (mic != null) ...[mic!, const SizedBox(width: 2)],
-                  action,
-                ]),
               ),
+              if (hasStrip) strip(),
             ],
           ),
         );
-    final meta = DeskComposerMeta.maybeOf(context);
     Widget body(bool focused) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -551,10 +569,6 @@ class DeskComposerCard extends StatelessWidget {
                 child: attachments!,
               ),
             card(focused),
-            if ((meta != null && meta.hasParts) || usage != null)
-              DeskMachineLine(
-                  meta: meta != null && meta.hasParts ? meta : null,
-                  trailing: usage),
           ],
         );
     if (focus == null) return body(false);
