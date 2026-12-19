@@ -780,7 +780,6 @@ class _AgentRowShellState extends State<AgentRowShell> {
     } else if (avatar is AgentCluster && avatar.size != face) {
       avatar = AgentCluster(ids: avatar.ids, size: face, count: avatar.count);
     }
-    if (avatar is AgentMochi) avatar = ClipOval(child: avatar);
     if (offline) {
       avatar = ColorFiltered(
         colorFilter: ColorFilter.mode(

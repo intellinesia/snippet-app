@@ -92,6 +92,12 @@ Color tileForCharacterColor(Color c) {
       .toColor();
 }
 
+/// The tile's outline: a square with slightly rounded corners.
+ShapeBorder agentTileBorder(double size, {BorderSide side = BorderSide.none}) =>
+    RoundedRectangleBorder(
+        side: side,
+        borderRadius: BorderRadius.all(Radius.circular(size * 0.26)));
+
 /// The agent's tile colour; null until the roster loads.
 Color? agentTileFor(String agentId) {
   final c = agentTintFor(agentId);
@@ -129,10 +135,13 @@ class AgentMochi extends StatelessWidget {
             );
           }
           final inner = size * 0.74;
+          final shape = agentTileBorder(size);
           return SizedBox.square(
             dimension: size,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+            child: ClipPath(
+              clipper: ShapeBorderClipper(shape: shape),
+              child: DecoratedBox(
+              decoration: ShapeDecoration(color: fill, shape: shape),
               child: Padding(
                 padding: EdgeInsets.only(top: size * 0.15),
                 child: Align(
@@ -146,6 +155,7 @@ class AgentMochi extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
             ),
           );
         },

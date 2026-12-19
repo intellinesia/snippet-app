@@ -37,7 +37,7 @@ class ChatArt extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: const [0, 0.72, 1],
+              stops: const [0, 0.9, 1],
               colors: [
                 fadeTo!.withValues(alpha: 0),
                 fadeTo!.withValues(alpha: 0),

@@ -178,10 +178,13 @@ def parade():
     m = y >= top[None, :]
     img[m] = (34, 40, 80)
     ids = ['07', '03', '06', '02', '05', '23', '13', '01', '08', '16', '24', '09', '11', '19', '22', '14']
-    step = W / (len(ids) + 1)
+    # Keep the cast inside the middle of the frame, so a narrow window
+    # that crops the sides still shows all of it.
+    left, right = W * 0.13, W * 0.87
+    step = (right - left) / (len(ids) - 1)
     for i, cid in enumerate(ids):
-        cx = int(step * (i + 1))
-        size = 34 + (7 if cid == '01' else 0)
+        cx = int(left + step * i)
+        size = 31 + (6 if cid == '01' else 0)
         place(img, mochi(cid, size, 'happy' if i % 3 == 0 else 'open'), cx, int(top[cx] * H) + 5)
     return img
 

@@ -1501,7 +1501,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         top: 0,
         left: 0,
         right: 0,
-        height: _artTop + 56,
+        height: _artTop + 14,
         child: IgnorePointer(
           child: ChatArt(fadeTo: sheetBg, alignment: Alignment.bottomCenter),
         ),

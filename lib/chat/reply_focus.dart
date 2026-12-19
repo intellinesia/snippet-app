@@ -142,12 +142,11 @@ class SeenFaces extends StatelessWidget {
               width: d,
               height: d,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(d * 0.3),
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
-              child: ClipOval(
-                  child: AgentMochi(shown[shown.length - 1 - i], size: size)),
+              child: AgentMochi(shown[shown.length - 1 - i], size: size),
             ),
           ),
       ]),
