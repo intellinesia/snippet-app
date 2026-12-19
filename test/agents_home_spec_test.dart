@@ -136,9 +136,9 @@ void main() {
             scale);
         hmExpectTargets(t);
         final content = w - 32;
-        // Working agents are quiet index rows, four before the expander.
+        // Working agents are quiet index rows, every one of them.
         final cards = _rowsKeyed('home-working-');
-        expect(cards, findsNWidgets(4));
+        expect(cards, findsNWidgets(5));
         // Board: one connected filter group, four options, 44 targets
         // (48 on Android, which this harness runs as).
         final group = find.byType(MkFilterGroup<HomeFilter>);
@@ -151,8 +151,8 @@ void main() {
         final ask = t.getSize(find.byKey(const ValueKey('ask-card')).first);
         expect(ask.width, closeTo(content, 0.6));
         expect(find.byKey(const ValueKey('home-footer')), findsNothing);
-        // Board: no All agents footer; groups sit in Recent and extra
-        // Recent rows expand in place via "Show n more", like Working.
+        // Board: no All agents footer; groups sit in Recent and every
+        // agent shows, with no "Show n more".
         expect(find.text('All agents'), findsNothing);
         // The finished tally lives at the end of Sessions' Done, not here.
         expect(find.textContaining('finished today'), findsNothing);
@@ -168,8 +168,8 @@ void main() {
               greaterThanOrEqualTo(60));
           expect(t.getSize(find.byWidget(r.widget)).width, w);
         }
-        expect(_rowsKeyed('home-recent-').evaluate().length,
-            lessThanOrEqualTo(4));
+        expect(find.byKey(const ValueKey('home-recent-more')), findsNothing);
+        expect(find.byKey(const ValueKey('home-working-more')), findsNothing);
         final sizes = [
           for (final e in find.text('Agents').evaluate())
             (e.widget as Text).style!.fontSize
@@ -212,12 +212,9 @@ void main() {
           expect(s.height, greaterThanOrEqualTo(68));
           expect(s.width, w - 32);
         }
-        // 8 rows then a fold of 2.
-        expect(find.byType(MkRow), findsNWidgets(8));
-        expect(find.text('Show 2 more'), findsOneWidget);
-        await t.tap(find.text('Show 2 more'));
-        await t.pump();
+        // Every agent shows, with no fold.
         expect(find.byType(MkRow), findsNWidgets(10));
+        expect(find.textContaining('more'), findsNothing);
         await t.tap(find.text('Working  5', findRichText: true));
         await t.pump();
         expect(find.byType(MkRow), findsNWidgets(5));

@@ -10,8 +10,6 @@ import '../../mobile_kit.dart';
 import 'agent_pin_sheet.dart';
 import '../../mochi.dart';
 import '../../models.dart';
-import '../../tap_detector.dart';
-import '../../theme.dart';
 import '../../widgets.dart';
 import '../agent_card.dart' show agentMessagePreview;
 import '../agent_attention_navigation.dart';
@@ -68,9 +66,6 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
   AllFilter _filter = AllFilter.all;
   bool _groupsSegment = false;
   bool _searching = false;
-  bool _expanded = false;
-
-  static const _fold = 8;
 
   @override
   void initState() {
@@ -236,8 +231,8 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                     body: 'Create one to start delegating work.'),
               };
       }
-      final folded = !_expanded && q.isEmpty && shownAgents.length > _fold + 1;
-      final visible = folded ? shownAgents.take(_fold).toList() : shownAgents;
+      // Every agent shows; the list is never cut short.
+      final visible = shownAgents;
       if (visible.isNotEmpty) {
         children.add(MkList(children: [
           for (var i = 0; i < visible.length; i++)
@@ -261,7 +256,7 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                     : busy
                         ? const MkStateMark(MkState.working)
                         : null,
-                divider: i < visible.length - 1 || folded,
+                divider: i < visible.length - 1,
                 onTap: () {
                   void openAgent() => l.agent.isLead
                       ? widget.onOpenLead()
@@ -281,10 +276,6 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
               );
             }(),
         ]));
-      }
-      if (folded) {
-        children.add(_Fold('Show ${shownAgents.length - _fold} more',
-            () => setState(() => _expanded = true)));
       }
     }
     return CollapsingRoot(
@@ -319,34 +310,4 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
       child: MkScrollList(empty: empty, children: children),
     );
   }
-}
-
-class _Fold extends StatelessWidget {
-  const _Fold(this.label, this.onTap);
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                  horizontal: kAndroidLook ? 28 : MK.gutter),
-              child: Row(children: [
-                Text(label,
-                    style: sans(14, weight: W.label, color: AppColors.fg3)),
-                const SizedBox(width: 6),
-                AppIcon('chevron-down', size: 16, color: AppColors.fg3),
-              ]),
-            ),
-          ),
-        ),
-      );
 }

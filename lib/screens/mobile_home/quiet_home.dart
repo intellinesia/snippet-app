@@ -227,8 +227,6 @@ class _HomeAgent {
 
 class _QuietHomeScreenState extends State<QuietHomeScreen> {
   HomeFilter _filter = HomeFilter.all;
-  bool _showAllWorking = false;
-  bool _showAllRecent = false;
 
   /// Sessions whose approval was just answered here, hidden until the
   /// server's update says they no longer ask.
@@ -581,20 +579,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       if (tiles.isNotEmpty) {
         body.add(
             const MkIndexLabel('Working', key: ValueKey('home-label-working')));
-        final shown = _showAllWorking || f == HomeFilter.working
-            ? tiles
-            : tiles.take(4).toList();
-        for (final a in shown) {
+        // Every working agent shows; the list is never cut short.
+        for (final a in tiles) {
           body.add(agentRow(a,
               rowKey: ValueKey('home-working-${a.agent.id}'),
               meta: status(a),
               state: MkState.working,
               unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
-        }
-        if (shown.length < tiles.length) {
-          body.add(TextLink('Show ${tiles.length - shown.length} more',
-              () => setState(() => _showAllWorking = true),
-              key: const ValueKey('home-working-more')));
         }
       } else if (f == HomeFilter.working) {
         empty = const MkIndexEmpty(
@@ -626,11 +617,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (f == HomeFilter.all) {
       // Agents first, then their groups in a section of their own.
-      // Lead, when standing by, sits above the three most recent workers;
-      // the rest expand in place, as Working does past its four tiles.
-      final idleWorkers = recent.where((a) => !a.agent.isLead).toList();
-      final shownWorkers =
-          _showAllRecent ? idleWorkers : idleWorkers.take(3).toList();
+      // Lead, when standing by, sits above every other agent; the list is
+      // never cut short.
+      final shownWorkers = recent.where((a) => !a.agent.isLead).toList();
       final shownRecent = [
         ...recent.where((a) => a.agent.isLead && listed(a)),
         ...shownWorkers,
@@ -648,12 +637,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         body.add(
             const MkIndexLabel('Agents', key: ValueKey('home-label-agents')));
         body.addAll(rows);
-        if (shownWorkers.length < idleWorkers.length) {
-          body.add(TextLink(
-              'Show ${idleWorkers.length - shownWorkers.length} more',
-              () => setState(() => _showAllRecent = true),
-              key: const ValueKey('home-recent-more')));
-        }
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
