@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/agent_cluster.dart';
+import 'package:snippet/chat/stage_bar.dart';
+import 'package:snippet/chat/stage_header.dart';
 import 'package:snippet/mobile_kit/chrome.dart';
 import 'package:snippet/mobile_kit/index.dart';
 import 'package:snippet/theme.dart';
@@ -14,6 +17,7 @@ void main() {
       testWidgets('compact page ${sheet ? 'on' : 'off'} the sheet (${plat.name})',
           (t) async {
         debugDefaultTargetPlatformOverride = plat;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         SharedPreferences.setMockInitialValues({});
         late bool onSheet;
         await t.pumpWidget(MaterialApp(
@@ -44,5 +48,58 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       });
     }
+
+    // Boss, 17 Dec: nested screens share the index header pattern.
+    testWidgets('a pushed page takes the compact header (${plat.name})',
+        (t) async {
+      debugDefaultTargetPlatformOverride = plat;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({});
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: MkPage(
+          title: 'Work',
+          onBack: () {},
+          slivers: const [SliverToBoxAdapter(child: Text('Inbox'))],
+        ),
+      ));
+      await t.pump();
+      expect(find.byType(MkCompactHeader), findsOneWidget);
+      expect(find.text('Work'), findsOneWidget);
+      // Current main places pushed pages on the index sheet automatically.
+      expect(find.byType(MkIndexSheet), findsOneWidget);
+      // Back and title share one row.
+      final back = t.getRect(find.bySemanticsLabel('Back'));
+      expect((back.center.dy - t.getRect(find.text('Work')).center.dy).abs(),
+          lessThan(1));
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('a group header face has no plate (${plat.name})', (t) async {
+      debugDefaultTargetPlatformOverride = plat;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({});
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: StageBar(
+            members: const [StageMember('acra'), StageMember('snippet')],
+            title: 'Harness Improvements',
+            onBack: () {},
+            onTap: () {},
+          ),
+        ),
+      ));
+      await t.pump();
+      expect(find.byType(AgentCluster), findsOneWidget);
+      final plated = find.descendant(
+          of: find.byType(StageBar),
+          matching: find.byWidgetPredicate((w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).color == AppColors.surface2));
+      expect(plated, findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
   }
 }
