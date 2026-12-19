@@ -107,6 +107,8 @@ void main() {
     await tester.tap(more);
     await tester.pump();
     expect(_recentIds(tester), ['video-director', 'ana', 'bo', 'cy']);
+    // The link eases out, then is gone.
+    await tester.pump(const Duration(milliseconds: 600));
     expect(more, findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });

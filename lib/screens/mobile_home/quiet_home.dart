@@ -8,6 +8,7 @@ import '../../crew_status.dart';
 import '../../models.dart';
 import '../../presence.dart';
 import '../../tap_detector.dart';
+import '../../motion_column.dart';
 import '../../theme.dart';
 import '../open_threads_screen.dart' show openThreadsTitle;
 import '../../widgets.dart';
@@ -159,6 +160,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
   HomeFilter _filter = HomeFilter.all;
   bool _showAllWorking = false;
   bool _showAllRecent = false;
+
+  /// Sessions whose approval was just answered here, hidden until the
+  /// server's update says they no longer ask.
+  final Set<String> _answered = {};
   int? _openCount;
   int _openKey = -1;
 
@@ -239,7 +244,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
           lead,
           lead.nextAttention != null
               ? CrewState.needsYou
-              : busy ? CrewState.working : CrewState.standingBy,
+              : busy
+                  ? CrewState.working
+                  : CrewState.standingBy,
           lead.lastMessage?.text ?? 'Orchestrator',
           activity(lead),
           busy ? nowS : null));
@@ -278,28 +285,42 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         if (_pinned(a.agent) && !a.agent.isLead) a
     ];
 
+    _answered.removeWhere((id) => !asks.any((a) => a.session.id == id));
+    // An answered approval leaves at once; the server's update follows.
+    // If the answer fails to send, the card comes back.
+    void decide(SessionInfo session, bool ok) {
+      setState(() => _answered.add(session.id));
+      w.onDecide!(session, ok).then((sent) {
+        if (!sent && mounted) setState(() => _answered.remove(session.id));
+      }, onError: (_) {
+        if (mounted) setState(() => _answered.remove(session.id));
+      });
+    }
+
     final pager = <AskCardData>[
       for (final a in asks)
-        AskCardData(
-            agentId: a.agentId,
-            name: _agentName(a.session, names),
-            time: relativeTime(a.session.lastActive),
-            text: askText(a).ask,
-            onTap: () => w.onOpenSession(a.session),
-            // Approvals answer in place; questions open the session to reply.
-            // Anything without an answer renders as a plain row.
-            primary: a.kind == AskKind.approval && w.onDecide != null
-                ? 'Go ahead'
-                : (a.kind == AskKind.question ? 'Answer' : null),
-            secondary: a.kind == AskKind.approval && w.onDecide != null
-                ? 'Not yet'
-                : null,
-            onPrimary: a.kind == AskKind.approval && w.onDecide != null
-                ? () => w.onDecide!(a.session, true)
-                : null,
-            onSecondary: a.kind == AskKind.approval && w.onDecide != null
-                ? () => w.onDecide!(a.session, false)
-                : null),
+        if (!_answered.contains(a.session.id))
+          AskCardData(
+              id: a.session.id,
+              agentId: a.agentId,
+              name: _agentName(a.session, names),
+              time: relativeTime(a.session.lastActive),
+              text: askText(a).ask,
+              onTap: () => w.onOpenSession(a.session),
+              // Approvals answer in place; questions open the session to reply.
+              // Anything without an answer renders as a plain row.
+              primary: a.kind == AskKind.approval && w.onDecide != null
+                  ? 'Go ahead'
+                  : (a.kind == AskKind.question ? 'Answer' : null),
+              secondary: a.kind == AskKind.approval && w.onDecide != null
+                  ? 'Not yet'
+                  : null,
+              onPrimary: a.kind == AskKind.approval && w.onDecide != null
+                  ? () => decide(a.session, true)
+                  : null,
+              onSecondary: a.kind == AskKind.approval && w.onDecide != null
+                  ? () => decide(a.session, false)
+                  : null),
     ];
 
     // Agents waiting on you with no session ask of their own: the pager has
@@ -393,7 +414,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         Key? unreadKey}) {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
       final preview = agentMessagePreview(a.agent, groupTitles: groupTitles);
-      final attention = state == MkState.needsYou ? a.agent.nextAttention : null;
+      final attention =
+          state == MkState.needsYou ? a.agent.nextAttention : null;
       final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
       final line = [
         if (time.isNotEmpty) time,
@@ -446,8 +468,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     // The hero card is Lead's one surface on All; no second row or tile.
     bool listed(_HomeAgent a) => !(hero && a.agent.isLead);
     if (hero) {
-      body.add(LeadHomeCard(
-          running: delegating.length, onTap: () => w.onOpenLead!()));
+      body.add(KeyedSubtree(
+          key: const ValueKey('home-lead-card'),
+          child: LeadHomeCard(
+              running: delegating.length, onTap: () => w.onOpenLead!())));
     }
     // A whole-list empty state, centred in the space under the filters.
     Widget? empty = f == HomeFilter.needs && needsCount == 0
@@ -459,11 +483,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         : null;
     if (f == HomeFilter.all || f == HomeFilter.needs) {
       if (pager.isNotEmpty) {
-        body.add(const SizedBox(height: 14));
-        body.add(AskPager(items: pager));
+        body.add(const SizedBox(key: ValueKey('home-asks-gap'), height: 4));
+        body.add(AskPager(key: const ValueKey('home-asks'), items: pager));
       }
       if (needsAgents.isNotEmpty) {
-        body.add(const MkIndexLabel('Needs you'));
+        body.add(
+            const MkIndexLabel('Needs you', key: ValueKey('home-label-needs')));
         for (final a in needsAgents) {
           body.add(agentRow(a,
               rowKey: ValueKey('home-needs-${a.agent.id}'),
@@ -480,7 +505,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final openCount =
         w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
     if (f == HomeFilter.all && openCount > 0 && w.onOpenThreads != null) {
-      body.add(const SizedBox(height: 8));
+      body.add(const SizedBox(key: ValueKey('home-open-gap'), height: 8));
       body.add(MkIndexRow(
         key: const ValueKey('home-open-threads'),
         leading: Container(
@@ -503,7 +528,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();
       if (tiles.isNotEmpty) {
-        body.add(const MkIndexLabel('Working'));
+        body.add(
+            const MkIndexLabel('Working', key: ValueKey('home-label-working')));
         final shown = _showAllWorking || f == HomeFilter.working
             ? tiles
             : tiles.take(4).toList();
@@ -516,7 +542,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         }
         if (shown.length < tiles.length) {
           body.add(TextLink('Show ${tiles.length - shown.length} more',
-              () => setState(() => _showAllWorking = true)));
+              () => setState(() => _showAllWorking = true),
+              key: const ValueKey('home-working-more')));
         }
       } else if (f == HomeFilter.working) {
         empty = const MkIndexEmpty(
@@ -531,7 +558,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
             title: 'Nothing pinned yet',
             body: 'Press and hold an agent to pin it here.');
       } else {
-        body.add(MkIndexLabel('Pinned', count: pinned.length));
+        body.add(MkIndexLabel('Pinned',
+            count: pinned.length, key: const ValueKey('home-label-pinned')));
         for (final a in pinned) {
           body.add(agentRow(a,
               rowKey: ValueKey('home-pinned-${a.agent.id}'),
@@ -566,7 +594,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               unreadKey: ValueKey('home-unread-${a.agent.id}')),
       ];
       if (rows.isNotEmpty) {
-        body.add(const MkIndexLabel('Agents'));
+        body.add(
+            const MkIndexLabel('Agents', key: ValueKey('home-label-agents')));
         body.addAll(rows);
         if (shownWorkers.length < idleWorkers.length) {
           body.add(TextLink(
@@ -577,7 +606,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
-        body.add(const MkIndexLabel('Groups'));
+        body.add(
+            const MkIndexLabel('Groups', key: ValueKey('home-label-groups')));
         for (final g in groups) {
           final n = g.members.length;
           final line = groupRowLine(g, (id) => names[id] ?? agentIdTitle(id));
@@ -623,7 +653,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                 selected: f,
                 onSelect: (v) => setState(() => _filter = v),
               ),
-              ...body,
+              // Asks, rows and sections come and go with an ease, and the
+              // rows under them slide, instead of the list jumping. A new
+              // filter is a new list, so it swaps without the ease.
+              MotionColumn(key: ValueKey(f), children: body),
             ]),
           ),
           if (empty != null)

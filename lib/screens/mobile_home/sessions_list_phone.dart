@@ -263,7 +263,8 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
       // All: needs-you first, then working, then the day buckets.
       void section(String label, List<SessionInfo> items) {
         if (items.isEmpty) return;
-        children.add(MkIndexLabel(label, count: items.length));
+        children.add(MkIndexLabel(label,
+            count: items.length, key: ValueKey('label-$label')));
         children.add(_rows(items, names));
       }
 

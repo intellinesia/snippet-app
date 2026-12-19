@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../motion_column.dart';
+
 import '../../chat/agent_cluster.dart';
 import '../../mochi.dart';
 import '../../models.dart';
@@ -158,8 +160,7 @@ class HomeLabel extends StatelessWidget {
               kAndroidLook ? 28 : kGutter,
               trailing == null ? 6 : 0),
           child: Row(children: [
-            Expanded(
-                child: Text(text, style: mkSectionHead())),
+            Expanded(child: Text(text, style: mkSectionHead())),
             if (trailing != null) trailing!,
           ]),
         ),
@@ -292,9 +293,8 @@ class AgentGrid extends StatelessWidget {
                 needsYou: cards[i].status == 'Needs you',
                 unread: cards[i].unread,
                 onTap: () => onOpen(cards[i].agent),
-                onLongPress: onHold == null
-                    ? null
-                    : () => onHold!(cards[i].agent),
+                onLongPress:
+                    onHold == null ? null : () => onHold!(cards[i].agent),
               ),
             ],
           ]),
@@ -510,7 +510,8 @@ class HomeFooter extends StatelessWidget {
 /// One item of the Needs you list.
 class AskCardData {
   const AskCardData(
-      {required this.agentId,
+      {this.id,
+      required this.agentId,
       required this.name,
       required this.time,
       required this.text,
@@ -521,6 +522,10 @@ class AskCardData {
       this.onSecondary});
   final String agentId, name, time, text;
   final VoidCallback onTap;
+
+  /// What the ask is about (its session), so its card keeps its place as
+  /// other asks come and go. Falls back to its position.
+  final String? id;
 
   /// Answer pills; without them the card offers one Open pill.
   final String? primary, secondary;
@@ -545,11 +550,12 @@ class AskPager extends StatelessWidget {
       for (var i = 0; i < items.length; i++)
         if (items[i].primary == null && items[i].secondary == null) i
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final i in asks) ...[
-        if (i != asks.first) const SizedBox(height: 10),
+    // Each card eases in and out on its own as asks arrive and are answered.
+    return MotionColumn(children: [
+      for (final i in asks)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          key: ValueKey('ask-slot-${items[i].id ?? i}'),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: KeyedSubtree(
             key: ValueKey(i == 0 ? 'ask-card' : 'ask-card-$i'),
             child: MkAskCard(
@@ -566,27 +572,29 @@ class AskPager extends StatelessWidget {
             ),
           ),
         ),
-      ],
-      if (rows.isNotEmpty) ...[
-        if (asks.isNotEmpty) const SizedBox(height: 10),
-        MkGroup(children: [
-          for (final i in rows)
-            KeyedSubtree(
-              key: ValueKey(i == 0 ? 'ask-card' : 'ask-card-$i'),
-              child: MkGroupRow(
-                label: items[i].text.isEmpty ? 'Waiting on you' : items[i].text,
-                subtitle: '${items[i].name} · needs you',
-                leading: _NeedsAvatar(items[i].agentId),
-                chevron: false,
-                trailing: items[i].time.isEmpty
-                    ? null
-                    : Text(items[i].time,
-                        style: sans(13, color: AppColors.fg3)),
-                onTap: items[i].onTap,
+      if (rows.isNotEmpty)
+        Padding(
+          key: const ValueKey('ask-rows'),
+          padding: const EdgeInsets.only(top: 10),
+          child: MkGroup(children: [
+            for (final i in rows)
+              KeyedSubtree(
+                key: ValueKey(i == 0 ? 'ask-card' : 'ask-card-$i'),
+                child: MkGroupRow(
+                  label:
+                      items[i].text.isEmpty ? 'Waiting on you' : items[i].text,
+                  subtitle: '${items[i].name} · needs you',
+                  leading: _NeedsAvatar(items[i].agentId),
+                  chevron: false,
+                  trailing: items[i].time.isEmpty
+                      ? null
+                      : Text(items[i].time,
+                          style: sans(13, color: AppColors.fg3)),
+                  onTap: items[i].onTap,
+                ),
               ),
-            ),
-        ]),
-      ],
+          ]),
+        ),
     ]);
   }
 }

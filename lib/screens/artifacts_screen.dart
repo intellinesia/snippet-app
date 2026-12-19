@@ -652,7 +652,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     } else {
       final body = <Widget>[...head];
       for (final (label, items) in _sections(shown)) {
-        body.add(MkIndexLabel(label));
+        body.add(MkIndexLabel(label, key: ValueKey('label-$label')));
         for (final run in _folds(items)) {
           if (run.length == 1) {
             body.add(_artifactRow(run.first));

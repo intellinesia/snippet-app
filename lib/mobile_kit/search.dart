@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../motion_column.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../toast_avoid.dart';
@@ -326,6 +327,9 @@ class MkSearchNoResults extends StatelessWidget {
 /// A phone list as slivers: [children] scroll as one list, then [empty]
 /// (when given) fills what is left of the viewport. Dragging the list puts
 /// the keyboard away.
+/// Past this many rows a list is built lazily and does not ease.
+const _easeLimit = 120;
+
 class MkScrollList extends StatelessWidget {
   const MkScrollList({
     super.key,
@@ -346,7 +350,12 @@ class MkScrollList extends StatelessWidget {
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        SliverList(delegate: SliverChildListDelegate(children)),
+        // Rows that arrive, change section or go ease in and out and the
+        // rows under them slide. A very long list stays lazy instead.
+        if (children.length <= _easeLimit)
+          SliverToBoxAdapter(child: MotionColumn(children: children))
+        else
+          SliverList(delegate: SliverChildListDelegate(children)),
         if (empty != null)
           MkFillEmpty(child: empty!)
         else
