@@ -19,6 +19,7 @@ import 'lead/lead_state.dart' show isDedicatedLeadSession, isInboxSessionRow;
 import 'session_list_row.dart' show sessionNeedsYou, projectLabel, compactCount;
 import 'session_status_mark.dart';
 import 'shell_nav.dart' show sessionBusy;
+import '../app_activity.dart';
 
 enum SessionsFilter { all, needsYou, running, mine }
 
@@ -70,7 +71,7 @@ class _SessionsInboxViewState extends State<SessionsInboxView> {
     _takeFilter();
     sessionsFilterRequest.addListener(_onFilterRequest);
     unawaited(_load());
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    _poll = ActivityPoll(const Duration(seconds: 5), (_) => _load());
   }
 
   @override

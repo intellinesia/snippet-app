@@ -6,6 +6,7 @@ import '../api.dart';
 import '../chat/unsend.dart';
 import '../models.dart';
 import '../swr.dart';
+import '../app_activity.dart';
 
 /// Cursor-backed state for one coordination thread. The daemon remains the
 /// source of truth; this class only owns paging, deduplication, and send state.
@@ -30,7 +31,7 @@ class CoordinationThreadState extends ChangeNotifier {
     _coordinationSubscription?.cancel();
     _refreshTimer?.cancel();
     _refreshTimer =
-        Timer.periodic(refreshInterval, (_) => unawaited(refresh()));
+        ActivityPoll(refreshInterval, (_) => unawaited(refresh()));
     _coordinationSubscription = client.deviceEvents.stream.listen((frame) {
       if (frame['kind'] == DeviceEventHub.reconnected) {
         unawaited(refresh());

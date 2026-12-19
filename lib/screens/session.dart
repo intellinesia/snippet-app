@@ -128,6 +128,7 @@ import 'lead/lead_state.dart'
         GroupMessage,
         WatchEnvelope,
         AssignmentEnvelope;
+import '../app_activity.dart';
 
 part 'session_socket.dart';
 part 'session_appbar.dart';

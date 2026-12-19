@@ -13,6 +13,7 @@ import '../transcript.dart' show PhoneFoldLine;
 import '../mobile_kit.dart' show MkMorph;
 import '../widgets.dart';
 import '../tap_detector.dart';
+import '../app_activity.dart';
 
 /// A run in flight: its steps so far and when it began.
 class DockRun {
@@ -101,7 +102,7 @@ class _ActivityDockState extends State<ActivityDock> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+    _tick = ActivityPoll(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }

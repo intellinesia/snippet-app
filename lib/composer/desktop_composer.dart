@@ -9,6 +9,7 @@ import '../widgets.dart';
 import '../tap_detector.dart';
 import '../text_size.dart';
 import 'slash_menu.dart';
+import '../app_activity.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
 /// keeps the pill in composer_card.dart.
@@ -1244,7 +1245,7 @@ class _DeskComposerRunningLineState extends State<DeskComposerRunningLine> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(
+    _tick = ActivityPoll(
         const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
   }
 
@@ -1316,7 +1317,7 @@ class _DeskRunningLabelState extends State<DeskRunningLabel> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(
+    _tick = ActivityPoll(
         const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
   }
 

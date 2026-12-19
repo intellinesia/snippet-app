@@ -32,6 +32,7 @@ import 'lead/lead_state.dart'
         WorkerQuestion,
         WatchEnvelope,
         parseTaskOffer;
+import '../app_activity.dart';
 
 export '../chat/brief_disclosure.dart' show CardMarkdownBody;
 
@@ -1028,7 +1029,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
   // The waiting clock reads in minutes; refresh it once a minute.
   void _syncTick() {
     if (widget.waiting && _tick == null) {
-      _tick = Timer.periodic(
+      _tick = ActivityPoll(
           const Duration(minutes: 1), (_) => mounted ? setState(() {}) : null);
     } else if (!widget.waiting) {
       _tick?.cancel();

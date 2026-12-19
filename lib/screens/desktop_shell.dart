@@ -103,6 +103,7 @@ import 'shell_welcome.dart';
 import 'shell_window_bar.dart';
 import 'usage.dart' show usageProviderTitle;
 import '../motion.dart';
+import '../app_activity.dart';
 
 export 'inbound_share_picker.dart';
 export 'mobile_shell.dart';
@@ -647,7 +648,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _startSessionsTicker() {
     _sessionsTicker?.cancel();
-    _sessionsTicker = Timer.periodic(const Duration(seconds: 60), (_) {
+    _sessionsTicker = ActivityPoll(const Duration(seconds: 60), (_) {
       if (mounted && _appForeground) _refreshHealth();
     });
   }

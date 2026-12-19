@@ -15,6 +15,7 @@ import '../widgets.dart';
 import 'add_instance.dart' show parseConnection;
 import 'new_session_draft.dart';
 import 'welcome_art.dart';
+import '../app_activity.dart';
 
 /// Overlay a sidebar-toggle on the welcome/empty states when the sidebar is collapsed.
 class ShellWithMenu extends StatelessWidget {
@@ -115,7 +116,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
     if (!kMobile) {
       _installed = widget.binaryInstalled();
       _probe();
-      _timer = Timer.periodic(widget.recheck, (_) => _probe());
+      _timer = ActivityPoll(widget.recheck, (_) => _probe());
     }
   }
 

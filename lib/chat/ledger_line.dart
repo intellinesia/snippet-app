@@ -13,6 +13,7 @@ import 'model/step.dart';
 import '../transcript.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
+import '../app_activity.dart';
 
 class LedgerPhrase {
   const LedgerPhrase({
@@ -669,7 +670,7 @@ class _LedgerStripState extends State<LedgerStrip> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+    _tick = ActivityPoll(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }

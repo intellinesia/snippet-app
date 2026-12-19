@@ -21,6 +21,7 @@ import 'artifacts_home.dart';
 import 'tasks/task_common.dart' show TaskEmptyNote;
 import 'sessions_inbox.dart' show InboxFilterChip;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, KeyDownEvent;
+import '../app_activity.dart';
 
 /// Opens the one Artifacts list: a main-area shell tab on desktop, a page on
 /// phone.
@@ -94,7 +95,7 @@ class _ArtifactsScreenState extends State<ArtifactsScreen> {
     super.initState();
     unawaited(_load());
     if (!kMobile) {
-      _poll = Timer.periodic(
+      _poll = ActivityPoll(
           const Duration(seconds: 10), (_) => unawaited(_load(quiet: true)));
     }
   }

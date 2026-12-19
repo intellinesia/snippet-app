@@ -19,6 +19,7 @@ import 'theme.dart';
 import 'widgets.dart';
 import 'response_cache.dart';
 import 'memory_budget.dart';
+import 'app_activity.dart';
 import 'motion_routes.dart' show TapOrigin;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -82,6 +83,11 @@ void main() async {
     } catch (_) {}
   }
   trackPointer();
+  AppActivity.instance.start();
+  // Gone quiet: hand freed heap back to the system once.
+  AppActivity.instance.addListener(() {
+    if (AppActivity.instance.idle) scheduleMemoryRelief();
+  });
   // Lets a page grow out of the card that opened it.
   TapOrigin.ensure();
   runApp(const SnippetApp());
@@ -147,6 +153,7 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
     final fg = state == AppLifecycleState.resumed;
     if (fg) ClockFormat.instance.sync();
     Diag.lifecycle(state);
+    AppActivity.instance.setLifecycle(state);
     trimMemoryForLifecycle(state);
     // iOS goes inactive for a glance at Notification or Control Center while
     // the chat stays on screen; only paused or hidden means it left.
@@ -182,8 +189,9 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
             navigatorKey: navigatorKey,
             child: TextSizeScope(
                 child: DeskPrefsScope(
-                    child: AmbientEdgeGlow(
-                        child: child ?? const SizedBox.shrink()))),
+                    child: ActivityTickerScope(
+                        child: AmbientEdgeGlow(
+                            child: child ?? const SizedBox.shrink())))),
           ),
         ),
       ),

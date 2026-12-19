@@ -38,6 +38,7 @@ import 'mobile_chrome.dart';
 import '../mobile_kit.dart' show MkIconButton, kAndroidLook;
 import '../tap_detector.dart';
 import '../clock.dart';
+import '../app_activity.dart';
 
 const _textExts = {
   'txt',
@@ -1072,7 +1073,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     _n = widget.version;
     _load();
     _poll =
-        Timer.periodic(const Duration(seconds: 5), (_) => _load(quiet: true));
+        ActivityPoll(const Duration(seconds: 5), (_) => _load(quiet: true));
   }
 
   @override
@@ -1948,7 +1949,7 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
   void initState() {
     super.initState();
     unawaited(_load());
-    _poll = Timer.periodic(
+    _poll = ActivityPoll(
         const Duration(seconds: 5), (_) => unawaited(_load(quiet: true)));
   }
 
