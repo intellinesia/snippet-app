@@ -115,6 +115,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp(r'^All, 4')));
     await tester.pump();
     expect(find.byType(SessionIndexRow), findsNWidgets(4));
+    // The capsule eases out, then is gone.
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byType(MkFilterGroup<SessionsFilter>), findsNothing);
   });
 
