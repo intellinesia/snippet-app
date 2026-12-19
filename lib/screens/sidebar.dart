@@ -522,6 +522,46 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   final Set<String> _deleting = {};
   String? _lastSeen;
 
+  /// The shell keeps the newest 60 sessions. Older ones load once, the
+  /// first time the phone list nears its end, and sit under the newest.
+  List<SessionInfo>? _older;
+  bool _loadingOlder = false;
+
+  bool get _mayHaveOlder =>
+      _older == null && (widget.sessions?.length ?? 0) >= 60;
+
+  Future<void> _loadOlder() async {
+    final c = widget.client;
+    if (c == null || _loadingOlder || !_mayHaveOlder) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final all = await c.sessions();
+      if (mounted && identical(c, widget.client)) setState(() => _older = all);
+    } catch (_) {
+      // A failed page leaves the list as it was; the next scroll tries again.
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
+  /// The shell's newest rows win; older rows fill in what it doesn't hold.
+  List<SessionInfo> _withOlder(List<SessionInfo> newest) {
+    final older = _older;
+    if (older == null) return newest;
+    final have = {for (final s in newest) s.id};
+    final oldest = newest.isEmpty
+        ? null
+        : newest.map((s) => s.lastActive).reduce((a, b) => a < b ? a : b);
+    return [
+      ...newest,
+      for (final s in older)
+        if (!have.contains(s.id) &&
+            !_deleting.contains(s.id) &&
+            (oldest == null || s.lastActive <= oldest))
+          s,
+    ];
+  }
+
   List<SessionInfo>? get _sessions => _deleting.isEmpty
       ? widget.sessions
       : widget.sessions?.where((s) => !_deleting.contains(s.id)).toList();
@@ -802,7 +842,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       case MobileHome.chats:
         return QuietSessionsScreen(
           key: const ValueKey('quiet-sessions'),
-          sessions: list,
+          sessions: [
+            for (final s in _withOlder(list))
+              if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
+          ],
+          hasMore: _mayHaveOlder,
+          loadingMore: _loadingOlder,
+          onLoadMore: _loadOlder,
           agents: _heroAgents,
           onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
           onSessionActions: _sessionActions,
