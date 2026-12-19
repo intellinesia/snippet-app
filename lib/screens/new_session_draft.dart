@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../chat_art.dart';
 import '../composer/desktop_composer.dart';
+import '../composer/voice_note.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit.dart';
 import '../mochi.dart';
@@ -119,7 +123,33 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   void dispose() {
     _input.dispose();
     _focus.dispose();
+    _voice.dispose();
     super.dispose();
+  }
+
+  /// A voice note joins the first message as an audio file, the same way a
+  /// take joins a message in an open session.
+  late final VoiceNoteController _voice = VoiceNoteController(
+    client: widget.client,
+    onToast: (msg, {bool danger = false}) {
+      if (mounted) toast(context, msg, danger: danger);
+    },
+    onConfirmTake: _keepVoiceTake,
+  );
+
+  Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
+    final dir = await Directory.systemTemp.createTemp('snippet-voice');
+    final file = File('${dir.path}/$name');
+    await file.writeAsBytes(bytes);
+    if (mounted) {
+      setState(() => _files.add(PickedLocalFile(name: name, path: file.path)));
+    }
+  }
+
+  bool get _canRecord => kCanRecord && widget.onStartWithFiles != null;
+
+  Future<void> _sendVoice() async {
+    if (await _voice.confirmTake()) await _start();
   }
 
   CoordinationAgent? get _agent =>
@@ -289,7 +319,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       await _pickFolder();
       return;
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty && _files.isEmpty) return;
     final mode = _isRepo && _wt == _Wt.fresh
         ? WorkspaceMode.worktree
         : WorkspaceMode.folder;
@@ -750,7 +780,20 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// The desktop message box, as in every chat: attach, the text and send in
   /// one row, and a strip inside the box with where it runs on the left and
   /// who and which model on the right. Flat, with one thin edge.
-  Widget _deskBox(bool canSend, InferenceProfile? current) {
+  /// While a voice note records or waits, the recorder stands in the box's
+  /// place, as it does in every chat.
+  Widget _deskBox(bool canSend, InferenceProfile? current) => ListenableBuilder(
+        listenable: _voice,
+        builder: (context, _) => _voice.isActive
+            ? VoiceNoteRecorderStrip(
+                controller: _voice,
+                recipient: _agentName,
+                onSend: () => unawaited(_sendVoice()),
+              )
+            : _deskCard(canSend, current),
+      );
+
+  Widget _deskCard(bool canSend, InferenceProfile? current) {
     final strip = Container(
       key: const ValueKey('desk-composer-strip'),
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
@@ -823,6 +866,15 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                   ),
                 ),
               ),
+              if (_canRecord) ...[
+                const SizedBox(width: 4),
+                DeskIconButton('mic',
+                    key: const ValueKey('new-chat-mic'),
+                    tooltip: 'Record',
+                    onTap: () => unawaited(_voice.toggleRecording()),
+                    iconSize: 14,
+                    color: AppColors.fg3),
+              ],
               const SizedBox(width: 6),
               _sendButton(canSend),
             ]),
@@ -853,7 +905,12 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
               color: AppColors.surface2,
               borderRadius: BorderRadius.circular(R.of(16)),
             ),
-            child: Text(_input.text.trim(),
+            child: Text(
+                _input.text.trim().isNotEmpty
+                    ? _input.text.trim()
+                    : _files.any((f) => f.name.startsWith('voice-'))
+                        ? 'Voice note'
+                        : _files.map((f) => f.name).join(', '),
                 style: sans(15, height: 1.35, color: AppColors.fg1)),
           ),
           SizedBox(height: S.s4),
@@ -876,7 +933,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       );
 
   Widget _heroBody() {
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final current = _current;
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
@@ -931,7 +989,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Widget _sheetCard() {
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final current = _current;
     final hint = switch (_wt) {
       _Wt.fresh =>
@@ -1203,7 +1262,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   Widget _phoneCard() {
     final a = kAndroidLook;
-    final canSend = !_starting && _input.text.trim().isNotEmpty;
+    final canSend =
+        !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final cancel = widget.onCancel ?? () => Navigator.of(context).maybePop();
     final current = _current;
     final profileLabel = current?.name ?? _agentName;
