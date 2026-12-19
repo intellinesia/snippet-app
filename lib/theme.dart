@@ -320,6 +320,37 @@ final _quietDesk = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
+/// Desktop Black: the Quiet dark palette taken down to near black, for a
+/// darker room or an OLED display. Same name, so every Quiet rule holds.
+final _quietDeskBlack = _palette(
+  name: 'quiet',
+  label: 'Black',
+  // Softer than pure black: a deep warm grey a clear step under Dark, so
+  // cards and seams still read without the hard contrast of #000.
+  bg: const Color(0xFF0D0D0C),
+  surface1: const Color(0xFF141413),
+  surface2: const Color(0xFF1C1C1B),
+  surface3: const Color(0xFF262624),
+  border: const Color(0xFF191918),
+  border2: const Color(0xFF21211F),
+  accent: const Color(0xFFEDEDEA),
+  accentFg: const Color(0xFF0D0D0C),
+  fg1: const Color(0xFFEDEDEA),
+  fg2: const Color(0xFFB5B5B0),
+  fg3: const Color(0xFF9B9B91),
+  fg4: const Color(0xFF98988E),
+  ok: const Color(0xFFB5B5B0),
+  run: const Color(0xFFE9B44C),
+  danger: const Color(0xFFF08A80),
+  diffAddFg: const Color(0xFF9CC7AA),
+  diffDelFg: const Color(0xFFE8A39C),
+  diffAddBg: const Color(0xFF18221B),
+  diffDelBg: const Color(0xFF261918),
+);
+
+/// The Black palette, for its preview in Settings.
+ThemePreset get quietBlackPreset => _quietDeskBlack;
+
 final _quietLight = _palette(
   name: 'quiet-light',
   label: 'Quiet Light',
@@ -748,8 +779,14 @@ class ThemeManager extends ChangeNotifier {
   static const defaultTheme = 'quiet';
   static const defaultFont = 'Inter';
 
-  /// Phones default to Geist, the face of the mobile design language.
-  static String get platformFont => kMobile ? 'Geist' : defaultFont;
+  /// Phones and desktop both default to Inter. Phones moved from Geist:
+  /// Inter's taller lowercase reads better at chat sizes and sits closest
+  /// to the iPhone's own face.
+  static String get platformFont => defaultFont;
+
+  /// Set once a phone has moved off the old Geist default, so a later
+  /// choice of Geist in settings is kept.
+  static const _phoneInterKey = 'phone_font_inter_v1';
   static const defaultMonoFont = 'GeistMono';
   static const _accentPrefsKey = 'accent_name';
   static const _fontPrefsKey = 'ui_font_family';
@@ -760,6 +797,22 @@ class ThemeManager extends ChangeNotifier {
 
   ResolvedTheme _resolved = ResolvedTheme.fromPreset(_quiet);
   bool _system = true;
+  bool _black = false;
+  static const _blackPrefsKey = 'desk_black';
+
+  /// Desktop only: Quiet dark taken down to near black.
+  bool get black => !kMobile && _black;
+
+  Future<void> setBlack(bool on) async {
+    if (on == _black) return;
+    _black = on;
+    syncMacWindowAppearance();
+    notifyListeners();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_blackPrefsKey, on);
+    } catch (_) {}
+  }
 
   /// True until the user picks a palette: dark or light follows the device.
   bool get followsSystem => _system;
@@ -773,7 +826,7 @@ class ThemeManager extends ChangeNotifier {
       _signedFor = _resolved;
       _signature = jsonEncode(_resolved.toJson());
     }
-    return _signature;
+    return black ? '$_signature|black' : _signature;
   }
 
   String? _activeId;
@@ -898,6 +951,7 @@ class ThemeManager extends ChangeNotifier {
     }
 
     _system = p.getBool(_systemPrefsKey) ?? true;
+    _black = p.getBool(_blackPrefsKey) ?? false;
     if (_system) name = null;
     // First run follows the system; a saved choice always wins.
     final isLight =
@@ -929,8 +983,20 @@ class ThemeManager extends ChangeNotifier {
           final cached =
               ResolvedTheme.fromJson(decoded, fallbackPreset: _quiet);
           if (!_retiredThemes.contains(cached.id)) {
-            _resolved = cached;
-            _activeId = cached.id;
+            var restored = cached;
+            if (kMobile && p.getBool(_phoneInterKey) != true) {
+              // The cached theme carries the old phone default; move it to
+              // Inter once.
+              if (restored.type.uiFont == 'Geist' && savedFont == null) {
+                restored = restored.copyWith(
+                    type: restored.type.copyWith(uiFont: platformFont));
+                await p.setString(
+                    activeJsonPrefsKey, jsonEncode(restored.toJson()));
+              }
+              await p.setBool(_phoneInterKey, true);
+            }
+            _resolved = restored;
+            _activeId = restored.id;
             syncMacWindowAppearance();
             notifyListeners();
             return;
@@ -1047,7 +1113,8 @@ class ThemeManager extends ChangeNotifier {
 /// Convenience accessor — same as `ThemeManager.instance.current`.
 ThemePreset get currentTheme {
   final t = ThemeManager.instance.current;
-  return !kMobile && t.name == 'quiet' ? _quietDesk : t;
+  if (kMobile || t.name != 'quiet') return t;
+  return ThemeManager.instance.black ? _quietDeskBlack : _quietDesk;
 }
 
 /// Marks every descendant element dirty so theme token updates reach subtrees
@@ -1091,10 +1158,14 @@ class AppColors {
   static Color get cardGap => kMobile ? currentTheme.border : panelBg;
 
   /// Behind the desktop Settings dialog: deep enough that the dialog reads
-  /// as the only thing on screen. The backdrop is also blurred.
-  static Color get settingsScrim => _light
-      ? const Color(0x4D000000)
-      : const Color(0xA6000000);
+  /// as the only thing on screen.
+  /// Desktop dialogs sit on the page with no dimming; their own shadow
+  /// lifts them. Phones keep a scrim under sheets.
+  static const Color _noScrim = Color(0x00000000);
+
+  static Color get settingsScrim => !kMobile
+      ? _noScrim
+      : (_light ? const Color(0x4D000000) : const Color(0xA6000000));
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1128,14 +1199,15 @@ class AppColors {
   static const Color _deskLightScrim = Color(0x33000000);
 
   // Spec: dark rgba(0,0,0,0.58); light rgba(20,20,18,0.36) so paper stays warm.
-  static Color get scrim =>
-      ThemeManager.instance.resolved.translucency.scrim == 0.6 && _light
+  static Color get scrim => !kMobile
+      ? _noScrim
+      : ThemeManager.instance.resolved.translucency.scrim == 0.6 && _light
           ? (kMobile ? const Color(0x5C141412) : _deskLightScrim)
           : const Color(0xFF000000).withValues(
               alpha: ThemeManager.instance.resolved.translucency.scrim == 0.6
                   ? 0.58
                   : ThemeManager.instance.resolved.translucency.scrim);
-  // Lighter, so a glass sheet still shows the page through its blur.
+  // Lighter than the full scrim, for floating glass sheets.
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 
@@ -1147,9 +1219,8 @@ class AppColors {
 
   /// The Settings dialog's edge: a thin, quiet line that is still there, so
   /// the window keeps a defined edge over the dimmed app.
-  static Color get dialogEdge => _light
-      ? const Color(0x14000000)
-      : const Color(0x17FFFFFF);
+  static Color get dialogEdge =>
+      _light ? const Color(0x14000000) : const Color(0x17FFFFFF);
 
   /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
   static List<BoxShadow> get dialogShadow => [
@@ -1176,15 +1247,17 @@ class AppColors {
       ];
 
   /// Behind every centred desktop dialog, Settings included.
-  static Color get modalScrim => !kMobile &&
-          _light &&
+  static Color get modalScrim => !kMobile
+      ? _noScrim
+      : _light &&
           ThemeManager.instance.resolved.translucency.modalScrim == 0.38
       ? _deskLightScrim
       : const Color(0xFF000000).withValues(
           alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
   // Desktop Pure Black takes the reference's window, card and outline greys.
-  static bool get _deskBlack => false;
+  static bool get _deskBlack =>
+      ThemeManager.instance.black && currentTheme.name == 'quiet';
   static bool get _quietDesk =>
       !kMobile &&
       (currentTheme.name == 'quiet' || currentTheme.name == 'quiet-light');
@@ -1198,14 +1271,16 @@ class AppColors {
   static Color get windowBg => kMobile
       ? currentTheme.bg
       : (_deskBlack
-              ? const Color(0xFF09090A)
-              : _quietDesk
-                  // Chrome sits one half-step off the pane, below the s2
-                  // hover and s3 selection; dark keeps its deeper black.
-                  ? (_quietDeskLight
-                      ? const Color(0xFFF5F5F2)
-                      : const Color(0xFF0B0B0A))
-                  : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
+          // A half-step above the near-black reading pane.
+          ? const Color(0xFF0C0C0C)
+          : _quietDesk
+              // Native layout: the sidebar sits a half-step above the
+              // reading pane, as a Mac source list does, still below
+              // the s2 hover and s3 selection.
+              ? (_quietDeskLight
+                  ? const Color(0xFFF4F4F1)
+                  : const Color(0xFF181817))
+              : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
 
   /// Selected row plate: s3 is reserved for selection (and focus), so it
   /// always sits a clear step above the s2 hover plate.
@@ -1230,8 +1305,7 @@ class AppColors {
   static Color get panelBg => kMobile || _quietDesk
       ? currentTheme.bg
       : (_deskBlack ? const Color(0xFF121213) : currentTheme.surface1);
-  static Color get panelOutline =>
-      _deskBlack ? const Color(0xFF252526) : currentTheme.border;
+  static Color get panelOutline => currentTheme.border;
   static Color get sidebarPanel => currentTheme.surface1;
   static Color get paneBg =>
       kMobile ? currentTheme.bg : const Color(0x00000000);
@@ -1623,8 +1697,14 @@ FontWeight weightFor(FontWeight w) {
 
 /// Text keeps the face's own spacing; only titles from 20px tighten, to -2%
 /// at 28px.
-double _tracking(double size) =>
-    size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
+double _tracking(double size) {
+  // Inter follows Inter's own dynamic metrics on phone and desktop: a hair
+  // looser at caption sizes, progressively tighter as the text grows.
+  if (kSansFamily == 'Inter' && (kMobile || size >= 11)) {
+    return size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
+  }
+  return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
+}
 
 TextStyle sans(double size,
         {FontWeight? weight,

@@ -11,8 +11,6 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  # Variable-radius backdrop blur (Impeller ImageFilter.shader) for the glass header.
-  progressive_background_blur: ^1.0.1
   clock: ^1.1.1
   desktop_drop: ^0.7.1
   http: ^1.2.0
@@ -96,6 +94,16 @@ flutter:
     - assets/avatars/34/
     - assets/avatars/35/
     - assets/avatars/36/
+    - assets/avatars/37/
+    - assets/avatars/38/
+    - assets/avatars/39/
+    - assets/avatars/40/
+    - assets/avatars/41/
+    - assets/avatars/42/
+    - assets/avatars/43/
+    - assets/avatars/44/
+    - assets/avatars/45/
+    - assets/avatars/46/
     - assets/icons/quiet/
   fonts:
     - family: Solar

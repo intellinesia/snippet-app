@@ -80,10 +80,6 @@ class MK {
   static Color get glassFill =>
       light ? const Color(0xC7FBFBF8) : const Color(0x85343431);
 
-  /// iPhone floating sheet material, theme-aware like [glassFill].
-  static Color get sheetFill =>
-      light ? const Color(0xEBF6F6F3) : const Color(0xB830302D);
-
   /// Lift under glass controls; lighter on light themes.
   static Color get glassShadow =>
       light ? const Color(0x24000000) : const Color(0x59000000);
@@ -159,12 +155,27 @@ TextStyle mkMonoSub({Color? color}) =>
 TextStyle mkTime() =>
     sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
 
-/// Asks and questions read as prose: Geist 500 at 18.5.
+/// Asks and questions read as prose: the UI face at 18.5.
 TextStyle mkAskProse({double size = 18.5}) => TextStyle(
-      fontFamily: 'Geist',
+      fontFamily: kSansFamily,
       fontSize: size,
       fontWeight: weightFor(FontWeight.w500),
       height: 1.38,
       letterSpacing: -0.01 * size,
       color: AppColors.fg1,
     );
+
+/// Marks content that sits on the one rounded index sheet ([MkIndexSheet]).
+class MkSheetScope extends InheritedWidget {
+  const MkSheetScope({super.key, required super.child});
+  @override
+  bool updateShouldNotify(MkSheetScope oldWidget) => false;
+}
+
+/// The fill for grouped row tiles. On the page ground they are surface1;
+/// on the index sheet (itself surface1) they step up to surface2, so the
+/// tiles and the 2pt seams between them still show.
+Color mkTileFill(BuildContext context) =>
+    context.dependOnInheritedWidgetOfExactType<MkSheetScope>() != null
+        ? AppColors.surface2
+        : AppColors.surface1;

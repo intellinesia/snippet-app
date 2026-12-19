@@ -638,7 +638,8 @@ class AppIcon extends StatelessWidget {
     }
     // Quiet v4 glyphs are outline-only SVGs; `filled` does not apply —
     // selected states come from plates and tonal fills, never glyph fill.
-    final quiet = quietIconFor(name);
+    final quiet =
+        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null);
     if (quiet != null) {
       final ink = color ?? AppColors.fg2;
       return SizedBox.square(
@@ -849,6 +850,10 @@ class Btn extends StatelessWidget {
   final String? icon;
   final String? iconRight;
   final VoidCallback? onTap;
+
+  /// Working: the label stays as it is and a small spinner takes the icon's
+  /// place, so the button never swaps to "Saving…"; taps wait until done.
+  final bool busy;
   const Btn(
     this.label, {
     super.key,
@@ -859,12 +864,14 @@ class Btn extends StatelessWidget {
     this.icon,
     this.iconRight,
     this.onTap,
+    this.busy = false,
   });
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
-    final (Color bg, Color fg, Color? bd) = disabled
+    // Busy keeps the button's own colours: it is working, not unavailable.
+    final (Color bg, Color fg, Color? bd) = disabled && !busy
         ? switch (variant) {
             BtnVariant.outline => (
               Colors.transparent,
@@ -915,7 +922,10 @@ class Btn extends StatelessWidget {
       mainAxisSize: full ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[
+        if (busy) ...[
+          Spinner(size: small ? 12 : 14, color: fg),
+          SizedBox(width: S.s8),
+        ] else if (icon != null) ...[
           AppIcon(icon!, size: small ? 15 : 17, color: fg),
           SizedBox(width: S.s8),
         ],
@@ -934,12 +944,12 @@ class Btn extends StatelessWidget {
       ],
     );
     return Pressable(
-      enabled: !disabled && onTap != null,
+      enabled: !disabled && !busy && onTap != null,
       child: Material(
         color: bg,
         borderRadius: BorderRadius.circular(radius),
         child: InkWell(
-          onTap: disabled || onTap == null
+          onTap: disabled || busy || onTap == null
               ? null
               : () {
                   tapHaptic();
@@ -969,6 +979,27 @@ class Btn extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A button's words while it works: the label stays exactly as it is and a
+/// small spinner sits before it, never a swap to "Saving..." or "Approving".
+class BusyLabel extends StatelessWidget {
+  const BusyLabel(this.label, {super.key, required this.busy, this.style});
+  final String label;
+  final bool busy;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, maxLines: 1, style: style);
+    if (!busy) return text;
+    final size = ((style?.fontSize ?? 13) * 0.9).clamp(10.0, 16.0);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Spinner(size: size, color: style?.color ?? AppColors.fg2),
+      const SizedBox(width: 6),
+      Flexible(child: text),
+    ]);
   }
 }
 
@@ -1329,6 +1360,28 @@ class _SpringExpandState extends State<SpringExpand>
 /// [Motion.base] while the content fades in just behind it, and closes faster
 /// over [Motion.close]. The child leaves the tree once collapsed. Reduced
 /// motion keeps the fade and drops the size change.
+/// A slot that something comes and goes from (an offline banner, a notice)
+/// without making the content under it jump: it fades and the space grows or
+/// closes smoothly. Pass null for nothing.
+class SmoothSlot extends StatelessWidget {
+  const SmoothSlot({super.key, this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = reduceMotion(context);
+    return AnimatedSize(
+      duration: reduced ? Duration.zero : Motion.base,
+      curve: Motion.enter,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: reduced ? Duration.zero : Motion.fast,
+        child: child ?? const SizedBox(width: double.infinity),
+      ),
+    );
+  }
+}
+
 class Reveal extends StatefulWidget {
   const Reveal({
     super.key,

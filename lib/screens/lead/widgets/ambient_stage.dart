@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -641,11 +640,8 @@ class _AmbientStageState extends State<AmbientStage>
                       return ColoredBox(
                           color: Colors.black.withValues(alpha: 0.14 * v));
                     }
-                    return BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 14 * v, sigmaY: 14 * v),
-                      child: ColoredBox(
-                          color: Colors.black.withValues(alpha: 0.4 * v)),
-                    );
+                    return ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.5 * v));
                   },
                 ),
               ),

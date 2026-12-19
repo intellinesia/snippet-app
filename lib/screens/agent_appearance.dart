@@ -102,19 +102,25 @@ class AgentAppearancePicker extends StatelessWidget {
         final target = kMobile ? 48.0 : 40.0;
         final radius = BorderRadius.circular(R.of(kMobile ? 12 : 8));
 
-        final grid = LayoutBuilder(builder: (context, box) {
-          final cols =
-              ((box.maxWidth + gap) / (target + gap)).floor().clamp(1, 12);
-          final cell = (box.maxWidth - (cols - 1) * gap) / cols;
-          return Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (var i = 1; i <= 36; i++)
-                _cell(i.toString().padLeft(2, '0'), cell, radius, current),
-            ],
-          );
-        });
+        final grid = FutureBuilder<CharacterRoster>(
+          future: CharacterRoster.load(),
+          initialData: CharacterRoster.current,
+          builder: (context, snapshot) => LayoutBuilder(
+            builder: (context, box) {
+              final cols =
+                  ((box.maxWidth + gap) / (target + gap)).floor().clamp(1, 12);
+              final cell = (box.maxWidth - (cols - 1) * gap) / cols;
+              final ids = snapshot.data?.characters.keys ?? const <String>[];
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final id in ids) _cell(id, cell, radius, current),
+                ],
+              );
+            },
+          ),
+        );
 
         return Padding(
           padding: kMobile
@@ -180,7 +186,8 @@ class AgentAppearancePicker extends StatelessWidget {
                     borderRadius: radius,
                   )
                 : BoxDecoration(
-                    color: sel ? tint.withValues(alpha: 0.13) : AppColors.surface1,
+                    color:
+                        sel ? tint.withValues(alpha: 0.13) : AppColors.surface1,
                     borderRadius: radius,
                     border: Border.all(
                         color: sel ? AppColors.accent : AppColors.lineStrong,

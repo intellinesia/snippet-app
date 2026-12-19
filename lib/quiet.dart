@@ -397,7 +397,8 @@ class _QuietOfflineBannerState extends State<QuietOfflineBanner> {
           subtitle: widget.since == null
               ? null
               : 'Last updated ${widget.since}. Replies send when it is back.',
-          action: retry ? (_retrying ? 'Retrying' : 'Retry') : null,
+          action: retry ? 'Retry' : null,
+          actionBusy: _retrying,
           actionKey: const ValueKey('offline-retry'),
           onAction: _retrying ? null : _retry,
         ),

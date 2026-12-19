@@ -68,6 +68,7 @@ class QuietHomeScreen extends StatefulWidget {
     this.onNewAgent,
     this.onOpenAgent,
     this.onOpenChat,
+    this.onOpenAttention,
     this.onOpenLead,
     this.onAllAgents,
     this.onOpenThreads,
@@ -103,6 +104,8 @@ class QuietHomeScreen extends StatefulWidget {
   /// The conversation with the agent: the row body opens it. Without it the
   /// row falls back to the profile.
   final void Function(CoordinationAgent a)? onOpenChat;
+  final void Function(CoordinationAgent a, AgentAttentionItem item)?
+      onOpenAttention;
   final VoidCallback? onOpenLead;
   final VoidCallback? onAllAgents;
 
@@ -196,7 +199,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     final w = widget;
     final names = {for (final a in w.agents) a.id: a.shortName};
     final groupTitles = {for (final g in w.groups) g.id: g.title};
-    final asks = needsYouItems(w.sessions);
+    final asks = needsYouItems(w.sessions, agents: w.agents);
     final rows = agentRows(w.agents, w.sessions, presence: w.presence);
     final lead = w.agents.where((a) => a.isLead).firstOrNull;
     final nowS = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -234,7 +237,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       final busy = ls.any((s) => !s.settled && sessionBusy(s));
       all.add(_HomeAgent(
           lead,
-          busy ? CrewState.working : CrewState.standingBy,
+          lead.nextAttention != null
+              ? CrewState.needsYou
+              : busy ? CrewState.working : CrewState.standingBy,
           lead.lastMessage?.text ?? 'Orchestrator',
           activity(lead),
           busy ? nowS : null));
@@ -300,7 +305,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     // Agents waiting on you with no session ask of their own: the pager has
     // no card for them, so they take a row in Needs you. An agent with a
     // card is not listed twice.
-    final carded = {for (final a in asks) a.agentId};
+    final evidenceCounts = {
+      for (final agent in w.agents) agent.id: agent.needsYouItems?.length,
+    };
+    final carded = {
+      for (final ask in asks)
+        if ((evidenceCounts[ask.agentId] ?? 1) <= 1) ask.agentId,
+    };
     final needsAgents = [
       for (final a in all)
         if (a.state == CrewState.needsYou && !carded.contains(a.agent.id)) a
@@ -345,7 +356,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       }
       return root(MkScrollList(
         empty: empty,
-        children: [if (w.offline != null) w.offline!],
+        children: [SmoothSlot(child: w.offline)],
       ));
     }
 
@@ -382,7 +393,8 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         Key? unreadKey}) {
       final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
       final preview = agentMessagePreview(a.agent, groupTitles: groupTitles);
-      final detail = preview.isNotEmpty ? preview : meta;
+      final attention = state == MkState.needsYou ? a.agent.nextAttention : null;
+      final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
       final line = [
         if (time.isNotEmpty) time,
         if (detail.isNotEmpty) detail,
@@ -408,7 +420,13 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
                 if (state != MkState.idle) MkStateMark(state, size: 20),
               ]),
         semanticLabel: [a.agent.shortName, status(a)].join(', '),
-        onTap: () => open(a.agent),
+        onTap: () {
+          if (attention != null && w.onOpenAttention != null) {
+            w.onOpenAttention!(a.agent, attention);
+          } else {
+            open(a.agent);
+          }
+        },
         onLongPress: hold(a.agent),
       );
     }
@@ -590,7 +608,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         CustomScrollView(slivers: [
           SliverList(
             delegate: SliverChildListDelegate([
-              if (w.offline != null) w.offline!,
+              SmoothSlot(child: w.offline),
               // Board: the shared filter group, counts on Working and Needs you.
               MkFilterGroup<HomeFilter>(
                 padding: MK.filterPad,

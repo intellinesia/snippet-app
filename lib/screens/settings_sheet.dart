@@ -80,8 +80,12 @@ class SettingsSheet extends StatefulWidget {
 }
 
 class _SettingsSheetState extends State<SettingsSheet> {
-  final GlobalKey<SettingsSectionViewState> _wakesDetailKey =
-      GlobalKey<SettingsSectionViewState>();
+  // One key per page body, so the header's plus can reach the page's own
+  // add flow (two pages can be mounted at once while one slides over).
+  final Map<SettingsPage, GlobalKey<SettingsSectionViewState>> _detailKeys =
+      {};
+  GlobalKey<SettingsSectionViewState> _detailKey(SettingsPage p) =>
+      _detailKeys.putIfAbsent(p, GlobalKey<SettingsSectionViewState>.new);
   // Null is the index; a deep link starts on its page.
   late SettingsPage? _page = widget.host.startOnPage ? widget.host.page : null;
   final _query = TextEditingController();
@@ -320,6 +324,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: 'Settings',
       onBack: _close,
       compact: true,
+      sheet: kMobile,
       actions: [
         MkAction(_searchOpen ? 'x' : 'search',
             _searchOpen ? 'Close search' : 'Search settings', _toggleSearch),
@@ -433,11 +438,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
       title: _label(page),
       onBack: _back,
       compact: kMobile,
+      sheet: kMobile,
       bottomClearance: false,
       actions: [
-        if (page == SettingsPage.wakes)
-          MkAction('plus', 'New wake',
-              () => _wakesDetailKey.currentState?.triggerCreate(page)),
+        if (settingsAddLabel(page) case final label?)
+          MkAction('plus', label,
+              () => _detailKey(page).currentState?.triggerCreate(page)),
       ],
       slivers: [
         if (backLine)
@@ -471,8 +477,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
             padding: EdgeInsets.only(top: backLine ? 0 : 8),
             child: widget.host.body(page,
                 onOpenPage: _open,
-                sectionKey:
-                    page == SettingsPage.wakes ? _wakesDetailKey : null),
+                sectionKey: _detailKey(page)),
           ),
         ),
       ],

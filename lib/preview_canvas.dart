@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +11,7 @@ import 'theme.dart';
 import 'toast.dart';
 import 'widgets.dart' show AppIcon;
 
-/// Desktop preview canvas: the app dims and blurs behind a dot-grid ground,
+/// Desktop preview canvas: the app dims behind a dot-grid ground,
 /// and the content floats on it. Images get a frame with wheel zoom, drag to
 /// pan and arrows through a gallery; anything else floats as a sheet.
 Future<void> showPreviewCanvas(
@@ -333,16 +332,11 @@ class _PreviewCanvasState extends State<_PreviewCanvas> {
   Widget _ground() => TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _close,
-        child: ClipRect(
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-            child: ColoredBox(
-              color: AppColors.bg.withValues(alpha: 0.90),
-              child: CustomPaint(
-                painter: _DotGrid(AppColors.fg1.withValues(alpha: 0.035)),
-                child: const SizedBox.expand(),
-              ),
-            ),
+        child: ColoredBox(
+          color: AppColors.bg.withValues(alpha: 0.94),
+          child: CustomPaint(
+            painter: _DotGrid(AppColors.fg1.withValues(alpha: 0.035)),
+            child: const SizedBox.expand(),
           ),
         ),
       );

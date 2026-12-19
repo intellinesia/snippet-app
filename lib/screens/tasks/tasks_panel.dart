@@ -90,9 +90,13 @@ class TasksPanel extends StatefulWidget {
     this.phoneHeader = true,
     this.onOpenTask,
     this.agentIds,
+    this.tabRoot = false,
   });
 
   final DaemonClient client;
+
+  /// Phone tab root on the bottom bar: no back arrow.
+  final bool tabRoot;
 
   /// Only tasks these agents are on; null shows every task.
   final Set<String>? agentIds;
@@ -656,7 +660,7 @@ class TasksPanelState extends State<TasksPanel> {
         stateBody: state,
         hasMore: _feed.hasMore,
         onLoadMore: _feed.loadMore,
-        leading: nav != null && nav.canPop()
+        leading: !widget.tabRoot && nav != null && nav.canPop()
             ? BarIcon('chevron-left', 'Back', () => nav.maybePop())
             : null,
         actions: widget.trailing,

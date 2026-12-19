@@ -5,7 +5,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
-import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead;
+import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead, mkTileFill;
 
 // ---------------------------------------------------------------------------
 // Grouped rows, design language v7 (option A).
@@ -272,7 +272,7 @@ class GroupedTiles extends StatelessWidget {
       final radius = BorderRadius.circular(R.lg);
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: color ?? AppColors.surface1,
+          color: color ?? mkTileFill(context),
           borderRadius: radius,
         ),
         child: ClipRRect(
@@ -305,7 +305,7 @@ class GroupedTiles extends StatelessWidget {
               ClipRRect(
                 borderRadius: Grouped.tileRadius(i, n),
                 child: Material(
-                    color: color ?? AppColors.surface1, child: children[i]),
+                    color: color ?? mkTileFill(context), child: children[i]),
               ),
             ],
           ],
@@ -315,7 +315,7 @@ class GroupedTiles extends StatelessWidget {
     final radius = BorderRadius.circular(MK.groupRadius);
     return Container(
       decoration: BoxDecoration(
-        color: color ?? AppColors.surface1,
+        color: color ?? mkTileFill(context),
         borderRadius: radius,
       ),
       child: ClipRRect(
@@ -822,6 +822,7 @@ class SettingsHero extends StatelessWidget {
     required this.name,
     this.sub,
     this.plate = true,
+    this.onTap,
     this.onLongPress,
   });
 
@@ -829,6 +830,9 @@ class SettingsHero extends StatelessWidget {
   final String name;
   final String? sub;
   final bool plate;
+
+  /// Tapping the picture opens where it is changed.
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
   @override
@@ -839,6 +843,7 @@ class SettingsHero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         GestureDetector(
+          onTap: onTap,
           onLongPress: onLongPress,
           child: plate
               ? Container(
@@ -1079,10 +1084,13 @@ class SettingsField extends StatelessWidget {
 
 class SettingsPill extends StatelessWidget {
   const SettingsPill(this.label,
-      {super.key, required this.onTap, this.danger = false});
+      {super.key, required this.onTap, this.danger = false, this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final bool danger;
+
+  /// Working: the label stays and a small spinner sits before it.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1095,14 +1103,21 @@ class SettingsPill extends StatelessWidget {
                     : Colors.transparent)),
         child: InkWell(
           borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm),
-          onTap: onTap,
+          onTap: busy ? null : onTap,
           child: Container(
             height: 28,
             padding: EdgeInsets.symmetric(horizontal: S.s12),
             alignment: Alignment.center,
-            child: Text(label,
-                style:
-                    sans(13, color: danger ? AppColors.danger : AppColors.fg2)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (busy) ...[
+                Spinner(
+                    size: 11, color: danger ? AppColors.danger : AppColors.fg2),
+                SizedBox(width: S.s6),
+              ],
+              Text(label,
+                  style: sans(13,
+                      color: danger ? AppColors.danger : AppColors.fg2)),
+            ]),
           ),
         ),
       );

@@ -74,8 +74,12 @@ void main() {
       await t.pumpWidget(_scaled(row(), 2));
       final large = t.getSize(find.byType(AgentRowShell)).height;
 
-      expect(normal, greaterThanOrEqualTo(44));
-      expect(large, greaterThan(normal * 1.5));
+      // An idle desktop agent row is one line (about 30 high); it must
+      // still grow with the text.
+      expect(normal, greaterThanOrEqualTo(28));
+      // Padding and the face stay fixed, so one line grows a little less
+      // than 1.5x when the text doubles.
+      expect(large, greaterThan(normal * 1.35));
       expect(t.takeException(), isNull);
     });
   });

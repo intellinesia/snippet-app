@@ -1853,6 +1853,516 @@
      "h": 0.3015
     }
    }
+  },
+  {
+   "id": "37",
+   "shape": "orb",
+   "colour": "Ranger",
+   "color": "#197A4A",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#0B0B10",
+    "eye_style": "glossy-black",
+    "eyes": [
+     {
+      "x": 0.36731,
+      "y": 0.51683,
+      "rx": 0.04663,
+      "ry": 0.09423
+     },
+     {
+      "x": 0.63269,
+      "y": 0.51683,
+      "rx": 0.04663,
+      "ry": 0.09423
+     }
+    ],
+    "eye_radius": 0.04663,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.36731,
+     "y": 0.51683,
+     "rx": 0.04663,
+     "ry": 0.09423
+    },
+    "right_eye": {
+     "x": 0.63269,
+     "y": 0.51683,
+     "rx": 0.04663,
+     "ry": 0.09423
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "38",
+   "shape": "orb",
+   "colour": "Nova",
+   "color": "#D95C39",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.38413,
+      "y": 0.47692,
+      "rx": 0.04712,
+      "ry": 0.0899
+     },
+     {
+      "x": 0.61587,
+      "y": 0.47692,
+      "rx": 0.04712,
+      "ry": 0.0899
+     }
+    ],
+    "eye_radius": 0.04712,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.38413,
+     "y": 0.47692,
+     "rx": 0.04712,
+     "ry": 0.0899
+    },
+    "right_eye": {
+     "x": 0.61587,
+     "y": 0.47692,
+     "rx": 0.04712,
+     "ry": 0.0899
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "39",
+   "shape": "orb",
+   "colour": "Deep Dive",
+   "color": "#BD7C39",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.38558,
+      "y": 0.52356,
+      "rx": 0.04399,
+      "ry": 0.09495
+     },
+     {
+      "x": 0.61442,
+      "y": 0.52356,
+      "rx": 0.04399,
+      "ry": 0.09495
+     }
+    ],
+    "eye_radius": 0.04399,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.38558,
+     "y": 0.52356,
+     "rx": 0.04399,
+     "ry": 0.09495
+    },
+    "right_eye": {
+     "x": 0.61442,
+     "y": 0.52356,
+     "rx": 0.04399,
+     "ry": 0.09495
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "40",
+   "shape": "orb",
+   "colour": "Beat",
+   "color": "#71456F",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.39231,
+      "y": 0.48606,
+      "rx": 0.04591,
+      "ry": 0.09519
+     },
+     {
+      "x": 0.60769,
+      "y": 0.48606,
+      "rx": 0.04591,
+      "ry": 0.09519
+     }
+    ],
+    "eye_radius": 0.04591,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.39231,
+     "y": 0.48606,
+     "rx": 0.04591,
+     "ry": 0.09519
+    },
+    "right_eye": {
+     "x": 0.60769,
+     "y": 0.48606,
+     "rx": 0.04591,
+     "ry": 0.09519
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "41",
+   "shape": "orb",
+   "colour": "Sprig",
+   "color": "#76AA65",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#0B0B10",
+    "eye_style": "glossy-black",
+    "eyes": [
+     {
+      "x": 0.3899,
+      "y": 0.49279,
+      "rx": 0.04543,
+      "ry": 0.0875
+     },
+     {
+      "x": 0.6101,
+      "y": 0.49279,
+      "rx": 0.04543,
+      "ry": 0.0875
+     }
+    ],
+    "eye_radius": 0.04543,
+    "sit_y": 1.0,
+    "body_top": 0.04688,
+    "left_eye": {
+     "x": 0.3899,
+     "y": 0.49279,
+     "rx": 0.04543,
+     "ry": 0.0875
+    },
+    "right_eye": {
+     "x": 0.6101,
+     "y": 0.49279,
+     "rx": 0.04543,
+     "ry": 0.0875
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "42",
+   "shape": "orb",
+   "colour": "Tin",
+   "color": "#98B2BE",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.38558,
+      "y": 0.4774,
+      "rx": 0.04591,
+      "ry": 0.08462
+     },
+     {
+      "x": 0.61442,
+      "y": 0.4774,
+      "rx": 0.04591,
+      "ry": 0.08462
+     }
+    ],
+    "eye_radius": 0.04591,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.38558,
+     "y": 0.4774,
+     "rx": 0.04591,
+     "ry": 0.08462
+    },
+    "right_eye": {
+     "x": 0.61442,
+     "y": 0.4774,
+     "rx": 0.04591,
+     "ry": 0.08462
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "43",
+   "shape": "orb",
+   "colour": "Poppy",
+   "color": "#CF6979",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#0B0B10",
+    "eye_style": "glossy-black",
+    "eyes": [
+     {
+      "x": 0.3851,
+      "y": 0.50481,
+      "rx": 0.04423,
+      "ry": 0.09014
+     },
+     {
+      "x": 0.6149,
+      "y": 0.50481,
+      "rx": 0.04423,
+      "ry": 0.09014
+     }
+    ],
+    "eye_radius": 0.04423,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.3851,
+     "y": 0.50481,
+     "rx": 0.04423,
+     "ry": 0.09014
+    },
+    "right_eye": {
+     "x": 0.6149,
+     "y": 0.50481,
+     "rx": 0.04423,
+     "ry": 0.09014
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "44",
+   "shape": "orb",
+   "colour": "Tinker",
+   "color": "#A76D4B",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.38365,
+      "y": 0.52596,
+      "rx": 0.04399,
+      "ry": 0.0887
+     },
+     {
+      "x": 0.61635,
+      "y": 0.52596,
+      "rx": 0.04399,
+      "ry": 0.0887
+     }
+    ],
+    "eye_radius": 0.04399,
+    "sit_y": 1.0,
+    "body_top": 0.05273,
+    "left_eye": {
+     "x": 0.38365,
+     "y": 0.52596,
+     "rx": 0.04399,
+     "ry": 0.0887
+    },
+    "right_eye": {
+     "x": 0.61635,
+     "y": 0.52596,
+     "rx": 0.04399,
+     "ry": 0.0887
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "45",
+   "shape": "orb",
+   "colour": "Stargazer",
+   "color": "#405B8B",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#F7F3EA",
+    "eye_style": "white-pill",
+    "eyes": [
+     {
+      "x": 0.38269,
+      "y": 0.50481,
+      "rx": 0.04447,
+      "ry": 0.09111
+     },
+     {
+      "x": 0.61731,
+      "y": 0.50481,
+      "rx": 0.04447,
+      "ry": 0.09111
+     }
+    ],
+    "eye_radius": 0.04447,
+    "sit_y": 1.0,
+    "body_top": 0.05078,
+    "left_eye": {
+     "x": 0.38269,
+     "y": 0.50481,
+     "rx": 0.04447,
+     "ry": 0.09111
+    },
+    "right_eye": {
+     "x": 0.61731,
+     "y": 0.50481,
+     "rx": 0.04447,
+     "ry": 0.09111
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
+  },
+  {
+   "id": "46",
+   "shape": "orb",
+   "colour": "Honey",
+   "color": "#E5AB48",
+   "mat": "blender",
+   "plate": {
+    "body": "body-512.png",
+    "body_256": "body-256.png",
+    "eye_color": "#0B0B10",
+    "eye_style": "glossy-black",
+    "eyes": [
+     {
+      "x": 0.39423,
+      "y": 0.49471,
+      "rx": 0.04351,
+      "ry": 0.08798
+     },
+     {
+      "x": 0.60577,
+      "y": 0.49471,
+      "rx": 0.04351,
+      "ry": 0.08798
+     }
+    ],
+    "eye_radius": 0.04351,
+    "sit_y": 1.0,
+    "body_top": 0.05078,
+    "left_eye": {
+     "x": 0.39423,
+     "y": 0.49471,
+     "rx": 0.04351,
+     "ry": 0.08798
+    },
+    "right_eye": {
+     "x": 0.60577,
+     "y": 0.49471,
+     "rx": 0.04351,
+     "ry": 0.08798
+    },
+    "shadow": {
+     "file": "shadow-512.png",
+     "file_256": "shadow-256.png",
+     "x": 0.0538,
+     "y": 0.7581,
+     "w": 0.8925,
+     "h": 0.3495
+    },
+    "fit_eye_widths": true
+   }
   }
  ],
  "eye_styles": {

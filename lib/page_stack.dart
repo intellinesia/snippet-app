@@ -3,16 +3,16 @@ import 'package:flutter/services.dart';
 
 import 'gesture_physics.dart';
 import 'glass.dart' show GlassTopFrame;
-import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'motion_routes.dart';
-import 'platform.dart';
 import 'theme.dart';
 
 /// Material 3 fade-forward for in-place pages on Android, matching what
 /// [AppPageRoute] gets from the platform builder: the new page slides in a
 /// quarter width and fades in, the old one slides a quarter back and fades.
 class PlatformPageMotion {
-  static bool get android => kMobile && kAndroidLook;
+  // Retired: Android in-place pages now move like [AppPageRoute] on every
+  // phone (one page slides over the other), so this is always false.
+  static bool get android => false;
   // WHY: Android keeps the platform-specified fade-forward duration.
   static const Duration duration = Duration(
       milliseconds: FadeForwardsPageTransitionsBuilder.kTransitionMilliseconds);

@@ -11,6 +11,8 @@ import '../transcript_card.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../chat/chat_card.dart';
+import '../chat/chat_style.dart'
+    show ChatColors, chatMarkdownStyle, chatMarkdownExtensions, runRadius;
 import '../chat/draft_sink.dart';
 import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
@@ -174,6 +176,92 @@ class _ThreadCard extends StatelessWidget {
   Widget _body() => discloseBrief
       ? BriefDisclosure(body: body)
       : CardMarkdownBody(body: body);
+}
+
+/// A message relayed into a session, drawn as a conversational bubble: a
+/// quiet "Message from Acra" line with its face, then the words in the same
+/// received bubble the chats use. Your own sit on the right with no label.
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({
+    required this.mine,
+    required this.from,
+    required this.body,
+    this.agentId,
+    this.note = '',
+  });
+
+  final bool mine;
+  final String from;
+  final String body;
+  final String? agentId;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final agent = agentId?.trim() ?? '';
+    final round = kMobile ? 16.0 : 18.0;
+    final label = [
+      'Message from $from',
+      if (note.isNotEmpty) note,
+    ].join('  \u00b7  ');
+    final bubble = Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
+      decoration: BoxDecoration(
+        color: mine ? AppColors.surface3 : ChatColors.received,
+        borderRadius:
+            runRadius(mine: mine, first: true, last: true, round: round),
+      ),
+      // Plain chat markdown, sized to the words like every other bubble.
+      child: MarkdownBody(
+        data: unwrapCodedLinks(body.trim()),
+        selectable: true,
+        styleSheet: chatMarkdownStyle(context, mine: mine),
+        extensionSet: chatMarkdownExtensions,
+        onTapLink: (txt, href, _) => openMarkdownLink(href, context, txt),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final max = kMobile ? box.maxWidth * 0.86 : 560.0;
+          return Align(
+            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: max),
+              child: Column(
+                crossAxisAlignment:
+                    mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!mine)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (agent.isNotEmpty) ...[
+                          AgentMochi(agent, size: 18),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(kMobile ? 12.5 : 12,
+                                  color: note == 'Urgent'
+                                      ? AppColors.danger
+                                      : AppColors.fg3)),
+                        ),
+                      ]),
+                    ),
+                  bubble,
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// The agent id behind a sender label, or null for sessions, you and unknowns.
@@ -416,6 +504,23 @@ class DirectMessageCard extends StatelessWidget {
       );
     }
     final notice = parseSystemNotice(message.body);
+    // A plain message reads as a chat bubble from its sender, like the rest
+    // of the conversation; handoffs and system notices keep their card.
+    if (notice == null && message.messageKind != 'handoff_note') {
+      final typed = message.messageKind.replaceAll('_', ' ');
+      final note = message.urgent
+          ? 'Urgent'
+          : (typed.isEmpty || typed == 'reply' || typed == 'message'
+              ? ''
+              : '${typed[0].toUpperCase()}${typed.substring(1)}');
+      return _MessageBubble(
+        mine: who == 'you',
+        agentId: _agentOf(message.fromId),
+        from: who,
+        note: note,
+        body: message.body,
+      );
+    }
     final typed = message.messageKind.replaceAll('_', ' ');
     final label =
         typed.isEmpty ? '' : '${typed[0].toUpperCase()}${typed.substring(1)}';
@@ -425,7 +530,7 @@ class DirectMessageCard extends StatelessWidget {
       tone: message.urgent ? Tone.danger : Tone.accent,
       kind: who == 'you'
           ? 'Your message'
-          : (message.isReply ? 'Reply from $who' : 'From $who'),
+          : 'Message from $who',
       title: notice?.summary,
       status: message.urgent
           ? (label.isEmpty ? 'Urgent' : '$label, urgent')

@@ -33,7 +33,8 @@ AgentGroup agentGroupFor(CoordinationAgent agent, {Presence? presence}) {
       p.state == 'waiting' &&
       (p.detail.isEmpty || p.detail == 'user');
   final blocked = agent.tasksIn({'blocked', 'failed'});
-  if (agent.available && (waitingYou || blocked > 0)) {
+  final needsYou = agent.needsYouItems?.isNotEmpty ?? (waitingYou || blocked > 0);
+  if (agent.available && needsYou) {
     return AgentGroup.needsYou;
   }
   final open = agent.tasksIn({'in_progress', 'todo'});
@@ -88,6 +89,7 @@ String agentStatusLine(CoordinationAgent agent,
     {Presence? presence, Map<String, String> groupTitles = const {}}) {
   final last = agent.lastMessage;
   var context = agentMessagePreview(agent, groupTitles: groupTitles);
+  if (agent.nextAttention case final item?) return item.label;
   if (!(last?.fromUser ?? false) && context.endsWith('?')) {
     context = 'Asked: $context';
   }
@@ -510,7 +512,7 @@ class _AgentCardState extends State<AgentCard> {
     // Desktop agent rows carry state but no needs-you count/badge; session
     // surfaces own that attention signal.
     final needs =
-        kMobile && (group == AgentGroup.needsYou || agent.needsYou > 0);
+        kMobile && (group == AgentGroup.needsYou || agent.needsYouCount > 0);
     final crew = widget.crew;
     final lead = crew?.lead;
     final at = kMobile &&
@@ -524,7 +526,7 @@ class _AgentCardState extends State<AgentCard> {
     // Desktop marks a direct ask with an amber dot and shows the ask itself,
     // so it is visible without a Home page.
     final asking = !kMobile &&
-        (crew?.state == CrewState.needsYou || agent.needsYou > 0);
+        (crew?.state == CrewState.needsYou || agent.needsYouCount > 0);
     var line2 = kMobile || crew?.state == CrewState.needsYou
         ? _phoneLine(agent, crew, presence)
         : _lastMessageLine(agent);
@@ -559,7 +561,7 @@ class _AgentCardState extends State<AgentCard> {
       preview: line2,
       needs: needs,
       statusKind: statusKind,
-      needsCount: agent.needsYou > 0 ? agent.needsYou : (needs ? 1 : 0),
+      needsCount: agent.needsYouCount > 0 ? agent.needsYouCount : (needs ? 1 : 0),
       asking: asking,
       unread: last?.unread ?? false,
       offlineHost: widget.offlineHost,
@@ -603,7 +605,7 @@ class AgentRowShell extends StatefulWidget {
     this.onLongPress,
     this.onSecondaryTapUp,
     this.wideAvatar = false,
-    this.compact = false,
+    this.compact,
     this.tint,
     this.avatarFor,
     this.statusKind,
@@ -628,8 +630,9 @@ class AgentRowShell extends StatefulWidget {
   /// so a group's side-by-side faces stay full size while names line up.
   final bool wideAvatar;
 
-  /// Desktop Agents-list rows are one line at the 32 pt pitch.
-  final bool compact;
+  /// Desktop Agents-list rows are one line at the 32 pt pitch. Null lets the
+  /// row decide: one line unless it asks you something, is unread or stuck.
+  final bool? compact;
   final String name;
   final String preview;
   final String time;
@@ -746,7 +749,14 @@ class _AgentRowShellState extends State<AgentRowShell> {
     final still = reduceMotion(context);
     final kind = _kind;
     final offline = kind == AgentRowStatusKind.offline;
-    final compact = widget.compact;
+    // One calm line per agent; the preview line comes back only when the
+    // agent asked you something, has unread news or is stuck.
+    final compact = widget.compact ??
+        !(widget.asking ||
+            widget.unread ||
+            kind == AgentRowStatusKind.error ||
+            kind == AgentRowStatusKind.rateLimited ||
+            kind == AgentRowStatusKind.paused);
     // The sidebar: titles a step below white, metadata well back.
     final nameColor = offline
         ? AppColors.fg3
@@ -757,11 +767,14 @@ class _AgentRowShellState extends State<AgentRowShell> {
     final statusStyle = sans(12,
         height: 15 / 12, color: widget.unread ? AppColors.fg2 : metaInk);
 
+    // Every row in the auto list keeps a 22 px face, so names line up
+    // whether or not a row shows its preview line.
+    final small = compact || widget.compact == null;
     Widget avatar = widget.avatar;
-    if (compact && avatar is AgentMochi && avatar.size != 22) {
+    if (small && avatar is AgentMochi && avatar.size != 22) {
       avatar = AgentMochi(avatar.agentId,
           size: 22, state: avatar.state, badge: avatar.badge);
-    } else if (compact && avatar is AgentCluster && avatar.size != 22) {
+    } else if (small && avatar is AgentCluster && avatar.size != 22) {
       avatar = AgentCluster(ids: avatar.ids, size: 22, count: avatar.count);
     }
     if (avatar is AgentMochi) avatar = ClipOval(child: avatar);
@@ -831,9 +844,9 @@ class _AgentRowShellState extends State<AgentRowShell> {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: sans(13.5,
+              style: sans(kMobile ? 13.5 : 13,
                   weight: widget.unread ? FontWeight.w600 : FontWeight.w500,
-                  height: compact ? 18 / 13.5 : 16 / 13.5,
+                  height: compact ? 18 / 13 : 16 / 13,
                   color: nameColor)),
         ),
         if (compact && widget.unread) ...[
@@ -899,7 +912,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
                 : CrossAxisAlignment.start,
             children: [
               SizedBox.square(
-                dimension: compact ? 22 : 28,
+                dimension: small ? 22 : 28,
                 child: Stack(clipBehavior: Clip.none, children: [
                   Positioned.fill(child: avatar),
                   if (mark != null)

@@ -60,7 +60,7 @@ void main() {
         final badge = t.getRect(_inHero(find.text('3')));
         expect(badge.right, lessThanOrEqualTo(w));
         expect(badge.height, lessThanOrEqualTo(20));
-        expect(find.text('Add member'), findsOneWidget);
+        expect(find.bySemanticsLabel('Add member'), findsOneWidget);
       });
     }
   }

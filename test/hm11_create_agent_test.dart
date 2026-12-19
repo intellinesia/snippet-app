@@ -1,7 +1,10 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/agent_character.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/create_agent_phone.dart';
 
@@ -15,6 +18,27 @@ class _C extends DaemonClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(CharacterRoster.load);
+  hmSpec('phone agent setup can pick a new avatar', (t) async {
+    final semantics = t.ensureSemantics();
+    try {
+      await hmPump(t, PhoneCreateAgentPage(client: _C()), 390, 1, h: 1800);
+      expect(find.bySemanticsLabel('Character 46'), findsNothing);
+      await t.tap(find.text('Show all avatars'));
+      await t.pump();
+      final lastAvatar = find.bySemanticsLabel('Character 46');
+      expect(lastAvatar, findsOneWidget);
+      await t.ensureVisible(lastAvatar);
+      await t.tap(lastAvatar);
+      await t.pump();
+      expect(
+          t.getSemantics(lastAvatar).flagsCollection.isSelected, Tristate.isTrue);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   for (final w in hmWidths) {
     for (final s in hmScales) {
       hmSpec('HM-11 at $w x $s', (t) async {

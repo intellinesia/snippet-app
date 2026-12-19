@@ -56,6 +56,9 @@ class TopWorkspaceTabChip extends StatefulWidget {
   final bool unread;
   final int attentionCount;
 
+  /// Desktop right-click: the menu opens at this screen point.
+  final void Function(Offset point)? onContextMenu;
+
   /// Width of a regular tab; Lead is always its compact form.
   final double width;
 
@@ -74,6 +77,7 @@ class TopWorkspaceTabChip extends StatefulWidget {
     this.unread = false,
     this.attentionCount = 0,
     this.width = 168,
+    this.onContextMenu,
   });
 
   @override
@@ -177,6 +181,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
+          onSecondaryTapUp: widget.onContextMenu == null
+              ? null
+              : (d) => widget.onContextMenu!(d.globalPosition),
           child: SizedBox(
             key: widget.chipKey,
             height: scaledChrome(context, 32),
@@ -192,9 +199,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                           ? AppColors.hoverPlate
                           : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
-                  // The active window tab is a defined plate with a firm
-                  // hairline, so it reads as the first tab level.
-                  border: _focus || (active && !kMobile)
+                  // The active tab is a plate alone, with no outline; a ring
+                  // shows only for keyboard focus.
+                  border: _focus
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),
@@ -324,6 +331,36 @@ class MainTabsStrip extends StatefulWidget {
 }
 
 class _MainTabsStripState extends State<MainTabsStrip> {
+
+  /// Right-click on a tab: the native actions for it, at the pointer.
+  Future<void> _tabMenu(ShellTab t, Offset point) async {
+    final closable = widget.canCloseTab(t);
+    final pick = await showAppMenu<String>(context,
+        point: point,
+        minWidth: 200,
+        items: [
+          appMenuItem(value: 'open', icon: 'right', label: 'Show tab'),
+          if (closable)
+            appMenuItem(value: 'close', icon: 'x', label: 'Close tab'),
+          if (widget.onCloseOthers != null)
+            appMenuItem(
+                value: 'others', icon: 'layers', label: 'Close other tabs'),
+          if (widget.onCloseAll != null)
+            appMenuItem(value: 'all', icon: 'x', label: 'Close all tabs'),
+        ]);
+    switch (pick) {
+      case 'open':
+        widget.onActivateTab(t);
+      case 'close':
+        widget.onCloseTab(t);
+      case 'others':
+        widget.onActivateTab(t);
+        widget.onCloseOthers!();
+      case 'all':
+        widget.onCloseAll!();
+    }
+  }
+
   static const _regularWidth = 224.0;
   static double get _gap => kMobile ? 2.0 : 6.0;
   static double get _fallbackWidth => kMobile ? 168.0 : _regularWidth;
@@ -517,6 +554,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
                 onClose: () => widget.onCloseTab(t),
                 chipKey: widget.chipKeyFor(t.key),
                 attentionCount: t.isLead ? widget.mcAttentionCount : 0,
+                onContextMenu: kMobile ? null : (p) => _tabMenu(t, p),
               ),
             ),
           ));

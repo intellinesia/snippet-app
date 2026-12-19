@@ -316,7 +316,7 @@ class _FoldedTasksState extends State<FoldedTasks> {
             alignment: Alignment.centerLeft,
             // The title column: row inset + mark column + gap + id column.
             padding: const EdgeInsets.only(
-                left: kTaskRowInset + 22 + 4 + kTaskIdWidth),
+                left: kTaskTitleLeft),
             child: Text(
                 _open ? 'Show less' : 'Show ${widget.hidden.length} more',
                 style: sans(12, color: AppColors.fg3)),
@@ -515,7 +515,7 @@ class _TaskLoadMoreState extends State<TaskLoadMore> {
           height: 28,
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.only(
-              left: kTaskRowInset + 22 + 4 + kTaskIdWidth),
+              left: kTaskTitleLeft),
           child: _busy
               ? Spinner(size: 13, color: AppColors.fg3)
               : Text('Load more', style: sans(12, color: AppColors.fg3)),

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/ambient_loop.dart';
@@ -15,22 +14,36 @@ void main() {
     rememberAgentCharacters(const []);
   });
 
-  test('roster loads all 36 characters and eye styles as WebP assets',
+  test('roster loads all 46 characters and eye styles as WebP assets',
       () async {
     final roster = await CharacterRoster.load();
-    expect(roster.characters.length, 36);
+    expect(roster.characters.length, 46);
     expect(roster.eyeStyles.keys, containsAll(['glossy-black', 'white-pill']));
+    expect(roster.character('01')!.fitEyeWidths, isFalse);
+    for (var id = 37; id <= 46; id++) {
+      final key = id.toString();
+      final character = roster.character(key)!;
+      expect(character.id, key);
+      expect(character.fitEyeWidths, isTrue);
+      expect(character.eyes, hasLength(2));
+      expect(character.eyes.first.x, lessThan(0.5));
+      expect(character.eyes.last.x, greaterThan(0.5));
+      expect(character.eyes.first.y, character.eyes.last.y);
+    }
     final c04 = roster.character('04')!;
     expect(c04.over, isNotNull);
     expect(CharacterRoster.plateAsset('04', c04.body256),
         'assets/avatars/04/body-256.webp');
     expect(CharacterRoster.plateAsset('04', c04.over!),
         'assets/avatars/04/over-512.webp');
-    expect(CharacterRoster.eyeAsset(roster.eyeStyle('glossy-black')!.files['open']!),
+    expect(
+        CharacterRoster.eyeAsset(
+            roster.eyeStyle('glossy-black')!.files['open']!),
         'assets/avatars/eyes/glossy-black-open.webp');
   });
 
-  test('pose math animates working, waiting and needs, and stays static under reduced motion',
+  test(
+      'pose math animates working, waiting and needs, and stays static under reduced motion',
       () {
     final workingMid =
         AgentCharacter.poseForState(AgentCharacterState.working, 100, 0.45);
@@ -82,7 +95,8 @@ void main() {
         theme: buildAppTheme(),
         home: Scaffold(
           body: Center(
-            child: AgentCharacter('04', size: 60, state: state, staggerKey: 'a'),
+            child:
+                AgentCharacter('04', size: 60, state: state, staggerKey: 'a'),
           ),
         ),
       ));
@@ -95,9 +109,12 @@ void main() {
       expect(images, contains('assets/avatars/04/body-256.webp'));
       expect(images, contains('assets/avatars/04/over-256.webp'));
       final expectedEye = switch (state) {
-        AgentCharacterState.done => 'assets/avatars/eyes/glossy-black-happy.webp',
-        AgentCharacterState.needs => 'assets/avatars/eyes/glossy-black-wide.webp',
-        AgentCharacterState.sleeping => 'assets/avatars/eyes/glossy-black-closed.webp',
+        AgentCharacterState.done =>
+          'assets/avatars/eyes/glossy-black-happy.webp',
+        AgentCharacterState.needs =>
+          'assets/avatars/eyes/glossy-black-wide.webp',
+        AgentCharacterState.sleeping =>
+          'assets/avatars/eyes/glossy-black-closed.webp',
         _ => 'assets/avatars/eyes/glossy-black-open.webp',
       };
       expect(images, contains(expectedEye));
@@ -116,7 +133,9 @@ void main() {
       home: const Scaffold(
         body: Center(
           child: AgentCharacter('01',
-              size: 160, state: AgentCharacterState.working, staggerKey: 'rook'),
+              size: 160,
+              state: AgentCharacterState.working,
+              staggerKey: 'rook'),
         ),
       ),
     ));
@@ -136,7 +155,9 @@ void main() {
         body: TickerMode(
           enabled: false,
           child: AgentCharacter('01',
-              size: 160, state: AgentCharacterState.working, staggerKey: 'rook'),
+              size: 160,
+              state: AgentCharacterState.working,
+              staggerKey: 'rook'),
         ),
       ),
     ));
@@ -200,7 +221,8 @@ void main() {
     expect(withChar.character, '01');
     expect(legacy.character, isNull);
 
-    rememberAgentCharacters([(withChar.id, withChar.character), (legacy.id, legacy.character)]);
+    rememberAgentCharacters(
+        [(withChar.id, withChar.character), (legacy.id, legacy.character)]);
 
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
@@ -230,5 +252,4 @@ void main() {
       expect(c == '01' || c == '14', isFalse, reason: 'agent-$i got $c');
     }
   });
-
 }

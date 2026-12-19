@@ -5,7 +5,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
 import '../desktop_pick.dart';
-import '../glass.dart' show ModalGlass;
 import '../mobile_kit/controls.dart' show kIPhoneLook;
 import '../mochi.dart';
 import '../models.dart';
@@ -736,17 +735,14 @@ Future<FolderPickResult?> showFolderBrowserSheet(
       : showDialog<FolderPickResult>(
           context: context,
           barrierColor: AppColors.modalScrim,
-          builder: (_) => ModalGlass(
-            child: Dialog(
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              insetPadding:
-                  EdgeInsets.symmetric(horizontal: S.s40, vertical: S.s24),
-              child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: 580, maxHeight: 620),
-                child: browser(),
-              ),
+          builder: (_) => Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding:
+                EdgeInsets.symmetric(horizontal: S.s40, vertical: S.s24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580, maxHeight: 620),
+              child: browser(),
             ),
           ),
         );
@@ -1289,9 +1285,9 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                   child: Container(
                     height: 48,
                     alignment: Alignment.center,
-                    child: Text(_busy ?? _selectLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    // Working keeps the label; a spinner sits before it.
+                    child: BusyLabel(_selectLabel,
+                        busy: _busy != null,
                         style: sans(15,
                             weight: FontWeight.w500, color: AppColors.bg)),
                   ),

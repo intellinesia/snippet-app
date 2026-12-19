@@ -1133,7 +1133,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                       variant: BtnVariant.secondary, onTap: widget.onCancel),
                   SizedBox(width: S.s8),
                 ],
-                Btn(_starting ? 'Starting' : 'Start session',
+                Btn('Start session', busy: _starting,
                     disabled: !canSend, onTap: _start),
               ]),
             ),

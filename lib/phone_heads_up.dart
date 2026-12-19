@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'mobile_kit.dart' show MK;
+import 'components.dart' show Spinner;
 import 'mochi.dart';
 import 'notification_banner.dart';
 import 'notification_card.dart' show CardAction, cardActionFor;
@@ -138,6 +139,7 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
   Widget _button(String label,
           {required VoidCallback? onTap,
           bool primary = false,
+          bool busy = false,
           Key? key,
           String? semantics}) =>
       Expanded(
@@ -157,10 +159,19 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
               decoration: BoxDecoration(
                   color: primary ? _ink : _ink.withValues(alpha: 0.13),
                   borderRadius: BorderRadius.circular(22)),
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(15, color: primary ? kHeadsUpPlate : _ink)),
+              // Working keeps the label; a spinner sits before it.
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (busy) ...[
+                  Spinner(size: 13, color: primary ? kHeadsUpPlate : _ink),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(15, color: primary ? kHeadsUpPlate : _ink)),
+                ),
+              ]),
             ),
           ),
         ),
@@ -298,10 +309,10 @@ class _PhoneHeadsUpState extends State<PhoneHeadsUp> {
               const SizedBox(height: 14),
               Row(children: [
                 if (approval) ...[
-                  _button(_busy == 'Declining' ? 'Declining' : 'Not yet',
+                  _button('Not yet', busy: _busy == 'Declining',
                       onTap: _busy == null ? () => _decide(false) : null),
                   const SizedBox(width: 8),
-                  _button(_busy == 'Approving' ? 'Approving' : 'Go ahead',
+                  _button('Go ahead', busy: _busy == 'Approving',
                       primary: true,
                       onTap: _busy == null ? () => _decide(true) : null),
                 ] else ...[

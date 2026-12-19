@@ -130,8 +130,9 @@ class ChatColors {
 }
 
 TextStyle chatText({required bool mine, BuildContext? context}) =>
-    sans(kMobile ? ChatColors.fontSize : 14,
-        height: kMobile ? 1.3 : 21 / 14,
+    // Desktop reads a touch larger and airier, like a long-form reader.
+    sans(kMobile ? ChatColors.fontSize : 14.5,
+        height: kMobile ? 1.3 : 23 / 14.5,
         color: mine
             // Keep even the user's bubble ink well below white.
             ? (kMobile
@@ -214,12 +215,31 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
 }
 
 /// One chat bubble. [tail] draws the curl on the last bubble of a run.
+/// Corners for one bubble of a run from one sender. Where two bubbles of
+/// the run meet, the corners on the sender's side go nearly square, so the
+/// run reads as one bubble that still holds separate messages.
+BorderRadius runRadius({
+  required bool mine,
+  required bool first,
+  required bool last,
+  required double round,
+  double joined = 4,
+}) {
+  final top = Radius.circular(first ? round : joined);
+  final bottom = Radius.circular(last ? round : joined);
+  final r = Radius.circular(round);
+  return mine
+      ? BorderRadius.only(topLeft: r, bottomLeft: r, topRight: top, bottomRight: bottom)
+      : BorderRadius.only(topLeft: top, bottomLeft: bottom, topRight: r, bottomRight: r);
+}
+
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
     required this.mine,
     required this.child,
     this.tail = true,
+    this.first = true,
     this.color,
     this.flat = false,
     this.reading = false,
@@ -228,6 +248,10 @@ class ChatBubble extends StatelessWidget {
 
   final bool mine;
   final bool tail;
+
+  /// Whether this bubble starts its run. With [tail] (the run's last), it
+  /// sets which corners join the bubbles above and below.
+  final bool first;
   final Widget child;
 
   /// Variant C: a plain one-block body the agent bubble hugs to its text
@@ -323,14 +347,8 @@ class ChatBubble extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
               decoration: BoxDecoration(
                 color: fill,
-                borderRadius: agent
-                    ? BorderRadius.circular(16)
-                    : BorderRadius.only(
-                        topLeft: const Radius.circular(16),
-                        topRight: const Radius.circular(16),
-                        bottomLeft: const Radius.circular(16),
-                        bottomRight: Radius.circular(tail ? 4 : 16),
-                      ),
+                borderRadius: runRadius(
+                    mine: mine, first: first, last: tail, round: 16),
               ),
               child: DefaultTextStyle.merge(
                 style: prose,
@@ -600,33 +618,27 @@ String chatDayLabel(DateTime t, {DateTime? now}) {
   return '$day, $date';
 }
 
-/// Desktop day marker: a 28-high line, hairlines either side of the label.
+/// Desktop day marker: a 28-high line with the label alone, centred. No
+/// rules: the space around it is the break.
 class ChatDayDivider extends StatelessWidget {
   const ChatDayDivider(this.label, {super.key});
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final rule = Expanded(child: Container(height: 1, color: AppColors.line));
-    return Semantics(
-      header: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: SizedBox(
-          height: 28,
-          child: Row(children: [
-            rule,
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: SizedBox(
+            height: 28,
+            child: Center(
               child: Text(label,
-                  style: sans(11, color: AppColors.fg3, tabular: true)),
+                  style: sans(11.5,
+                      weight: W.label, color: AppColors.fg3, tabular: true)),
             ),
-            rule,
-          ]),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// Centred grey line: day stamps, "Read 18:59", handoffs, tool summaries.

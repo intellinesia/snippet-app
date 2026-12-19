@@ -38,6 +38,8 @@ class _Client extends DaemonClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(CharacterRoster.load);
   setUp(() {
     rememberAgentCharacters(const []);
     addTearDown(() => rememberAgentCharacters(const []));
@@ -58,7 +60,6 @@ void main() {
     tester.view.physicalSize = const Size(600, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await CharacterRoster.load();
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
@@ -108,7 +109,6 @@ void main() {
     tester.view.physicalSize = const Size(600, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await CharacterRoster.load();
     rememberAgentCharacters(const [('rook', '02')]);
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
@@ -118,15 +118,15 @@ void main() {
                   client: c, agentId: 'rook', onDone: () {}))),
     ));
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.byTooltip('Character 07'));
+    await tester.tap(find.byTooltip('Character 46'));
     await tester.pump();
-    expect(c.saved, ['07']);
-    expect(agentCharacterFor('rook'), '07');
+    expect(c.saved, ['46']);
+    expect(agentCharacterFor('rook'), '46');
 
     c.failSave = true;
     await tester.tap(find.byTooltip('Character 09'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(agentCharacterFor('rook'), '07');
+    expect(agentCharacterFor('rook'), '46');
     await tester.pump(const Duration(seconds: 4));
 
     c.failSave = false;

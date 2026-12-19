@@ -1,14 +1,15 @@
 import 'dart:math' show max;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../platform.dart' show kMobile;
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'controls.dart';
+import 'index.dart' show MkIndexSheet;
 import 'tokens.dart';
 
 /// Compact tab header (quiet mobile L1): the 20 semibold title on the same
@@ -59,7 +60,7 @@ class MkCompactHeader extends StatelessWidget {
 
 /// A top-level phone page: large title with header actions, an optional
 /// filter row, then content. Scrolling folds the title into a compact bar
-/// (blurred with a hairline on iPhone, a tonal app bar on Android). With
+/// (solid with a hairline on iPhone, a tonal app bar on Android). With
 /// [compact] the page pins the quiet compact header instead: no large
 /// title, no fold.
 class MkPage extends StatefulWidget {
@@ -75,6 +76,7 @@ class MkPage extends StatefulWidget {
     this.onRefresh,
     this.bottomClearance = true,
     this.compact = false,
+    this.sheet = false,
   });
   final String title;
   final List<Widget> slivers;
@@ -95,6 +97,11 @@ class MkPage extends StatefulWidget {
   /// Quiet compact header (spec L1): 20 semibold title beside the controls,
   /// content starting ~112pt down. Used by the Settings index.
   final bool compact;
+
+  /// With [compact]: the content sits on the one rounded sheet the tab
+  /// roots use ([MkIndexSheet]), so Settings and its pages read like Agents,
+  /// Tasks and Artifacts.
+  final bool sheet;
 
   @override
   State<MkPage> createState() => _MkPageState();
@@ -127,7 +134,14 @@ class _MkPageState extends State<MkPage> {
             label: 'Back',
             onTap: widget.onBack,
           );
-    if (widget.compact) return _compact(context, top, trailing, back);
+    // A pushed phone page (it has a back) wears the same header as Settings:
+    // the title beside the back arrow, actions at the top right, content on
+    // the rounded sheet. The large folding title is for roots only.
+    final pushed = kMobile && widget.onBack != null;
+    if (widget.compact || pushed) {
+      return _compact(context, top, trailing, back,
+          sheet: widget.sheet || pushed);
+    }
     Widget scroll = CustomScrollView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(
@@ -184,18 +198,13 @@ class _MkPageState extends State<MkPage> {
               duration: Motion.fast,
               child: a
                   ? ColoredBox(color: AppColors.surface1)
-                  : ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppColors.bg.withValues(alpha: 0.72),
-                            border: Border(
-                              bottom: BorderSide(
-                                color: AppColors.fg1.withValues(alpha: 0.10),
-                                width: 0.5,
-                              ),
-                            ),
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.bg.withValues(alpha: 0.96),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: AppColors.fg1.withValues(alpha: 0.10),
+                            width: 0.5,
                           ),
                         ),
                       ),
@@ -258,7 +267,8 @@ class _MkPageState extends State<MkPage> {
   /// The quiet compact header (spec L1): status strip, then the 20 semibold
   /// title beside the controls, then content starting ~112pt down.
   Widget _compact(
-      BuildContext context, double top, Widget? trailing, Widget? back) {
+      BuildContext context, double top, Widget? trailing, Widget? back,
+      {required bool sheet}) {
     final a = kAndroidLook;
     Widget scroll = CustomScrollView(
       controller: widget.controller,
@@ -292,7 +302,17 @@ class _MkPageState extends State<MkPage> {
       child: Column(children: [
         SizedBox(height: top),
         MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
-        Expanded(child: scroll),
+        Expanded(
+          child: sheet
+              ? MkIndexSheet(
+                  child: ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(26)),
+                    child: scroll,
+                  ),
+                )
+              : scroll,
+        ),
       ]),
     );
   }
@@ -381,65 +401,108 @@ class _MkTabBarState extends State<MkTabBar> {
 
   /// The tab row with its sliding indicator. [pill] is the indicator's size
   /// inside a cell; it centres on the cell, or on the finger while dragging.
+  ///
+  /// The icons are drawn twice: muted on the band, and inverted inside the
+  /// plate, clipped to it. So a glyph turns dark exactly where the plate
+  /// covers it, as the plate travels, instead of switching colour the moment
+  /// the tab is picked (which hid the picked icon until the plate arrived
+  /// and left the plate blank as it passed over the tabs between).
   Widget _track({
     required Size pill,
     required double radius,
     required Color color,
-    required Widget Function(int i, bool on) cell,
+    required Widget Function(int i, bool on, bool ink) cell,
   }) => LayoutBuilder(
     builder: (context, c) {
       final w = c.maxWidth;
       final cw = w / tabs.length;
       final reduced = reduceMotion(context);
       final shown = _shown;
-      final centre = _dragX != null
+      final dragging = _dragX != null;
+      final centre = dragging
           ? _dragX!.clamp(cw / 2, w - cw / 2)
           : shown == null
           ? null
           : cw * shown + cw / 2;
       // The plate centres vertically inside the track.
       final top = (c.maxHeight - pill.height) / 2;
+      Widget row(bool ink) => Row(
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            Expanded(child: cell(i, i == shown, ink)),
+        ],
+      );
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
         onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
         onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
         onHorizontalDragEnd: (_) => _release(),
         onHorizontalDragCancel: _release,
-        child: Stack(
-          children: [
-            if (centre != null)
-              AnimatedPositioned(
-                key: const ValueKey('tab-indicator'),
-                top: top,
-                duration: _dragX != null || reduced
-                    ? Duration.zero
-                    : (kAndroidLook ? Motion.base : Motion.open),
-                curve: kAndroidLook
-                    ? Easing.emphasizedDecelerate
-                    : Motion.enter,
-                left: centre - pill.width / 2,
-                width: pill.width,
-                height: pill.height,
-                child: AnimatedScale(
-                  // The indicator lifts a touch while it is being carried.
-                  scale: _dragX != null && !reduced ? 1.08 : 1,
-                  duration: Motion.fast,
-                  curve: Motion.enter,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(radius),
+        child: TweenAnimationBuilder<double>(
+          // The indicator lifts a touch while it is being carried.
+          tween: Tween(end: dragging && !reduced ? 1.08 : 1.0),
+          duration: Motion.fast,
+          curve: Motion.enter,
+          builder: (context, lift, _) => TweenAnimationBuilder<double>(
+            tween: Tween(end: centre ?? -pill.width),
+            duration: dragging || reduced
+                ? Duration.zero
+                : (kAndroidLook ? Motion.base : Motion.open),
+            curve: kAndroidLook ? Easing.emphasizedDecelerate : Motion.enter,
+            builder: (context, x, _) {
+              final plate = Rect.fromCenter(
+                center: Offset(x, top + pill.height / 2),
+                width: pill.width * lift,
+                height: pill.height * lift,
+              );
+              final shape = RRect.fromRectAndRadius(
+                  plate, Radius.circular(radius * lift));
+              return Stack(
+                children: [
+                  if (centre != null)
+                    Positioned.fromRect(
+                      rect: plate,
+                      child: SizedBox.expand(
+                        key: const ValueKey('tab-indicator'),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius:
+                                BorderRadius.circular(radius * lift),
+                          ),
+                        ),
+                      ),
                     ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < tabs.length; i++)
+                        Expanded(
+                          child: _tabSemantics(
+                            i,
+                            ClipPath(
+                              clipper: _PlateClip(shape, inside: false,
+                                  cellLeft: cw * i),
+                              child: cell(i, i == shown, false),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              ),
-            Row(
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Expanded(child: _tabSemantics(i, cell(i, i == shown))),
-              ],
-            ),
-          ],
+                  if (centre != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: ClipPath(
+                            clipper: _PlateClip(shape, inside: true),
+                            child: row(true),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       );
     },
@@ -469,7 +532,7 @@ class _MkTabBarState extends State<MkTabBar> {
     ),
   );
 
-  Widget _icon(int i, bool on, double size) {
+  Widget _icon(int i, bool on, double size, {bool ink = false}) {
     final badges = widget.badges;
     return Stack(
       clipBehavior: Clip.none,
@@ -479,14 +542,18 @@ class _MkTabBarState extends State<MkTabBar> {
           duration: Motion.fast,
           curve: Motion.enter,
           // Quiet v4 is outline-only: the active state is the inverted
-          // plate behind the glyph, never a glyph fill.
+          // plate behind the glyph, never a glyph fill. [ink] is the copy
+          // drawn inside the plate.
           child: AppIcon(
             tabs[i].icon,
             size: size,
-            color: on ? AppColors.bg : AppColors.fg2,
+            color: ink ? AppColors.bg : AppColors.fg2,
           ),
         ),
-        if ((badges[i] ?? 0) > 0)
+        // The badge belongs to the band copy only, so it is not drawn twice.
+        if (ink)
+          const SizedBox.shrink()
+        else if ((badges[i] ?? 0) > 0)
           Positioned(
             right: -9,
             top: -6,
@@ -502,7 +569,7 @@ class _MkTabBarState extends State<MkTabBar> {
               ),
               child: Text(
                 badges[i]! > 99 ? '99+' : '${badges[i]}',
-                style: sans(11, height: 1, color: MK.onPrimary),
+                style: sans(11, height: 1, color: MK.onPrimary, tabular: true),
               ),
             ),
           )
@@ -558,7 +625,7 @@ class _MkTabBarState extends State<MkTabBar> {
                     pill: const Size(64, 40),
                     radius: 20,
                     color: AppColors.fg1,
-                    cell: (i, on) => Center(child: _icon(i, on, 24)),
+                    cell: (i, on, ink) => Center(child: _icon(i, on, 24, ink: ink)),
                   ),
                 ),
                 if (showFab) ...[
@@ -577,6 +644,29 @@ class _MkTabBarState extends State<MkTabBar> {
   Widget _ios(BuildContext context) => _band(context);
 
   Widget _android(BuildContext context) => _band(context);
+}
+
+/// Clips to the tab plate ([inside]) or to everything but it. A cell's copy
+/// passes [cellLeft] so the plate is placed in the cell's own coordinates.
+class _PlateClip extends CustomClipper<Path> {
+  const _PlateClip(this.plate, {required this.inside, this.cellLeft = 0});
+  final RRect plate;
+  final bool inside;
+  final double cellLeft;
+
+  @override
+  Path getClip(Size size) {
+    final shape = Path()..addRRect(plate.shift(Offset(-cellLeft, 0)));
+    if (inside) return shape;
+    // Generous bounds so a badge that hangs past the cell is kept.
+    final all = Path()
+      ..addRect(Rect.fromLTRB(-40, -40, size.width + 40, size.height + 40));
+    return Path.combine(PathOperation.difference, all, shape);
+  }
+
+  @override
+  bool shouldReclip(_PlateClip old) =>
+      old.plate != plate || old.inside != inside || old.cellLeft != cellLeft;
 }
 
 /// Conversation header: back, a title pill with the character, trailing

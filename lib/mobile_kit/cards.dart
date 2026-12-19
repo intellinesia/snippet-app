@@ -300,10 +300,14 @@ class MkNotice extends StatelessWidget {
     this.action,
     this.onAction,
     this.actionKey,
+    this.actionBusy = false,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 8),
   });
 
   final Key? actionKey;
+
+  /// The action is working: its word stays and a spinner sits before it.
+  final bool actionBusy;
 
   final String icon;
   final String title;
@@ -364,14 +368,20 @@ class MkNotice extends StatelessWidget {
                   child: Center(
                     widthFactor: 1,
                     heightFactor: 1,
-                    child: Text(action!,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: sans(15,
-                            weight: W.label,
-                            color: onAction == null
-                                ? AppColors.fg3
-                                : AppColors.fg1)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (actionBusy) ...[
+                        Spinner(size: 13, color: AppColors.fg2),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(action!,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: sans(15,
+                              weight: W.label,
+                              color: onAction == null && !actionBusy
+                                  ? AppColors.fg3
+                                  : AppColors.fg1)),
+                    ]),
                   ),
                 ),
               ),

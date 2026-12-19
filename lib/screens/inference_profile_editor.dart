@@ -542,7 +542,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         ? Padding(
             padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16,
                 S.s12 + MediaQuery.of(context).padding.bottom),
-            child: Btn(_busy ? 'Saving…' : 'Save profile',
+            child: Btn('Save profile', busy: _busy,
                 full: true,
                 disabled: _busy || _model.text.trim().isEmpty,
                 onTap: _save),
@@ -562,7 +562,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                 Btn('Cancel',
                     variant: BtnVariant.ghost, small: true, onTap: _dismiss),
                 SizedBox(width: S.s8),
-                Btn(_busy ? 'Saving…' : 'Save',
+                Btn('Save', busy: _busy,
                     small: true,
                     disabled: _busy || _model.text.trim().isEmpty,
                     onTap: _save),
@@ -594,8 +594,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
           Padding(
             padding: EdgeInsets.fromLTRB(
                 16, 8, 16, 12 + MediaQuery.paddingOf(context).bottom),
-            child: MkPill(
-                _busy ? 'Saving' : (_isEdit ? 'Save changes' : 'Add profile'),
+            child: MkPill((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
                 tone: MkPillTone.primary,
                 expand: true,
                 onTap: _busy || _model.text.trim().isEmpty ? null : _save),
@@ -943,7 +942,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
           Btn('Cancel',
               small: true, variant: BtnVariant.ghost, onTap: _dismiss),
           const SizedBox(width: 8),
-          Btn(_busy ? 'Saving…' : (_isEdit ? 'Save changes' : 'Add profile'),
+          Btn((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
               small: true, disabled: !canSave, onTap: _save),
         ]),
         children: sections,
@@ -959,7 +958,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
           if (_active) 'used for new sessions',
         ].join(' · '),
         actions: [
-          Btn(_busy ? 'Saving…' : (_isEdit ? 'Save' : 'Add profile'),
+          Btn((_isEdit ? 'Save' : 'Add profile'), busy: _busy,
               small: true, disabled: !canSave, onTap: _save),
         ],
       ),
@@ -1501,7 +1500,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
         style: sans(12, height: 1.4, color: AppColors.fg3));
     final recheck = TapDetector(
         onTap: _loading ? null : _refresh,
-        child: Text(_loading ? 'Checking…' : 'Recheck', style: TS.meta()));
+        child: BusyLabel('Recheck', busy: _loading, style: TS.meta()));
     final s = _status;
     final installed = s?['installed'] == true;
     final signedIn = s?['signed_in'] == true;

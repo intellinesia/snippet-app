@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/screens/agent_card.dart';
 import 'package:snippet/screens/agents_sidebar_panel.dart';
 
 const _thread = 'direct:agent:alpha|human:local';
@@ -222,7 +223,7 @@ void main() {
                 onOpenLead: () {},
                 embedded: true))));
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsOneWidget);
+    expect(_preview('lead leaked secret'), findsOneWidget);
 
     client.leadPage = [
       _leadEv('l1', 1, 'lead earlier words'),
@@ -234,8 +235,8 @@ void main() {
       'thread_id': _leadThread,
     });
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsNothing);
-    expect(find.textContaining('lead earlier words'), findsOneWidget);
+    expect(_preview('lead leaked secret'), findsNothing);
+    expect(_preview('lead earlier words'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -252,7 +253,7 @@ void main() {
                 onOpenLead: () {},
                 embedded: true))));
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsOneWidget);
+    expect(_preview('lead leaked secret'), findsOneWidget);
 
     client.failThreads = true;
     client.deviceEvents.add({
@@ -261,7 +262,7 @@ void main() {
       'thread_id': _leadThread,
     });
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsNothing);
+    expect(_preview('lead leaked secret'), findsNothing);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -279,7 +280,7 @@ void main() {
                 onOpenLead: () {},
                 embedded: true))));
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsOneWidget);
+    expect(_preview('lead leaked secret'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
 
     client.leadPage = [
@@ -294,10 +295,10 @@ void main() {
                 lead: _leadSession(),
                 onOpenLead: () {},
                 embedded: true))));
-    expect(find.textContaining('lead leaked secret'), findsNothing);
+    expect(_preview('lead leaked secret'), findsNothing);
     await t.pumpAndSettle();
-    expect(find.textContaining('lead leaked secret'), findsNothing);
-    expect(find.textContaining('lead earlier words'), findsOneWidget);
+    expect(_preview('lead leaked secret'), findsNothing);
+    expect(_preview('lead earlier words'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -344,3 +345,9 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 }
+
+/// A sidebar row whose preview carries [text]. Desktop rows can be one line,
+/// so this reads the preview the row holds rather than painted text.
+Finder _preview(String text) => find.byWidgetPredicate(
+    (w) => w is AgentRowShell && w.preview.contains(text),
+    description: 'agent row previewing "$text"');

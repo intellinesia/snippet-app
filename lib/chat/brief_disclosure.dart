@@ -7,8 +7,9 @@ import '../transcript_card.dart';
 import '../widgets.dart';
 import 'inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
-/// Presentation only: short notes stay inline, long briefs get a small
-/// authored excerpt and a readable expansion. Clipboard uses the source body.
+/// Presentation only: short notes stay inline; a long brief shows its opening
+/// lines fading into the card over a small chevron. A tap on the brief opens
+/// or closes it, a long press copies the source body.
 class BriefDisclosure extends StatefulWidget {
   const BriefDisclosure({super.key, required this.body});
   final String body;
@@ -33,6 +34,7 @@ class _BriefDisclosureState extends State<BriefDisclosure> {
   }
 
   Future<void> _copy() async {
+    HapticFeedback.mediumImpact();
     try {
       await Clipboard.setData(ClipboardData(text: widget.body));
       if (mounted) toast(context, 'Brief copied');
@@ -41,56 +43,97 @@ class _BriefDisclosureState extends State<BriefDisclosure> {
     }
   }
 
+  void _toggle() {
+    tapHaptic();
+    setState(() => _expanded = !_expanded);
+  }
+
   @override
   Widget build(BuildContext context) {
     final raw = widget.body;
     if (!BriefDisclosure.isLong(raw)) return CardMarkdownBody(body: raw);
     final sections = _legacySections(raw);
+    final excerpt = _openingExcerpt(sections?.first.$2 ?? raw);
+    final full = CardMarkdownBody(
+      body: sections == null
+          ? raw
+          : sections.map((part) => '**${part.$1}:** ${part.$2}').join('\n\n'),
+      blockSpacing: 10,
+      preserveLineBreaks: true,
+      // The brief itself is the control: a tap closes it again.
+      selectable: false,
+    );
+    final style = TranscriptCard.bodyStyle;
+    final ink = AppColors.fg3;
+    // Closed: the opening lines fade into the card over a small chevron,
+    // so the card shows there is more without a button.
+    final Widget closed = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white, Colors.white, Colors.transparent],
+            stops: [0, 0.45, 1],
+          ).createShader(r),
+          child: Text(excerpt,
+              maxLines: 4, overflow: TextOverflow.clip, style: style),
+        ),
+        Center(child: AppIcon('chevron-down', size: 16, color: ink)),
+      ],
+    );
+    final Widget open = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        full,
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Center(child: AppIcon('chevron-up', size: 16, color: ink)),
+        ),
+      ],
+    );
+    final reduced = reduceMotion(context);
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!_expanded)
-              Text(
-                _openingExcerpt(sections?.first.$2 ?? raw),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TranscriptCard.bodyStyle,
-              ),
-            Padding(
-              padding: EdgeInsets.only(top: kMobile ? 2 : 8),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  Semantics(
-                    expanded: _expanded,
-                    child: QuietPillButton(
-                      icon: _expanded ? 'chevron-up' : 'chevron-down',
-                      label: _expanded ? 'Show less' : 'Show full brief',
-                      onTap: () => setState(() => _expanded = !_expanded),
-                    ),
-                  ),
-                  if (_expanded)
-                    QuietPillButton(
-                        icon: 'copy', label: 'Copy brief', onTap: _copy),
-                ],
+        child: Semantics(
+          button: true,
+          expanded: _expanded,
+          label: 'Brief',
+          hint: _expanded ? 'Tap to close' : 'Tap to read the full brief',
+          onLongPressHint: 'Copy the brief',
+          onLongPress: _copy,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            onLongPress: _copy,
+            // Desktop: a right click copies, since a mouse rarely long-presses.
+            onSecondaryTap: _copy,
+            child: AnimatedSize(
+              duration: reduced ? Duration.zero : Motion.base,
+              reverseDuration: reduced ? Duration.zero : Motion.close,
+              curve: Motion.enter,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: reduced ? Duration.zero : Motion.fast,
+                switchInCurve: Motion.enter,
+                switchOutCurve: Curves.easeOut,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topLeft,
+                  children: [...previous, if (current != null) current],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(_expanded),
+                  child: _expanded ? open : closed,
+                ),
               ),
             ),
-            if (_expanded)
-              CardMarkdownBody(
-                body: sections == null
-                    ? raw
-                    : sections
-                        .map((part) => '**${part.$1}:** ${part.$2}')
-                        .join('\n\n'),
-                blockSpacing: 10,
-                preserveLineBreaks: true,
-              ),
-          ],
+          ),
         ),
       ),
     );

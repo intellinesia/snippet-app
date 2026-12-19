@@ -103,13 +103,13 @@ void main() {
             findsOneWidget,
           );
           expect(find.byType(CardMarkdownBody), findsNothing);
-          final show = find.bySemanticsLabel('Show full brief');
+          // No buttons inside the card: the brief itself opens and closes.
+          expect(find.byType(TextButton), findsNothing);
+          expect(find.text('Show full brief'), findsNothing);
+          final show = find.bySemanticsLabel(RegExp(r'^Brief(\n|$)'));
           expect(show, findsOneWidget);
           if (mobile)
-            expect(
-              t.getSize(find.byType(TextButton)).height,
-              greaterThanOrEqualTo(48),
-            );
+            expect(t.getSize(show).height, greaterThanOrEqualTo(48));
           await t.tap(show);
           await t.pumpAndSettle();
 
@@ -122,20 +122,20 @@ void main() {
           expect(md.data, contains('**DELIVERABLE:** Send the exact'));
           expect(md.data, contains('`flutter test`'));
           expect(md.data, contains('https://example.invalid/spec'));
-          expect(md.selectable, isTrue);
+          expect(md.selectable, isFalse);
           expect(
             t.getSize(find.byType(MarkdownBody)).width,
             lessThanOrEqualTo(720),
           );
           expect(t.takeException(), isNull);
 
-          await t.tap(find.bySemanticsLabel('Copy brief'));
+          await t.longPress(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
           await t.pump();
           expect(copied, _flatBrief);
-          await t.tap(find.bySemanticsLabel('Show less'));
+          await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
           await t.pumpAndSettle();
           expect(find.byType(CardMarkdownBody), findsNothing);
-          expect(find.bySemanticsLabel('Show full brief'), findsOneWidget);
+          expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
           await t.pump(const Duration(seconds: 4));
           await t.pumpAndSettle();
         } finally {
@@ -177,8 +177,8 @@ void main() {
           find.textContaining('"Take over the last check."'),
           findsOneWidget,
         );
-        expect(find.text('Show full brief'), findsOneWidget);
-        await t.tap(find.text('Show full brief'));
+        expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
+        await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
         await t.pumpAndSettle();
         final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
         expect(body.data, _markdownBrief.trim());
@@ -200,8 +200,8 @@ void main() {
       )!;
       await _pump(t, SystemNoticeLine(notice: notice));
       expect(find.text('Handed over by Lead'), findsOneWidget);
-      expect(find.text('Show full brief'), findsOneWidget);
-      await t.tap(find.text('Show full brief'));
+      expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
+      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, _markdownBrief.trim());
@@ -227,8 +227,8 @@ void main() {
                 '<handoff_note>Fallback note.</handoff_note>'
                 '<note>Internal routing instruction.</note></handoff>',
           ));
-      expect(find.text('Show full brief'), findsOneWidget);
-      await t.tap(find.text('Show full brief'));
+      expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
+      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, _markdownBrief.trim());
@@ -284,7 +284,7 @@ void main() {
             toAgent: 'moss',
           ));
       expect(find.text('rook passed the turn to moss.'), findsOneWidget);
-      await t.tap(find.text('Show full brief'));
+      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, transfer);

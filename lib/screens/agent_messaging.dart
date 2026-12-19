@@ -1,3 +1,4 @@
+import '../desk_prefs.dart' show ChatMeasure;
 import 'agent_profile_popover.dart';
 import 'dart:async';
 import '../chat/signal_row.dart'
@@ -330,8 +331,8 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
             SizedBox(width: S.of(10)),
           ],
           Expanded(
-            child: Btn(_sending ? 'Sending…' : 'Send',
-                full: true, disabled: _sending, onTap: _submit),
+            child: Btn('Send', busy: _sending,
+                full: true, onTap: _submit),
           ),
         ]),
       ],
@@ -464,6 +465,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         client: widget.client,
         agentId: widget.agentId,
         name: widget.agentName,
+        agent: _agent,
         // Phone: each opens as a page over the agent page, so back returns
         // to it instead of leaving the conversation.
         onOpenInbox: kMobile
@@ -996,9 +998,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           : (e.eventId.isNotEmpty ? e.eventId : 'seq-${e.sequence}'));
 
   bool _onScroll(ScrollNotification n) {
-    _bottom.handleScroll(n, _scroll);
+    // The floating jump button shows only while scrolled up.
+    if (_bottom.handleScroll(n, _scroll) && mounted) {
+      if (_bottom.stickToBottom) _unreadBelow = false;
+      setState(() {});
+    }
     return false;
   }
+
+  /// Unread messages wait below the reader: the jump button carries a dot.
+  late bool _unreadBelow = _startsUnread;
+  bool get _startsUnread => (_initialUnread ?? 0) > 0;
 
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
@@ -1011,6 +1021,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   }
 
   // The transcript is reversed, so the newest message is offset 0.
+  void _jumpToLatest() {
+    _bottom.stickToBottom = true;
+    _unreadBelow = false;
+    setState(() {});
+    _jumpToBottom();
+  }
+
   void _jumpToBottom({bool animated = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1306,6 +1323,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             top: 0,
                             child: _header(),
                           ),
+                        if (_view == AgentView.thread)
+                          Positioned(
+                            right: kMobile ? 12 : 16,
+                            bottom: kMobile ? 8 : 12,
+                            child: JumpToLatest(
+                              visible: !_bottom.stickToBottom,
+                              unread: _unreadBelow,
+                              onTap: _jumpToLatest,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1443,9 +1470,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  static Widget _stampLine(DateTime at) => kMobile
+  /// The day marker, or on desktop a quiet "4:16 pm" after a pause: the
+  /// first stamp of a day reads "Today, 18 December · 4:16 pm".
+  static Widget _stampLine(DateTime at, {bool day = true}) => kMobile
       ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
-      : ChatDayDivider(chatDayLabel(at));
+      : ChatDayDivider(day
+          ? '${chatDayLabel(at)} \u00b7 ${_clockLabel(at)}'
+          : _clockLabel(at));
 
   static String _dayLabel(DateTime t) {
     final now = DateTime.now();
@@ -1597,6 +1628,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       for (var at = 0; at < n; at++)
         ValueKey(_rowIdFor(items[at].event)): n - at,
     };
+    // Seen shows once, under your newest message, when the agent read it.
+    _seenEventId = null;
+    for (var at = n - 1; at >= 0; at--) {
+      final e = items[at].event;
+      if (e.actorKind == 'human') {
+        _seenEventId = e.eventId;
+        break;
+      }
+    }
     return PullToRefresh(
       onRefresh: () => _load(silent: true),
       reverse: true,
@@ -1626,7 +1666,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final showStamp = kMobile ? isStamp : item.dayBreak;
+            // Desktop also marks a pause of 15 minutes or more with a
+            // quiet time, so a conversation reads in its real rhythm.
+            final showStamp = isStamp;
             final origin = _hasTaskOrigin(ev);
             final first = item.first || isStamp || origin;
             final last = item.last ||
@@ -1637,18 +1679,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             final topGap = at == 0
                 ? 0.0
                 : (first ? ChatColors.groupGap : ChatColors.runGap);
-            final row = _wideCap(
-              _messageRow(
-                item,
-                card: cards[ev],
-                byId: byId,
-                reactions: reactionsByTarget[ev.eventId] ?? const [],
-                tail: last,
-                showStamp: showStamp,
-                showOrigin: origin,
-                head: first,
-              ),
+            final message = _messageRow(
+              item,
+              card: cards[ev],
+              byId: byId,
+              reactions: reactionsByTarget[ev.eventId] ?? const [],
+              tail: last,
+              showStamp: showStamp,
+              showOrigin: origin,
+              head: first,
+              prevId: at > 0 ? items[at - 1].event.eventId : null,
             );
+            final row = _wideCap(message);
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -1670,9 +1712,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: UnreadDivider(
-                                    count: _initialUnread ?? 1,
-                                    onJump: () => _jumpToBottom()),
+                                child:
+                                    UnreadDivider(count: _initialUnread ?? 1),
                               ),
                               row,
                             ],
@@ -1767,10 +1808,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           {required bool mine}) =>
       tuck == null ? bubble : tuck(bubble);
 
-  /// Seen: once the peer has read your last bubble, its small face sits
-  /// under the bubble's corner; nothing while it is only delivered or sending.
+  /// Seen: once the peer has read your newest message, its small face sits
+  /// under that one message only; nothing while delivered or sending.
+  String? _seenEventId;
+
   Widget _seenLine(CoordinationEvent e, {bool lift = true}) {
-    if (_deliveries[e.eventId]?.readAt == null) {
+    if (e.eventId != _seenEventId || _deliveries[e.eventId]?.readAt == null) {
       return const SizedBox.shrink();
     }
     // The agent's small face tucked under the bubble's corner.
@@ -1796,7 +1839,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at),
+          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
           GroupNotice(
             text: item.text,
             handoffBrief: groupHandoffBrief(e),
@@ -1825,6 +1868,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     required bool showStamp,
     required bool showOrigin,
     bool head = false,
+    String? prevId,
   }) {
     if (item is ThreadSystemLine) {
       return _systemRow(item, showStamp: showStamp);
@@ -1845,7 +1889,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showStamp && at != null) _stampLine(at),
+            if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
             ChatSystemLine(systemLine),
           ],
         ),
@@ -1853,7 +1897,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final replyToId = e.replyTo;
     final quotedTarget = replyToId == null ? null : byId[replyToId];
-    final quotedLine = replyToId == null
+    // Desktop: a reply right under the message it answers needs no quote.
+    final adjacent = !kMobile && replyToId != null && replyToId == prevId;
+    final quotedLine = replyToId == null || adjacent
         ? null
         : ReplyContextLine(
             text: quotedTarget != null
@@ -1906,6 +1952,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           wrapText: (child) => ChatBubble(
               mine: mine,
               tail: tail,
+              first: head,
               hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
               child: child),
         );
@@ -2068,6 +2115,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                       wrapText: (child) => ChatBubble(
                           mine: false,
                           tail: tail,
+                          first: head,
                           hug: child is ChatPieceText
                               ? chatHugText(child.text)
                               : hugBody,
@@ -2094,8 +2142,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     item,
                     mine: mine,
                     quote: quotedLine,
-                    wrapText: (child) =>
-                        ChatBubble(mine: mine, tail: tail, child: child),
+                    wrapText: (child) => ChatBubble(
+                        mine: mine, tail: tail, first: head, child: child),
                   ),
                 ),
                 chips,
@@ -2107,8 +2155,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                   padding: EdgeInsets.only(top: 4),
                   child: ReceiptTicks(delivered: false, sending: true),
                 ),
-              // Variant C: "Seen" under the last bubble of your run.
-              if (mine && tail) _seenLine(e, lift: chips == null),
+              // Variant C: "Seen" under your newest message, once read.
+              if (mine) _seenLine(e, lift: chips == null),
             ],
           ),
         );
@@ -2120,7 +2168,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at),
+          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
           if (showOrigin)
             ChatSystemLine(
               aboutTask is String && aboutTask.isNotEmpty
@@ -2227,15 +2275,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   /// Desktop: the agent's identity at the top of its transcript (V2/V3).
   Widget _agentHead() {
     final a = _agent;
+    final pending = a?.needsYouItems;
+    bool askingForInput(SessionInfo s) =>
+        pending?.any((item) => item.sessionId == s.id) ?? sessionNeedsYou(s);
     final live = [
       for (final s in _agentSessions)
-        if (!s.settled && (sessionNeedsYou(s) || sessionBusy(s))) s
+        if (!s.settled && (askingForInput(s) || sessionBusy(s))) s
     ];
     final asking = [
       for (final s in _agentSessions)
-        if (sessionNeedsYou(s)) s
+        if (askingForInput(s)) s
     ];
-    final needs = (a?.needsYou ?? 0) > 0 || asking.isNotEmpty;
+    final needs = (a?.needsYouCount ?? 0) > 0 || asking.isNotEmpty;
     final working = !needs && live.isNotEmpty;
     final asleep = a != null && !a.available && !needs && !working;
     final Widget? stateIcon = needs
@@ -2331,12 +2382,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  Widget _wideCap(Widget child) => kMobile
-      ? child
-      : Center(
-          child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kChatMeasure),
-              child: SizedBox(width: double.infinity, child: child)));
+  Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);
 
   Widget _composer() {
     final liveAsk = liveDeskAskSession(_agentSessions, widget.agentId);
@@ -2468,7 +2514,8 @@ void openAgentThread(
           focusEventId: focusEventId,
           onClose: () => Navigator.pop(context),
         );
-    Navigator.of(context).push<void>(AppPageRoute<void>(builder: page));
+    Navigator.of(context)
+        .push<void>(AppPageRoute<void>(grow: true, builder: page));
     return;
   }
   presentScreen(

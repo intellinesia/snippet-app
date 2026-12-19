@@ -11,7 +11,6 @@ import '../../drafts.dart';
 import '../../mobile_kit.dart' show kAndroidLook;
 import '../../mochi.dart';
 import '../../tap_detector.dart';
-import '../../theme.dart';
 import '../../widgets.dart';
 
 /// The shared floating composer on the phone home and the managed view. It
@@ -185,7 +184,9 @@ class _HomeComposerState extends State<HomeComposer> {
       input: _input,
       focus: _focus,
       hint: widget.hint,
-      hintColor: AppColors.fg2,
+      // Same quiet capsule as every chat, so the Lead composer on the home
+      // matches the one inside a chat.
+      quietCapsule: true,
       voice: _voice,
       listen: _attachments,
       recipient: widget.agentName,

@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -80,8 +79,8 @@ Future<void> showSettings(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close settings',
-      // Settings dims the window deeply and blurs it, so the dialog is the
-      // only thing that reads.
+      // No dimming or blur behind Settings on desktop: the dialog's own
+      // shadow sets it apart, and a click outside or Esc still closes it.
       barrierColor: AppColors.settingsScrim,
       transitionDuration: still ? const Duration(milliseconds: 1) : Motion.open,
       pageBuilder: (ctx, _, __) {
@@ -107,21 +106,7 @@ Future<void> showSettings(
                   child: child,
                 ),
         );
-        return Stack(children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: t,
-                builder: (_, __) => BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                      sigmaX: 14 * t.value, sigmaY: 14 * t.value),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ),
-          card,
-        ]);
+        return card;
       },
     );
   }
@@ -349,13 +334,13 @@ class _SettingsDialogState extends State<SettingsDialog> {
               label: 'Settings',
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(11),
                   boxShadow: AppColors.dialogShadow,
                 ),
                 child: Material(
                   color: AppColors.panelBg,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(11),
                     side: BorderSide(color: AppColors.dialogEdge),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -880,7 +865,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
 }
 
 /// Settings nav and search rows: a fill alone marks state, no side bar.
-const double _kNavRadius = 16;
+/// Mac source-list rows: a small radius, not a pill.
+const double _kNavRadius = 7;
 
 /// List row (D2): 28 high, inset 8, radius 16; selected is the s3 plate
 /// alone (hover is s2) with an fg1 500 label, so selection is not colour
@@ -914,20 +900,6 @@ class _ListRow extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 32),
               child: Stack(alignment: Alignment.centerLeft, children: [
-                if (selected)
-                  Positioned(
-                    left: 0,
-                    top: 8,
-                    bottom: 8,
-                    child: Container(
-                      key: const Key('settings-row-bar'),
-                      width: 2,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(1),
-                      ),
-                    ),
-                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [

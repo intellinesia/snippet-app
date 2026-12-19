@@ -38,7 +38,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 200));
         hmExpectTargets(t);
         expect(find.text('Group info'), findsWidgets);
-        expect(find.text('Add member'), findsOneWidget);
+        expect(find.bySemanticsLabel('Add member'), findsOneWidget);
         expect(find.text('3 members - created 21 Nov'), findsOneWidget);
         expect(find.byType(MkToggle), findsOneWidget);
         expect(find.byType(MkRow), findsNWidgets(3));

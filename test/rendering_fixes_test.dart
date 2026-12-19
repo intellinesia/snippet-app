@@ -186,10 +186,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-card')), findsOneWidget);
-    final barrier =
-        tester.widget<AnimatedModalBarrier>(find.byType(AnimatedModalBarrier));
-    // Settings dims the window deeply (65 percent) and blurs it.
-    expect(barrier.color.value?.a, closeTo(0.65, 0.01));
+    // Desktop dialogs no longer dim the window; their shadow lifts them,
+    // and a click outside still closes them.
+    expect(find.byType(AnimatedModalBarrier), findsNothing);
+    final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
+    expect(barrier.color?.a ?? 0, 0);
+    expect(barrier.dismissible, isTrue);
     await _shot(tester, 'settings-modal-after');
     debugDefaultTargetPlatformOverride = null;
   });

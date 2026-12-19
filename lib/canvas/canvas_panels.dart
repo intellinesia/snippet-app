@@ -235,7 +235,7 @@ class _PinComposerViewState extends State<PinComposerView> {
                       borderRadius: BorderRadius.circular(R.sm),
                     ),
                   ),
-                  child: Text(_saving ? 'Saving...' : 'Place pin',
+                  child: BusyLabel('Place pin', busy: _saving,
                       style:
                           sans(13, weight: W.label, color: AppColors.accentFg)),
                 ),
@@ -740,8 +740,7 @@ class StepsHistoryView extends StatelessWidget {
                                 minWidth: kMobile ? 44 : 28),
                             padding: EdgeInsets.symmetric(horizontal: S.s8),
                             alignment: Alignment.center,
-                            child: Text(
-                              isBusy ? 'Reverting...' : 'Revert',
+                            child: BusyLabel('Revert', busy: isBusy,
                               style: sans(12,
                                   weight: W.label, color: AppColors.fg3),
                             ),

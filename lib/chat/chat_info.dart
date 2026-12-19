@@ -16,7 +16,6 @@ import '../screens/agent_reach_panel.dart' show showAgentReachSettings;
 import '../screens/agent_wake_panel.dart' show showAgentWakeSettings;
 import '../screens/agent_messaging.dart' show openAgentThread;
 import '../screens/group_messaging.dart' show confirmDeleteGroup;
-import '../screens/phone_agent_page.dart' show openPhoneAgentProfile;
 import '../mobile_kit.dart';
 import '../screens/mobile_home/agents_home.dart' show agentFace, groupMark;
 import '../screens/group_panel.dart';
@@ -343,16 +342,54 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   final _navKey = GlobalKey<NavigatorState>();
   InferenceProfile? _profileInfo;
 
+  /// Loaded here when the opener had no agent record, so name, models and
+  /// delete never go missing.
+  CoordinationAgent? _fetched;
+  CoordinationAgent? get _agentNow => widget.agent ?? _fetched;
+
   @override
   void initState() {
     super.initState();
+    if (widget.agent == null) _loadAgent();
     if (!kMobile) _loadProfile();
+  }
+
+  Future<void> _loadAgent() async {
+    try {
+      final all = await widget.client.coordinationAgents();
+      final a = all.where((x) => x.id == widget.agentId).firstOrNull;
+      if (mounted && a != null) setState(() => _fetched = a);
+      if (a != null && !kMobile) _loadProfile();
+    } catch (_) {}
+  }
+
+  /// The name after a rename here, so the page shows it at once.
+  String? _renamed;
+  String get _nameShown => _renamed ?? widget.name;
+
+  bool? _pausedNow;
+  bool get _paused => _pausedNow ?? _agentNow?.status == 'paused';
+
+  Future<void> _togglePause() async {
+    final agent = _agentNow;
+    if (agent == null) return;
+    final next = !_paused;
+    setState(() => _pausedNow = next);
+    try {
+      await widget.client.setAgentStatus(agent.id, next ? 'paused' : 'active');
+      widget.onChanged?.call();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _pausedNow = !next);
+      toast(context, next ? 'Could not pause' : 'Could not resume',
+          danger: true);
+    }
   }
 
   Future<void> _loadProfile() async {
     try {
       final cfg = await widget.client.getConfig();
-      final name = (widget.agent?.profile ?? '').trim();
+      final name = (_agentNow?.profile ?? '').trim();
       final hit = cfg.profiles.where((p) => p.name == name).firstOrNull;
       if (mounted && hit != null) setState(() => _profileInfo = hit);
     } catch (_) {}
@@ -376,12 +413,12 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   }
 
   Future<void> _editNickname(BuildContext ctx) async {
-    final agent = widget.agent;
+    final agent = _agentNow;
     if (agent == null) return;
     final nav = DockedInfoNav.maybeOf(ctx);
     if (nav != null) {
       nav.push(
-          'Nickname',
+          'Name',
           (_) => _NicknameEditor(
                 client: widget.client,
                 agent: agent,
@@ -391,13 +428,16 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       return;
     }
     final next = await promptText(ctx,
-        title: 'Nickname for ${widget.name}',
+        title: 'Rename ${widget.name}',
         initial: agent.nickname ?? '',
-        hint: 'Leave empty to use the name');
+        hint: 'Leave empty to use its full name');
     if (next == null || next == (agent.nickname ?? '') || !mounted) return;
     try {
       await widget.client
           .setAgentNickname(agent.id, next.isEmpty ? null : next);
+      if (mounted) {
+        setState(() => _renamed = next.isEmpty ? agent.fullName : next);
+      }
       widget.onChanged?.call();
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
@@ -405,7 +445,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   }
 
   Future<void> _deleteAgent(BuildContext ctx) async {
-    final agent = widget.agent;
+    final agent = _agentNow;
     if (agent == null) return;
     final name = agent.humanName;
     final ok = await confirmAction(ctx,
@@ -426,7 +466,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     }
   }
 
-  bool get _mc => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
+  bool get _mc => widget.agentId == 'lead' || (_agentNow?.isLead ?? false);
 
   // Opens on top of this page, so back returns here.
   void _go(VoidCallback open) => open();
@@ -459,7 +499,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   /// The agent page: who it is, then its settings, then where its work lives.
   Widget _groups(BuildContext ctx) {
     if (!kMobile) return _desktopGroups(ctx);
-    final agent = widget.agent;
+    final agent = _agentNow;
     final mc = _mc;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -479,6 +519,17 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
             footer:
                 kMobile ? 'Long-press the avatar to copy the agent ID.' : null,
             children: [
+              if (agent != null && !mc)
+                AgentPageRow(
+                    label: 'Name',
+                    subtitle: _nameShown,
+                    icon: 'edit',
+                    onTap: () => _editNickname(ctx)),
+              AgentPageRow(
+                  label: 'Picture',
+                  subtitle: 'Avatar and colour across the app',
+                  iconData: SolarIcons.star,
+                  onTap: () => _openAppearance(ctx)),
               if (agent != null && !mc)
                 AgentPageRow(
                     label: 'Models and context',
@@ -515,15 +566,12 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                       name: widget.name)),
               if (agent != null && !mc)
                 AgentPageRow(
-                    label: 'Nickname',
-                    subtitle: 'What it is called here',
-                    icon: 'edit',
-                    onTap: () => _editNickname(ctx)),
-              AgentPageRow(
-                  label: 'Appearance',
-                  subtitle: 'Avatar and colour across the app',
-                  iconData: SolarIcons.star,
-                  onTap: () => _openAppearance(ctx)),
+                    label: _paused ? 'Resume agent' : 'Pause agent',
+                    subtitle: _paused
+                        ? 'Paused, so nothing wakes it'
+                        : 'Stop wakes until you resume',
+                    icon: _paused ? 'play' : 'pause',
+                    onTap: _togglePause),
             ]),
         const AgentPageCaption('Work'),
         SettingsGroup(children: [
@@ -567,7 +615,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   /// The desktop page: status, work, settings, then the destructive row.
   Widget _desktopGroups(BuildContext ctx) {
-    final agent = widget.agent;
+    final agent = _agentNow;
     final mc = _mc;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -684,7 +732,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   /// The docked desktop page: identity, quick links and accordions.
   Widget _dockedBody(BuildContext ctx) {
-    final agent = widget.agent;
+    final agent = _agentNow;
     final mc = _mc;
     final profile = (agent?.profile ?? '').trim();
     final role = _mc
@@ -729,8 +777,9 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                   client: widget.client,
                   agentId: widget.agentId,
                   name: widget.name)),
-      AgentSettingRow('sparkles', 'Appearance',
-          'Avatar and colour across the app', () => _openAppearance(ctx)),
+      if (agent != null && !mc)
+        AgentSettingRow(_paused ? 'play' : 'pause',
+            _paused ? 'Resume agent' : 'Pause agent', '', _togglePause),
     ];
     return AgentPanelBody(
       sessionId: widget.sessionId,
@@ -755,6 +804,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       onTasks: () => _openTasks(ctx),
       onDesk: widget.onOpenDesk,
       onNickname: agent != null && !mc ? () => _editNickname(ctx) : null,
+      onPicture: () => _openAppearance(ctx),
       onDelete: agent != null && !mc ? () => _deleteAgent(ctx) : null,
       onHeroLongPress: () {
         Clipboard.setData(ClipboardData(text: widget.agentId));
@@ -764,7 +814,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   }
 
   Widget _hero() {
-    final agent = widget.agent;
+    final agent = _agentNow;
     final profile = (agent?.profile ?? '').trim();
     final model = _profileInfo?.model ?? '';
     final sub = _mc
@@ -785,8 +835,9 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
           padding: EdgeInsets.only(bottom: S.s16),
           child: SettingsHero(
             avatar: AgentMochi(widget.agentId, size: Grouped.avatarCharacter),
-            name: widget.name,
+            name: _nameShown,
             sub: sub,
+            onTap: () => _openAppearance(context),
             onLongPress: copyId,
           ),
         ),
@@ -830,7 +881,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final agent = widget.agent;
+    final agent = _agentNow;
     Widget root(BuildContext ctx) => _AgentPageFrame(
           // On phones the centred hero carries the name.
           title: kMobile ? '' : 'Agent',
@@ -1566,6 +1617,10 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
         title: 'Group info',
         onBack: _close,
         bottomClearance: false,
+        actions: [
+          if (!_group.isArchived)
+            MkAction('user-plus', 'Add member', _busy ? null : _pickAdd),
+        ],
         slivers: [
           SliverList(
             delegate: SliverChildListDelegate([
@@ -1614,12 +1669,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                       style: mkRowTitle(),
                     ),
                     divider: i != members.length - 1,
-                    onLeadingTap: members[i].isAgent
-                        ? () => unawaited(openPhoneAgentProfile(
-                            context, widget.client, members[i].id))
-                        : null,
-                    leadingLabel:
-                        '${_name(members[i].id, members[i].kind)} profile',
                     // Row body: the conversation with that agent.
                     onTap: members[i].isAgent
                         ? () => openAgentThread(context,
@@ -1643,12 +1692,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                         icon: 'list-checks',
                         label: 'Open threads',
                         onTap: _openThreads),
-                    if (!_group.isArchived)
-                      MkGroupRow(
-                          icon: 'user-plus',
-                          label: 'Add member',
-                          chevron: false,
-                          onTap: _busy ? null : _pickAdd),
                     MkGroupRow(
                         icon: on ? 'bell-off' : 'bell',
                         label: 'Mute notifications',
@@ -1724,7 +1767,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (!kMobile && !widget.docked && tabRoot) {
       // The hero is this page's head: the group's avatar, name and Rename.
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

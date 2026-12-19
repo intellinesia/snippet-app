@@ -557,9 +557,8 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
                 AskButton('Skip',
                     variant: AskButtonVariant.ghost,
                     onTap: interactive ? _skip : null),
-                AskButton(_sending ? 'Sending' : 'Send',
+                AskButton('Send', busy: _sending,
                     variant: AskButtonVariant.primary,
-                    busy: _sending,
                     onTap: canSend ? _send : null),
               ]
             : const [],

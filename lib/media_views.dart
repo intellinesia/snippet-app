@@ -1200,6 +1200,7 @@ class _SmoothWave extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (kMobile) return _paintQuiet(canvas, size);
     const step = 5.0;
     final samples = buffer.samples;
     if (samples.isEmpty || size.width <= 0) return;
@@ -1222,6 +1223,46 @@ class _SmoothWave extends CustomPainter {
       final half = (size.height * 0.48 * level).clamp(1.5, size.height * 0.48);
       final played = progress == null || (i / n) <= progress!;
       paint.color = played ? AppColors.accent : AppColors.fg3;
+      canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
+    }
+  }
+
+  /// Phone: a thin, muted wave. Bars are 2px every 6px at about half the
+  /// height, in fg3, fading out toward the left; while recording only the
+  /// newest bar is full ink, and in review the played part is fg1.
+  void _paintQuiet(Canvas canvas, Size size) {
+    const step = 6.0;
+    final samples = buffer.samples;
+    if (samples.isEmpty || size.width <= 0) return;
+    canvas.clipRect(Offset.zero & size);
+    final f = live ? phase.value : 1.0;
+    final eased = Curves.easeOutCubic.transform(f);
+    final count = (size.width / step).ceil() + 1;
+    final start = math.max(0, samples.length - count);
+    final n = samples.length - start;
+    final shift = live ? (1 - eased) * step : 0.0;
+    final paint = Paint()
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final mid = size.height / 2;
+    final fadeEdge = size.width * 0.35;
+    for (var i = 0; i < n; i++) {
+      final x = size.width - (n - 1 - i) * step - step / 2 + shift;
+      if (x < -step) continue;
+      var level = samples[start + i].clamp(0.0, 1.0).toDouble();
+      final newest = live && i == n - 1;
+      if (newest) level *= eased;
+      final half = math.max(1.0, size.height * 0.25 * (0.15 + 0.6 * level));
+      final Color color;
+      if (progress != null) {
+        color = (i / n) <= progress! ? AppColors.fg1 : AppColors.fg3;
+      } else if (newest) {
+        color = AppColors.fg1;
+      } else {
+        final fade = (x / fadeEdge).clamp(0.0, 1.0);
+        color = AppColors.fg3.withValues(alpha: 0.75 * fade);
+      }
+      paint.color = color;
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
   }

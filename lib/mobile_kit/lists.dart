@@ -196,7 +196,7 @@ class MkList extends StatelessWidget {
           if (i > 0) const SizedBox(height: 2),
           ClipRRect(
             borderRadius: _segment(i, children.length),
-            child: ColoredBox(color: AppColors.surface1, child: children[i]),
+            child: ColoredBox(color: mkTileFill(context), child: children[i]),
           ),
         ]
       ]),
@@ -256,7 +256,7 @@ class MkGroup extends StatelessWidget {
                 if (i > 0) const SizedBox(height: 2),
                 ClipRRect(
                   borderRadius: _segment(i, rows.length),
-                  child: ColoredBox(color: AppColors.surface1, child: rows[i]),
+                  child: ColoredBox(color: mkTileFill(context), child: rows[i]),
                 ),
               ]
             ]),
@@ -266,7 +266,7 @@ class MkGroup extends StatelessWidget {
             margin: EdgeInsets.fromLTRB(m, 8, m, 0),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-                color: AppColors.surface1,
+                color: mkTileFill(context),
                 borderRadius: BorderRadius.circular(MK.groupRadius)),
             child: Column(children: rows),
           ),

@@ -448,7 +448,10 @@ void main() {
             });
             await t.tap(find.text(allow ? 'Allow once' : 'Deny'));
             await t.pump();
-            expect(find.text(allow ? 'Allowing' : 'Denying'), findsOneWidget,
+            // The pressed button keeps its word and shows a spinner.
+            expect(find.text(allow ? 'Allowing' : 'Denying'), findsNothing,
+                reason: 'before drag');
+            expect(find.text(allow ? 'Allow once' : 'Deny'), findsOneWidget,
                 reason: 'before drag');
             // Drag from the handle area and from the body, hard and fast.
             final top =
@@ -459,7 +462,7 @@ void main() {
             await t.fling(
                 find.text('Vault approval'), const Offset(0, 600), 3000);
             await t.pumpAndSettle();
-            expect(find.text(allow ? 'Allowing' : 'Denying'), findsOneWidget);
+            expect(find.text(allow ? 'Allow once' : 'Deny'), findsOneWidget);
             gate.complete(true);
             await t.pump();
             await t.pump(const Duration(milliseconds: 300));

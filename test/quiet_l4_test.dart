@@ -55,11 +55,18 @@ void main() {
     expect(indicator.center.dx, closeTo(cell.center.dx, 0.5));
     expect(indicator.center.dy, closeTo(cell.center.dy, 0.5));
 
-    // Glyph ink inverts on the plate: dark on selected, quiet on rest.
+    // Glyph ink inverts on the plate: the band copy is quiet, and the copy
+    // drawn inside the plate is dark, so the selected glyph reads dark.
     AppIcon iconOf(String label, int i) => t.widget<AppIcon>(find.descendant(
         of: _tabSemantics(label, i, 4), matching: find.byType(AppIcon)));
-    expect(iconOf('Sessions', 2).color, AppColors.bg);
     expect(iconOf('Agents', 1).color, AppColors.fg2);
+    final inked = find.byWidgetPredicate(
+        (w) => w is AppIcon && w.color == AppColors.bg);
+    final onPlate = [
+      for (var i = 0; i < inked.evaluate().length; i++)
+        if (indicator.contains(t.getRect(inked.at(i)).center)) i,
+    ];
+    expect(onPlate, hasLength(1));
 
     // Semantics report the selected tab.
     expect(
@@ -104,7 +111,7 @@ void main() {
       body: Column(children: [
         AppIcon('search', size: 24),
         AppIcon('list-checks', size: 24),
-        AppIcon('x', size: 24),
+        AppIcon('git-commit', size: 24),
       ]),
     )));
     await t.pumpAndSettle();

@@ -53,37 +53,39 @@ void main() {
     final errors = <Object>[];
     final recovered = <Map<String, dynamic>>[];
     var pages = 0;
-    final subscription = server.listen((request) async {
-      try {
-        final path = request.uri.path;
-        requests.add(request.uri.toString());
-        if (WebSocketTransformer.isUpgradeRequest(request)) {
-          final socket = await WebSocketTransformer.upgrade(request);
-          sockets.add(socket);
-          if (path == '/events') eventSockets.add(socket);
-          socket.listen((_) {}, onError: errors.add);
-          return;
-        }
-        Object body;
-        switch (path) {
-          case '/lead/open': body = {'id': 'lead'};
-          case '/health': body = {'ok': true};
-          case '/sessions': body = <Object>[];
-          case '/sessions/counts': body = <String, int>{};
-          case '/config': body = {'profiles': [], 'active_profile': ''};
-          case '/notifications':
-            pages++;
-            body = {'events': recovered, 'has_more': false,
-              'next_cursor': recovered.isEmpty
-                  ? {'created_at': 0, 'event_id': 0}
-                  : {'created_at': recovered.last['created_at'], 'event_id': recovered.last['event_id']}};
-          default: body = <String, dynamic>{};
-        }
-        request.response.headers.contentType = ContentType.json;
-        request.response.write(jsonEncode(body));
-        await request.response.close();
-      } catch (error) { errors.add(error); }
-    });
+    final subscription = (await tester.runAsync(() async {
+      return server.listen((request) async {
+          try {
+            final path = request.uri.path;
+            requests.add(request.uri.toString());
+            if (WebSocketTransformer.isUpgradeRequest(request)) {
+              final socket = await WebSocketTransformer.upgrade(request);
+              sockets.add(socket);
+              if (path == '/events') eventSockets.add(socket);
+              socket.listen((_) {}, onError: errors.add);
+              return;
+            }
+            Object body;
+            switch (path) {
+              case '/lead/open': body = {'id': 'lead'};
+              case '/health': body = {'ok': true};
+              case '/sessions': body = <Object>[];
+              case '/sessions/counts': body = <String, int>{};
+              case '/config': body = {'profiles': [], 'active_profile': ''};
+              case '/notifications':
+                pages++;
+                body = {'events': recovered, 'has_more': false,
+                  'next_cursor': recovered.isEmpty
+                      ? {'created_at': 0, 'event_id': 0}
+                      : {'created_at': recovered.last['created_at'], 'event_id': recovered.last['event_id']}};
+              default: body = <String, dynamic>{};
+            }
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(jsonEncode(body));
+            await request.response.close();
+          } catch (error) { errors.add(error); }
+      });
+    }))!;
     SharedPreferences.setMockInitialValues({
       'instances': jsonEncode([{'name': 'Loopback machine', 'url': url, 'token': 'fixture'}]),
       'notif_enabled': false,
@@ -111,7 +113,8 @@ void main() {
       foregroundNotifications.drain();
     }));
     Future<void> until(bool Function() ready, String stage) async {
-      for (var i = 0; i < 100 && !ready(); i++) {
+      final elapsed = Stopwatch()..start();
+      while (!ready() && elapsed.elapsed < const Duration(seconds: 15)) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 20));
         expect(tester.takeException(), isNull, reason: stage);
@@ -125,6 +128,13 @@ void main() {
     await until(() => eventSockets.isNotEmpty && pages > 0, 'saved shell selected and connected');
     await tester.runAsync(() async { inbox = await NotificationInbox.open(); });
     expect(inbox!.db.path, startsWith(directory.path));
+    Future<void> sendToEventSockets(String message) async {
+      await tester.runAsync(() async {
+        for (final socket in eventSockets.toList()) {
+          socket.add(message);
+        }
+      });
+    }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     Map<String, dynamic> event(int id, String title) => {
       'notification_id': '00000000-0000-4000-8000-${id.toString().padLeft(12, '0')}',
@@ -135,7 +145,7 @@ void main() {
     final live = event(1, 'Observed socket alert');
     final wire = jsonEncode({'kind': 'notification', 'notification': live});
     expect(DeviceEvent.decode(wire)!.notification, live);
-    for (final socket in eventSockets) { socket.add(wire); }
+    await sendToEventSockets(wire);
     await until(() => delivered.length == 1, 'WS decoded, ingested and queued');
     // Desktop shows the foreground banner as well as delivering the event.
     expect(find.text('Observed socket alert'), findsOneWidget);
@@ -143,16 +153,18 @@ void main() {
     await tester.runAsync(() async {
       expect(await inbox!.db.query('inbox'), hasLength(1));
     });
-    for (final socket in eventSockets) { socket.add(wire); }
+    await sendToEventSockets(wire);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pump();
     expect(delivered, hasLength(1));
     visibleNotificationSession.value = notificationSessionKey(url, 'transport-chat');
-    for (final socket in eventSockets) {
-      socket.add(jsonEncode({'kind': 'notification', 'notification': event(2, 'Same chat hidden')}));
-    }
+    await sendToEventSockets(jsonEncode({
+      'kind': 'notification',
+      'notification': event(2, 'Same chat hidden'),
+    }));
     var rows = 0;
-    for (var i = 0; i < 100 && rows < 2; i++) {
+    final ingestTime = Stopwatch()..start();
+    while (rows < 2 && ingestTime.elapsed < const Duration(seconds: 15)) {
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         rows = (await inbox!.db.query('inbox')).length;

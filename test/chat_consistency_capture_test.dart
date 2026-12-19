@@ -44,6 +44,10 @@ class _Client extends DaemonClient {
   final _events = DeviceEventHub.local();
 
   @override
+  ImageProvider imageProvider(String path) => MemoryImage(base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII='));
+
+  @override
   DeviceEventHub get deviceEvents => _events;
 
   @override
@@ -86,14 +90,6 @@ class _Client extends DaemonClient {
     String actorKind = 'human',
     String actorId = 'local',
   }) async {}
-}
-
-Future<void> _makeAttachments() async {
-  final png = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
-  await File('/tmp/snippet-capture-attachment.png').writeAsBytes(png);
-  await File('/tmp/snippet-capture-notes.pdf')
-      .writeAsString('%PDF-1.4\n% capture fixture\n');
 }
 
 String get _long => [
@@ -244,7 +240,6 @@ void main() {
     testWidgets('agent and group chat consistency captures $suffix',
         (tester) async {
       addTearDown(tester.view.reset);
-      await tester.runAsync(_makeAttachments);
       final client = _Client(_direct, _groupEvents);
 
       await _pump(
@@ -285,7 +280,7 @@ void main() {
       );
       await tester.tap(find.text('open group info'));
       await tester.pumpAndSettle();
-      expect(find.text('Add member'), findsOneWidget);
+      expect(find.bySemanticsLabel('Add member'), findsOneWidget);
       expect(find.text('Leave group'), findsOneWidget);
       await _shot(tester, 'group-info-actions-$suffix');
       expect(tester.takeException(), isNull);

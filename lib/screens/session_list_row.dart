@@ -372,6 +372,7 @@ class SessionListRow extends StatelessWidget {
     this.leading,
     this.faceOnDesktop = false,
     this.faceWidth = 28,
+    this.metaOnDesktop = true,
     this.provider,
     this.machine,
     this.onReviewPr,
@@ -411,6 +412,10 @@ class SessionListRow extends StatelessWidget {
   /// Width of the [leading] slot on desktop: 28 for a face, narrower for a
   /// status mark that lines up with the sidebar's nav icons.
   final double faceWidth;
+
+  /// Desktop: the folder, branch and machine line under the title. The
+  /// sidebar strip turns it off so each session is one calm line.
+  final bool metaOnDesktop;
 
   /// Desktop meta line: the profile's provider and the machine it runs on.
   final String? provider;
@@ -680,8 +685,8 @@ class SessionListRow extends StatelessWidget {
           Text(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              // The reference's 14px regular title, grey until selected.
-              style: sans(13.5,
+              // Mac source-list size: 13px regular, grey until selected.
+              style: sans(13,
                   weight: selected ? FontWeight.w500 : null,
                   color: dim
                       ? AppColors.fg3
@@ -690,6 +695,7 @@ class SessionListRow extends StatelessWidget {
                           : sidebarTitleInk()));
       final machineName = (machine ?? '').trim();
       final showMeta = renameField == null &&
+          metaOnDesktop &&
           (provider != null ||
               machineName.isNotEmpty ||
               folder.isNotEmpty ||
@@ -932,7 +938,8 @@ class SessionListRow extends StatelessWidget {
                   onLongPress: onLongPress == null ? null : longPress,
                   onSecondaryTapDown: onSecondaryTapDown,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
+                    constraints:
+                        BoxConstraints(minHeight: metaOnDesktop ? 44 : 32),
                     child: Padding(
                       // 8 here + 8 list inset = the 16px sidebar edge.
                       padding: const EdgeInsets.symmetric(

@@ -89,6 +89,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
   bool _replyExpanded = false;
   String _sending = 'Sending...';
 
+  /// Which button started the send: it keeps its label and shows a spinner,
+  /// so "Approve" never turns into "Approving...".
+  String? _pressed;
+
   @override
   void initState() {
     super.initState();
@@ -110,11 +114,13 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     super.dispose();
   }
 
-  Future<void> _send(QuickAction action, String busyLabel, String done) async {
+  Future<void> _send(QuickAction action, String busyLabel, String done,
+      {String? pressed}) async {
     if (_state == _Send.sending) return;
     setState(() {
       _state = _Send.sending;
       _sending = busyLabel;
+      _pressed = pressed;
     });
     widget.onHold(true);
     final ok = await widget.send(widget.payload, action);
@@ -145,6 +151,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     required String icon,
     required VoidCallback? onTap,
     bool primary = false,
+    bool busy = false,
     double? width,
   }) {
     final fill = primary ? AppColors.fg1 : AppColors.surface3;
@@ -165,7 +172,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                AppIcon(icon, size: 16, color: fg),
+                if (busy)
+                  Spinner(size: 14, color: fg)
+                else
+                  AppIcon(icon, size: 16, color: fg),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(label,
@@ -264,7 +274,9 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     final twoLineBody = action == CardAction.reply || action == CardAction.view;
 
     Widget statusOrActions() {
-      if (busy) {
+      // A button's own spinner shows a send it started; the status line is
+      // only for a typed reply, which has no button of its own.
+      if (busy && _pressed == null) {
         return Row(children: [
           Spinner(size: 14, color: AppColors.fg2),
           const SizedBox(width: 8),
@@ -308,22 +320,26 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
           ),
         CardAction.approval => Row(children: [
             _phoneChip(
-              label: busy ? 'Approving...' : 'Approve',
+              label: 'Approve',
               icon: 'check',
               primary: true,
+              busy: busy && _pressed == 'approve',
               onTap: busy
                   ? null
                   : () => _send(const QuickApprove(via: 'notification'),
-                      'Approving...', 'Approved'),
+                      'Approving...', 'Approved',
+                      pressed: 'approve'),
             ),
             const SizedBox(width: 8),
             _phoneChip(
               label: 'Deny',
               icon: 'x',
+              busy: busy && _pressed == 'deny',
               onTap: busy
                   ? null
                   : () => _send(const QuickDeny(via: 'notification'),
-                      'Denying...', 'Denied'),
+                      'Denying...', 'Denied',
+                      pressed: 'deny'),
             ),
           ]),
         CardAction.answer => Row(children: [
@@ -332,13 +348,15 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
               _phoneChip(
                 label: choice.$1,
                 icon: 'check',
+                busy: busy && _pressed == 'answer-$i',
                 onTap: busy
                     ? null
                     : () => _send(
                         QuickAnswer(answerText(attention, choiceAnswer(choice)),
                             via: 'notification'),
                         'Sending answer...',
-                        'Sent'),
+                        'Sent',
+                        pressed: 'answer-$i'),
               ),
             ],
           ]),
@@ -509,8 +527,8 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     });
 
     Widget button(String text, VoidCallback? onTap,
-        {bool primary = false, bool quiet = false}) {
-      final disabled = onTap == null;
+        {bool primary = false, bool quiet = false, bool busy = false}) {
+      final disabled = onTap == null && !busy;
       final fill = disabled
           ? AppColors.surface3
           : primary
@@ -544,8 +562,13 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Center(
                   widthFactor: 1,
-                  child:
-                      Text(text, style: sans(12, weight: W.label, color: fg))),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (busy) ...[
+                      Spinner(size: 11, color: fg),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(text, style: sans(12, weight: W.label, color: fg)),
+                  ])),
             ),
           ),
         ),
@@ -601,18 +624,22 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     final lead = <Widget>[
       if (action == CardAction.approval) ...[
         button(
-            busy ? 'Approving...' : 'Approve',
+            'Approve',
             busy
                 ? null
                 : () => _send(const QuickApprove(via: 'notification'),
-                    'Approving...', 'Approved'),
-            primary: true),
+                    'Approving...', 'Approved',
+                    pressed: 'approve'),
+            primary: true,
+            busy: busy && _pressed == 'approve'),
         button(
             'Deny',
             busy
                 ? null
                 : () => _send(const QuickDeny(via: 'notification'),
-                    'Denying...', 'Denied')),
+                    'Denying...', 'Denied',
+                    pressed: 'deny'),
+            busy: busy && _pressed == 'deny'),
       ],
       for (final (i, c) in choices.indexed)
         button(
@@ -623,8 +650,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
                     QuickAnswer(answerText(attention, choiceAnswer(c)),
                         via: 'notification'),
                     'Sending...',
-                    'Sent'),
-            primary: i == 0),
+                    'Sent',
+                    pressed: 'answer-$i'),
+            primary: i == 0,
+            busy: busy && _pressed == 'answer-$i'),
       if (canReply && choices.isEmpty && !showField)
         button('Reply', () {
           setState(() => _replyExpanded = true);

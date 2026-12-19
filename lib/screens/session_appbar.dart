@@ -1211,7 +1211,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
           Flexible(
               child: ConstrainedBox(
                   constraints:
-                      const BoxConstraints(maxWidth: kChatMeasure + 40),
+                      BoxConstraints(maxWidth: kChatMeasure + 40),
                   child: child)),
         ])));
   }

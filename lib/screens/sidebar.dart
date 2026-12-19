@@ -41,6 +41,7 @@ import '../shell_panel.dart' show ShellPanelPurpose;
 import '../swr.dart';
 import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
 import 'mobile_home/quiet_home.dart';
+import 'agent_attention_navigation.dart';
 import 'open_threads_screen.dart';
 import '../motion_routes.dart' show AppPageRoute;
 import 'mobile_home/quiet_lists.dart';
@@ -111,7 +112,7 @@ class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
             e.agent.id: e,
         };
         bool needsYou(CoordinationAgent a) =>
-            crew[a.id]?.state == CrewState.needsYou || a.needsYou > 0;
+            crew[a.id]?.state == CrewState.needsYou || a.needsYouCount > 0;
         bool working(CoordinationAgent a) {
           return crew[a.id]?.state == CrewState.working ||
               a.tasksIn({'in_progress'}) > 0;
@@ -614,12 +615,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return homes;
   }
 
-  // Shared axis: the old page leaves in the first third while the new one
-  // slides in from the side of the picked tab and settles.
-  static const _axisOut = Interval(0.0, 0.35, curve: Easing.standardAccelerate);
+  // Fade through with a short drift: the old page is fully gone before the
+  // new one starts, so two titles or two composers never show at once, and
+  // the new page arrives from the side of the picked tab and settles.
+  static const _axisOut = Interval(0.0, 0.3, curve: Easing.standardAccelerate);
   static const _axisIn =
-      Interval(0.25, 1.0, curve: Easing.emphasizedDecelerate);
-  static const _axisShift = 36.0;
+      Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisShift = 20.0;
 
   Widget _homeLayer(
     MobileHome h, {
@@ -714,12 +716,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                 child: PhoneAgentPage(
                   agent: agent,
                   client: client,
-                  sessions: _sessions ?? const <SessionInfo>[],
                   onClose: () => widget.onAgent(null),
-                  onOpenSession: (s) =>
-                      widget.onOpenSession(s.id, s.title, s.profile),
-                  onAllSessions: () => widget.onMobileHome(MobileHome.chats),
-                  onDecide: _decideHero,
                 ),
               ),
             )
@@ -738,6 +735,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         presence: client.presence,
         onOpenGroup: (g) => openGroupThread(context, client: client, group: g),
         onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onOpenAttention: (agent, _) => unawaited(openAgentAttentionList(
+            context, client, agent,
+            sessions: list,
+            onSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+            onFallback: () => widget.onAgent(agent))),
         onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
         onSettings: _openSettings,
         onSearch: () => showEveryoneSwitcher(
@@ -854,7 +856,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         if (client == null) {
           return _mobileUnavailable('Add a machine to see its tasks.');
         }
-        return TasksPanel(key: const ValueKey('phone-tasks'), client: client);
+        return TasksPanel(
+            key: const ValueKey('phone-tasks'), client: client, tabRoot: true);
 
       case MobileHome.artifacts:
         final client = widget.client;
@@ -865,7 +868,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         return ArtifactsScreen(
             key: const ValueKey('phone-artifacts'),
             client: client,
-            onBack: () => widget.onMobileHome(MobileHome.chats));
+            tabRoot: true);
 
       case MobileHome.agents:
         final client = widget.client;
@@ -891,12 +894,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               child: PhoneAgentPage(
                 agent: agent,
                 client: client,
-                sessions: _sessions ?? const <SessionInfo>[],
                 onClose: () => widget.onAgent(null),
-                onOpenSession: (s) =>
-                    widget.onOpenSession(s.id, s.title, s.profile),
-                onAllSessions: () => widget.onMobileHome(MobileHome.chats),
-                onDecide: _decideHero,
               ),
             ),
         ]);
@@ -1227,6 +1225,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           : SessionStatusMark(sessionMarkOf(s)),
       faceOnDesktop: face,
       faceWidth: kMobile ? 28 : 17,
+      // The sidebar strip is one line per session; the page has the rest.
+      metaOnDesktop: !face,
       provider: kMobile ? null : _providerOf(s),
       machine: null,
       onTogglePin: kMobile || isDedicatedLeadSession(s.id)
