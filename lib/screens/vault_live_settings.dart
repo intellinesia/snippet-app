@@ -218,11 +218,12 @@ class _VaultLiveSettingsState extends State<VaultLiveSettings> {
               small: true,
               disabled: !complete || !_consent,
               onTap: () {
-                if (complete && _consent)
+                if (complete && _consent) {
                   widget.onSave(
                     VaultLiveScope(_provider!, _agent!, repo),
                     true,
                   );
+                }
               },
             ),
           ],

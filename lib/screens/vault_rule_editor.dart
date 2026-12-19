@@ -50,7 +50,9 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   void didUpdateWidget(covariant VaultRuleEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.client, widget.client) ||
-        oldWidget.name != widget.name) _load();
+        oldWidget.name != widget.name) {
+      _load();
+    }
   }
 
   @override
@@ -230,14 +232,16 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             mounted &&
             identical(client, widget.client) &&
             widget.isCurrent?.call() != false);
-    if (mounted && identical(client, widget.client) && _rightMachine())
+    if (mounted && identical(client, widget.client) && _rightMachine()) {
       await _load();
+    }
   }
 
   Future<void> _saveLive(VaultLiveScope? scope, bool consent) async {
     final d = _doc;
-    if (_busy || _stale || d == null || !d.liveSupported || !_rightMachine())
+    if (_busy || _stale || d == null || !d.liveSupported || !_rightMachine()) {
       return;
+    }
     final generation = _generation;
     setState(() {
       _busy = true;
@@ -256,19 +260,21 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         _live = false;
       });
     } on VaultRuleConflict {
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
         setState(() {
           _stale = true;
           _error = 'These rules changed. Reload before continuing.';
         });
+      }
     } catch (_) {
       // An interrupted response doesn't tell us whether the daemon committed.
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
         setState(() {
           _stale = true;
           _error =
               'Couldn’t confirm the change. Reload to check live approvals.';
         });
+      }
     } finally {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }

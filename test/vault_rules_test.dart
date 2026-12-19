@@ -287,58 +287,54 @@ void main() {
     }
   });
   testWidgets(
-    '340dp phone at double text scale preserves the Vault gutter and every edit action',
-    (t) async {
-      final c = _Daemon()
-        ..saved.add(
-          'Ask before publishing a production release. Read the staging status first.',
-        );
-      try {
-        await _pump(t, c, mobile: true, width: 340, textScale: 2);
-        await tap(t, 'STAGING_TOKEN');
-        final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
-        expect(group.left, closeTo(S.s16, 0.01));
-        expect(340 - group.right, closeTo(S.s16, 0.01));
-        expect(find.byType(SettingsHeader), findsOneWidget);
-        expect(find.byTooltip('Back'), findsOneWidget);
-        await tap(t, c.saved.single);
-        expect(find.byType(SettingsHeader), findsOneWidget);
-        expect(find.text('Edit rule'), findsOneWidget);
-        expect(
-          find.ancestor(
-            of: find.byType(AppField),
-            matching: find.byType(GroupedTiles),
-          ),
-          findsNothing,
-        );
-        for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
-          final f = find.text(text);
-          await t.ensureVisible(f);
-          final r = t.getRect(f);
-          expect(r.left, greaterThanOrEqualTo(S.s16));
-          expect(r.right, lessThanOrEqualTo(340 - S.s16));
-        }
-        await t.tap(find.byTooltip('Back'));
-        await t.pumpAndSettle();
-        expect(find.text('Approval rules'), findsOneWidget);
-        await tap(t, 'Preview a request');
-        expect(find.byType(SettingsHeader), findsOneWidget);
-        await tap(t, 'Run preview');
-        expect(find.text('Would ask'), findsOneWidget);
-        await t.binding.handlePopRoute();
-        await t.pumpAndSettle();
-        expect(find.text('Approval rules'), findsOneWidget);
-        await t.tap(find.byTooltip('Back'));
-        await t.pumpAndSettle();
-        expect(find.text('STAGING_TOKEN'), findsOneWidget);
-        expect(find.text('Approval rules'), findsNothing);
-        expect(t.takeException(), isNull);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-        t.view.reset();
+      '340dp phone at double text scale preserves the Vault gutter and every edit action',
+      (t) async {
+    final c = _Daemon()
+      ..saved.add(
+          'Ask before publishing a production release. Read the staging status first.');
+    try {
+      await _pump(t, c, mobile: true, width: 340, textScale: 2);
+      await tap(t, 'STAGING_TOKEN');
+      final group = t.getRect(find.byKey(const ValueKey('vault-rule-inset')));
+      expect(group.left, closeTo(S.s16, 0.01));
+      expect(340 - group.right, closeTo(S.s16, 0.01));
+      expect(find.byType(SettingsHeader), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      await tap(t, c.saved.single);
+      expect(find.byType(SettingsHeader), findsOneWidget);
+      expect(find.text('Edit rule'), findsOneWidget);
+      expect(
+        find.ancestor(
+            of: find.byType(AppField), matching: find.byType(GroupedTiles)),
+        findsNothing,
+      );
+      for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
+        final f = find.text(text);
+        await t.ensureVisible(f);
+        final r = t.getRect(f);
+        expect(r.left, greaterThanOrEqualTo(S.s16));
+        expect(r.right, lessThanOrEqualTo(340 - S.s16));
       }
-    },
-  );
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('Approval rules'), findsOneWidget);
+      await tap(t, 'Preview a request');
+      expect(find.byType(SettingsHeader), findsOneWidget);
+      await tap(t, 'Run preview');
+      expect(find.text('Would ask'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Approval rules'), findsOneWidget);
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.text('STAGING_TOKEN'), findsOneWidget);
+      expect(find.text('Approval rules'), findsNothing);
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      t.view.reset();
+    }
+  });
 
   testWidgets('old daemon keeps Vault and presents no writes or previews', (
     t,
