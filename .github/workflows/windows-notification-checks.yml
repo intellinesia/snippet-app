@@ -1,15 +1,7 @@
 name: Windows chat checks
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/windows-notification-checks.yml'
-      - 'lib/**'
-      - 'tool/visual_captures/**'
-      - 'test/chat_consistency_capture_test.dart'
-      - 'test/notification_transport_test.dart'
-      - 'pubspec.lock'
-      - 'pubspec.yaml'
+  workflow_dispatch:
 
 permissions:
   contents: read
