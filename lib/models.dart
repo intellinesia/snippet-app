@@ -2712,6 +2712,9 @@ class AmbientSettings {
   final bool conversationOpen;
   final String effectiveMode;
   final bool watcherChatContext;
+
+  /// Null when the daemon predates explicit per-Voice Jev consent.
+  final bool? watcherJevEnabled;
   final String watcher;
   final bool watcherKeySet;
   final int conversationTimeoutSecs;
@@ -2742,6 +2745,7 @@ class AmbientSettings {
       this.conversationOpen = false,
       this.effectiveMode = '',
       this.watcherChatContext = false,
+      this.watcherJevEnabled,
       this.watcher = 'classifier',
       this.watcherKeySet = false,
       this.conversationTimeoutSecs = 90,
@@ -2775,6 +2779,7 @@ class AmbientSettings {
       conversationOpen: next == 'active' ? conversationOpen : false,
       effectiveMode: next,
       watcherChatContext: watcherChatContext,
+      watcherJevEnabled: watcherJevEnabled,
       watcher: watcher,
       watcherKeySet: watcherKeySet,
       conversationTimeoutSecs: conversationTimeoutSecs,
@@ -2804,6 +2809,7 @@ class AmbientSettings {
         conversationOpen = j['conversation'] != null,
         effectiveMode = j['effective_mode'] as String? ?? '',
         watcherChatContext = j['watcher_chat_context'] == true,
+        watcherJevEnabled = j['watcher_jev_enabled'] as bool?,
         watcher = (j['watcher'] as String? ?? 'classifier') == 'jev'
             ? 'classifier'
             : (j['watcher'] as String? ?? 'classifier'),

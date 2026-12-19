@@ -103,7 +103,12 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
   }
 
   Future<void> _save(bool gemini, String value) async {
-    if (_busy || !_available || (_legacy && gemini)) return;
+    if (_busy ||
+        !_available ||
+        (_legacy && gemini) ||
+        !widget.client.canWriteClassifierKeys) {
+      return;
+    }
     final generation = _generation;
     final client = widget.client;
     _key.clear();
@@ -142,19 +147,23 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
     }
   }
 
-  Widget _provider(String name, bool configured, bool gemini) =>
-      SettingsPickerRow<void>(
-        label: name,
-        value: configured ? 'Key set' : 'No key',
-        detail: configured ? 'Replace or remove the key' : 'Add a key',
-        onTap: () {
-          _key.clear();
-          setState(() {
-            _editGemini = gemini;
-            _error = null;
-          });
-        },
-      );
+  Widget _provider(String name, bool configured, bool gemini) {
+    if (!widget.client.canWriteClassifierKeys) {
+      return SettingsRow(label: name, sub: configured ? 'Key set' : 'No key');
+    }
+    return SettingsPickerRow<void>(
+      label: name,
+      value: configured ? 'Key set' : 'No key',
+      detail: configured ? 'Replace or remove the key' : 'Add a key',
+      onTap: () {
+        _key.clear();
+        setState(() {
+          _editGemini = gemini;
+          _error = null;
+        });
+      },
+    );
+  }
 
   Widget _editor(bool gemini, bool configured) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,8 +226,9 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
             _editor(edit, edit ? _gemini : _jev)
           else
             SettingsGroup(
-              footer:
-                  'Keys aren’t shown after saving. Voice and Vault keep their own controls.',
+              footer: _legacy
+                  ? 'Keys aren’t shown after saving. On this older daemon, adding a Jev key may turn it on for Voice.'
+                  : 'Keys aren’t shown after saving. A key doesn’t enable Voice or Vault previews. Enable Vault providers on the daemon.',
               children: [
                 _provider('Jev', _jev, false),
                 if (_legacy)
@@ -227,6 +237,10 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
                 else
                   _provider('Gemini', _gemini, true),
               ],
+            ),
+          if (!widget.client.canWriteClassifierKeys)
+            const SettingsNote(
+              'Use HTTPS or a local connection to change classifier keys.',
             ),
         ],
         if (_error != null) ...[

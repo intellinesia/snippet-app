@@ -6,8 +6,11 @@ import 'package:snippet/screens/classifier_settings.dart';
 import 'package:snippet/theme.dart';
 
 class _ClassifierDaemon extends DaemonClient {
-  _ClassifierDaemon({this.legacy = false, this.failure = false})
-      : super('http://localhost:1', 'test');
+  _ClassifierDaemon({
+    this.legacy = false,
+    this.failure = false,
+    String baseUrl = 'http://localhost:1',
+  }) : super(baseUrl, 'test');
   final bool legacy, failure;
   bool geminiSet = false;
   int ambientReads = 0;
@@ -47,6 +50,48 @@ Future<void> _show(WidgetTester t, _ClassifierDaemon c) async {
 }
 
 void main() {
+  test('only HTTPS and literal loopback HTTP can carry classifier keys',
+      () async {
+    for (final url in [
+      'https://machine.example.invalid',
+      'http://localhost:9000',
+      'http://127.0.0.1:9000',
+      'http://[::1]:9000',
+    ]) {
+      expect(DaemonClient(url, 'test').canWriteClassifierKeys, isTrue,
+          reason: url);
+    }
+
+    final remote = DaemonClient('http://machine.example.invalid', 'test');
+    expect(remote.canWriteClassifierKeys, isFalse);
+    final blocked =
+        isA<StateError>().having((e) => e.message, 'reason', contains('HTTPS'));
+    await expectLater(
+        remote.saveClassifierSettings(jevApiKey: 'fake-key'), throwsA(blocked));
+    await expectLater(remote.saveClassifierSettings(geminiApiKey: 'fake-key'),
+        throwsA(blocked));
+    await expectLater(
+        remote.setAmbientSettings(typesafeKey: 'fake-key'), throwsA(blocked));
+  });
+
+  testWidgets('remote HTTP shows only key status for old and new daemons',
+      (t) async {
+    for (final legacy in [false, true]) {
+      final c = _ClassifierDaemon(
+          legacy: legacy, baseUrl: 'http://machine.example.invalid');
+      await _show(t, c);
+      expect(
+          find.text(
+              'Use HTTPS or a local connection to change classifier keys.'),
+          findsOneWidget);
+      await t.tap(find.text('Jev'));
+      await t.pumpAndSettle();
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.text('Key set'), findsOneWidget);
+      expect(c.writes, isEmpty);
+    }
+  });
+
   testWidgets('write-only key form sends only the selected classifier',
       (t) async {
     final c = _ClassifierDaemon();

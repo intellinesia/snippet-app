@@ -603,7 +603,22 @@ class _VoiceScreenState extends State<VoiceScreen> {
     );
   }
 
+  Future<void> _openClassifierSettings() async {
+    final client = widget.client;
+    await openClassifierSettings(context, client);
+    if (!mounted || client != widget.client) return;
+    try {
+      final settings = await client.getAmbientSettings();
+      if (mounted && client == widget.client && !_busy) {
+        setState(() => _ambient = settings);
+      }
+    } catch (_) {
+      // Keep the last loaded Voice settings. The settings page owns key errors.
+    }
+  }
+
   Future<void> _saveAmbient({
+    bool? watcherJevEnabled,
     int? timeout,
     List<String>? phrases,
     String? assemblyaiKey,
@@ -622,6 +637,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
     setState(() => _busy = true);
     try {
       final next = await widget.client.setAmbientSettings(
+        watcherJevEnabled: watcherJevEnabled,
         conversationTimeoutSecs: timeout,
         wakePhrases: phrases,
         assemblyaiKey: assemblyaiKey,
@@ -990,12 +1006,30 @@ class _VoiceScreenState extends State<VoiceScreen> {
         onClear: () => _deleteVoiceprint(null),
       ),
       SettingsGroup(
+        header: a.watcherJevEnabled != null ? 'Voice classifier' : null,
         children: [
+          if (a.watcherJevEnabled case final bool jevEnabled)
+            SettingsRow(
+              key: const ValueKey('voice-jev-consent'),
+              label: 'Use Jev for Voice',
+              sub: [
+                a.watcherChatContext
+                    ? 'When on, sends speech snippets and recent Lead chat to Jev for classification.'
+                    : 'When on, sends speech snippets to Jev for classification.',
+                if (!a.watcherKeySet && !jevEnabled) 'Add a Jev key first.',
+              ].join(' '),
+              trailing: SettingsSwitch(
+                value: jevEnabled,
+                onChanged: _busy || (!a.watcherKeySet && !jevEnabled)
+                    ? null
+                    : (value) => _saveAmbient(watcherJevEnabled: value),
+              ),
+            ),
           SettingsRow(
             label: 'Classifier settings',
             sub: 'Manage the Jev key for this machine.',
             chevron: true,
-            onTap: () => openClassifierSettings(context, widget.client),
+            onTap: _openClassifierSettings,
           ),
         ],
       ),

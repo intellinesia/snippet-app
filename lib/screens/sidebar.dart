@@ -1347,12 +1347,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             const SizedBox(width: 2),
             icon('artifacts', 'Artifacts', place == 'artifacts',
                 () => nav(() => openArtifactsList(context))),
-            const SizedBox(width: 2),
-            icon('settings', 'Settings', false, widget.onOpenSettings,
-                tip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,'),
           ]);
         },
       );
+
+  /// Settings holds the footer's left end on its own.
+  Widget _settingsIcon() => IconBtn('settings',
+      key: const ValueKey('sidebar-settings'),
+      size: 28,
+      iconSize: 15,
+      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
+      onTap: widget.onOpenSettings);
 
   void _toggleAgentSearch() {
     setState(() {
@@ -1653,11 +1658,12 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       // tools at the right.
       Container(
         height: 44,
-        padding: const EdgeInsets.fromLTRB(10, 0, 4, 4),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
         child: Row(children: [
-          if (hasClient) _desktopNav(),
-          const Spacer(),
+          if (hasClient) _settingsIcon(),
           if (widget.desktopFooter != null) widget.desktopFooter!,
+          const Spacer(),
+          if (hasClient) _desktopNav(),
         ]),
       ),
     ]);
