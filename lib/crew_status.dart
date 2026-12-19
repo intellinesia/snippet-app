@@ -135,15 +135,15 @@ List<CrewEntry> deriveCrew(
     final ss = (by[a.id] ?? const <SessionInfo>[]).toList()
       ..sort((x, y) => y.lastActive.compareTo(x.lastActive));
     final asking = ss
-        .where((s) => a.needsYouItems == null
+        .where((s) => a.externalAttention == null
             ? needsUserAttention(UserAttention.session(s))
-            : a.needsYouItems!.any((item) => item.sessionId == s.id))
+            : a.externalAttention!.any((item) => item.sessionId == s.id))
         .firstOrNull;
     final workingSession = ss.where((s) => s.isWorking).firstOrNull;
-    final waitingOnUser = a.needsYouItems == null &&
+    final waitingOnUser = a.externalAttention == null &&
         ((presence?.hasUserWait(a.id, ss) ?? false) ||
             _snapshotWait(a, presence));
-    final agentNeedsYou = a.needsYouItems?.isNotEmpty ??
+    final agentNeedsYou = a.externalAttention?.isNotEmpty ??
         (includeAgentNeedsYou &&
             needsUserAttention(UserAttention.agent(openCount: a.needsYou)));
     final working = workingSession != null;

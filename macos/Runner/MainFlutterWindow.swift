@@ -52,7 +52,10 @@ enum SnippetTheme {
       guard let dir = dirOpt, let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else {
         continue
       }
-      for url in items where url.pathExtension.lowercased() == "ttf" {
+      // Native views only draw in Geist and Geist Mono; registering the
+      // bundle's other ~80 faces with CoreText cost memory for nothing.
+      for url in items
+      where url.pathExtension.lowercased() == "ttf" && url.lastPathComponent.hasPrefix("Geist") {
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
       }
     }
@@ -866,8 +869,10 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 // Flutter or Silero VAD.
 
 final class MacosVoiceProcessingEngine: NSObject, FlutterStreamHandler {
-  private let engine = AVAudioEngine()
-  private let playerNode = AVAudioPlayerNode()
+  // Built on first use: most launches never speak or listen, and an
+  // engine brings Core Audio's graph into memory as soon as it exists.
+  private lazy var engine = AVAudioEngine()
+  private lazy var playerNode = AVAudioPlayerNode()
   private let ttsFormat = AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1)!
   private let lock = NSLock()
 

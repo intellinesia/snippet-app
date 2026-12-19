@@ -27,7 +27,7 @@ class _CompactingStatusState extends State<_CompactingStatus> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+    _tick = ActivityPoll(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }
@@ -140,7 +140,7 @@ class _ChurningStatusState extends State<_ChurningStatus> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+    _tick = ActivityPoll(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
     _scheduleSwap();

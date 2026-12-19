@@ -21,6 +21,7 @@ import 'session.dart';
 import '../tap_detector.dart';
 import 'lanes_phone.dart';
 import '../mobile_kit.dart' show MkPage;
+import '../app_activity.dart';
 
 /// A focused view of delegated work. The session owns the live state; this
 /// screen polls the getter so progress continues updating while it is open.
@@ -55,7 +56,7 @@ class _LanesScreenState extends State<LanesScreen> {
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+    _ticker = ActivityPoll(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final lanes = widget.liveLanes();
       if (identical(lanes, _shown) && !lanes.any((l) => l.running)) return;
@@ -1084,7 +1085,7 @@ class _LaneDetailScreenState extends State<LaneDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+    _ticker = ActivityPoll(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
   }

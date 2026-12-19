@@ -14,6 +14,7 @@ import 'file_tree_sidebar_panel.dart';
 import 'file_viewer.dart';
 import 'git.dart' show GitFileDiffView;
 import 'workspace_popovers.dart' show gitLetter, gitLetterColour;
+import '../app_activity.dart';
 
 /// Desktop workspace tab: commit controls on top, changed files or the whole
 /// tree on the left, the selected file's diff (or content) on the right.
@@ -82,7 +83,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
   void initState() {
     super.initState();
     _refresh();
-    _poll = Timer.periodic(const Duration(seconds: 6), (_) => _refresh());
+    _poll = ActivityPoll(const Duration(seconds: 6), (_) => _refresh());
   }
 
   @override

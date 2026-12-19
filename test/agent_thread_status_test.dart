@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/reply_focus.dart';
@@ -35,7 +36,7 @@ class _Client extends DaemonClient {
       : super('https://daemon.invalid', 'test-token');
 
   DirectThreadPage page;
-  final List<CoordinationAgent> agents;
+  List<CoordinationAgent> agents;
   final _events = DeviceEventHub.local();
 
   @override
@@ -107,6 +108,57 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+    testWidgets('chat question indicator updates in place on ${platform.name}',
+        (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const sameThread = {
+        'kind': 'desk_question',
+        'event_id': 'ask',
+        'thread_id': 'thread',
+      };
+      const otherThread = {
+        'kind': 'desk_question',
+        'event_id': 'other',
+        'thread_id': 'different-thread',
+      };
+      CoordinationAgent agent(List<Map<String, String>> questions) =>
+          CoordinationAgent.fromJson({
+            'id': 'growth',
+            'needs_you_items': questions,
+          });
+      final client = await _open(
+        t,
+        DirectThreadPage(events: [
+          _ev('ask', 1, 'agent', 'Which option?', extra: {'kind': 'question'}),
+          _ev('later', 2, 'agent', 'An unrelated update'),
+        ]),
+        size: platform == TargetPlatform.android
+            ? const Size(390, 844)
+            : const Size(1100, 800),
+        agents: [agent([sameThread, otherThread])],
+      );
+      final indicator = find.byKey(const ValueKey('chat-open-questions'));
+      expect(indicator, findsOneWidget);
+      expect(find.text('1 open question'), findsOneWidget);
+      expect(find.text('Needs you'), findsNothing);
+      await t.tap(indicator);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Which option?'), findsOneWidget);
+
+      client.agents = [agent([otherThread])];
+      client.deviceEvents.add({'kind': 'agent_attention'});
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 350));
+      await t.pump();
+      expect(indicator, findsNothing);
+      expect(find.text('Which option?'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   test('DirectThreadPage parses deliveries', () {
     final page = DirectThreadPage.fromJson({

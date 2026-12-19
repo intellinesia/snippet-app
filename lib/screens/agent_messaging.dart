@@ -18,6 +18,7 @@ import '../chat/choices.dart';
 import '../solar_icons.dart';
 import '../glass.dart';
 import '../api.dart';
+import '../agent_directory.dart' show watchCoordinationAgents;
 import '../open_threads/track_message.dart';
 import '../clock.dart';
 import '../chat/stage_bar.dart';
@@ -422,19 +423,21 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   bool get _showHead => kMobile || !widget.embedded;
   double get _chromeTop => _noChrome || _deskHead ? 0 : StageBar.height;
 
-  void _loadLine() {
-    widget.client.coordinationAgents().then((all) {
-      final a = all.where((x) => x.id == widget.agentId).firstOrNull;
-      if (a == null || !mounted) return;
-      final line = [
-        if (!a.available) 'Paused',
-        if (a.profile != null) a.profile!,
-      ].join(' \u00b7 ');
-      setState(() {
-        _fetchedLine = line;
-        _agent = a;
-      });
-    }).catchError((_) {});
+  late final Swr<List<CoordinationAgent>> _agentFeed;
+
+  void _syncAgent() {
+    final all = _agentFeed.data;
+    if (all == null || !mounted) return;
+    final a = all.where((x) => x.id == widget.agentId).firstOrNull;
+    if (a == null) return;
+    final line = [
+      if (!a.available) 'Paused',
+      if (a.profile != null) a.profile!,
+    ].join(' \u00b7 ');
+    setState(() {
+      _fetchedLine = line;
+      _agent = a;
+    });
   }
 
   AgentView _view = AgentView.thread;
@@ -727,7 +730,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       _inputFocus.requestFocus();
     });
     _kit.start();
-    _loadLine();
+    _agentFeed = watchCoordinationAgents(widget.client, onChange: _syncAgent);
+    _syncAgent();
     _loadUnread();
     _initialUnread = widget.initialUnread;
     _loadProviders();
@@ -858,6 +862,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _unsentSub?.cancel();
     _thread.dispose();
     _sessionsFeed.dispose();
+    _agentFeed.dispose();
     _kit.dispose();
     _attachments.dispose();
     _voice.dispose();
@@ -1937,8 +1942,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
 
-    final hugBody = !mine && kMobile
-        ? chatHugText(item is ThreadMessage && item.forwarded == null
+    // A forward's quote needs the run width, not the reply's.
+    final forwards = item is ThreadMessage && item.forwarded != null;
+    final hugBody = !mine && kMobile && !forwards
+        ? chatHugText(item is ThreadMessage
             ? item.text
             : stripHarnessEnvelopes(
                 e.payload['body'] is String ? e.payload['body'] as String : ''))
@@ -2275,7 +2282,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   /// Desktop: the agent's identity at the top of its transcript (V2/V3).
   Widget _agentHead() {
     final a = _agent;
-    final pending = a?.needsYouItems;
+    final pending = a?.externalAttention;
     bool askingForInput(SessionInfo s) =>
         pending?.any((item) => item.sessionId == s.id) ?? sessionNeedsYou(s);
     final live = [
@@ -2384,6 +2391,57 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);
 
+  List<AgentAttentionItem> get _chatQuestions =>
+      _agent?.questionsIn(_openThreadId ?? directThreadIdFor(widget.agentId))
+          .toList() ??
+      const [];
+
+  Future<void> _showChatQuestion() async {
+    final questions = _chatQuestions;
+    if (questions.isEmpty) return;
+    final item = questions.length == 1
+        ? questions.single
+        : await showAppSheet<AgentAttentionItem>(
+            context,
+            title: 'Open questions',
+            child: Builder(
+              builder: (sheet) => MkGroup(
+                flush: true,
+                children: [
+                  for (final (index, ask) in questions.indexed)
+                    MkGroupRow(
+                      label: 'Question ${index + 1}',
+                      subtitle: _events
+                          .where((e) => e.eventId == ask.eventId)
+                          .firstOrNull
+                          ?.body,
+                      onTap: () => Navigator.of(sheet).pop(ask),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (!mounted || item == null) return;
+    final id = item.eventId!;
+    bool hasTarget() => _events.any((e) => e.eventId == id);
+    // Fetch older pages only when asked; don't stretch every chat's initial load.
+    for (var n = 0; n < 20 && !hasTarget() && _hasOlder; n++) {
+      final before = _oldestLoaded;
+      await _loadOlder();
+      if (!mounted) return;
+      if (_oldestLoaded == before) break;
+    }
+    if (!_chatQuestions.any((q) => q.eventId == id)) return;
+    if (!hasTarget()) {
+      toast(context, "Can't find the original question in this chat");
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToMessage(id);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   Widget _composer() {
     final liveAsk = liveDeskAskSession(_agentSessions, widget.agentId);
     final showLiveAsk =
@@ -2425,6 +2483,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         recipient: widget.agentName,
         attentionExclude: liveAsk?.id ?? 'inbox-${widget.agentId}',
         above: [
+          if (_chatQuestions.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextAction(
+                _chatQuestions.length == 1
+                    ? '1 open question'
+                    : '${_chatQuestions.length} open questions',
+                key: const ValueKey('chat-open-questions'),
+                icon: 'chevron-up',
+                onTap: _loadingOlder ? null : _showChatQuestion,
+              ),
+            ),
           if (showLiveAsk)
             Padding(
               padding: EdgeInsets.only(bottom: S.s8),

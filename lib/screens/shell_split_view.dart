@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../memory_budget.dart' show scheduleMemoryRelief;
 import '../platform.dart';
 import '../theme.dart';
 import 'shell_models.dart';
@@ -232,6 +233,7 @@ class _ShellSplitViewState extends State<ShellSplitView>
         _builtTabs.remove(key);
       }
     });
+    scheduleMemoryRelief();
   }
 
   @override

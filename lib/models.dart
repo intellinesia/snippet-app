@@ -1413,6 +1413,10 @@ class AgentAttentionItem {
   static String? _value(Object? raw) =>
       raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
 
+  /// An ordinary desk question with an exact home in the conversation.
+  bool get chatOnly =>
+      kind == 'desk_question' && threadId != null && eventId != null;
+
   String get label => switch (kind) {
         'approval' => 'Waiting for your approval',
         'task_review' => 'Needs your review',
@@ -1444,8 +1448,16 @@ class CoordinationAgent {
 
   /// Null on older daemons, empty when nothing is actually pending.
   final List<AgentAttentionItem>? needsYouItems;
-  int get needsYouCount => needsYouItems?.length ?? needsYou;
-  AgentAttentionItem? get nextAttention => needsYouItems?.firstOrNull;
+  /// Attention shown outside chat. Non-chat asks and reviews still surface
+  /// normally, and older daemons keep their aggregate-only fallback.
+  Iterable<AgentAttentionItem>? get externalAttention =>
+      needsYouItems?.where((item) => !item.chatOnly);
+  int get needsYouCount => externalAttention?.length ?? needsYou;
+  AgentAttentionItem? get nextAttention => externalAttention?.firstOrNull;
+
+  Iterable<AgentAttentionItem> questionsIn(String threadId) =>
+      (needsYouItems ?? const <AgentAttentionItem>[])
+          .where((item) => item.chatOnly && item.threadId == threadId);
 
   /// Tracked open threads: waiting on the agent, and chased to the user.
   final int looseOpen;

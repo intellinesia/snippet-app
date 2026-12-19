@@ -33,7 +33,7 @@ AgentGroup agentGroupFor(CoordinationAgent agent, {Presence? presence}) {
       p.state == 'waiting' &&
       (p.detail.isEmpty || p.detail == 'user');
   final blocked = agent.tasksIn({'blocked', 'failed'});
-  final needsYou = agent.needsYouItems?.isNotEmpty ?? (waitingYou || blocked > 0);
+  final needsYou = agent.externalAttention?.isNotEmpty ?? (waitingYou || blocked > 0);
   if (agent.available && needsYou) {
     return AgentGroup.needsYou;
   }
@@ -90,7 +90,8 @@ String agentStatusLine(CoordinationAgent agent,
   final last = agent.lastMessage;
   var context = agentMessagePreview(agent, groupTitles: groupTitles);
   if (agent.nextAttention case final item?) return item.label;
-  if (!(last?.fromUser ?? false) && context.endsWith('?')) {
+  if (agent.needsYouItems == null &&
+      !(last?.fromUser ?? false) && context.endsWith('?')) {
     context = 'Asked: $context';
   }
   return switch (agentGroupFor(agent, presence: presence)) {

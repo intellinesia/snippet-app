@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import '../chat/ask_kit.dart';
 import '../chat/brief_disclosure.dart';
 import '../envelope.dart' show envelopeChild;
+import '../api.dart' show DaemonClient;
+import '../media_views.dart' show SentAttachmentMedia;
 import '../platform.dart';
 import '../transcript_card.dart';
 import '../theme.dart';
@@ -32,6 +34,7 @@ import 'lead/lead_state.dart'
         WorkerQuestion,
         WatchEnvelope,
         parseTaskOffer;
+import '../app_activity.dart';
 
 export '../chat/brief_disclosure.dart' show CardMarkdownBody;
 
@@ -46,6 +49,9 @@ class _ThreadCard extends StatelessWidget {
   final String? reference;
   final String? footer;
 
+  /// A relayed message's attachment, shown above the body.
+  final Widget? media;
+
   /// When the sender is an agent, its character leads the card.
   final String? agentId;
   const _ThreadCard({
@@ -59,6 +65,7 @@ class _ThreadCard extends StatelessWidget {
     this.reference,
     this.footer,
     this.agentId,
+    this.media,
   });
 
   @override
@@ -142,7 +149,7 @@ class _ThreadCard extends StatelessWidget {
         child: Container(
           width: double.infinity,
           padding: EdgeInsets.fromLTRB(
-              10, 10, 12, hasBody || foot.isNotEmpty ? 12 : 10),
+              10, 10, 12, hasBody || media != null || foot.isNotEmpty ? 12 : 10),
           decoration: BoxDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(14),
@@ -153,6 +160,11 @@ class _ThreadCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               row,
+              if (media != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
+                  child: media,
+                ),
               if (hasBody)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
@@ -178,6 +190,22 @@ class _ThreadCard extends StatelessWidget {
       : CardMarkdownBody(body: body);
 }
 
+/// A relayed message's attachments, read from its body markers, in the chat
+/// treatment; null without a client or attachments.
+Widget? _relayedMedia(DaemonClient? client, String body, {required bool mine}) {
+  if (client == null || !SentAttachmentMedia.hasAttachments(body)) return null;
+  return SentAttachmentMedia(
+    client: client,
+    text: body,
+    crossAxisAlignment:
+        mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+  );
+}
+
+/// [body] without the marker lines once [media] shows them.
+String _relayedText(String body, Widget? media) =>
+    media == null ? body : hideAttachmentMarkers(body);
+
 /// A message relayed into a session, drawn as a conversational bubble: a
 /// quiet "Message from Acra" line with its face, then the words in the same
 /// received bubble the chats use. Your own sit on the right with no label.
@@ -188,6 +216,7 @@ class _MessageBubble extends StatelessWidget {
     required this.body,
     this.agentId,
     this.note = '',
+    this.client,
   });
 
   final bool mine;
@@ -195,6 +224,7 @@ class _MessageBubble extends StatelessWidget {
   final String body;
   final String? agentId;
   final String note;
+  final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
@@ -204,6 +234,8 @@ class _MessageBubble extends StatelessWidget {
       'Message from $from',
       if (note.isNotEmpty) note,
     ].join('  \u00b7  ');
+    final media = _relayedMedia(client, body, mine: mine);
+    final text = _relayedText(body, media).trim();
     final bubble = Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
       decoration: BoxDecoration(
@@ -213,7 +245,7 @@ class _MessageBubble extends StatelessWidget {
       ),
       // Plain chat markdown, sized to the words like every other bubble.
       child: MarkdownBody(
-        data: unwrapCodedLinks(body.trim()),
+        data: unwrapCodedLinks(text),
         selectable: true,
         styleSheet: chatMarkdownStyle(context, mine: mine),
         extensionSet: chatMarkdownExtensions,
@@ -253,7 +285,11 @@ class _MessageBubble extends StatelessWidget {
                         ),
                       ]),
                     ),
-                  bubble,
+                  // Attachments sit above the words, outside the bubble.
+                  if (media != null) media,
+                  if (media != null && text.isNotEmpty)
+                    const SizedBox(height: 6),
+                  if (media == null || text.isNotEmpty) bubble,
                 ],
               ),
             ),
@@ -482,7 +518,8 @@ class BoardMessageCard extends StatelessWidget {
 }
 
 class DirectMessageCard extends StatelessWidget {
-  const DirectMessageCard({super.key, required this.message});
+  const DirectMessageCard({super.key, required this.message, this.client});
+  final DaemonClient? client;
   final DirectMessage message;
 
   @override
@@ -519,6 +556,7 @@ class DirectMessageCard extends StatelessWidget {
         from: who,
         note: note,
         body: message.body,
+        client: client,
       );
     }
     final typed = message.messageKind.replaceAll('_', ' ');
@@ -543,13 +581,15 @@ class DirectMessageCard extends StatelessWidget {
 }
 
 class GroupMessageCard extends StatelessWidget {
-  const GroupMessageCard({super.key, required this.message});
+  const GroupMessageCard({super.key, required this.message, this.client});
   final GroupMessage message;
+  final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
     final m = message;
     final group = m.title.isEmpty ? 'a group' : m.title;
+    final media = _relayedMedia(client, m.body, mine: false);
     if (m.added) {
       return _ThreadCard(
         icon: 'users',
@@ -571,7 +611,8 @@ class GroupMessageCard extends StatelessWidget {
           : (m.mentions.isNotEmpty
               ? 'Mentioned ${m.mentions.join(', ')}'
               : 'Group'),
-      body: m.body,
+      body: _relayedText(m.body, media),
+      media: media,
     );
   }
 }
@@ -840,8 +881,10 @@ class AgentMessageCard extends StatelessWidget {
     this.meName,
     this.time,
     this.at,
+    this.client,
   });
 
+  final DaemonClient? client;
   final String agentId;
   final String body;
   final bool outbound;
@@ -932,6 +975,7 @@ class AgentMessageCard extends StatelessWidget {
         body: body,
         outbound: outbound,
         time: time,
+        client: client,
       );
     });
   }
@@ -1028,7 +1072,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
   // The waiting clock reads in minutes; refresh it once a minute.
   void _syncTick() {
     if (widget.waiting && _tick == null) {
-      _tick = Timer.periodic(
+      _tick = ActivityPoll(
           const Duration(minutes: 1), (_) => mounted ? setState(() {}) : null);
     } else if (!widget.waiting) {
       _tick?.cancel();
@@ -1498,16 +1542,20 @@ class _AgentBubble extends StatelessWidget {
       required this.label,
       required this.body,
       required this.outbound,
-      this.time});
+      this.time,
+      this.client});
 
   final String id;
   final String label;
   final String body;
   final bool outbound;
   final String? time;
+  final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
+    final media = _relayedMedia(client, body, mine: outbound);
+    final text = _relayedText(body, media).trim();
     if (!kMobile) {
       return Container(
         width: double.infinity,
@@ -1576,7 +1624,19 @@ class _AgentBubble extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-              child: CardMarkdownBody(body: body),
+              child: media == null
+                  ? CardMarkdownBody(body: body)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        media,
+                        if (text.isNotEmpty) ...[
+                          SizedBox(height: S.s6),
+                          CardMarkdownBody(body: text),
+                        ],
+                      ],
+                    ),
             ),
           ],
         ),
@@ -1594,7 +1654,7 @@ class _AgentBubble extends StatelessWidget {
         color: outbound ? AppColors.accentBg : AppColors.surface2,
         borderRadius: radius,
       ),
-      child: CardMarkdownBody(body: body),
+      child: CardMarkdownBody(body: text),
     );
     final col = Column(
       crossAxisAlignment:
@@ -1605,7 +1665,9 @@ class _AgentBubble extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s2),
           child: Text(label, style: sans(12, color: AppColors.fg3)),
         ),
-        bubble,
+        if (media != null) media,
+        if (media != null && text.isNotEmpty) SizedBox(height: S.s6),
+        if (media == null || text.isNotEmpty) bubble,
       ],
     );
     return Padding(

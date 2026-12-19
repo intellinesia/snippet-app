@@ -1131,7 +1131,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         listenable: presence,
         builder: (_, __) {
           final p = presence.presenceForAgentId(a.id);
-          final pending = a.needsYouItems;
+          final pending = a.externalAttention;
           final waiting = pending != null
               ? pending.isNotEmpty
               : p != null && PresenceStore.chatWord(p) == 'waiting on you';

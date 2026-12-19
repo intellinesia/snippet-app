@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:ffi' as ffi;
+import 'dart:io' show Platform;
+
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 
@@ -29,4 +33,49 @@ void trimMemoryForLifecycle(AppLifecycleState state,
   final c = cache ?? PaintingBinding.instance.imageCache;
   c.clear();
   c.clearLiveImages();
+  // The decoded pixels are released over the next frames; give the allocator
+  // back what they freed once that has happened.
+  scheduleMemoryRelief();
+}
+
+Timer? _reliefTimer;
+
+/// Returns freed heap pages to the system a few seconds from now, once.
+/// Repeated calls inside that window share one relief.
+void scheduleMemoryRelief({Duration after = const Duration(seconds: 3)}) {
+  if (kMobile || _reliefTimer?.isActive == true) return;
+  _reliefTimer = Timer(after, releaseFreedMemory);
+}
+
+typedef _ZoneReliefC = ffi.Size Function(ffi.Pointer<ffi.Void>, ffi.Size);
+typedef _ZoneRelief = int Function(ffi.Pointer<ffi.Void>, int);
+typedef _TrimC = ffi.Int32 Function(ffi.Size);
+typedef _Trim = int Function(int);
+
+_ZoneRelief? _zoneRelief;
+_Trim? _trim;
+bool _reliefLooked = false;
+
+/// Asks the C allocator to hand freed pages back to the system: what the app
+/// let go of stops counting toward its memory in Activity Monitor or `top`.
+/// macOS: `malloc_zone_pressure_relief`; Linux: `malloc_trim`. A no-op
+/// elsewhere or when the call is missing. Returns bytes released where the
+/// platform reports it, else 0.
+int releaseFreedMemory() {
+  if (kMobile) return 0;
+  try {
+    if (!_reliefLooked) {
+      _reliefLooked = true;
+      final lib = ffi.DynamicLibrary.process();
+      if (Platform.isMacOS && lib.providesSymbol('malloc_zone_pressure_relief')) {
+        _zoneRelief = lib.lookupFunction<_ZoneReliefC, _ZoneRelief>(
+            'malloc_zone_pressure_relief');
+      } else if (Platform.isLinux && lib.providesSymbol('malloc_trim')) {
+        _trim = lib.lookupFunction<_TrimC, _Trim>('malloc_trim');
+      }
+    }
+    if (_zoneRelief != null) return _zoneRelief!(ffi.nullptr, 0);
+    _trim?.call(0);
+  } catch (_) {}
+  return 0;
 }

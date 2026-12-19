@@ -5,6 +5,7 @@ import '../mobile_kit.dart';
 import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
+import 'agent_cluster.dart';
 import 'chat_style.dart';
 import 'stage_header.dart';
 
@@ -84,19 +85,10 @@ class StageBar extends StatelessWidget {
     final face = android ? 36.0 : 32.0;
     final avatar = hideAvatar || members.isEmpty
         ? null
+        // A group wears the same mark as its home row: no plate behind it.
         : members.length > 1
-            ? Container(
-                width: face,
-                height: face,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                    color: AppColors.surface2,
-                    borderRadius: BorderRadius.circular(face * 0.28)),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(face * 0.22),
-                  child: AgentMochi(members.first.agentId, size: face - 4),
-                ),
-              )
+            ? AgentCluster(
+                ids: [for (final m in members) m.agentId], size: face)
             : ClipRRect(
                 borderRadius: BorderRadius.circular(face / 2),
                 child: AgentMochi(members.first.agentId, size: face));

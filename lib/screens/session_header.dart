@@ -6,6 +6,7 @@ import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../tap_detector.dart';
+import '../app_activity.dart';
 
 /// Desktop chat header: orb, title, status pill and a quiet agent line, with
 /// the session actions at the right while the panel is hidden or folded.
@@ -108,7 +109,7 @@ class SessionStatusPillState extends State<SessionStatusPill> {
 
   void _sync() {
     if (_running && widget.startedAt != null) {
-      _tick ??= Timer.periodic(
+      _tick ??= ActivityPoll(
           const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
     } else {
       _tick?.cancel();

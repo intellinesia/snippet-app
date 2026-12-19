@@ -306,7 +306,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     // no card for them, so they take a row in Needs you. An agent with a
     // card is not listed twice.
     final evidenceCounts = {
-      for (final agent in w.agents) agent.id: agent.needsYouItems?.length,
+      for (final agent in w.agents) agent.id: agent.externalAttention?.length,
     };
     final carded = {
       for (final ask in asks)

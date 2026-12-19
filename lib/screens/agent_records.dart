@@ -22,6 +22,8 @@ import '../mochi.dart' show AgentMochi;
 import '../settings_form.dart';
 import 'list_search_field.dart';
 import 'memory_screen.dart';
+import 'open_threads_screen.dart'
+    show openThreadsActiveCount, openThreadsTitle;
 import 'mobile_chrome.dart';
 import 'session.dart';
 import 'session_coordination_cards.dart';
@@ -303,9 +305,16 @@ class AgentActionsState extends State<AgentActions> {
   int? _unread;
   int? _memoryEntries;
 
+  /// Rows the agent's Follow-ups list shows; the directory tally can count
+  /// threads that list hides.
+  int? _followUps;
+
   @override
   void initState() {
     super.initState();
+    openThreadsActiveCount(widget.client, owner: widget.agentId).then((n) {
+      if (mounted) setState(() => _followUps = n);
+    }).catchError((_) {});
     widget.client.coordinationAgents().then((all) {
       if (!mounted) return;
       setState(
@@ -466,9 +475,13 @@ class AgentActionsState extends State<AgentActions> {
 
   /// "3 open" for the agent's tracked threads; null when there are none.
   String? _loose(CoordinationAgent? a) {
-    final n = (a?.looseOpen ?? 0) + (a?.looseAsked ?? 0);
+    final n = _followUps ?? (a?.looseOpen ?? 0) + (a?.looseAsked ?? 0);
     return n == 0 ? null : '$n open';
   }
+
+  /// The phone names the list as its own screen does.
+  static String get _threadsLabel =>
+      kMobile ? openThreadsTitle : 'Open threads';
 
   Widget _pageBuild() {
     final client = widget.client;
@@ -575,7 +588,7 @@ class AgentActionsState extends State<AgentActions> {
                     ? (tiles[3] as _WorkTile).onTap()
                     : null),
           setting('wakes', 'repeat', 'Wakes and reporting'),
-          setting('threads', 'list-checks', 'Open threads',
+          setting('threads', 'list-checks', _threadsLabel,
               value: _loose(agent)),
           setting('reach', 'bell', 'How it reaches you'),
           setting('model', 'cpu', 'Models and context',
@@ -618,7 +631,7 @@ class AgentActionsState extends State<AgentActions> {
     final inShell = widget.onAction != null;
     final wakes = _setting('wakes', 'repeat', 'Wakes and reporting',
         'When it wakes and who it tells');
-    final threads = _setting('threads', 'list-checks', 'Open threads',
+    final threads = _setting('threads', 'list-checks', _threadsLabel,
         _loose(_agent) ?? 'What you left open with it');
     final reach = _setting('reach', 'bell', 'How it reaches you',
         'Notifications and where each kind goes');
