@@ -905,20 +905,28 @@ Future<T?> showAnchoredPanel<T>(
                       ),
                     ),
                   )
-                : Material(
-                    color: AppColors.surface2,
-                    elevation: 10,
-                    shadowColor: Colors.black.withValues(alpha: 0.5),
-                    shape: RoundedRectangleBorder(
+                // The same soft lift and quiet edge as the app's menus, not a
+                // Material elevation, whose dark shadow reads as a halo.
+                : DecoratedBox(
+                    decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(R.of(12)),
-                      side: BorderSide(color: borderColor ?? AppColors.line),
+                      boxShadow: overlayShadow,
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: room),
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.all(S.s8),
-                        child: child,
+                    child: Material(
+                      color: AppColors.surface2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(R.of(12)),
+                        side: BorderSide(
+                            color: borderColor ?? AppColors.panelOutline,
+                            width: AppColors.hairline),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: room),
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.all(S.s8),
+                          child: child,
+                        ),
                       ),
                     ),
                   ),
