@@ -19,6 +19,8 @@ final _attach =
 final _attachCut = RegExp(r'\[attached (image|file)\b[^\]]*$');
 final _transcript = RegExp(r'\[Audio transcript for [^\]\r\n]+\]\r?\n?');
 final _noTranscript = RegExp(r'\[Audio transcription unavailable:[^\]]*\]');
+// A transcript marker cut off by a preview limit: `[Audio transcript for /ho`.
+final _transcriptCut = RegExp(r'\[Audio transcri[^\]]*$');
 final _audioExt = RegExp(r'\.(m4a|mp3|wav|ogg|oga|opus|aac|flac|amr|3gp)$',
     caseSensitive: false);
 
@@ -55,7 +57,8 @@ String describeAttachments(String raw,
       files.add('');
     }
   }
-  final hasTranscript = _transcript.hasMatch(raw);
+  final hasTranscript =
+      _transcript.hasMatch(raw) || _transcriptCut.hasMatch(raw);
   if (voice + filesWithAudio == 0 && (hasTranscript || _noTranscript.hasMatch(raw))) {
     filesWithAudio = 1;
   }
@@ -63,6 +66,7 @@ String describeAttachments(String raw,
       .replaceAll(_attach, '')
       .replaceAll(_attachCut, '')
       .replaceAll(_transcript, '')
+      .replaceAll(_transcriptCut, '')
       .replaceAll(_noTranscript, '')
       .trim();
   final parts = [
