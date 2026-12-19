@@ -60,7 +60,7 @@ Widget _coreScene() => SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              UnreadDivider(count: 3, onJump: () {}),
+              const UnreadDivider(count: 3),
               const SizedBox(height: 10),
               SoftLane(
                 agentId: 'rook',

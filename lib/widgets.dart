@@ -850,6 +850,10 @@ class Btn extends StatelessWidget {
   final String? icon;
   final String? iconRight;
   final VoidCallback? onTap;
+
+  /// Working: the label stays as it is and a small spinner takes the icon's
+  /// place, so the button never swaps to "Saving…"; taps wait until done.
+  final bool busy;
   const Btn(
     this.label, {
     super.key,
@@ -860,12 +864,14 @@ class Btn extends StatelessWidget {
     this.icon,
     this.iconRight,
     this.onTap,
+    this.busy = false,
   });
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
-    final (Color bg, Color fg, Color? bd) = disabled
+    // Busy keeps the button's own colours: it is working, not unavailable.
+    final (Color bg, Color fg, Color? bd) = disabled && !busy
         ? switch (variant) {
             BtnVariant.outline => (
               Colors.transparent,
@@ -914,7 +920,10 @@ class Btn extends StatelessWidget {
       mainAxisSize: full ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[
+        if (busy) ...[
+          Spinner(size: small ? 12 : 14, color: fg),
+          SizedBox(width: S.s8),
+        ] else if (icon != null) ...[
           AppIcon(icon!, size: small ? 15 : 17, color: fg),
           SizedBox(width: S.s8),
         ],
@@ -932,7 +941,7 @@ class Btn extends StatelessWidget {
         ],
       ],
     );
-    final enabled = !disabled && onTap != null;
+    final enabled = !disabled && !busy && onTap != null;
     void tap() {
       tapHaptic();
       onTap!();
@@ -970,14 +979,38 @@ class Btn extends StatelessWidget {
       enabled: enabled,
       child: targetPad == 0
           ? face
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled ? tap : null,
-              child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: targetPad),
-                  child: face),
+          // One labelled node at the full target, not a face inside a hit box.
+          : MergeSemantics(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: enabled ? tap : null,
+                child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: targetPad),
+                    child: face),
+              ),
             ),
     );
+  }
+}
+
+/// A button's words while it works: the label stays exactly as it is and a
+/// small spinner sits before it, never a swap to "Saving..." or "Approving".
+class BusyLabel extends StatelessWidget {
+  const BusyLabel(this.label, {super.key, required this.busy, this.style});
+  final String label;
+  final bool busy;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, maxLines: 1, style: style);
+    if (!busy) return text;
+    final size = ((style?.fontSize ?? 13) * 0.9).clamp(10.0, 16.0);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Spinner(size: size, color: style?.color ?? AppColors.fg2),
+      const SizedBox(width: 6),
+      Flexible(child: text),
+    ]);
   }
 }
 
@@ -1693,12 +1726,14 @@ class IconBtn extends StatelessWidget {
           ? face
           : GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: tap,
+              onTap: onTap == null ? null : tap,
               child: SizedBox(
                   width: rawBox, height: rawBox, child: Center(child: face)),
             ),
     );
-    return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
+    // One node for screen readers: the tooltip's label at the full target.
+    return MergeSemantics(
+        child: tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn);
   }
 }
 

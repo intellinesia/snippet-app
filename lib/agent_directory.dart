@@ -17,9 +17,8 @@ const coordinationAgentsSwrKey = 'coordination-agents';
 ///
 /// SWR already refreshes on cold start, app resume and socket reconnect. Agent
 /// build completion is asynchronous, so creation flows additionally use
-/// [awaitAgentBuild] below; ordinary coordination traffic must not refetch the
-/// whole directory. Open-thread mutations do, because they change the counts
-/// the home and agent badges render.
+/// [awaitAgentBuild] below. Revalidate pending evidence for follow-ups, asks
+/// and review transitions, not ephemeral typing or tool presence frames.
 Swr<List<CoordinationAgent>> watchCoordinationAgents(
   DaemonClient client, {
   VoidCallback? onChange,
@@ -28,12 +27,38 @@ Swr<List<CoordinationAgent>> watchCoordinationAgents(
       client: client,
       key: coordinationAgentsSwrKey,
       fetch: client.coordinationAgents,
-      revalidateOn: (event) => event['kind'] == 'open_thread',
+      revalidateOn: _attentionChanged,
       // Resume must never be skipped: closing and reopening the app is the
       // recovery path for an agent that finished building while it was away.
       dedupe: Duration.zero,
       onChange: onChange,
     );
+
+bool _attentionChanged(Map<String, dynamic> frame) {
+  final kind = frame['kind'];
+  if (const {'open_thread', 'agent_attention', 'waiting', 'running',
+    'idle', 'done', 'error'}.contains(kind)) {
+    return true;
+  }
+  if (kind != 'coordination_event') return false;
+  final event = frame['event'];
+  if (event is! Map) return false;
+  final type = event['event_type'];
+  if (const {'task.in_review', 'task.reported', 'task.verdict',
+    'task.report_superseded', 'task.state_updated', 'task.updated'
+  }.contains(type)) {
+    return true;
+  }
+  final payload = event['payload'];
+  if (payload is! Map) return false;
+  // A question, answer, or reaction can open or clear a pending desk ask.
+  if (type == 'direct_message.sent' || type == 'group.message') {
+    return event['actor_kind'] == 'human' ||
+        payload.containsKey('question') ||
+        payload.containsKey('open_ask') || payload['kind'] == 'question';
+  }
+  return false;
+}
 
 /// Force the shared directory to revalidate now.
 Future<void> refreshCoordinationAgents(DaemonClient client) => client.swr

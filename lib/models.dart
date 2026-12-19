@@ -1397,6 +1397,31 @@ String agentIdTitle(String id) => id
 int _looseCount(Object? m, String k) =>
     m is Map && m[k] is num ? (m[k] as num).toInt() : 0;
 
+/// Server-owned evidence that a specific action needs the person.
+class AgentAttentionItem {
+  AgentAttentionItem.fromJson(Map data)
+      : kind = _value(data['kind']) ?? '',
+        sessionId = _value(data['session_id']),
+        taskId = _value(data['task_id']),
+        looseEndId = _value(data['loose_end_id']),
+        eventId = _value(data['event_id']),
+        threadId = _value(data['thread_id']);
+
+  final String kind;
+  final String? sessionId, taskId, looseEndId, eventId, threadId;
+
+  static String? _value(Object? raw) =>
+      raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
+
+  String get label => switch (kind) {
+        'approval' => 'Waiting for your approval',
+        'task_review' => 'Needs your review',
+        'desk_question' || 'session_question' => 'Asked you a question',
+        'loose_end' => 'Follow-up needs an answer',
+        _ => 'Needs you',
+      };
+}
+
 /// A specialized worker identity in the SQLite coordination directory.
 class CoordinationAgent {
   final String id;
@@ -1416,6 +1441,11 @@ class CoordinationAgent {
 
   /// Open questions plus tasks awaiting the user's verdict; 0 when absent.
   final int needsYou;
+
+  /// Null on older daemons, empty when nothing is actually pending.
+  final List<AgentAttentionItem>? needsYouItems;
+  int get needsYouCount => needsYouItems?.length ?? needsYou;
+  AgentAttentionItem? get nextAttention => needsYouItems?.firstOrNull;
 
   /// Tracked open threads: waiting on the agent, and chased to the user.
   final int looseOpen;
@@ -1506,6 +1536,12 @@ class CoordinationAgent {
         lastMessage = AgentLastMessage.tryParse(j['last_message']),
         presence = AgentPresence.tryParse(j['presence']),
         needsYou = (j['needs_you'] as num?)?.toInt() ?? 0,
+        needsYouItems = j['needs_you_items'] is List
+            ? [
+                for (final item in (j['needs_you_items'] as List).whereType<Map>())
+                  AgentAttentionItem.fromJson(item),
+              ]
+            : null,
         looseOpen = _looseCount(j['loose_ends'], 'open'),
         looseAsked = _looseCount(j['loose_ends'], 'asked'),
         taskCounts = j['task_counts'] is Map

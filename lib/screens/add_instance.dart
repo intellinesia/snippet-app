@@ -245,7 +245,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                           child: Text('The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
-                        Btn(_busy ? 'Connecting…' : 'Connect',
+                        Btn('Connect', busy: _busy,
                             small: true,
                             disabled: !canConnect,
                             onTap: canConnect ? () => _connect(_paste.text) : null),
@@ -547,7 +547,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
           Text(_error!, style: sans(13, color: AppColors.danger)),
         ],
         const Spacer(),
-        MkBigButton(_busy ? 'Connecting' : 'Connect',
+        MkBigButton('Connect', busy: _busy,
             onTap: empty || _busy ? null : () => _connect(_paste.text)),
       ]),
     );

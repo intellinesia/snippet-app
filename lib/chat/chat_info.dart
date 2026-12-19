@@ -1617,6 +1617,10 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
         title: 'Group info',
         onBack: _close,
         bottomClearance: false,
+        actions: [
+          if (!_group.isArchived)
+            MkAction('user-plus', 'Add member', _busy ? null : _pickAdd),
+        ],
         slivers: [
           SliverList(
             delegate: SliverChildListDelegate([
@@ -1688,12 +1692,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                         icon: 'list-checks',
                         label: 'Open threads',
                         onTap: _openThreads),
-                    if (!_group.isArchived)
-                      MkGroupRow(
-                          icon: 'user-plus',
-                          label: 'Add member',
-                          chevron: false,
-                          onTap: _busy ? null : _pickAdd),
                     MkGroupRow(
                         icon: on ? 'bell-off' : 'bell',
                         label: 'Mute notifications',
@@ -1769,7 +1767,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (!kMobile && !widget.docked && tabRoot) {
       // The hero is this page's head: the group's avatar, name and Rename.
       return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

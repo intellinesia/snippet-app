@@ -110,9 +110,8 @@ class _LimitCardState extends State<LimitCard> {
                     : (one
                         ? () => _act('switch', profile: widget.options.first)
                         : _pickProfile)),
-          AskButton(_busy == 'wait' ? 'Waiting' : 'Wait for reset',
+          AskButton('Wait for reset', busy: _busy == 'wait',
               variant: AskButtonVariant.ghost,
-              busy: _busy == 'wait',
               onTap: busy ? null : () => _act('wait')),
         ],
       );
@@ -135,8 +134,7 @@ class _LimitCardState extends State<LimitCard> {
                   : (one
                       ? () => _act('switch', profile: widget.options.first)
                       : _pickProfile)),
-        StateCardAction(_busy == 'wait' ? 'Waiting' : 'Wait for reset',
-            busy: _busy == 'wait', onTap: busy ? null : () => _act('wait')),
+        StateCardAction('Wait for reset', busy: _busy == 'wait', onTap: busy ? null : () => _act('wait')),
       ],
     );
   }

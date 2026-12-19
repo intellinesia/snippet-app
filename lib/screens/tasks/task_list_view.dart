@@ -110,8 +110,11 @@ class _TaskListViewState extends State<TaskListView> {
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
-                value: s, label: s.label, selected: s == current,
-                enabled: s != TaskStatus.done || !tasks.any((t) => t.hasChecklist)),
+                value: s,
+                label: s.label,
+                selected: s == current,
+                enabled:
+                    s != TaskStatus.done || !tasks.any((t) => t.hasChecklist)),
         ]);
     if (picked == null || !mounted) return;
     try {
@@ -238,16 +241,7 @@ class _TaskListViewState extends State<TaskListView> {
     }
     final k = e.logicalKey;
     final list = _ordered;
-    void move(int d) {
-      final cur = list.indexWhere((t) => t.id == _selected);
-      final next = moveSelection(cur, d, list.length);
-      if (next >= 0) {
-        setState(() {
-          _selected = list[next].id;
-          _creating = false;
-        });
-      }
-    }
+    void move(int d) => _step(d);
 
     if (k == LogicalKeyboardKey.keyJ || k == LogicalKeyboardKey.arrowDown) {
       move(1);
@@ -356,6 +350,21 @@ class _TaskListViewState extends State<TaskListView> {
                                           color: taskTitleInk)),
                                 ]),
                               ),
+                              Expanded(child: _pane()),
+                            ]);
+                      }
+                      // With a task open on a wide window the page gets the
+                      // room and the list narrows to a column beside it.
+                      if (_selected != null &&
+                          !_creating &&
+                          c.maxWidth >= 1000) {
+                        return Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(width: 420, child: _list(groups)),
+                              Container(
+                                  width: AppColors.hairline,
+                                  color: AppColors.paneLine),
                               Expanded(child: _pane()),
                             ]);
                       }
@@ -559,8 +568,25 @@ class _TaskListViewState extends State<TaskListView> {
                     color: AppColors.paneLine, width: AppColors.hairline))),
         child: Text(
             'J / K move   Enter open   X select   S status   A assign   C new   / search',
+            maxLines: 1,
+            overflow: TextOverflow.fade,
+            softWrap: false,
             style: sans(11.5, color: AppColors.fg3)),
       );
+
+  /// Moves the open task up or down the list, as J and K and the pane's
+  /// previous and next arrows do.
+  void _step(int d) {
+    final list = _ordered;
+    final cur = list.indexWhere((t) => t.id == _selected);
+    final next = moveSelection(cur, d, list.length);
+    if (next >= 0) {
+      setState(() {
+        _selected = list[next].id;
+        _creating = false;
+      });
+    }
+  }
 
   Widget _pane() {
     if (_creating) {
@@ -587,11 +613,15 @@ class _TaskListViewState extends State<TaskListView> {
     }
     final id = _selected;
     if (id == null) return const TaskEmptyNote(title: 'Select a task');
+    final list = _ordered;
+    final at = list.indexWhere((t) => t.id == id);
     return TaskDetailScreen(
       key: ValueKey('pane-task-$id'),
       client: widget.client,
       taskId: id,
       pane: true,
+      position: at < 0 ? null : (at + 1, list.length),
+      onStep: at < 0 ? null : _step,
     );
   }
 }

@@ -15,6 +15,7 @@ import 'android_reconciliation.dart';
 import 'platform.dart';
 import 'clock.dart';
 import 'screens/adaptive_home.dart';
+import 'desk_prefs.dart';
 import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -59,6 +60,7 @@ void main() async {
     await ThemeManager.instance.init();
   } catch (_) {}
   await TextSize.instance.load();
+  await DeskPrefs.instance.load();
   try {
     await ClockFormat.instance.sync();
   } catch (_) {}
@@ -180,8 +182,9 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
           child: NotificationPopovers(
             navigatorKey: navigatorKey,
             child: TextSizeScope(
-                child:
-                    AmbientEdgeGlow(child: child ?? const SizedBox.shrink())),
+                child: DeskPrefsScope(
+                    child: AmbientEdgeGlow(
+                        child: child ?? const SizedBox.shrink()))),
           ),
         ),
       ),

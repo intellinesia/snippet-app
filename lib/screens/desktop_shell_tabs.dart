@@ -632,7 +632,52 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     return r;
   }
 
+  /// The sidebar place a tab shows (Sessions, Tasks or Artifacts), or null.
+  String? _placeOf(_ShellTab t) {
+    if (t.isBoard) return 'tasks';
+    return switch (t.readout?.request?.purpose) {
+      ShellPanelPurpose.sessions => 'sessions',
+      ShellPanelPurpose.artifacts => 'artifacts',
+      _ => null,
+    };
+  }
+
+  /// Desktop: the sidebar's places share one tab. Opening one takes the slot
+  /// of another that is open, so clicking Sessions, then Tasks, then
+  /// Artifacts leaves one tab, not three.
+  int _placeSlot(_ShellTab tab) {
+    if (kMobile || _newTabIntent) return -1;
+    final place = _placeOf(tab);
+    if (place == null) return -1;
+    return _tabs.indexWhere((t) {
+      final p = _placeOf(t);
+      return p != null && p != place && t.instanceUrl == tab.instanceUrl;
+    });
+  }
+
   void _openMainTab(_ShellTab? tab, int existing) {
+    if (tab != null && existing < 0) {
+      final slot = _placeSlot(tab);
+      if (slot >= 0) {
+        _setState(() {
+          final old = _tabs[slot];
+          old.readout?.request?.complete();
+          tab.pane = _Pane.left;
+          _tabs[slot] = tab;
+          _activeIndex = slot;
+          _activePane = _Pane.left;
+          for (final p in _Pane.values) {
+            if (_activeKey[p] == old.key) _activeKey.remove(p);
+            if (_groupRootKey[p] == old.key) _groupRootKey.remove(p);
+          }
+          _groupRootKey[_Pane.left] = tab.key;
+          _activeKey[_Pane.left] = tab.key;
+        });
+        _persistTabs();
+        _syncPage();
+        return;
+      }
+    }
     if (_newTabIntent) {
       // Middle or Cmd/Ctrl click opens beside, without taking focus.
       if (existing < 0) {
@@ -932,9 +977,12 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   /// Sessions on Needs you, with any direct agent asks marked in the
   /// sidebar's agent list.
   void _openNeedsYou() {
+    final directory = {for (final a in _coordinationAgents) a.id: a};
     final sessions = [
       for (final s in _sessions ?? const <SessionInfo>[])
-        if (sessionNeedsYou(s)) s
+        if (directory[crewOwner(s)]?.needsYouItems == null &&
+            sessionNeedsYou(s))
+          s
     ];
     final owners = {
       for (final s in sessions)
@@ -942,14 +990,23 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     };
     final asks = [
       for (final a in _coordinationAgents)
-        if (a.needsYou > 0 && !owners.contains(a.id)) a
+        if (a.needsYouCount > 0 && !owners.contains(a.id)) a
     ];
     if (sessions.length + asks.length == 1) {
       if (sessions.isNotEmpty) {
         final s = sessions.first;
         _openSession(s.id, s.title, s.profile);
       } else {
-        _openRightAgent(asks.first);
+        final agent = asks.first;
+        final client = _client;
+        if (client != null && agent.nextAttention != null) {
+          unawaited(openAgentAttentionList(context, client, agent,
+              sessions: _sessions ?? const [],
+              onSession: (s) => _openSession(s.id, s.title, s.profile),
+              onFallback: () => _openRightAgent(agent)));
+        } else {
+          _openRightAgent(agent);
+        }
       }
       return;
     }

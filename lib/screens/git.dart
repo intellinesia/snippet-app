@@ -360,10 +360,9 @@ class _GitScreenState extends State<GitScreen> {
                   title: 'Not a Git repository',
                   body:
                       'Initialize Git here to track changes, branches and pull requests.',
-                  action: Btn(_initing ? 'Initializing…' : 'Initialize Git',
+                  action: Btn('Initialize Git', busy: _initing,
                       small: true,
                       icon: 'git-branch',
-                      disabled: _initing,
                       onTap: _initRepo),
                 ),
         )
@@ -410,7 +409,7 @@ class _GitScreenState extends State<GitScreen> {
                 title: 'Not a Git repository',
                 body:
                     'Initialise Git here to track changes, branches and pull requests.',
-                action: MkPill(_initing ? 'Initialising…' : 'Initialise Git',
+                action: MkPill('Initialise Git', busy: _initing,
                     icon: 'git-branch', onTap: _initing ? null : _initRepo),
               ),
       ));

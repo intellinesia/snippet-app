@@ -32,6 +32,52 @@ CoordinationAgent a(String id, {Map<String, dynamic>? presence}) =>
 
 void main() {
   presenceCases();
+  test('newer idle clears only that session’s cached wait', () {
+    final store = PresenceStore(null, () => DateTime.utc(2026, 12, 19));
+    addTearDown(store.dispose);
+    final agent = a('a', presence: {
+      'state': 'waiting',
+      'session': 'desk-a',
+      'since': DateTime.fromMillisecondsSinceEpoch(1000 * 1000, isUtc: true)
+          .toIso8601String(),
+    });
+    CrewState read() => deriveCrew([agent], const [], presence: store).single.state;
+    void frame(String session, String state, int since) => store.handle({
+          'kind': 'agent_presence',
+          'agent': 'a',
+          'session': session,
+          'state': state,
+          'since': since,
+        });
+    frame('desk-a', 'idle', 1001);
+    expect(read(), CrewState.standingBy);
+    frame('desk-a', 'waiting', 999);
+    expect(read(), CrewState.standingBy);
+    frame('task-a', 'waiting', 1000);
+    expect(read(), CrewState.needsYou);
+  });
+
+  test('typed pending evidence wins over leftover count and presence', () {
+    CoordinationAgent agent(List<Map<String, String>> evidence) =>
+        CoordinationAgent.fromJson({
+          'id': 'a',
+          'needs_you': 7,
+          'presence': {'state': 'waiting', 'session': 'desk-a'},
+          'needs_you_items': evidence,
+        });
+    final empty = deriveCrew([agent([])], const [], includeAgentNeedsYou: true);
+    expect(empty.single.state, CrewState.standingBy);
+    final statusOnly = deriveCrew([agent([])], [
+      s('stale-session', agent: 'a', status: 'waiting_for_input'),
+    ]);
+    expect(statusOnly.single.state, CrewState.standingBy);
+    final pending = deriveCrew([
+      agent([{'kind': 'desk_question', 'event_id': 'question-2'}])
+    ], const []);
+    expect(pending.single.line, 'Asked you a question');
+    expect(pending.single.agent.nextAttention?.eventId, 'question-2');
+  });
+
   test('status is derived from sessions only', () {
     final crew = deriveCrew([
       a('r'),

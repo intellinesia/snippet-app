@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../platform.dart' show kMobile;
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -134,7 +135,14 @@ class _MkPageState extends State<MkPage> {
             label: 'Back',
             onTap: widget.onBack,
           );
-    if (widget.compact) return _compact(context, top, trailing, back);
+    // A pushed phone page (it has a back) wears the same header as Settings:
+    // the title beside the back arrow, actions at the top right, content on
+    // the rounded sheet. The large folding title is for roots only.
+    final pushed = kMobile && widget.onBack != null;
+    if (widget.compact || pushed) {
+      return _compact(context, top, trailing, back,
+          sheet: widget.sheet || pushed);
+    }
     Widget scroll = CustomScrollView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(
@@ -265,7 +273,8 @@ class _MkPageState extends State<MkPage> {
   /// The quiet compact header (spec L1): status strip, then the 20 semibold
   /// title beside the controls, then content starting ~112pt down.
   Widget _compact(
-      BuildContext context, double top, Widget? trailing, Widget? back) {
+      BuildContext context, double top, Widget? trailing, Widget? back,
+      {required bool sheet}) {
     final a = kAndroidLook;
     Widget scroll = CustomScrollView(
       controller: widget.controller,
@@ -300,7 +309,7 @@ class _MkPageState extends State<MkPage> {
         SizedBox(height: top),
         MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
         Expanded(
-          child: widget.sheet
+          child: sheet
               ? MkIndexSheet(
                   child: ClipRRect(
                     borderRadius:

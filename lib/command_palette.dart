@@ -82,7 +82,7 @@ Future<void> showCommandPalette(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'palette',
-      barrierColor: Colors.black.withValues(alpha: .35),
+      barrierColor: Colors.transparent,
       transitionDuration: Motion.quick,
       pageBuilder: (ctx, _, __) => Align(
         alignment: Alignment.topCenter,

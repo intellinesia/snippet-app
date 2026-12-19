@@ -403,10 +403,12 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         ]),
       );
 
-  Widget _roundBtn(String icon, String tip, VoidCallback? onTap) => Tooltip(
+  Widget _roundBtn(String icon, String tip, VoidCallback? onTap,
+          {bool busy = false}) =>
+      Tooltip(
         message: tip,
         child: Opacity(
-          opacity: onTap == null ? 0.45 : 1,
+          opacity: onTap == null && !busy ? 0.45 : 1,
           child: Material(
             color: AppColors.tint2,
             borderRadius: BorderRadius.circular(PaneRow.radius),
@@ -417,7 +419,9 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                 width: 28,
                 height: 28,
                 child: Center(
-                    child: AppIcon(icon, size: 13, color: AppColors.fg2)),
+                    child: busy
+                        ? Spinner(size: 11, color: AppColors.fg2)
+                        : AppIcon(icon, size: 13, color: AppColors.fg2)),
               ),
             ),
           ),
@@ -428,21 +432,26 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
           {required bool light,
           String? icon,
           bool disabled = false,
+          bool busy = false,
           VoidCallback? onTap}) =>
       Opacity(
-        opacity: disabled ? 0.45 : 1,
+        opacity: disabled && !busy ? 0.45 : 1,
         child: Material(
           color: light ? AppColors.fg1 : AppColors.tint2,
           borderRadius: BorderRadius.circular(PaneRow.radius),
           child: InkWell(
             borderRadius: BorderRadius.circular(PaneRow.radius),
-            onTap: disabled ? null : onTap,
+            onTap: disabled || busy ? null : onTap,
             child: Container(
               height: 28,
               padding: EdgeInsets.symmetric(horizontal: S.of(10)),
               alignment: Alignment.center,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (icon != null) ...[
+                if (busy) ...[
+                  Spinner(
+                      size: 11, color: light ? AppColors.bg : AppColors.fg2),
+                  SizedBox(width: S.s6),
+                ] else if (icon != null) ...[
                   AppIcon(icon, size: 13, color: AppColors.fg2),
                   SizedBox(width: S.s6),
                 ],
@@ -502,44 +511,40 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             LayoutBuilder(builder: (context, box) => Row(children: [
               Expanded(
                 child: _deskPill(
-                    _committing
-                        ? 'Committing…'
-                        : 'Commit $count file${count == 1 ? '' : 's'}',
+                    'Commit $count file${count == 1 ? '' : 's'}',
+                    busy: _committing,
                     light: true,
-                    disabled: _commitCtl.text.trim().isEmpty || _committing,
+                    disabled: _commitCtl.text.trim().isEmpty && !_committing,
                     onTap: _commit),
               ),
               SizedBox(width: S.s8),
-              _roundBtn('upload', _pushing ? 'Pushing…' : 'Push',
-                  _pushing ? null : _push),
+              _roundBtn('upload', 'Push', _pushing ? null : _push,
+                  busy: _pushing),
               SizedBox(width: S.s6),
               box.maxWidth < 300
                   ? _roundBtn('git-pull-request-arrow', 'Open PR',
                       _opening ? null : _openPr)
-                  : _deskPill(_opening ? 'Opening…' : 'Open PR',
+                  : _deskPill('Open PR', busy: _opening,
                       light: false,
                       icon: 'git-pull-request-arrow',
-                      disabled: _opening,
                       onTap: _openPr),
             ]))
           else
           Row(children: [
             Expanded(
               child: Btn(
-                _committing
-                    ? 'Committing…'
-                    : 'Commit $count file${count == 1 ? '' : 's'}',
+                'Commit $count file${count == 1 ? '' : 's'}',
+                busy: _committing,
                 variant: BtnVariant.primary,
                 full: true,
-                disabled: _commitCtl.text.trim().isEmpty || _committing,
+                disabled: _commitCtl.text.trim().isEmpty && !_committing,
                 onTap: _commit,
               ),
             ),
             SizedBox(width: S.s8),
-            Btn(_pushing ? 'Pushing…' : 'Push',
+            Btn('Push', busy: _pushing,
                 variant: BtnVariant.secondary,
                 icon: 'upload',
-                disabled: _pushing,
                 onTap: _push),
           ]),
         ]),
@@ -832,10 +837,9 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         title: 'Not a Git repository',
         body:
             'Initialize Git in $repoName to track changes, branches and pull requests here.',
-        action: Btn(_initing ? 'Initializing…' : 'Initialize Git',
+        action: Btn('Initialize Git', busy: _initing,
             small: true,
             icon: 'git-branch',
-            disabled: _initing,
             onTap: _initRepo),
       );
 

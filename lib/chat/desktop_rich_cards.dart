@@ -1584,9 +1584,8 @@ class DesktopNotificationMessageCard extends StatelessWidget {
     final fill = surface >= 2 ? AppColors.surface2 : AppColors.surface1;
     final actions = switch (actionKind) {
       DesktopNotificationActionKind.approval => [
-          DesktopRichButton(sending ? 'Sending answer…' : 'Approve',
+          DesktopRichButton('Approve', busy: sending,
               variant: DesktopRichButtonVariant.primary,
-              busy: sending,
               onTap: onApprove),
           DesktopRichButton('Deny',
               variant: DesktopRichButtonVariant.secondary,

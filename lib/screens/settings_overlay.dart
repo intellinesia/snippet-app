@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -80,8 +79,8 @@ Future<void> showSettings(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Close settings',
-      // Settings dims the window deeply and blurs it, so the dialog is the
-      // only thing that reads.
+      // No dimming or blur behind Settings on desktop: the dialog's own
+      // shadow sets it apart, and a click outside or Esc still closes it.
       barrierColor: AppColors.settingsScrim,
       transitionDuration: still ? const Duration(milliseconds: 1) : Motion.open,
       pageBuilder: (ctx, _, __) {
@@ -107,21 +106,7 @@ Future<void> showSettings(
                   child: child,
                 ),
         );
-        return Stack(children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: t,
-                builder: (_, __) => BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                      sigmaX: 14 * t.value, sigmaY: 14 * t.value),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ),
-          card,
-        ]);
+        return card;
       },
     );
   }

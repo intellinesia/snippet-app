@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
@@ -14,6 +15,7 @@ import 'package:snippet/open_threads/open_thread.dart';
 import 'package:snippet/screens/agent_messaging.dart' show AgentThreadScreen;
 import 'package:snippet/screens/agent_records.dart' show AgentActions;
 import 'package:snippet/screens/group_messaging.dart' show GroupThreadScreen;
+import 'package:snippet/swr.dart' show DeviceEventHub;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
@@ -232,6 +234,74 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
       expect(taps, 1);
       await _shot(t, 'btn-phone-after');
+    });
+
+    /// Every tappable semantics node on screen: label or tooltip, and size.
+    List<(String, Size)> tapNodes(WidgetTester t) {
+      final out = <(String, Size)>[];
+      void visit(SemanticsNode n) {
+        final d = n.getSemanticsData();
+        if (!n.isMergedIntoParent && d.hasAction(SemanticsAction.tap)) {
+          out.add((d.label.isEmpty ? d.tooltip : d.label, n.rect.size));
+        }
+        n.visitChildren((c) {
+          visit(c);
+          return true;
+        });
+      }
+
+      visit(t.binding.renderViews.first.owner!.semanticsOwner!
+          .rootSemanticsNode!);
+      return out;
+    }
+
+    for (final (platform, floor) in [
+      (TargetPlatform.android, androidTapTargetGuideline),
+      (TargetPlatform.iOS, iOSTapTargetGuideline),
+    ]) {
+      _test('phone Btn is one labelled node at the full target', (t) async {
+        final handle = t.ensureSemantics();
+        await _pump(t, Center(child: Btn('Approve', onTap: () {})));
+        final nodes = tapNodes(t);
+        expect(nodes, hasLength(1));
+        expect(nodes.single.$1, 'Approve');
+        expect(nodes.single.$2.height, 48);
+        await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(t, meetsGuideline(floor));
+        handle.dispose();
+      }, platform: platform);
+
+      _test('IconBtn is one labelled node at the full target', (t) async {
+        final handle = t.ensureSemantics();
+        await _pump(
+            t,
+            Center(
+                child: IconBtn('x', size: 28, tooltip: 'Close', onTap: () {})));
+        final nodes = tapNodes(t);
+        expect(nodes, hasLength(1));
+        expect(nodes.single.$1, 'Close');
+        expect(nodes.single.$2, t.getSize(find.byType(IconBtn)));
+        expect(nodes.single.$2.shortestSide, greaterThanOrEqualTo(44));
+        await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+        handle.dispose();
+      }, platform: platform);
+    }
+
+    _test('a busy or disabled button ignores taps on face and edge', (t) async {
+      var taps = 0;
+      for (final w in [
+        Btn('Approve', busy: true, onTap: () => taps++),
+        Btn('Approve', disabled: true, onTap: () => taps++),
+        const IconBtn('x', size: 28, onTap: null),
+      ]) {
+        await _pump(t, Center(child: w));
+        final r = t.getRect(find.byWidget(w));
+        await t.tapAt(r.center);
+        await t.tapAt(Offset(r.center.dx, r.top + 2));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(t.takeException(), isNull);
+      }
+      expect(taps, 0);
     });
 
     _test('desktop Btn keeps its compact face', (t) async {

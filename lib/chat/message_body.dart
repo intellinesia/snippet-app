@@ -943,7 +943,9 @@ class ChatMessageWithAttachments extends StatelessWidget {
       crossAxisAlignment:
           mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     );
-    if (!chatMessageHasTextContent(body)) return withQuote(media);
+    if (!chatMessageHasTextContent(body) && forwarded == null) {
+      return withQuote(media);
+    }
     return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment:
