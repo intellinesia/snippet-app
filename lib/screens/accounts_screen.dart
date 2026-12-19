@@ -788,9 +788,7 @@ class AccountsScreenState extends State<AccountsScreen> {
           ),
         ),
     ];
-    final actionLabel = pasted
-        ? (_busy ? 'Adding…' : 'Add account')
-        : (_busy ? 'Starting…' : 'Sign in');
+    final actionLabel = pasted ? 'Add account' : 'Sign in';
     if (SettingsChromeScope.of(context)) {
       return SettingsNestedPage(
         parent: 'Accounts',
@@ -800,7 +798,7 @@ class AccountsScreenState extends State<AccountsScreen> {
           Btn('Cancel',
               small: true, variant: BtnVariant.ghost, onTap: _cancelAdd),
           const SizedBox(width: 8),
-          Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
+          Btn(actionLabel, small: true, busy: _busy, onTap: _submitAdd),
         ]),
         children: fields,
       );
@@ -810,7 +808,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         back: _backTo('Accounts', _cancelAdd),
         title: 'Add ${kind.title} account',
         actions: [
-          Btn(actionLabel, small: true, disabled: _busy, onTap: _submitAdd),
+          Btn(actionLabel, small: true, busy: _busy, onTap: _submitAdd),
         ],
       ),
       SizedBox(height: S.s8),
@@ -888,9 +886,8 @@ class AccountsScreenState extends State<AccountsScreen> {
           ],
           if (needsCode) ...[
             const SizedBox(width: 8),
-            Btn(_busy ? 'Finishing…' : 'Finish',
+            Btn('Finish', busy: _busy,
                 small: true,
-                disabled: _busy,
                 onTap: () => _submitComplete(pending)),
           ],
         ]),
@@ -907,9 +904,8 @@ class AccountsScreenState extends State<AccountsScreen> {
             Btn('Open sign-in page',
                 small: true, onTap: () => _openExternal(uri)),
           if (needsCode)
-            Btn(_busy ? 'Finishing…' : 'Finish',
+            Btn('Finish', busy: _busy,
                 small: true,
-                disabled: _busy,
                 onTap: () => _submitComplete(pending)),
         ],
       ),

@@ -174,7 +174,7 @@ class PinThreadView extends StatelessWidget {
                             BorderRadius.circular(kMobile ? R.sm : R.of(7)),
                       ),
                     ),
-                    child: Text(revertBusy ? 'Reverting...' : 'Revert',
+                    child: BusyLabel('Revert', busy: revertBusy,
                         style:
                             sans(13, weight: W.label, color: PaneRow.labelOn)),
                   ),
@@ -304,7 +304,7 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
                           BorderRadius.circular(kMobile ? R.sm : R.of(7)),
                     ),
                   ),
-                  child: Text(_sending ? 'Posting...' : 'Post',
+                  child: BusyLabel('Post', busy: _sending,
                       style:
                           sans(12, weight: W.label, color: AppColors.accentFg)),
                 ),

@@ -331,8 +331,8 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
             SizedBox(width: S.of(10)),
           ],
           Expanded(
-            child: Btn(_sending ? 'Sending…' : 'Send',
-                full: true, disabled: _sending, onTap: _submit),
+            child: Btn('Send', busy: _sending,
+                full: true, onTap: _submit),
           ),
         ]),
       ],

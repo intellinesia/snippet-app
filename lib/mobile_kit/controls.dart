@@ -356,12 +356,16 @@ class MkPill extends StatelessWidget {
       this.onTap,
       this.tone = MkPillTone.secondary,
       this.icon,
-      this.expand = false});
+      this.expand = false,
+      this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final MkPillTone tone;
   final String? icon;
   final bool expand;
+
+  /// Working: the label stays and a spinner takes the icon's place.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -376,7 +380,7 @@ class MkPill extends StatelessWidget {
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: busy ? null : onTap,
         // 48 target around the 40 pill.
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -386,7 +390,7 @@ class MkPill extends StatelessWidget {
                 horizontal: tone == MkPillTone.quiet ? 10 : 20),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-                color: onTap == null && tone != MkPillTone.quiet
+                color: onTap == null && !busy && tone != MkPillTone.quiet
                     ? bg.withValues(alpha: 0.5)
                     : bg,
                 borderRadius: BorderRadius.circular(20)),
@@ -394,7 +398,10 @@ class MkPill extends StatelessWidget {
               mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[
+                if (busy) ...[
+                  Spinner(size: 14, color: fg),
+                  const SizedBox(width: 8),
+                ] else if (icon != null) ...[
                   AppIcon(icon!, size: 17, color: fg),
                   const SizedBox(width: 6),
                 ],
@@ -421,11 +428,15 @@ class MkBigButton extends StatelessWidget {
       this.onTap,
       this.icon,
       this.secondary = false,
-      this.danger = false});
+      this.danger = false,
+      this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final String? icon;
   final bool secondary;
+
+  /// Working: the label stays and a spinner takes the icon's place.
+  final bool busy;
 
   /// A destructive choice that stays visually subordinate to the safe action.
   final bool danger;
@@ -444,9 +455,9 @@ class MkBigButton extends StatelessWidget {
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: busy ? null : onTap,
         child: Opacity(
-          opacity: onTap == null ? 0.5 : 1,
+          opacity: onTap == null && !busy ? 0.5 : 1,
           child: Container(
             height: h,
             decoration: BoxDecoration(
@@ -456,7 +467,10 @@ class MkBigButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[
+                if (busy) ...[
+                  Spinner(size: 16, color: fg),
+                  const SizedBox(width: 10),
+                ] else if (icon != null) ...[
                   AppIcon(icon!, size: 18, color: fg),
                   const SizedBox(width: 8),
                 ],

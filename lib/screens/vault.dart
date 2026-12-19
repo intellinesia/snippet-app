@@ -441,8 +441,8 @@ class VaultScreenState extends State<VaultScreen> {
                 disabled: _busy,
                 onTap: _cancel),
             SizedBox(width: S.s8),
-            Btn(_busy ? 'Saving…' : 'Save secret',
-                small: true, disabled: _busy, onTap: _save),
+            Btn('Save secret', busy: _busy,
+                small: true, onTap: _save),
           ]),
         ),
       ];
@@ -656,8 +656,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                         onTap: () => Navigator.pop(context))),
                 SizedBox(width: S.s12),
                 Expanded(
-                    child: Btn(_busy ? 'Saving…' : 'Save secret',
-                        disabled: _busy, onTap: _save)),
+                    child: Btn('Save secret', busy: _busy, onTap: _save)),
               ]),
             ]),
       );

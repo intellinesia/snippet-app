@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/session_quick_send.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/widgets.dart' show AppIcon;
+import 'package:snippet/widgets.dart' show AppIcon, Spinner;
 
 void testWidgets(String name, Future<void> Function(WidgetTester) body) =>
     ft.testWidgets(name, (t) async {
@@ -170,8 +170,11 @@ void main() {
     await _pump(t, _sizes[1], 1, _approval, send: (_, __) => done.future);
     await t.tap(find.text('Approve'));
     await t.pump();
-    expect(find.text('Approving...'), findsOneWidget);
-    expect(find.text('Approve'), findsNothing);
+    // The button keeps its word and shows a spinner; it never reads
+    // "Approving...".
+    expect(find.text('Approving...'), findsNothing);
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.byType(Spinner), findsOneWidget);
     done.complete(false);
     await t.pump();
     await t.pump();

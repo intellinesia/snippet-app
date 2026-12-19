@@ -678,14 +678,13 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
             child: Text(_error!, style: TS.meta(AppColors.danger)),
           ),
         Btn(
-            _creating
-                ? 'Creating…'
-                : n == 0
-                    ? 'Create group'
-                    : 'Create group · $n ${n == 1 ? 'agent' : 'agents'}',
+            n == 0
+                ? 'Create group'
+                : 'Create group · $n ${n == 1 ? 'agent' : 'agents'}',
+            busy: _creating,
             full: true,
             small: !kMobile,
-            disabled: !canCreate,
+            disabled: !canCreate && !_creating,
             onTap: _create),
       ],
     );

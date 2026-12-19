@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/quiet.dart';
-import 'package:snippet/widgets.dart' show AppIcon;
+import 'package:snippet/widgets.dart' show AppIcon, Spinner;
 
 Future<void> _pump(WidgetTester t, double w, double scale, Widget child) async {
   t.view.physicalSize = Size(w, 800);
@@ -51,7 +51,10 @@ void main() {
     expect(t.getSize(find.byKey(const ValueKey('offline-banner'))).height, 56);
     await t.tap(find.byKey(const ValueKey('offline-retry')));
     await t.pump();
-    expect(find.text('Retrying'), findsOneWidget);
+    // Retry keeps its word, with a spinner beside it while pending.
+    expect(find.text('Retrying'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byType(Spinner), findsOneWidget);
     c.complete();
     await t.pump();
     await t.pump();

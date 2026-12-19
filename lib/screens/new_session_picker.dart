@@ -1289,9 +1289,9 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                   child: Container(
                     height: 48,
                     alignment: Alignment.center,
-                    child: Text(_busy ?? _selectLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    // Working keeps the label; a spinner sits before it.
+                    child: BusyLabel(_selectLabel,
+                        busy: _busy != null,
                         style: sans(15,
                             weight: FontWeight.w500, color: AppColors.bg)),
                   ),

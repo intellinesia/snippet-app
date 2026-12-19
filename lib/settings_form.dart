@@ -1084,10 +1084,13 @@ class SettingsField extends StatelessWidget {
 
 class SettingsPill extends StatelessWidget {
   const SettingsPill(this.label,
-      {super.key, required this.onTap, this.danger = false});
+      {super.key, required this.onTap, this.danger = false, this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final bool danger;
+
+  /// Working: the label stays and a small spinner sits before it.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -1100,14 +1103,21 @@ class SettingsPill extends StatelessWidget {
                     : Colors.transparent)),
         child: InkWell(
           borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm),
-          onTap: onTap,
+          onTap: busy ? null : onTap,
           child: Container(
             height: 28,
             padding: EdgeInsets.symmetric(horizontal: S.s12),
             alignment: Alignment.center,
-            child: Text(label,
-                style:
-                    sans(13, color: danger ? AppColors.danger : AppColors.fg2)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (busy) ...[
+                Spinner(
+                    size: 11, color: danger ? AppColors.danger : AppColors.fg2),
+                SizedBox(width: S.s6),
+              ],
+              Text(label,
+                  style: sans(13,
+                      color: danger ? AppColors.danger : AppColors.fg2)),
+            ]),
           ),
         ),
       );

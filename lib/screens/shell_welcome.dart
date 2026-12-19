@@ -364,7 +364,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
             child: Text('The link and its token stay on this device',
                 style: sans(12, color: AppColors.fg3)),
           ),
-          Btn(_remoteBusy ? 'Connecting…' : 'Connect',
+          Btn('Connect', busy: _remoteBusy,
               small: true,
               disabled: !canConnect,
               onTap: canConnect ? () => _connectRemote(_paste.text) : null),

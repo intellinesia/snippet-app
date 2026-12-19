@@ -337,7 +337,7 @@ class NewTaskPinned extends StatelessWidget {
         listenable: ctrl,
         builder: (context, _) {
           final on = ctrl.canCreate;
-          final label = ctrl.busy ? 'Creating' : 'Create task';
+          const label = 'Create task';
           final h = MK.bigButton;
           return Column(mainAxisSize: MainAxisSize.min, children: [
             if (ctrl.error != null)
@@ -363,17 +363,19 @@ class NewTaskPinned extends StatelessWidget {
                   height: h,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                      color: on ? AppColors.fg1 : AppColors.surface3,
+                      color: on || ctrl.busy ? AppColors.fg1 : AppColors.surface3,
                       borderRadius: BorderRadius.circular(h / 2)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (ctrl.busy) ...[
-                      MkMorph(size: 16, color: AppColors.fg2),
+                      MkMorph(size: 16, color: AppColors.bg),
                       const SizedBox(width: 8),
                     ],
                     Text(label,
                         style: sans(16,
                             weight: kAndroidLook ? W.label : FontWeight.w600,
-                            color: on ? AppColors.bg : AppColors.fg3)),
+                            color: on || ctrl.busy
+                                ? AppColors.bg
+                                : AppColors.fg3)),
                   ]),
                 ),
               ),

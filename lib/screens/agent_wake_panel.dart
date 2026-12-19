@@ -1207,8 +1207,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             small: true,
             onTap: () => setState(() => _editing = false)),
         SizedBox(width: S.s8),
-        Btn(_saving ? 'Saving' : 'Save',
-            small: true, disabled: _saving, onTap: _save),
+        Btn('Save', busy: _saving,
+            small: true, onTap: _save),
       ]),
     ]);
   }
@@ -1490,11 +1490,9 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
                   ),
                 )
               : Row(children: [
-                  Btn(
-                    _deleting ? 'Deleting' : 'Delete',
+                  Btn('Delete', busy: _deleting,
                     variant: BtnVariant.danger,
                     small: true,
-                    disabled: _deleting,
                     onTap: _deleteWatch,
                   ),
                 ]),

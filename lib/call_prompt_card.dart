@@ -75,9 +75,8 @@ class _CallPromptCardState extends State<CallPromptCard> {
         ),
         actions: [
           if (tracking)
-            AskButton(_busy ? 'Stopping' : 'Stop',
+            AskButton('Stop', busy: _busy,
                 variant: AskButtonVariant.secondary,
-                busy: _busy,
                 onTap: () => _run(callActionStop))
           else ...[
             AskButton('Decline',
