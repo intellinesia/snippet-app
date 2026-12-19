@@ -136,7 +136,8 @@ void main() {
       expect(find.byType(SettingsHeader), findsOneWidget);
       expect(find.text('Edit rule'), findsOneWidget);
       expect(
-        find.ancestor(of: find.byType(AppField), matching: find.byType(GroupedTiles)),
+        find.ancestor(
+            of: find.byType(AppField), matching: find.byType(GroupedTiles)),
         findsNothing,
       );
       for (final text in ['Remove rule', 'Cancel', 'Save rule']) {

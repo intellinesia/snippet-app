@@ -14,6 +14,10 @@ import 'package:snippet/vault_rules.dart';
 class _Example extends DaemonClient {
   _Example() : super('http://localhost:1', 'test');
   @override
+  Future<ClassifierSettingsStatus?> classifierSettings() async =>
+      const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
+
+  @override
   Future<List<String>> vaultList() async => [
         'STAGING_DEPLOY_TOKEN',
         'PROD_DEPLOY_TOKEN',
@@ -96,6 +100,15 @@ void main() {
           await t.pumpAndSettle();
           expect(find.text('Preview request'), findsOneWidget);
           await capture('phone-preview-rule');
+          await t.tap(find.text('Classifier settings'));
+          await t.pumpAndSettle();
+          expect(find.text('Classifiers'), findsOneWidget);
+          await capture('phone-classifier-settings');
+          await t.tap(find.byTooltip('Back'));
+          await t.pumpAndSettle();
+          expect(find.text('Approval rules'), findsOneWidget);
+          await t.tap(find.text('Preview a request'));
+          await t.pumpAndSettle();
           await t.tap(find.byTooltip('Back'));
           await t.pumpAndSettle();
           await t.tap(find.byTooltip('Back'));

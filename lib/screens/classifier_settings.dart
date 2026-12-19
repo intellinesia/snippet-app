@@ -1,0 +1,252 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../desktop_layout.dart';
+import '../motion_routes.dart';
+import '../settings_form.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+Future<void> openClassifierSettings(
+        BuildContext context, DaemonClient client) =>
+    Navigator.of(context).push<void>(AppPageRoute<void>(
+      builder: (ctx) => Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: ClassifierSettings(
+            client: client,
+            onBack: () => Navigator.pop(ctx),
+          ),
+        ),
+      ),
+    ));
+
+class ClassifierSettings extends StatefulWidget {
+  const ClassifierSettings({super.key, required this.client, this.onBack});
+  final DaemonClient client;
+  final VoidCallback? onBack;
+
+  @override
+  State<ClassifierSettings> createState() => _ClassifierSettingsState();
+}
+
+class _ClassifierSettingsState extends State<ClassifierSettings> {
+  final _key = TextEditingController();
+  bool _jev = false, _gemini = false, _legacy = false;
+  bool _loading = true, _busy = false, _available = false;
+  String? _error;
+  bool? _editGemini;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ClassifierSettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client != widget.client) _load();
+  }
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    final client = widget.client;
+    _key.clear();
+    setState(() {
+      _loading = true;
+      _busy = false;
+      _available = false;
+      _error = null;
+      _editGemini = null;
+    });
+    try {
+      final status = await client.classifierSettings();
+      // Only a missing endpoint allows the old Voice API fallback.
+      final jev = status?.jevKeySet ??
+          (await client.getAmbientSettings()).watcherKeySet;
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _jev = jev;
+        _gemini = status?.geminiKeySet ?? false;
+        _legacy = status == null;
+        _available = true;
+      });
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = 'Couldn’t load classifier settings.');
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _remove(bool gemini) async {
+    final generation = _generation;
+    final yes = await confirmAction(
+      context,
+      title: 'Remove the ${gemini ? 'Gemini' : 'Jev'} key?',
+      body:
+          'Features using this provider may stop working until you add another key.',
+      confirmLabel: 'Remove key',
+    );
+    if (yes && mounted && generation == _generation) await _save(gemini, '');
+  }
+
+  Future<void> _save(bool gemini, String value) async {
+    if (_busy || !_available || (_legacy && gemini)) return;
+    final generation = _generation;
+    final client = widget.client;
+    _key.clear();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      bool jev, google;
+      if (_legacy) {
+        jev =
+            (await client.setAmbientSettings(typesafeKey: value)).watcherKeySet;
+        google = false;
+      } else {
+        final status = await client.saveClassifierSettings(
+          jevApiKey: gemini ? null : value,
+          geminiApiKey: gemini ? value : null,
+        );
+        jev = status.jevKeySet;
+        google = status.geminiKeySet;
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _jev = jev;
+        _gemini = google;
+        _editGemini = null;
+      });
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = 'Couldn’t update the key.');
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Widget _provider(String name, bool configured, bool gemini) =>
+      SettingsPickerRow<void>(
+        label: name,
+        value: configured ? 'Key set' : 'No key',
+        detail: configured ? 'Replace or remove the key' : 'Add a key',
+        onTap: () {
+          _key.clear();
+          setState(() {
+            _editGemini = gemini;
+            _error = null;
+          });
+        },
+      );
+
+  Widget _editor(bool gemini, bool configured) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppField(
+            label: gemini ? 'Gemini API key' : 'Jev API key',
+            hint: 'Enter a new key',
+            obscure: true,
+            enabled: !_busy,
+            controller: _key,
+          ),
+          SizedBox(height: S.s12),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _key,
+            builder: (context, text, _) => Wrap(
+              alignment: WrapAlignment.end,
+              spacing: S.s8,
+              runSpacing: S.s8,
+              children: [
+                if (configured)
+                  Btn('Remove key',
+                      small: true,
+                      disabled: _busy,
+                      variant: BtnVariant.surface,
+                      onTap: () => _remove(gemini)),
+                Btn('Cancel',
+                    small: true,
+                    disabled: _busy,
+                    variant: BtnVariant.surface, onTap: () {
+                  _key.clear();
+                  setState(() {
+                    _editGemini = null;
+                    _error = null;
+                  });
+                }),
+                Btn('Save key',
+                    small: true,
+                    busy: _busy,
+                    disabled: text.text.trim().isEmpty, onTap: () {
+                  final value = _key.text.trim();
+                  if (value.isNotEmpty) _save(gemini, value);
+                }),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final edit = _editGemini;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loading)
+          const SettingsNote('Loading classifiers…')
+        else if (_available) ...[
+          if (edit != null)
+            _editor(edit, edit ? _gemini : _jev)
+          else
+            SettingsGroup(
+              footer:
+                  'Keys aren’t shown after saving. Voice and Vault keep their own controls.',
+              children: [
+                _provider('Jev', _jev, false),
+                if (_legacy)
+                  const SettingsRow(
+                      label: 'Gemini', sub: 'Requires a newer daemon.')
+                else
+                  _provider('Gemini', _gemini, true),
+              ],
+            ),
+        ],
+        if (_error != null) ...[
+          SettingsNote(_error!),
+          if (!_available)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Btn('Retry', small: true, onTap: _load),
+            ),
+        ],
+      ],
+    );
+    final back = widget.onBack;
+    if (back == null) return content;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsHeader(title: 'Classifiers', compact: true, onBack: back),
+        Expanded(child: PageBody(children: [content])),
+      ],
+    );
+  }
+}

@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../voice_picker.dart';
 import '../voiceprint_enrol.dart';
 import '../widgets.dart';
+import 'classifier_settings.dart';
 import 'shell_nav.dart';
 import '../clock.dart';
 
@@ -611,7 +612,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
     String? ttsProvider,
     String? rimeModel,
     String? rimeVoice,
-    String? typesafeKey,
     String? deepgramHost,
     String? ttsVoice,
     int? ttsSpeed,
@@ -630,7 +630,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
         ttsProvider: ttsProvider,
         rimeModel: rimeModel,
         rimeVoice: rimeVoice,
-        typesafeKey: typesafeKey,
         deepgramHost: deepgramHost,
         ttsVoice: ttsVoice,
         ttsSpeed: ttsSpeed,
@@ -991,14 +990,12 @@ class _VoiceScreenState extends State<VoiceScreen> {
         onClear: () => _deleteVoiceprint(null),
       ),
       SettingsGroup(
-        header: 'Classifier',
         children: [
-          key(
-            'Typesafe key',
-            a.watcherKeySet,
-            'Paste your Typesafe API key',
-            (k) => _saveAmbient(typesafeKey: k, done: 'Typesafe key saved'),
-            optional: true,
+          SettingsRow(
+            label: 'Classifier settings',
+            sub: 'Manage the Jev key for this machine.',
+            chevron: true,
+            onTap: () => openClassifierSettings(context, widget.client),
           ),
         ],
       ),

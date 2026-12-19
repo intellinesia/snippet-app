@@ -5,6 +5,7 @@ import '../settings_form.dart';
 import '../theme.dart';
 import '../vault_rules.dart';
 import '../widgets.dart';
+import 'classifier_settings.dart';
 
 /// Shared by the inline desktop Vault pane and the pushed phone page.
 class VaultRuleEditor extends StatefulWidget {
@@ -306,7 +307,19 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
               helper:
                   'Write in your own words. Don’t include passwords, tokens, or other private values.',
             ),
-          if (_preview) _previewFields(d),
+          if (_preview) ...[
+            _previewFields(d),
+            SettingsRow(
+              label: 'Classifier settings',
+              chevron: true,
+              onTap: _busy
+                  ? null
+                  : () async {
+                      await openClassifierSettings(context, widget.client);
+                      if (mounted) await _load();
+                    },
+            ),
+          ],
           if (_error != null)
             SettingsRow(
               label: _error!,
@@ -362,7 +375,8 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             value: vaultRuleIntents[_intent] ?? _intent,
             selected: _intent,
             enabled: !_busy && !_stale,
-            items: vaultRuleIntents.entries.map((e) => (e.key, e.value)).toList(),
+            items:
+                vaultRuleIntents.entries.map((e) => (e.key, e.value)).toList(),
             onSelected: (v) => setState(() {
               _intent = v;
               _share = false;

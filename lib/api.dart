@@ -28,6 +28,23 @@ export 'reach_models.dart';
 export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
 
+/// Redacted status only. Classifier credentials are never read back.
+class ClassifierSettingsStatus {
+  const ClassifierSettingsStatus({
+    required this.jevKeySet,
+    required this.geminiKeySet,
+  });
+
+  factory ClassifierSettingsStatus.fromJson(Map<String, dynamic> json) =>
+      ClassifierSettingsStatus(
+        jevKeySet: json['jev_key_set'] as bool,
+        geminiKeySet: json['gemini_key_set'] as bool,
+      );
+
+  final bool jevKeySet;
+  final bool geminiKeySet;
+}
+
 class DownloadCancelled implements Exception {
   const DownloadCancelled();
 
@@ -549,6 +566,35 @@ class DaemonClient {
   }
 
   /// A legacy daemon has no rule endpoint. Its ordinary vault remains usable.
+  Future<ClassifierSettingsStatus?> classifierSettings() async {
+    final r = await _get(_uri('/settings/classifier'));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) {
+      throw StateError('Could not load classifier settings');
+    }
+    return ClassifierSettingsStatus.fromJson(
+        jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<ClassifierSettingsStatus> saveClassifierSettings({
+    String? jevApiKey,
+    String? geminiApiKey,
+  }) async {
+    final r = await _put(
+      _uri('/settings/classifier'),
+      headers: _json,
+      body: jsonEncode({
+        if (jevApiKey != null) 'jev_api_key': jevApiKey,
+        if (geminiApiKey != null) 'gemini_api_key': geminiApiKey,
+      }),
+    );
+    if (r.statusCode != 200) {
+      throw StateError('Could not save classifier settings');
+    }
+    return ClassifierSettingsStatus.fromJson(
+        jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
   Future<VaultRuleDocument?> vaultRules(String name) async {
     final r = await _get(_uri('/vault/rules', {'name': name}));
     if (r.statusCode == 404) return null;

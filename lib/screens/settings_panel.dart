@@ -28,6 +28,7 @@ import 'shell_nav.dart';
 import 'usage.dart';
 import 'vault.dart';
 import 'voice_screen.dart';
+import 'classifier_settings.dart';
 import 'web_search_screen.dart';
 import 'accounts_screen.dart';
 import '../mochi.dart';
@@ -184,6 +185,7 @@ enum SettingsPage {
   appearance,
   models,
   routing,
+  classifiers,
   memory,
   usage,
   vault,
@@ -342,6 +344,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.usage:
         case SettingsPage.memory:
         case SettingsPage.routing:
+        case SettingsPage.classifiers:
         case SettingsPage.voice:
         case SettingsPage.webSearch:
         case SettingsPage.accounts:
@@ -354,6 +357,7 @@ class SettingsPanelState extends State<SettingsPanel> {
     (SettingsPage.general, 'server', 'General'),
     (SettingsPage.models, 'sparkles', 'Profiles'),
     (SettingsPage.routing, 'route', 'Routing'),
+    (SettingsPage.classifiers, 'sparkles', 'Classifiers'),
     (SettingsPage.accounts, 'users', 'Accounts'),
     (SettingsPage.usage, 'analytics', 'Usage'),
     (SettingsPage.memory, 'book-marked', 'Memory'),
@@ -682,6 +686,13 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         (
           'Models',
+          'Classifiers',
+          'sparkles',
+          SettingsPage.classifiers,
+          'Jev and Gemini API keys'
+        ),
+        (
+          'Models',
           'Accounts',
           'users',
           SettingsPage.accounts,
@@ -890,6 +901,17 @@ class SettingsPanelState extends State<SettingsPanel> {
           client: widget.client,
           embedded: true,
           onBack: back,
+        ),
+      SettingsPage.classifiers => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsHeader(title: 'Classifiers', compact: true, onBack: back),
+            Expanded(
+              child: PageBody(children: [
+                ClassifierSettings(client: widget.client),
+              ]),
+            ),
+          ],
         ),
       SettingsPage.voice => VoiceScreen(
           client: widget.client,
@@ -1509,6 +1531,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     SettingsPage.general,
     SettingsPage.appearance,
     SettingsPage.routing,
+    SettingsPage.classifiers,
     SettingsPage.usage,
     SettingsPage.voice,
     SettingsPage.webSearch,
@@ -1579,6 +1602,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         _wakesKey.currentState?.createWake();
       case SettingsPage.memory:
       case SettingsPage.routing:
+      case SettingsPage.classifiers:
       case SettingsPage.voice:
       case SettingsPage.webSearch:
         break;
@@ -1779,6 +1803,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           widget.v5Desktop ? 'Theme and accent' : 'Appearance',
         SettingsPage.models => 'Profiles',
         SettingsPage.routing => 'Routing',
+        SettingsPage.classifiers => 'Classifiers',
         SettingsPage.memory => 'Memory',
         SettingsPage.usage => 'Usage',
         SettingsPage.vault => 'Vault',
@@ -1797,6 +1822,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             : 'Theme palette, UI typeface and code font saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
+        SettingsPage.classifiers => 'Jev and Gemini API keys for this machine',
         // Every page opens on one line that says what it is for.
         SettingsPage.voice => widget.v5Desktop
             ? 'Voice notes, how long they can run and how they are transcribed.'
@@ -2381,6 +2407,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.usage => [
             UsageScreen(client: widget.client, embedded: true)
           ],
+        SettingsPage.classifiers => [ClassifierSettings(client: widget.client)],
         SettingsPage.voice => [
             VoiceScreen(client: widget.client, embedded: true)
           ],
@@ -2492,6 +2519,9 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           RoutingScreen(client: widget.client, embedded: true),
         SettingsPage.usage =>
           UsageScreen(client: widget.client, embedded: true),
+        SettingsPage.classifiers => PageBody(children: [
+            ClassifierSettings(client: widget.client),
+          ]),
         SettingsPage.voice =>
           VoiceScreen(client: widget.client, embedded: true),
         SettingsPage.webSearch =>
