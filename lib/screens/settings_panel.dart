@@ -290,7 +290,6 @@ class SettingsPanelState extends State<SettingsPanel> {
   int? _profileCount;
   int? _vaultCount;
   int? _usageTokens;
-  bool? _ambientOn;
   int? _liveCount;
 
   String? _renamingUrl;
@@ -411,10 +410,6 @@ class SettingsPanelState extends State<SettingsPanel> {
         setState(() => _usageTokens =
             week.providers.fold<int>(0, (n, p) => n + p.totalTokens));
       }
-    } catch (_) {}
-    try {
-      final ambient = await client.getAmbientSettings();
-      if (mounted) setState(() => _ambientOn = ambient.enabled);
     } catch (_) {}
     try {
       final sessions = await client.sessions();
@@ -731,11 +726,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           'Voice',
           'mic',
           SettingsPage.voice,
-          _ambientOn == null
-              ? 'Talk to agents'
-              : _ambientOn!
-                  ? 'Listening'
-                  : 'Off'
+          'Voice notes and passive listening'
         ),
         (
           'This device',
