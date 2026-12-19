@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -13,10 +12,8 @@ import 'tokens.dart';
 /// menus); false on Android and on desktop.
 bool get kIPhoneLook => kMobile && !kAndroidLook;
 
-/// iPhone floating material for sheets and anchored menus: [MK.sheetFill]
-/// over a 30 blur, clipped to [radius]. With theme translucency off
-/// ([Glass.effectiveEnabled]) it is an opaque surface1, so one setting
-/// governs every phone bar, sheet and menu.
+/// iPhone floating material for sheets and anchored menus: an opaque
+/// surface1 (or [color]), clipped to [radius]. No blur sits behind it.
 class MkSheetGlass extends StatelessWidget {
   const MkSheetGlass(
       {super.key, required this.radius, required this.child, this.color});
@@ -26,20 +23,10 @@ class MkSheetGlass extends StatelessWidget {
   /// Replaces the tint; an opaque colour opts the surface out of see-through.
   final Color? color;
 
-  static const double blur = 30;
-
   @override
-  Widget build(BuildContext context) {
-    final on = Glass.effectiveEnabled;
-    Widget w = ColoredBox(
-        color: color ?? (on ? MK.sheetFill : AppColors.surface1), child: child);
-    // An opaque override hides the backdrop anyway; skip the blur's cost.
-    if (on && (color == null || color!.a < 1)) {
-      w = BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: w);
-    }
-    return ClipRRect(borderRadius: radius, child: w);
-  }
+  Widget build(BuildContext context) => ClipRRect(
+      borderRadius: radius,
+      child: ColoredBox(color: color ?? AppColors.surface1, child: child));
 }
 
 /// The control layer surface. iPhone: frosted glass with a soft lift.
@@ -66,7 +53,6 @@ class MkGlass extends StatelessWidget {
     final glass = Glass(
       radius: br,
       tint: MK.glassFill,
-      blur: 22,
       child: child,
     );
     // Light glass is see-through enough that a shadow painted under it
@@ -356,12 +342,16 @@ class MkPill extends StatelessWidget {
       this.onTap,
       this.tone = MkPillTone.secondary,
       this.icon,
-      this.expand = false});
+      this.expand = false,
+      this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final MkPillTone tone;
   final String? icon;
   final bool expand;
+
+  /// Working: the label stays and a spinner takes the icon's place.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -376,7 +366,7 @@ class MkPill extends StatelessWidget {
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: busy ? null : onTap,
         // 48 target around the 40 pill.
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -386,7 +376,7 @@ class MkPill extends StatelessWidget {
                 horizontal: tone == MkPillTone.quiet ? 10 : 20),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-                color: onTap == null && tone != MkPillTone.quiet
+                color: onTap == null && !busy && tone != MkPillTone.quiet
                     ? bg.withValues(alpha: 0.5)
                     : bg,
                 borderRadius: BorderRadius.circular(20)),
@@ -394,7 +384,10 @@ class MkPill extends StatelessWidget {
               mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[
+                if (busy) ...[
+                  Spinner(size: 14, color: fg),
+                  const SizedBox(width: 8),
+                ] else if (icon != null) ...[
                   AppIcon(icon!, size: 17, color: fg),
                   const SizedBox(width: 6),
                 ],
@@ -421,11 +414,15 @@ class MkBigButton extends StatelessWidget {
       this.onTap,
       this.icon,
       this.secondary = false,
-      this.danger = false});
+      this.danger = false,
+      this.busy = false});
   final String label;
   final VoidCallback? onTap;
   final String? icon;
   final bool secondary;
+
+  /// Working: the label stays and a spinner takes the icon's place.
+  final bool busy;
 
   /// A destructive choice that stays visually subordinate to the safe action.
   final bool danger;
@@ -444,9 +441,9 @@ class MkBigButton extends StatelessWidget {
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: busy ? null : onTap,
         child: Opacity(
-          opacity: onTap == null ? 0.5 : 1,
+          opacity: onTap == null && !busy ? 0.5 : 1,
           child: Container(
             height: h,
             decoration: BoxDecoration(
@@ -456,7 +453,10 @@ class MkBigButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[
+                if (busy) ...[
+                  Spinner(size: 16, color: fg),
+                  const SizedBox(width: 10),
+                ] else if (icon != null) ...[
                   AppIcon(icon!, size: 18, color: fg),
                   const SizedBox(width: 8),
                 ],

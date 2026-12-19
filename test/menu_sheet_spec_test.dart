@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/menu_widgets.dart';
-import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/theme.dart';
 
 void _spec(String name, Future<void> Function(WidgetTester) body) {
@@ -110,7 +109,7 @@ void main() {
       final box = t.widget<ColoredBox>(find.descendant(
           of: find.byType(AppSheetSurface),
           matching: find.byType(ColoredBox)));
-      expect(box.color, MK.sheetFill);
+      expect(box.color, AppColors.surface1);
       if (light) {
         expect(box.color.computeLuminance(), greaterThan(0.5));
       }

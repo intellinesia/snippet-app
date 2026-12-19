@@ -11,6 +11,7 @@ import '../api.dart';
 import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
 import '../models.dart';
+import 'agent_attention_navigation.dart';
 import '../pins.dart';
 import 'mobile_home/create_agent_phone.dart';
 import '../platform.dart';
@@ -694,7 +695,17 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                   onTogglePin: () =>
                       Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
                   groupTitles: groupTitles,
-                  onOpen: () => widget.onOpenAgent?.call(a),
+                  onOpen: () {
+                    final item = a.nextAttention;
+                    if (item == null || group != AgentGroup.needsYou) {
+                      widget.onOpenAgent?.call(a);
+                    } else {
+                      unawaited(openAgentAttentionList(context, widget.client, a,
+                          onSession: widget.onOpenSession,
+                          sessions: widget.sessions ?? const [],
+                          onFallback: () => widget.onOpenAgent?.call(a)));
+                    }
+                  },
                   onDelete: () => _deleteAgent(a),
                   onChanged: refresh,
                   offlineHost: offlineHost,
@@ -718,7 +729,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       if (!kMobile) {
         final needsCount = [
           for (final a in agents)
-            if (g.agentIds.contains(a.id)) a.needsYou
+            if (g.agentIds.contains(a.id)) a.needsYouCount
         ].fold<int>(0, (sum, n) => sum + n);
         final kind = offlineHost != null
             ? AgentRowStatusKind.offline
@@ -767,7 +778,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
           nameOf: agentName,
           needsYou: [
             for (final a in agents)
-              if (g.agentIds.contains(a.id) && a.needsYou > 0) a
+              if (g.agentIds.contains(a.id) && a.needsYouCount > 0) a
           ].isNotEmpty,
         ),
       );
@@ -818,7 +829,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
               _ =>
                 agentGroupFor(a, presence: presence.presenceForAgentId(a.id)),
             };
-            return g == AgentGroup.recent && a.available && a.needsYou > 0
+            return g == AgentGroup.recent && a.available && a.needsYouCount > 0
                 ? AgentGroup.needsYou
                 : g;
           }
@@ -1132,7 +1143,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                 _ =>
                   agentGroupFor(a, presence: presence.presenceForAgentId(a.id)),
               };
-              return g == AgentGroup.recent && a.available && a.needsYou > 0
+              return g == AgentGroup.recent && a.available && a.needsYouCount > 0
                   ? AgentGroup.needsYou
                   : g;
             }

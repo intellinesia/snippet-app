@@ -24,8 +24,11 @@ class OpenThread {
     this.checks = 0,
     this.chases = 0,
     this.taskId,
+    this.taskStatus,
+    this.taskBlocker,
     this.snoozes = 0,
     this.askedMessage,
+    this.askedThread,
     this.chaseDueAt,
     this.actionRequested = false,
     this.settledVia,
@@ -51,10 +54,13 @@ class OpenThread {
   final int checks;
   final int chases;
   final String? taskId;
+  final String? taskStatus;
+  final String? taskBlocker;
   final int version;
   final int cycle;
   final int snoozes;
   final String? askedMessage;
+  final String? askedThread;
   final String? chaseDueAt;
   final bool actionRequested;
   final String? settledVia;
@@ -67,6 +73,17 @@ class OpenThread {
   final List<String> allowed;
 
   bool can(String action) => allowed.contains(action);
+
+  /// Older daemons may omit the question destination. The original thread is
+  /// only a fallback for the destination, never for the question's event ID.
+  String? get questionThread => askedThread ?? threadId;
+
+  bool isCurrentChase(ChaseItem item, String eventId, String thread) =>
+      state == 'asked' &&
+      version == item.version &&
+      cycle == item.cycle &&
+      askedMessage == eventId &&
+      (askedThread == null || askedThread == thread);
 
   bool get closed =>
       state == 'dropped' || state == 'dormant' || state == 'done';
@@ -95,10 +112,13 @@ class OpenThread {
         checks: _i(j['checks']),
         chases: _i(j['chases']),
         taskId: _s(j['task_id']),
+        taskStatus: _s(j['task_status']),
+        taskBlocker: _s(j['task_blocker']),
         version: _i(j['version']),
         cycle: _i(j['cycle']),
         snoozes: _i(j['snoozes']),
         askedMessage: _s(j['asked_message']),
+        askedThread: _s(j['asked_thread']),
         chaseDueAt: _s(j['chase_due_at']),
         actionRequested: j['action_requested'] == true,
         settledVia: _s(j['settled_via']),

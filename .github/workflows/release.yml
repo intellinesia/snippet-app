@@ -69,7 +69,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
       - run: flutter test --no-pub
-      - run: flutter build macos --release
+      # Leaving stack-trace tables out of the app saves about 6 MB of memory at
+      # run time; the symbols are kept below for `flutter symbolize`.
+      - run: flutter build macos --release --split-debug-info=build/symbols/macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-macos
+          path: build/symbols/macos
+          if-no-files-found: error
       - name: Package macOS app
         run: ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/snippet.app snippet-macos.zip
       - uses: actions/upload-artifact@v4
@@ -92,7 +99,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
       - run: flutter test --no-pub
-      - run: flutter build windows --release
+      # Leaving stack-trace tables out of the app saves about 6 MB of memory at
+      # run time; the symbols are kept below for `flutter symbolize`.
+      - run: flutter build windows --release --split-debug-info=build/symbols/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-windows
+          path: build/symbols/windows
+          if-no-files-found: error
       - name: Package Windows app
         shell: pwsh
         run: Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "snippet-windows.zip"
@@ -120,7 +134,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
       - run: flutter test --no-pub
-      - run: flutter build linux --release
+      # Leaving stack-trace tables out of the app saves about 6 MB of memory at
+      # run time; the symbols are kept below for `flutter symbolize`.
+      - run: flutter build linux --release --split-debug-info=build/symbols/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-linux
+          path: build/symbols/linux
+          if-no-files-found: error
       - name: Stage launcher and desktop entry
         run: |
           cat << 'EOF' > build/linux/x64/release/bundle/snippet.sh

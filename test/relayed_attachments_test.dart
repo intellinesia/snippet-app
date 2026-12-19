@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +29,8 @@ class _MemoryFile extends PickedLocalFile {
 class _RoomDaemon extends ChecklistDaemon {
   final posts = <(String, List<MessageAttachment>)>[];
   var failNext = false;
+  var attempts = 0;
+  Completer<void>? beforePost;
   @override
   Future<String> uploadFile(List<int> bytes,
           {String? name, String? dir}) async =>
@@ -39,6 +43,8 @@ class _RoomDaemon extends ChecklistDaemon {
       String? idempotencyKey,
       List<String> to = const [],
       List<MessageAttachment> attachments = const []}) async {
+    attempts++;
+    await beforePost?.future;
     if (failNext) {
       failNext = false;
       throw Exception('offline');
@@ -193,9 +199,12 @@ void main() {
     expect(find.textContaining('attached file'), findsNothing);
   });
 
-  _on('a failed task room send puts the text and file back',
+  _on('a pending task send leaves one draft intact through failure',
       TargetPlatform.linux, (t) async {
-    final c = _RoomDaemon()..failNext = true;
+    final gate = Completer<void>();
+    final c = _RoomDaemon()
+      ..failNext = true
+      ..beforePost = gate;
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1100, 750);
@@ -219,8 +228,18 @@ void main() {
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up');
     await t.tap(send);
     await t.pump();
+    final field = find.widgetWithText(TextField, 'Add a note…');
+    expect(t.widget<TextField>(field).readOnly, isTrue);
+    t.widget<TextField>(field).onSubmitted!.call('see this');
+    await t.pump();
+    expect(c.attempts, 1);
+    expect(find.text('see this'), findsOneWidget);
+    expect(find.text('Q4 report.pdf'), findsOneWidget);
+    gate.complete();
+    await t.pump();
     await t.pump();
     expect(c.posts, isEmpty);
+    expect(t.widget<TextField>(field).readOnly, isFalse);
     expect(find.text('see this'), findsOneWidget);
     expect(find.text('Q4 report.pdf'), findsOneWidget);
     await t.tap(send);

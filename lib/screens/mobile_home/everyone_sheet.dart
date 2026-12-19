@@ -1,11 +1,9 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../../chat/agent_cluster.dart';
 import '../../crew_status.dart' show CrewState;
-import '../../glass.dart';
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../pull_refresh.dart';
@@ -113,7 +111,6 @@ class EveryoneSheet extends StatelessWidget {
     final bottom = mq.padding.bottom;
     final active = [...rows.working, ...rows.needs];
     final asleep = rows.asleep;
-    final glass = Glass.effectiveEnabled;
     final radius = const BorderRadius.vertical(top: Radius.circular(30));
 
     final empty = active.isEmpty &&
@@ -336,8 +333,8 @@ class EveryoneSheet extends StatelessWidget {
       ],
     );
 
-    Widget surface = Material(
-      color: AppColors.surface1.withValues(alpha: glass ? 0.78 : 0.96),
+    final surface = Material(
+      color: AppColors.surface1.withValues(alpha: 0.96),
       child: Container(
         decoration: BoxDecoration(
           border: Border(
@@ -348,13 +345,6 @@ class EveryoneSheet extends StatelessWidget {
         child: sheet,
       ),
     );
-
-    if (glass) {
-      surface = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-        child: surface,
-      );
-    }
 
     final height = mq.size.height - top;
     return Stack(children: [

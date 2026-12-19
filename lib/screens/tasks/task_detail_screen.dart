@@ -88,6 +88,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   CoordinationThreadState? room;
   final _composer = TextEditingController();
+  bool _postingNote = false;
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
     client: widget.client,
@@ -739,16 +740,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Future<void> _send() async {
     final text = _composer.text.trim();
     final room = this.room;
-    if ((text.isEmpty && _attachments.isEmpty) || room == null) return;
+    if (_postingNote || room == null ||
+        (text.isEmpty && _attachments.isEmpty)) return;
     if (_attachments.isUploading) {
       toast(context, 'Please wait for attachments to upload');
       return;
     }
-    final held = _attachments.readyDrafts();
     final body = _attachments.bodyWith(text);
     final files = _attachments.outgoing();
-    _composer.clear();
-    _attachments.clear();
+    // Keep the draft intact until it is accepted. A second submit must not
+    // clear or restore attachments from the first outstanding send.
+    setState(() => _postingNote = true);
     final to = addressee;
     final sent = await room.send(
       to: to == null ? const [] : [to],
@@ -761,11 +763,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}',
     );
     if (!mounted) return;
+    setState(() => _postingNote = false);
     if (sent == null) {
-      _composer.text = text;
-      _attachments.restore(held);
       if (room.error != null) toast(context, room.error!, danger: true);
     } else {
+      _composer.clear();
+      _attachments.clear();
       setState(() => addressee = null);
     }
   }
@@ -2599,8 +2602,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         builder: (anchor) => ComposerIconButton('plus',
             tooltip: 'Attach',
             target: kMobile ? 36 : 26,
-            onTap: () =>
-                unawaited(_attachments.pickFromSheet(context, anchor: anchor))),
+            onTap: () {
+              if (!_postingNote) {
+                unawaited(_attachments.pickFromSheet(context, anchor: anchor));
+              }
+            }),
       );
 
   // The picked file sits above the input, as in the chat composers.
@@ -2610,8 +2616,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-              _attachments.buildBar(context,
-                  onInsertText: (t) => appendToInput(_composer, t)),
+              IgnorePointer(
+                ignoring: _postingNote,
+                child: _attachments.buildBar(context,
+                    onInsertText: (t) => appendToInput(_composer, t)),
+              ),
               row,
             ]);
 
@@ -2635,6 +2644,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 Expanded(
                   child: TextField(
                     controller: _composer,
+                    readOnly: _postingNote,
                     minLines: 1,
                     maxLines: 4,
                     onSubmitted: (_) => _send(),
@@ -2648,7 +2658,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   ),
                 ),
                 TapDetector(
-                  onTap: (room?.sending ?? false) ? null : _send,
+                  onTap: _postingNote ? null : _send,
                   child: Container(
                     width: 36,
                     height: 36,
@@ -2680,6 +2690,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 Expanded(
                   child: TextField(
                     controller: _composer,
+                    readOnly: _postingNote,
                     minLines: 1,
                     maxLines: 4,
                     onSubmitted: (_) => _send(),
@@ -2695,7 +2706,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
                 SizedBox(width: S.s6),
                 TapDetector(
-                  onTap: (room?.sending ?? false) ? null : _send,
+                  onTap: _postingNote ? null : _send,
                   child: Container(
                     width: 26,
                     height: 26,

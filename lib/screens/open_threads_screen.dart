@@ -39,12 +39,21 @@ String openThreadLabel(OpenThread t, DateTime now) {
   return switch (t.state) {
     'asked' => 'Needs you',
     'open' => when.isEmpty ? 'Waiting' : 'Checks back $when',
-    'tasked' => 'In progress',
+    'tasked' => _linkedTaskLabel(t),
     'dropped' => 'Dropped',
     'dormant' => 'Dormant',
     'done' => 'Done',
     _ => 'Waiting',
   };
+}
+
+String _linkedTaskLabel(OpenThread item) {
+  if (item.taskId == null) return 'Task unavailable';
+  return TaskStatus.values
+          .where((status) => status.wire == item.taskStatus)
+          .firstOrNull
+          ?.label ??
+      'In a task';
 }
 
 const _stateTitles = {
@@ -140,7 +149,25 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         .catchError((_) {});
     _events = widget.client.deviceEvents.stream.listen((event) {
       final kind = event['kind'];
-      if (kind == 'open_thread' || kind == DeviceEventHub.reconnected) {
+      final coordination = event['event'];
+      final eventType = coordination is Map ? coordination['event_type'] : null;
+      final payload = coordination is Map ? coordination['payload'] : null;
+      final taskChanged = kind == 'coordination_event' &&
+          const {
+            'task.state_updated',
+            'task.updated',
+            'task.in_review',
+            'task.reported',
+            'task.report_superseded',
+            'task.verdict',
+          }.contains(eventType) &&
+          payload is Map &&
+          _buckets['tasked']?.items.any(
+                  (item) => item.taskId == payload['task_id']) ==
+              true;
+      if (kind == 'open_thread' ||
+          taskChanged ||
+          kind == DeviceEventHub.reconnected) {
         _debounce?.cancel();
         _debounce = Timer(const Duration(milliseconds: 150), _load);
       }
@@ -346,6 +373,43 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     }
   }
 
+  Future<void> _openQuestion(OpenThread item) async {
+    final thread = item.questionThread;
+    final event = item.askedMessage;
+    if (event == null) {
+      await _openOrigin(item);
+    } else if (thread != null) {
+      try {
+        if (await openNotificationConversation(context, widget.client, thread,
+            focusEventId: event, directViaProfile: kMobile)) {
+          return;
+        }
+      } catch (_) {
+        // The original message is not a substitute for the unanswered ask.
+      }
+      if (mounted) toast(context, "Can't open that question");
+    } else if (kMobile) {
+      await openPhoneAgentChat(context, widget.client, item.owner,
+          focusEventId: event);
+    } else {
+      openAgentThread(context,
+          client: widget.client,
+          agentId: item.owner,
+          agentName: _name(item.owner),
+          focusEventId: event);
+    }
+  }
+
+  void _openPrimary(OpenThread item) {
+    if (item.state == 'tasked' && item.taskId != null) {
+      _openTask(item);
+    } else if (item.state == 'asked') {
+      unawaited(_openQuestion(item));
+    } else {
+      unawaited(_openOrigin(item));
+    }
+  }
+
   void _openTask(OpenThread t) =>
       openTaskDetail(context, widget.client, t.taskId!);
 
@@ -376,7 +440,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
               if (t.originMessage != null || t.threadId != null)
                 MkGroupRow(
                     icon: 'chat',
-                    label: 'Go to message',
+                    label: 'Go to original message',
                     chevron: false,
                     onTap: () => run(() => unawaited(_openOrigin(t)))),
               if (t.taskId != null)
@@ -400,7 +464,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         switch (t.state) {
           'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
           'open' => when.isEmpty ? 'Waiting' : 'Check $when',
-          'tasked' => 'In a task',
+          'tasked' => _linkedTaskLabel(t),
           'dropped' => 'Dropped',
           'dormant' => 'Dormant',
           _ => t.state,
@@ -431,7 +495,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
               : asked
                   ? const MkStateMark(MkState.needsYou, size: 20)
                   : null,
-          onTap: busy ? null : () => unawaited(_openOrigin(t)),
+          detail: t.state == 'tasked' ? t.taskBlocker : null,
+          onTap: busy ? null : () => _openPrimary(t),
           // Actions, drop included, stay one long press away.
           onLongPress: busy ? null : () => _rowSheet(t),
         ),
@@ -452,24 +517,38 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           face,
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(14,
-                        weight: FontWeight.w500, color: AppColors.fg1)),
-                const SizedBox(height: 2),
-                Text(_line(t, now),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(12.5, color: AppColors.fg3)),
-              ],
+            child: TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: busy ? null : () => _openPrimary(t),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(14,
+                          weight: FontWeight.w500, color: AppColors.fg1)),
+                  const SizedBox(height: 2),
+                  Text(_line(t, now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12.5, color: AppColors.fg3)),
+                  if (t.state == 'tasked' && t.taskBlocker != null)
+                    Text(t.taskBlocker!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12.5, color: AppColors.fg3)),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 12),
-          if (t.originMessage != null || t.threadId != null)
+          if (t.state == 'asked' && t.askedMessage != null)
+            Btn('Question',
+                small: true,
+                variant: BtnVariant.ghost,
+                onTap: busy ? null : () => unawaited(_openQuestion(t)))
+          else if (t.originMessage != null || t.threadId != null)
             Btn('Message',
                 small: true,
                 variant: BtnVariant.ghost,

@@ -253,11 +253,9 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
               style: sans(12, color: AppColors.fg3, height: 1.45),
             ),
             SizedBox(height: S.s12),
-            Btn(
-              _busy ? 'Sending…' : 'Send to Lead',
+            Btn('Send to Lead', busy: _busy,
               small: !kMobile,
               full: true,
-              disabled: _busy,
               icon: 'send',
               onTap: _submit,
             ),

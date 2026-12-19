@@ -306,13 +306,9 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
         // Full width on phones; a trailing button on desktop.
         Align(
           alignment: Alignment.centerRight,
-          child: Btn(
-            _busy
-                ? 'Starting build…'
-                : (name.isEmpty ? 'Build agent' : 'Build $name'),
+          child: Btn((name.isEmpty ? 'Build agent' : 'Build $name'), busy: _busy,
             full: kMobile,
             small: !kMobile,
-            disabled: _busy,
             icon: 'sparkles',
             onTap: _submit,
           ),

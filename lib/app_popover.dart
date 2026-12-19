@@ -37,9 +37,8 @@ class AppMenuHeading extends StatelessWidget {
 }
 
 /// The one popover surface: flat solid fill, hairline, 4pt padding. On
-/// iPhone it takes the kit glass instead (MK.sheetFill over a blur), the
-/// material of the floating sheet and tab bar; Android and desktop stay
-/// opaque.
+/// iPhone it takes the kit sheet instead (solid surface1), the material of
+/// the floating sheet and tab bar; Android and desktop take the flat fill.
 class AppPopoverSurface extends StatelessWidget {
   const AppPopoverSurface({super.key, required this.child, this.padding});
   final Widget child;

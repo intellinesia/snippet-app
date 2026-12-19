@@ -99,9 +99,13 @@ class DeskButton extends StatefulWidget {
     this.border,
     this.tooltip,
     this.radius,
+    this.smooth = false,
   });
 
   final Widget child;
+
+  /// Fade the fill between states (the composer's mic, send and stop).
+  final bool smooth;
 
   /// Corner radius; null keeps the small default.
   final double? radius;
@@ -133,7 +137,9 @@ class _DeskButtonState extends State<DeskButton> {
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: widget.smooth ? Motion.fast : Duration.zero,
+          curve: Motion.enter,
           width:
               widget.size == null ? null : scaledChrome(context, widget.size!),
           height: scaledChrome(context, widget.size ?? widget.height),
@@ -237,6 +243,7 @@ class DeskActionButton extends StatelessWidget {
       ink = AppColors.fg3;
     }
     return DeskButton(
+      smooth: true,
       size: 28,
       radius: 14,
       fill: fill,
@@ -244,9 +251,23 @@ class DeskActionButton extends StatelessWidget {
       border: border,
       tooltip: tooltip,
       onTap: enabled ? onTap : null,
-      child: busy
-          ? Spinner(size: 13, color: ink)
-          : AppIcon(icon, size: icon == 'stop' ? 12 : 14, color: ink),
+      // Mic, send and stop turn over with a short fade and scale.
+      child: AnimatedSwitcher(
+        duration: Motion.fast,
+        switchInCurve: Motion.enter,
+        switchOutCurve: Motion.exit,
+        transitionBuilder: (child, a) => FadeTransition(
+          opacity: a,
+          child: ScaleTransition(
+              scale: Tween(begin: 0.7, end: 1.0).animate(a), child: child),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey(busy ? 'busy' : icon),
+          child: busy
+              ? Spinner(size: 13, color: ink)
+              : AppIcon(icon, size: icon == 'stop' ? 12 : 14, color: ink),
+        ),
+      ),
     );
   }
 }

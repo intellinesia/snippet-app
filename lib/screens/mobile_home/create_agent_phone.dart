@@ -233,7 +233,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
                         style: sans(13, color: AppColors.fg3))),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                child: MkPill(_busy ? 'Creating' : 'Create',
+                child: MkPill('Create', busy: _busy,
                     key: const ValueKey('create-button'),
                     expand: true,
                     tone: MkPillTone.primary,

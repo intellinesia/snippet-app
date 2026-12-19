@@ -246,7 +246,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         tooltip: _wrap ? 'Stop wrapping lines' : 'Wrap lines',
                         onTap: () => setState(() => _wrap = !_wrap)),
                   SizedBox(width: S.s4),
-                  Btn(_saving ? 'Saving' : 'Save',
+                  Btn('Save', busy: _saving,
                       small: true,
                       variant:
                           _dirty ? BtnVariant.primary : BtnVariant.secondary,

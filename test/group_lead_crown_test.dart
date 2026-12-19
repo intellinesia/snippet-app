@@ -238,7 +238,7 @@ Future<void> _shotAndMeasure(
     'crown_inside_member_row': rowRect.contains(crownRect.center),
     'crown_tooltip': 'Group lead',
     'crown_semantics': 'Group lead',
-    'add_member_visible': find.text('Add member').evaluate().isNotEmpty,
+    'add_member_visible': find.bySemanticsLabel('Add member').evaluate().isNotEmpty,
     'separate_lead_row_visible': find.text('Lead').evaluate().isNotEmpty,
     'role_captions_visible': [
       'Owner',
@@ -263,7 +263,7 @@ void main() {
     await _pumpDesktop(tester, client: _Client(), width: 292);
 
     expect(find.text('Members'), findsOneWidget);
-    expect(find.text('Add member'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add member'), findsOneWidget);
     _expectNoRoleCopy();
     _expectCrownSemantics();
     _expectInlineWithName(tester, _normalLeadName);
@@ -276,7 +276,7 @@ void main() {
     addTearDown(tester.view.reset);
     await _pumpMobile(tester, client: _Client(), width: 360);
 
-    expect(find.text('Add member'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add member'), findsOneWidget);
     _expectNoRoleCopy();
     _expectCrownSemantics();
     _expectInlineWithName(tester, _normalLeadName);

@@ -23,7 +23,7 @@ class _Client extends DaemonClient {
 void main() {
   // The phone Machines page had no way to add a machine.
   for (final saved in [0, 1]) {
-    testWidgets('phone Machines offers Add machine with $saved saved',
+    testWidgets('phone Machines adds a machine from the header with $saved saved',
         (t) async {
       SharedPreferences.setMockInitialValues({});
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -32,10 +32,12 @@ void main() {
       addTearDown(t.view.reset);
       const inst =
           Instance(name: 'personal', url: 'http://127.0.0.1:8787', token: 't');
+      final key = GlobalKey<SettingsSectionViewState>();
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
           body: SettingsSectionView(
+            key: key,
             client: _Client(),
             instances: saved == 0 ? const [] : const [inst],
             active: saved == 0 ? null : inst,
@@ -46,10 +48,10 @@ void main() {
         ),
       ));
       await t.pumpAndSettle();
-      final add = find.byKey(const ValueKey('add-machine'));
-      expect(add, findsOneWidget);
-      expect(t.getSize(add).height, greaterThanOrEqualTo(48));
-      await t.tap(add);
+      // The add lives in the Settings header's plus, not a row.
+      expect(find.byKey(const ValueKey('add-machine')), findsNothing);
+      expect(settingsAddLabel(SettingsPage.general), 'Add machine');
+      key.currentState!.triggerCreate(SettingsPage.general);
       await t.pumpAndSettle();
       expect(find.byType(AddInstanceScreen), findsOneWidget);
       debugDefaultTargetPlatformOverride = null;

@@ -41,6 +41,7 @@ import '../shell_panel.dart' show ShellPanelPurpose;
 import '../swr.dart';
 import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
 import 'mobile_home/quiet_home.dart';
+import 'agent_attention_navigation.dart';
 import 'open_threads_screen.dart';
 import '../motion_routes.dart' show AppPageRoute;
 import 'mobile_home/quiet_lists.dart';
@@ -111,7 +112,7 @@ class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
             e.agent.id: e,
         };
         bool needsYou(CoordinationAgent a) =>
-            crew[a.id]?.state == CrewState.needsYou || a.needsYou > 0;
+            crew[a.id]?.state == CrewState.needsYou || a.needsYouCount > 0;
         bool working(CoordinationAgent a) {
           return crew[a.id]?.state == CrewState.working ||
               a.tasksIn({'in_progress'}) > 0;
@@ -734,6 +735,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         presence: client.presence,
         onOpenGroup: (g) => openGroupThread(context, client: client, group: g),
         onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+        onOpenAttention: (agent, _) => unawaited(openAgentAttentionList(
+            context, client, agent,
+            sessions: list,
+            onSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
+            onFallback: () => widget.onAgent(agent))),
         onOpenSessions: () => widget.onMobileHome(MobileHome.chats),
         onSettings: _openSettings,
         onSearch: () => showEveryoneSwitcher(

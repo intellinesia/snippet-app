@@ -26,6 +26,23 @@ Map<String, dynamic> _thread({String state = 'open', int version = 3}) => {
     };
 
 void main() {
+  test('a chase card only represents the exact outstanding version and room', () {
+    final thread = OpenThread.fromJson({
+      'id': 'f',
+      'state': 'asked',
+      'cycle': 2,
+      'version': 9,
+      'asked_message': 'ask-2',
+      'asked_thread': 'dm-desk',
+      'thread_id': 'group:original',
+    });
+    const current = ChaseItem(id: 'f', cycle: 2, version: 9, title: 'Test');
+    const old = ChaseItem(id: 'f', cycle: 1, version: 8, title: 'Test');
+    expect(thread.isCurrentChase(current, 'ask-2', 'dm-desk'), isTrue);
+    expect(thread.isCurrentChase(current, 'ask-2', 'group:original'), isFalse);
+    expect(thread.isCurrentChase(old, 'ask-2', 'dm-desk'), isFalse);
+  });
+
   test('open thread and page parse; the desk note is not kept', () {
     final page = OpenThreadPage.fromJson({
       'items': [_thread()],

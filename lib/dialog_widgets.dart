@@ -884,8 +884,7 @@ Future<T?> showAnchoredPanel<T>(
             child: kMobile
                 ? Glass(
                     radius: BorderRadius.circular(R.of(16)),
-                    tint: AppColors.surface2.withValues(alpha: 0.7),
-                    blur: 28,
+                    tint: AppColors.surface2,
                     child: Material(
                       type: MaterialType.transparency,
                       child: ConstrainedBox(

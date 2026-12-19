@@ -977,9 +977,12 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   /// Sessions on Needs you, with any direct agent asks marked in the
   /// sidebar's agent list.
   void _openNeedsYou() {
+    final directory = {for (final a in _coordinationAgents) a.id: a};
     final sessions = [
       for (final s in _sessions ?? const <SessionInfo>[])
-        if (sessionNeedsYou(s)) s
+        if (directory[crewOwner(s)]?.needsYouItems == null &&
+            sessionNeedsYou(s))
+          s
     ];
     final owners = {
       for (final s in sessions)
@@ -987,14 +990,23 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     };
     final asks = [
       for (final a in _coordinationAgents)
-        if (a.needsYou > 0 && !owners.contains(a.id)) a
+        if (a.needsYouCount > 0 && !owners.contains(a.id)) a
     ];
     if (sessions.length + asks.length == 1) {
       if (sessions.isNotEmpty) {
         final s = sessions.first;
         _openSession(s.id, s.title, s.profile);
       } else {
-        _openRightAgent(asks.first);
+        final agent = asks.first;
+        final client = _client;
+        if (client != null && agent.nextAttention != null) {
+          unawaited(openAgentAttentionList(context, client, agent,
+              sessions: _sessions ?? const [],
+              onSession: (s) => _openSession(s.id, s.title, s.profile),
+              onFallback: () => _openRightAgent(agent)));
+        } else {
+          _openRightAgent(agent);
+        }
       }
       return;
     }

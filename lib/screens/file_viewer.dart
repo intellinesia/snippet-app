@@ -402,8 +402,8 @@ class _FileViewerState extends State<FileViewer> {
       ],
       actions: [
         if (_inline && (_dirty || _saving))
-          Btn(_saving ? 'Saving…' : 'Save',
-              small: true, disabled: _saving, onTap: _save),
+          Btn('Save', busy: _saving,
+              small: true, onTap: _save),
         if (widget.onShowDiff != null)
           _HeaderButton('Diff', icon: 'split', onTap: widget.onShowDiff),
         if (text && _inline) _HeaderButton('Edit', icon: 'edit', onTap: _edit),
@@ -536,8 +536,8 @@ class _FileViewerState extends State<FileViewer> {
                 if (_inline && (_dirty || _saving))
                   Padding(
                     padding: EdgeInsets.only(right: S.s6),
-                    child: Btn(_saving ? 'Saving…' : 'Save',
-                        small: true, disabled: _saving, onTap: _save),
+                    child: Btn('Save', busy: _saving,
+                        small: true, onTap: _save),
                   ),
                 PreviewTool('copy', tooltip: 'Copy path', onTap: () {
                   Clipboard.setData(ClipboardData(text: widget.path));
@@ -670,10 +670,8 @@ class _FileViewerState extends State<FileViewer> {
                   icon: 'file',
                   title: widget.name,
                   body: '${formatBytes(f.size)} · can\'t preview this file.',
-                  action: Btn(
-                    _downloading ? 'Downloading…' : 'Download',
+                  action: Btn('Download', busy: _downloading,
                     icon: 'download',
-                    disabled: _downloading,
                     onTap: _download,
                   ),
                 ),
@@ -698,8 +696,8 @@ class _FileViewerState extends State<FileViewer> {
                   if (_inline && (_dirty || _saving))
                     Padding(
                       padding: EdgeInsets.only(left: S.s8),
-                      child: Btn(_saving ? 'Saving…' : 'Save',
-                          small: true, disabled: _saving, onTap: _save),
+                      child: Btn('Save', busy: _saving,
+                          small: true, onTap: _save),
                     ),
                   if (merged) ...barActions,
                 ],
