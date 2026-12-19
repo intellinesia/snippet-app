@@ -1288,6 +1288,10 @@ class _SwipeRightReplyRecognizer extends HorizontalDragGestureRecognizer {
 /// Who reacted with what; tapping your own row removes it.
 void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
     {ValueChanged<String>? onReact}) {
+  if (!kMobile) {
+    _showReactionPeopleChip(context, reactions, onReact: onReact);
+    return;
+  }
   final canRemove = onReact != null && reactions.any((r) => r.mine);
   showAppSheet(context,
       title: 'Reactions',
@@ -1450,7 +1454,7 @@ class ReactionPill extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final g in shown)
               Text(messageReactionEmoji(g.name),
-                  style: emojiTextStyle(kMobile ? 13 : 10.5)),
+                  style: emojiTextStyle(kMobile ? 14 : 12)),
             if (total > 1) ...[
               const SizedBox(width: 3),
               Text('$total',
@@ -1653,6 +1657,104 @@ class _DeskReactionRowState extends State<DeskReactionRow> {
                 onTap: () =>
                     showReactionPicker(anchor, onReact: widget.onReact))),
       ],
+    );
+  }
+}
+
+
+/// Desktop: who reacted, in a small flat chip sized to its words, just above
+/// the reaction it came from, with the thin edge every menu has. Your own
+/// reaction is a row you can click to take it back.
+void _showReactionPeopleChip(BuildContext anchor, List<ReactionGroup> reactions,
+    {ValueChanged<String>? onReact}) {
+  final box = anchor.findRenderObject() as RenderBox?;
+  final overlay = Overlay.of(anchor, rootOverlay: true)
+      .context
+      .findRenderObject() as RenderBox?;
+  if (box == null || overlay == null) return;
+  final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+  final screen = overlay.size;
+  // Right edge on the pill's right edge; above it, or below near the top.
+  final right = (screen.width - origin.dx - box.size.width).clamp(8.0, screen.width - 8);
+  final above = origin.dy > 80;
+  showGeneralDialog<void>(
+    context: anchor,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: Colors.transparent,
+    transitionDuration: Motion.quick,
+    pageBuilder: (ctx, _, __) => Stack(children: [
+      Positioned(
+        right: right,
+        top: above ? null : origin.dy + box.size.height + 4,
+        bottom: above ? screen.height - origin.dy + 4 : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: Material(
+            key: const ValueKey('reaction-people-chip'),
+            color: AppColors.surface2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(R.of(8)),
+              side: BorderSide(
+                  color: AppColors.panelOutline, width: AppColors.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final r in reactions)
+                    _PeopleRow(
+                      group: r,
+                      onRemove: onReact != null && r.mine
+                          ? () {
+                              Navigator.of(ctx).maybePop();
+                              onReact(r.name);
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]),
+  );
+}
+
+class _PeopleRow extends StatelessWidget {
+  const _PeopleRow({required this.group, this.onRemove});
+  final ReactionGroup group;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(messageReactionEmoji(group.name), style: emojiTextStyle(15)),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(group.actors.map(reactionActorLabel).join(', '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sans(12, height: 16 / 12, color: AppColors.fg1)),
+        ),
+      ]),
+    );
+    final remove = onRemove;
+    if (remove == null) return row;
+    return Tooltip(
+      message: 'Click to remove yours',
+      waitDuration: const Duration(milliseconds: 400),
+      child: HoverSurface(
+        radius: 4,
+        onTap: remove,
+        child: row,
+      ),
     );
   }
 }
