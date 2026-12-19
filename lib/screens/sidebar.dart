@@ -1694,7 +1694,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             ),
           ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (hasClient) _brandRow(),
+      // No brand row: search is Cmd K and a new session is Cmd N or the
+      // + in the tab strip, so the list starts right under the title row.
       Expanded(
         child: SidebarHoverScope(
           child: _withSidebarKeyboard(body),
@@ -1714,36 +1715,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       ),
     ]);
   }
-
-  /// The brand row: the mark, then search and a new session at the right.
-  Widget _brandRow() => SizedBox(
-        height: PaneRow.height,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
-          child: Row(children: [
-            const AgentMochi('snippet', size: 20, tile: false),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text('snippet',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(14,
-                      weight: W.title, spacing: -0.1, color: AppColors.fg1)),
-            ),
-            if (widget.onOpenPalette != null)
-              IconBtn('search',
-                  size: 28,
-                  iconSize: 15,
-                  tooltip: kMacOS ? 'Search  Cmd K' : 'Search  Ctrl K',
-                  onTap: widget.onOpenPalette),
-            IconBtn('square-pen',
-                size: 28,
-                iconSize: 15,
-                tooltip: 'New session',
-                onTap: widget.onNewSession),
-          ]),
-        ),
-      );
 
   Future<void> _sessionsMenu(BuildContext anchor) async {
     final pick = await showAppMenu<String>(
