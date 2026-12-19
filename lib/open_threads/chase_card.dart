@@ -131,8 +131,8 @@ class _OpenThreadChaseCardState extends State<OpenThreadChaseCard> {
           reason: input['reason']);
       _keys.settle(item.id);
       if (mounted) {
-        setState(
-            () => _outcome[item.id] = outcomeText(action, at: next.notBefore ?? next.nextTime));
+        setState(() => _outcome[item.id] =
+            outcomeText(action, at: next.notBefore ?? next.nextTime));
       }
     } on OpenThreadConflict catch (c) {
       _keys.settle(item.id);

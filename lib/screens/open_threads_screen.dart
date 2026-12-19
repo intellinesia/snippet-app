@@ -34,6 +34,7 @@ const openThreadsEmptyBody =
 
 /// A deadline is a promise to follow up by that time, not the next check.
 String _waitingLabel(OpenThread t, DateTime now, {required bool mobile}) {
+  if (t.phase == 'waiting_evidence') return 'Waiting for an update';
   final deadline = openThreadWhen(t.deadlineAt, now);
   if (deadline.isNotEmpty) return 'Due $deadline';
   final notBefore = t.notBefore;
@@ -484,6 +485,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           'dormant' => 'Dormant',
           _ => t.state,
         },
+      if (t.deadlineAt != null &&
+          (t.state == 'tasked' ||
+              (t.state == 'open' && t.phase == 'waiting_evidence')))
+        'Due ${openThreadWhen(t.deadlineAt, now)}',
       if (t.parkReason != null) parkText(t.parkReason!),
     ];
     return parts.join(' · ');
@@ -493,6 +498,13 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final busy = _pending.contains(t.id);
     final title = t.title.isEmpty ? 'Untitled' : t.title;
     final face = AgentMochi(t.owner, size: 34);
+    final notBefore = t.notBefore;
+    final detail = switch (t.state) {
+      'tasked' => t.taskBlocker,
+      'open' when t.deadlineAt != null && notBefore != null && notBefore.isAfter(now) =>
+        'Not before ${openThreadWhen(notBefore, now)}',
+      _ => null,
+    };
     if (kMobile) {
       // The same row as Home: face, title, then who and where it stands.
       final asked = t.state == 'asked';
@@ -510,7 +522,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
               : asked
                   ? const MkStateMark(MkState.needsYou, size: 20)
                   : null,
-          detail: t.state == 'tasked' ? t.taskBlocker : null,
+          detail: detail,
           onTap: busy ? null : () => _openPrimary(t),
           // Actions, drop included, stay one long press away.
           onLongPress: busy ? null : () => _rowSheet(t),
@@ -548,8 +560,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(12.5, color: AppColors.fg3)),
-                  if (t.state == 'tasked' && t.taskBlocker != null)
-                    Text(t.taskBlocker!,
+                  if (detail != null)
+                    Text(detail,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12.5, color: AppColors.fg3)),

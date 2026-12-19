@@ -122,7 +122,8 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
-    testWidgets('${platform.name}: deadline stays distinct and early completion is visible',
+    testWidgets(
+        '${platform.name}: deadline stays distinct and early completion is visible',
         (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       final mobile = platform == TargetPlatform.android;
@@ -134,6 +135,7 @@ void main() {
       final now = DateTime.now();
       final due = now.add(const Duration(hours: 8));
       final later = now.add(const Duration(hours: 2));
+      final hold = now.add(const Duration(hours: 1));
       final dueTime = openThreadWhen(due, now);
       final laterTime = openThreadWhen(later, now);
       final json = {
@@ -145,9 +147,12 @@ void main() {
         'next_check_at': later.toUtc().toIso8601String(),
       };
       final items = [
-        OpenThread.fromJson(json),
+        OpenThread.fromJson(
+            {...json, 'not_before': hold.toUtc().toIso8601String()}),
         OpenThread.fromJson({
-          ...json, 'id': 'later', 'deadline_at': null,
+          ...json,
+          'id': 'later',
+          'deadline_at': null,
           'not_before': later.toUtc().toIso8601String(),
         }),
         OpenThread.fromJson({...json, 'id': 'legacy', 'deadline_at': null}),
@@ -164,16 +169,37 @@ void main() {
           of: row(id), matching: find.textContaining(text, findRichText: true));
       expect(label('promise', 'Due $dueTime'), findsOneWidget);
       expect(label('promise', laterTime), findsNothing);
+      expect(label('promise', 'Not before ${openThreadWhen(hold, now)}'),
+          findsOneWidget);
       expect(label('later', 'Not before $laterTime'), findsOneWidget);
       expect(label('legacy', '${mobile ? 'Checks back' : 'Check'} $laterTime'),
           findsOneWidget);
 
-      items[0] = OpenThread.fromJson({...json, 'state': 'done'});
+      items
+        ..clear()
+        ..addAll([
+          OpenThread.fromJson({...json, 'state': 'done'}),
+          OpenThread.fromJson(
+              {...json, 'id': 'waiting', 'phase': 'waiting_evidence'}),
+          OpenThread.fromJson({
+            ...json,
+            'id': 'task',
+            'state': 'tasked',
+            'task_id': 'task-1',
+            'task_status': 'blocked',
+            'task_blocker': 'Needs the staging logs',
+          }),
+        ]);
       client.deviceEvents.add({'kind': 'open_thread', 'id': 'promise'});
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(row('promise'), findsNothing);
+      expect(label('waiting', 'Waiting for an update'), findsOneWidget);
+      expect(label('waiting', 'Due $dueTime'), findsOneWidget);
+      expect(label('task', 'Blocked'), findsOneWidget);
+      expect(label('task', 'Needs the staging logs'), findsOneWidget);
+      expect(label('task', 'Due $dueTime'), findsOneWidget);
       await tester.tap(find.text('Closed', findRichText: true).first);
       await tester.pumpAndSettle();
       expect(label('promise', 'Done'), findsOneWidget);
