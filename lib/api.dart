@@ -11,6 +11,7 @@ import 'package:web_socket_channel/io.dart' as ws_io;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'attention_state.dart';
+import 'vault_rules.dart';
 import 'response_cache.dart';
 import 'presence.dart';
 import 'swr.dart';
@@ -26,6 +27,23 @@ export 'chat/attachment_model.dart';
 export 'reach_models.dart';
 export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
+
+/// Redacted status only. Classifier credentials are never read back.
+class ClassifierSettingsStatus {
+  const ClassifierSettingsStatus({
+    required this.jevKeySet,
+    required this.geminiKeySet,
+  });
+
+  factory ClassifierSettingsStatus.fromJson(Map<String, dynamic> json) =>
+      ClassifierSettingsStatus(
+        jevKeySet: json['jev_key_set'] as bool,
+        geminiKeySet: json['gemini_key_set'] as bool,
+      );
+
+  final bool jevKeySet;
+  final bool geminiKeySet;
+}
 
 class DownloadCancelled implements Exception {
   const DownloadCancelled();
@@ -547,6 +565,99 @@ class DaemonClient {
     }
   }
 
+  /// API keys may only travel to an HTTPS or literal loopback HTTP origin.
+  bool get canWriteClassifierKeys {
+    final uri = Uri.tryParse(baseUrl);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return false;
+    }
+    return uri.scheme == 'https' ||
+        (uri.scheme == 'http' &&
+            const {'localhost', '127.0.0.1', '::1'}.contains(uri.host));
+  }
+
+  Future<http.Response> _writeClassifierKey(
+      String method, String route, Map<String, dynamic> patch) async {
+    if (!canWriteClassifierKeys) {
+      throw StateError(
+          'Use HTTPS or a local connection to change classifier keys');
+    }
+    final request = http.Request(method, _uri(route))
+      ..followRedirects = false
+      ..headers.addAll(_json)
+      ..body = jsonEncode(patch);
+    final response = await _http.send(request).timeout(_timeout);
+    return http.Response.fromStream(response).timeout(_timeout);
+  }
+
+  /// An older daemon may have only the Jev setting in Ambient Voice.
+  Future<ClassifierSettingsStatus?> classifierSettings() async {
+    final r = await _get(_uri('/settings/classifier'));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) {
+      throw StateError('Could not load classifier settings');
+    }
+    return ClassifierSettingsStatus.fromJson(
+        jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<ClassifierSettingsStatus> saveClassifierSettings({
+    String? jevApiKey,
+    String? geminiApiKey,
+  }) async {
+    final r = await _writeClassifierKey('PUT', '/settings/classifier', {
+      if (jevApiKey != null) 'jev_api_key': jevApiKey,
+      if (geminiApiKey != null) 'gemini_api_key': geminiApiKey,
+    });
+    if (r.statusCode != 200) {
+      throw StateError('Could not save classifier settings');
+    }
+    return ClassifierSettingsStatus.fromJson(
+        jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// A legacy daemon has no rule endpoint. Its ordinary Vault remains usable.
+  Future<VaultRuleDocument?> vaultRules(String name) async {
+    final r = await _get(_uri('/vault/rules', {'name': name}));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw StateError('Vault rules unavailable');
+    return VaultRuleDocument.fromJson(
+        name, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<VaultRuleDocument> saveVaultRules(
+      String name, String revision, List<String> rules) async {
+    final r = await _put(_uri('/vault/rules'),
+        headers: _json,
+        body: jsonEncode({'name': name, 'revision': revision, 'rules': rules}));
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) throw StateError('Could not save vault rules');
+    return VaultRuleDocument.fromJson(
+        name, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<VaultRulePreview> previewVaultRules(
+      String name, String revision, String intent, String provider,
+      {bool shareRuleText = false}) async {
+    final r = await _post(_uri('/vault/rules/preview'),
+        headers: _json,
+        timeout: _long,
+        body: jsonEncode({
+          'name': name,
+          'revision': revision,
+          'intent': intent,
+          'provider': provider,
+          'share_rule_text': shareRuleText
+        }));
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) throw StateError('Could not preview vault rules');
+    return VaultRulePreview.fromJson(
+        revision, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
   Future<void> vaultSet(String name, String value) async {
     final r = await _put(_uri('/vault'),
         headers: _json, body: jsonEncode({'name': name, 'value': value}));
@@ -727,6 +838,7 @@ class DaemonClient {
     String? mode,
     String? watcher,
     bool? watcherChatContext,
+    bool? watcherJevEnabled,
     String? typesafeKey,
     int? conversationTimeoutSecs,
     List<String>? wakePhrases,
@@ -741,30 +853,34 @@ class DaemonClient {
     int? ttsSpeed,
     String? stt,
   }) async {
-    final r = await _post(_uri('/ambient/settings'),
-        headers: _json,
-        body: jsonEncode({
-          if (enabled != null) 'enabled': enabled,
-          if (mode != null) 'mode': mode,
-          if (watcher != null) 'watcher': watcher,
-          if (watcherChatContext != null)
-            'watcher_chat_context': watcherChatContext,
-          if (typesafeKey != null) 'typesafe_api_key': typesafeKey,
-          if (conversationTimeoutSecs != null)
-            'conversation_timeout_secs': conversationTimeoutSecs,
-          if (wakePhrases != null) 'wake_phrases': wakePhrases,
-          if (assemblyaiKey != null) 'assemblyai_api_key': assemblyaiKey,
-          if (deepgramKey != null) 'deepgram_api_key': deepgramKey,
-          if (rimeKey != null) 'rime_api_key': rimeKey,
-          if (ttsProvider != null) 'tts_provider': ttsProvider,
-          if (rimeModel != null) 'rime_model': rimeModel,
-          if (rimeVoice != null) 'rime_voice': rimeVoice,
-          if (deepgramHost != null) 'deepgram_host': deepgramHost,
-          if (ttsVoice != null) 'tts_voice': ttsVoice,
-          if (ttsSpeed != null) 'tts_speed': ttsSpeed,
-          if (stt != null) 'stt': stt,
-        }));
+    final patch = <String, dynamic>{
+      if (enabled != null) 'enabled': enabled,
+      if (mode != null) 'mode': mode,
+      if (watcher != null) 'watcher': watcher,
+      if (watcherChatContext != null)
+        'watcher_chat_context': watcherChatContext,
+      if (watcherJevEnabled != null) 'watcher_jev_enabled': watcherJevEnabled,
+      if (typesafeKey != null) 'typesafe_api_key': typesafeKey,
+      if (conversationTimeoutSecs != null)
+        'conversation_timeout_secs': conversationTimeoutSecs,
+      if (wakePhrases != null) 'wake_phrases': wakePhrases,
+      if (assemblyaiKey != null) 'assemblyai_api_key': assemblyaiKey,
+      if (deepgramKey != null) 'deepgram_api_key': deepgramKey,
+      if (rimeKey != null) 'rime_api_key': rimeKey,
+      if (ttsProvider != null) 'tts_provider': ttsProvider,
+      if (rimeModel != null) 'rime_model': rimeModel,
+      if (rimeVoice != null) 'rime_voice': rimeVoice,
+      if (deepgramHost != null) 'deepgram_host': deepgramHost,
+      if (ttsVoice != null) 'tts_voice': ttsVoice,
+      if (ttsSpeed != null) 'tts_speed': ttsSpeed,
+      if (stt != null) 'stt': stt,
+    };
+    final r = typesafeKey != null
+        ? await _writeClassifierKey('POST', '/ambient/settings', patch)
+        : await _post(_uri('/ambient/settings'),
+            headers: _json, body: jsonEncode(patch));
     if (r.statusCode != 200) {
+      if (typesafeKey != null) throw StateError('Could not save the Jev key');
       throw r.statusCode == 400
           ? errorDetail(r.body)
           : _err('save ambient settings', r);
