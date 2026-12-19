@@ -2170,7 +2170,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     mine: false,
                     first: run.first,
                     tail: run.last,
-                    hug: chatHugText(bodyText),
+                    // A forward's quote needs the run width, not the reply's.
+                    hug: msg?.forwarded == null ? chatHugText(bodyText) : null,
                     child: child);
           },
           softLineBreak: kMobile,

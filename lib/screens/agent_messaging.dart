@@ -1937,8 +1937,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
 
-    final hugBody = !mine && kMobile
-        ? chatHugText(item is ThreadMessage && item.forwarded == null
+    // A forward's quote needs the run width, not the reply's.
+    final forwards = item is ThreadMessage && item.forwarded != null;
+    final hugBody = !mine && kMobile && !forwards
+        ? chatHugText(item is ThreadMessage
             ? item.text
             : stripHarnessEnvelopes(
                 e.payload['body'] is String ? e.payload['body'] as String : ''))

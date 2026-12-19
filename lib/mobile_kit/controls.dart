@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -139,15 +140,16 @@ class MkIconButton extends StatelessWidget {
     final target = size ?? (kAndroidLook ? 48.0 : MK.glassButton);
     final hit = target < minimum ? minimum : target;
     final glass = !kAndroidLook && !bare;
-    // The visual circle steps down inside the platform touch target, matching
-    // the quieter composer treatment instead of filling the whole hit area.
-    final faceD = glass && target >= 44 ? target - 8 : target;
+    // The glass circle stays 8 inside the target, and never exceeds `size`.
+    final faceD = glass ? math.min(target, hit - 8) : target;
+    final glyph =
+        math.min(kAndroidLook ? 20.0 : 19.0, (faceD * 0.55).roundToDouble());
     Widget face = SizedBox(
       width: faceD,
       height: faceD,
       child: Center(
           child: AppIcon(icon,
-              size: kAndroidLook ? 20 : 19,
+              size: glyph,
               color: onTap == null
                   ? AppColors.fgDisabled
                   : color ?? AppColors.fg1)),
