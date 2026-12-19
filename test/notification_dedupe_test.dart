@@ -18,6 +18,30 @@ void main() {
           isFalse);
     });
 
+    test('distinct durable notifications are not duplicates by prefix or text',
+        () {
+      final d = NotificationDedupe();
+      final prefix = List.filled(130, 'x').join();
+      expect(d.admit(id: 'n1', session: 's', text: '$prefix opened', now: t0),
+          isTrue);
+      expect(d.admit(id: 'n2', session: 's', text: '$prefix closed', now: t0),
+          isTrue);
+      expect(d.admit(id: 'n3', session: 's', text: '$prefix closed', now: t0),
+          isTrue);
+      expect(
+          d.admit(id: 'n3', session: 's', text: 'different rendering', now: t0),
+          isFalse);
+    });
+
+    test('an anonymous copy can identify only one durable notification', () {
+      final d = NotificationDedupe();
+      expect(d.admit(id: '', session: 's', text: 'Done', now: t0), isTrue);
+      expect(d.admit(id: '1', session: 's', text: 'Done', now: t0), isFalse);
+      expect(d.admit(id: '1', session: 's', text: 'extra formatting', now: t0),
+          isFalse);
+      expect(d.admit(id: '2', session: 's', text: 'Done', now: t0), isTrue);
+    });
+
     test('the chat message and its stopped notification collapse', () {
       final d = NotificationDedupe();
       expect(

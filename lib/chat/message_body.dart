@@ -173,6 +173,24 @@ Widget _phoneListBullet(MarkdownBulletParameters parameters) {
       textAlign: TextAlign.right, style: sans(15, color: AppColors.fg2));
 }
 
+// Older senders have no structured draft flag. Preserve the deliberately
+// labeled, standalone draft format, not ordinary quoted text in a message.
+bool _legacyLabeledDraft(String text) {
+  final lines = text.trim().split('\n');
+  if (lines.length < 2) return false;
+  final label = lines.first.trim().toLowerCase();
+  if (!const {
+    'draft:',
+    'draft message:',
+    'here is your draft:',
+    "here's your draft:"
+  }.contains(label)) {
+    return false;
+  }
+  final quote = lines.skip(1).map((l) => l.trim()).where((l) => l.isNotEmpty);
+  return quote.isNotEmpty && quote.every((l) => l.startsWith('>'));
+}
+
 /// Renders markdown blockquotes in chat bubbles as copyable draft cards.
 class DraftBlockBuilder extends MarkdownElementBuilder {
   DraftBlockBuilder({required this.mine});
@@ -246,7 +264,7 @@ class _DraftCardState extends State<_DraftCard> {
                 }),
               ),
               const SizedBox(width: 8),
-              DesktopRichButton('Post to group', parentSurface: 1, onTap: () {
+              DesktopRichButton('Use draft', parentSurface: 1, onTap: () {
                 if (!DraftSink.use(text)) {
                   Clipboard.setData(ClipboardData(text: text));
                   toast(context, 'Draft copied');
@@ -618,6 +636,7 @@ class ChatMessageBody extends StatelessWidget {
     required this.client,
     required this.body,
     required this.mine,
+    this.draft = false,
     this.markdown,
     this.showAttachments = true,
     this.softLineBreak = false,
@@ -628,6 +647,7 @@ class ChatMessageBody extends StatelessWidget {
   final DaemonClient client;
   final String body;
   final bool mine;
+  final bool draft;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
@@ -653,13 +673,18 @@ class ChatMessageBody extends StatelessWidget {
         : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
-    final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
-      blockquotePadding: EdgeInsets.zero,
-      blockquoteDecoration: const BoxDecoration(),
-    );
+    final textStyle = chatMarkdownStyle(context, mine: mine);
+    final showDraft =
+        !mine && forwarded == null && (draft || _legacyLabeledDraft(shown));
+    final styleSheet = showDraft
+        ? textStyle.copyWith(
+            blockquotePadding: EdgeInsets.zero,
+            blockquoteDecoration: const BoxDecoration(),
+          )
+        : textStyle;
     final builders = <String, MarkdownElementBuilder>{
       'pre': PreBlockBuilder(),
-      'blockquote': DraftBlockBuilder(mine: mine),
+      if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
       ...refBuilders,
     };
     Widget? textWidget;
@@ -836,6 +861,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     required this.client,
     required this.body,
     required this.mine,
+    this.draft = false,
     this.markdown,
     this.wrapText,
     this.softLineBreak = false,
@@ -847,6 +873,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
   final DaemonClient client;
   final String body;
   final bool mine;
+  final bool draft;
   final String Function(String text)? markdown;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
@@ -872,6 +899,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
         body: body,
         mine: mine,
         markdown: markdown,
+        draft: draft,
         showAttachments: false,
         softLineBreak: softLineBreak,
         forwarded: forwarded,
@@ -919,6 +947,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
                       body: text,
                       mine: mine,
                       markdown: markdown,
+                      draft: draft,
                       showAttachments: false,
                       softLineBreak: softLineBreak,
                     ))),

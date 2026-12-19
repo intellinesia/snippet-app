@@ -30,12 +30,14 @@ String? _eventReplyTo(CoordinationEvent event) {
   return null;
 }
 
-/// Trimmed body of the first later human reply targeting [target], if any.
+/// A clarification is still a reply, but only an actual label selects a pill.
 String? chosenReplyFor(
   CoordinationEvent target,
   List<CoordinationEvent> events,
 ) {
   if (target.eventId.isEmpty) return null;
+  final choices = eventChoices(target);
+  if (choices.isEmpty) return null;
   final idx = events.indexWhere((e) =>
       identical(e, target) ||
       (e.eventId.isNotEmpty && e.eventId == target.eventId));
@@ -45,7 +47,7 @@ String? chosenReplyFor(
     if (e.actorKind != 'human' || isReactionEvent(e)) continue;
     if (_eventReplyTo(e) != target.eventId) continue;
     final text = e.body.trim();
-    if (text.isNotEmpty) return text;
+    if (choices.contains(text)) return text;
   }
   return null;
 }
@@ -67,7 +69,7 @@ class ChatChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     if (choices.isEmpty) return const SizedBox.shrink();
-    final locked = chosen != null;
+    final locked = choices.contains(chosen);
     final minH = kMobile ? 40.0 : 28.0;
     final vPad = kMobile ? 9.0 : 0.0;
     return Wrap(

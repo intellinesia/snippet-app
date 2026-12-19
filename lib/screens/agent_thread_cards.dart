@@ -1204,11 +1204,13 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
       if (code != null && code.isNotEmpty)
         'error': {'code': code, if (message != null) 'message': message},
     };
+    if (code == 'policy_rejected' || err != null || item['error_code'] != null) {
+      return error;
+    }
     return switch (status) {
-      'running' || 'pending' || 'in_progress' => null,
-      _ when code == 'policy_rejected' => error,
+      'ok' || 'success' || 'succeeded' || 'completed' || 'done' => const {'status': 'ok'},
       'error' || 'failed' => error,
-      _ => const {'status': 'ok'},
+      _ => null,
     };
   }
 
@@ -1222,68 +1224,10 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
         .join(' ');
   }
 
-  static String _summaryLine(
-    List<Map<dynamic, dynamic>> items,
-    String agentId, {
-    required int failures,
-    Set<int> skipped = const {},
-  }) {
-    var edited = 0;
-    var ran = 0;
-    var read = 0;
-    var searched = 0;
-    var other = 0;
-    for (final (i, item) in items.indexed) {
-      if (skipped.contains(i)) continue;
-      final name = toolBaseName('${item['name'] ?? 'tool'}'.trim());
-      switch (name) {
-        case 'change_files':
-          edited++;
-        case 'bash':
-        case 'manage_process':
-          ran++;
-        case 'read_file':
-        case 'view_file':
-        case 'view_image':
-        case 'web_read':
-          read++;
-        case 'web_search':
-        case 'search_skills':
-        case 'search_content':
-          searched++;
-        default:
-          other++;
-      }
-    }
-    final parts = <String>[
-      if (edited > 0) 'edited $edited ${edited == 1 ? 'file' : 'files'}',
-      if (ran > 0) 'ran $ran ${ran == 1 ? 'command' : 'commands'}',
-      if (read > 0) 'read $read ${read == 1 ? 'file' : 'files'}',
-      if (searched > 0)
-        'searched $searched ${searched == 1 ? 'time' : 'times'}',
-      if (other > 0)
-        'ran $other ${(edited + ran + read + searched) > 0 ? 'other ' : ''}${other == 1 ? 'tool' : 'tools'}',
-    ];
-    final actor = _displayActor(agentId);
-    final count = items.length - skipped.length;
-    final n = skipped.length;
-    final base = parts.isNotEmpty
-        ? '$actor ${parts.join(', ')}'
-        : count > 0
-            ? '$actor ran $count tool ${count == 1 ? 'call' : 'calls'}'
-            : '$actor skipped $n tool ${n == 1 ? 'call' : 'calls'}';
-    return [
-      base,
-      if (n > 0 && count > 0) '$n skipped',
-      if (failures > 0) '$failures failed',
-    ].join(' \u00b7 ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
-    var failures = 0;
-    final skipped = <int>{};
+    var failures = 0, skipped = 0, completed = 0, pending = 0, unknown = 0;
     final rows = <Widget>[];
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
@@ -1293,8 +1237,21 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
           tool: name.isEmpty ? 'tool' : name,
           args: _argsFor(name, summary),
           result: _resultFor(item));
-      if (step.failed) failures++;
-      if (step.skipped) skipped.add(i);
+      final status = '${item['status'] ?? ''}'.trim().toLowerCase();
+      if (step.skipped) {
+        skipped++;
+      } else if (step.failed) {
+        failures++;
+      } else if (!step.running) {
+        completed++;
+      } else if (const {'running', 'pending', 'in_progress'}.contains(status)) {
+        pending++;
+      } else {
+        unknown++;
+        rows.add(Text('$name: result unavailable',
+            style: sans(12, color: AppColors.fg2)));
+        continue;
+      }
       rows.add(DenseToolRow(
         step,
         key: ValueKey('agent-tool-$i-$name'),
@@ -1302,8 +1259,16 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
         onOpenChanged: (_) {},
       ));
     }
-    final summaryText = _summaryLine(items, widget.agentId,
-        failures: failures, skipped: skipped);
+    final count = items.length;
+    final outcomes = [
+      if (completed > 0) '$completed completed',
+      if (failures > 0) '$failures failed',
+      if (pending > 0) '$pending pending',
+      if (skipped > 0) '$skipped skipped',
+      if (unknown > 0) '$unknown without a result',
+    ];
+    final summaryText =
+        "${_displayActor(widget.agentId)} · $count tool ${count == 1 ? 'call' : 'calls'} · ${outcomes.join(', ')}";
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

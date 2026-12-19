@@ -107,6 +107,7 @@ class _Fake extends DaemonClient {
   List<DirectThreadSummary> threads = [];
   final Map<String, CoordinationEvent> last = {};
   final Set<String> pushOff = {};
+  bool reachUnavailable = false;
   int pages = 0;
 
   @override
@@ -115,11 +116,13 @@ class _Fake extends DaemonClient {
       threads;
 
   @override
-  Future<AgentReach> agentReach(String agentId) async =>
-      AgentReach(policy: const {}, channels: {
-        'push':
-            ReachChannel(enabled: !pushOff.contains(agentId), quietHours: false)
-      });
+  Future<AgentReach> agentReach(String agentId) async {
+    if (reachUnavailable) throw StateError('offline');
+    return AgentReach(policy: const {}, channels: {
+      'push':
+          ReachChannel(enabled: !pushOff.contains(agentId), quietHours: false)
+    });
+  }
 
   @override
   Future<DirectThreadPage> agentThreadPage({
@@ -366,6 +369,23 @@ void main() {
         await syncDirectMessages(inst, client: c);
         expect(posted, hasLength(1));
         expect(posted.single.$2, 'Ana');
+      });
+
+      test('unavailable Reach defers notification without consuming it',
+          () async {
+        SharedPreferences.setMockInitialValues(
+            {'notif_enabled': true, 'direct_notified:${inst.url}': '{}'});
+        c.threads = [_thread('ana', 1, 6)];
+        c.last['ana'] = _event('ana', 'agent', 'New message');
+        c.reachUnavailable = true;
+        await syncDirectMessages(inst, client: c, background: true);
+        expect(posted, isEmpty);
+        expect(c.pages, 0);
+        expect(await seen(), isEmpty);
+        c.reachUnavailable = false;
+        await syncDirectMessages(inst, client: c, background: true);
+        await syncDirectMessages(inst, client: c, background: true);
+        expect(posted, hasLength(1));
       });
 
       test('background runs leave the on-screen counts alone', () async {
