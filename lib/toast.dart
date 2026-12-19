@@ -237,12 +237,12 @@ class _ToastCardState extends State<_ToastCard>
         decoration: BoxDecoration(
           color: AppColors.surface3,
           borderRadius: BorderRadius.circular(_pillH / 2),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 16,
-                offset: const Offset(0, 4)),
-          ],
+        ),
+        // Flat like the rest of Quiet: a hairline keeps it apart from the
+        // page instead of a shadow, drawn over so the pill stays 40 tall.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_pillH / 2),
+          border: Border.all(color: AppColors.border),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           AppIcon(d.danger ? 'alert-triangle' : 'check',
