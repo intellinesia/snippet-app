@@ -146,11 +146,12 @@ def night():
     a = np.asarray(layer)[..., None] / 255.0
     img = img * (1 - a) + np.array((150, 176, 255)) * a
     # A soft glow behind the rising character.
-    cx, cy = 470, 250
+    # Kept inside the frame a narrow window shows (about 8% off each side).
+    cx, cy = 455, 262
     yy, xx = np.mgrid[0:H, 0:W]
-    g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * 95.0 ** 2)))
+    g = np.exp(-(((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * 85.0 ** 2)))
     img = img + (np.array((90, 120, 255)) * g[..., None]) * 0.55
-    place(img, mochi('01', 230, 'open'), cx, 330)
+    place(img, mochi('01', 196, 'open'), cx, 334)
     for base, amp, seed, col in [(0.80, 0.05, 5, (24, 30, 74)), (0.88, 0.04, 11, (12, 16, 44))]:
         top = ridge(base, amp, seed, 0.9)
         m = y >= top[None, :]
