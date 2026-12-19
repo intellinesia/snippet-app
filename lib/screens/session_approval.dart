@@ -1124,6 +1124,7 @@ class _Attachment {
   final String name;
   final bool isImage;
   final bool isAudio;
+  final bool voiceNote;
   final String? localPath;
   String? remotePath;
   bool uploading = true;
@@ -1137,12 +1138,14 @@ class _Attachment {
       {required this.name,
       required this.isImage,
       required this.isAudio,
+      this.voiceNote = false,
       this.localPath});
 
   _Attachment.pasted(String text)
       : name = 'Pasted text',
         isImage = false,
         isAudio = false,
+        voiceNote = false,
         localPath = null,
         pastedText = text,
         uploading = false;
@@ -1152,6 +1155,7 @@ class _Attachment {
       : name = d.name,
         isImage = d.isImage,
         isAudio = d.isAudio,
+        voiceNote = d.voiceNote,
         localPath = d.localPath,
         remotePath = d.remotePath,
         pastedText = d.pastedText,
@@ -1161,6 +1165,7 @@ class _Attachment {
         name: name,
         isImage: isImage,
         isAudio: isAudio,
+        voiceNote: voiceNote,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
@@ -1171,7 +1176,7 @@ class _Attachment {
   /// The uploaded file as an `attachments` entry; null for pasted text.
   MessageAttachment? get file => pastedText != null || remotePath == null
       ? null
-      : MessageAttachment.local(remotePath!, name: name);
+      : MessageAttachment.local(remotePath!, name: name, voiceNote: voiceNote);
 }
 
 class _SessionActionsPanel extends StatefulWidget {

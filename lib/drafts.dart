@@ -10,6 +10,7 @@ class DraftAttachment {
   final String name;
   final bool isImage;
   final bool isAudio;
+  final bool voiceNote;
   final String? localPath;
   final String? remotePath;
   final String? pastedText;
@@ -17,6 +18,7 @@ class DraftAttachment {
     required this.name,
     this.isImage = false,
     this.isAudio = false,
+    this.voiceNote = false,
     this.localPath,
     this.remotePath,
     this.pastedText,
@@ -26,6 +28,7 @@ class DraftAttachment {
         name: j['name'] as String? ?? '',
         isImage: j['image'] == true,
         isAudio: j['audio'] == true,
+        voiceNote: j['voice_note'] == true,
         localPath: j['local'] as String?,
         remotePath: j['remote'] as String?,
         pastedText: j['pasted'] as String?,
@@ -35,6 +38,7 @@ class DraftAttachment {
         'name': name,
         if (isImage) 'image': true,
         if (isAudio) 'audio': true,
+        if (voiceNote) 'voice_note': true,
         if (localPath != null) 'local': localPath,
         if (remotePath != null) 'remote': remotePath,
         if (pastedText != null) 'pasted': pastedText,

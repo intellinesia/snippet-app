@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/composer/composer_attachments.dart';
+import 'package:snippet/drafts.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/markdown_preview.dart';
 import 'package:snippet/media_views.dart';
@@ -41,6 +45,31 @@ void main() {
       ]);
     });
 
+    test('recorded take keeps its origin through draft, send and reply preview; a picked M4A does not', () async {
+      final tray = ComposerAttachmentController(
+        client: DaemonClient('https://daemon.invalid', 'test'),
+        onToast: (message, {danger = false}) {},
+      );
+      addTearDown(tray.dispose);
+      final files = [(name: 'clip.m4a', localPath: null, readBytes: () async => Uint8List(1))];
+      Future<String> upload(Uint8List b, String name) async => '/tmp/123.m4a';
+      for (final recorded in [true, false]) {
+        if (recorded) {
+          await tray.attachRecordedTake(Uint8List(1), 'clip.m4a', upload);
+        } else {
+          await tray.ingest(files, upload: upload);
+        }
+        final draft = DraftAttachment.fromJson(tray.readyDrafts().single.toJson());
+        tray.clear();
+        tray.restore([draft]);
+        final sent = tray.outgoing().single;
+        expect(sent.toSend()['voice_note'], recorded ? true : null);
+        final echoed = parseAttachmentMarkers(sent.marker).single;
+        expect(echoed.label, recorded ? 'Voice note' : 'Audio');
+        expect(describeAttachments(sent.marker, field: [sent.toJson()]), echoed.label);
+        tray.clear();
+      }
+    });
     test('the field wins over body markers', () {
       final items = messageAttachments([_pdf],
           '[attached file — read it at this exact path: /tmp/other.txt]');
@@ -65,6 +94,23 @@ void main() {
       expect(plainPreview('see this\n\n$body'),
           'File Q4 report.pdf · see this');
     });
+  });
+
+  testWidgets('a playable upload never inherits another clip’s transcript or an unconfirmed pending state', (tester) async {
+    final client = DaemonClient('https://daemon.invalid', 'test');
+    Future<VoiceNote> show(String source) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SentAttachmentMedia(
+        client: client,
+        text: '[attached file — read it at this exact path: /tmp/clip.m4a]\n\n'
+          '[Audio transcript for $source]\nSpoken example',
+      ))));
+      return tester.widget<VoiceNote>(find.byType(VoiceNote));
+    }
+    final missing = await show('/tmp/other.m4a');
+    expect(missing.recorded, isFalse);
+    expect((missing.transcript as Text).data, 'No transcript available');
+    final matching = await show('/tmp/clip.m4a');
+    expect((matching.transcript as AudioTranscriptCard).items.single.text, 'Spoken example');
   });
 
   testWidgets('an attachment-only chat message renders just the chip',

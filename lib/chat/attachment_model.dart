@@ -8,6 +8,7 @@ class MessageAttachment {
     required this.kind,
     this.mime = '',
     this.size,
+    this.voiceNote = false,
   });
 
   final String path;
@@ -19,6 +20,9 @@ class MessageAttachment {
   final String kind;
   final String mime;
   final int? size;
+
+  /// Recorded using the chat microphone, not inferred from a file extension.
+  final bool voiceNote;
 
   bool get isImage => kind == 'image';
   bool get isAudio => kind == 'audio';
@@ -37,6 +41,7 @@ class MessageAttachment {
           : attachmentKindOf(path),
       mime: j['mime'] is String ? j['mime'] as String : '',
       size: (j['size'] as num?)?.toInt(),
+      voiceNote: kind == 'audio' && j['voice_note'] == true,
     );
   }
 
@@ -48,18 +53,20 @@ class MessageAttachment {
   ];
 
   /// A local attachment the client is about to send.
-  factory MessageAttachment.local(String path, {String? name}) {
+  factory MessageAttachment.local(String path, {String? name, bool voiceNote = false}) {
     final shown = (name ?? '').trim();
     return MessageAttachment(
       path: path,
       name: shown.isEmpty ? attachmentBaseName(path) : shown,
       kind: attachmentKindOf(shown.isEmpty ? path : shown),
+      voiceNote: voiceNote,
     );
   }
 
   /// The send shape: `{path, name?}`, name only when the stored file differs.
-  Map<String, String> toSend() => {
+  Map<String, Object> toSend() => {
     'path': path,
+    if (voiceNote && isAudio) 'voice_note': true,
     if (name.isNotEmpty && name != attachmentBaseName(path)) 'name': name,
   };
 
@@ -68,6 +75,7 @@ class MessageAttachment {
     'path': path,
     'name': name,
     'kind': kind,
+    if (voiceNote && isAudio) 'voice_note': true,
     if (mime.isNotEmpty) 'mime': mime,
     if (size != null) 'size': size!,
   };
@@ -79,13 +87,15 @@ class MessageAttachment {
     final label = clean.isEmpty || clean == file ? '' : '$clean; ';
     return isImage
         ? '[attached image — ${label}call view_image on this exact path to see it: $path]'
+        : voiceNote && isAudio
+        ? '[attached file — ${label}recorded voice note: $path]'
         : '[attached file — ${label}read it at this exact path: $path]';
   }
 
   /// One short label for previews: "Photo", "Voice note", "File report.pdf".
   String get label => switch (kind) {
     'image' => 'Photo',
-    'audio' => 'Voice note',
+    'audio' => voiceNote ? 'Voice note' : 'Audio',
     _ => 'File $name'.trim(),
   };
 }
@@ -133,6 +143,8 @@ List<MessageAttachment> parseAttachmentMarkers(String text) {
           path: path,
           name: name.isEmpty ? attachmentBaseName(path) : name,
           kind: attachmentKindOf(path, imageMarker: m[1] == 'image'),
+          voiceNote: attachmentKindOf(path) == 'audio' &&
+              desc?.split('; ').last.trim() == 'recorded voice note',
         );
       }(),
   ];

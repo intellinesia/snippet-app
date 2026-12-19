@@ -24,6 +24,7 @@ class ComposerAttachment {
   final String name;
   final bool isImage;
   final bool isAudio;
+  final bool voiceNote;
   final String? localPath;
   String? remotePath;
   bool uploading;
@@ -35,6 +36,7 @@ class ComposerAttachment {
     required this.name,
     required this.isImage,
     required this.isAudio,
+    this.voiceNote = false,
     this.localPath,
     this.remotePath,
     this.uploading = true,
@@ -47,6 +49,7 @@ class ComposerAttachment {
         name: name,
         isImage: isImage,
         isAudio: isAudio,
+        voiceNote: voiceNote,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
@@ -156,9 +159,23 @@ class ComposerAttachmentController extends ChangeNotifier {
         .toList());
   }
 
+  /// Only the chat recorder calls this. A file pick stays an ordinary audio
+  /// attachment, even if its filename or content matches a recorded take.
+  Future<void> attachRecordedTake(Uint8List bytes, String name,
+      Future<String> Function(Uint8List, String) upload) => _ingest(
+        [(name: name, localPath: null, readBytes: () async => bytes)],
+        voiceNote: true,
+        upload: upload,
+      );
+
   /// [upload] lets a voice note reuse the upload begun when recording stopped.
   Future<void> ingest(List<PickedAttachment> picked,
-      {Future<String> Function(Uint8List bytes, String name)? upload}) async {
+      {Future<String> Function(Uint8List bytes, String name)? upload}) =>
+      _ingest(picked, upload: upload, voiceNote: false);
+
+  Future<void> _ingest(List<PickedAttachment> picked,
+      {required bool voiceNote,
+      Future<String> Function(Uint8List bytes, String name)? upload}) async {
     // One file per message: a new pick replaces the current one.
     final one = picked.take(1).toList();
     final replacing =
@@ -177,6 +194,7 @@ class ComposerAttachmentController extends ChangeNotifier {
               name: p.name,
               isImage: isImageName(p.name),
               isAudio: isAudioAttachmentPath(p.name),
+              voiceNote: voiceNote,
               localPath: p.localPath,
             ))
         .toList();
@@ -225,6 +243,7 @@ class ComposerAttachmentController extends ChangeNotifier {
           name: d.name,
           isImage: d.isImage,
           isAudio: d.isAudio,
+          voiceNote: d.voiceNote,
           localPath: d.localPath,
           remotePath: d.remotePath,
           pastedText: d.pastedText,
@@ -253,7 +272,7 @@ class ComposerAttachmentController extends ChangeNotifier {
   List<MessageAttachment> outgoing() => [
         for (final a in items)
           if (a.pastedText == null && a.remotePath != null)
-            MessageAttachment.local(a.remotePath!, name: a.name),
+            MessageAttachment.local(a.remotePath!, name: a.name, voiceNote: a.voiceNote),
       ].take(1).toList();
 
   /// [text] with pasted blocks inline; files ride [outgoing], not the body.

@@ -268,7 +268,7 @@ class ThreadComposerKit {
             draftKey,
             Draft(text: draft.text, attachments: [
               ...draft.attachments,
-              DraftAttachment(name: name, isAudio: true, remotePath: remote),
+              DraftAttachment(name: name, isAudio: true, voiceNote: true, remotePath: remote),
             ]),
             now: true);
       }).catchError((_) {}));
