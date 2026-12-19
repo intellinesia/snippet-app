@@ -6,11 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/chat_style.dart' show ChatBubble;
 import 'package:snippet/media_views.dart' show VoiceNote;
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/open_threads/open_thread.dart';
+import 'package:snippet/screens/agent_messaging.dart' show AgentThreadScreen;
 import 'package:snippet/screens/agent_records.dart' show AgentActions;
+import 'package:snippet/screens/group_messaging.dart' show GroupThreadScreen;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
@@ -62,6 +65,43 @@ class _FakeClient extends DaemonClient {
         ],
         counts: OpenThreadCounts(open: listed),
       );
+}
+
+class _ThreadClient extends _FakeClient {
+  _ThreadClient(this.thread);
+
+  final List<CoordinationEvent> thread;
+  final _hub = DeviceEventHub.local();
+
+  @override
+  DeviceEventHub get deviceEvents => _hub;
+
+  @override
+  Future<List<CoordinationEvent>> groupEvents(String id,
+          {int after = 0, int limit = 100}) async =>
+      List.of(thread);
+
+  @override
+  Future<DirectThreadPage> agentThreadPage({
+    required String peerId,
+    String actorKind = 'human',
+    String actorId = 'local',
+    int afterSequence = 0,
+    int? beforeSequence,
+    bool latest = false,
+    int limit = 100,
+  }) async =>
+      DirectThreadPage(events: List.of(thread));
+
+  @override
+  Future<void> markAgentThreadRead({
+    required String peerId,
+    String actorKind = 'human',
+    String actorId = 'local',
+  }) async {}
+
+  @override
+  Future<List<ArtifactInfo>> artifacts(String session) async => const [];
 }
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -220,5 +260,83 @@ void main() {
       expect(find.text('2 open'), findsOneWidget);
       expect(find.text('5 open'), findsNothing);
     });
+  });
+
+  group('forwards stay in one bubble', () {
+    const quoted = 'Can we ship the new onboarding screens this week?';
+
+    CoordinationEvent forward(String actorKind, String body,
+            {bool attached = false}) =>
+        CoordinationEvent.fromJson({
+          'event_id': 'f1',
+          'event_type': 'message',
+          'sequence': 1,
+          'actor_kind': actorKind,
+          'actor_id': actorKind == 'human' ? 'local' : 'duke',
+          'idempotency_key': 'k-f1',
+          'created_at': DateTime.utc(2026, 11, 14, 10).toIso8601String(),
+          'payload': {
+            'body': body,
+            'forwarded_from': {
+              'actor_kind': 'human',
+              'actor_id': 'local',
+              'thread_id': 'group:launch',
+              'text': quoted,
+            },
+            if (attached)
+              'attachments': [
+                {'path': '/tmp/plan.txt', 'name': 'plan.txt', 'kind': 'file'},
+              ],
+          },
+        });
+
+    Future<void> open(WidgetTester t, bool group, CoordinationEvent e) async {
+      final client = _ThreadClient([e]);
+      await _pump(
+          t,
+          group
+              ? GroupThreadScreen(
+                  client: client,
+                  group: GroupSummary.fromJson({
+                    'id': 'launch',
+                    'name': 'Launch',
+                    'members': [
+                      {'kind': 'agent', 'id': 'duke'},
+                      {'kind': 'human', 'id': 'local'},
+                    ],
+                  }))
+              : AgentThreadScreen(
+                  client: client, agentId: 'duke', agentName: 'Duke'),
+          size: const Size(390, 844));
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 80));
+      }
+    }
+
+    for (final group in [false, true]) {
+      final where = group ? 'group' : 'DM';
+      for (final actor in ['agent', 'human']) {
+        _test('$where: $actor short reply keeps a readable quote', (t) async {
+          await open(t, group, forward(actor, 'ok'));
+          final bubble = find.ancestor(
+              of: find.text('Forwarded from you in a group'),
+              matching: find.byType(ChatBubble));
+          expect(bubble, findsOneWidget);
+          expect(find.byType(ChatBubble), findsOneWidget);
+          await _shot(t, 'forward-$where-$actor');
+          expect(t.getSize(bubble).width, greaterThan(200));
+          await t.pumpWidget(const SizedBox());
+        });
+
+        _test('$where: $actor attachment without words keeps the quote',
+            (t) async {
+          await open(t, group, forward(actor, '', attached: true));
+          expect(find.text('plan.txt'), findsOneWidget);
+          await _shot(t, 'forward-media-$where-$actor');
+          expect(find.text('Forwarded from you in a group'), findsOneWidget);
+          await t.pumpWidget(const SizedBox());
+        });
+      }
+    }
   });
 }
