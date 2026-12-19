@@ -222,6 +222,18 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     return false;
   }
 
+  Future<void> _openKeys() async {
+    if (!_rightMachine()) return;
+    final client = widget.client;
+    await openClassifierApiKeys(context, client,
+        isCurrent: () =>
+            mounted &&
+            identical(client, widget.client) &&
+            widget.isCurrent?.call() != false);
+    if (mounted && identical(client, widget.client) && _rightMachine())
+      await _load();
+  }
+
   Future<void> _saveLive(VaultLiveScope? scope, bool consent) async {
     final d = _doc;
     if (_busy || _stale || d == null || !d.liveSupported || !_rightMachine())
@@ -387,11 +399,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
               doc: d,
               locked: _busy || _stale,
               onSave: _saveLive,
-              onApiKeys: () async {
-                if (!_rightMachine()) return;
-                await openClassifierApiKeys(context, widget.client);
-                if (mounted) await _load();
-              },
+              onApiKeys: _openKeys,
             ),
           if (_editing && d.live != null)
             const SettingsNote(
@@ -413,12 +421,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             SettingsRow(
               label: 'API keys',
               chevron: true,
-              onTap: _busy
-                  ? null
-                  : () async {
-                      await openClassifierApiKeys(context, widget.client);
-                      if (mounted) await _load();
-                    },
+              onTap: _busy ? null : _openKeys,
             ),
           ],
           if (_error != null)
