@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -13,10 +12,8 @@ import 'tokens.dart';
 /// menus); false on Android and on desktop.
 bool get kIPhoneLook => kMobile && !kAndroidLook;
 
-/// iPhone floating material for sheets and anchored menus: [MK.sheetFill]
-/// over a 30 blur, clipped to [radius]. With theme translucency off
-/// ([Glass.effectiveEnabled]) it is an opaque surface1, so one setting
-/// governs every phone bar, sheet and menu.
+/// iPhone floating material for sheets and anchored menus: an opaque
+/// surface1 (or [color]), clipped to [radius]. No blur sits behind it.
 class MkSheetGlass extends StatelessWidget {
   const MkSheetGlass(
       {super.key, required this.radius, required this.child, this.color});
@@ -26,20 +23,10 @@ class MkSheetGlass extends StatelessWidget {
   /// Replaces the tint; an opaque colour opts the surface out of see-through.
   final Color? color;
 
-  static const double blur = 30;
-
   @override
-  Widget build(BuildContext context) {
-    final on = Glass.effectiveEnabled;
-    Widget w = ColoredBox(
-        color: color ?? (on ? MK.sheetFill : AppColors.surface1), child: child);
-    // An opaque override hides the backdrop anyway; skip the blur's cost.
-    if (on && (color == null || color!.a < 1)) {
-      w = BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: w);
-    }
-    return ClipRRect(borderRadius: radius, child: w);
-  }
+  Widget build(BuildContext context) => ClipRRect(
+      borderRadius: radius,
+      child: ColoredBox(color: color ?? AppColors.surface1, child: child));
 }
 
 /// The control layer surface. iPhone: frosted glass with a soft lift.
@@ -66,7 +53,6 @@ class MkGlass extends StatelessWidget {
     final glass = Glass(
       radius: br,
       tint: MK.glassFill,
-      blur: 22,
       child: child,
     );
     // Light glass is see-through enough that a shadow painted under it

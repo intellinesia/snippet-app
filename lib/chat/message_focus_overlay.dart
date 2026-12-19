@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import '../platform.dart';
@@ -8,7 +7,6 @@ import '../solar_icons.dart';
 
 import '../dialog_widgets.dart';
 import '../emoji_text.dart';
-import '../glass.dart';
 import '../menu_widgets.dart';
 import '../message_reactions.dart' show kMoreReactionGroups;
 import '../theme.dart';
@@ -420,14 +418,7 @@ class MessageFocusOverlay extends StatelessWidget {
           // Spec CH-10: the dark scrim 0.58, the light one warm at 0.36.
           final base = kMobile ? Colors.black : AppColors.glassScrim;
           final scrimColor = base.withValues(alpha: (kMobile ? 0.60 : base.a) * t);
-          Widget backdrop = ColoredBox(color: scrimColor);
-          // Desktop: a flat dim, no backdrop blur.
-          if (kMobile && Glass.effectiveEnabled && t > 0.001) {
-            backdrop = BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20 * t, sigmaY: 20 * t),
-              child: backdrop,
-            );
-          }
+          final backdrop = ColoredBox(color: scrimColor);
 
           return Stack(
             children: [
@@ -611,14 +602,8 @@ extension on MessageFocusOverlay {
                     : unbounded,
               );
 
-              Widget backdrop =
+              final backdrop =
                   ColoredBox(color: Colors.black.withValues(alpha: 0.60 * t));
-              if (Glass.effectiveEnabled && t > 0.001) {
-                backdrop = BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20 * t, sigmaY: 20 * t),
-                  child: backdrop,
-                );
-              }
 
               return Stack(
                 children: [

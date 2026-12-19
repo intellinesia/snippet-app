@@ -1,6 +1,4 @@
 import 'diagnostics.dart';
-import 'package:progressive_background_blur/progressive_background_blur.dart'
-    show ProgressiveBlur;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -84,8 +82,6 @@ void main() async {
     } catch (_) {}
   }
   trackPointer();
-  // Compile the header blur shader before the first frame uses it.
-  await ProgressiveBlur.precache().catchError((_) {});
   // Lets a page grow out of the card that opened it.
   TapOrigin.ensure();
   runApp(const SnippetApp());

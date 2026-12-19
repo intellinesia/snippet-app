@@ -80,10 +80,6 @@ class MK {
   static Color get glassFill =>
       light ? const Color(0xC7FBFBF8) : const Color(0x85343431);
 
-  /// iPhone floating sheet material, theme-aware like [glassFill].
-  static Color get sheetFill =>
-      light ? const Color(0xEBF6F6F3) : const Color(0xB830302D);
-
   /// Lift under glass controls; lighter on light themes.
   static Color get glassShadow =>
       light ? const Color(0x24000000) : const Color(0x59000000);
