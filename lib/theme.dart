@@ -1158,7 +1158,7 @@ class AppColors {
   static Color get cardGap => kMobile ? currentTheme.border : panelBg;
 
   /// Behind the desktop Settings dialog: deep enough that the dialog reads
-  /// as the only thing on screen. The backdrop is also blurred.
+  /// as the only thing on screen.
   /// Desktop dialogs sit on the page with no dimming; their own shadow
   /// lifts them. Phones keep a scrim under sheets.
   static const Color _noScrim = Color(0x00000000);
@@ -1207,7 +1207,7 @@ class AppColors {
               alpha: ThemeManager.instance.resolved.translucency.scrim == 0.6
                   ? 0.58
                   : ThemeManager.instance.resolved.translucency.scrim);
-  // Lighter, so a glass sheet still shows the page through its blur.
+  // Lighter than the full scrim, for floating glass sheets.
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 

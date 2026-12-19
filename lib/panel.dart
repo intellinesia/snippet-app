@@ -1,6 +1,4 @@
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
-import 'glass.dart';
 
 import 'platform.dart';
 import 'shell_panel.dart';
@@ -121,9 +119,7 @@ Future<T?> presentScreen<T>(
                   .animate(curved),
               child: child,
             );
-      return style == PanelStyle.dialog
-          ? ModalGlass(child: transition)
-          : transition;
+      return transition;
     },
   );
 }
@@ -161,13 +157,11 @@ Future<T?> showModal<T>(
     ),
     transitionBuilder: (ctx, anim, _, child) {
       final curved = CurvedAnimation(parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse);
-      return ModalGlass(
-        child: FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-              scale: Tween(begin: 0.98, end: 1.0).animate(curved),
-              child: child),
-        ),
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+            scale: Tween(begin: 0.98, end: 1.0).animate(curved),
+            child: child),
       );
     },
   );
@@ -193,10 +187,6 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
           ? AppColors.windowBg
           : AppColors.glassSurface;
   final radius = BorderRadius.circular(R.card);
-  Widget frost(Widget w) => glass
-      ? BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28), child: w)
-      : w;
 
   Widget themedBody = !panel
       ? child
@@ -216,7 +206,7 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
   if (rounded) {
     final card = ClipRRect(
       borderRadius: radius,
-      child: frost(Material(
+      child: Material(
         color: color,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
@@ -224,7 +214,7 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
         ),
         clipBehavior: Clip.antiAlias,
         child: themedBody,
-      )),
+      ),
     );
     // Desktop dialogs lift off the scrim by shadow.
     return kMobile
@@ -238,13 +228,13 @@ Widget _frame(Widget child, {required bool rounded, bool edge = true}) {
 
   if (edge) {
     return ClipRect(
-      child: frost(Container(
+      child: Container(
         decoration: BoxDecoration(
           color: color,
           border: Border(left: BorderSide(color: AppColors.glassBorder)),
         ),
         child: themedBody,
-      )),
+      ),
     );
   }
 

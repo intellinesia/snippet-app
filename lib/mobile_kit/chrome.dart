@@ -1,5 +1,4 @@
 import 'dart:math' show max;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -61,7 +60,7 @@ class MkCompactHeader extends StatelessWidget {
 
 /// A top-level phone page: large title with header actions, an optional
 /// filter row, then content. Scrolling folds the title into a compact bar
-/// (blurred with a hairline on iPhone, a tonal app bar on Android). With
+/// (solid with a hairline on iPhone, a tonal app bar on Android). With
 /// [compact] the page pins the quiet compact header instead: no large
 /// title, no fold.
 class MkPage extends StatefulWidget {
@@ -199,18 +198,13 @@ class _MkPageState extends State<MkPage> {
               duration: Motion.fast,
               child: a
                   ? ColoredBox(color: AppColors.surface1)
-                  : ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppColors.bg.withValues(alpha: 0.72),
-                            border: Border(
-                              bottom: BorderSide(
-                                color: AppColors.fg1.withValues(alpha: 0.10),
-                                width: 0.5,
-                              ),
-                            ),
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.bg.withValues(alpha: 0.96),
+                        border: Border(
+                          bottom: BorderSide(
+                            color: AppColors.fg1.withValues(alpha: 0.10),
+                            width: 0.5,
                           ),
                         ),
                       ),

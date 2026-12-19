@@ -481,23 +481,17 @@ class ThemeTranslucencyTokens {
   final ResponsiveNum canvasAlpha;
   final double windowTint;
   final ResponsiveNum glassFill;
-  final double glassBlur;
-  final bool edgeBlur;
   final double scrim;
   final double glassScrim;
   final double modalScrim;
-  final bool enabled;
 
   const ThemeTranslucencyTokens({
     this.canvasAlpha = const ResponsiveNum(1.0, 0.78),
     this.windowTint = 0.35,
     this.glassFill = const ResponsiveNum.all(0.62),
-    this.glassBlur = 24.0,
-    this.edgeBlur = true,
     this.scrim = 0.6,
     this.glassScrim = 0.35,
     this.modalScrim = 0.38,
-    this.enabled = true,
   });
 
   static const defaults = ThemeTranslucencyTokens();
@@ -509,24 +503,18 @@ class ThemeTranslucencyTokens {
             ResponsiveNum.fromJson(j['canvasAlpha'], fallback.canvasAlpha),
         windowTint: _numOr(j['windowTint'], fallback.windowTint),
         glassFill: ResponsiveNum.fromJson(j['glassFill'], fallback.glassFill),
-        glassBlur: _numOr(j['glassBlur'], fallback.glassBlur),
-        edgeBlur: _boolOr(j['edgeBlur'], fallback.edgeBlur),
         scrim: _numOr(j['scrim'], fallback.scrim),
         glassScrim: _numOr(j['glassScrim'], fallback.glassScrim),
         modalScrim: _numOr(j['modalScrim'], fallback.modalScrim),
-        enabled: _boolOr(j['enabled'], fallback.enabled),
       );
 
   Map<String, dynamic> toJson() => {
         'canvasAlpha': canvasAlpha.toJson(),
         'windowTint': windowTint,
         'glassFill': glassFill.toJson(),
-        'glassBlur': glassBlur,
-        'edgeBlur': edgeBlur,
         'scrim': scrim,
         'glassScrim': glassScrim,
         'modalScrim': modalScrim,
-        'enabled': enabled,
       };
 }
 

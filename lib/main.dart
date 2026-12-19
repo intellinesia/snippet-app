@@ -1,6 +1,4 @@
 import 'diagnostics.dart';
-import 'package:progressive_background_blur/progressive_background_blur.dart'
-    show ProgressiveBlur;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +18,7 @@ import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'response_cache.dart';
+import 'memory_budget.dart';
 import 'motion_routes.dart' show TapOrigin;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -49,6 +48,7 @@ Widget _buildErrorWidget(FlutterErrorDetails details) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  applyMemoryBudget();
   await Diag.init();
   // Keep a build failure inside a tool panel visible and dismissible instead of
   // leaving only the modal barrier over the previous screen.
@@ -82,8 +82,6 @@ void main() async {
     } catch (_) {}
   }
   trackPointer();
-  // Compile the header blur shader before the first frame uses it.
-  await ProgressiveBlur.precache().catchError((_) {});
   // Lets a page grow out of the card that opened it.
   TapOrigin.ensure();
   runApp(const SnippetApp());
@@ -149,6 +147,7 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
     final fg = state == AppLifecycleState.resumed;
     if (fg) ClockFormat.instance.sync();
     Diag.lifecycle(state);
+    trimMemoryForLifecycle(state);
     // iOS goes inactive for a glance at Notification or Control Center while
     // the chat stays on screen; only paused or hidden means it left.
     if (state == AppLifecycleState.inactive &&

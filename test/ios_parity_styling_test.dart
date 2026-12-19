@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/app_popover.dart';
-import 'package:snippet/glass.dart';
 import 'package:snippet/menu_widgets.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/theme.dart';
@@ -20,7 +19,6 @@ const _bothPhones =
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  tearDown(() => Glass.enabled = true);
 
   // Phone shell geometry: no compose FAB, 10 side margins with a 4 inner
   // inset, composer 8 above the bar, last list row 16 above the composer.
@@ -99,13 +97,10 @@ void main() {
           .length;
     }
 
-    Glass.enabled = true;
-    expect(await blurs(), 0);
-    Glass.enabled = false;
     expect(await blurs(), 0);
   }, variant: _bothPhones);
 
-  testWidgets('anchored menu surface: glass on iPhone, opaque on Android',
+  testWidgets('anchored menu surface: solid kit sheet on iPhone, none on Android',
       (t) async {
     await t.pumpWidget(_app(const Scaffold(
         body: Center(child: AppPopoverSurface(child: Text('Row'))))));
@@ -113,22 +108,23 @@ void main() {
     final blur = find.byType(BackdropFilter);
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       expect(glass, findsOneWidget);
-      expect(blur, findsOneWidget);
+      // No blur anywhere in the app: the sheet is a solid surface.
+      expect(blur, findsNothing);
       final fill = t.widget<ColoredBox>(
           find.descendant(of: glass, matching: find.byType(ColoredBox)).first);
-      expect(fill.color, MK.sheetFill);
+      expect(fill.color, AppColors.surface1);
     } else {
       expect(glass, findsNothing);
       expect(blur, findsNothing);
     }
   }, variant: _bothPhones);
 
-  testWidgets('expanded sheets take glass on iPhone', (t) async {
+  testWidgets('expanded sheets take the kit sheet on iPhone', (t) async {
     await t.pumpWidget(_app(const Scaffold(
         body: AppSheetSurface(expand: true, child: SizedBox.expand()))));
     final ios = defaultTargetPlatform == TargetPlatform.iOS;
     expect(find.byType(MkSheetGlass), ios ? findsOneWidget : findsNothing);
-    expect(find.byType(BackdropFilter), ios ? findsOneWidget : findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
   }, variant: _bothPhones);
 
   testWidgets('section heads: 14/400 third ink on both phones', (t) async {
