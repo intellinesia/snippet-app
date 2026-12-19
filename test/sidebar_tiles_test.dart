@@ -39,9 +39,9 @@ void main() {
     await pump(false);
     expect(find.text('7'), findsNothing);
     final title = tester.widget<Text>(find.text('Agents'));
-    expect(title.style?.fontSize, 13);
+    expect(title.style?.fontSize, 12);
     expect(title.style?.fontWeight, W.label);
-    expect(title.style?.color, sidebarTitleInk());
+    expect(title.style?.color, sidebarMetaInk());
     final action = tester.widget<AppIcon>(
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'search'));
     expect(action.size, 14);

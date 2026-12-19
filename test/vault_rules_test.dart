@@ -52,14 +52,20 @@ class _Daemon extends DaemonClient {
   }
 }
 
-Future<void> _pump(WidgetTester t, _Daemon c, {required bool mobile}) async {
+Future<void> _pump(WidgetTester t, _Daemon c,
+    {required bool mobile, double textScale = 1, double width = 320}) async {
   debugDefaultTargetPlatformOverride =
       mobile ? TargetPlatform.android : TargetPlatform.linux;
   t.view.devicePixelRatio = 1;
-  t.view.physicalSize = mobile ? const Size(320, 740) : const Size(850, 900);
+  t.view.physicalSize = mobile ? Size(width, 740) : const Size(850, 900);
   await t.pumpWidget(
     MaterialApp(
       theme: buildAppTheme(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: VaultScreen(client: c, embedded: !mobile),
       ),
@@ -109,6 +115,37 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+      '340dp phone at double text scale preserves the Vault gutter and every edit action',
+      (t) async {
+    final c = _Daemon()
+      ..saved.add(
+          'Ask before publishing a production release. Read the staging status first.');
+    try {
+      await _pump(t, c, mobile: true, width: 340, textScale: 2);
+      await tap(t, 'STAGING_TOKEN');
+      final group = t.getRect(find.byType(SettingsGroup).first);
+      expect(group.left, closeTo(S.s16, 0.01));
+      expect(340 - group.right, closeTo(S.s16, 0.01));
+      await tap(t, 'Rule 1');
+      for (final text in ['Remove rule', 'Cancel', 'Save rule']) {
+        final f = find.text(text);
+        await t.ensureVisible(f);
+        final r = t.getRect(f);
+        expect(r.left, greaterThanOrEqualTo(S.s16));
+        expect(r.right, lessThanOrEqualTo(340 - S.s16));
+      }
+      await tap(t, 'Cancel');
+      await tap(t, 'Preview a request');
+      await tap(t, 'Run preview');
+      expect(find.text('Would ask'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      t.view.reset();
+    }
+  });
 
   testWidgets('old daemon keeps Vault and presents no writes or previews', (
     t,

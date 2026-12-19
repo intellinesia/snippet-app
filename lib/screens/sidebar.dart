@@ -1317,47 +1317,40 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         filter: filter);
   }
 
-  /// Settings anchors the footer's left end, as a labelled row.
-  Widget _accountFooterButton() => SidebarNavRow(
-        key: const ValueKey('sidebar-settings'),
-        icon: 'settings',
-        label: 'Settings',
-        tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
-        onTap: widget.onOpenSettings,
-      );
-
-  /// The places, as labelled rows under the brand: Home, Sessions, Tasks
-  /// and Artifacts. Every place is named and sits where the eye starts.
+  /// The places and Settings, as a row of small icons along the foot of
+  /// the sidebar, so the list of agents and sessions starts at the top.
   Widget _desktopNav() => ValueListenableBuilder<String>(
         valueListenable: activeShellPlace,
         builder: (_, place, __) {
-          Widget row(String icon, String label, bool on, VoidCallback tap) =>
-              SidebarNavRow(
-                key: ValueKey('sidebar-nav-${label.toLowerCase()}'),
-                icon: icon,
-                label: label,
-                active: on,
-                onTap: tap,
-              );
+          Widget icon(String name, String label, bool on, VoidCallback? tap,
+                  {String? tip}) =>
+              IconBtn(name,
+                  key: ValueKey(label == 'Settings'
+                      ? 'sidebar-settings'
+                      : 'sidebar-nav-${label.toLowerCase()}'),
+                  size: 28,
+                  iconSize: 15,
+                  active: on,
+                  tooltip: tip ?? label,
+                  onTap: tap);
           void nav(VoidCallback open) {
             widget.onAfterPick?.call();
             open();
           }
 
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                row('sessions', 'Sessions', place == 'sessions',
-                    () => _openSessionsPage()),
-                row('list-checks', 'Tasks', place == 'tasks',
-                    () => nav(() => _selectPlace(QuietPlace.tasks))),
-                row('artifacts', 'Artifacts', place == 'artifacts',
-                    () => nav(() => openArtifactsList(context))),
-              ],
-            ),
-          );
+          return Row(mainAxisSize: MainAxisSize.min, children: [
+            icon('sessions', 'Sessions', place == 'sessions',
+                () => _openSessionsPage()),
+            const SizedBox(width: 2),
+            icon('list-checks', 'Tasks', place == 'tasks',
+                () => nav(() => _selectPlace(QuietPlace.tasks))),
+            const SizedBox(width: 2),
+            icon('artifacts', 'Artifacts', place == 'artifacts',
+                () => nav(() => openArtifactsList(context))),
+            const SizedBox(width: 2),
+            icon('settings', 'Settings', false, widget.onOpenSettings,
+                tip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,'),
+          ]);
         },
       );
 
@@ -1464,6 +1457,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onToggle: () => setState(() => _recentCollapsed = !_recentCollapsed),
         link: 'View all',
         onLink: _openSessionsPage,
+        actions: [
+          SidebarSectionAction(
+            icon: 'plus',
+            tooltip: 'Start a session',
+            onTap: (_) => widget.onNewSession(),
+          ),
+        ],
       ),
       Reveal(
         show: !_recentCollapsed,
@@ -1644,23 +1644,19 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (hasClient) _brandRow(),
-      if (hasClient) _desktopNav(),
       Expanded(
         child: SidebarHoverScope(
           child: _withSidebarKeyboard(body),
         ),
       ),
-      // Footer: Settings, then any shell tools at the right.
+      // Footer: the places and Settings as small icons, then any shell
+      // tools at the right.
       Container(
-        height: 48,
-        decoration: BoxDecoration(
-            border: Border(
-                top: BorderSide(
-                    color: AppColors.paneLine, width: AppColors.hairline))),
-        padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
+        height: 44,
+        padding: const EdgeInsets.fromLTRB(10, 0, 4, 4),
         child: Row(children: [
-          if (hasClient) Expanded(child: _accountFooterButton()),
-          if (!hasClient) const Spacer(),
+          if (hasClient) _desktopNav(),
+          const Spacer(),
           if (widget.desktopFooter != null) widget.desktopFooter!,
         ]),
       ),

@@ -236,9 +236,10 @@ class VaultScreenState extends State<VaultScreen> {
                   onBack: () => Navigator.pop(ctx),
                   actions: const []),
               Expanded(
-                  child: SingleChildScrollView(
-                      padding: EdgeInsets.symmetric(vertical: S.s12),
-                      child: VaultRuleEditor(client: client, name: name))),
+                child: PageBody(children: [
+                  VaultRuleEditor(client: client, name: name),
+                ]),
+              ),
             ])))));
   }
 

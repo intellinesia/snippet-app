@@ -921,17 +921,30 @@ class AgentDisc extends StatelessWidget {
   final bool ring;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    // Once the roster is in, the character brings its own tile.
+    if (agentTileFor(id) != null) {
+      return Container(
         width: size,
         height: size,
-        decoration: avatarDecoration(size,
-            color: kMobile ? ChatColors.cardButton : AppColors.surface3,
-            side: ring
-                ? BorderSide(color: readingBg, width: 2)
-                : BorderSide.none),
-        alignment: Alignment.center,
-        child: AgentMochi(id, size: size * 0.6),
+        foregroundDecoration: ring
+            ? ShapeDecoration(
+                shape: agentTileBorder(size,
+                    side: BorderSide(color: readingBg, width: 2)))
+            : null,
+        child: AgentMochi(id, size: size),
       );
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: avatarDecoration(size,
+          color: kMobile ? ChatColors.cardButton : AppColors.surface3,
+          side: ring ? BorderSide(color: readingBg, width: 2) : BorderSide.none),
+      alignment: Alignment.center,
+      child: AgentMochi(id, size: size * 0.6),
+    );
+  }
 }
 
 /// Groups consecutive messages into runs: same sender, under five minutes
