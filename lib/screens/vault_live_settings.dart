@@ -12,12 +12,13 @@ class VaultLiveSettings extends StatefulWidget {
     required this.client,
     required this.doc,
     required this.locked,
+    this.paused = false,
     required this.onSave,
     required this.onApiKeys,
   });
   final DaemonClient client;
   final VaultRuleDocument doc;
-  final bool locked;
+  final bool locked, paused;
   final Future<void> Function(VaultLiveScope?, bool) onSave;
   final VoidCallback onApiKeys;
 
@@ -100,13 +101,16 @@ class _VaultLiveSettingsState extends State<VaultLiveSettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.paused)
+          const SettingsNote(
+              'Vault live approvals are paused for all secrets. Changing a per-secret rule will not resume them.'),
         const SettingsNote(
           'In a native interactive work session, this agent can check whether one GitHub repository is private or archived without asking. Risky or uncertain requests still need your review. CLI sessions, unattended runs and other operations are not covered.',
         ),
         SizedBox(height: S.s12),
         if (existing != null)
           SettingsRow(
-            label: 'Currently enabled',
+            label: widget.paused ? 'Saved scope' : 'Currently enabled',
             sub:
                 '${agents?[existing.agent] ?? existing.agent} · ${existing.repository} · ${liveVaultProviders[existing.provider]}',
           ),

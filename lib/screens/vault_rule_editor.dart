@@ -18,9 +18,11 @@ class VaultRuleEditor extends StatefulWidget {
     required this.name,
     this.onBack,
     this.isCurrent,
+    this.globalLiveEnabled,
   });
   final DaemonClient client;
   final String name;
+  final bool? globalLiveEnabled;
 
   /// Present only when a standalone settings route owns the header.
   final VoidCallback? onBack;
@@ -364,6 +366,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         ],
       );
     }
+    final paused = (widget.globalLiveEnabled ?? d.vaultLiveEnabled) == false;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -374,9 +377,11 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           SettingsNote(
             !d.liveSupported
                 ? 'Ask every time. Rules are preview only and never grant access.'
-                : d.live == null
-                    ? 'Ask every time. Live approvals are off.'
-                    : 'Only matching GitHub repository status checks can run without asking. Other requests still need your approval.',
+                : paused
+                    ? 'Vault live approvals are paused. Requests need your approval.'
+                    : d.live == null
+                        ? 'Ask every time. Live approvals are off.'
+                        : 'Only matching GitHub repository status checks can run without asking. Other requests still need your approval.',
           ),
         if (!kMobile) SizedBox(height: S.s16),
         if (!_editing && !_preview && !_live)
@@ -409,7 +414,11 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
               if (d.liveSupported)
                 SettingsRow(
                   label: 'Live approvals',
-                  value: d.live == null ? 'Off' : 'On',
+                  value: d.live == null
+                      ? 'Off'
+                      : paused
+                          ? 'Paused'
+                          : 'On',
                   sub: d.live?.repository,
                   chevron: true,
                   onTap: () => _stale
@@ -428,6 +437,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
               client: widget.client,
               doc: d,
               locked: _busy || _stale,
+              paused: paused,
               onSave: _saveLive,
               onApiKeys: _openKeys,
             ),
