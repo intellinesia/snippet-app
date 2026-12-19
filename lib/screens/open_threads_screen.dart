@@ -23,7 +23,7 @@ import 'tasks/task_common.dart' show openTaskDetail;
 
 const _deskMeasure = 860.0;
 const _activeStates = ['asked', 'open', 'tasked'];
-const _closedStates = ['dropped', 'dormant'];
+const _closedStates = ['done', 'dropped', 'dormant'];
 
 /// What the phone calls this list, on Home and on the page itself.
 const openThreadsTitle = 'Follow-ups';
@@ -32,13 +32,26 @@ const openThreadsEmptyBody =
     'When an agent says it will get back to you, or you track one of your '
     'messages, it shows up here until it is settled.';
 
-/// The plain phone label: Needs you, Waiting, or `Checking <when>`. Closed
-/// states keep their own word.
-String openThreadLabel(OpenThread t, DateTime now) {
+/// A deadline is a promise to follow up by that time, not the next check.
+String _waitingLabel(OpenThread t, DateTime now, {required bool mobile}) {
+  final deadline = openThreadWhen(t.deadlineAt, now);
+  if (deadline.isNotEmpty) return 'Due $deadline';
+  final notBefore = t.notBefore;
+  if (notBefore != null) {
+    if (notBefore.isAfter(now)) {
+      return 'Not before ${openThreadWhen(notBefore, now)}';
+    }
+    return 'Waiting';
+  }
   final when = openThreadWhen(t.nextTime, now);
+  if (when.isEmpty) return 'Waiting';
+  return mobile ? 'Checks back $when' : 'Check $when';
+}
+
+String openThreadLabel(OpenThread t, DateTime now) {
   return switch (t.state) {
     'asked' => 'Needs you',
-    'open' => when.isEmpty ? 'Waiting' : 'Checks back $when',
+    'open' => _waitingLabel(t, now, mobile: true),
     'tasked' => _linkedTaskLabel(t),
     'dropped' => 'Dropped',
     'dormant' => 'Dormant',
@@ -60,6 +73,7 @@ const _stateTitles = {
   'asked': 'Needs you',
   'open': 'Waiting',
   'tasked': 'In a task',
+  'done': 'Done',
   'dropped': 'Dropped',
   'dormant': 'Dormant',
 };
@@ -463,7 +477,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       else
         switch (t.state) {
           'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
-          'open' => when.isEmpty ? 'Waiting' : 'Check $when',
+          'open' => _waitingLabel(t, now, mobile: false),
+          'done' => 'Done',
           'tasked' => _linkedTaskLabel(t),
           'dropped' => 'Dropped',
           'dormant' => 'Dormant',
@@ -727,7 +742,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             _ => 'No follow-ups',
           },
           body: view == 'closed'
-              ? 'Dropped and dormant follow-ups show here.'
+              ? 'Completed, dropped and dormant follow-ups show here.'
               : openThreadsEmptyBody,
         ),
       );
@@ -862,7 +877,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         icon: 'check-circle',
         title: _closed ? 'Nothing closed here' : 'Nothing open',
         body: _closed
-            ? 'Dropped and dormant threads show here.'
+            ? 'Completed, dropped and dormant follow-ups show here.'
             : openThreadsEmptyBody,
       );
     }
@@ -873,7 +888,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           icon: 'check-circle',
           title: _closed ? 'Nothing closed here' : 'Nothing left open',
           body: _closed
-              ? 'Dropped and dormant threads show here.'
+              ? 'Completed, dropped and dormant follow-ups show here.'
               : 'Hold one of your messages to track it here.',
         ),
       );

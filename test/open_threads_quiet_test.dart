@@ -121,6 +121,67 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
+    testWidgets('${platform.name}: deadline stays distinct and early completion is visible',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final mobile = platform == TargetPlatform.android;
+      tester.view.physicalSize =
+          mobile ? const Size(390, 844) : const Size(1100, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final now = DateTime.now();
+      final due = now.add(const Duration(hours: 8));
+      final later = now.add(const Duration(hours: 2));
+      final dueTime = openThreadWhen(due, now);
+      final laterTime = openThreadWhen(later, now);
+      final json = {
+        'id': 'promise',
+        'owner': 'scout',
+        'title': 'Check the delivery',
+        'state': 'open',
+        'deadline_at': due.toUtc().toIso8601String(),
+        'next_check_at': later.toUtc().toIso8601String(),
+      };
+      final items = [
+        OpenThread.fromJson(json),
+        OpenThread.fromJson({
+          ...json, 'id': 'later', 'deadline_at': null,
+          'not_before': later.toUtc().toIso8601String(),
+        }),
+        OpenThread.fromJson({...json, 'id': 'legacy', 'deadline_at': null}),
+      ];
+      final client = _Client(items);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: OpenThreadsScreen(client: client, tab: !mobile),
+      ));
+      await tester.pumpAndSettle();
+
+      Finder row(String id) => find.byKey(ValueKey('open-thread-$id'));
+      Finder label(String id, String text) => find.descendant(
+          of: row(id), matching: find.textContaining(text, findRichText: true));
+      expect(label('promise', 'Due $dueTime'), findsOneWidget);
+      expect(label('promise', laterTime), findsNothing);
+      expect(label('later', 'Not before $laterTime'), findsOneWidget);
+      expect(label('legacy', '${mobile ? 'Checks back' : 'Check'} $laterTime'),
+          findsOneWidget);
+
+      items[0] = OpenThread.fromJson({...json, 'state': 'done'});
+      client.deviceEvents.add({'kind': 'open_thread', 'id': 'promise'});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(row('promise'), findsNothing);
+      await tester.tap(find.text('Closed', findRichText: true).first);
+      await tester.pumpAndSettle();
+      expect(label('promise', 'Done'), findsOneWidget);
+      expect(label('promise', 'Due'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   testWidgets('opening le-bd70 goes straight to the chat and back returns to the list',
       (tester) async {
     const item = OpenThread(
