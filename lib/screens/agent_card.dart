@@ -6,6 +6,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../crew_status.dart';
 import '../markdown_preview.dart';
+import '../message_reactions.dart' show messageReactionEmoji;
 import '../models.dart';
 import '../pins.dart';
 import '../platform.dart';
@@ -74,12 +75,25 @@ String cleanAgentStatusText(String text,
 /// The newest direct-thread message as a one-line preview, empty when there
 /// is no useful message to show. User messages keep their "You:" direction.
 String agentMessagePreview(CoordinationAgent agent,
+        {Map<String, String> groupTitles = const {}}) =>
+    lastMessagePreviewText(agent.lastMessage, groupTitles: groupTitles);
+
+/// One line for a newest message: a voice note says only that, and a
+/// reaction says who reacted with what ("You reacted 👍 to "okkk"").
+String lastMessagePreviewText(AgentLastMessage? last,
     {Map<String, String> groupTitles = const {}}) {
-  final last = agent.lastMessage;
   // Restart notices are the harness talking, not the agent.
   if (last == null || last.text.trim().startsWith('Snippet restarted')) {
     return '';
   }
+  final reaction = last.reaction;
+  if (reaction != null) {
+    final who = last.fromUser ? 'You reacted' : 'Reacted';
+    final on = cleanAgentStatusText(last.reactedTo, groupTitles: groupTitles);
+    final emoji = messageReactionEmoji(reaction);
+    return on.isEmpty ? '$who $emoji' : '$who $emoji to “$on”';
+  }
+  if (last.voice) return last.fromUser ? 'You: Voice note' : 'Voice note';
   final text = cleanAgentStatusText(last.text, groupTitles: groupTitles);
   return last.fromUser && text.isNotEmpty ? 'You: $text' : text;
 }
