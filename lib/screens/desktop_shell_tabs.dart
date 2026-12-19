@@ -976,6 +976,32 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   /// The footer's needs-you count: one ask opens straight to it; more open
   /// Sessions on Needs you, with any direct agent asks marked in the
   /// sidebar's agent list.
+  /// The amber dot's popover: every ask, with its actions in place.
+  void _showNeedsYou(BuildContext anchor) {
+    final client = _client;
+    if (client == null) {
+      _openNeedsYou();
+      return;
+    }
+    unawaited(showNeedsYouPopover(
+      anchor,
+      client: client,
+      sessions: _sessions ?? const <SessionInfo>[],
+      agents: _coordinationAgents,
+      onOpenSession: (s) => _openSession(s.id, s.title, s.profile),
+      onOpenAgent: (agent, item) {
+        if (item == null) {
+          _openRightAgent(agent);
+          return;
+        }
+        unawaited(openAgentAttention(context, client, agent, item,
+            sessions: _sessions ?? const [],
+            onSession: (s) => _openSession(s.id, s.title, s.profile),
+            onFallback: () => _openRightAgent(agent)));
+      },
+    ));
+  }
+
   void _openNeedsYou() {
     final directory = {for (final a in _coordinationAgents) a.id: a};
     final sessions = [

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../desk_attention.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -546,7 +545,6 @@ class DeskComposerCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DeskAttentionBar(exclude: attentionExclude),
             if (attachments != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

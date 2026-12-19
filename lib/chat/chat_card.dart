@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../mochi.dart' show AgentMochi;
+import 'grouped_card.dart' show cardInk;
 
 /// The asking agent's colour for a card's primary button and selections.
 class ChatCardAccent extends InheritedWidget {
@@ -495,7 +496,7 @@ class ChatCardOption extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
-      child: InkWell(
+      child: cardInk(
         onTap: onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: kMobile ? 48 : 38),
@@ -628,7 +629,7 @@ class ChatCardFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ChatCard.pad;
-    return InkWell(
+    return cardInk(
       onTap: onTap,
       child: Container(
         decoration: divider

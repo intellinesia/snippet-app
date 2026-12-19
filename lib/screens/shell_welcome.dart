@@ -399,7 +399,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const AgentMochi('snippet', size: 18),
+                  const AgentMochi('snippet', size: 18, tile: false),
                   SizedBox(width: S.s8),
                   Text('Snippet needs a service',
                       style: sans(13.5,

@@ -534,13 +534,19 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
       constraints: const BoxConstraints(minHeight: 28),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5.5),
+        // Flush with the run rows around it: a 14 px icon at the column's
+        // edge, then the text 8 px on, and no plate behind it.
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SizedBox(width: 7),
           Padding(
             padding: const EdgeInsets.only(top: 1.5),
-            child: Icon(_deskIcon(notice), size: 14, color: AppColors.fg3),
+            child: SizedBox(
+              width: 14,
+              height: 14,
+              child: Center(
+                  child: Icon(_deskIcon(notice), size: 13, color: AppColors.fg3)),
+            ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           if (notice.memberId != null) ...[
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -554,7 +560,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
           if (notice.progress != null) ...[
             const SizedBox(width: 8),
             Padding(
-              padding: const EdgeInsets.only(top: 7, right: 7),
+              padding: const EdgeInsets.only(top: 7),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(2),
                 child: SizedBox(
@@ -573,11 +579,17 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             ),
           ],
           if (interactive) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             Padding(
-              padding: const EdgeInsets.only(top: 1.5, right: 7),
-              child: DisclosureChevron(
-                  open: _open, size: 14, color: AppColors.fg3),
+              padding: const EdgeInsets.only(top: 1.5),
+              child: SizedBox(
+                width: 16,
+                height: 14,
+                child: Center(
+                  child: DisclosureChevron(
+                      open: _open, size: 12, color: AppColors.fg3),
+                ),
+              ),
             ),
           ],
         ]),
@@ -591,11 +603,13 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         Semantics(
           button: true,
           expanded: _open,
-          child: HoverSurface(
-            radius: 6,
-            hoverColor: AppColors.surface1,
-            onTap: () => setState(() => _open = !_open),
-            child: line,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: line,
+            ),
           ),
         ),
         Reveal(show: _open, child: _detail()),
@@ -614,7 +628,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         line,
         for (final brief in notice.handoffBriefs)
           Padding(
-            padding: EdgeInsets.only(left: kMobile ? 12 : 27, right: 12),
+            padding: EdgeInsets.only(left: kMobile ? 12 : 22),
             child: BriefDisclosure(body: brief),
           ),
       ],

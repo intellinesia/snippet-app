@@ -16,6 +16,21 @@ BorderRadius groupedSegmentRadius({required bool first, required bool last}) {
   );
 }
 
+/// A tap target inside a chat card. It carries its own transparent Material,
+/// so the hover fill is clipped to the card's rounded plate instead of being
+/// painted, square, on the page behind it.
+Widget cardInk({required VoidCallback? onTap, required Widget child}) =>
+    Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        splashFactory: kMobile ? null : NoSplash.splashFactory,
+        highlightColor: kMobile ? null : Colors.transparent,
+        hoverColor: AppColors.fg1.withValues(alpha: 0.035),
+        child: child,
+      ),
+    );
+
 /// A chat card as grouped segments, 2px apart: pass the segments in order and
 /// The first and last round at the group ends.
 class GroupedCard extends StatelessWidget {
@@ -164,7 +179,7 @@ class GroupedCardHeader extends StatelessWidget {
       ]),
     );
     if (onTap == null) return row;
-    return InkWell(onTap: onTap, child: row);
+    return cardInk(onTap: onTap, child: row);
   }
 }
 
@@ -195,6 +210,6 @@ class GroupedCardBody extends StatelessWidget {
     );
     if (onTap == null) return SizedBox(width: double.infinity, child: body);
     return SizedBox(
-        width: double.infinity, child: InkWell(onTap: onTap, child: body));
+        width: double.infinity, child: cardInk(onTap: onTap, child: body));
   }
 }
