@@ -142,11 +142,11 @@ class SeenFaces extends StatelessWidget {
               width: d,
               height: d,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(d * 0.3),
+                borderRadius: BorderRadius.circular(kMobile ? d / 2 : d * 0.3),
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
-              child: AgentMochi(shown[shown.length - 1 - i], size: size),
+              child: bareOnPhone(AgentMochi(shown[shown.length - 1 - i], size: size)),
             ),
           ),
       ]),
