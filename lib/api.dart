@@ -11,6 +11,7 @@ import 'package:web_socket_channel/io.dart' as ws_io;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'attention_state.dart';
+import 'vault_rules.dart';
 import 'response_cache.dart';
 import 'presence.dart';
 import 'swr.dart';
@@ -545,6 +546,45 @@ class DaemonClient {
     } finally {
       if (identical(_vaultInFlight, pending)) _vaultInFlight = null;
     }
+  }
+
+  /// A legacy daemon has no rule endpoint. Its ordinary vault remains usable.
+  Future<VaultRuleDocument?> vaultRules(String name) async {
+    final r = await _get(_uri('/vault/rules', {'name': name}));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw StateError('Vault rules unavailable');
+    return VaultRuleDocument.fromJson(
+        name, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<VaultRuleDocument> saveVaultRules(
+      String name, String revision, List<String> rules) async {
+    final r = await _put(_uri('/vault/rules'),
+        headers: _json,
+        body: jsonEncode({'name': name, 'revision': revision, 'rules': rules}));
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) throw StateError('Could not save vault rules');
+    return VaultRuleDocument.fromJson(
+        name, jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  Future<VaultRulePreview> previewVaultRules(
+      String name, String revision, String intent, String provider,
+      {bool shareRuleText = false}) async {
+    final r = await _post(_uri('/vault/rules/preview'),
+        headers: _json,
+        timeout: _long,
+        body: jsonEncode({
+          'name': name,
+          'revision': revision,
+          'intent': intent,
+          'provider': provider,
+          'share_rule_text': shareRuleText
+        }));
+    if (r.statusCode == 409) throw const VaultRuleConflict();
+    if (r.statusCode != 200) throw StateError('Could not preview vault rules');
+    return VaultRulePreview.fromJson(
+        revision, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   Future<void> vaultSet(String name, String value) async {
