@@ -95,8 +95,9 @@ void main() {
       ];
       SessionView view(List<Map<String, dynamic>> ev) =>
           classifySession(ev, const SessionCtx(sessionId: 's1', phone: true));
+      // A stop the agent got past takes no row at all.
       bool latest(SessionView v) =>
-          v.items.whereType<ErrorRunItem>().single.latest;
+          v.items.whereType<ErrorRunItem>().any((e) => e.latest);
       expect(latest(view(events)), transcriptStoppedAtError(events));
       final moved = [
         ...events,
