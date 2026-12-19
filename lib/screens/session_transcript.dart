@@ -196,7 +196,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Builder(
           builder: (ctx) => latest && kMobile
               ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: TranscriptStateCard(
                     // Stopped: the square glyph, amber because it needs you.
                     glyph: 'stop',
@@ -294,14 +294,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case NoticeItem n:
         return NoteLine(n.text, icon: n.icon, error: n.error, label: n.label);
       case SystemLineItem s when kMobile && s.step == 'runtime_reseeded':
-        // Variant C: a resume is a session state, so it joins the card family.
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: TranscriptStateCard(
-            glyph: 'play',
-            title: 'Resumed in a fresh conversation',
-            detail: s.reasoning,
-          ),
+        // A resume asks nothing of you: one quiet line, the why a tap away.
+        return TranscriptStateLine(
+          glyph: 'play',
+          title: 'Resumed in a fresh conversation',
+          detail: s.reasoning,
         );
       case SystemLineItem s:
         return SystemRow(
