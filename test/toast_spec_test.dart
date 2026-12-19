@@ -56,14 +56,16 @@ void main() {
         await t.pump(const Duration(milliseconds: 300));
         final card =
             t.getRect(find.byKey(const Key('toastCard-Archived the session')));
-        expect(card.top, closeTo(barBottom + 8, 0.5));
-        expect(card.left, 16);
-        expect(card.width, w - 32);
-        expect(card.height, greaterThanOrEqualTo(48));
+        // A pill that fits between back and the actions rides the bar's
+        // button line; a longer one drops just under the bar.
+        final inBar = card.width <= w - 128;
+        expect(card.top, closeTo(inBar ? 8 : barBottom + 8, 0.5));
+        expect(card.center.dx, closeTo(w / 2, 0.5));
+        expect(card.height, greaterThanOrEqualTo(40));
         final act = t.getRect(find.byKey(const Key('toastAction')));
         expect(act.width, greaterThanOrEqualTo(48));
-        expect(act.height, greaterThanOrEqualTo(48));
-        expect(act.right, closeTo(w - 20, 0.5));
+        expect(act.height, greaterThanOrEqualTo(40));
+        expect(act.right, lessThanOrEqualTo(card.right));
         expect(t.takeException(), isNull);
         // Undo toast is gone after 6 s.
         await t.pump(const Duration(seconds: 5));
@@ -75,6 +77,22 @@ void main() {
       });
     }
   }
+
+  _spec('a short note is a small pill on the bar line, not over the page',
+      (t) async {
+    await _host(t, 393, 1);
+    toast(_ctx, 'Marked done');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    final card = t.getRect(find.byKey(const Key('toastCard-Marked done')));
+    expect(card.top, 8);
+    expect(card.height, 40);
+    expect(card.width, lessThan(160));
+    expect(card.bottom, lessThan(96));
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+  });
 
   _spec('toast sits at safe top plus 8 with no bar; stacks two with 8 gap',
       (t) async {
@@ -88,6 +106,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     Rect r(String m) => t.getRect(find.byKey(Key('toastCard-$m')));
     expect(r('Two').top, 8);
+    expect(r('Two').height, 40);
+    expect(r('Two').center.dx, closeTo(393 / 2, 0.5));
     expect(r('One').top, closeTo(r('Two').bottom + 8, 0.5));
     expect(find.text('Two'), findsOneWidget);
     toast(_ctx, 'Three');

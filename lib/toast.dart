@@ -8,8 +8,9 @@ import 'theme.dart';
 import 'toast_avoid.dart';
 import 'widgets.dart';
 
-// Toast (spec W2-2 DL-04). Phones: top band under the lowest registered top
-// bar plus 8, x16, 48 high cards, at most two stacked, newest on top.
+// Toast. Phones: a small centred pill on the line of the page bar's buttons,
+// between back and the actions, so it covers no content. A message too long
+// for that gap drops just under the bar instead. At most two, newest on top.
 
 class _ToastData {
   _ToastData(this.id, this.message, this.danger, this.actionLabel,
@@ -74,6 +75,30 @@ void _gone(_ToastData d) {
   }
 }
 
+const _pillH = 40.0;
+
+TextStyle _pillText() =>
+    sans(14, height: 18 / 14, color: AppColors.fg1)
+        .copyWith(decoration: TextDecoration.none);
+
+/// The pill's natural one-line width: 14 + mark 16 + 8 + text + 16, or with
+/// an action 12 + hairline 1 + 12 + label + 10 + 4 in place of the last 16.
+double _pillWidth(BuildContext context, _ToastData d) {
+  double measure(String s) {
+    final tp = TextPainter(
+      text: TextSpan(text: s, style: _pillText()),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    return tp.width;
+  }
+
+  var w = 14 + 16 + 8 + measure(d.message) + 16;
+  if (d.actionLabel != null) w += 12 + 1 + 12 + measure(d.actionLabel!) + 14 - 16;
+  return w.ceilToDouble();
+}
+
 class _ToastHost extends StatelessWidget {
   const _ToastHost();
 
@@ -97,7 +122,25 @@ class _ToastHost extends StatelessWidget {
             ],
           );
           if (kMobile) {
-            return Positioned(left: 16, right: 16, top: top, child: cards);
+            final w = mq.size.width;
+            // The bar keeps 64 each side for back and its actions.
+            final gap = w - 128;
+            final fits = list.every((d) => _pillWidth(context, d) <= gap);
+            final pills = Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < list.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _ToastCard(key: ValueKey(list[i].id), data: list[i]),
+                ],
+              ],
+            );
+            return Positioned(
+              left: 16,
+              right: 16,
+              top: fits ? mq.padding.top + 8 : top,
+              child: Center(child: pills),
+            );
           }
           return Positioned(
             left: S.s12,
@@ -185,42 +228,39 @@ class _ToastCardState extends State<_ToastCard>
     _gone(d);
   }
 
-  // Phone: the kit notice shape, floating. A 20 mark in a 24 slot, a 15
-  // line, and a text action with a full target instead of a nested pill.
+  // Phone: a compact pill that hugs its words. A 16 mark, a 14 line and,
+  // with an action, the label after a hairline, all at the body weight.
   Widget _phoneCard(bool hasAction) => Container(
         key: Key('toastCard-${d.message}'),
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: EdgeInsets.fromLTRB(16, 4, hasAction ? 4 : 16, 4),
+        constraints: const BoxConstraints(minHeight: _pillH),
+        padding: EdgeInsets.only(left: 14, right: hasAction ? 4 : 16),
         decoration: BoxDecoration(
           color: AppColors.surface3,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(_pillH / 2),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 24,
-                offset: const Offset(0, 8)),
+                color: Colors.black.withValues(alpha: 0.22),
+                blurRadius: 16,
+                offset: const Offset(0, 4)),
           ],
         ),
-        child: Row(children: [
-          SizedBox.square(
-            dimension: 24,
-            child: Center(
-              child: AppIcon(d.danger ? 'alert-triangle' : 'check',
-                  size: 20, color: AppColors.fg1),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon(d.danger ? 'alert-triangle' : 'check',
+              size: 16, color: d.danger ? AppColors.danger : AppColors.fg2),
+          const SizedBox(width: 8),
+          Flexible(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 11),
               child: Text(d.message,
-                  maxLines: hasAction ? 1 : 3,
+                  maxLines: hasAction ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(15, height: 20 / 15, color: AppColors.fg1)
-                      .copyWith(decoration: TextDecoration.none)),
+                  textAlign: TextAlign.start,
+                  style: _pillText()),
             ),
           ),
-          if (hasAction)
+          if (hasAction) ...[
+            const SizedBox(width: 12),
+            Container(width: 1, height: 16, color: AppColors.border2),
             TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
@@ -229,18 +269,18 @@ class _ToastCardState extends State<_ToastCard>
               },
               child: ConstrainedBox(
                 key: const Key('toastAction'),
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: _pillH),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.only(left: 12, right: 10),
                   child: Center(
                     widthFactor: 1,
                     child: Text(d.actionLabel!,
-                        style: sans(15, weight: W.label, color: AppColors.fg1)
-                            .copyWith(decoration: TextDecoration.none)),
+                        style: _pillText().copyWith(color: AppColors.accent)),
                   ),
                 ),
               ),
             ),
+          ],
         ]),
       );
 
