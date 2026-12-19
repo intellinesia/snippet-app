@@ -95,6 +95,39 @@ void main() {
     expect(find.text('body a', skipOffstage: false), findsOneWidget);
     expect(find.text('body c', skipOffstage: false), findsNothing);
   });
+
+  testWidgets('a tab left unseen for ten minutes lets go of its body',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.reset);
+    final lead = _tab('lead')..title = 'Lead';
+    final tabs = [_tab('a'), _tab('b'), lead];
+    final built = <String>[];
+
+    for (final t in [tabs[0], lead, tabs[1]]) {
+      await tester.pumpWidget(_split(tabs, t.key, built));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.text('body a', skipOffstage: false), findsOneWidget);
+
+    await tester.pump(const Duration(minutes: 9));
+    expect(find.text('body a', skipOffstage: false), findsOneWidget);
+
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pump();
+    expect(find.text('body a', skipOffstage: false), findsNothing);
+    // The Lead keeps its body, and the tab on screen stays.
+    expect(find.text('body lead', skipOffstage: false), findsOneWidget);
+    expect(find.text('body b'), findsOneWidget);
+
+    // Shown again, it builds afresh.
+    built.clear();
+    await tester.pumpWidget(_split(tabs, tabs[0].key, built));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(built, contains('a'));
+    expect(find.text('body a'), findsOneWidget);
+  });
 }
 
 class _CountingCache extends ImageCache {

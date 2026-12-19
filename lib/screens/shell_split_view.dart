@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
@@ -12,6 +14,9 @@ import '../motion.dart';
 import '../widgets.dart' show Reveal;
 import 'session_rail.dart'
     show sessionRailCollapsed, sessionRailGeometry;
+
+/// How long a desktop tab can sit unseen before it lets go of its body.
+const Duration kTabIdleUnload = Duration(minutes: 10);
 
 /// The two-pane desktop body row with drag-and-drop between split panes.
 class ShellSplitView extends StatefulWidget {
@@ -143,10 +148,13 @@ class _ShellSplitViewState extends State<ShellSplitView>
       for (final t in widget.rightTabs) t.key,
     };
     _shownTabs.retainWhere(open.contains);
+    _lastSeen.removeWhere((k, _) => !open.contains(k));
+    _builtTabs.removeWhere((k, _) => !open.contains(k));
   }
 
   @override
   void dispose() {
+    _unloadTimer?.cancel();
     _revealCurve.dispose();
     _reveal.dispose();
     super.dispose();
@@ -190,11 +198,48 @@ class _ShellSplitViewState extends State<ShellSplitView>
 
   final _filesTab = RightTab.panel(RightPanel.files);
 
-  /// Tabs that have been on screen since launch. A tab restored at startup
-  /// builds its body only when first shown, so a long strip of saved tabs
-  /// does not load every transcript into memory before anyone looks at it.
-  /// Once shown, a tab stays mounted as before.
+  /// Tabs whose body is built. A tab restored at startup builds its body only
+  /// when first shown, so a long strip of saved tabs does not load every
+  /// transcript into memory before anyone looks at it.
   final Set<String> _shownTabs = {};
+
+  /// When each built tab was last on screen. A tab left unseen for
+  /// [kTabIdleUnload] gives up its body and builds it again when shown; the
+  /// Lead, terminals and unsent new-session drafts always stay.
+  final Map<String, DateTime> _lastSeen = {};
+  final Map<String, ShellTab> _builtTabs = {};
+  final Map<ShellPane, Set<String>> _paneVisible = {};
+  Timer? _unloadTimer;
+
+  static bool _keepsBody(ShellTab t) => t.isLead || t.isTerminal || t.isDraft;
+
+  void _unloadIdleTabs() {
+    if (!mounted) return;
+    final now = clock.now();
+    final visible = {for (final keys in _paneVisible.values) ...keys};
+    final idle = [
+      for (final key in _shownTabs)
+        if (!visible.contains(key) &&
+            !(_builtTabs[key] != null && _keepsBody(_builtTabs[key]!)) &&
+            now.difference(_lastSeen[key] ?? now) >= kTabIdleUnload)
+          key
+    ];
+    if (idle.isEmpty) return;
+    setState(() {
+      _shownTabs.removeAll(idle);
+      for (final key in idle) {
+        _lastSeen.remove(key);
+        _builtTabs.remove(key);
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _unloadTimer =
+        Timer.periodic(const Duration(minutes: 1), (_) => _unloadIdleTabs());
+  }
 
   ShellPane? _dragOverPane;
   bool _dragActive = false;
@@ -251,14 +296,20 @@ class _ShellSplitViewState extends State<ShellSplitView>
         (shownTab == null && readouts.isNotEmpty ? readouts.first : null);
 
     Widget content;
+    _paneVisible[p] = {if (shownTab != null) shownTab.key};
     if (list.isEmpty && readouts.isEmpty) {
       content = widget.fallbackBuilder(p);
     } else {
       final host = shownTab == null ? null : widget.hostFor?.call(shownTab);
+      if (host != null) _paneVisible[p]!.add(host.key);
       Widget body(ShellTab t) {
         final hosted = host != null && t == shownTab;
         final visible = t == shownTab || t == host;
-        if (visible) _shownTabs.add(t.key);
+        if (visible) {
+          _shownTabs.add(t.key);
+          _lastSeen[t.key] = clock.now();
+        }
+        if (_shownTabs.contains(t.key)) _builtTabs[t.key] = t;
         final b = Offstage(
           offstage: !visible,
           child: TabEnter(
