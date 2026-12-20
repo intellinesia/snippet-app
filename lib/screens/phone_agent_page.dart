@@ -65,11 +65,11 @@ String shortPath(String p) =>
 /// Opens an agent's conversation over the current screen.
 Future<void> openPhoneAgentChat(
     BuildContext context, DaemonClient client, String agentId,
-    {String? focusEventId}) async {
+    {String? focusEventId, List<CoordinationAgent>? knownAgents}) async {
   CoordinationAgent? find(List<CoordinationAgent>? xs) =>
       xs?.where((x) => x.id == agentId).firstOrNull;
-  var agent = find(
-      client.swr.entry<List<CoordinationAgent>>(coordinationAgentsSwrKey).data);
+  var agent = find(knownAgents) ??
+      find(client.swr.entry<List<CoordinationAgent>>(coordinationAgentsSwrKey).data);
   try {
     agent ??= find(await client.coordinationAgents());
   } catch (_) {}

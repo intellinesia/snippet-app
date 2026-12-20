@@ -8,6 +8,7 @@ import 'package:snippet/models.dart';
 import 'package:snippet/open_threads/chase_card.dart';
 import 'package:snippet/open_threads/open_thread.dart';
 import 'package:snippet/open_threads/open_thread_sheets.dart';
+import 'package:snippet/screens/group_messaging.dart' show GroupThreadScreen;
 import 'package:snippet/screens/lead/coordination_agent_detail.dart';
 import 'package:snippet/screens/open_threads_screen.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
@@ -55,16 +56,18 @@ Finder _chip(String label) => find.descendant(
     of: find.byType(MkFilterGroup<String>),
     matching: find.textContaining(label, findRichText: true));
 
-Future<void> _phone(WidgetTester tester, List<OpenThread> items) async {
+Future<_Client> _phone(WidgetTester tester, List<OpenThread> items) async {
+  final client = _Client(items);
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   tester.view.physicalSize = const Size(412, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
-    home: OpenThreadsScreen(client: _Client(items)),
+    home: OpenThreadsScreen(client: client),
   ));
   await tester.pumpAndSettle();
+  return client;
 }
 
 void main() {
@@ -224,10 +227,14 @@ void main() {
         state: 'asked',
         version: 1,
         cycle: 1);
-    await _phone(tester, const [item]);
+    final client = await _phone(tester, const [item]);
+    client.lookupDelay = const Duration(milliseconds: 600);
 
     await tester.tap(find.byKey(
         const ValueKey('open-thread-le-bd70a9c4-415c-4cfd-b937-ec16f490701c')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(PhoneAgentPage), findsOneWidget);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -245,6 +252,33 @@ void main() {
     expect(find.byType(OpenThreadsScreen), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  for (final archived in [false, true]) {
+    testWidgets('group origin uses the visible room or resolves an archived one ($archived)',
+        (tester) async {
+      final id = archived ? 'past' : 'team';
+      final client = await _phone(tester, [
+        OpenThread(
+            id: 'group-origin',
+            owner: 'scout',
+            title: 'Review the launch',
+            threadId: 'group:$id',
+            originMessage: 'launch',
+            state: 'open',
+            version: 1,
+            cycle: 1),
+      ]);
+      await tester.tap(find.byKey(const ValueKey('open-thread-group-origin')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final chat = tester.widget<GroupThreadScreen>(find.byType(GroupThreadScreen));
+      expect(chat.group.id, id);
+      expect(chat.focusEventId, 'launch');
+      expect(client.archiveLookups, archived ? 1 : 0);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   testWidgets('tasked shows a real blocker and opens its task in one tap',
       (tester) async {
@@ -340,11 +374,16 @@ class _Client extends DaemonClient {
   Future<OpenThread?> openThreadById(String id) async =>
       items.where((item) => item.id == id).firstOrNull;
 
+  Duration lookupDelay = Duration.zero;
+
   @override
-  Future<List<CoordinationAgent>> coordinationAgents() async => [
-        CoordinationAgent.fromJson(
-            {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'})
-      ];
+  Future<List<CoordinationAgent>> coordinationAgents() async {
+    if (lookupDelay != Duration.zero) await Future<void>.delayed(lookupDelay);
+    return [
+      CoordinationAgent.fromJson(
+          {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'})
+    ];
+  }
 
   @override
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
@@ -354,15 +393,17 @@ class _Client extends DaemonClient {
   Future<List<DirectThreadSummary>> directThreads({
     String actorKind = 'human',
     String actorId = 'local',
-  }) async =>
-      [
-        DirectThreadSummary.fromJson({
-          'thread_id': 'dm-scout',
-          'title': 'Scout',
-          'peer_kind': 'agent',
-          'peer_id': 'scout',
-        })
-      ];
+  }) async {
+    if (lookupDelay != Duration.zero) await Future<void>.delayed(lookupDelay);
+    return [
+      DirectThreadSummary.fromJson({
+        'thread_id': 'dm-scout',
+        'title': 'Scout',
+        'peer_kind': 'agent',
+        'peer_id': 'scout',
+      })
+    ];
+  }
 
   @override
   Future<DirectThreadPage> agentThreadPage({
@@ -393,8 +434,24 @@ class _Client extends DaemonClient {
     String actorId = 'local',
   }) async {}
 
+  int archiveLookups = 0;
+
   @override
-  Future<List<GroupSummary>> groups() async => const [];
+  Future<List<GroupSummary>> groups() async => [
+        GroupSummary.fromJson({'id': 'team', 'title': 'Team'})
+      ];
+
+  @override
+  Future<List<GroupSummary>> groupsIncludingArchived() async {
+    archiveLookups++;
+    return [
+      ...await groups(),
+      GroupSummary.fromJson({'id': 'past', 'title': 'Past', 'status': 'archived'})
+    ];
+  }
+
+  @override
+  Future<List<CoordinationEvent>> groupEventsAll(String id) async => const [];
 
   @override
   Future<OpenThreadPage> openThreads({

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'api.dart';
+import 'models.dart';
 import 'screens/agent_messaging.dart';
 import 'screens/group_messaging.dart' show openGroupThread;
 import 'screens/phone_agent_page.dart' show openPhoneAgentChat;
@@ -12,39 +13,41 @@ Future<bool> openNotificationConversation(
   String threadId, {
   String? focusEventId,
   bool directViaProfile = false,
+  List<GroupSummary> knownGroups = const [],
+  List<CoordinationAgent>? knownAgents,
+  Future<List<DirectThreadSummary>>? knownDirects,
 }) async {
+  // Only exact matches can bypass the live lookup. Archived rooms and new
+  // conversations may not be present in the calling screen's lists.
   if (threadId.startsWith('group:')) {
-    final groups = await client.groupsIncludingArchived();
-    if (!context.mounted) return false;
     final id = threadId.substring('group:'.length);
-    for (final g in groups) {
-      if (g.id == id || g.id == threadId) {
-        openGroupThread(context,
-            client: client, group: g, focusEventId: focusEventId);
-        return true;
-      }
-    }
-    return false;
+    GroupSummary? match(List<GroupSummary> groups) =>
+        groups.where((g) => g.id == id || g.id == threadId).firstOrNull;
+    final group = match(knownGroups) ?? match(await client.groupsIncludingArchived());
+    if (group == null || !context.mounted) return false;
+    openGroupThread(context,
+        client: client, group: group, focusEventId: focusEventId);
+    return true;
   }
-  final threads = await client.directThreads();
+  DirectThreadSummary? match(List<DirectThreadSummary> threads) => threads
+      .where((t) => t.threadId == threadId && t.peerKind == 'agent')
+      .firstOrNull;
+  final cached = knownDirects == null ? null : match(await knownDirects);
   if (!context.mounted) return false;
-  for (final thread in threads) {
-    if (thread.threadId == threadId && thread.peerKind == 'agent') {
-      if (directViaProfile) {
-        unawaited(openPhoneAgentChat(context, client, thread.peerId,
-            focusEventId: focusEventId));
-      } else {
-        openAgentThread(context,
-            client: client,
-            agentId: thread.peerId,
-            agentName: thread.title,
-            initialUnread: thread.unread,
-            focusEventId: focusEventId);
-      }
-      return true;
-    }
+  final thread = cached ?? match(await client.directThreads());
+  if (thread == null || !context.mounted) return false;
+  if (directViaProfile) {
+    unawaited(openPhoneAgentChat(context, client, thread.peerId,
+        focusEventId: focusEventId, knownAgents: knownAgents));
+  } else {
+    openAgentThread(context,
+        client: client,
+        agentId: thread.peerId,
+        agentName: thread.title,
+        initialUnread: thread.unread,
+        focusEventId: focusEventId);
   }
-  return false;
+  return true;
 }
 
 /// Reopens a conversation tab saved by its panel id: `group:<group id>` for a
