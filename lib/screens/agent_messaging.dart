@@ -2397,31 +2397,50 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           .toList() ??
       const [];
 
-  Future<void> _showChatQuestion() async {
+  Future<void> _showChatQuestion(BuildContext anchor) async {
     final questions = _chatQuestions;
     if (questions.isEmpty) return;
-    final item = questions.length == 1
-        ? questions.single
-        : await showAppSheet<AgentAttentionItem>(
-            context,
-            title: 'Open questions',
-            child: Builder(
-              builder: (sheet) => MkGroup(
-                flush: true,
-                children: [
-                  for (final (index, ask) in questions.indexed)
-                    MkGroupRow(
-                      label: 'Question ${index + 1}',
-                      subtitle: _events
-                          .where((e) => e.eventId == ask.eventId)
-                          .firstOrNull
-                          ?.body,
-                      onTap: () => Navigator.of(sheet).pop(ask),
-                    ),
-                ],
-              ),
+    String? preview(AgentAttentionItem ask) =>
+        _events.where((e) => e.eventId == ask.eventId).firstOrNull?.body;
+
+    final AgentAttentionItem? item;
+    if (questions.length == 1) {
+      item = questions.single;
+    } else if (!kMobile) {
+      item = await showAppMenu<AgentAttentionItem>(
+        context,
+        anchor: anchor,
+        alignEnd: true,
+        items: [
+          appMenuHeading<AgentAttentionItem>('Open questions'),
+          for (final (index, ask) in questions.indexed)
+            appMenuRow<AgentAttentionItem>(
+              value: ask,
+              icon: 'message',
+              label: 'Question ${index + 1}',
+              description: preview(ask),
             ),
-          );
+        ],
+      );
+    } else {
+      item = await showAppSheet<AgentAttentionItem>(
+        context,
+        title: 'Open questions',
+        child: Builder(
+          builder: (sheet) => MkGroup(
+            flush: true,
+            children: [
+              for (final (index, ask) in questions.indexed)
+                MkGroupRow(
+                  label: 'Question ${index + 1}',
+                  subtitle: preview(ask),
+                  onTap: () => Navigator.of(sheet).pop(ask),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     if (!mounted || item == null) return;
     final id = item.eventId!;
     bool hasTarget() => _events.any((e) => e.eventId == id);
@@ -2487,13 +2506,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           if (_chatQuestions.isNotEmpty)
             Align(
               alignment: Alignment.centerRight,
-              child: TextAction(
-                _chatQuestions.length == 1
-                    ? '1 open question'
-                    : '${_chatQuestions.length} open questions',
-                key: const ValueKey('chat-open-questions'),
-                icon: 'chevron-up',
-                onTap: _loadingOlder ? null : _showChatQuestion,
+              child: Builder(
+                builder: (anchor) => TextAction(
+                  _chatQuestions.length == 1
+                      ? '1 open question'
+                      : '${_chatQuestions.length} open questions',
+                  key: const ValueKey('chat-open-questions'),
+                  icon: 'chevron-up',
+                  onTap: _loadingOlder ? null : () => _showChatQuestion(anchor),
+                ),
               ),
             ),
           if (showLiveAsk)

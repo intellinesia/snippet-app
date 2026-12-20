@@ -6,6 +6,8 @@ import 'package:snippet/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/app_popover.dart';
+import 'package:snippet/mobile_kit.dart' show MkGroupRow;
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/models.dart';
@@ -147,6 +149,30 @@ void main() {
       await t.tap(indicator);
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Which option?'), findsOneWidget);
+
+      client.agents = [
+        agent([sameThread, {...sameThread, 'event_id': 'second'}, otherThread]),
+      ];
+      client.deviceEvents.add({'kind': 'agent_attention'});
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 350));
+      await t.pump();
+      await t.tap(indicator);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      final desktop = platform == TargetPlatform.macOS;
+      final rows = find.byType(desktop ? AppPopoverRowBody : MkGroupRow);
+      expect(rows, findsNWidgets(2));
+      if (desktop) {
+        final menu = t.getRect(find.byType(AppPopoverSurface));
+        expect(menu.width, lessThanOrEqualTo(340));
+        expect(menu.bottom, lessThanOrEqualTo(t.getRect(indicator).top));
+        expect(t.getSize(rows.first).height, lessThanOrEqualTo(40));
+      }
+      await t.tap(find.text('Question 1'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(rows, findsNothing);
 
       client.agents = [agent([otherThread])];
       client.deviceEvents.add({'kind': 'agent_attention'});
