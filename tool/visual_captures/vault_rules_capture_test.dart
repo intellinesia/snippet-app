@@ -27,10 +27,13 @@ class _Example extends DaemonClient {
         name,
         'v1',
         [
-          'Only the Release desk may deploy to staging.',
-          'Always ask me before a production deploy.',
+          'Allow checking staging service status.',
+          'Always ask before a production deploy.',
         ],
-        ['local', 'jev', 'google'],
+        policySupported: true,
+        liveProviders: const ['jev'],
+        evaluation:
+            const VaultRuleEvaluation('jev', 'https://api.example.com/status'),
       );
 }
 
@@ -64,7 +67,7 @@ void main() {
         await t.tap(find.text('STAGING_DEPLOY_TOKEN').first);
         await t.pumpAndSettle();
         expect(
-          find.text('Only the Release desk may deploy to staging.'),
+          find.text('Allow checking staging service status.'),
           findsOneWidget,
         );
         Future<void> capture(String name) async {
@@ -84,37 +87,21 @@ void main() {
         }
 
         await capture(mobile ? 'phone-rules' : 'desktop-vault');
-        await t.tap(find.text('Only the Release desk may deploy to staging.'));
+        await t.tap(find.text('Edit rules'));
         await t.pumpAndSettle();
-        expect(find.byType(EditableText), findsOneWidget);
+        expect(find.byType(EditableText), findsNWidgets(3));
         if (mobile) {
           expect(find.byType(SettingsHeader), findsOneWidget);
           expect(find.byTooltip('Back'), findsOneWidget);
         }
         await capture(mobile ? 'phone-edit-rule' : 'desktop-edit-rule');
         if (mobile) {
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          expect(find.text('Approval rules'), findsOneWidget);
-          await t.tap(find.text('Preview a request'));
-          await t.pumpAndSettle();
-          expect(find.text('Preview request'), findsOneWidget);
-          await capture('phone-preview-rule');
-          await t.tap(find.text('API keys'));
+          final keys = find.text('Manage API keys');
+          await t.ensureVisible(keys);
+          await t.tap(keys);
           await t.pumpAndSettle();
           expect(find.text('API keys'), findsOneWidget);
           await capture('phone-account-api-keys');
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          expect(find.text('Approval rules'), findsOneWidget);
-          await t.tap(find.text('Preview a request'));
-          await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          expect(find.text('STAGING_DEPLOY_TOKEN'), findsOneWidget);
-          expect(find.text('Approval rules'), findsNothing);
         }
       } finally {
         debugDefaultTargetPlatformOverride = null;
