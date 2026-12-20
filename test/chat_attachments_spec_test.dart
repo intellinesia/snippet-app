@@ -6,6 +6,34 @@ import 'package:snippet/theme.dart';
 
 // v19 CM-04: full-width attachment rows, 56 high, remove target 40.
 void main() {
+  testWidgets('a full phone tray scrolls to the eighth file', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 640);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: ComposerAttachmentBar(tiles: [
+          for (var i = 1; i <= 8; i++)
+            ComposerAttachmentTile(
+              name: '$i.txt',
+              isImage: false,
+              isAudio: false,
+              uploading: false,
+              onRemove: () {},
+            ),
+        ]),
+      ),
+    ));
+    final last = find.text('8.txt').hitTestable();
+    expect(last, findsNothing);
+    await t.drag(find.byType(ComposerAttachmentBar), const Offset(0, -500));
+    await t.pumpAndSettle();
+    expect(last, findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   for (final vw in [360.0, 393.0, 430.0]) {
     for (final scale in [1.0, 1.35, 2.0]) {
       testWidgets('attachment tray at $vw x$scale', (t) async {

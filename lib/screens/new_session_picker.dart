@@ -284,13 +284,15 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
       final x = await ImagePicker().pickImage(
           source: ImageSource.camera, imageQuality: 85, maxWidth: 2200);
       if (x != null && mounted) {
-        _attachOne([PickedLocalFile(name: x.name, path: x.path)]);
+        _attachFiles([PickedLocalFile(name: x.name, path: x.path)]);
       }
     } else if (choice == 'photos') {
-      final x = await ImagePicker().pickImage(
-          source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
-      if (x != null && mounted) {
-        _attachOne([PickedLocalFile(name: x.name, path: x.path)]);
+      final photos =
+          await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
+      if (photos.isNotEmpty && mounted) {
+        _attachFiles([
+          for (final x in photos) PickedLocalFile(name: x.name, path: x.path),
+        ]);
       }
     } else if (choice == 'files') {
       await _addPickedFiles();
@@ -300,24 +302,21 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
   Future<void> _addPickedFiles() async {
     try {
       final files = await pickLocalFiles();
-      if (files.isNotEmpty && mounted) _attachOne(files);
+      if (files.isNotEmpty && mounted) _attachFiles(files);
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
     }
   }
 
-  /// One file per message: a new pick replaces the current one.
-  void _attachOne(List<PickedLocalFile> files) {
-    if (_attachments.isNotEmpty || files.length > 1) {
-      toast(
-          context,
-          _attachments.isNotEmpty
-              ? 'One attachment per message; replaced it'
-              : 'One attachment per message; kept the first');
-    }
-    setState(() => _attachments
-      ..clear()
-      ..add(files.first));
+  /// New picks append through the daemon's per-message attachment slots.
+  void _attachFiles(List<PickedLocalFile> files) {
+    final count = attachmentSlots(
+      _attachments.length,
+      files.length,
+      (message) => toast(context, message),
+    );
+    if (count == 0) return;
+    setState(() => _attachments.addAll(files.take(count)));
   }
 
   Widget _attachOption(String icon, String label, String value) => Expanded(

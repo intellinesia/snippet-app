@@ -138,13 +138,16 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   );
 
   Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
+    if (_files.length >= maxMessageAttachments) {
+      throw StateError('Up to $maxMessageAttachments attachments per message.');
+    }
     final dir = await Directory.systemTemp.createTemp('snippet-voice');
     final file = File('${dir.path}/$name');
     await file.writeAsBytes(bytes);
     if (mounted) {
-      setState(() => _files.add(
-            PickedLocalFile(name: name, path: file.path, voiceNote: true),
-          ));
+      _appendFiles([
+        PickedLocalFile(name: name, path: file.path, voiceNote: true),
+      ]);
     }
   }
 
@@ -306,10 +309,20 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   Future<void> _addFiles() async {
     try {
       final files = await pickLocalFiles();
-      if (files.isNotEmpty && mounted) setState(() => _files.addAll(files));
+      if (files.isNotEmpty && mounted) _appendFiles(files);
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
     }
+  }
+
+  void _appendFiles(List<PickedLocalFile> files) {
+    final count = attachmentSlots(
+      _files.length,
+      files.length,
+      (message) => toast(context, message),
+    );
+    if (count == 0) return;
+    setState(() => _files.addAll(files.take(count)));
   }
 
   Future<void> _start() async {

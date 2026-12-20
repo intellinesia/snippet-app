@@ -5,6 +5,19 @@ import 'package:flutter/services.dart';
 
 import 'platform.dart';
 
+// The daemon counts entries before deduplicating paths.
+const maxMessageAttachments = 8;
+
+int attachmentSlots(int current, int incoming, void Function(String) warn) {
+  final available = (maxMessageAttachments - current).clamp(0, incoming);
+  if (available < incoming) {
+    final skipped = incoming - available;
+    warn('Up to $maxMessageAttachments attachments per message. '
+        '$skipped ${skipped == 1 ? 'file' : 'files'} not added.');
+  }
+  return available;
+}
+
 class PickedLocalFile {
   final String name;
   final String path;
@@ -21,9 +34,10 @@ class PickedLocalFile {
 /// Desktop FilePicker 12 can throw MissingPluginException when the federated
 /// Linux/macOS implementation never registered (stale runner or Linux host).
 /// Fall back to a portal/zenity/osascript chooser so attach still works.
-Future<List<PickedLocalFile>> pickLocalFiles() async {
+Future<List<PickedLocalFile>> pickLocalFiles({bool imagesOnly = false}) async {
   try {
-    final files = await FilePicker.pickFiles(type: FileType.any);
+    final files = await FilePicker.pickFiles(
+        type: imagesOnly ? FileType.image : FileType.any);
     return [
       for (final f in files)
         if ((f.path ?? '').isNotEmpty)
@@ -31,43 +45,15 @@ Future<List<PickedLocalFile>> pickLocalFiles() async {
     ];
   } on MissingPluginException {
     if (kMobile) rethrow;
-    return _desktopChooser();
+    return _desktopChooser(imagesOnly);
   } on UnimplementedError {
     if (kMobile) rethrow;
-    return _desktopChooser();
+    return _desktopChooser(imagesOnly);
   }
 }
 
-Future<String?> pickLocalImage() async {
-  try {
-    final f = await FilePicker.pickFile(type: FileType.image);
-    final p = f?.path;
-    return (p == null || p.isEmpty) ? null : p;
-  } on MissingPluginException {
-    if (kMobile) rethrow;
-  } on UnimplementedError {
-    if (kMobile) rethrow;
-  }
-  final paths = kMacOS
-      ? await _osascriptImage()
-      : await _linuxFiles();
-  for (final p in paths) {
-    if (await File(p).exists()) return p;
-  }
-  return null;
-}
-
-Future<List<String>> _osascriptImage() async {
-  final result = await Process.run('osascript', [
-    '-e',
-    'POSIX path of (choose file of type {"public.image"} with prompt "Choose an image")',
-  ]);
-  if (result.exitCode != 0) return const [];
-  return _splitChooserOutput(result.stdout.toString());
-}
-
-Future<List<PickedLocalFile>> _desktopChooser() async {
-  final paths = kMacOS ? await _osascriptFiles() : await _linuxFiles();
+Future<List<PickedLocalFile>> _desktopChooser(bool imagesOnly) async {
+  final paths = kMacOS ? await _osascriptFiles(imagesOnly) : await _linuxFiles();
   final out = <PickedLocalFile>[];
   for (final path in paths) {
     if (!await File(path).exists()) continue;
@@ -79,10 +65,12 @@ Future<List<PickedLocalFile>> _desktopChooser() async {
   return out;
 }
 
-Future<List<String>> _osascriptFiles() async {
+Future<List<String>> _osascriptFiles(bool imagesOnly) async {
   final result = await Process.run('osascript', [
     '-e',
-    'set picked to choose file with multiple selections allowed',
+    imagesOnly
+        ? 'set picked to choose file of type {"public.image"} with multiple selections allowed'
+        : 'set picked to choose file with multiple selections allowed',
     '-e',
     'set out to ""',
     '-e',

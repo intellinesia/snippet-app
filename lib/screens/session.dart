@@ -1,6 +1,7 @@
 import '../solar_icons.dart';
 import '../toast_avoid.dart';
-import '../quiet.dart' show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
+import '../quiet.dart'
+    show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu;
 import 'artifacts_screen.dart' show openArtifactsList;
@@ -359,8 +360,7 @@ class _SessionScreenState extends State<SessionScreen>
             customBorder: const StadiumBorder(),
             onTap: jump,
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                  minHeight: kAndroidLook ? 48 : 44),
+              constraints: BoxConstraints(minHeight: kAndroidLook ? 48 : 44),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -727,10 +727,7 @@ class _SessionScreenState extends State<SessionScreen>
       _lastInput = draft.text;
     }
     if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      _attachments.addAll([
-        ...draft.attachments.where((d) => d.pastedText == null).take(1),
-        ...draft.attachments.where((d) => d.pastedText != null),
-      ].map(_Attachment.fromDraft));
+      _attachments.addAll(draft.attachments.map(_Attachment.fromDraft));
     }
     _savedAttachmentIds =
         _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');
@@ -787,11 +784,20 @@ class _SessionScreenState extends State<SessionScreen>
     _toast('Long paste attached as a file ($lines lines)');
   }
 
-  // Pending attachments (images + files, up to 5): each uploads to the daemon
+  // Pending attachments (images + files, up to 8): each uploads to the daemon
   // and is referenced in the next message. Images → view_image, files → bash.
   final List<_Attachment> _attachments = [];
   int _attachmentGeneration = 0;
   bool get _anyUploading => _attachments.any((a) => a.uploading);
+
+  /// Distinguishes a user removal from the list clear on a session switch: a
+  /// late upload for the former is dropped, while the latter joins its draft.
+  void _removeAttachment(_Attachment? a) {
+    if (a == null) return;
+    a.removed = true;
+    _attachments.remove(a);
+  }
+
   final Map<String, bool> _toolRunOpen = {};
 
   /// The transcript as last classified: stream items, the phone dock and the
@@ -2183,7 +2189,8 @@ class _SessionScreenState extends State<SessionScreen>
                                                         ),
                                                       ),
                                                     // Painted over the fade so the controls are never veiled.
-                                                    if (_unseenBelow && s != null)
+                                                    if (_unseenBelow &&
+                                                        s != null)
                                                       Positioned(
                                                         left:
                                                             kMobile ? null : 0,

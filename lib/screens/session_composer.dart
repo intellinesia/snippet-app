@@ -62,6 +62,15 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     // attachments ship, then the list is cleared). The send button disables via
     // canSend, but keyboard submit bypassed it — guard here, the single choke point.
     if (_anyUploading) return;
+    if (_attachments.any((a) => a.retry != null)) {
+      _toast('Retry or remove failed uploads before sending.');
+      return;
+    }
+    if (_attachments.where((a) => a.pastedText == null).length >
+        maxMessageAttachments) {
+      _toast('Keep up to $maxMessageAttachments attachments before sending.');
+      return;
+    }
     final t = _input.text.trim();
     final ready = _attachments.where((a) => a.ready).toList();
     if (t.isEmpty && ready.isEmpty) return;
@@ -83,8 +92,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     };
     // The daemon appends each file's marker; local rows show that same text
     // so the echo replaces them.
-    final msg =
-        [if (body.isNotEmpty) body, for (final f in files) f.marker].join('\n\n');
+    final msg = [if (body.isNotEmpty) body, for (final f in files) f.marker]
+        .join('\n\n');
     final nonce = _nextNonce();
     _setState(() {
       if (running && steer) {
@@ -191,7 +200,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     }
   }
 
-  /// [text] with pasted blocks inline, and the one uploaded file that rides
+  /// [text] with pasted blocks inline, and the uploaded files that ride
   /// the `attachments` field.
   ({String body, List<MessageAttachment> files}) _outgoing(
       String text, List<_Attachment> ready) {
@@ -203,7 +212,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     final files = [
       for (final a in ready)
         if (a.file case final f?) f,
-    ].take(1).toList();
+    ];
     return (body: body, files: files);
   }
 
@@ -351,12 +360,13 @@ extension _SessionScreenComposerExt on _SessionScreenState {
               child: switch (item) {
                 // Lines that ask nothing read as the same quiet line as a
                 // pending wake-up; cards keep their actions.
-                NoticeItem(:final text, :final kind, error: false) =>
-                  kind == NoticeKind.restart
-                      ? const ComposerWaitLine(
-                          icon: 'refresh',
-                          text: 'Restarted mid-turn. Your next message picks it up')
-                      : ComposerWaitLine(icon: 'alert-circle', text: text),
+                NoticeItem(:final text, :final kind, error: false) => kind ==
+                        NoticeKind.restart
+                    ? const ComposerWaitLine(
+                        icon: 'refresh',
+                        text:
+                            'Restarted mid-turn. Your next message picks it up')
+                    : ComposerWaitLine(icon: 'alert-circle', text: text),
                 SystemLineItem() => const ComposerWaitLine(
                     icon: 'play', text: 'Resumed in a fresh conversation'),
                 _ => Padding(
@@ -615,8 +625,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (picked == null || !mounted) return;
     _setState(() {
       _recipientAgentId = picked.id;
-      _recipientAgentName =
-          picked.humanName;
+      _recipientAgentName = picked.humanName;
     });
     // Pin it to the session so the composer shows WHO can be reached without
     // walking the directory again next time.
@@ -885,8 +894,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _setState(() {
       _mentionQuery = null;
       _recipientAgentId = agent.id;
-      _recipientAgentName =
-          agent.humanName;
+      _recipientAgentName = agent.humanName;
     });
     _pinSessionAgent(agent.id);
     _inputFocus.requestFocus();
@@ -954,8 +962,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                           SizedBox(width: S.of(10)),
                         ],
                         Flexible(
-                          child: Text(
-                              matches[i].humanName,
+                          child: Text(matches[i].humanName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: sans(kMobile ? 14 : 13,
@@ -1298,7 +1305,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           ? null
           : widget.client.imageProvider(a.remotePath!),
       onOpen: () => _previewAttachment(a),
-      onRemove: () => _setState(() => _attachments.remove(a)),
+      onRemove: () => _setState(() => _removeAttachment(a)),
     );
   }
 
@@ -1325,17 +1332,17 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       context,
       items,
       _attachments.indexOf(a),
-      onRemove: (p) => _setState(() => _attachments.remove(pairs[p])),
+      onRemove: (p) => _setState(() => _removeAttachment(pairs[p])),
       onEditText: (p, text) => _setState(() {
         final t = pairs[p]!;
         if (text.trim().isEmpty) {
-          _attachments.remove(t);
+          _removeAttachment(t);
         } else {
           t.pastedText = text;
         }
       }),
       onInsertText: (p, text) => _setState(() {
-        _attachments.remove(pairs[p]);
+        _removeAttachment(pairs[p]);
         final current = _input.text;
         final joined = current.trim().isEmpty ? text : '$current\n$text';
         _input.value = TextEditingValue(

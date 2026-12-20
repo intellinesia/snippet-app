@@ -1070,6 +1070,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       toast(context, 'Please wait for attachments to upload');
       return;
     }
+    if (!_attachments.checkSendLimit()) return;
     final body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
