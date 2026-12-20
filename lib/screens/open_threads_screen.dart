@@ -33,6 +33,7 @@ const openThreadsEmptyBody =
     'messages, it shows up here until it is settled.';
 
 String _waitingLabel(OpenThread t, DateTime now, {required bool mobile}) {
+  if (t.phase == 'checking') return 'With your agent';
   if (t.phase == 'waiting_evidence') return 'Waiting for an update';
   final notBefore = t.notBefore;
   if (notBefore != null) {

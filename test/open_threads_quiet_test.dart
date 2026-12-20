@@ -179,6 +179,7 @@ void main() {
         ..clear()
         ..addAll([
           OpenThread.fromJson({...json, 'state': 'done'}),
+          OpenThread.fromJson({...json, 'id': 'checking', 'phase': 'checking'}),
           OpenThread.fromJson(
               {...json, 'id': 'waiting', 'phase': 'waiting_evidence'}),
           OpenThread.fromJson({
@@ -195,6 +196,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(row('promise'), findsNothing);
+      expect(label('checking', 'With your agent'), findsOneWidget);
+      expect(label('checking', laterTime), findsNothing);
       expect(label('waiting', 'Waiting for an update'), findsOneWidget);
       expect(label('waiting', 'Due $dueTime'), findsNothing);
       expect(label('task', 'Blocked'), findsOneWidget);
