@@ -1443,6 +1443,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       if (mounted) toast(context, 'Please wait for attachments to upload');
       return;
     }
+    if (!_attachments.checkSendLimit()) return;
     final typed = _input.text.trim();
     if (typed.isEmpty && _attachments.isEmpty) return;
     setState(() => _sending = true);

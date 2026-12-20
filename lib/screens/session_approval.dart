@@ -1128,6 +1128,7 @@ class _Attachment {
   final String? localPath;
   String? remotePath;
   bool uploading = true;
+  bool removed = false;
 
   /// Set when the upload failed: tapping Retry uploads it again.
   VoidCallback? retry;

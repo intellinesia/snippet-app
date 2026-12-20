@@ -14,11 +14,19 @@ class ComposerAttachmentBar extends StatelessWidget {
 
   final List<Widget> tiles;
 
-  static bool _voice(Widget w) => w is ComposerAttachmentTile && w.isAudio;
-
   @override
   Widget build(BuildContext context) {
     if (tiles.isEmpty) return const SizedBox.shrink();
+    final content = _tiles();
+    if (tiles.length == 1) return content;
+    return ConstrainedBox(
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+      child: SingleChildScrollView(primary: false, child: content),
+    );
+  }
+
+  Widget _tiles() {
     if (!kMobile) {
       return LayoutBuilder(builder: (_, box) {
         final wide = box.maxWidth >= 500;
@@ -30,15 +38,13 @@ class ComposerAttachmentBar extends StatelessWidget {
         ]);
       });
     }
-    final voice = tiles.where(_voice).toList();
-    final rest = tiles.where((w) => !_voice(w)).toList();
     return Padding(
       padding: EdgeInsets.only(bottom: S.s8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final t in [...voice, ...rest])
+          for (final t in tiles)
             Padding(padding: EdgeInsets.only(top: S.s6), child: t),
         ],
       ),
