@@ -57,170 +57,163 @@ void main() {
         throwsStateError);
     expect(requests, hasLength(6));
   });
-  test(
-    'live consent reaches only the paired revision; no redirects or credentials in payload',
-    () async {
-      final old = HttpOverrides.current;
-      HttpOverrides.global = null;
-      addTearDown(() => HttpOverrides.global = old);
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      final calls = <Map<String, dynamic>>[];
-      final paths = <String>[];
-      var redirect = false;
-      server.listen((r) async {
-        paths.add(r.uri.path);
-        final j = jsonDecode(await utf8.decoder.bind(r).join())
-            as Map<String, dynamic>;
-        calls.add(j);
-        if (redirect) {
-          r.response.statusCode = 307;
-          r.response.headers.set('location', '/untrusted');
-        } else if (j['revision'] != 'first') {
-          r.response.statusCode = 409;
-        } else {
-          r.response.headers.contentType = ContentType.json;
-          r.response.write(
-            jsonEncode({
-              'name': j['name'],
-              'revision': 'second',
-              'mode': 'scoped_live',
-              'rules': ['Repository status only.'],
-              'providers': ['local'],
-              'live_supported': true,
-              'live_providers': ['google'],
-              'live': {
-                'provider': 'google',
-                'agent': 'duke',
-                'repository': 'example/project',
-              },
-            }),
-          );
-        }
-        await r.response.close();
-      });
-      final c = DaemonClient('http://127.0.0.1:${server.port}', 'fictional');
-      const scope = VaultLiveScope('google', 'duke', 'example/project');
-      await expectLater(
-        c.setVaultLiveScope('SAMPLE', 'first', scope),
-        throwsStateError,
-      );
-      final result = await c.setVaultLiveScope(
-        'SAMPLE',
-        'first',
-        scope,
-        shareContext: true,
-      );
-      expect(result.live?.repository, 'example/project');
-      expect(calls.single, {
-        'name': 'SAMPLE',
-        'revision': 'first',
-        'live': {
-          'agent': 'duke',
-          'repository': 'example/project',
-          'provider': 'google',
-          'share_context': true,
-        },
-      });
-      await expectLater(
-        c.setVaultLiveScope('SAMPLE', 'stale', null),
-        throwsA(isA<VaultRuleConflict>()),
-      );
-      redirect = true;
-      await expectLater(
-        c.setVaultLiveScope('SAMPLE', 'first', null),
-        throwsStateError,
-      );
-      expect(paths, List.filled(3, '/vault/rules/live'));
-      for (final c in [
-        DaemonClient('http://192.0.2.1', 'fake'),
-        DaemonClient('http://127.0.0.1:${server.port}', ''),
-      ]) {
-        await expectLater(
-          c.setVaultLiveScope('SAMPLE', 'first', scope, shareContext: true),
-          throwsStateError,
-        );
-      }
-      expect(calls, hasLength(3));
-    },
-  );
-  test(
-      'paired client handles revision changes without granting or loading a value',
+
+  test('policy consent binds the exact destination and never follows redirects',
       () async {
     final old = HttpOverrides.current;
     HttpOverrides.global = null;
     addTearDown(() => HttpOverrides.global = old);
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
+    final calls = <(String, String, Map<String, dynamic>)>[];
     const name = 'SAMPLE_SECRET';
-    var rev = 'r1';
-    var rules = <String>[];
-    final seen = <String>[];
-    Map<String, dynamic>? preview;
+    const rules = ['Allow checking this service status.'];
+    var redirect = false, mismatch = false, stale = false, legacy = false;
     server.listen((r) async {
-      final path = '${r.method} ${r.uri.path}';
-      seen.add(path);
-      final body = await utf8.decoder.bind(r).join();
-      final j = body.isEmpty
+      final raw = await utf8.decoder.bind(r).join();
+      final body = raw.isEmpty
           ? <String, dynamic>{}
-          : jsonDecode(body) as Map<String, dynamic>;
-      r.response.headers.contentType = ContentType.json;
-      final doc = {
-        'mode': 'preview_only',
-        'name': name,
-        'providers': ['local'],
-        'rules': rules,
-        'revision': rev
-      };
-      if (path == 'GET /vault/rules' && r.uri.queryParameters['name'] == name) {
-        r.response.write(jsonEncode(doc));
-      } else if (path == 'PUT /vault/rules' &&
-          j['revision'] == rev &&
-          j['name'] == name) {
-        rules = List<String>.from(j['rules']);
-        rev = 'r2';
-        r.response.write(jsonEncode({...doc, 'rules': rules, 'revision': rev}));
-      } else if (path == 'POST /vault/rules/preview' &&
-          j['revision'] == rev &&
-          j['name'] == name) {
-        preview = j;
-        r.response.write(jsonEncode({
-          'mode': 'preview_only',
-          'revision': rev,
-          'decision': 'ask',
-          'reason': 'No match.'
-        }));
+          : jsonDecode(raw) as Map<String, dynamic>;
+      calls.add((r.method, r.uri.path, body));
+      expect(r.uri.queryParameters['token'], 'paired');
+      if (redirect) {
+        r.response.statusCode = 307;
+        r.response.headers.set('location', '/unexpected');
+      } else if (stale) {
+        r.response.statusCode = 409;
       } else {
-        r.response.statusCode = path == 'PUT /vault/rules' ? 409 : 404;
+        final scope = body['evaluation'];
+        r.response.write(jsonEncode({
+          'name': name,
+          'revision': 'changed',
+          'mode': scope == null ? 'preview_only' : 'evaluated',
+          'rules': rules,
+          'vault_live_enabled': false,
+          'live_supported': true,
+          'live': null,
+          'live_providers': ['google'],
+          if (!legacy) 'policy_supported': true,
+          if (!legacy)
+            'evaluation': mismatch && scope != null
+                ? {...scope as Map, 'url': 'https://unexpected.example/status'}
+                : scope,
+        }));
       }
       await r.response.close();
     });
-    final client = DaemonClient('http://127.0.0.1:${server.port}', 'fictional');
-    expect(await client.vaultRules('ABSENT'), isNull);
-    final original = (await client.vaultRules(name))!;
-    final changed = await client
-        .saveVaultRules(name, original.revision, ['Ask before publishing.']);
-    expect(changed.rules, ['Ask before publishing.']);
-    expect(
-        (await client.previewVaultRules(
-                name, changed.revision, 'read_status', 'local'))
-            .matches,
-        isFalse);
-    expect(preview, {
+    final origin = 'http://127.0.0.1:${server.port}';
+    final client = DaemonClient(origin, 'paired');
+    const scope =
+        VaultRuleEvaluation('google', 'https://api.example.com/status');
+    await expectLater(
+      client.saveVaultPolicy(name, 'r0', rules, scope),
+      throwsStateError,
+    );
+    await expectLater(
+      DaemonClient('http://192.0.2.1', 'paired')
+          .saveVaultPolicy(name, 'r0', rules, scope, shareContext: true),
+      throwsStateError,
+    );
+    await expectLater(
+      DaemonClient(origin, '')
+          .saveVaultPolicy(name, 'r0', rules, scope, shareContext: true),
+      throwsStateError,
+    );
+    expect(calls, isEmpty);
+    final saved = await client.saveVaultPolicy(name, 'r0', rules, scope,
+        shareContext: true);
+    expect(saved.evaluation?.url, scope.url);
+    expect(saved.evaluation?.provider, 'google');
+    expect(saved.vaultLiveEnabled, isFalse);
+    expect(calls.single.$1, 'PUT');
+    expect(calls.single.$2, '/vault/rules');
+    expect(calls.single.$3, {
       'name': name,
-      'revision': 'r2',
-      'intent': 'read_status',
-      'provider': 'local',
-      'share_rule_text': false
+      'revision': 'r0',
+      'rules': rules,
+      'evaluation': {
+        'provider': 'google',
+        'url': scope.url,
+        'share_context': true,
+      },
     });
-    await expectLater(client.saveVaultRules(name, original.revision, []),
+    final manual = await client.saveVaultPolicy(name, 'r1', rules, null);
+    expect(manual.evaluation, isNull);
+    expect(calls.last.$3, {
+      'name': name,
+      'revision': 'r1',
+      'rules': rules,
+      'evaluation': null,
+    });
+    mismatch = true;
+    await expectLater(
+      client.saveVaultPolicy(name, 'r2', rules, scope, shareContext: true),
+      throwsStateError,
+    );
+    mismatch = false;
+    stale = true;
+    await expectLater(client.saveVaultPolicy(name, 'r1', rules, null),
         throwsA(isA<VaultRuleConflict>()));
-    expect(seen, [
-      'GET /vault/rules',
-      'GET /vault/rules',
-      'PUT /vault/rules',
-      'POST /vault/rules/preview',
-      'PUT /vault/rules'
-    ]);
+    stale = false;
+    redirect = true;
+    await expectLater(
+        client.saveVaultPolicy(name, 'r2', rules, null), throwsStateError);
+    await expectLater(client.vaultRules(name), throwsStateError);
+    expect(calls.map((call) => call.$2), List.filled(6, '/vault/rules'));
+
+    redirect = false;
+    legacy = true;
+    expect((await client.vaultRules(name))?.policySupported, isFalse);
+    final revoked = await client.revokeLegacyVaultScope(name, 'old');
+    expect(revoked.live, isNull);
+    expect(revoked.rules, rules);
+    expect(calls.last.$2, '/vault/rules/live');
+    expect(calls.last.$3, {'name': name, 'revision': 'old', 'live': null});
+  });
+
+  test('scope parsing rejects an unsupported or ambiguous authority', () {
+    Map<String, dynamic> wire(Object? scope) => {
+          'name': 'SAMPLE',
+          'rules': ['Status only.'],
+          'mode': scope == null ? 'preview_only' : 'evaluated',
+          'revision': 'r',
+          'policy_supported': true,
+          'evaluation': scope,
+          'live_supported': true,
+          'live_providers': ['google'],
+        };
+    final valid = {
+      'provider': 'google',
+      'url': 'https://api.example.com/status',
+      'share_context': true,
+    };
+    expect(VaultRuleDocument.fromJson('SAMPLE', wire(valid)).evaluation?.url,
+        valid['url']);
+    for (final invalid in [
+      {...wire(valid), 'mode': 'preview_only'},
+      {...wire(valid), 'policy_supported': false},
+      {...wire(valid), 'live': {}},
+      {...wire(valid), 'rules': []},
+      wire({...valid, 'share_context': false}),
+      wire({...valid, 'provider': 'not-a-known-classifier'}),
+      wire({...valid, 'url': 'https://api.example.com/status?query=no'}),
+    ]) {
+      expect(() => VaultRuleDocument.fromJson('SAMPLE', invalid),
+          throwsFormatException);
+    }
+    for (final bad in [
+      'http://api.example.com/status',
+      'https://api.example.com',
+      'https://api.example.com:443/status',
+      'https://local@api.example.com/status',
+      'https://127.0.0.1/status',
+      'https://[::1]/status',
+      'https://api.example.com/path/../status',
+      'https://api.example.com//status',
+      'https://api.example.com/status#fragment',
+      'https://api.example.com/status?query=no',
+    ]) {
+      expect(validVaultHttpsUrl(bad), isFalse, reason: bad);
+    }
   });
 }

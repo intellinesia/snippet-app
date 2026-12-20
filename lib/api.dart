@@ -632,22 +632,57 @@ class DaemonClient {
 
   /// A legacy daemon has no rule endpoint. Its ordinary Vault remains usable.
   Future<VaultRuleDocument?> vaultRules(String name) async {
-    final r = await _get(_uri('/vault/rules', {'name': name}));
+    final request = http.Request('GET', _uri('/vault/rules', {'name': name}))
+      ..followRedirects = false;
+    final response = await _http.send(request).timeout(_timeout);
+    final r = await http.Response.fromStream(response).timeout(_timeout);
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) throw StateError('Vault rules unavailable');
     return VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  Future<VaultRuleDocument> saveVaultRules(
-      String name, String revision, List<String> rules) async {
-    final r = await _put(_uri('/vault/rules'),
-        headers: _json,
-        body: jsonEncode({'name': name, 'revision': revision, 'rules': rules}));
+  /// Atomically save text and the exact authorization. Explicit null returns
+  /// the secret to manual approval even when the rules have not changed.
+  Future<VaultRuleDocument> saveVaultPolicy(
+    String name,
+    String revision,
+    List<String> rules,
+    VaultRuleEvaluation? evaluation, {
+    bool shareContext = false,
+  }) async {
+    if (token.trim().isEmpty ||
+        (evaluation != null &&
+            (!shareContext ||
+                rules.isEmpty ||
+                !liveVaultProviders.containsKey(evaluation.provider) ||
+                !validVaultHttpsUrl(evaluation.url)))) {
+      throw StateError('A paired connection and explicit consent are required');
+    }
+    final r = await _writeSensitiveSetting('PUT', '/vault/rules', {
+      'name': name,
+      'revision': revision,
+      'rules': rules,
+      'evaluation': evaluation == null ? null : {
+        'provider': evaluation.provider,
+        'url': evaluation.url,
+        'share_context': true,
+      },
+    });
     if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not save vault rules');
-    return VaultRuleDocument.fromJson(
+    if (r.statusCode == 400) throw const VaultRuleRejected();
+    if (r.statusCode != 200) throw StateError('Could not save Vault rules');
+    final saved = VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
+    if (!saved.policySupported ||
+        saved.revision == revision ||
+        saved.live != null ||
+        saved.evaluation?.provider != evaluation?.provider ||
+        saved.evaluation?.url != evaluation?.url ||
+        !listEquals(saved.rules, rules)) {
+      throw StateError('Unconfirmed Vault rule save');
+    }
+    return saved;
   }
 
   /// A missing endpoint means unsupported, not disabled.
@@ -685,40 +720,28 @@ class DaemonClient {
     return result;
   }
 
-  /// Consent is distinct from a saved rule, provider credential or preview.
-  Future<VaultRuleDocument> setVaultLiveScope(String name, String revision,
-      VaultLiveScope? live, {bool shareContext = false}) async {
-    if (token.trim().isEmpty || (live != null && (!shareContext ||
-        !liveVaultProviders.containsKey(live.provider)))) {
-      throw StateError('A paired connection and explicit consent are required');
+  /// Revoke an existing GitHub grant without resubmitting stored rule text.
+  /// The new editor cannot create or expand a legacy grant.
+  Future<VaultRuleDocument> revokeLegacyVaultScope(
+      String name, String revision) async {
+    if (token.trim().isEmpty) {
+      throw StateError('A paired connection is required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/rules/live', {
-      'name': name, 'revision': revision,
-      'live': live == null ? null : {'agent': live.agent, 'repository': live.repository,
-        'provider': live.provider, 'share_context': true},
+      'name': name,
+      'revision': revision,
+      'live': null,
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not change live approval');
-    return VaultRuleDocument.fromJson(name, jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<VaultRulePreview> previewVaultRules(
-      String name, String revision, String intent, String provider,
-      {bool shareRuleText = false}) async {
-    final r = await _post(_uri('/vault/rules/preview'),
-        headers: _json,
-        timeout: _long,
-        body: jsonEncode({
-          'name': name,
-          'revision': revision,
-          'intent': intent,
-          'provider': provider,
-          'share_rule_text': shareRuleText
-        }));
-    if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not preview vault rules');
-    return VaultRulePreview.fromJson(
-        revision, jsonDecode(r.body) as Map<String, dynamic>);
+    if (r.statusCode != 200) throw StateError('Could not revoke live approval');
+    final saved = VaultRuleDocument.fromJson(
+        name, jsonDecode(r.body) as Map<String, dynamic>);
+    if (saved.revision == revision ||
+        saved.live != null ||
+        saved.evaluation != null) {
+      throw StateError('Unconfirmed Vault revocation');
+    }
+    return saved;
   }
 
   Future<void> vaultSet(String name, String value) async {
