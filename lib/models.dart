@@ -2014,8 +2014,12 @@ DateTime? _deliveryTime(Object? value) =>
 class DirectThreadPage {
   final List<CoordinationEvent> events;
   final Map<String, MessageDelivery> deliveries;
+  final bool readThroughSupported;
 
-  const DirectThreadPage({required this.events, this.deliveries = const {}});
+  const DirectThreadPage({
+    required this.events, this.deliveries = const {},
+    this.readThroughSupported = false,
+  });
 
   factory DirectThreadPage.fromJson(Map<String, dynamic> j) {
     final deliveries = <String, MessageDelivery>{};
@@ -2035,6 +2039,7 @@ class DirectThreadPage {
           .map((e) => CoordinationEvent.fromJson(e as Map<String, dynamic>))
           .toList(),
       deliveries: deliveries,
+      readThroughSupported: j['read_through_supported'] == true,
     );
   }
 }

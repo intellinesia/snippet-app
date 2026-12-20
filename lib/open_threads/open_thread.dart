@@ -316,7 +316,9 @@ class RequestKeys {
     return key;
   }
 
-  void settle(String id) => _live.remove(id);
+  void settle(String id, {String? key}) {
+    if (key == null || _live[id]?.$2 == key) _live.remove(id);
+  }
 
   bool holds(String id) => _live.containsKey(id);
 }

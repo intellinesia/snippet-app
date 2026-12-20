@@ -2500,6 +2500,28 @@ class DaemonClient {
     if (r.statusCode != 200) throw _err('mark thread read', r);
   }
 
+  /// Acknowledge only what this device has actually displayed. Use the
+  /// dedicated route; an old daemon's unbounded read route is not a fallback.
+  Future<void> markAgentThreadReadThrough({
+    required String peerId,
+    required int sequence,
+    required String eventId,
+  }) async {
+    final r = await _post(
+      _uri('/coordination/direct/read-through'),
+      headers: _json,
+      body: jsonEncode({
+        'actor_kind': 'human',
+        'actor_id': 'local',
+        'peer_kind': peerId == 'local' ? 'human' : 'agent',
+        'peer_id': peerId,
+        'through_sequence': sequence,
+        'through_event_id': eventId,
+      }),
+    );
+    if (r.statusCode != 200) throw _err('mark visible messages read', r);
+  }
+
   /// POST /coordination/messages/{eventId}/unsend — the user withdraws a
   /// group post or direct message within 30 minutes of posting.
   Future<UnsendResult> unsendMessage(String eventId, {String? threadId}) async {
@@ -2698,13 +2720,15 @@ class DaemonClient {
   /// POST /groups/{id}/post — append a message to a group thread.
   ///
   /// [mentions] carries the `@id` tokens the sender addressed; `everyone`
-  /// addresses the whole group.
+  /// addresses the whole group. Reuse [idempotencyKey] only when retrying the
+  /// same send after a failed or lost response.
   Future<CoordinationEvent> postGroup(
     String id, {
     required String body,
     List<String>? mentions,
     String? inReplyTo,
     String? reaction,
+    String? idempotencyKey,
     bool remove = false,
     List<MessageAttachment> attachments = const [],
   }) async {
@@ -2718,6 +2742,8 @@ class DaemonClient {
         if (mentions != null && mentions.isNotEmpty) 'mentions': mentions,
         if (inReplyTo != null && inReplyTo.isNotEmpty) 'in_reply_to': inReplyTo,
         if (reaction != null && reaction.isNotEmpty) 'reaction': reaction,
+        if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+          'idempotency_key': idempotencyKey,
         if (remove) 'remove': true,
       }),
     );

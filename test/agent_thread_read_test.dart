@@ -20,10 +20,14 @@ CoordinationEvent _event(int sequence) => CoordinationEvent.fromJson({
     });
 
 class _Client extends DaemonClient {
-  _Client(this.page) : super('https://daemon.invalid', 'test-token');
+  _Client(this.page) : super('https://daemon-${_next++}.invalid', 'test-token');
 
+  static int _next = 0;
   DirectThreadPage page;
-  int reads = 0;
+  final reads = <(int, String)>[];
+  int legacyReads = 0;
+  int _readThrough = 0;
+  int serverOnlyUnread = 0;
   final _events = DeviceEventHub.local();
 
   @override
@@ -68,9 +72,38 @@ class _Client extends DaemonClient {
     String actorKind = 'human',
     String actorId = 'local',
   }) async {
-    reads++;
+    legacyReads++;
   }
+
+  @override
+  Future<void> markAgentThreadReadThrough({
+    required String peerId,
+    required int sequence,
+    required String eventId,
+  }) async {
+    reads.add((sequence, eventId));
+    if (sequence > _readThrough) _readThrough = sequence;
+  }
+
+  @override
+  Future<List<DirectThreadSummary>> directThreads({
+    String actorKind = 'human',
+    String actorId = 'local',
+  }) async => [
+    DirectThreadSummary.fromJson({
+      'thread_id': directThreadIdFor('divine'),
+      'peer_kind': 'agent',
+      'peer_id': 'divine',
+      'last_sequence': page.events.last.sequence + serverOnlyUnread,
+      'unread': page.events.where((e) => e.sequence > _readThrough).length + serverOnlyUnread,
+    }),
+  ];
 }
+
+DirectThreadPage _page(int lo, int hi) => DirectThreadPage(
+  events: [for (var n = lo; n <= hi; n++) _event(n)],
+  readThroughSupported: true,
+);
 
 Future<void> _openThread(WidgetTester tester, _Client client) async {
   await tester.pumpWidget(MaterialApp(
@@ -100,19 +133,23 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final client = _Client(DirectThreadPage(events: [_event(1)]));
+    final client = _Client(_page(1, 1));
 
     await _openThread(tester, client);
-    expect(client.reads, greaterThanOrEqualTo(1));
+    expect(client.reads, [(1, 'e1')]);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
-    client.reads = 0;
+    client.reads.clear();
+    // This server row has not reached the chat yet. A receipt for message 1
+    // cannot zero its badge.
+    client.serverOnlyUnread = 1;
     directUnread.value = const {'divine': 1};
 
     await _openThread(tester, client);
-    expect(client.reads, 1);
-    expect(directUnread.value, {'divine': 0});
+    expect(client.reads, [(1, 'e1')]);
+    expect(client.legacyReads, 0);
+    expect(directUnread.value, {'divine': 1});
   });
 
   testWidgets('a new message at the capped end of an open thread marks read',
@@ -120,20 +157,54 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final client = _Client(DirectThreadPage(events: [
-      for (var sequence = 1; sequence <= 100; sequence++) _event(sequence)
-    ]));
+    final client = _Client(_page(1, 100));
 
     await _openThread(tester, client);
-    client.reads = 0;
-    client.page = DirectThreadPage(events: [
-      for (var sequence = 2; sequence <= 101; sequence++) _event(sequence)
-    ]);
+    client.reads.clear();
+    client.page = _page(2, 101);
     client.emitDirectMessage();
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    expect(client.reads, 1);
+    expect(client.reads, [(101, 'e101')]);
+  });
+
+  testWidgets('an incoming DM stays unread while the user is up in history',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = _Client(_page(1, 100));
+    await _openThread(tester, client);
+    expect(client.reads.last, (100, 'e100'));
+
+    // The reversed transcript scrolls towards older rows at positive offsets.
+    final transcript = tester.state<ScrollableState>(
+        find.byType(Scrollable).first);
+    transcript.position.jumpTo(600);
+    await tester.pumpAndSettle();
+    expect(transcript.position.pixels, greaterThan(400));
+    client.reads.clear();
+
+    client.page = _page(2, 101);
+    client.emitDirectMessage();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(client.reads, isEmpty);
+    expect(transcript.position.pixels, greaterThan(400));
+
+    transcript.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(client.reads, [(101, 'e101')]);
+  });
+
+  testWidgets('old daemon capability absence never falls back to mark all',
+      (tester) async {
+    final client = _Client(DirectThreadPage(events: [_event(1)]));
+    await _openThread(tester, client);
+    expect(client.reads, isEmpty);
+    expect(client.legacyReads, 0);
   });
 }

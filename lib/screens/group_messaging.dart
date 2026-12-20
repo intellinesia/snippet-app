@@ -1,6 +1,7 @@
 import '../desk_prefs.dart' show ChatMeasure;
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
+import 'dart:convert';
 
 import '../chat/chat_info.dart' show GroupInfoPanel, showGroupInfo;
 import '../motion_routes.dart';
@@ -9,6 +10,7 @@ import '../mobile_kit.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../open_threads/open_thread.dart' show RequestKeys;
 import '../open_threads/track_message.dart';
 import '../chat/choices.dart';
 import '../composer/chat_composer.dart';
@@ -1065,6 +1067,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   List<CoordinationEvent> _events = const [];
   bool _loading = true;
   bool _sending = false;
+  int _composerRevision = 0;
+  String _composerText = '';
   int? _unreadDividerSequence;
   String? _error;
 
@@ -1155,6 +1159,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     }
     _input.addListener(_onInputChanged);
     _inputFocus.addListener(_onInputChanged);
+    _attachments.addListener(_touchComposer);
+    _voice.addListener(_onComposerVoiceChanged);
   }
 
   @override
@@ -1163,7 +1169,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     _unsentSub?.cancel();
     _thread.dispose();
     _kit.dispose();
+    _attachments.removeListener(_touchComposer);
     _attachments.dispose();
+    _voice.removeListener(_onComposerVoiceChanged);
     if (widget.voiceController == null) {
       _voice.dispose();
     }
@@ -1200,7 +1208,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         'everyone',
       };
 
+  void _touchComposer() => _composerRevision++;
+
+  void _onComposerVoiceChanged() {
+    if (_voice.isActive) _touchComposer();
+  }
+
   void _onInputChanged() {
+    if (_input.text != _composerText) {
+      _composerText = _input.text;
+      _touchComposer();
+    }
     final sel = _input.selection;
     final next = sel.isValid && sel.isCollapsed
         ? mentionQueryAt(_input.text, sel.baseOffset)
@@ -1331,6 +1349,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       !e.eventId.startsWith('local-');
 
   void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+    _touchComposer();
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();
@@ -1431,6 +1450,46 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     });
   }
 
+  final _groupPostKeys = RequestKeys();
+
+  Future<CoordinationEvent> _postGroup(
+    String slot, {
+    required String body,
+    List<String>? mentions,
+    String? inReplyTo,
+    String? reaction,
+    bool remove = false,
+    List<MessageAttachment> attachments = const [],
+  }) async {
+    final groupId = widget.group.id;
+    final key = _groupPostKeys.take(
+      slot,
+      jsonEncode([
+        groupId,
+        body,
+        mentions,
+        inReplyTo,
+        reaction,
+        remove,
+        [for (final attachment in attachments) attachment.toSend()],
+      ]),
+    );
+    // Even a gateway error may have arrived after the daemon committed.
+    // Reuse this key until the exact send succeeds or the payload changes.
+    final result = await widget.client.postGroup(
+      groupId,
+      body: body,
+      mentions: mentions,
+      inReplyTo: inReplyTo,
+      reaction: reaction,
+      remove: remove,
+      attachments: attachments,
+      idempotencyKey: key,
+    );
+    _groupPostKeys.settle(slot, key: key);
+    return result;
+  }
+
   Future<void> _send() async {
     if (_sending) return;
     if (_voice.isRecording) {
@@ -1449,6 +1508,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     setState(() => _sending = true);
     final sentAttachments = _attachments.readyDrafts();
     CoordinationEvent? replyTarget;
+    int? clearedRevision;
     try {
       final body = _attachments.bodyWith(typed);
       final files = _attachments.outgoing();
@@ -1458,9 +1518,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       _input.clear();
       _attachments.clear();
       setState(() => _replyTo = null);
+      clearedRevision = _composerRevision;
       await _voice.discard();
-      final ev = await widget.client.postGroup(
-        widget.group.id,
+      final ev = await _postGroup(
+        'composer',
         body: body,
         mentions: mentions.isEmpty ? null : mentions,
         inReplyTo: replyTarget?.eventId,
@@ -1477,14 +1538,21 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       _jumpToBottom(animated: true);
     } catch (e) {
       if (mounted) {
-        if (_input.text.isEmpty) {
+        // The text, attachments and quote belong to the same send. Never
+        // restore just the missing fields into a newer, unrelated draft.
+        final composerClear =
+            clearedRevision == _composerRevision &&
+            _input.text.isEmpty &&
+            _attachments.isEmpty &&
+            _replyTo == null &&
+            !_voice.isActive;
+        if (composerClear) {
           _input.value = TextEditingValue(
-              text: typed,
-              selection: TextSelection.collapsed(offset: typed.length));
-        }
-        _attachments.restore(sentAttachments);
-        if (_replyTo == null && replyTarget != null) {
-          setState(() => _replyTo = replyTarget);
+            text: typed,
+            selection: TextSelection.collapsed(offset: typed.length),
+          );
+          _attachments.restore(sentAttachments);
+          if (replyTarget != null) setState(() => _replyTo = replyTarget);
         }
         toast(context, '$e', danger: true);
       }
@@ -1967,8 +2035,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     _pending.add(local);
     setState(() => _events = [..._events, local]);
     try {
-      final ev = await widget.client.postGroup(
-        widget.group.id,
+      final ev = await _postGroup(
+        'reaction:${target.eventId}:$reaction',
         body: '',
         inReplyTo: target.eventId,
         reaction: reaction,
@@ -2010,8 +2078,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     setState(() => _events = [..._events, local]);
     _jumpToBottom(animated: true);
     try {
-      final ev = await widget.client.postGroup(
-        widget.group.id,
+      final ev = await _postGroup(
+        'choice:${target.eventId}',
         body: choice,
         inReplyTo: target.eventId,
       );
