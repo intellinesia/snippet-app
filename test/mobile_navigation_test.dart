@@ -8,7 +8,9 @@ import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/notifications.dart';
+import 'package:snippet/mobile_kit.dart' show MkTabBar;
 import 'package:snippet/models.dart';
+import 'package:snippet/screens/artifacts_screen.dart';
 import 'package:snippet/screens/phone_agent_page.dart';
 import 'package:snippet/screens/desktop_shell.dart';
 import 'package:snippet/screens/group_messaging.dart';
@@ -228,6 +230,53 @@ void main() {
             {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
     await settle(tester);
     expect(find.byType(PhoneAgentPage), findsOneWidget);
+  }
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('every tab keeps the shared bottom bar on ${platform.name}',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) =>
+          _FakeWebSocketChannel();
+      addTearDown(() => DaemonClient.wsConnector = null);
+      try {
+        SharedPreferences.setMockInitialValues({
+          'instances':
+              '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
+        });
+        await _pumpShell(tester);
+        final bar = _visible(find.byType(MkTabBar));
+        final home = tester.getRect(bar);
+
+        for (final (label, index, place) in [
+          ('Sessions', 1, MobileHome.chats),
+          ('Artifacts', 2, MobileHome.artifacts),
+          ('Tasks', 3, MobileHome.tasks),
+          ('Agents', 0, MobileHome.home),
+          ('Artifacts', 2, MobileHome.artifacts),
+        ]) {
+          await tester.tap(
+              find.bySemanticsLabel(RegExp('^$label tab, ${index + 1} of 4')));
+          await settle(tester);
+          expect(
+              tester.widget<MobileShell>(find.byType(MobileShell)).mobileHome,
+              place);
+          expect(bar, findsOneWidget, reason: '$label lost the bar');
+          expect(tester.getRect(bar), home, reason: '$label moved the bar');
+          expect(tester.widget<MkTabBar>(bar).selected, index);
+        }
+
+        final artifacts = _visible(find.byType(ArtifactsScreen));
+        expect(artifacts, findsOneWidget);
+        expect(tester.getRect(artifacts).bottom, lessThanOrEqualTo(home.top));
+        expect(_visible(find.bySemanticsLabel('Back')), findsNothing);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
   }
 
   void expectOnChat(WidgetTester tester) {
