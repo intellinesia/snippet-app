@@ -113,7 +113,7 @@ void main() {
         (w) => w is MkIndexLabel && w.label == t);
     expect(section('Needs you'), findsOneWidget);
     expect(section('Waiting'), findsOneWidget);
-    for (final word in ['Chase due', 'Asked you', 'Check ', 'In a task ']) {
+    for (final word in ['Next reminder', 'Asked you', 'Check ', 'In a task ']) {
       expect(find.textContaining(word), findsNothing);
     }
     expect(tester.getSize(find.byKey(const ValueKey('open-thread-a'))).height,
@@ -123,7 +123,7 @@ void main() {
 
   for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
     testWidgets(
-        '${platform.name}: deadline stays distinct and early completion is visible',
+        '${platform.name}: ignores legacy deadlines and keeps holds, linked tasks and completion visible',
         (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       final mobile = platform == TargetPlatform.android;
@@ -167,7 +167,7 @@ void main() {
       Finder row(String id) => find.byKey(ValueKey('open-thread-$id'));
       Finder label(String id, String text) => find.descendant(
           of: row(id), matching: find.textContaining(text, findRichText: true));
-      expect(label('promise', 'Due $dueTime'), findsOneWidget);
+      expect(label('promise', 'Due $dueTime'), findsNothing);
       expect(label('promise', laterTime), findsNothing);
       expect(label('promise', 'Not before ${openThreadWhen(hold, now)}'),
           findsOneWidget);
@@ -196,10 +196,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(row('promise'), findsNothing);
       expect(label('waiting', 'Waiting for an update'), findsOneWidget);
-      expect(label('waiting', 'Due $dueTime'), findsOneWidget);
+      expect(label('waiting', 'Due $dueTime'), findsNothing);
       expect(label('task', 'Blocked'), findsOneWidget);
       expect(label('task', 'Needs the staging logs'), findsOneWidget);
-      expect(label('task', 'Due $dueTime'), findsOneWidget);
+      expect(label('task', 'Due $dueTime'), findsNothing);
       await tester.tap(find.text('Closed', findRichText: true).first);
       await tester.pumpAndSettle();
       expect(label('promise', 'Done'), findsOneWidget);
