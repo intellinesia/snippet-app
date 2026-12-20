@@ -184,8 +184,8 @@ class SeenFaces extends StatelessWidget {
   }
 }
 
-/// Phone: the focused reply. Everything else dims back; the message being
-/// answered sits sharp above a plain "Reply" field with the keyboard up.
+/// Phone: the focused reply replaces the transcript with the selected
+/// message above a plain "Reply" field with the keyboard up.
 /// [onSend] gets the typed text and sends it as the reply. Closing with text
 /// still in the field hands it to [onClose] so nothing typed is lost.
 Future<void> showPhoneReplyFocus(
@@ -202,8 +202,6 @@ Future<void> showPhoneReplyFocus(
   HapticFeedback.selectionClick();
   final result = await Navigator.of(context, rootNavigator: true).push<_Closed>(
     PageRouteBuilder<_Closed>(
-      opaque: false,
-      barrierColor: Colors.transparent,
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 160),
       pageBuilder: (ctx, animation, _) => PhoneReplyFocus(
@@ -330,8 +328,9 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
       animation: widget.animation,
       builder: (context, child) {
         final t = Curves.easeOut.transform(widget.animation.value);
-        final backdrop = ColoredBox(
-            color: AppColors.bg.withValues(alpha: 0.72 * t));
+        // Fade to a solid page so the original timestamp and composer
+        // cannot show through behind their focused counterparts.
+        final backdrop = ColoredBox(color: AppColors.bg.withValues(alpha: t));
         return Stack(children: [
           Positioned.fill(
             child: GestureDetector(
