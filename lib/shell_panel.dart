@@ -67,7 +67,12 @@ class ShellPanelRequest {
   VoidCallback? toggleSide;
   final Completer<Object?> dismissed = Completer<Object?>();
   final navigatorKey = GlobalKey<NavigatorState>();
-  String get key => 'request|${client?.baseUrl}|$sessionId|${purpose.name}|$id';
+  String get key {
+    // Conversations belong to the instance, not the session that opened them.
+    final scope = purpose == ShellPanelPurpose.conversation ? null : sessionId;
+    return 'request|${client?.baseUrl}|$scope|${purpose.name}|$id';
+  }
+
   String get label =>
       title ??
       switch (purpose) {

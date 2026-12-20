@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/chat/chat_info.dart';
 import 'package:snippet/screens/group_messaging.dart';
+import 'package:snippet/screens/shell_window_bar.dart';
 
 import 'support/agent_shell_harness.dart';
 
@@ -58,6 +59,32 @@ Future<void> _collapseSidebar(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('reopening a group from different tabs focuses the same tab',
+      (tester) async {
+    final daemon =
+        await tester.runAsync(() => FakeDaemon.start(extra: _groupsExtra));
+    MainTabsStrip strip() => tester.widget(find.byType(MainTabsStrip));
+    try {
+      await mountShell(tester, daemon!);
+      await _openGroup(tester);
+      final group = strip().activeTab!;
+      final count = strip().tabs.length;
+      expect(group.readout?.request?.id, 'group:g1');
+
+      await _openGroup(tester);
+      expect(strip().tabs, hasLength(count));
+      strip().onActivateTab(strip().tabs.firstWhere((t) => t.isLead));
+      await settle(tester);
+      expect(strip().activeTab!.isLead, isTrue);
+      await _openGroup(tester);
+      expect(strip().tabs, hasLength(count));
+      expect(strip().activeTab!, same(group));
+    } finally {
+      await closeShell(tester);
+      await tester.runAsync(() => daemon!.server.close(force: true));
+    }
+  });
+
   for (final size in const [Size(1440, 900), Size(1024, 700)]) {
     testWidgets(
         'group conversation opens cleanly at ${size.width.toInt()}x${size.height.toInt()}',
