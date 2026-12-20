@@ -220,6 +220,7 @@ class AccountsScreenState extends State<AccountsScreen> {
   bool _loading = true;
   bool _busy = false;
   Timer? _poll;
+  bool _showApiKeys = false;
   String? _selectedKey;
   String? _addProvider;
   bool _pasteKey = false;
@@ -544,7 +545,9 @@ class AccountsScreenState extends State<AccountsScreen> {
           sub: 'Manage Jev and Gemini keys for this machine.',
           icon: 'key-round',
           chevron: true,
-          onTap: () => openClassifierApiKeys(context, widget.client),
+          onTap: SettingsChromeScope.breadcrumbOf(context) != null
+              ? () => setState(() => _showApiKeys = true)
+              : () => openClassifierApiKeys(context, widget.client),
         ),
       ]);
 
@@ -1193,6 +1196,14 @@ class AccountsScreenState extends State<AccountsScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (!kMobile) {
+      if (_showApiKeys) {
+        return SettingsNestedPage(
+          parent: 'Accounts',
+          title: 'API keys',
+          onBack: () => setState(() => _showApiKeys = false),
+          children: [ClassifierSettings(client: widget.client)],
+        );
+      }
       if (_loading && _accounts.isEmpty) {
         body = SettingsColumn(children: [
           SettingsHeader(
