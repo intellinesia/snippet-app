@@ -985,6 +985,7 @@ class _GroupClient extends DaemonClient {
     List<String>? mentions,
     String? inReplyTo,
     String? reaction,
+    String? idempotencyKey,
     bool remove = false,
     List<MessageAttachment> attachments = const [],
   }) async {

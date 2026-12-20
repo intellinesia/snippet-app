@@ -1,6 +1,7 @@
 import '../desk_prefs.dart' show ChatMeasure;
 import 'agent_profile_popover.dart';
 import 'dart:async';
+import 'dart:convert';
 import '../chat/signal_row.dart'
     show prettyModel, prettyProfile, prettyProvider, profileMeta;
 import '../quiet.dart' show QuietHand;
@@ -19,6 +20,7 @@ import '../solar_icons.dart';
 import '../glass.dart';
 import '../api.dart';
 import '../agent_directory.dart' show watchCoordinationAgents;
+import '../open_threads/open_thread.dart' show RequestKeys, isTransientFailure;
 import '../open_threads/track_message.dart';
 import '../clock.dart';
 import '../chat/stage_bar.dart';
@@ -390,9 +392,8 @@ class AgentThreadScreen extends StatefulWidget {
   /// Profile popover.
   final ValueChanged<String>? onAgentAction;
 
-  /// Unread count captured by the list before opening. The server clears the
-  /// cursor as soon as the thread is marked read, so the divider keeps this
-  /// entry-time value rather than refetching it.
+  /// Unread count captured before any visible rows are acknowledged. The
+  /// divider keeps that entry-time value while the user reads this chat.
   final int? initialUnread;
 
   /// Scrolls to this message once it is loaded, e.g. from an Open thread.
@@ -456,6 +457,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       _filter = null;
       if (leftInbox) _unread = 0;
     });
+    if (v == AgentView.thread) {
+      _applyFocus();
+      _queueVisibleRead();
+    }
     if (leftInbox) {
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted) _loadUnread();
@@ -660,7 +665,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   CoordinationEvent? _replyTo;
   List<CoordinationEvent> _events = const [];
   List<CoordinationEvent> _older = const [];
-  bool _loadingOlder = false;
+  Future<bool>? _olderFetch;
+  bool get _loadingOlder => _olderFetch != null;
   // Unsent here or by a live frame; hidden until a reload brings the redacted copy.
   final Set<String> _unsentIds = {};
   // Oldest sequence fetched, hidden rows included, so paging never re-asks
@@ -674,6 +680,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   final Set<String> _sendInIds = {};
   // Server event id -> the local id its bubble was first drawn under.
   final Map<String, String> _flightAlias = {};
+  final _sendKeys = RequestKeys();
   final GlobalKey _inputFieldKey = GlobalKey();
   String? _error;
   late final Swr<DirectThreadPage> _thread;
@@ -723,7 +730,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void initState() {
     super.initState();
     visibleNotificationThread.value = directThreadIdFor(widget.agentId);
-    unawaitedMarkRead();
     DraftSink.register(this, (t) {
       _input.text = t;
       _input.selection = TextSelection.collapsed(offset: t.length);
@@ -764,7 +770,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _deliveries = _thread.data?.deliveries ?? const {};
     _loading = _thread.data == null;
     _scroll.addListener(_maybeLoadOlder);
+    _focusPending = widget.focusEventId;
     _applyFocus();
+    _queueVisibleRead();
     _unsentSub = widget.client.deviceEvents.stream.listen((frame) {
       final unsent = MessageUnsentFrame.parse(frame);
       if (unsent == null ||
@@ -774,6 +782,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       }
       _dropUnsent(unsent.eventId);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentThreadScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusEventId != oldWidget.focusEventId) {
+      _focusTicket++;
+      _focusReadReady = false;
+      _focusPending = widget.focusEventId;
+      _applyFocus();
+    }
   }
 
   void _noteFetched(Iterable<CoordinationEvent> fetched) {
@@ -802,8 +821,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static const _page = 100;
 
-  /// The server clears the read cursor as soon as the thread opens, so keep
-  /// the count captured on entry and derive the boundary once, locally.
+  /// Keep the count captured on entry and derive the divider once, locally.
   void _markUnreadBoundary() {
     if (_unreadDividerSequence != null || _events.isEmpty) return;
     final unread = _initialUnread;
@@ -844,12 +862,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       deliveries.addAll(next.deliveries);
       if (next.events.length < _page) break;
     }
-    return DirectThreadPage(events: events, deliveries: deliveries);
+    return DirectThreadPage(events: events, deliveries: deliveries,
+        readThroughSupported: first.readThroughSupported);
   }
 
   // Like sessions: nearing the top of the reversed list pages in older messages.
   void _maybeLoadOlder() {
-    if (!_scroll.hasClients || _loadingOlder || !_hasOlder) return;
+    if (!_scroll.hasClients || _loadingOlder || !_hasOlder || _focusing) return;
     final p = _scroll.position;
     if (p.maxScrollExtent - p.pixels < 600) _loadOlder();
   }
@@ -898,14 +917,23 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   bool get _hasOlder => (_oldestLoaded ?? 0) > 1;
 
-  Future<void> _loadOlder() async {
-    if (_loadingOlder || !_hasOlder) return;
+  Future<bool> _loadOlder() {
+    final running = _olderFetch;
+    if (running != null) return running;
+    if (!_hasOlder) return Future.value(true);
     final oldest = _oldestLoaded!;
-    setState(() => _loadingOlder = true);
+    final pending = _fetchOlder(oldest).whenComplete(() {
+      if (mounted) setState(() => _olderFetch = null);
+    });
+    setState(() { _olderFetch = pending; });
+    return pending;
+  }
+
+  Future<bool> _fetchOlder(int oldest) async {
     try {
       final page = await widget.client.agentThreadPage(
           peerId: widget.agentId, beforeSequence: oldest, limit: 150);
-      if (!mounted) return;
+      if (!mounted) return false;
       // An older daemon ignores before_sequence; keep only what is older.
       final fetched = [
         for (final e in page.events)
@@ -923,10 +951,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         _deliveries = {...page.deliveries, ..._deliveries};
         _events = [...older, ..._events];
       });
+      return true;
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    } finally {
-      if (mounted) setState(() => _loadingOlder = false);
+      if (mounted && !_focusing) toast(context, '$e', danger: true);
+      return false;
     }
   }
 
@@ -950,14 +978,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     if (!mounted) return;
     final next = _thread.data;
     if (next != null) {
-      final keys = {for (final e in next.events) e.idempotencyKey};
-      final bodies = {
-        for (final e in next.events)
-          if (e.actorKind == 'human' && !isReactionEvent(e)) e.payload['body']
+      final keys = {
+        for (final e in next.events) ...[
+          if (e.idempotencyKey.isNotEmpty) e.idempotencyKey,
+          if (_flightAlias[e.eventId] case final localId?) localId,
+        ],
       };
-      _unechoed.removeWhere((p) =>
-          keys.contains(p.idempotencyKey) ||
-          (!isReactionEvent(p) && bodies.contains(p.payload['body'])));
+      _unechoed.removeWhere((p) => keys.contains(p.idempotencyKey));
     }
     if (next != null) _noteFetched(next.events);
     final merged = next == null
@@ -976,25 +1003,138 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           next == null && _thread.error != null ? '${_thread.error}' : null;
     });
     if (hadNew) {
-      unawaitedMarkRead();
       if (!first && _bottom.stickToBottom) _jumpToBottom();
+      if (!_bottom.stickToBottom) setState(() => _unreadBelow = true);
     }
     _applyFocus();
+    // Don't react to incoming data while the reader is up in history. Scrolling
+    // itself can still acknowledge whichever older messages reach the viewport.
+    if (_bottom.stickToBottom) _queueVisibleRead();
   }
 
   String? _focusPending;
+  int _focusTicket = 0;
+  int? _focusingTicket;
+  bool get _focusing => _focusingTicket == _focusTicket;
 
   void _applyFocus() {
-    final id = _focusPending ??= widget.focusEventId;
-    if (id == null || id.isEmpty || !_events.any((e) => e.eventId == id)) {
+    final id = _focusPending;
+    if (id == null || id.isEmpty || _loading || _view != AgentView.thread) {
       return;
     }
-    _focusPending = '';
-    // Two frames: the first layout of a new thread settles to the bottom.
-    WidgetsBinding.instance.addPostFrameCallback(
-        (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _scrollToMessage(id);
-            }));
+    _focusPending = null;
+    unawaited(_focusMessage(id));
+  }
+
+  /// Explicit focus (a link or the in-chat question indicator) can page older
+  /// history. Ordinary transcript loads never fetch it just to look for a link.
+  Future<void> _focusMessage(String id, {bool openQuestionOnly = false}) async {
+    final ticket = ++_focusTicket;
+    bool current() => mounted && ticket == _focusTicket;
+    bool hasTarget() => _events.any((e) => e.eventId == id);
+    _focusingTicket = ticket;
+    try {
+      // Wait for the newest page to render before paging or scrolling.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !current()) return;
+      if (!hasTarget() && _thread.validating) {
+        await _thread.revalidate();
+        if (!mounted || !current()) return;
+      }
+      if (_error != null) {
+        toast(context, "Couldn't load that part of the chat");
+        return;
+      }
+      while (current() &&
+          !hasTarget() &&
+          !_unsentIds.contains(id) &&
+          _hasOlder) {
+        if (!await _loadOlder()) {
+          if (mounted && current()) {
+            toast(context, "Couldn't load that part of the chat");
+          }
+          return;
+        }
+      }
+      if (!mounted || !current()) return;
+      if (openQuestionOnly && !_chatQuestions.any((q) => q.eventId == id)) {
+        return;
+      }
+      if (!hasTarget() || _derivedFor().view.indexOf(id) < 0) {
+        toast(context, "Can't find the original message in this chat");
+        return;
+      }
+      final revealed = await _revealFocusedMessage(id, current);
+      if (!mounted || !current()) return;
+      if (revealed) {
+        _focusReadReady = true;
+      } else if (_view == AgentView.thread) {
+        toast(context, "Couldn't jump to that message");
+      }
+    } finally {
+      if (_focusingTicket == ticket) {
+        _focusingTicket = null;
+        if (current() && _focusReadReady) {
+          _queueVisibleRead();
+          WidgetsBinding.instance.ensureVisualUpdate();
+        }
+      }
+    }
+  }
+
+  Future<bool> _revealFocusedMessage(String id, bool Function() current) async {
+    final binding = WidgetsBinding.instance;
+    double low = 0;
+    double? high;
+    var first = true;
+    while (current()) {
+      // Pagination just changed the sliver's children; wait for current layout.
+      await binding.endOfFrame;
+      if (!current() || _view != AgentView.thread || !_scroll.hasClients) {
+        return false;
+      }
+      if (_messageKeys[id]?.currentContext case final target? when target.mounted) {
+        await Scrollable.ensureVisible(target, alignment: 0.3);
+        return true;
+      }
+      final view = _derivedFor().view;
+      final index = view.indexOf(id);
+      if (index < 0) return false;
+      final position = _scroll.position;
+      final max = position.maxScrollExtent;
+      if (!max.isFinite || max <= 0) return false;
+      var next = max * (1 - (index + 1) / (view.items.length + 1));
+      if (!first) {
+        // Only the nearby rows are built. Their indices tell us which half
+        // contains the target, even when bubble heights differ considerably.
+        final items = view.items;
+        final built = [
+          for (var i = 0; i < items.length; i++)
+            if (_messageKeys[items[i].event.eventId]?.currentContext != null) i,
+        ];
+        if (built.isEmpty) return false;
+        final here = position.pixels;
+        if (index < built.first) {
+          low = here;
+        } else if (index > built.last) {
+          high = here;
+        } else {
+          return false;
+        }
+        final end = (high ?? max).clamp(0.0, max);
+        next = (low + end) / 2;
+        if ((next - here).abs() < 1) {
+          // Probe an actual edge before giving up on an estimated extent.
+          next = index < built.first ? end : low;
+          if ((next - here).abs() < 1) return false;
+        }
+      }
+      first = false;
+      final offset = next.clamp(0.0, max).toDouble();
+      if (offset == position.pixels) return false;
+      _scroll.jumpTo(offset);
+    }
+    return false;
   }
 
   String _rowIdFor(CoordinationEvent e) =>
@@ -1009,6 +1149,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       if (_bottom.stickToBottom) _unreadBelow = false;
       setState(() {});
     }
+    if (n.depth == 0 && !_bottom.userScrolling && !_focusing) {
+      _focusReadReady = true;
+      _queueVisibleRead();
+    }
     return false;
   }
 
@@ -1019,11 +1163,85 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
 
-  void unawaitedMarkRead() {
-    widget.client
-        .markAgentThreadRead(peerId: widget.agentId)
-        .then((_) => clearDirectUnread(widget.client.baseUrl, widget.agentId))
-        .catchError((_) {});
+  int _readThrough = 0;
+  bool _readQueued = false;
+  bool _readInFlight = false;
+  bool _focusReadReady = false;
+
+  void _queueVisibleRead() {
+    if (_readQueued || _readInFlight || _focusing ||
+        _thread.data?.readThroughSupported != true ||
+        ((widget.focusEventId?.isNotEmpty ?? false) && !_focusReadReady)) {
+      return;
+    }
+    _readQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readQueued = false;
+      if (!mounted || _view != AgentView.thread || _focusing ||
+          _thread.data?.readThroughSupported != true ||
+          !_scroll.hasClients || !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+        return;
+      }
+      final candidate = _lastVisibleUnread();
+      if (candidate != null) unawaited(_acknowledgeVisible(candidate));
+    });
+  }
+
+  CoordinationEvent? _lastVisibleUnread() {
+    CoordinationEvent? latest;
+    for (final event in _events.reversed) {
+      if (event.sequence <= _readThrough || event.eventId.isEmpty ||
+          (latest != null && event.sequence <= latest.sequence)) {
+        continue;
+      }
+      final box = _messageKeys[event.eventId]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      if (RenderAbstractViewport.maybeOf(box) case final RenderBox viewport
+          when viewport.attached && viewport.hasSize && !_offstage(viewport)) {
+        final bounds = MatrixUtils.transformRect(
+            box.getTransformTo(viewport), Offset.zero & box.size);
+        if (bounds.overlaps(Offset.zero & viewport.size)) latest = event;
+      }
+    }
+    return latest;
+  }
+
+  bool _offstage(RenderObject render) {
+    for (RenderObject? node = render; node != null; node = node.parent) {
+      if (node is RenderOffstage && node.offstage) return true;
+    }
+    return false;
+  }
+
+  Future<void> _acknowledgeVisible(CoordinationEvent event) async {
+    _readInFlight = true;
+    final client = widget.client;
+    final agentId = widget.agentId;
+    var accepted = false;
+    try {
+      await client.markAgentThreadReadThrough(
+          peerId: agentId, sequence: event.sequence, eventId: event.eventId);
+      accepted = true;
+      _readThrough = event.sequence;
+      // A later event may already have arrived. Refresh the server count rather
+      // than zeroing the whole chat after a partial acknowledgment.
+      unawaited(syncDirectMessages(
+          Instance(name: '', url: client.baseUrl, token: client.token),
+          client: client).catchError((Object _) {}));
+    } catch (_) {
+      // The next layout or scroll may retry. Never fall back to "mark all".
+    } finally {
+      _readInFlight = false;
+      if (accepted && mounted) {
+        _queueVisibleRead();
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
+    }
   }
 
   // The transcript is reversed, so the newest message is offset 0.
@@ -1078,7 +1296,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final typed = _input.text;
     final replyTarget = _replyTo;
     final replyToId = replyTarget?.eventId;
-    final key = 'local-${DateTime.now().microsecondsSinceEpoch}';
+    const scope = 'composer';
+    final signature = jsonEncode([
+      body,
+      replyToId,
+      for (final item in files) item.toSend(),
+    ]);
+    final key = 'local-${_sendKeys.take(scope, signature)}';
     final pending = CoordinationEvent.fromJson({
       'event_id': key,
       'event_type': 'direct_message.sent',
@@ -1116,12 +1340,20 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         replyTo: replyToId,
         attachments: files,
       );
+      _sendKeys.settle(scope);
       if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
       if (!mounted) return;
       await _load(silent: true);
     } catch (e) {
-      _unechoed.removeWhere((p) => p.eventId == key);
       if (!mounted) return;
+      // A matching live echo is already proof of delivery if the POST response
+      // happened to time out. A repeated body is not proof.
+      if (_events.any((p) => p.eventId != key && p.idempotencyKey == key)) {
+        _sendKeys.settle(scope);
+        return;
+      }
+      if (!isTransientFailure(e)) _sendKeys.settle(scope);
+      _unechoed.removeWhere((p) => p.eventId == key);
       setState(() {
         _replyTo ??= replyTarget;
         _events = [
@@ -1159,7 +1391,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _unechoed.add(pending);
     setState(() => _events = [..._events, pending]);
     try {
-      await widget.client.sendAgentMessage(
+      final sent = await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
         body: '',
         idempotencyKey: key,
@@ -1167,6 +1399,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         reaction: reaction,
         remove: remove,
       );
+      if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
       if (!mounted) return;
       await _load(silent: true);
     } catch (e) {
@@ -1199,12 +1432,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     setState(() => _events = [..._events, pending]);
     _jumpToBottom();
     try {
-      await widget.client.sendAgentMessage(
+      final sent = await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
         body: choice,
         idempotencyKey: key,
         replyTo: target.eventId,
       );
+      if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
       if (!mounted) return;
       await _load(silent: true);
     } catch (e) {
@@ -2442,24 +2676,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       );
     }
     if (!mounted || item == null) return;
-    final id = item.eventId!;
-    bool hasTarget() => _events.any((e) => e.eventId == id);
-    // Fetch older pages only when asked; don't stretch every chat's initial load.
-    for (var n = 0; n < 20 && !hasTarget() && _hasOlder; n++) {
-      final before = _oldestLoaded;
-      await _loadOlder();
-      if (!mounted) return;
-      if (_oldestLoaded == before) break;
-    }
-    if (!_chatQuestions.any((q) => q.eventId == id)) return;
-    if (!hasTarget()) {
-      toast(context, "Can't find the original question in this chat");
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scrollToMessage(id);
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
+    await _focusMessage(item.eventId!, openQuestionOnly: true);
   }
 
   Widget _composer() {
