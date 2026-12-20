@@ -120,7 +120,7 @@ List<String> _labels(WidgetTester t) {
 }
 
 void main() {
-  _spec('Desktop Settings opens API keys only through Accounts', (t) async {
+  _spec('Desktop Accounts keeps API keys inside the Settings card', (t) async {
     final ctx = await _host(t, 1440, 900);
     await _open(t, ctx, page: SettingsPage.general);
     final a = t.getRect(find.byKey(const Key('settings-row-models')));
@@ -151,7 +151,14 @@ void main() {
     expect(find.text('Machine: 127.0.0.1:1'), findsOneWidget);
     expect(find.text('Jev'), findsOneWidget);
     expect(find.text('Gemini'), findsOneWidget);
-    await t.binding.handlePopRoute();
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('settings-card')),
+            matching: find.text('Jev')),
+        findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('settings-title'))).data,
+        'API keys');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(entry, findsOneWidget);
     expect(find.text('Jev'), findsNothing);
