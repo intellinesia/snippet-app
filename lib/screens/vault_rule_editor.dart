@@ -8,9 +8,9 @@ import '../theme.dart';
 import '../vault_rules.dart';
 import '../widgets.dart';
 import 'classifier_settings.dart';
-import 'vault_live_settings.dart';
 
-/// Shared by the inline desktop Vault pane and the pushed phone page.
+/// One owner entry point on phone and desktop. Preview-only text from older
+/// versions is never promoted into runtime authority by reading this screen.
 class VaultRuleEditor extends StatefulWidget {
   const VaultRuleEditor({
     super.key,
@@ -23,8 +23,6 @@ class VaultRuleEditor extends StatefulWidget {
   final DaemonClient client;
   final String name;
   final bool? globalLiveEnabled;
-
-  /// Present only when a standalone settings route owns the header.
   final VoidCallback? onBack;
   final bool Function()? isCurrent;
   @override
@@ -33,28 +31,26 @@ class VaultRuleEditor extends StatefulWidget {
 
 class _VaultRuleEditorState extends State<VaultRuleEditor> {
   VaultRuleDocument? _doc;
-  bool _loaded = false, _busy = false, _missing = false, _stale = false;
-  String? _error;
-  bool _editing = false, _preview = false, _live = false;
-  int _generation = 0;
-  int? _index;
   final _text = TextEditingController();
-  bool _share = false;
-  String _intent = 'read_status', _provider = 'local';
-  VaultRulePreview? _result;
+  bool _loaded = false, _busy = false, _stale = false, _editing = false;
+  String? _error, _service, _provider;
+  int _generation = 0;
+  bool? _newerLocalPause;
+  int? _index;
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(_changed);
     _load();
   }
 
   @override
-  void didUpdateWidget(covariant VaultRuleEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.client, widget.client) ||
-        oldWidget.name != widget.name) {
+  void didUpdateWidget(covariant VaultRuleEditor old) {
+    super.didUpdateWidget(old);
+    if (old.globalLiveEnabled != widget.globalLiveEnabled) {
+      _newerLocalPause = widget.globalLiveEnabled;
+    }
+    if (!identical(old.client, widget.client) || old.name != widget.name) {
       _load();
     }
   }
@@ -65,161 +61,9 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final generation = ++_generation;
-    setState(() {
-      _loaded = false;
-      _live = false;
-      _busy = false;
-      _stale = false;
-      _editing = false;
-      _preview = false;
-      _error = null;
-      _result = null;
-    });
-    try {
-      final d = await widget.client.vaultRules(widget.name);
-      if (mounted && _generation == generation) {
-        setState(() {
-          _doc = d;
-          _loaded = true;
-          _missing = d == null;
-        });
-      }
-    } catch (_) {
-      if (mounted && _generation == generation) {
-        setState(() {
-          _doc = null;
-          _loaded = true;
-          _missing = false;
-          _error = 'Couldn’t load approval rules.';
-        });
-      }
-    }
-  }
-
-  void _start({int? index, bool preview = false}) {
-    if (_stale) {
-      _load();
-      return;
-    }
-    final d = _doc!;
-    _text.text = index == null ? '' : d.rules[index];
-    setState(() {
-      _editing = !preview;
-      _preview = preview;
-      _index = index;
-      _intent = 'read_status';
-      _share = false;
-      _provider = d.providers.contains('local') ? 'local' : '';
-      _error = null;
-      _result = null;
-    });
-  }
-
-  void _close() => setState(() {
-        _editing = false;
-        _preview = false;
-        _live = false;
-        _error = null;
-        _result = null;
-      });
-  void _changed() {
-    if (_error != null || _result != null) {
-      setState(() {
-        _error = null;
-        _result = null;
-      });
-    }
-  }
-
-  Future<void> _submit({bool remove = false}) async {
-    final generation = _generation;
-    if (!_rightMachine()) return;
-    if (_busy || _stale || _doc == null) return;
-    final d = _doc!, r = _text.text.trim();
-    if (_editing && !remove && (r.isEmpty || r.runes.length > 320)) {
-      setState(() => _error = 'Write a rule between 1 and 320 characters.');
-      return;
-    }
-    if (_preview && !d.providers.contains(_provider)) {
-      setState(() => _error = 'Choose an available classifier.');
-      return;
-    }
-    if (_preview && _provider != 'local' && !_share) {
-      setState(() => _error = 'Choose whether to share your rule text first.');
-      return;
-    }
-    final shareThisAttempt = _preview && _provider != 'local' && _share;
-    setState(() {
-      _share = false;
-      _busy = true;
-      _error = null;
-      _result = null;
-    });
-    try {
-      if (_preview) {
-        final v = await widget.client.previewVaultRules(
-          d.name,
-          d.revision,
-          _intent,
-          _provider,
-          shareRuleText: shareThisAttempt,
-        );
-        if (mounted && _generation == generation) {
-          setState(() {
-            _result = v;
-            _share = false;
-          });
-        }
-      } else {
-        final next = [...d.rules];
-        final i = _index;
-        if (remove) {
-          next.removeAt(i!);
-        } else if (i != null) {
-          next[i] = r;
-        } else {
-          next.add(r);
-        }
-        final updated = await widget.client.saveVaultRules(
-          d.name,
-          d.revision,
-          next,
-        );
-        if (mounted && _generation == generation) {
-          setState(() {
-            _doc = updated;
-            _editing = false;
-            _index = null;
-          });
-        }
-      }
-    } on VaultRuleConflict {
-      if (mounted && _generation == generation) {
-        setState(() {
-          _stale = true;
-          _error = 'These rules changed. Reload before continuing.';
-        });
-      }
-    } catch (_) {
-      if (mounted && _generation == generation) {
-        setState(
-          () => _error = _preview
-              ? 'No preview available. Nothing was approved.'
-              : 'Couldn’t save this change. Your draft is still here.',
-        );
-      }
-    } finally {
-      if (mounted && _generation == generation) {
-        setState(() {
-          _busy = false;
-          _share = false;
-        });
-      }
-    }
-  }
-
+  bool get _secure =>
+      widget.client.canWriteClassifierKeys &&
+      widget.client.token.trim().isNotEmpty;
   bool _rightMachine() {
     if (widget.isCurrent?.call() != false) return true;
     setState(
@@ -228,41 +72,129 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     return false;
   }
 
-  Future<void> _openKeys() async {
-    if (!_rightMachine()) return;
-    final client = widget.client;
-    await openClassifierApiKeys(context, client,
-        isCurrent: () =>
-            mounted &&
-            identical(client, widget.client) &&
-            widget.isCurrent?.call() != false);
-    if (mounted && identical(client, widget.client) && _rightMachine()) {
-      await _load();
+  Future<void> _load() async {
+    final generation = ++_generation;
+    setState(() {
+      _loaded = _busy = _stale = _editing = false;
+      _doc = null;
+      _error = null;
+    });
+    try {
+      final d = await widget.client.vaultRules(widget.name);
+      if (mounted && generation == _generation) {
+        setState(() {
+          _loaded = true;
+          _doc = d;
+          _newerLocalPause = null;
+        });
+      }
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _loaded = true;
+          _error = 'Couldn’t load approval rules.';
+        });
+      }
     }
   }
 
-  Future<void> _saveLive(VaultLiveScope? scope, bool consent) async {
+  void _start({int? index}) {
     final d = _doc;
-    if (_busy || _stale || d == null || !d.liveSupported || !_rightMachine()) {
+    if (_busy ||
+        !_secure ||
+        d == null ||
+        !d.runtimeSupported ||
+        !_rightMachine()) {
       return;
     }
+    if (_stale) {
+      _load();
+      return;
+    }
+    final service = d.runtime?.service;
+    final provider = d.runtime?.provider ?? d.live?.provider;
+    _text.text = index == null ? '' : d.rules[index];
+    setState(() {
+      _editing = true;
+      _index = index;
+      _error = null;
+      // Do not silently guess a secret's destination from its name.
+      _service = d.runtimeServices.contains(service) ? service : null;
+      _provider = d.liveProviders.contains(provider)
+          ? provider
+          : d.liveProviders.length == 1
+              ? d.liveProviders.single
+              : null;
+    });
+  }
+
+  void _back() {
+    if (_busy) return;
+    if (_editing) {
+      setState(() {
+        _editing = false;
+        _error = null;
+      });
+    } else {
+      widget.onBack?.call();
+    }
+  }
+
+  List<String> _nextRules({bool remove = false}) {
+    final rules = [..._doc!.rules];
+    final i = _index;
+    if (remove) {
+      rules.removeAt(i!);
+    } else if (i != null) {
+      rules[i] = _text.text.trim();
+    } else {
+      rules.add(_text.text.trim());
+    }
+    return rules;
+  }
+
+  Future<void> _save({bool remove = false, bool manual = false}) async {
+    final d = _doc;
+    if (_busy || _stale || d == null || !_secure || !_rightMachine()) return;
     final generation = _generation;
+    final rules = _editing ? _nextRules(remove: remove) : d.rules;
+    if (_editing &&
+        !remove &&
+        (_text.text.trim().isEmpty || _text.text.trim().runes.length > 320)) {
+      setState(() => _error = 'Write a rule between 1 and 320 characters.');
+      return;
+    }
+    // Deleting a restriction may broaden the remaining policy. Return to
+    // manual until the owner explicitly applies those remaining rules.
+    final binding = manual || rules.isEmpty || remove
+        ? null
+        : _provider == null || _service == null
+            ? null
+            : VaultRuntimeBinding(_provider!, _service!);
+    final preserveScope = !manual && !remove ? d.live : null;
+    if (!manual && !remove && binding == null && preserveScope == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final saved = await widget.client.setVaultLiveScope(
-        d.name,
-        d.revision,
-        scope,
-        shareContext: consent,
-      );
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _doc = saved;
-        _live = false;
-      });
+      final next = d.runtimeSupported
+          ? await widget.client.saveRuntimeVaultRules(
+              d.name,
+              d.revision,
+              rules,
+              binding,
+              preserveScope: preserveScope,
+            )
+          : await widget.client.setVaultLiveScope(d.name, d.revision, null);
+      if (mounted && generation == _generation && _rightMachine()) {
+        setState(() {
+          _doc = next;
+          _newerLocalPause = null;
+          _editing = false;
+          _index = null;
+        });
+      }
     } on VaultRuleConflict {
       if (mounted && generation == _generation) {
         setState(() {
@@ -271,12 +203,10 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         });
       }
     } catch (_) {
-      // An interrupted response doesn't tell us whether the daemon committed.
       if (mounted && generation == _generation) {
         setState(() {
           _stale = true;
-          _error =
-              'Couldn’t confirm the change. Reload to check live approvals.';
+          _error = 'Couldn’t confirm the change. Reload before continuing.';
         });
       }
     } finally {
@@ -284,33 +214,58 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     }
   }
 
-  String get _title => _live
-      ? 'Live approvals'
-      : _preview
-          ? 'Preview request'
-          : _editing
-              ? _index == null
-                  ? 'Add rule'
-                  : 'Edit rule'
-              : 'Approval rules';
-
-  void _back() {
-    if (_busy) return;
-    if (_editing || _preview || _live) {
-      _close();
-    } else {
-      widget.onBack!();
+  Future<void> _keys() async {
+    if (!_rightMachine()) return;
+    final c = widget.client;
+    final generation = _generation;
+    await openClassifierApiKeys(
+      context,
+      c,
+      isCurrent: () =>
+          mounted &&
+          identical(c, widget.client) &&
+          widget.isCurrent?.call() != false,
+    );
+    if (!mounted || _generation != generation || !_rightMachine()) return;
+    // Keep typed text. Never attach its consent to a new revision.
+    try {
+      final updated = await c.vaultRules(widget.name);
+      if (!mounted || generation != _generation) return;
+      if (updated == null || updated.revision != _doc?.revision) {
+        throw const VaultRuleConflict();
+      }
+      setState(() {
+        _doc = updated;
+        _newerLocalPause = null;
+        if (!updated.liveProviders.contains(_provider)) {
+          _provider = updated.liveProviders.length == 1
+              ? updated.liveProviders.single
+              : null;
+        }
+      });
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _stale = true;
+          _error = 'Reload before continuing. Your settings may have changed.';
+        });
+      }
     }
   }
 
+  String get _title => !_editing
+      ? 'Approval rules'
+      : _index == null
+          ? 'Add rule'
+          : 'Edit rule';
   @override
   Widget build(BuildContext context) {
     final content = _content();
     if (widget.onBack == null) return content;
     return PopScope<void>(
-      canPop: !_busy && !_editing && !_preview && !_live,
+      canPop: !_busy && !_editing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && (_editing || _preview || _live)) _back();
+        if (!didPop && _editing) _back();
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -319,19 +274,18 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             title: _title,
             compact: true,
             onBack: _back,
-            // Phone: add sits at the top right, as on Settings.
             actions: [
               if (kMobile &&
-                  _doc != null &&
                   !_editing &&
-                  !_preview &&
-                  !_live &&
+                  _secure &&
+                  _doc?.runtimeSupported == true &&
                   _doc!.rules.length < 8)
                 MkIconButton(
-                    key: const ValueKey('vault-rule-add'),
-                    icon: 'plus',
-                    label: 'Add rule',
-                    onTap: _start),
+                  key: const ValueKey('vault-rule-add'),
+                  icon: 'plus',
+                  label: 'Add rule',
+                  onTap: _start,
+                ),
             ],
           ),
           Expanded(child: PageBody(children: [content])),
@@ -341,226 +295,195 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   }
 
   Widget _content() {
-    if (!_loaded) {
-      return const SettingsNote('Loading approval rules…');
-    }
     final d = _doc;
+    if (!_loaded) return const SettingsNote('Loading approval rules…');
     if (d == null) {
-      return SettingsGroup(
-        header: widget.name,
-        children: [
-          SettingsRow(
-            label: _missing ? 'Approval rules unavailable' : _error!,
-            sub: _missing
-                ? 'This daemon doesn’t offer rules for this secret. Existing approval requests are unchanged.'
-                : 'You can still answer approval requests.',
-            trailing: !_missing
-                ? Btn(
-                    'Retry',
-                    small: true,
-                    variant: BtnVariant.surface,
-                    onTap: _load,
-                  )
-                : null,
-          ),
-        ],
+      return SettingsRow(
+        label: _error ?? 'Approval rules unavailable',
+        sub:
+            'This daemon cannot show rules for this secret. Existing approvals are unchanged.',
+        trailing:
+            _error == null ? null : Btn('Retry', small: true, onTap: _load),
       );
     }
-    final paused = (widget.globalLiveEnabled ?? d.vaultLiveEnabled) == false;
+    final paused =
+        (_newerLocalPause ?? d.vaultLiveEnabled ?? widget.globalLiveEnabled) ==
+            false;
+    final runtime = d.runtime, legacy = d.live;
+    final legacyInfo = legacy == null
+        ? ''
+        : 'The existing grant is limited to ${legacy.agent} checking ${legacy.repository}.';
+    final status = !d.runtimeSupported
+        ? legacy == null
+            ? 'Update your daemon to use rules on real requests.'
+            : '$legacyInfo Update the daemon to edit these rules here.'
+        : runtime != null
+            ? '${liveVaultProviders[runtime.provider]} checks these rules for ${vaultRuntimeServices[runtime.service]!.$3}. Other requests need your approval.'
+            : legacy != null
+                ? legacyInfo
+                : d.rules.isEmpty
+                    ? 'Without rules, Snippet asks you before using this secret.'
+                    : 'Saved rules are not active. Edit a rule to apply them to eligible requests.';
+    final editable = d.runtimeSupported && _secure && !_busy && !_stale;
+    final error = _error;
     return Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (!kMobile)
-          SettingsSectionLabel(d.name, key: const ValueKey('vault-rule-inset')),
-        if (!_live && !kMobile)
-          SettingsNote(
-            !d.liveSupported
-                ? 'Ask every time. Rules are preview only and never grant access.'
-                : paused
-                    ? 'Vault live approvals are paused. Requests need your approval.'
-                    : d.live == null
-                        ? 'Ask every time. Live approvals are off.'
-                        : 'Only matching GitHub repository status checks can run without asking. Other requests still need your approval.',
-          ),
-        if (!kMobile) SizedBox(height: S.s16),
-        if (!_editing && !_preview && !_live)
+        if (!_editing) ...[
           SettingsGroup(
-            // Phone: the secret's name heads its rules; no notes around it.
-            header: kMobile ? d.name : 'Your rules',
+            header: d.name,
+            footer: status,
             children: [
               for (var i = 0; i < d.rules.length; i++)
                 SettingsRow(
                   label: d.rules[i],
                   labelWidget: Text(d.rules[i], style: Grouped.titleStyle()),
-                  chevron: true,
-                  onTap: () => _start(index: i),
+                  chevron: editable,
+                  onTap: editable ? () => _start(index: i) : null,
                 ),
-              if (d.rules.isEmpty)
-                SettingsRow(
-                  label: 'No rules yet',
-                  sub: kMobile
-                      ? null
-                      : 'Add a rule to see which requests would match.',
-                ),
-              if (d.rules.length < 8 && !kMobile)
+              if (d.rules.isEmpty) const SettingsRow(label: 'No rules yet'),
+              if (d.rules.length < 8 && !kMobile && editable)
                 SettingsRow(label: 'Add rule', icon: 'plus', onTap: _start),
-              SettingsRow(
-                label: 'Preview a request',
-                sub: kMobile ? null : 'Try an example without using the secret.',
-                chevron: true,
-                onTap: () => _start(preview: true),
-              ),
-              if (d.liveSupported)
-                SettingsRow(
-                  label: 'Live approvals',
-                  value: d.live == null
-                      ? 'Off'
-                      : paused
-                          ? 'Paused'
-                          : 'On',
-                  sub: d.live?.repository,
-                  chevron: true,
-                  onTap: () => _stale
-                      ? _load()
-                      : setState(() {
-                          _live = true;
-                          _error = null;
-                        }),
-                ),
             ],
-          )
-        else ...[
-          if (widget.onBack == null) SettingsSectionLabel(_title),
-          if (_live)
-            VaultLiveSettings(
-              client: widget.client,
-              doc: d,
-              locked: _busy || _stale,
-              paused: paused,
-              onSave: _saveLive,
-              onApiKeys: _openKeys,
-            ),
-          if (_editing && d.live != null)
+          ),
+          if (paused && (d.runtimeSupported || d.live != null))
             const SettingsNote(
-              'Changing these rules turns off live approvals for this secret.',
+              'Rule checks are paused for this Vault. Requests need your approval.',
             ),
-          if (_editing)
-            AppField(
-              label: 'Rule',
-              controller: _text,
-              hint: 'Ask me before any production deploy.',
-              minLines: 3,
-              maxLines: 6,
-              enabled: !_busy && !_stale,
-              helper:
-                  'Write in your own words. Don’t include passwords, tokens, or other private values.',
+          if (runtime != null && !d.liveProviders.contains(runtime.provider))
+            const SettingsNote(
+              'The classifier key is unavailable. Requests need your approval.',
             ),
-          if (_preview) ...[
-            _previewFields(d),
+          if ((legacy != null || runtime != null) && _secure && !_stale)
             SettingsRow(
-              label: 'API keys',
-              chevron: true,
-              onTap: _busy ? null : _openKeys,
+              label: 'Ask every time',
+              sub: 'Stop automatic use without deleting these rules.',
+              onTap: _busy ? null : () => _save(manual: true),
             ),
-          ],
-          if (_error != null)
-            SettingsRow(
-              label: _error!,
-              trailing:
-                  _stale ? Btn('Reload', small: true, onTap: _load) : null,
+          if (!_secure && d.runtimeSupported)
+            const SettingsNote(
+              'Use a paired HTTPS or local connection to change rules.',
             ),
-          if (_result != null) ...[
-            SettingsRow(
-              label: _result!.matches ? 'Would match' : 'Would ask',
-              sub: _result!.reason,
+        ] else ...[
+          if (widget.onBack == null) SettingsSectionLabel(_title),
+          AppField(
+            label: 'Rule',
+            controller: _text,
+            minLines: 3,
+            maxLines: 6,
+            enabled: editable,
+            hint: 'Allow checking the status of my latest Apify run.',
+            helper:
+                'Write what this secret may be used for. Don’t include tokens or private values.',
+          ),
+          SizedBox(height: S.s12),
+          if (legacy == null)
+            SettingsGroup(
+              children: [
+                SettingsPickerRow<String>(
+                  label: 'Service',
+                  value:
+                      vaultRuntimeServices[_service]?.$1 ?? 'Choose a service',
+                  selected: _service,
+                  enabled: editable,
+                  items: d.runtimeServices
+                      .map((s) => (s, vaultRuntimeServices[s]!.$1))
+                      .toList(),
+                  onSelected: (s) => setState(() {
+                    _service = s;
+                  }),
+                ),
+                if (d.liveProviders.isNotEmpty)
+                  SettingsPickerRow<String>(
+                    label: 'Classifier',
+                    value: liveVaultProviders[_provider] ?? 'Choose a provider',
+                    selected: _provider,
+                    enabled: editable,
+                    items: d.liveProviders
+                        .map((p) => (p, liveVaultProviders[p]!))
+                        .toList(),
+                    onSelected: (p) => setState(() {
+                      _provider = p;
+                    }),
+                  ),
+                if (d.liveProviders.isEmpty)
+                  SettingsRow(
+                    label: 'Add a classifier key',
+                    sub: 'In Accounts → API keys',
+                    chevron: true,
+                    onTap: editable ? _keys : null,
+                  ),
+              ],
             ),
-            const SettingsNote('This was a preview. No secret was used.'),
-          ],
+          if (legacy == null && _service != null && _provider != null)
+            SettingsNote(
+              'Save and apply lets Snippet use this secret at ${vaultRuntimeServices[_service]!.$2} only to check ${vaultRuntimeServices[_service]!.$3}. ${liveVaultProviders[_provider]} receives all saved rules and limited request context, never your secret or chat. This applies to all eligible interactive workers on this machine. Other or uncertain requests still need you.',
+            ),
+          if (_index != null &&
+              (runtime != null || legacy != null) &&
+              d.rules.length > 1)
+            const SettingsNote(
+              'Removing a rule returns this secret to manual approval until you apply the remaining rules.',
+            ),
+          if (legacy != null)
+            SettingsNote(
+              'These rules apply only when ${legacy.agent} checks whether ${legacy.repository} is private or archived at api.github.com. ${liveVaultProviders[legacy.provider]} receives all saved rules and limited request context, never your secret or chat. No other agent or repository gains access.',
+            ),
+          if (paused)
+            const SettingsNote(
+              'Rule checks are paused for this Vault. Saving won’t turn them on.',
+            ),
           SizedBox(height: S.s16),
           Wrap(
             spacing: S.s8,
             runSpacing: S.s8,
             alignment: WrapAlignment.end,
             children: [
-              if (_editing && _index != null)
+              if (_index != null)
                 Btn(
                   'Remove rule',
                   small: true,
-                  disabled: _busy || _stale,
                   variant: BtnVariant.surface,
-                  onTap: () => _submit(remove: true),
+                  disabled: !editable,
+                  onTap: () => _save(remove: true),
                 ),
               Btn(
                 'Cancel',
                 small: true,
-                disabled: _busy,
                 variant: BtnVariant.surface,
-                onTap: _close,
+                disabled: _busy,
+                onTap: _back,
               ),
-              if (!_live)
+              if (legacy != null
+                  ? !d.liveProviders.contains(legacy.provider)
+                  : (d.liveProviders.isEmpty || d.runtimeServices.isEmpty))
                 Btn(
-                  _preview ? 'Run preview' : 'Save rule',
+                  'Save without applying',
+                  small: true,
+                  disabled: !editable,
+                  busy: _busy,
+                  onTap: () => _save(manual: true),
+                )
+              else
+                Btn(
+                  'Save and apply',
                   small: true,
                   busy: _busy,
-                  disabled: _stale,
-                  onTap: _submit,
+                  disabled: !editable ||
+                      (legacy == null &&
+                          (_provider == null || _service == null)),
+                  onTap: _save,
                 ),
             ],
           ),
         ],
+        if (error != null)
+          SettingsRow(
+            label: error,
+            trailing: _stale ? Btn('Reload', small: true, onTap: _load) : null,
+          ),
       ],
     );
   }
-
-  Widget _previewFields(VaultRuleDocument d) => SettingsGroup(
-        children: [
-          SettingsPickerRow<String>(
-            label: 'Example request',
-            value: vaultRuleIntents[_intent] ?? _intent,
-            selected: _intent,
-            enabled: !_busy && !_stale,
-            items:
-                vaultRuleIntents.entries.map((e) => (e.key, e.value)).toList(),
-            onSelected: (v) => setState(() {
-              _intent = v;
-              _share = false;
-              _result = null;
-              _error = null;
-            }),
-          ),
-          SettingsPickerRow<String>(
-            label: 'Classifier',
-            value: vaultRuleProviders[_provider] ?? 'Choose',
-            selected: _provider,
-            detail: _provider == 'local'
-                ? 'Checks for an exact phrase on this machine.'
-                : 'This provider can interpret rules written in your own words.',
-            enabled: !_busy && !_stale,
-            items: d.providers.map((s) => (s, vaultRuleProviders[s]!)).toList(),
-            onSelected: (v) => setState(() {
-              _provider = v;
-              _share = false;
-              _result = null;
-              _error = null;
-            }),
-          ),
-          if (_provider != 'local')
-            SettingsRow(
-              label: 'Share rule text with ${vaultRuleProviders[_provider]}',
-              sub:
-                  'For this preview only. Sends these saved rules and the example, not the secret name, value or chat.',
-              trailing: SettingsSwitch(
-                value: _share,
-                onChanged: _busy || _stale
-                    ? null
-                    : (v) => setState(() {
-                          _share = v;
-                          _result = null;
-                          _error = null;
-                        }),
-              ),
-            ),
-        ],
-      );
 }

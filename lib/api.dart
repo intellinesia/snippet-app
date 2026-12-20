@@ -639,15 +639,33 @@ class DaemonClient {
         name, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  Future<VaultRuleDocument> saveVaultRules(
-      String name, String revision, List<String> rules) async {
-    final r = await _put(_uri('/vault/rules'),
-        headers: _json,
-        body: jsonEncode({'name': name, 'revision': revision, 'rules': rules}));
+  /// A single sensitive write binds rules to the exact disclosed destination.
+  /// Explicit null means manual review, even when saved texts are unchanged.
+  Future<VaultRuleDocument> saveRuntimeVaultRules(String name, String revision,
+      List<String> rules, VaultRuntimeBinding? binding, {VaultLiveScope? preserveScope}) async {
+    if (token.trim().isEmpty || (preserveScope != null && (binding != null || rules.isEmpty)) || (binding != null &&
+        (rules.isEmpty || !liveVaultProviders.containsKey(binding.provider) ||
+          !vaultRuntimeServices.containsKey(binding.service)))) {
+      throw StateError('A paired connection and known destination are required');
+    }
+    final r = await _writeSensitiveSetting('PUT', '/vault/rules', {
+      'name': name, 'revision': revision, 'rules': rules,
+      'runtime': preserveScope != null ? {'preserve_scope': true, 'share_context': true} : binding == null ? null : {
+        'provider': binding.provider, 'service': binding.service, 'share_context': true,
+      },
+    });
     if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not save vault rules');
-    return VaultRuleDocument.fromJson(
-        name, jsonDecode(r.body) as Map<String, dynamic>);
+    if (r.statusCode != 200) throw StateError('Could not change Vault rules');
+    final saved = VaultRuleDocument.fromJson(name, jsonDecode(r.body) as Map<String, dynamic>);
+    if (!saved.runtimeSupported || saved.live?.provider != preserveScope?.provider ||
+        saved.live?.agent != preserveScope?.agent || saved.live?.repository != preserveScope?.repository ||
+        saved.runtime?.provider != binding?.provider ||
+        saved.runtime?.service != binding?.service ||
+        saved.rules.length != rules.length ||
+        Iterable<int>.generate(rules.length).any((i) => saved.rules[i] != rules[i])) {
+      throw StateError('Unconfirmed Vault rule save');
+    }
+    return saved;
   }
 
   /// A missing endpoint means unsupported, not disabled.
@@ -700,25 +718,6 @@ class DaemonClient {
     if (r.statusCode == 409) throw const VaultRuleConflict();
     if (r.statusCode != 200) throw StateError('Could not change live approval');
     return VaultRuleDocument.fromJson(name, jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<VaultRulePreview> previewVaultRules(
-      String name, String revision, String intent, String provider,
-      {bool shareRuleText = false}) async {
-    final r = await _post(_uri('/vault/rules/preview'),
-        headers: _json,
-        timeout: _long,
-        body: jsonEncode({
-          'name': name,
-          'revision': revision,
-          'intent': intent,
-          'provider': provider,
-          'share_rule_text': shareRuleText
-        }));
-    if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not preview vault rules');
-    return VaultRulePreview.fromJson(
-        revision, jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   Future<void> vaultSet(String name, String value) async {

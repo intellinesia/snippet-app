@@ -176,14 +176,14 @@ class VaultScreenState extends State<VaultScreen> {
     final state = _gate;
     final secure = widget.client.canWriteClassifierKeys &&
         widget.client.token.trim().isNotEmpty;
-    const label = 'Vault live approvals';
+    const label = 'Apply approval rules';
     if (_gateBusy || state == null) {
       return SettingsRow(
         label: label,
         sub: _gateBusy
             ? (state == null ? 'Checking…' : 'Saving…')
             : _gateError ??
-                'Update this daemon to control all Vault live approvals here.',
+                'Update this daemon to manage rule checks for the Vault.',
         trailing: !_gateBusy && _gateError != null
             ? Btn('Reload', small: true, onTap: _readGate)
             : null,
@@ -194,7 +194,7 @@ class VaultScreenState extends State<VaultScreen> {
       sub: !secure
           ? 'Use a paired HTTPS or local connection to change this setting.'
           : state.enabled
-              ? 'The classifier checks live requests only for opted-in secrets.'
+              ? 'Check eligible requests against each secret’s saved rules.'
               : 'Paused for all secrets. Requests need your approval.',
       trailing: Semantics(
         label: label,

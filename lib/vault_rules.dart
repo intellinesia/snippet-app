@@ -1,9 +1,3 @@
-/// Fixed samples used only by the preview endpoint.
-const vaultRuleIntents = <String, String>{
-  'read_status': 'Read staging deployment status.',
-  'deploy_staging': 'Deploy the service to staging.',
-  'publish_release': 'Publish a production release.',
-};
 const vaultRuleProviders = <String, String>{
   'local': 'Local match',
   'jev': 'JEV',
@@ -11,6 +5,23 @@ const vaultRuleProviders = <String, String>{
 };
 
 const liveVaultProviders = {'jev': 'Jev', 'google': 'Gemini'};
+
+/// A daemon-enforced destination, never a free-form host supplied by the user.
+const vaultRuntimeServices = {
+  'apify': ('Apify', 'api.apify.com', 'the status of the latest Apify run'),
+};
+
+class VaultRuntimeBinding {
+  const VaultRuntimeBinding(this.provider, this.service);
+  final String provider, service;
+  factory VaultRuntimeBinding.fromJson(Map<String, dynamic> j) {
+    if (!liveVaultProviders.containsKey(j['provider']) ||
+        !vaultRuntimeServices.containsKey(j['service'])) {
+      throw const FormatException('Unsupported Vault runtime binding');
+    }
+    return VaultRuntimeBinding(j['provider'] as String, j['service'] as String);
+  }
+}
 
 class VaultLiveControl {
   const VaultLiveControl(this.enabled, this.revision);
@@ -52,6 +63,9 @@ class VaultRuleDocument {
     this.rules,
     this.providers, {
     this.liveSupported = false,
+    this.runtimeSupported = false,
+    this.runtimeServices = const [],
+    this.runtime,
     this.vaultLiveEnabled,
     this.liveProviders = const [],
     this.live,
@@ -59,7 +73,9 @@ class VaultRuleDocument {
   final String name, revision;
   final List<String> rules;
   final List<String> providers;
-  final bool liveSupported;
+  final bool liveSupported, runtimeSupported;
+  final VaultRuntimeBinding? runtime;
+  final List<String> runtimeServices;
   final bool? vaultLiveEnabled;
   final List<String> liveProviders;
   final VaultLiveScope? live;
@@ -68,9 +84,30 @@ class VaultRuleDocument {
         ? null
         : VaultLiveScope.fromJson(j['live'] as Map<String, dynamic>);
     final supports = j['live_supported'] == true;
+    final hasRuntime = j['runtime_supported'] == true;
+    final services = hasRuntime
+        ? (j['runtime_services'] as List)
+              .whereType<String>()
+              .where(vaultRuntimeServices.containsKey)
+              .toSet()
+              .toList()
+        : const <String>[];
+    final runtime = j['runtime'] == null
+        ? null
+        : VaultRuntimeBinding.fromJson(j['runtime'] as Map<String, dynamic>);
     if (j['name'] != expected ||
+        (runtime != null &&
+            (live != null ||
+                !(j['rules'] is List && (j['rules'] as List).isNotEmpty) ||
+                !hasRuntime ||
+                !services.contains(runtime.service))) ||
         (live != null && !supports) ||
-        j['mode'] != (live == null ? 'preview_only' : 'scoped_live') ||
+        j['mode'] !=
+            (runtime != null
+                ? 'runtime_rules'
+                : live == null
+                ? 'preview_only'
+                : 'scoped_live') ||
         (j['revision'] as String).isEmpty) {
       throw const FormatException('Unsupported vault rule document');
     }
@@ -83,32 +120,18 @@ class VaultRuleDocument {
           .where(vaultRuleProviders.containsKey)
           .toList(),
       liveSupported: supports,
+      runtimeSupported: hasRuntime,
+      runtimeServices: services,
+      runtime: runtime,
       vaultLiveEnabled: j['vault_live_enabled'] as bool?,
-      liveProviders: supports
+      liveProviders: supports || hasRuntime
           ? (j['live_providers'] as List)
-              .whereType<String>()
-              .where(liveVaultProviders.containsKey)
-              .toSet()
-              .toList()
+                .whereType<String>()
+                .where(liveVaultProviders.containsKey)
+                .toSet()
+                .toList()
           : const [],
       live: live,
-    );
-  }
-}
-
-class VaultRulePreview {
-  const VaultRulePreview(this.matches, this.reason);
-  final bool matches;
-  final String reason;
-  factory VaultRulePreview.fromJson(String revision, Map<String, dynamic> j) {
-    if (j['mode'] != 'preview_only' ||
-        j['revision'] != revision ||
-        !['would_match', 'ask'].contains(j['decision'])) {
-      throw const FormatException('Unexpected vault rule preview');
-    }
-    return VaultRulePreview(
-      j['decision'] == 'would_match',
-      j['reason'] as String,
     );
   }
 }

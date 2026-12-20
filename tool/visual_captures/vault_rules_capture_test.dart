@@ -19,19 +19,27 @@ class _Example extends DaemonClient {
 
   @override
   Future<List<String>> vaultList() async => [
-        'STAGING_DEPLOY_TOKEN',
-        'PROD_DEPLOY_TOKEN',
-      ];
+    'APIFY_TOKEN',
+    'PROD_DEPLOY_TOKEN',
+  ];
+  @override
+  Future<VaultLiveControl?> vaultLiveControl() async =>
+      const VaultLiveControl(true, 'g1');
   @override
   Future<VaultRuleDocument?> vaultRules(String name) async => VaultRuleDocument(
-        name,
-        'v1',
-        [
-          'Only the Release desk may deploy to staging.',
-          'Always ask me before a production deploy.',
-        ],
-        ['local', 'jev', 'google'],
-      );
+    name,
+    'v1',
+    [
+      'Allow checking the status of my latest Apify run.',
+      'Ask me before starting a run.',
+    ],
+    ['local'],
+    liveSupported: true,
+    runtimeSupported: true,
+    runtimeServices: ['apify'],
+    liveProviders: ['jev'],
+    runtime: const VaultRuntimeBinding('jev', 'apify'),
+  );
 }
 
 void main() {
@@ -42,8 +50,9 @@ void main() {
       t,
     ) async {
       final size = mobile ? const Size(390, 810) : const Size(780, 720);
-      debugDefaultTargetPlatformOverride =
-          mobile ? TargetPlatform.android : TargetPlatform.macOS;
+      debugDefaultTargetPlatformOverride = mobile
+          ? TargetPlatform.android
+          : TargetPlatform.macOS;
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = size;
       try {
@@ -61,10 +70,10 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        await t.tap(find.text('STAGING_DEPLOY_TOKEN').first);
+        await t.tap(find.text('APIFY_TOKEN').first);
         await t.pumpAndSettle();
         expect(
-          find.text('Only the Release desk may deploy to staging.'),
+          find.text('Allow checking the status of my latest Apify run.'),
           findsOneWidget,
         );
         Future<void> capture(String name) async {
@@ -84,7 +93,9 @@ void main() {
         }
 
         await capture(mobile ? 'phone-rules' : 'desktop-vault');
-        await t.tap(find.text('Only the Release desk may deploy to staging.'));
+        await t.tap(
+          find.text('Allow checking the status of my latest Apify run.'),
+        );
         await t.pumpAndSettle();
         expect(find.byType(EditableText), findsOneWidget);
         if (mobile) {
@@ -96,24 +107,9 @@ void main() {
           await t.tap(find.byTooltip('Back'));
           await t.pumpAndSettle();
           expect(find.text('Approval rules'), findsOneWidget);
-          await t.tap(find.text('Preview a request'));
-          await t.pumpAndSettle();
-          expect(find.text('Preview request'), findsOneWidget);
-          await capture('phone-preview-rule');
-          await t.tap(find.text('API keys'));
-          await t.pumpAndSettle();
-          expect(find.text('API keys'), findsOneWidget);
-          await capture('phone-account-api-keys');
           await t.tap(find.byTooltip('Back'));
           await t.pumpAndSettle();
-          expect(find.text('Approval rules'), findsOneWidget);
-          await t.tap(find.text('Preview a request'));
-          await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Back'));
-          await t.pumpAndSettle();
-          expect(find.text('STAGING_DEPLOY_TOKEN'), findsOneWidget);
+          expect(find.text('APIFY_TOKEN'), findsOneWidget);
           expect(find.text('Approval rules'), findsNothing);
         }
       } finally {
