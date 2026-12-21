@@ -67,9 +67,7 @@ class _HomeComposerState extends State<HomeComposer> {
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
     },
-    onConfirmTake: (bytes, name) => _attachments.ingest([
-      (name: name, localPath: null, readBytes: () async => bytes)
-    ], upload: _voice.uploadTake),
+    onConfirmTake: (bytes, name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake),
   );
 
   @override
@@ -112,9 +110,7 @@ class _HomeComposerState extends State<HomeComposer> {
     if (_sending) return;
     if (_voice.isRecording) await _voice.stop();
     if (_voice.hasTake) {
-      if (!await _voice.confirmTake((bytes, name) => _attachments.ingest([
-            (name: name, localPath: null, readBytes: () async => bytes)
-          ], upload: _voice.uploadTake))) {
+      if (!await _voice.confirmTake((bytes, name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake))) {
         return;
       }
     }

@@ -23,7 +23,7 @@ import 'tasks/task_common.dart' show openTaskDetail;
 
 const _deskMeasure = 860.0;
 const _activeStates = ['asked', 'open', 'tasked'];
-const _closedStates = ['dropped', 'dormant'];
+const _closedStates = ['done', 'dropped', 'dormant'];
 
 /// What the phone calls this list, on Home and on the page itself.
 const openThreadsTitle = 'Follow-ups';
@@ -32,13 +32,25 @@ const openThreadsEmptyBody =
     'When an agent says it will get back to you, or you track one of your '
     'messages, it shows up here until it is settled.';
 
-/// The plain phone label: Needs you, Waiting, or `Checking <when>`. Closed
-/// states keep their own word.
-String openThreadLabel(OpenThread t, DateTime now) {
+String _waitingLabel(OpenThread t, DateTime now, {required bool mobile}) {
+  if (t.phase == 'checking') return 'With your agent';
+  if (t.phase == 'waiting_evidence') return 'Waiting for an update';
+  final notBefore = t.notBefore;
+  if (notBefore != null) {
+    if (notBefore.isAfter(now)) {
+      return 'Not before ${openThreadWhen(notBefore, now)}';
+    }
+    return 'Waiting';
+  }
   final when = openThreadWhen(t.nextTime, now);
+  if (when.isEmpty) return 'Waiting';
+  return mobile ? 'Checks back $when' : 'Check $when';
+}
+
+String openThreadLabel(OpenThread t, DateTime now) {
   return switch (t.state) {
     'asked' => 'Needs you',
-    'open' => when.isEmpty ? 'Waiting' : 'Checks back $when',
+    'open' => _waitingLabel(t, now, mobile: true),
     'tasked' => _linkedTaskLabel(t),
     'dropped' => 'Dropped',
     'dormant' => 'Dormant',
@@ -60,6 +72,7 @@ const _stateTitles = {
   'asked': 'Needs you',
   'open': 'Waiting',
   'tasked': 'In a task',
+  'done': 'Done',
   'dropped': 'Dropped',
   'dormant': 'Dormant',
 };
@@ -454,16 +467,17 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         ),
       );
 
-  String _line(OpenThread t, DateTime now, {bool withOwner = true}) {
+  String _line(OpenThread t, DateTime now) {
     final when = openThreadWhen(t.nextTime, now);
     final parts = <String>[
-      if (withOwner) _name(t.owner),
+      _name(t.owner),
       if (kMobile)
         openThreadLabel(t, now)
       else
         switch (t.state) {
-          'asked' => when.isEmpty ? 'Asked you' : 'Chase due $when',
-          'open' => when.isEmpty ? 'Waiting' : 'Check $when',
+          'asked' => when.isEmpty ? 'Asked you' : 'Next reminder $when',
+          'open' => _waitingLabel(t, now, mobile: false),
+          'done' => 'Done',
           'tasked' => _linkedTaskLabel(t),
           'dropped' => 'Dropped',
           'dormant' => 'Dormant',
@@ -478,6 +492,8 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final busy = _pending.contains(t.id);
     final title = t.title.isEmpty ? 'Untitled' : t.title;
     final face = AgentMochi(t.owner, size: 34);
+    final meta = _line(t, now);
+    final detail = t.state == 'tasked' ? t.taskBlocker : null;
     if (kMobile) {
       // The same row as Home: face, title, then who and where it stands.
       final asked = t.state == 'asked';
@@ -487,15 +503,14 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           key: ValueKey('open-thread-${t.id}'),
           leading: agentFace(t.owner, 36),
           title: title,
-          meta: [_name(t.owner), _line(t, now, withOwner: false)]
-              .where((p) => p.isNotEmpty)
-              .join(' \u00b7 '),
+          meta: meta,
+          semanticLabel: [title, meta, if (detail != null) detail].join('. '),
           trailing: busy
               ? Spinner(size: 16)
               : asked
                   ? const MkStateMark(MkState.needsYou, size: 20)
                   : null,
-          detail: t.state == 'tasked' ? t.taskBlocker : null,
+          detail: detail,
           onTap: busy ? null : () => _openPrimary(t),
           // Actions, drop included, stay one long press away.
           onLongPress: busy ? null : () => _rowSheet(t),
@@ -529,12 +544,12 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       style: sans(14,
                           weight: FontWeight.w500, color: AppColors.fg1)),
                   const SizedBox(height: 2),
-                  Text(_line(t, now),
+                  Text(meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: sans(12.5, color: AppColors.fg3)),
-                  if (t.state == 'tasked' && t.taskBlocker != null)
-                    Text(t.taskBlocker!,
+                  if (detail != null)
+                    Text(detail,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: sans(12.5, color: AppColors.fg3)),
@@ -727,7 +742,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             _ => 'No follow-ups',
           },
           body: view == 'closed'
-              ? 'Dropped and dormant follow-ups show here.'
+              ? 'Completed, dropped and dormant follow-ups show here.'
               : openThreadsEmptyBody,
         ),
       );
@@ -862,7 +877,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         icon: 'check-circle',
         title: _closed ? 'Nothing closed here' : 'Nothing open',
         body: _closed
-            ? 'Dropped and dormant threads show here.'
+            ? 'Completed, dropped and dormant follow-ups show here.'
             : openThreadsEmptyBody,
       );
     }
@@ -873,7 +888,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           icon: 'check-circle',
           title: _closed ? 'Nothing closed here' : 'Nothing left open',
           body: _closed
-              ? 'Dropped and dormant threads show here.'
+              ? 'Completed, dropped and dormant follow-ups show here.'
               : 'Hold one of your messages to track it here.',
         ),
       );

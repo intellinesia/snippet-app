@@ -197,6 +197,10 @@ enum NoticeKind {
   invalidCall,
   restart,
   denied,
+
+  /// The provider's own "you've hit your limit" line, when no limit card or
+  /// switch line already says it.
+  limit,
 }
 
 /// A quiet one-line note.

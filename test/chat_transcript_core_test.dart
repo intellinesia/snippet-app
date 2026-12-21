@@ -9,6 +9,7 @@ import 'package:snippet/chat/group_post.dart';
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/chat/system_notice.dart';
 import 'package:snippet/message_reactions.dart';
+import 'package:snippet/widgets.dart' show HoverSurface;
 import 'package:snippet/theme.dart';
 
 // Desktop transcript core, spec_desktop_chat section 1 (MSG-01..18).
@@ -221,16 +222,19 @@ void main() {
     expect(cleared, isTrue);
   });
 
-  testWidgets('MSG-11/12 notice: 28 line, icon x+7, text x+27, expands',
+  testWidgets('MSG-11/12 notice: 28 line, flush with run rows, expands',
       (t) async {
     final n = parseSystemNotice(
         '<session_stopped session="s1" title="Visual QA" status="stopped" /> · <last_said>Capturing light frames</last_said> · <note>quota hit</note>')!;
     await pump(t, SystemNoticeLine(notice: n));
     final text = find.text('Visual QA stopped');
-    expect(t.getRect(text).left, 27);
+    // Same geometry as a run row: a 14 px icon box at the edge, text 8 on.
+    expect(t.getRect(text).left, 22);
     final icon = find.byType(Icon).first;
-    expect(t.getRect(icon).left, 7);
-    expect(t.getSize(icon).width, 14);
+    expect(t.getRect(icon).center.dx, closeTo(7, 0.01));
+    expect(t.getSize(icon).width, 13);
+    expect(find.byType(HoverSurface), findsNothing,
+        reason: 'no plate behind the row on hover');
     expect(t.getSize(find.byType(SystemNoticeLine)).height,
         greaterThanOrEqualTo(28));
     final style = t.widget<Text>(text).style!;

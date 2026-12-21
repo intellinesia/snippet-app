@@ -1288,6 +1288,10 @@ class _SwipeRightReplyRecognizer extends HorizontalDragGestureRecognizer {
 /// Who reacted with what; tapping your own row removes it.
 void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
     {ValueChanged<String>? onReact}) {
+  if (!kMobile) {
+    _showReactionPeopleChip(context, reactions, onReact: onReact);
+    return;
+  }
   final canRemove = onReact != null && reactions.any((r) => r.mine);
   showAppSheet(context,
       title: 'Reactions',
@@ -1304,7 +1308,7 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
                   : null,
               child: Padding(
                 padding:
-                    EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
+                    EdgeInsets.symmetric(horizontal: kMobile ? 0 : S.s16, vertical: S.s8),
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1325,11 +1329,11 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
       ));
 }
 
-/// Reactions tucked onto a bubble's bottom corner, as in Messages or
-/// WhatsApp: one small pill with up to three emoji, a count only past one,
-/// half on the bubble and ringed in the page colour so it reads as a tab.
-/// Tap it to see who reacted. On desktop a quiet add button shows beside
-/// it only while the message is hovered.
+/// Reactions on a bubble: one small pill with up to three emoji and a count
+/// only past one, tucked half onto the bubble's top-right corner and ringed
+/// in the page colour so it reads as a tab. Tap it to see who reacted. On
+/// desktop a quiet add button shows beside it only while the message is
+/// hovered.
 class ReactionTuck extends StatefulWidget {
   const ReactionTuck({
     super.key,
@@ -1337,7 +1341,7 @@ class ReactionTuck extends StatefulWidget {
     required this.reactions,
     required this.mine,
     required this.onReact,
-    this.inset = 12,
+    this.inset = -6,
   });
 
   final Widget child;
@@ -1345,10 +1349,10 @@ class ReactionTuck extends StatefulWidget {
   final bool mine;
   final ValueChanged<String> onReact;
 
-  /// From the bubble's start edge (left when received, right when sent).
+  /// From the bubble's right edge; negative hangs the pill past it.
   final double inset;
 
-  static double get pillHeight => kMobile ? 28 : 22;
+  static double get pillHeight => kMobile ? 24 : 19;
 
   /// How much of the pill sits on the bubble.
   static const double onBubble = 8;
@@ -1385,29 +1389,22 @@ class _ReactionTuckState extends State<ReactionTuck> {
               ),
             ),
           );
+    // The pill rides the bubble's top-right corner, half on it, on every
+    // bubble and both form factors. On desktop the add button waits to its
+    // left until the message is hovered.
     final row = Row(
       mainAxisSize: MainAxisSize.min,
-      children: widget.mine
-          ? [
-              if (add != null) ...[add, const SizedBox(width: 4)],
-              pill
-            ]
-          : [
-              pill,
-              if (add != null) ...[const SizedBox(width: 4), add]
-            ],
+      children: [
+        if (add != null) ...[add, const SizedBox(width: 4)],
+        pill,
+      ],
     );
     final body = Stack(clipBehavior: Clip.none, children: [
       Padding(
-        padding: EdgeInsets.only(bottom: h - ReactionTuck.onBubble),
+        padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
         child: widget.child,
       ),
-      Positioned(
-        bottom: 0,
-        left: widget.mine ? null : widget.inset,
-        right: widget.mine ? widget.inset : null,
-        child: row,
-      ),
+      Positioned(top: 0, right: widget.inset, child: row),
     ]);
     if (kMobile) return body;
     return MouseRegion(
@@ -1448,7 +1445,7 @@ class ReactionPill extends StatelessWidget {
         child: Container(
           height: h,
           padding: EdgeInsets.symmetric(
-              horizontal: total > 1 ? (kMobile ? 9 : 7) : (kMobile ? 6 : 5)),
+              horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
           decoration: BoxDecoration(
             color: AppColors.surface3,
             borderRadius: BorderRadius.circular(h / 2),
@@ -1457,12 +1454,12 @@ class ReactionPill extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final g in shown)
               Text(messageReactionEmoji(g.name),
-                  style: emojiTextStyle(kMobile ? 15 : 12)),
+                  style: emojiTextStyle(kMobile ? 14 : 12)),
             if (total > 1) ...[
               const SizedBox(width: 3),
               Text('$total',
                   style:
-                      sans(11, height: 1, color: AppColors.fg2, tabular: true)),
+                      sans(10, height: 1, color: AppColors.fg2, tabular: true)),
             ],
           ]),
         ),
@@ -1510,7 +1507,7 @@ class _TuckAdd extends StatelessWidget {
               ),
               child: Center(
                 child: Icon(Icons.add_reaction_outlined,
-                    size: 12, color: AppColors.fg2),
+                    size: 11, color: AppColors.fg2),
               ),
             ),
           ),
@@ -1660,6 +1657,104 @@ class _DeskReactionRowState extends State<DeskReactionRow> {
                 onTap: () =>
                     showReactionPicker(anchor, onReact: widget.onReact))),
       ],
+    );
+  }
+}
+
+
+/// Desktop: who reacted, in a small flat chip sized to its words, just above
+/// the reaction it came from, with the thin edge every menu has. Your own
+/// reaction is a row you can click to take it back.
+void _showReactionPeopleChip(BuildContext anchor, List<ReactionGroup> reactions,
+    {ValueChanged<String>? onReact}) {
+  final box = anchor.findRenderObject() as RenderBox?;
+  final overlay = Overlay.of(anchor, rootOverlay: true)
+      .context
+      .findRenderObject() as RenderBox?;
+  if (box == null || overlay == null) return;
+  final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+  final screen = overlay.size;
+  // Right edge on the pill's right edge; above it, or below near the top.
+  final right = (screen.width - origin.dx - box.size.width).clamp(8.0, screen.width - 8);
+  final above = origin.dy > 80;
+  showGeneralDialog<void>(
+    context: anchor,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: Colors.transparent,
+    transitionDuration: Motion.quick,
+    pageBuilder: (ctx, _, __) => Stack(children: [
+      Positioned(
+        right: right,
+        top: above ? null : origin.dy + box.size.height + 4,
+        bottom: above ? screen.height - origin.dy + 4 : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: Material(
+            key: const ValueKey('reaction-people-chip'),
+            color: AppColors.surface2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(R.of(8)),
+              side: BorderSide(
+                  color: AppColors.panelOutline, width: AppColors.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final r in reactions)
+                    _PeopleRow(
+                      group: r,
+                      onRemove: onReact != null && r.mine
+                          ? () {
+                              Navigator.of(ctx).maybePop();
+                              onReact(r.name);
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]),
+  );
+}
+
+class _PeopleRow extends StatelessWidget {
+  const _PeopleRow({required this.group, this.onRemove});
+  final ReactionGroup group;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(messageReactionEmoji(group.name), style: emojiTextStyle(15)),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(group.actors.map(reactionActorLabel).join(', '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sans(12, height: 16 / 12, color: AppColors.fg1)),
+        ),
+      ]),
+    );
+    final remove = onRemove;
+    if (remove == null) return row;
+    return Tooltip(
+      message: 'Click to remove yours',
+      waitDuration: const Duration(milliseconds: 400),
+      child: HoverSurface(
+        radius: 4,
+        onTap: remove,
+        child: row,
+      ),
     );
   }
 }

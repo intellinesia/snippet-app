@@ -6,12 +6,14 @@ import 'package:snippet/solar_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/app_popover.dart';
+import 'package:snippet/mobile_kit.dart' show MkGroupRow;
 import 'package:snippet/chat/chat_style.dart';
-import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/presence.dart';
 import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/toast.dart';
 
 CoordinationEvent _ev(
   String id,
@@ -32,11 +34,13 @@ CoordinationEvent _ev(
     });
 
 class _Client extends DaemonClient {
-  _Client(this.page, {this.agents = const []})
+  _Client(this.page, {this.agents = const [], this.older = const {}})
       : super('https://daemon.invalid', 'test-token');
 
   DirectThreadPage page;
   List<CoordinationAgent> agents;
+  final Map<int, DirectThreadPage> older;
+  final beforeRequests = <int>[];
   final _events = DeviceEventHub.local();
 
   @override
@@ -51,8 +55,11 @@ class _Client extends DaemonClient {
     int? beforeSequence,
     bool latest = false,
     int limit = 100,
-  }) async =>
-      page;
+  }) async {
+    if (beforeSequence == null) return page;
+    beforeRequests.add(beforeSequence);
+    return older[beforeSequence] ?? const DirectThreadPage(events: []);
+  }
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => agents;
@@ -81,12 +88,14 @@ Future<_Client> _open(
   List<CoordinationAgent> agents = const [],
   bool embedded = false,
   VoidCallback? onClose,
+  String? focusEventId,
+  Map<int, DirectThreadPage> older = const {},
   Size size = const Size(390, 844),
 }) async {
   t.view.physicalSize = size * 3;
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
-  final client = _Client(page, agents: agents);
+  final client = _Client(page, agents: agents, older: older);
   await t.pumpWidget(
     MaterialApp(
       home: AgentThreadScreen(
@@ -95,6 +104,7 @@ Future<_Client> _open(
         agentName: 'Growth',
         embedded: embedded,
         onClose: onClose,
+        focusEventId: focusEventId,
       ),
     ),
   );
@@ -107,6 +117,7 @@ Future<_Client> _open(
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    resetToastsForTest();
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
@@ -148,6 +159,30 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Which option?'), findsOneWidget);
 
+      client.agents = [
+        agent([sameThread, {...sameThread, 'event_id': 'second'}, otherThread]),
+      ];
+      client.deviceEvents.add({'kind': 'agent_attention'});
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 350));
+      await t.pump();
+      await t.tap(indicator);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      final desktop = platform == TargetPlatform.macOS;
+      final rows = find.byType(desktop ? AppPopoverRowBody : MkGroupRow);
+      expect(rows, findsNWidgets(2));
+      if (desktop) {
+        final menu = t.getRect(find.byType(AppPopoverSurface));
+        expect(menu.width, lessThanOrEqualTo(340));
+        expect(menu.bottom, lessThanOrEqualTo(t.getRect(indicator).top));
+        expect(t.getSize(rows.first).height, lessThanOrEqualTo(40));
+      }
+      await t.tap(find.text('Question 1'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(rows, findsNothing);
+
       client.agents = [agent([otherThread])];
       client.deviceEvents.add({'kind': 'agent_attention'});
       await t.pump();
@@ -158,6 +193,48 @@ void main() {
       await t.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
+  }
+
+  for (final found in [true, false]) {
+    testWidgets(
+      'a DM question link ${found ? 'opens the exact old message' : 'reports missing history'}',
+      (t) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        DirectThreadPage page(int first, int last) => DirectThreadPage(
+          events: [
+            for (var i = first; i <= last; i++)
+              _ev(
+                'event-$i',
+                i,
+                'agent',
+                i == 20 ? 'Exact old question' : 'Unrelated message $i',
+              ),
+          ],
+        );
+        final client = await _open(
+          t,
+          page(251, 350),
+          older: {251: page(101, 250), 101: page(1, 100)},
+          focusEventId: found ? 'event-20' : 'missing-event',
+        );
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+
+        expect(client.beforeRequests, [251, 101]);
+        expect(
+          find.text('Exact old question').hitTestable(),
+          found ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text("Can't find the original message in this chat"),
+          found ? findsNothing : findsOneWidget,
+        );
+        await t.pumpWidget(const SizedBox());
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
   }
 
   test('DirectThreadPage parses deliveries', () {

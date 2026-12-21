@@ -106,6 +106,17 @@ void main() {
         {'kind': 'approve_rule', 'nonce': 'n2'});
   });
 
+  testWidgets('a flagged Vault request cannot create a standing shell approval', (tester) async {
+    const reason = 'The classifier flagged a possible risk. Review the request.';
+    await _pumpSession(tester, events: [{
+      ..._request(reason:reason, rule:{'id':'bash:gh','label':'gh commands'}),
+      'summary':'uses vault secret(s) [SAMPLE_TOKEN] — gh repo view example/project',
+    }]);
+    expect(find.text(reason),findsOneWidget);
+    expect(find.textContaining('Always allow'),findsNothing);
+    await _unmount(tester);
+  });
+
   testWidgets('pinned card shows title, reason and the rule link',
       (tester) async {
     final attach = await _pumpSession(tester, events: [

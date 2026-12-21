@@ -20,10 +20,9 @@ const _marker = '[attached file — Q4 report.pdf; read it at this exact path: '
     '/tmp/uploads/0a1b.pdf]';
 
 class _MemoryFile extends PickedLocalFile {
-  const _MemoryFile()
-      : super(name: 'Q4 report.pdf', path: '/local/Q4 report.pdf');
+  _MemoryFile({super.name = 'Q4 report.pdf'}) : super(path: '/local/file');
   @override
-  Future<Uint8List> readAsBytes() async => Uint8List.fromList([1, 2, 3]);
+  Future<Uint8List> readAsBytes() async => Uint8List.fromList(name.codeUnits);
 }
 
 class _RoomDaemon extends ChecklistDaemon {
@@ -31,10 +30,13 @@ class _RoomDaemon extends ChecklistDaemon {
   var failNext = false;
   var attempts = 0;
   Completer<void>? beforePost;
+  final uploads = <String>[];
   @override
   Future<String> uploadFile(List<int> bytes,
-          {String? name, String? dir}) async =>
-      '/tmp/uploads/0a1b.pdf';
+      {String? name, String? dir}) async {
+    uploads.add(name ?? 'unnamed');
+    return uploads.length == 1 ? '/tmp/uploads/0a1b.pdf' : '/tmp/uploads/upload-${uploads.length}.pdf';
+  }
   @override
   Future<CoordinationEvent> postCoordinationMessage(String threadId,
       {required String actorKind,
@@ -162,7 +164,7 @@ void main() {
     expect(find.text('The build is green.'), findsOneWidget);
   });
 
-  _on('the task room composer sends a picked file as the attachment',
+  _on('the task room composer sends picked files as attachments',
       TargetPlatform.linux, (t) async {
     final c = _RoomDaemon();
     SharedPreferences.setMockInitialValues({});
@@ -175,7 +177,10 @@ void main() {
           client: c,
           taskId: 't1',
           pane: true,
-          pickFiles: () async => [const _MemoryFile()]),
+          pickFiles: () async => [
+            _MemoryFile(),
+            _MemoryFile(name: 'appendix.pdf'),
+          ]),
     ));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
@@ -183,19 +188,24 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('Q4 report.pdf'), findsWidgets);
+    expect(find.text('appendix.pdf'), findsWidgets);
     await t.enterText(
         find.widgetWithText(TextField, 'Add a note…'), 'see this');
     await t.tap(
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up'));
     await t.pump();
     await t.pump();
+    expect(c.uploads, ['Q4 report.pdf', 'appendix.pdf']);
     expect(c.posts, hasLength(1));
     final (body, files) = c.posts.single;
     expect(body, 'see this');
-    expect(files.single.toSend(),
-        {'path': '/tmp/uploads/0a1b.pdf', 'name': 'Q4 report.pdf'});
-    // The room renders the sent file as a chip with its original name.
+    expect(files.map((a) => a.toSend()), [
+      {'path': '/tmp/uploads/0a1b.pdf', 'name': 'Q4 report.pdf'},
+      {'path': '/tmp/uploads/upload-2.pdf', 'name': 'appendix.pdf'},
+    ]);
+    // The room renders the sent files as chips with their original names.
     expect(find.text('Q4 report.pdf'), findsOneWidget);
+    expect(find.text('appendix.pdf'), findsOneWidget);
     expect(find.textContaining('attached file'), findsNothing);
   });
 
@@ -215,7 +225,7 @@ void main() {
           client: c,
           taskId: 't1',
           pane: true,
-          pickFiles: () async => [const _MemoryFile()]),
+          pickFiles: () async => [_MemoryFile()]),
     ));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));

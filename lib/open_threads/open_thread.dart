@@ -21,6 +21,7 @@ class OpenThread {
     this.threadId,
     this.phase = '',
     this.nextCheckAt,
+    this.notBefore,
     this.checks = 0,
     this.chases = 0,
     this.taskId,
@@ -51,6 +52,8 @@ class OpenThread {
   final String state;
   final String phase;
   final String? nextCheckAt;
+  // These are absent on older daemons. Neither is a retry/watchdog time.
+  final DateTime? notBefore;
   final int checks;
   final int chases;
   final String? taskId;
@@ -88,7 +91,7 @@ class OpenThread {
   bool get closed =>
       state == 'dropped' || state == 'dormant' || state == 'done';
 
-  /// The time a row shows: when the chase is due, or the next check.
+  /// Compatibility time used by older daemons and by the Later receipt.
   DateTime? get nextTime =>
       DateTime.tryParse((state == 'asked' ? chaseDueAt : nextCheckAt) ?? '')
           ?.toLocal();
@@ -109,6 +112,7 @@ class OpenThread {
         state: j['state'] as String? ?? 'open',
         phase: j['phase'] as String? ?? '',
         nextCheckAt: _s(j['next_check_at']),
+        notBefore: DateTime.tryParse(_s(j['not_before']) ?? '')?.toLocal(),
         checks: _i(j['checks']),
         chases: _i(j['chases']),
         taskId: _s(j['task_id']),
@@ -312,7 +316,9 @@ class RequestKeys {
     return key;
   }
 
-  void settle(String id) => _live.remove(id);
+  void settle(String id, {String? key}) {
+    if (key == null || _live[id]?.$2 == key) _live.remove(id);
+  }
 
   bool holds(String id) => _live.containsKey(id);
 }

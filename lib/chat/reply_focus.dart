@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import '../mobile_kit/tokens.dart' show MK;
 import '../mochi.dart';
 import '../platform.dart' show kMobile;
-import '../tap_detector.dart' show HitArea, TapDetector;
+import '../tap_detector.dart' show TapDetector;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
 
@@ -39,22 +39,27 @@ class ReplyContextLine extends StatelessWidget {
         : author == null
             ? text
             : '$author: $text';
+    // The spine drops from the line into the bubble's top edge, so the
+    // quote reads as attached to the reply under it.
+    const gap = 5.0;
+    final spine = CustomPaint(
+        size: const Size(18, 18),
+        painter: _ReplySpine(AppColors.border2, mirror: mine, reach: gap + 4));
+    final words = Flexible(
+      child: Text(line,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: deleted ? style.copyWith(fontStyle: FontStyle.italic) : style),
+    );
     final row = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: kMobile ? 260 : 420),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          CustomPaint(
-              size: const Size(14, 14),
-              painter: _ElbowArrow(AppColors.fg3)),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: deleted ? style.copyWith(fontStyle: FontStyle.italic) : style),
-          ),
-        ]),
+        padding: const EdgeInsets.only(top: 4, bottom: gap),
+        child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: mine
+                ? [words, const SizedBox(width: 4), spine]
+                : [spine, const SizedBox(width: 4), words]),
       ),
     );
     final labelled = Semantics(
@@ -71,42 +76,50 @@ class ReplyContextLine extends StatelessWidget {
             behavior: HitTestBehavior.opaque, onTap: onTap, child: labelled),
       );
     }
+    // No 44pt hit box here: it pushed the line away from its bubble. The
+    // line and its padding take the tap.
     return TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: HitArea(child: labelled),
+      child: labelled,
     );
   }
 }
 
-/// The "↳" glyph: down, then right, with a small open head.
-class _ElbowArrow extends CustomPainter {
-  const _ElbowArrow(this.color);
+/// A thin spine from the bubble below up into the quoted line: up, a soft
+/// bend, then across to the words. [reach] runs it past the bottom edge to
+/// meet the bubble. [mirror] bends the other way for your own replies.
+class _ReplySpine extends CustomPainter {
+  const _ReplySpine(this.color, {this.mirror = false, this.reach = 0});
   final Color color;
+  final bool mirror;
+  final double reach;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final k = size.width / 14;
+    if (mirror) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    const x = 6.0, r = 6.0;
+    final mid = size.height / 2;
     final p = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4 * k
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
     canvas.drawPath(
         Path()
-          ..moveTo(3 * k, 2 * k)
-          ..lineTo(3 * k, 7.5 * k)
-          ..quadraticBezierTo(3 * k, 10 * k, 5.5 * k, 10 * k)
-          ..lineTo(12 * k, 10 * k)
-          ..moveTo(9 * k, 7 * k)
-          ..lineTo(12 * k, 10 * k)
-          ..lineTo(9 * k, 13 * k),
+          ..moveTo(x, size.height + reach)
+          ..lineTo(x, mid + r)
+          ..quadraticBezierTo(x, mid, x + r, mid)
+          ..lineTo(size.width, mid),
         p);
   }
 
   @override
-  bool shouldRepaint(_ElbowArrow old) => old.color != color;
+  bool shouldRepaint(_ReplySpine old) =>
+      old.color != color || old.mirror != mirror || old.reach != reach;
 }
 
 /// Phone: who has read your message, as small faces tucked under the
@@ -142,11 +155,11 @@ class SeenFaces extends StatelessWidget {
               width: d,
               height: d,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(d * 0.3),
+                borderRadius: BorderRadius.circular(kMobile ? d / 2 : d * 0.3),
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
-              child: AgentMochi(shown[shown.length - 1 - i], size: size),
+              child: bareOnPhone(AgentMochi(shown[shown.length - 1 - i], size: size)),
             ),
           ),
       ]),

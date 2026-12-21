@@ -24,6 +24,7 @@ class ComposerAttachment {
   final String name;
   final bool isImage;
   final bool isAudio;
+  final bool voiceNote;
   final String? localPath;
   String? remotePath;
   bool uploading;
@@ -35,6 +36,7 @@ class ComposerAttachment {
     required this.name,
     required this.isImage,
     required this.isAudio,
+    this.voiceNote = false,
     this.localPath,
     this.remotePath,
     this.uploading = true,
@@ -47,6 +49,7 @@ class ComposerAttachment {
         name: name,
         isImage: isImage,
         isAudio: isAudio,
+        voiceNote: voiceNote,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
@@ -73,6 +76,14 @@ class ComposerAttachmentController extends ChangeNotifier {
   bool get isEmpty => items.isEmpty;
   bool get isNotEmpty => items.isNotEmpty;
   bool get isUploading => items.any((a) => a.uploading);
+  int get fileCount => items.where((a) => a.pastedText == null).length;
+
+  // A late voice upload can join an already full draft after leaving a chat.
+  bool checkSendLimit() {
+    if (fileCount <= maxMessageAttachments) return true;
+    onToast('Keep up to $maxMessageAttachments attachments before sending.');
+    return false;
+  }
 
   static bool isImageName(String name) {
     final l = name.toLowerCase();
@@ -125,10 +136,12 @@ class ComposerAttachmentController extends ChangeNotifier {
   }
 
   Future<void> _pickPhotos() async {
-    final x = await ImagePicker().pickImage(
-        source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
-    if (x == null) return;
-    await ingest([(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
+    final photos = await ImagePicker()
+        .pickMultiImage(imageQuality: 85, maxWidth: 2200);
+    await ingest([
+      for (final x in photos)
+        (name: x.name, localPath: x.path, readBytes: x.readAsBytes),
+    ]);
   }
 
   Future<void> _pickCamera() async {
@@ -156,27 +169,37 @@ class ComposerAttachmentController extends ChangeNotifier {
         .toList());
   }
 
+  /// Only the chat recorder calls this. A file pick stays an ordinary audio
+  /// attachment, even if its filename or content matches a recorded take.
+  Future<void> attachRecordedTake(Uint8List bytes, String name,
+      Future<String> Function(Uint8List, String) upload) => _ingest(
+        [(name: name, localPath: null, readBytes: () async => bytes)],
+        voiceNote: true,
+        upload: upload,
+      );
+
   /// [upload] lets a voice note reuse the upload begun when recording stopped.
   Future<void> ingest(List<PickedAttachment> picked,
-      {Future<String> Function(Uint8List bytes, String name)? upload}) async {
-    // One file per message: a new pick replaces the current one.
-    final one = picked.take(1).toList();
-    final replacing =
-        one.isNotEmpty && items.any((a) => a.pastedText == null);
-    if (replacing) {
-      _generation++;
-      items.removeWhere((a) => a.pastedText == null);
+      {Future<String> Function(Uint8List bytes, String name)? upload}) =>
+      _ingest(picked, upload: upload, voiceNote: false);
+
+  Future<void> _ingest(List<PickedAttachment> picked,
+      {required bool voiceNote,
+      Future<String> Function(Uint8List bytes, String name)? upload}) async {
+    if (_disposed) return;
+    final current = fileCount;
+    // confirmTake restores the recording on failure instead of discarding it.
+    if (voiceNote && current >= maxMessageAttachments) {
+      throw StateError('Remove an attachment to add this recording.');
     }
-    if (replacing || picked.length > 1) {
-      onToast(replacing
-          ? 'One attachment per message; replaced it'
-          : 'One attachment per message; kept the first');
-    }
-    final entries = one
+    final count = attachmentSlots(current, picked.length, onToast);
+    final entries = picked
+        .take(count)
         .map((p) => ComposerAttachment(
               name: p.name,
               isImage: isImageName(p.name),
               isAudio: isAudioAttachmentPath(p.name),
+              voiceNote: voiceNote,
               localPath: p.localPath,
             ))
         .toList();
@@ -185,10 +208,14 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
     final generation = _generation;
     for (var i = 0; i < entries.length; i++) {
-      final p = one[i];
+      if (_disposed || generation != _generation) return;
+      final p = picked[i];
       final a = entries[i];
+      if (!items.contains(a)) continue;
       try {
         final bytes = await p.readBytes();
+        if (_disposed || generation != _generation) return;
+        if (!items.contains(a)) continue;
         final path = upload != null
             ? await upload(bytes, p.name)
             : await client.uploadFile(bytes, name: p.name);
@@ -197,9 +224,10 @@ class ComposerAttachmentController extends ChangeNotifier {
         a.uploading = false;
         notifyListeners();
       } catch (_) {
-        if (_disposed) return;
-        items.remove(a);
+        if (_disposed || generation != _generation) return;
+        if (!items.remove(a)) continue;
         notifyListeners();
+        if (voiceNote) rethrow;
         onToast('Upload failed: ${p.name}', danger: true);
       }
     }
@@ -219,12 +247,11 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// Brings back a saved draft's attachments; they are uploaded already.
   void restore(List<DraftAttachment> saved) {
     if (saved.isEmpty) return;
-    final file = saved.where((d) => d.pastedText == null).take(1);
-    final pasted = saved.where((d) => d.pastedText != null);
-    items.addAll([...file, ...pasted].map((d) => ComposerAttachment(
+    items.addAll(saved.map((d) => ComposerAttachment(
           name: d.name,
           isImage: d.isImage,
           isAudio: d.isAudio,
+          voiceNote: d.voiceNote,
           localPath: d.localPath,
           remotePath: d.remotePath,
           pastedText: d.pastedText,
@@ -249,12 +276,11 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The message's one uploaded file, sent as the `attachments` field.
   List<MessageAttachment> outgoing() => [
         for (final a in items)
           if (a.pastedText == null && a.remotePath != null)
-            MessageAttachment.local(a.remotePath!, name: a.name),
-      ].take(1).toList();
+            MessageAttachment.local(a.remotePath!, name: a.name, voiceNote: a.voiceNote),
+      ];
 
   /// [text] with pasted blocks inline; files ride [outgoing], not the body.
   String bodyWith(String text) {

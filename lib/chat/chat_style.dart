@@ -973,3 +973,30 @@ List<({bool first, bool last})> chatRuns<T>(
       )
   ];
 }
+
+/// Phone: a file, image or artifact card in a chat is no wider than an
+/// agent's bubble (the lane less its 24pt right gutter), so it lines up
+/// with the replies around it instead of running edge to edge. Desktop
+/// cards keep their own caps.
+class PhoneBubbleWidth extends StatelessWidget {
+  const PhoneBubbleWidth({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kMobile) return child;
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: box.maxWidth.isFinite
+                  ? math.max(box.maxWidth - 24, 0.0)
+                  : double.infinity),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

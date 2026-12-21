@@ -45,8 +45,8 @@ class ChatHeaderBar extends StatelessWidget {
     Theme.of(context);
     final avatar = agentIds.length > 1
         ? AgentCluster(ids: agentIds, size: 16)
-        : AgentMochi(agentIds.isEmpty ? 'snippet' : agentIds.first,
-            size: 16);
+        : bareOnPhone(AgentMochi(agentIds.isEmpty ? 'snippet' : agentIds.first,
+            size: 16));
     final titlePill = Container(
       key: const ValueKey('chat-header-pill'),
       height: PaneRow.pill,

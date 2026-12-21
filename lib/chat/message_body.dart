@@ -15,6 +15,9 @@ import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
 import 'inline_refs.dart';
+import 'link_preview.dart';
+export 'link_preview.dart'
+    show LinkPreviewData, LinkPreviewLoader, linkPreviewLoader, linkPreviewClient;
 import 'model/thread_item.dart' show ForwardedQuote;
 
 final _standaloneUrlRe =
@@ -173,6 +176,24 @@ Widget _phoneListBullet(MarkdownBulletParameters parameters) {
       textAlign: TextAlign.right, style: sans(15, color: AppColors.fg2));
 }
 
+// Older senders have no structured draft flag. Preserve the deliberately
+// labeled, standalone draft format, not ordinary quoted text in a message.
+bool _legacyLabeledDraft(String text) {
+  final lines = text.trim().split('\n');
+  if (lines.length < 2) return false;
+  final label = lines.first.trim().toLowerCase();
+  if (!const {
+    'draft:',
+    'draft message:',
+    'here is your draft:',
+    "here's your draft:"
+  }.contains(label)) {
+    return false;
+  }
+  final quote = lines.skip(1).map((l) => l.trim()).where((l) => l.isNotEmpty);
+  return quote.isNotEmpty && quote.every((l) => l.startsWith('>'));
+}
+
 /// Renders markdown blockquotes in chat bubbles as copyable draft cards.
 class DraftBlockBuilder extends MarkdownElementBuilder {
   DraftBlockBuilder({required this.mine});
@@ -246,7 +267,7 @@ class _DraftCardState extends State<_DraftCard> {
                 }),
               ),
               const SizedBox(width: 8),
-              DesktopRichButton('Post to group', parentSurface: 1, onTap: () {
+              DesktopRichButton('Use draft', parentSurface: 1, onTap: () {
                 if (!DraftSink.use(text)) {
                   Clipboard.setData(ClipboardData(text: text));
                   toast(context, 'Draft copied');
@@ -278,21 +299,6 @@ class _DraftCardState extends State<_DraftCard> {
   }
 }
 
-/// Metadata for RC-10. The daemon does not currently expose an unfurl endpoint;
-/// when one is added it can be wired through [phoneLinkPreviewLoader] without
-/// changing the chat renderer.
-class LinkPreviewData {
-  const LinkPreviewData({this.title = '', this.snippet = ''});
-  final String title;
-  final String snippet;
-}
-
-typedef LinkPreviewLoader = Future<LinkPreviewData?> Function(Uri uri);
-
-/// Phone-only preview resolver. Null means no daemon metadata path exists yet,
-/// so the card uses the deterministic URL-derived ready treatment.
-LinkPreviewLoader? phoneLinkPreviewLoader;
-
 class _LinkCard extends StatefulWidget {
   const _LinkCard({required this.url, required this.uri});
 
@@ -322,8 +328,9 @@ class _LinkCardState extends State<_LinkCard> {
   }
 
   Future<void> _load() async {
-    final loader = phoneLinkPreviewLoader;
-    if (!kMobile || loader == null) return;
+    final loader = linkPreviewLoader;
+    // No machine to ask: the card keeps its link-derived look.
+    if (loader == null || linkPreviewClient == null) return;
     final seq = ++_seq;
     setState(() {
       _loading = true;
@@ -333,12 +340,10 @@ class _LinkCardState extends State<_LinkCard> {
     try {
       final data = await loader(widget.uri);
       if (!mounted || seq != _seq) return;
-      final empty = data == null ||
-          (data.title.trim().isEmpty && data.snippet.trim().isEmpty);
+      // A site that gave nothing keeps the plain, link-derived card.
       setState(() {
         _data = data;
         _loading = false;
-        _failed = empty;
       });
     } catch (_) {
       if (!mounted || seq != _seq) return;
@@ -354,12 +359,19 @@ class _LinkCardState extends State<_LinkCard> {
     Theme.of(context);
     final info = describeLinkUrl(widget.uri);
     if (!kMobile) {
+      final d = _data;
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s4),
         child: DesktopLinkPreviewCard(
           url: widget.url,
-          title: info.title,
-          host: info.host,
+          // A site that gave nothing keeps the plain domain card.
+          title: d?.title.isNotEmpty == true ? d!.title : info.title,
+          host: d?.site.isNotEmpty == true ? d!.site : info.host,
+          snippet: d?.snippet ?? '',
+          image: d?.image,
+          state: _loading
+              ? DesktopLinkPreviewState.loading
+              : DesktopLinkPreviewState.ready,
           onTap: () => openMarkdownLink(widget.url, context),
         ),
       );
@@ -480,6 +492,8 @@ class _LinkCardState extends State<_LinkCard> {
       );
 
   Widget _readyCard(({String host, String title}) info) {
+    final image = _data?.image;
+    if (image != null) return _pictureCard(info, image);
     final title = _data?.title.trim().isNotEmpty == true
         ? _data!.title.trim()
         : info.title;
@@ -518,6 +532,70 @@ class _LinkCardState extends State<_LinkCard> {
           ),
         ),
       ]),
+    );
+  }
+
+  /// A kept preview with a picture: the picture on top, then the site,
+  /// the title and one line of summary.
+  Widget _pictureCard(({String host, String title}) info, Uint8List image) {
+    final d = _data!;
+    final title = d.title.isNotEmpty ? d.title : info.title;
+    final site = d.site.isNotEmpty ? d.site : info.host;
+    final w = d.imageWidth, h = d.imageHeight;
+    final ratio = (w > 0 && h > 0 ? w / h : 1.91).clamp(1.2, 2.4).toDouble();
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface1,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => openMarkdownLink(widget.url, context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AspectRatio(
+                aspectRatio: ratio,
+                child: Image.memory(image,
+                    fit: BoxFit.cover, gaplessPlayback: true),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(site,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12, color: AppColors.fg3)),
+                    const SizedBox(height: 2),
+                    Text(title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(15,
+                            weight: FontWeight.w500,
+                            height: 21 / 15,
+                            color: AppColors.fg1)),
+                    if (d.snippet.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(d.snippet,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(13,
+                              height: 18 / 13, color: AppColors.fg2)),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -618,6 +696,7 @@ class ChatMessageBody extends StatelessWidget {
     required this.client,
     required this.body,
     required this.mine,
+    this.draft = false,
     this.markdown,
     this.showAttachments = true,
     this.softLineBreak = false,
@@ -628,6 +707,7 @@ class ChatMessageBody extends StatelessWidget {
   final DaemonClient client;
   final String body;
   final bool mine;
+  final bool draft;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
@@ -653,13 +733,18 @@ class ChatMessageBody extends StatelessWidget {
         : const <SentAttachment>[];
     final segments =
         shown.isNotEmpty ? _splitBodySegments(shown) : const <_BodySegment>[];
-    final styleSheet = chatMarkdownStyle(context, mine: mine).copyWith(
-      blockquotePadding: EdgeInsets.zero,
-      blockquoteDecoration: const BoxDecoration(),
-    );
+    final textStyle = chatMarkdownStyle(context, mine: mine);
+    final showDraft =
+        !mine && forwarded == null && (draft || _legacyLabeledDraft(shown));
+    final styleSheet = showDraft
+        ? textStyle.copyWith(
+            blockquotePadding: EdgeInsets.zero,
+            blockquoteDecoration: const BoxDecoration(),
+          )
+        : textStyle;
     final builders = <String, MarkdownElementBuilder>{
       'pre': PreBlockBuilder(),
-      'blockquote': DraftBlockBuilder(mine: mine),
+      if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
       ...refBuilders,
     };
     Widget? textWidget;
@@ -836,6 +921,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     required this.client,
     required this.body,
     required this.mine,
+    this.draft = false,
     this.markdown,
     this.wrapText,
     this.softLineBreak = false,
@@ -847,6 +933,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
   final DaemonClient client;
   final String body;
   final bool mine;
+  final bool draft;
   final String Function(String text)? markdown;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
@@ -872,6 +959,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
         body: body,
         mine: mine,
         markdown: markdown,
+        draft: draft,
         showAttachments: false,
         softLineBreak: softLineBreak,
         forwarded: forwarded,
@@ -892,9 +980,10 @@ class ChatMessageWithAttachments extends StatelessWidget {
         crossAxisAlignment:
             mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
+          // The quote sits right on its bubble: its spine meets the top edge.
           Padding(
-            padding: EdgeInsets.only(
-                left: mine ? 0 : 12, right: mine ? 12 : 0, bottom: 4),
+            padding:
+                EdgeInsets.only(left: mine ? 0 : 10, right: mine ? 10 : 0),
             child: q,
           ),
           message,
@@ -918,6 +1007,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
                       body: text,
                       mine: mine,
                       markdown: markdown,
+                      draft: draft,
                       showAttachments: false,
                       softLineBreak: softLineBreak,
                     ))),

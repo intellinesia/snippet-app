@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../vault_rules.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -10,6 +11,8 @@ import '../settings_form.dart';
 import '../settings_table.dart';
 import '../settings_target.dart';
 import 'shell_nav.dart';
+import '../motion_routes.dart';
+import 'vault_rule_editor.dart';
 import '../tap_detector.dart';
 
 /// Secret vault — names only ever reach this screen (and the agent); values go
@@ -52,6 +55,12 @@ class VaultScreenState extends State<VaultScreen> {
   bool _loading = true;
   String? _error;
 
+  VaultLiveControl? _gate;
+  bool _gateBusy = true;
+  String? _gateError;
+  int _gateGeneration = 0;
+  bool? _changedGate;
+
   /// Desktop only: the inline add form is open in the list.
   bool _adding = false;
 
@@ -88,13 +97,121 @@ class VaultScreenState extends State<VaultScreen> {
   @override
   void initState() {
     super.initState();
+    _readGate();
     _load();
   }
 
-  Future<void> _load() async {
+  @override
+  void didUpdateWidget(covariant VaultScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client != widget.client) {
+      _selectedSecret = null;
+      _names = null;
+      _loading = true;
+      _error = null;
+      _removing = null;
+      _targetHandled = false;
+      _prefill = null;
+      _adding = false;
+      _name.clear();
+      _value.clear();
+      _changedGate = null;
+      _readGate();
+      _load();
+    }
+  }
+
+  Future<void> _readGate() async {
+    final generation = ++_gateGeneration;
+    setState(() {
+      _gate = null;
+      _gateBusy = true;
+      _gateError = null;
+    });
     try {
-      final names = await widget.client.vaultList();
-      if (!mounted) return;
+      final result = await widget.client.vaultLiveControl();
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gate = result;
+        _gateBusy = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gateBusy = false;
+        _gateError = 'Couldn’t check the setting on this daemon.';
+      });
+    }
+  }
+
+  Future<void> _setGate(bool enabled) async {
+    final gate = _gate;
+    if (_gateBusy || gate == null) return;
+    final generation = ++_gateGeneration;
+    setState(() => _gateBusy = true);
+    try {
+      final next =
+          await widget.client.setVaultLiveControl(gate.revision, enabled);
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        _gate = next;
+        _changedGate = next.enabled;
+        _gateBusy = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _gateGeneration) return;
+      setState(() {
+        // A timeout can follow a committed write. Don't assume or retry it.
+        _gate = null;
+        _changedGate = null;
+        _gateBusy = false;
+        _gateError = e is VaultRuleConflict
+            ? 'This setting changed elsewhere. Reload to check it.'
+            : 'Couldn’t confirm the change. Reload to check the setting.';
+      });
+    }
+  }
+
+  Widget _gateRow() {
+    final state = _gate;
+    final secure = widget.client.canWriteClassifierKeys &&
+        widget.client.token.trim().isNotEmpty;
+    const label = 'Vault live approvals';
+    if (_gateBusy || state == null) {
+      return SettingsRow(
+        label: label,
+        sub: _gateBusy
+            ? (state == null ? 'Checking…' : 'Saving…')
+            : _gateError ??
+                'Update this daemon to control all Vault live approvals here.',
+        trailing: !_gateBusy && _gateError != null
+            ? Btn('Reload', small: true, onTap: _readGate)
+            : null,
+      );
+    }
+    return SettingsRow(
+      label: label,
+      sub: !secure
+          ? 'Use a paired HTTPS or local connection to change this setting.'
+          : state.enabled
+              ? 'The classifier checks live requests only for opted-in secrets.'
+              : 'Paused for all secrets. Requests need your approval.',
+      trailing: Semantics(
+        label: label,
+        child: SettingsSwitch(
+          key: const ValueKey('vault-live-control'),
+          value: state.enabled,
+          onChanged: secure ? _setGate : null,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _load() async {
+    final client = widget.client;
+    try {
+      final names = await client.vaultList();
+      if (!mounted || widget.client != client) return;
       setState(() {
         _names = names;
         _loading = false;
@@ -102,7 +219,7 @@ class VaultScreenState extends State<VaultScreen> {
       });
       _applyTarget();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || widget.client != client) return;
       setState(() {
         _loading = false;
         _error = '$e';
@@ -139,8 +256,7 @@ class VaultScreenState extends State<VaultScreen> {
     if (kMobile) {
       final n = await showAppSheet<String>(context,
           title: 'Add secret',
-          child: _AddSecretSheet(
-              client: widget.client, initialName: _prefill));
+          child: _AddSecretSheet(client: widget.client, initialName: _prefill));
       _prefill = null;
       if (n == null || !mounted) return;
       setState(() {
@@ -196,6 +312,31 @@ class VaultScreenState extends State<VaultScreen> {
         });
       }
     }
+  }
+
+  String? _selectedSecret;
+
+  void _rules(String name) {
+    if (!kMobile && widget.embedded) {
+      setState(() => _selectedSecret = name);
+      return;
+    }
+    final client = widget.client;
+    Navigator.of(context).push<void>(
+      AppPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: VaultRuleEditor(
+              client: client,
+              isCurrent: () => mounted && identical(client, widget.client),
+              name: name,
+              onBack: () => Navigator.pop(ctx),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String? _removing;
@@ -262,6 +403,7 @@ class VaultScreenState extends State<VaultScreen> {
         body = CardGroupScope(
           child: PageBody(children: [
             ListGroup(children: [
+              _gateRow(),
               for (final n in names) _secretRow(n),
               if (!widget.embedded) _addRow(names.isEmpty),
             ]),
@@ -280,12 +422,17 @@ class VaultScreenState extends State<VaultScreen> {
           SettingsGroup(
             footer: 'Values stay on this machine and are never shown again.',
             children: [
+              _gateRow(),
               for (final n in names) _secretRow(n),
               if (_adding) ..._desktopForm() else _addRow(names.isEmpty),
             ],
           ),
         ]);
       }
+    }
+    // A names-list failure must not hide the daemon-wide switch.
+    if (_names == null) {
+      body = Column(children: [_gateRow(), Expanded(child: body)]);
     }
     if (widget.embedded) {
       // See usage.dart: a null back action means the host owns navigation.
@@ -363,6 +510,7 @@ class VaultScreenState extends State<VaultScreen> {
                   key: ValueKey('secret-$n'),
                   leading: AppIcon('lock', size: 13.5, color: AppColors.fg3),
                   cells: [n],
+                  onTap: () => _rules(n),
                   monoFirst: true,
                   trailing: Semantics(
                     button: true,
@@ -382,6 +530,14 @@ class VaultScreenState extends State<VaultScreen> {
             ],
             wrap: (i, row) => _deskSecretWrap(names[i], row),
           ),
+          if (_selectedSecret != null && names.contains(_selectedSecret)) ...[
+            SizedBox(height: S.s16),
+            VaultRuleEditor(
+                key: ValueKey(_selectedSecret),
+                client: widget.client,
+                globalLiveEnabled: _changedGate,
+                name: _selectedSecret!),
+          ],
         ],
       );
     }
@@ -397,7 +553,7 @@ class VaultScreenState extends State<VaultScreen> {
         description:
             'Secrets agents can use. Values are never shown again after saving.',
         action: addBtn,
-        children: [content],
+        children: [_gateRow(), SizedBox(height: S.s12), content],
       );
     }
     return SettingsColumn(children: [
@@ -407,6 +563,8 @@ class VaultScreenState extends State<VaultScreen> {
         actions: [if (addBtn != null) addBtn],
       ),
       SizedBox(height: S.s8),
+      _gateRow(),
+      SizedBox(height: S.s12),
       content,
     ]);
   }
@@ -441,8 +599,7 @@ class VaultScreenState extends State<VaultScreen> {
                 disabled: _busy,
                 onTap: _cancel),
             SizedBox(width: S.s8),
-            Btn('Save secret', busy: _busy,
-                small: true, onTap: _save),
+            Btn('Save secret', busy: _busy, small: true, onTap: _save),
           ]),
         ),
       ];
@@ -496,8 +653,7 @@ class VaultScreenState extends State<VaultScreen> {
     if (name != _target) return row;
     return KeyedSubtree(
       key: _targetKey,
-      child: SettingsTargetPlate(
-          key: Key('settings-target-$name'), child: row),
+      child: SettingsTargetPlate(key: Key('settings-target-$name'), child: row),
     );
   }
 
@@ -510,10 +666,21 @@ class VaultScreenState extends State<VaultScreen> {
             child: Row(children: [
               SizedBox(width: S.s16),
               Expanded(
-                child: Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: mono(14, color: AppColors.fg1)),
+                child: Semantics(
+                    button: true,
+                    label: 'Approval rules for $name',
+                    child: TapDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _rules(name),
+                        child: Row(children: [
+                          Expanded(
+                              child: Text(name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: mono(14, color: AppColors.fg1))),
+                          AppIcon('chevron-right',
+                              size: 14, color: AppColors.fg3)
+                        ]))),
               ),
               Semantics(
                 button: true,
@@ -552,6 +719,7 @@ class VaultScreenState extends State<VaultScreen> {
             )
           : SettingsRow(
               label: name,
+              onTap: () => _rules(name),
               labelWidget: Text(name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -564,8 +732,8 @@ class VaultScreenState extends State<VaultScreen> {
                   onTap: () => _remove(name),
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: S.s4),
-                    child: Text('Remove',
-                        style: sans(12, color: AppColors.fg2)),
+                    child:
+                        Text('Remove', style: sans(12, color: AppColors.fg2)),
                   ),
                 ),
               ),
@@ -622,8 +790,10 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
   }
 
   @override
+  // The sheet already sets the side inset; the form adds none of its own,
+  // so the fields line up with the title.
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(S.s16, S.s4, S.s16, S.s16),
+        padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s16),
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -632,16 +802,13 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                   label: 'Name',
                   controller: _name,
                   hint: 'STRIPE_KEY',
-                  mono: true,
-                  helper: 'Use it as \$NAME in shell commands.'),
+                  mono: true),
               SizedBox(height: S.s12),
               AppField(
                   label: 'Value',
                   controller: _value,
                   obscure: true,
                   mono: true,
-                  helper:
-                      'Sent to the daemon on save and redacted from output.',
                   onSubmitted: (_) => _save()),
               if (_error != null) ...[
                 SizedBox(height: S.s8),
@@ -655,8 +822,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                         disabled: _busy,
                         onTap: () => Navigator.pop(context))),
                 SizedBox(width: S.s12),
-                Expanded(
-                    child: Btn('Save secret', busy: _busy, onTap: _save)),
+                Expanded(child: Btn('Save secret', busy: _busy, onTap: _save)),
               ]),
             ]),
       );

@@ -9,6 +9,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'screens/action_list.dart' show ActionGroup, ActionRow;
 import 'settings_form.dart' show GroupedTiles;
+import 'mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
 import 'widgets.dart'
     show AppIcon, Btn, BtnVariant, PressKind, Pressable, StatusDot;
 
@@ -1045,10 +1046,14 @@ class PageBody extends StatelessWidget {
       builder: (context, constraints) {
         final extra = (constraints.maxWidth - (maxWidth + side * 2)) / 2;
         final hPad = extra > 0 ? side + extra : side;
-        return ListView(
-          padding: EdgeInsets.fromLTRB(hPad, topPadding ?? S.s8, hPad, S.s40),
+        final list = ListView(
+          padding: EdgeInsets.fromLTRB(
+              hPad, topPadding ?? (kMobile ? S.s12 : S.s8), hPad, S.s40),
           children: children,
         );
+        // Phone: the page sits on the same rounded sheet as Settings.
+        if (!kMobile || MkIndexSheet.on(context)) return list;
+        return MkSubPageSheet(child: list);
       },
     );
   }

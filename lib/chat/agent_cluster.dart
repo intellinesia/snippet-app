@@ -32,7 +32,7 @@ class AgentCluster extends StatelessWidget {
         dimension: size,
         child: Stack(clipBehavior: Clip.none, children: [
           Positioned.fill(
-              child: AgentMochi(ids.first, size: size)),
+              child: bareOnPhone(AgentMochi(ids.first, size: size))),
           if (size >= 20)
             Positioned(
                 right: -size * 0.06,

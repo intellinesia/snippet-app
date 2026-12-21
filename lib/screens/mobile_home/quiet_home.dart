@@ -48,6 +48,75 @@ class _IconTap extends StatelessWidget {
       );
 }
 
+/// Follow-ups in the header: the list icon with a count. The count turns
+/// amber while any follow-up waits on you; with none open it is the bare
+/// icon, so the way in is always in the same place.
+class _FollowUpsButton extends StatelessWidget {
+  const _FollowUpsButton(
+      {required this.open, required this.asked, required this.onTap});
+  final int open, asked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = kAndroidLook;
+    final waiting = open - asked;
+    return Semantics(
+      key: const ValueKey('home-followups'),
+      button: true,
+      label: [
+        openThreadsTitle,
+        if (asked > 0) '$asked ${asked == 1 ? 'needs' : 'need'} you',
+        if (waiting > 0) '$waiting waiting',
+      ].join(', '),
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: a ? 48 : 44,
+          height: a ? 48 : 44,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Center(
+                child: AppIcon('list-checks',
+                    size: a ? 22 : 19, color: AppColors.fg1)),
+            Positioned(
+              right: a ? 3 : 1,
+              top: a ? 5 : 3,
+              child: AnimatedSwitcher(
+                duration: Motion.fast,
+                transitionBuilder: (c, an) =>
+                    ScaleTransition(scale: an, child: c),
+                child: open == 0
+                    ? const SizedBox.shrink()
+                    : AnimatedContainer(
+                        key: const ValueKey('home-followups-count'),
+                        duration: Motion.fast,
+                        constraints:
+                            const BoxConstraints(minWidth: 18, minHeight: 18),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: asked > 0 ? MK.amber : AppColors.accent,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: AppColors.bg, width: 2),
+                        ),
+                        child: Text(open > 99 ? '99+' : '$open',
+                            maxLines: 1,
+                            style: sans(10.5,
+                                color: asked > 0
+                                    ? AppColors.bg
+                                    : AppColors.accentFg)),
+                      ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 String _agentName(SessionInfo s, Map<String, String> names) {
   final id = s.displayAgentId ?? '';
   return names[id] ?? (id.isEmpty ? 'Snippet' : id);
@@ -158,8 +227,6 @@ class _HomeAgent {
 
 class _QuietHomeScreenState extends State<QuietHomeScreen> {
   HomeFilter _filter = HomeFilter.all;
-  bool _showAllWorking = false;
-  bool _showAllRecent = false;
 
   /// Sessions whose approval was just answered here, hidden until the
   /// server's update says they no longer ask.
@@ -339,10 +406,20 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     ]..sort((a, b) => b.activityMs.compareTo(a.activityMs));
     final needsCount = pager.length + needsAgents.length;
 
+    final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
+    final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
+    _syncOpenCount(looseOpen + looseAsked);
+    final openCount =
+        w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
     Widget root(Widget list, {bool composer = false}) => CollapsingRoot(
         title: 'Agents',
         create: const {NewKind.agent, NewKind.group},
         actions: [
+          if (w.onOpenThreads != null)
+            _FollowUpsButton(
+                open: openCount,
+                asked: openCount == 0 ? 0 : looseAsked,
+                onTap: w.onOpenThreads!),
           _IconTap('search', 'Search', w.onSearch),
           _IconTap('settings', 'Settings', w.onSettings),
         ],
@@ -412,15 +489,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         required MkState state,
         int unread = 0,
         Key? unreadKey}) {
-      final time = a.activityMs == 0 ? '' : relativeTime(a.activityMs ~/ 1000);
       final preview = agentMessagePreview(a.agent, groupTitles: groupTitles);
       final attention =
           state == MkState.needsYou ? a.agent.nextAttention : null;
       final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
-      final line = [
-        if (time.isNotEmpty) time,
-        if (detail.isNotEmpty) detail,
-      ].join(' \u00b7 ');
+      // The preview alone: when it was sent tells you nothing you act on.
+      final line = detail;
       return MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
@@ -499,51 +573,19 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         }
       }
     }
-    final looseOpen = w.agents.fold<int>(0, (n, a) => n + a.looseOpen);
-    final looseAsked = w.agents.fold<int>(0, (n, a) => n + a.looseAsked);
-    _syncOpenCount(looseOpen + looseAsked);
-    final openCount =
-        w.openThreadsCount == null ? looseOpen + looseAsked : (_openCount ?? 0);
-    if (f == HomeFilter.all && openCount > 0 && w.onOpenThreads != null) {
-      body.add(const SizedBox(key: ValueKey('home-open-gap'), height: 8));
-      body.add(MkIndexRow(
-        key: const ValueKey('home-open-threads'),
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration:
-              BoxDecoration(color: AppColors.surface2, shape: BoxShape.circle),
-          child: Center(
-              child: AppIcon('list-checks', size: 18, color: AppColors.fg2)),
-        ),
-        title: openThreadsTitle,
-        meta: [
-          if (looseAsked > 0)
-            '$looseAsked ${looseAsked == 1 ? 'needs' : 'need'} you',
-          if (openCount - looseAsked > 0) '${openCount - looseAsked} waiting',
-        ].join(' \u00b7 '),
-        onTap: w.onOpenThreads,
-      ));
-    }
+    // Follow-ups live in the header (the list icon with its count).
     if (f == HomeFilter.all || f == HomeFilter.working) {
       final tiles = working.where(listed).toList();
       if (tiles.isNotEmpty) {
         body.add(
             const MkIndexLabel('Working', key: ValueKey('home-label-working')));
-        final shown = _showAllWorking || f == HomeFilter.working
-            ? tiles
-            : tiles.take(4).toList();
-        for (final a in shown) {
+        // Every working agent shows; the list is never cut short.
+        for (final a in tiles) {
           body.add(agentRow(a,
               rowKey: ValueKey('home-working-${a.agent.id}'),
               meta: status(a),
               state: MkState.working,
               unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
-        }
-        if (shown.length < tiles.length) {
-          body.add(TextLink('Show ${tiles.length - shown.length} more',
-              () => setState(() => _showAllWorking = true),
-              key: const ValueKey('home-working-more')));
         }
       } else if (f == HomeFilter.working) {
         empty = const MkIndexEmpty(
@@ -575,11 +617,9 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     }
     if (f == HomeFilter.all) {
       // Agents first, then their groups in a section of their own.
-      // Lead, when standing by, sits above the three most recent workers;
-      // the rest expand in place, as Working does past its four tiles.
-      final idleWorkers = recent.where((a) => !a.agent.isLead).toList();
-      final shownWorkers =
-          _showAllRecent ? idleWorkers : idleWorkers.take(3).toList();
+      // Lead, when standing by, sits above every other agent; the list is
+      // never cut short.
+      final shownWorkers = recent.where((a) => !a.agent.isLead).toList();
       final shownRecent = [
         ...recent.where((a) => a.agent.isLead && listed(a)),
         ...shownWorkers,
@@ -597,12 +637,6 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         body.add(
             const MkIndexLabel('Agents', key: ValueKey('home-label-agents')));
         body.addAll(rows);
-        if (shownWorkers.length < idleWorkers.length) {
-          body.add(TextLink(
-              'Show ${idleWorkers.length - shownWorkers.length} more',
-              () => setState(() => _showAllRecent = true),
-              key: const ValueKey('home-recent-more')));
-        }
       }
       final groups = sortedGroups(w.groups);
       if (groups.isNotEmpty) {
@@ -611,17 +645,11 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         for (final g in groups) {
           final n = g.members.length;
           final line = groupRowLine(g, (id) => names[id] ?? agentIdTitle(id));
-          final at = groupActivityAt(g);
-          final ago =
-              at == null ? '' : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
           body.add(MkIndexRow(
             key: ValueKey('home-group-${g.id}'),
             leading: GroupGlyph(size: 36, ids: g.faceIds, count: n),
             title: g.title.isEmpty ? 'Group' : g.title,
-            meta: [
-              if (ago.isNotEmpty) ago,
-              if (line.text.isNotEmpty) line.text,
-            ].join(' \u00b7 '),
+            meta: line.text,
             trailing: g.unread > 0
                 ? MkUnreadBadge(
                     count: g.unread, badgeKey: ValueKey('group-unread-${g.id}'))

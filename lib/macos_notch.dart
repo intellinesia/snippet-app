@@ -907,7 +907,7 @@ class MacosNotch {
     if (kind != 'ambient' &&
         !_notchDedupe.admit(
           id: '${payload['notification_id'] ?? ''}',
-          session: '${payload['session'] ?? title}',
+          session: jsonEncode([payload['url'], payload['session'] ?? title]),
           text: subtitle,
           actionable: attention is Map,
         )) {

@@ -10,6 +10,7 @@ import '../agent_directory.dart';
 import '../api.dart';
 import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
+import '../markdown_preview.dart' show describeAttachments;
 import '../models.dart';
 import 'agent_attention_navigation.dart';
 import '../pins.dart';
@@ -485,20 +486,40 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       for (final (id, events) in pages) {
         final shown = [
           for (final e in events)
-            if (!isReactionEvent(e) &&
-                !isUnsentEvent(e) &&
-                e.body.trim().isNotEmpty)
+            if (!isUnsentEvent(e) &&
+                (isReactionEvent(e)
+                    ? (e.reaction ?? '').isNotEmpty
+                    : e.body.trim().isNotEmpty))
               e
         ];
         final e = shown.lastOrNull;
-        next[id] = e == null
-            ? null
-            : AgentLastMessage(
-                text: e.body.trim().split(RegExp(r'\s+')).join(' '),
-                fromUser: e.actorKind == 'human',
-                at: DateTime.tryParse(e.createdAt),
-                unread: unread.contains(id),
-              );
+        if (e == null) {
+          next[id] = null;
+        } else if (isReactionEvent(e)) {
+          final target =
+              events.where((t) => t.eventId == e.replyTo).firstOrNull;
+          next[id] = AgentLastMessage(
+            text: '',
+            fromUser: e.actorKind == 'human',
+            at: DateTime.tryParse(e.createdAt),
+            unread: unread.contains(id),
+            reaction: e.reaction,
+            reactedTo: target == null
+                ? ''
+                : describeAttachments(target.body).trim(),
+          );
+        } else {
+          final body = e.body.trim();
+          final text = describeAttachments(body).trim();
+          next[id] = AgentLastMessage(
+            text: text.split(RegExp(r'\s+')).join(' '),
+            fromUser: e.actorKind == 'human',
+            at: DateTime.tryParse(e.createdAt),
+            unread: unread.contains(id),
+            voice: body.contains('[Audio transcri') ||
+                text.startsWith('Voice note'),
+          );
+        }
       }
       if (!mounted || version != _dmPreviewVersion) return;
       setState(() {
@@ -526,11 +547,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
   String _lastMessagePreview(AgentLastMessage? last,
       {Map<String, String> groupTitles = const {}}) {
-    if (last == null || last.text.trim().startsWith('Snippet restarted')) {
-      return 'No messages yet';
-    }
-    final text = cleanAgentStatusText(last.text, groupTitles: groupTitles);
-    return last.fromUser && text.isNotEmpty ? 'You: $text' : text;
+    final line = lastMessagePreviewText(last, groupTitles: groupTitles);
+    return line.isEmpty ? 'No messages yet' : line;
   }
 
   /// Open the create agent modal/sheet.
@@ -755,7 +773,6 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                 : AgentCluster(ids: g.faceIds, size: 28, count: memberCount),
             name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
             pinned: pinned,
-            time: agentRowAgo(DateTime.tryParse(g.lastEventAt ?? g.createdAt)),
             preview: g.preview ?? 'No messages yet',
             needs: needsCount > 0,
             statusKind: kind,
@@ -954,7 +971,6 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
                   name: 'Lead',
                   preview:
                       _lastMessagePreview(_mcLast, groupTitles: groupTitles),
-                  time: _mcLast?.at == null ? '' : agentRowAgo(_mcLast!.at),
                   onTap: onOpenMc,
                   needs: leadNeeds,
                   statusKind: leadKind,

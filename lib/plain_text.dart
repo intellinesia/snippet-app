@@ -1,4 +1,6 @@
 final _fenceRe = RegExp(r' {0,3}(`{3,}|~{3,})');
+final _windowsPath =
+    RegExp(r'''(?<![A-Za-z0-9_])(?:[A-Za-z]:\\|\\\\[^\s\\]+\\|\.{1,2}\\)[^\s"'\x60<>]*''');
 
 /// Display-only repair for legacy bodies that stored the two characters `\n`
 /// instead of a newline. Code fences and inline code spans stay verbatim, and
@@ -38,6 +40,21 @@ String normalizeLiteralNewlines(String text) {
     if (fence != null) {
       out.write(c);
       i++;
+      continue;
+    }
+    // A Windows separator does not encode a newline (e.g. C:\new\notes).
+    // Quoted paths can contain spaces. Don't reinterpret their contents.
+    final quote = c == '"' || c == "'";
+    final path = _windowsPath.matchAsPrefix(text, quote ? i + 1 : i);
+    if (path != null) {
+      var end = path.end;
+      if (quote) {
+        final close = text.indexOf(c, end);
+        final newline = text.indexOf('\n', end);
+        if (close >= 0 && (newline < 0 || close < newline)) end = close + 1;
+      }
+      out.write(text.substring(i, end));
+      i = end;
       continue;
     }
     if (c == '`') {

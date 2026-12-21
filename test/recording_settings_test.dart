@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/call_tracking.dart';
 import 'package:snippet/models.dart';
@@ -8,7 +12,7 @@ import 'package:snippet/screens/voice_screen.dart';
 import 'package:snippet/theme.dart';
 
 class _Fake extends DaemonClient {
-  _Fake(this.policy) : super('http://x', 't');
+  _Fake(this.policy, {String baseUrl = 'http://x'}) : super(baseUrl, 't');
   final RecordingPolicy? policy;
   @override
   Future<ServerConfig> getConfig({bool force = false}) async =>
@@ -20,6 +24,47 @@ class _Fake extends DaemonClient {
       AmbientSettings.fromJson({'stt': 'flux', 'tts_provider': 'deepgram'});
   @override
   Future<RecordingPolicy?> getRecording() async => policy;
+}
+
+class _ClassifierKeys extends _Fake {
+  _ClassifierKeys({required this.legacy})
+      : super(null, baseUrl: 'https://daemon.example');
+
+  final bool legacy;
+  final roomRequests = <String>[];
+
+  late final VoiceRoomClient _roomClient = VoiceRoomClient(
+    baseUrl: baseUrl,
+    token: token,
+    httpClient: MockClient((request) async {
+      roomRequests.add('${request.method} ${request.url.path}');
+      expect(request.url.path, '/voice/v1/capabilities');
+      if (legacy) return http.Response('{}', 404);
+      return http.Response(
+        jsonEncode({
+          'enabled': true,
+          'media_ready': false,
+          'passive_input_ready': true,
+          'gemini_model': 'gemini-live-duplex-1',
+          'modes': ['ambient'],
+          'providers': ['gemini_live'],
+        }),
+        200,
+      );
+    }),
+  );
+
+  @override
+  VoiceRoomClient get voiceRooms => _roomClient;
+
+  @override
+  Future<AmbientSettings> getAmbientSettings() async =>
+      AmbientSettings.fromJson({'watcher_key_set': true});
+
+  @override
+  Future<ClassifierSettingsStatus?> classifierSettings() async => legacy
+      ? null
+      : const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
 }
 
 final _json = {
@@ -98,7 +143,8 @@ void main() {
     expect(t.state.value!.label, 'Monday standup');
   });
 
-  Future<void> pump(WidgetTester t, RecordingPolicy? p) async {
+  Future<void> pump(WidgetTester t, RecordingPolicy? p,
+      {DaemonClient? client}) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 3000);
@@ -106,11 +152,46 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
-        home: Scaffold(body: VoiceScreen(client: _Fake(p))),
+        home: Scaffold(body: VoiceScreen(client: client ?? _Fake(p))),
       ),
     );
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
+  }
+
+  for (final legacy in [false, true]) {
+    testWidgets(
+      'Voice API keys stay separate from passive mic consent (legacy: $legacy)',
+      (t) async {
+        final original = debugDefaultTargetPlatformOverride;
+        try {
+          final client = _ClassifierKeys(legacy: legacy);
+          await pump(t, null, client: client);
+          final passive = find.text(legacy
+              ? 'Passive live listening unavailable'
+              : 'Start listening');
+          expect(passive, findsOneWidget);
+          expect(find.byKey(const ValueKey('voice-jev-consent')), findsNothing);
+          expect(client.roomRequests, ['GET /voice/v1/capabilities']);
+
+          await t.tap(find.text('API keys'));
+          await t.pumpAndSettle();
+          expect(find.text('API keys'), findsOneWidget);
+          expect(find.text('Jev'), findsOneWidget);
+          expect(find.text('Gemini'), findsOneWidget);
+          expect(find.text('Requires a newer daemon.'),
+              legacy ? findsOneWidget : findsNothing);
+          await t.tap(find.byTooltip('Back'));
+          await t.pumpAndSettle();
+
+          expect(passive, findsOneWidget);
+          expect(client.roomRequests, ['GET /voice/v1/capabilities'],
+              reason: 'Looking at configured keys must not create a room');
+        } finally {
+          debugDefaultTargetPlatformOverride = original;
+        }
+      },
+    );
   }
 
   testWidgets(

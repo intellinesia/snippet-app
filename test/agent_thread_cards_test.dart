@@ -202,7 +202,8 @@ void main() {
     expect(find.byType(AudioTranscriptCard), findsNothing);
     expect(find.byType(VoiceNote), findsOneWidget);
     expect(find.text('Here is my quick voice update.'), findsNothing);
-    expect(find.text('0:05'), findsOneWidget);
+    // No duration shows on a voice note.
+    expect(find.text('0:05'), findsNothing);
     expect(find.bySemanticsLabel('Play voice note'), findsOneWidget);
     expect(find.byType(ChatBubble), findsNothing);
     final note = t.widget<VoiceNote>(find.byType(VoiceNote));
@@ -331,7 +332,7 @@ void main() {
     expect(find.text('Approved'), findsOneWidget);
 
     expect(
-      find.textContaining('Growth edited 1 file, ran 1 command, read 1 file',
+      find.textContaining('Growth · 3 tool calls · 3 completed',
           findRichText: true),
       findsOneWidget,
     );
@@ -347,6 +348,41 @@ void main() {
         findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('agent DM keeps ordinary quotes distinct from drafts and unavailable parents', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _open(t, [
+        _ev(1, 'agent', '> Fatal: build failed', {'reply_to': 'outside-page'}),
+        _ev(2, 'agent', '> This can go in your reply.', {'is_draft': true}),
+      ]);
+      expect(find.text('Draft message'), findsOneWidget);
+      expect(find.text('Use draft'), findsOneWidget);
+      expect(find.text('Post to group'), findsNothing);
+      expect(find.text('Original message unavailable'), findsOneWidget);
+      expect(find.text('Original message deleted'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('unsuccessful edits never count as completed work', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await _open(t, [_ev(1, 'agent', 'Tools', {'tool_activity': [
+        {'name': 'change_files', 'status': 'failed'},
+        {'name': 'change_files', 'status': 'running'},
+        {'name': 'change_files', 'status': 'error', 'error': {'code': 'policy_rejected'}},
+        {'name': 'change_files'},
+      ]})]);
+      expect(find.textContaining('1 failed, 1 pending, 1 skipped, 1 without a result', findRichText: true), findsOneWidget);
+      expect(find.textContaining('edited', findRichText: true), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('plain body uses a user bubble and an agent bubble',

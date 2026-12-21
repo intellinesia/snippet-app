@@ -164,7 +164,7 @@ void main() {
       expect(shownTimes(t).where((s) => s.isNotEmpty), isEmpty);
     });
 
-    _test('known duration metadata is shown', (t) async {
+    _test('no duration shows, even when it is known', (t) async {
       await _pump(
           t,
           Center(
@@ -172,7 +172,7 @@ void main() {
                   client: _FakeClient(),
                   path: '/a.m4a',
                   duration: const Duration(seconds: 42))));
-      expect(shownTimes(t), contains('0:42'));
+      expect(shownTimes(t), isNot(contains('0:42')));
     });
   });
 

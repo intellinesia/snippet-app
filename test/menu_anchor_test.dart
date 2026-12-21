@@ -57,4 +57,59 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('a menu opened from another menu item opens at its own anchor',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      trackPointer();
+      t.view.physicalSize = const Size(1400, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 200, top: 100),
+              child: Builder(
+                builder: (c) => TextButton(
+                  onPressed: () async {
+                    final pick = await showAppMenu<String>(c,
+                        anchor: c,
+                        below: true,
+                        items: [
+                          appMenuItem(value: 'a', icon: 'search', label: 'Search'),
+                          appMenuItem(value: 'b', icon: 'check', label: 'Second'),
+                          appMenuItem(value: 'f', icon: 'list', label: 'Filter'),
+                        ]);
+                    if (pick == 'f' && c.mounted) {
+                      await showAppMenu<String>(c,
+                          anchor: c,
+                          below: true,
+                          items: [appMenuItem(value: 'x', label: 'All')]);
+                    }
+                  },
+                  child: const Text('More'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.tap(find.text('More'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Filter'));
+      await t.pumpAndSettle();
+      final head = t.getRect(find.text('More'));
+      final item = t.getRect(find.text('All'));
+      // Right under the control, not down where the Filter item was.
+      expect(item.top - head.bottom, lessThan(40));
+      await t.tapAt(const Offset(5, 5));
+      await t.pumpAndSettle();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

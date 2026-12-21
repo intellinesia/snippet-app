@@ -249,13 +249,13 @@ class NotificationDedupe {
   NotificationDedupe({this.window = const Duration(seconds: 60)});
 
   final Duration window;
-  final _seen = <String, ({DateTime at, bool actionable})>{};
+  final _seen =
+      <(String, String, bool), ({DateTime at, String id, bool actionable})>{};
 
-  static String _normal(String text) {
-    final words =
-        text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
-    return words.length > 120 ? words.substring(0, 120) : words;
-  }
+  static String _normal(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
 
   bool admit({
     required String id,
@@ -267,20 +267,24 @@ class NotificationDedupe {
     final at = now ?? DateTime.now();
     _seen.removeWhere((_, v) => at.difference(v.at) > window);
     final normal = _normal(text);
-    final keys = [
-      if (id.isNotEmpty) 'id:$id',
-      if (normal.isNotEmpty) 'text:$session:$normal',
-    ];
-    final known =
-        keys.map((k) => _seen[k]).whereType<({DateTime at, bool actionable})>();
-    final admitted =
-        known.isEmpty || (actionable && known.every((v) => !v.actionable));
-    if (admitted) {
-      for (final k in keys) {
-        _seen[k] = (at: at, actionable: actionable);
-      }
+    final idKey = (session, id, true);
+    final textKey = (session, normal, false);
+    final byId = id.isEmpty ? null : _seen[idKey];
+    final byText = normal.isEmpty ? null : _seen[textKey];
+    // Text is only a bridge to an unidentified copy, never evidence that
+    // two distinct durable notifications are the same event.
+    final previous = byId ?? ((id.isEmpty || byText?.id == '') ? byText : null);
+    final admit = previous == null || (actionable && !previous.actionable);
+    final stamp = (
+      at: admit ? at : previous.at,
+      id: id.isEmpty ? (previous?.id ?? '') : id,
+      actionable: actionable || (previous?.actionable ?? false)
+    );
+    if (id.isNotEmpty) _seen[idKey] = stamp;
+    if (normal.isNotEmpty && (admit || previous == byText)) {
+      _seen[textKey] = stamp;
     }
-    return admitted;
+    return admit;
   }
 }
 

@@ -233,16 +233,16 @@ enum DesktopVoiceNoteState { idle, loading, playing, paused, failed }
 class DesktopVoiceNoteRow extends StatelessWidget {
   const DesktopVoiceNoteRow({
     super.key,
-    required this.durationLabel,
     this.state = DesktopVoiceNoteState.idle,
     this.progress = 0,
     this.seed = 0,
     this.onToggle,
     this.onSeek,
     this.onRetry,
+    this.recorded = true,
   });
 
-  final String durationLabel;
+  final bool recorded;
   final DesktopVoiceNoteState state;
   final double progress;
   final int seed;
@@ -269,7 +269,7 @@ class DesktopVoiceNoteRow extends StatelessWidget {
         children: [
           Semantics(
             button: true,
-            label: playing ? 'Pause voice note' : 'Play voice note',
+            label: '${playing ? 'Pause' : 'Play'} ${recorded ? 'voice note' : 'audio'}',
             child: Material(
               color: AppColors.surface2,
               shape: const CircleBorder(),
@@ -319,19 +319,9 @@ class DesktopVoiceNoteRow extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            // Empty until the duration is known; the hidden 0:00 holds the slot.
-            Stack(alignment: Alignment.centerLeft, children: [
-              ExcludeSemantics(
-                child: Visibility.maintain(
-                  visible: false,
-                  child: Text('0:00',
-                      style: sans(12, tabular: true, color: AppColors.fg2)),
-                ),
-              ),
-              Text(durationLabel,
-                  style: sans(12, tabular: true, color: AppColors.fg2)),
-            ]),
+            // No duration: the wave is the note; its length tells nothing
+            // you act on.
+            const SizedBox(width: 4),
           ],
         ],
       ),
@@ -692,9 +682,13 @@ class DesktopLinkPreviewCard extends StatelessWidget {
     this.host = '',
     this.snippet = '',
     this.favicon,
+    this.image,
     this.state = DesktopLinkPreviewState.ready,
     this.onTap,
   });
+
+  /// The page's own picture, kept small by the machine.
+  final Uint8List? image;
 
   final String url;
   final String title;
@@ -723,6 +717,14 @@ class DesktopLinkPreviewCard extends StatelessWidget {
           ),
         ]),
       DesktopLinkPreviewState.ready => Row(children: [
+          if (image != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.memory(image!,
+                  width: 72, height: 72, fit: BoxFit.cover,
+                  gaplessPlayback: true),
+            )
+          else
           Container(
             width: 32,
             height: 32,

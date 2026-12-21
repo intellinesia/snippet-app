@@ -8,6 +8,7 @@ import '../settings_form.dart';
 import '../theme.dart';
 import '../voice_rooms/passive_settings.dart';
 import '../widgets.dart';
+import 'classifier_settings.dart';
 import 'shell_nav.dart';
 import '../clock.dart';
 
@@ -224,6 +225,12 @@ class _VoiceScreenState extends State<VoiceScreen> {
     ];
   }
 
+  Future<void> _openApiKeys() {
+    final client = widget.client;
+    return openClassifierApiKeys(context, client,
+        isCurrent: () => mounted && identical(client, widget.client));
+  }
+
   List<Widget> _groups(VoiceSettings v) {
     final lengths = <int>{
       60,
@@ -255,6 +262,16 @@ class _VoiceScreenState extends State<VoiceScreen> {
             selected: v.maxSeconds,
             items: [for (final s in lengths) (s, _lengthLabel(s))],
             onSelected: (s) => _save(maxSeconds: s),
+          ),
+        ],
+      ),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            label: 'API keys',
+            sub: 'Manage classifier keys in Accounts.',
+            chevron: true,
+            onTap: _openApiKeys,
           ),
         ],
       ),

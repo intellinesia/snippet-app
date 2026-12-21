@@ -239,13 +239,21 @@ class ChatComposer extends StatelessWidget {
           DeskIconButton('plus',
               tooltip: 'Attach',
               onTap: onAttach,
-              iconSize: 12,
-              color: AppColors.fg3),
+              iconSize: 14,
+              color: AppColors.fg2),
       model: deskModel,
       cold: deskCold,
       hint: deskHint?.call(),
       recipient: deskRecipient,
       usage: deskUsage,
+      // The mic always sits beside send, as its own button.
+      mic: kCanRecord
+          ? DeskIconButton('mic',
+              tooltip: 'Record',
+              onTap: () => unawaited(voice.toggleRecording()),
+              iconSize: 14,
+              color: AppColors.fg3)
+          : null,
       action: _deskAction(),
     );
   }
@@ -265,12 +273,9 @@ class ChatComposer extends StatelessWidget {
       return DeskActionButton(
           icon: 'arrow-up', tooltip: 'Send', on: true, onTap: onSend);
     }
+    // Nothing typed yet: send waits, greyed; the mic is beside it.
     return DeskActionButton(
-      icon: 'mic',
-      tooltip: kCanRecord ? 'Record' : 'Voice recording is unavailable',
-      on: false,
-      onTap: kCanRecord ? () => unawaited(voice.toggleRecording()) : null,
-    );
+        icon: 'arrow-up', tooltip: 'Send', on: false, onTap: null);
   }
 
   /// Space under the phone pill: [rest] with no keyboard, 8 above it, and

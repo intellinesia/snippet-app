@@ -522,6 +522,46 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   final Set<String> _deleting = {};
   String? _lastSeen;
 
+  /// The shell keeps the newest 60 sessions. Older ones load once, the
+  /// first time the phone list nears its end, and sit under the newest.
+  List<SessionInfo>? _older;
+  bool _loadingOlder = false;
+
+  bool get _mayHaveOlder =>
+      _older == null && (widget.sessions?.length ?? 0) >= 60;
+
+  Future<void> _loadOlder() async {
+    final c = widget.client;
+    if (c == null || _loadingOlder || !_mayHaveOlder) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final all = await c.sessions();
+      if (mounted && identical(c, widget.client)) setState(() => _older = all);
+    } catch (_) {
+      // A failed page leaves the list as it was; the next scroll tries again.
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
+  /// The shell's newest rows win; older rows fill in what it doesn't hold.
+  List<SessionInfo> _withOlder(List<SessionInfo> newest) {
+    final older = _older;
+    if (older == null) return newest;
+    final have = {for (final s in newest) s.id};
+    final oldest = newest.isEmpty
+        ? null
+        : newest.map((s) => s.lastActive).reduce((a, b) => a < b ? a : b);
+    return [
+      ...newest,
+      for (final s in older)
+        if (!have.contains(s.id) &&
+            !_deleting.contains(s.id) &&
+            (oldest == null || s.lastActive <= oldest))
+          s,
+    ];
+  }
+
   List<SessionInfo>? get _sessions => _deleting.isEmpty
       ? widget.sessions
       : widget.sessions?.where((s) => !_deleting.contains(s.id)).toList();
@@ -802,7 +842,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       case MobileHome.chats:
         return QuietSessionsScreen(
           key: const ValueKey('quiet-sessions'),
-          sessions: list,
+          sessions: [
+            for (final s in _withOlder(list))
+              if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
+          ],
+          hasMore: _mayHaveOlder,
+          loadingMore: _loadingOlder,
+          onLoadMore: _loadOlder,
           agents: _heroAgents,
           onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
           onSessionActions: _sessionActions,
@@ -1347,12 +1393,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             const SizedBox(width: 2),
             icon('artifacts', 'Artifacts', place == 'artifacts',
                 () => nav(() => openArtifactsList(context))),
-            const SizedBox(width: 2),
-            icon('settings', 'Settings', false, widget.onOpenSettings,
-                tip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,'),
           ]);
         },
       );
+
+  /// Settings holds the footer's left end on its own.
+  Widget _settingsIcon() => IconBtn('settings',
+      key: const ValueKey('sidebar-settings'),
+      size: 28,
+      iconSize: 15,
+      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
+      onTap: widget.onOpenSettings);
 
   void _toggleAgentSearch() {
     setState(() {
@@ -1643,7 +1694,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             ),
           ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (hasClient) _brandRow(),
+      // No brand row: search is Cmd K and a new session is Cmd N or the
+      // + in the tab strip, so the list starts right under the title row.
       Expanded(
         child: SidebarHoverScope(
           child: _withSidebarKeyboard(body),
@@ -1653,45 +1705,16 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       // tools at the right.
       Container(
         height: 44,
-        padding: const EdgeInsets.fromLTRB(10, 0, 4, 4),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
         child: Row(children: [
-          if (hasClient) _desktopNav(),
-          const Spacer(),
+          if (hasClient) _settingsIcon(),
           if (widget.desktopFooter != null) widget.desktopFooter!,
+          const Spacer(),
+          if (hasClient) _desktopNav(),
         ]),
       ),
     ]);
   }
-
-  /// The brand row: the mark, then search and a new session at the right.
-  Widget _brandRow() => SizedBox(
-        height: PaneRow.height,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 6, 0),
-          child: Row(children: [
-            const AgentMochi('snippet', size: 20),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text('snippet',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(14,
-                      weight: W.title, spacing: -0.1, color: AppColors.fg1)),
-            ),
-            if (widget.onOpenPalette != null)
-              IconBtn('search',
-                  size: 28,
-                  iconSize: 15,
-                  tooltip: kMacOS ? 'Search  Cmd K' : 'Search  Ctrl K',
-                  onTap: widget.onOpenPalette),
-            IconBtn('square-pen',
-                size: 28,
-                iconSize: 15,
-                tooltip: 'New session',
-                onTap: widget.onNewSession),
-          ]),
-        ),
-      );
 
   Future<void> _sessionsMenu(BuildContext anchor) async {
     final pick = await showAppMenu<String>(

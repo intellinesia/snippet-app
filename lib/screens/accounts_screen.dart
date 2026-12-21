@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
 import '../widgets.dart';
+import 'classifier_settings.dart';
 import 'shell_nav.dart';
 
 enum _SignIn { deviceCode, pasteToken, linkAndCode }
@@ -219,6 +220,7 @@ class AccountsScreenState extends State<AccountsScreen> {
   bool _loading = true;
   bool _busy = false;
   Timer? _poll;
+  bool _showApiKeys = false;
   String? _selectedKey;
   String? _addProvider;
   bool _pasteKey = false;
@@ -399,8 +401,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     await showAppSheet<void>(context,
         title: 'Finish sign-in',
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-              kMobile ? S.s4 : 0, S.s4, kMobile ? S.s4 : 0, S.s8),
+          padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s8),
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -537,11 +538,36 @@ class AccountsScreenState extends State<AccountsScreen> {
           if ((_accounts[p] ?? const <Account>[]).isNotEmpty) p
       ];
 
+  Widget _apiKeysGroup() => SettingsGroup(children: [
+        SettingsRow(
+          key: const ValueKey('accounts-api-keys'),
+          label: 'API keys',
+          sub: 'Manage Jev and Gemini keys for this machine.',
+          icon: 'key-round',
+          chevron: true,
+          onTap: SettingsChromeScope.breadcrumbOf(context) != null
+              ? () => setState(() => _showApiKeys = true)
+              : () => openClassifierApiKeys(context, widget.client),
+        ),
+      ]);
+
+  Widget _mobileAccountStatus(Widget status) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
+            child: _apiKeysGroup(),
+          ),
+          Expanded(child: status),
+        ],
+      );
+
   List<Widget> _groups() => [
         // Hosts without their own header (onBack null) still need the action.
         // On the phone the host's header carries the plus.
         if (widget.onBack == null && !kMobile)
           Align(alignment: Alignment.centerRight, child: _addAccountButton()),
+        _apiKeysGroup(),
         for (final provider in _signedIn)
           SettingsGroup(
             header: _title(provider),
@@ -716,6 +742,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         actions: [_addAccountButton()],
       ),
       SizedBox(height: S.s8),
+      _apiKeysGroup(),
       for (final provider in _signedIn)
         SettingsGroup(
           header: _title(provider),
@@ -1169,6 +1196,14 @@ class AccountsScreenState extends State<AccountsScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (!kMobile) {
+      if (_showApiKeys) {
+        return SettingsNestedPage(
+          parent: 'Accounts',
+          title: 'API keys',
+          onBack: () => setState(() => _showApiKeys = false),
+          children: [ClassifierSettings(client: widget.client)],
+        );
+      }
       if (_loading && _accounts.isEmpty) {
         body = SettingsColumn(children: [
           SettingsHeader(
@@ -1176,7 +1211,9 @@ class AccountsScreenState extends State<AccountsScreen> {
             subtitle: 'Signed-in providers and their usage limits.',
           ),
           SizedBox(height: S.s8),
-          SettingsGroup(children: [SettingsRow(label: 'Loading accounts…')]),
+          _apiKeysGroup(),
+          const SettingsGroup(
+              children: [SettingsRow(label: 'Loading accounts…')]),
         ]);
       } else if (_error != null && _accounts.isEmpty) {
         body = SettingsColumn(children: [
@@ -1185,6 +1222,7 @@ class AccountsScreenState extends State<AccountsScreen> {
             subtitle: 'Signed-in providers and their usage limits.',
           ),
           SizedBox(height: S.s8),
+          _apiKeysGroup(),
           SettingsGroup(children: [
             SettingsRow(
               label: "Couldn't load accounts",
@@ -1199,14 +1237,14 @@ class AccountsScreenState extends State<AccountsScreen> {
         body = _desktop();
       }
     } else if (_loading) {
-      body = const ListSkeleton();
+      body = _mobileAccountStatus(const ListSkeleton());
     } else if (_error != null && _accounts.isEmpty) {
-      body = EmptyState(
+      body = _mobileAccountStatus(EmptyState(
         icon: 'alert-triangle',
         title: "Couldn't load accounts",
         body: '$_error',
         action: Btn('Retry', small: true, onTap: _load),
-      );
+      ));
     } else {
       body = ListView(
         padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s40),

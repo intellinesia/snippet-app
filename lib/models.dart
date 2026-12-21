@@ -1323,30 +1323,54 @@ class AgentLastMessage {
       {required this.text,
       required this.fromUser,
       this.at,
-      this.unread = false});
+      this.unread = false,
+      this.reaction,
+      this.reactedTo = '',
+      this.voice = false});
 
   final String text;
   final bool fromUser;
   final DateTime? at;
+
+  /// The emoji or reaction name when the newest message is a reaction.
+  final String? reaction;
+
+  /// The text of the message a [reaction] was on, when known.
+  final String reactedTo;
+
+  /// The newest message is a voice note; its transcript is not a preview.
+  final bool voice;
 
   /// The user has not read the newest messages in this direct thread.
   final bool unread;
 
   static AgentLastMessage? tryParse(Object? j) {
     if (j is! Map) return null;
-    // Reactions arrive as messages with an empty body; they are chips on the
-    // target, never a roster preview.
-    if ('${j['reaction'] ?? ''}'.isNotEmpty || j['kind'] == 'reaction') {
-      return null;
+    final at = DateTime.tryParse('${j['at'] ?? ''}');
+    final fromUser = j['from'] == 'user';
+    // A reaction previews as what it is: who reacted with what.
+    final reaction = '${j['reaction'] ?? ''}'.trim();
+    if (reaction.isNotEmpty || j['kind'] == 'reaction') {
+      final name = reaction.isNotEmpty ? reaction : '${j['text'] ?? ''}'.trim();
+      if (name.isEmpty) return null;
+      return AgentLastMessage(
+        text: '',
+        fromUser: fromUser,
+        at: at,
+        reaction: name,
+        reactedTo: '${j['reacted_to'] ?? ''}'.trim(),
+      );
     }
-    final text = describeAttachments('${j['text'] ?? ''}',
-            field: j['attachments'])
-        .trim();
+    final raw = '${j['text'] ?? ''}';
+    final text = describeAttachments(raw, field: j['attachments']).trim();
     if (text.isEmpty) return null;
     return AgentLastMessage(
       text: text,
-      fromUser: j['from'] == 'user',
-      at: DateTime.tryParse('${j['at'] ?? ''}'),
+      fromUser: fromUser,
+      at: at,
+      voice: j['voice'] == true ||
+          raw.contains('[Audio transcri') ||
+          text.startsWith('Voice note'),
     );
   }
 }
@@ -1515,6 +1539,9 @@ class CoordinationAgent {
                 'text': m.text,
                 'from': m.fromUser ? 'user' : 'agent',
                 'at': m.at?.toUtc().toIso8601String(),
+                if (m.reaction != null) 'reaction': m.reaction,
+                if (m.reactedTo.isNotEmpty) 'reacted_to': m.reactedTo,
+                if (m.voice) 'voice': true,
               },
       });
 
@@ -1987,8 +2014,12 @@ DateTime? _deliveryTime(Object? value) =>
 class DirectThreadPage {
   final List<CoordinationEvent> events;
   final Map<String, MessageDelivery> deliveries;
+  final bool readThroughSupported;
 
-  const DirectThreadPage({required this.events, this.deliveries = const {}});
+  const DirectThreadPage({
+    required this.events, this.deliveries = const {},
+    this.readThroughSupported = false,
+  });
 
   factory DirectThreadPage.fromJson(Map<String, dynamic> j) {
     final deliveries = <String, MessageDelivery>{};
@@ -2008,6 +2039,7 @@ class DirectThreadPage {
           .map((e) => CoordinationEvent.fromJson(e as Map<String, dynamic>))
           .toList(),
       deliveries: deliveries,
+      readThroughSupported: j['read_through_supported'] == true,
     );
   }
 }
@@ -2712,6 +2744,9 @@ class AmbientSettings {
   final bool conversationOpen;
   final String effectiveMode;
   final bool watcherChatContext;
+
+  /// Null when the daemon predates explicit per-Voice Jev consent.
+  final bool? watcherJevEnabled;
   final String watcher;
   final bool watcherKeySet;
   final int conversationTimeoutSecs;
@@ -2742,6 +2777,7 @@ class AmbientSettings {
       this.conversationOpen = false,
       this.effectiveMode = '',
       this.watcherChatContext = false,
+      this.watcherJevEnabled,
       this.watcher = 'classifier',
       this.watcherKeySet = false,
       this.conversationTimeoutSecs = 90,
@@ -2775,6 +2811,7 @@ class AmbientSettings {
       conversationOpen: next == 'active' ? conversationOpen : false,
       effectiveMode: next,
       watcherChatContext: watcherChatContext,
+      watcherJevEnabled: watcherJevEnabled,
       watcher: watcher,
       watcherKeySet: watcherKeySet,
       conversationTimeoutSecs: conversationTimeoutSecs,
@@ -2804,6 +2841,7 @@ class AmbientSettings {
         conversationOpen = j['conversation'] != null,
         effectiveMode = j['effective_mode'] as String? ?? '',
         watcherChatContext = j['watcher_chat_context'] == true,
+        watcherJevEnabled = j['watcher_jev_enabled'] as bool?,
         watcher = (j['watcher'] as String? ?? 'classifier') == 'jev'
             ? 'classifier'
             : (j['watcher'] as String? ?? 'classifier'),

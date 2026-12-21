@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,7 @@ import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart' show MarkdownBody;
 
 class _RichFakeClient extends DaemonClient {
@@ -34,9 +36,13 @@ class _RichFakeClient extends DaemonClient {
         String groupId,
         String body,
         String? inReplyTo,
+        String? idempotencyKey,
         List<MessageAttachment> attachments
       })> groupPosts = [];
+  final _committedGroupSends = <String, CoordinationEvent>{};
+  bool loseNextGroupResponse = false;
   final List<({String to, String body, String? replyTo})> directSent = [];
+  Future<void> Function()? beforeGroupPost;
   final List<({String? name, int length})> uploads = [];
   final _deviceEvents = DeviceEventHub.local();
 
@@ -70,6 +76,7 @@ class _RichFakeClient extends DaemonClient {
     List<String>? mentions,
     String? inReplyTo,
     String? reaction,
+    String? idempotencyKey,
     bool remove = false,
     List<MessageAttachment> attachments = const [],
   }) async {
@@ -77,15 +84,19 @@ class _RichFakeClient extends DaemonClient {
       groupId: id,
       body: body,
       inReplyTo: inReplyTo,
+      idempotencyKey: idempotencyKey,
       attachments: attachments
     ));
+    final prior = _committedGroupSends[idempotencyKey];
+    if (prior != null) return prior;
+    await beforeGroupPost?.call();
     final ev = CoordinationEvent.fromJson({
       'event_id': 'gp-${groupPosts.length}',
       'sequence': thread.length + 1,
       'event_type': 'group_message',
       'actor_kind': 'human',
       'actor_id': 'local',
-      'idempotency_key': 'kgp-${groupPosts.length}',
+      'idempotency_key': idempotencyKey ?? 'kgp-${groupPosts.length}',
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'payload': {
         'body': body,
@@ -93,6 +104,11 @@ class _RichFakeClient extends DaemonClient {
       },
     });
     thread.add(ev);
+    if (idempotencyKey != null) _committedGroupSends[idempotencyKey] = ev;
+    if (loseNextGroupResponse) {
+      loseNextGroupResponse = false;
+      throw TimeoutException('Response lost after commit');
+    }
     return ev;
   }
 
@@ -190,6 +206,7 @@ class _FakePickedFile extends PickedLocalFile {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    resetToastsForTest();
   });
 
   group('ChatChoices', () {
@@ -249,9 +266,13 @@ void main() {
         _event('e3', 3, 'human', '',
             actorId: 'local',
             extra: {'kind': 'reaction', 'reaction': '👍', 'reply_to': 'e2'}),
+        _event('clarify', 3, 'human', 'Which environment?',
+            extra: {'in_reply_to': 'e2'}),
         _event('e4', 4, 'human', '  Option B  ',
             actorId: 'local', extra: {'in_reply_to': 'e2'}),
       ];
+      expect(
+          chosenReplyFor(target, events.sublist(0, events.length - 1)), isNull);
       expect(chosenReplyFor(target, events), 'Option B');
     });
 
@@ -274,6 +295,8 @@ void main() {
         _event('e1', 1, 'agent', 'Ready to publish?', extra: {
           'choices': ['Publish now', 'Save draft'],
         }),
+        _event('clarify', 2, 'human', 'Which environment?',
+            actorId: 'local', extra: {'in_reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -352,6 +375,8 @@ void main() {
         _event('e1', 1, 'agent', 'Pick a tone:', actorId: 'growth', extra: {
           'choices': ['Direct', 'Warm'],
         }),
+        _event('clarify', 2, 'human', 'Who is the audience?',
+            actorId: 'local', extra: {'reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -382,6 +407,29 @@ void main() {
   });
 
   group('Draft blockquote copy card', () {
+    testWidgets('an ordinary chat quote is not a draft on either layout',
+        (tester) async {
+      try {
+        for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+          debugDefaultTargetPlatformOverride = platform;
+          await tester.pumpWidget(MaterialApp(
+              theme: buildAppTheme(),
+              home: Scaffold(
+                  body: ChatMessageBody(
+                      client: DaemonClient('https://daemon.invalid', 'test'),
+                      body: '> Error: build failed',
+                      mine: false))));
+          expect(find.textContaining('Error: build failed', findRichText: true),
+              findsWidgets);
+          expect(find.text('Draft message'), findsNothing);
+          expect(find.text('Post to group'), findsNothing);
+          expect(find.text('Use draft'), findsNothing);
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('renders card with Copy button, copies plain text and toasts',
         (tester) async {
       String? clipboardText;
@@ -408,10 +456,10 @@ void main() {
         ),
       ));
 
-      // v19 phone draft blocks use Copy + Post to group; desktop keeps Use draft.
+      // A labeled legacy draft still works without a structured flag.
       final action = find.text(kMobile ? 'Copy' : 'Use draft');
       expect(action, findsOneWidget);
-      if (kMobile) expect(find.text('Post to group'), findsOneWidget);
+      if (kMobile) expect(find.text('Use draft'), findsOneWidget);
       expect(find.textContaining('First line of the draft.'), findsOneWidget);
 
       await tester.tap(action);
@@ -470,6 +518,63 @@ void main() {
               findRichText: true),
           findsOneWidget);
     });
+  });
+
+  testWidgets('retrying a lost group send does not post the draft twice',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tester.view.physicalSize = const Size(900, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final group = GroupSummary.fromJson({
+      'id': 'g1',
+      'title': 'Launch',
+      'members': [
+        {'kind': 'agent', 'id': 'argon'},
+        {'kind': 'human', 'id': 'local'},
+      ],
+    });
+    final client = _RichFakeClient([])..loseNextGroupResponse = true;
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: GroupThreadScreen(client: client, group: group),
+    ));
+    await settle();
+    final editor = find.byType(EditableText);
+    const draft = 'Check the build';
+    await tester.enterText(editor, draft);
+    await tester.pump();
+    await tester.tap(find.byType(DeskActionButton));
+    await settle();
+
+    expect(client.thread, hasLength(1)); // The daemon committed the first send.
+    expect(tester.widget<EditableText>(editor).controller.text, draft);
+    final key = client.groupPosts.single.idempotencyKey;
+    expect(key, isNotNull);
+
+    await tester.tap(find.byType(DeskActionButton));
+    await settle();
+    expect(client.groupPosts, hasLength(2));
+    expect(client.groupPosts.last.idempotencyKey, key);
+    expect(client.thread, hasLength(1));
+
+    // Sending the same words again after a successful receipt is a new send.
+    await tester.enterText(editor, draft);
+    await tester.pump();
+    await tester.tap(find.byType(DeskActionButton));
+    await settle();
+    expect(client.groupPosts, hasLength(3));
+    expect(client.groupPosts.last.idempotencyKey, isNot(key));
+    expect(client.thread, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   group('Group composer attachments', () {
@@ -535,6 +640,125 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
+
+    for (final scenario in ['untouched', 'new attachment', 'edited then cleared']) {
+      testWidgets(
+        'failed group send handles a composer that is $scenario',
+        (tester) async {
+          debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+          addTearDown(() => debugDefaultTargetPlatformOverride = null);
+          tester.view.physicalSize = const Size(900, 700);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final tmp = Directory.systemTemp.createTempSync('group_failed_send_');
+          addTearDown(() => tmp.deleteSync(recursive: true));
+          final post = Completer<void>();
+          final client = _RichFakeClient([])
+            ..beforeGroupPost = () => post.future;
+          var picked = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(),
+              home: GroupThreadScreen(
+                client: client,
+                group: GroupSummary.fromJson({
+                  'id': 'failed-send',
+                  'title': 'Launch',
+                  'members': [
+                    {'kind': 'agent', 'id': 'argon'},
+                    {'kind': 'human', 'id': 'local'},
+                  ],
+                }),
+                pickFiles: () async {
+                  final prefix = picked++ == 0 ? 'first' : 'next';
+                  return [
+                    for (final name in ['$prefix-a.txt', '$prefix-b.txt'])
+                      _FakePickedFile(
+                        name: name,
+                        path: (File('${tmp.path}/$name')
+                              ..writeAsStringSync(name))
+                            .path,
+                        bytes: Uint8List.fromList(name.codeUnits),
+                      ),
+                  ];
+                },
+              ),
+            ),
+          );
+          Future<void> frames() async {
+            for (var i = 0; i < 8; i++) {
+              await tester.pump(const Duration(milliseconds: 60));
+            }
+          }
+
+          final input = find.byType(TextField);
+          final send = find.byType(DeskActionButton);
+          await frames();
+          await tester.enterText(input, 'first draft');
+          await tester.tap(find.byTooltip('Attach'));
+          await frames();
+          await tester.tap(send);
+          await frames();
+          expect(client.groupPosts, hasLength(1));
+          final firstPost = client.groupPosts.single;
+          expect(firstPost.attachments.map((a) => a.path), [
+            '/tmp/uploads/first-a.txt',
+            '/tmp/uploads/first-b.txt',
+          ]);
+
+          if (scenario == 'edited then cleared') {
+            await tester.enterText(input, 'different text');
+            await tester.enterText(input, '');
+          }
+          if (scenario == 'new attachment') {
+            await tester.enterText(input, 'next draft');
+            await tester.tap(find.byTooltip('Attach'));
+            await frames();
+            expect(find.byType(ComposerAttachmentTile), findsNWidgets(2));
+          }
+          post.completeError(TimeoutException('response lost'));
+          await frames();
+
+          expect(
+            tester.widget<TextField>(input).controller!.text,
+            switch (scenario) {
+              'new attachment' => 'next draft',
+              'untouched' => 'first draft',
+              _ => '',
+            },
+          );
+          expect(find.byType(ComposerAttachmentTile),
+              scenario == 'edited then cleared' ? findsNothing : findsNWidgets(2));
+          if (scenario != 'edited then cleared') {
+            final oldDraft = scenario == 'untouched';
+            final prefix = oldDraft ? 'first' : 'next';
+            final absent = oldDraft ? 'next' : 'first';
+            for (final suffix in ['a', 'b']) {
+              expect(find.text('$prefix-$suffix.txt'), findsOneWidget);
+              expect(find.text('$absent-$suffix.txt'), findsNothing);
+            }
+            client.beforeGroupPost = null;
+            await tester.tap(send);
+            await frames();
+            expect(client.groupPosts, hasLength(2));
+            final retried = client.groupPosts.last;
+            expect(retried.body, '$prefix draft');
+            expect(retried.attachments.map((a) => a.path), [
+              '/tmp/uploads/$prefix-a.txt',
+              '/tmp/uploads/$prefix-b.txt',
+            ]);
+            if (oldDraft) {
+              expect(retried.idempotencyKey, firstPost.idempotencyKey);
+            } else {
+              expect(retried.idempotencyKey, isNot(firstPost.idempotencyKey));
+            }
+          }
+          await tester.pumpWidget(const SizedBox());
+          debugDefaultTargetPlatformOverride = null;
+        },
+      );
+    }
 
     testWidgets('picked image posts an image attachment', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -798,7 +1022,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('You: Can someone check CI?'), findsOneWidget);
-      expect(find.text('Original message deleted'), findsOneWidget);
+      expect(find.text('Original message unavailable'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
       await tester.pumpWidget(const SizedBox());

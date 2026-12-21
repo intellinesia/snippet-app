@@ -1840,7 +1840,8 @@ final RegExp _audioUnavailableRe = RegExp(
 class AudioTranscriptItem {
   final String text;
   final bool unavailable;
-  const AudioTranscriptItem(this.text, {this.unavailable = false});
+  final String? sourcePath;
+  const AudioTranscriptItem(this.text, {this.unavailable = false, this.sourcePath});
 }
 
 /// Extract the daemon's audio transcript block(s) without exposing its internal
@@ -1852,7 +1853,9 @@ List<AudioTranscriptItem> audioTranscriptItems(String raw) {
     final start = headers[i].end;
     final end = i + 1 < headers.length ? headers[i + 1].start : raw.length;
     final text = raw.substring(start, end).trim();
-    if (text.isNotEmpty) items.add(AudioTranscriptItem(text));
+    if (text.isNotEmpty) {
+      items.add(AudioTranscriptItem(text, sourcePath: headers[i].group(1)?.trim()));
+    }
   }
   for (final match in _audioUnavailableRe.allMatches(raw)) {
     final error = match.group(1)?.trim() ?? 'unknown error';
@@ -2186,7 +2189,7 @@ void _messageActions(BuildContext context, String text) {
           maxWidth: 620,
           maxHeight: 640,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s4),
+            padding: EdgeInsets.zero,
             child: SelectionArea(
               child: MarkdownBody(
                 data: unwrapCodedLinks(text),

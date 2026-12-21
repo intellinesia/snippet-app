@@ -8,13 +8,12 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       _pickFiles();
       return;
     }
-    final pick = await showAttachMenu(context,
-        anchor: anchor ?? context,
-        extra: const [
-          AnchoredMenuItem(value: 'voice', label: 'Voice', icon: 'audio-lines'),
-          AnchoredMenuItem(value: 'canvas', label: 'Canvas', icon: 'columns-3'),
-          AnchoredMenuItem(value: 'schedule', label: 'Schedule', icon: 'clock'),
-        ]);
+    final pick =
+        await showAttachMenu(context, anchor: anchor ?? context, extra: const [
+      AnchoredMenuItem(value: 'voice', label: 'Voice', icon: 'audio-lines'),
+      AnchoredMenuItem(value: 'canvas', label: 'Canvas', icon: 'columns-3'),
+      AnchoredMenuItem(value: 'schedule', label: 'Schedule', icon: 'clock'),
+    ]);
     if (!mounted) return;
     switch (pick) {
       case 'photos':
@@ -64,8 +63,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
             maxLines: 1,
           )..layout())
               .width;
-      final stacked = entries.any((e) =>
-          widest(e.$2) > tileW - MkSheetTile.inlineChrome);
+      final stacked =
+          entries.any((e) => widest(e.$2) > tileW - MkSheetTile.inlineChrome);
       return MkTileGrid(tiles: [
         for (var i = 0; i < entries.length; i++)
           MkSheetTile(
@@ -79,17 +78,12 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     });
   }
 
-  Future<void> _attachVoiceTake(Uint8List bytes, String name) =>
-      _ingest([(name: name, localPath: null, readBytes: () async => bytes)]);
-
-  Future<void> _pickDesktopPhoto() async {
-    final path = await pickLocalImage();
-    if (path == null) return;
-    final name = path.split('/').last.split('\\').last;
-    await _ingest([
-      (name: name, localPath: path, readBytes: () => File(path).readAsBytes())
-    ]);
+  Future<void> _attachVoiceTake(Uint8List bytes, String name) async {
+    await _ingest([(name: name, localPath: null, readBytes: () async => bytes)],
+        voiceNote: true);
   }
+
+  Future<void> _pickDesktopPhoto() => _pickFiles(imagesOnly: true);
 
   Future<void> _newCanvasFromComposer() async {
     final draft = _input.text.trim();
@@ -131,14 +125,15 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         isAudio: isAudioAttachmentPath(name))
       ..remotePath = picked.startsWith('/') ? picked : '$ws/$picked'
       ..uploading = false;
-    _makeRoomForOne(many: false);
+    final current = _attachments.where((x) => x.pastedText == null).length;
+    if (attachmentSlots(current, 1, _toast) == 0) return;
     _setState(() => _attachments.add(a));
   }
 
-  Future<void> _pickFiles() async {
+  Future<void> _pickFiles({bool imagesOnly = false}) async {
     List<PickedLocalFile> files;
     try {
-      files = await pickLocalFiles();
+      files = await pickLocalFiles(imagesOnly: imagesOnly);
     } catch (e) {
       _toast('$e');
       return;
@@ -224,25 +219,13 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       );
 
   Future<void> _pickPhotos() async {
-    final x = await ImagePicker().pickImage(
-        source: ImageSource.gallery, imageQuality: 85, maxWidth: 2200);
-    if (x == null) return;
-    await _ingest(
-        [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
-  }
-
-  /// One file per message: a new pick replaces the current one.
-  void _makeRoomForOne({required bool many}) {
-    final replacing = _attachments.any((a) => a.pastedText == null);
-    if (replacing) {
-      _attachmentGeneration++;
-      _setState(() => _attachments.removeWhere((a) => a.pastedText == null));
-    }
-    if (replacing || many) {
-      _toast(replacing
-          ? 'One attachment per message; replaced it'
-          : 'One attachment per message; kept the first');
-    }
+    final photos =
+        await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
+    if (photos.isEmpty) return;
+    await _ingest([
+      for (final x in photos)
+        (name: x.name, localPath: x.path, readBytes: x.readAsBytes),
+    ]);
   }
 
   Future<void> _pickCamera() async {
@@ -253,57 +236,80 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
-  // Create the attachment chip for the first picked item and upload it.
-  Future<void> _ingest(
+  // Create attachment chips for the picked items and upload them in order.
+  Future<List<_Attachment>> _ingest(
       List<
               ({
                 String name,
                 String? localPath,
                 Future<Uint8List> Function() readBytes
               })>
-          picked) async {
-    if (picked.isEmpty) return;
-    _makeRoomForOne(many: picked.length > 1);
-    picked = picked.take(1).toList();
-    final entries = picked
+          picked,
+      {bool voiceNote = false,
+      Set<String> voicePaths = const {}}) async {
+    if (picked.isEmpty) return const [];
+    final current = _attachments.where((a) => a.pastedText == null).length;
+    // confirmTake restores the recording on failure instead of discarding it.
+    if (voiceNote && current >= maxMessageAttachments) {
+      throw StateError('Remove an attachment to add this recording.');
+    }
+    final count = attachmentSlots(current, picked.length, _toast);
+    final accepted = picked.take(count).toList();
+    final entries = accepted
         .map((p) => _Attachment(
             name: p.name,
             isImage: _isImageName(p.name),
             isAudio: isAudioAttachmentPath(p.name),
+            voiceNote: voiceNote || voicePaths.contains(p.localPath),
             localPath: p.localPath))
         .toList();
-    if (entries.isEmpty) return;
+    if (entries.isEmpty) return const [];
     _setState(() => _attachments.addAll(entries));
+    // The whole batch belongs to the session it was picked in, even when the
+    // widget is reused for another session before every queued upload starts.
+    final draftKey = _draftKey;
+    final generation = _attachmentGeneration;
     for (var i = 0; i < entries.length; i++) {
-      await _upload(entries[i], picked[i].readBytes);
+      await _upload(entries[i], accepted[i].readBytes,
+          draftKey: draftKey, generation: generation);
     }
+    return entries;
   }
 
   /// Uploads one chip; a failure keeps the chip with a Retry instead of
   /// dropping what the user picked.
-  Future<void> _upload(
-      _Attachment a, Future<Uint8List> Function() readBytes) async {
-    final generation = _attachmentGeneration;
-    final draftKey = _draftKey;
+  Future<void> _upload(_Attachment a, Future<Uint8List> Function() readBytes,
+      {String? draftKey, int? generation}) async {
+    final boundDraftKey = draftKey ?? _draftKey;
+    final boundGeneration = generation ?? _attachmentGeneration;
     try {
+      if (a.removed) return;
       final bytes = await readBytes();
+      if (a.removed) return;
       // A voice take reuses the upload begun when recording stopped.
       final path = await _voice.uploadTake(bytes, a.name);
-      if (!mounted || generation != _attachmentGeneration) {
+      if (a.removed) return;
+      if (!mounted || boundGeneration != _attachmentGeneration) {
         // The composer moved on mid-upload: the file still belongs to the
         // session it was attached in, as part of that session's draft.
         a.remotePath = path;
         a.uploading = false;
-        Drafts.instance.addAttachment(draftKey, a.toDraft());
+        Drafts.instance.addAttachment(boundDraftKey, a.toDraft());
         return;
       }
+      if (!_attachments.contains(a)) return;
       _setState(() {
         a.remotePath = path;
         a.uploading = false;
         a.retry = null;
       });
     } catch (e) {
-      if (!mounted || !_attachments.contains(a)) return;
+      if (a.removed ||
+          !mounted ||
+          boundGeneration != _attachmentGeneration ||
+          !_attachments.contains(a)) {
+        return;
+      }
       _setState(() {
         a.uploading = false;
         a.retry = () {
@@ -321,6 +327,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   Future<void> _consumeInboundShare(SharedInbound share) async {
     if (_consumedShare == share || share.isEmpty) return;
     _consumedShare = share;
+    final generation = _attachmentGeneration;
     // Drop it at the source immediately: mobile destroys non-active session
     // states, and a fresh state re-runs initState → consume → resend.
     widget.onShareConsumed?.call();
@@ -334,8 +341,9 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
           : '${existing.trim()}\n\n${share.text.trim()}';
       _input.selection = TextSelection.collapsed(offset: _input.text.length);
     }
+    var entries = const <_Attachment>[];
     if (share.paths.isNotEmpty) {
-      await _ingest([
+      entries = await _ingest([
         for (var i = 0; i < share.paths.length; i++)
           (
             name: i < share.names.length && share.names[i].isNotEmpty
@@ -344,13 +352,21 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
             localPath: share.paths[i],
             readBytes: () => File(share.paths[i]).readAsBytes(),
           ),
-      ]);
+      ], voicePaths: share.recordedPaths);
     }
     if (share.send) {
       for (var i = 0; i < 50 && mounted && _channel == null; i++) {
         await Future.delayed(const Duration(milliseconds: 200));
       }
-      if (mounted) await _sendMessage();
+      // An automatic send must carry every shared file. If one overflowed,
+      // was removed, or failed, leave the draft for review instead of sending
+      // a deceptively partial message.
+      final complete = entries.length == share.paths.length &&
+          entries
+              .every((a) => _attachments.contains(a) && a.remotePath != null);
+      if (mounted && generation == _attachmentGeneration && complete) {
+        await _sendMessage();
+      }
     }
   }
 }

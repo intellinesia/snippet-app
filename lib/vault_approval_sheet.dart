@@ -198,6 +198,7 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
     final busy = _phase != _Phase.waiting;
     final lane = _a.lane;
     final tool = _tool;
+    final reason = (widget.payload['attention'] as Map?)?['reason'];
     final details = [
       if (lane != null) ('Lane', lane),
       if (tool.isNotEmpty) ('Tool', tool),
@@ -230,6 +231,10 @@ class _VaultApprovalSheetState extends State<VaultApprovalSheet> {
                 ),
                 const SizedBox(height: 16),
                 _SecretList(names: _a.secrets),
+                if (reason is String && reason.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(reason.trim(), style: sans(14, height: 1.45, color: AppColors.fg1)),
+                ],
                 if (details.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   for (final (label, value) in details)

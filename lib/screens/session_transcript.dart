@@ -59,7 +59,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case SpeakItem(:final text, :final expecting):
         return SpeakCard(text: text, expecting: expecting);
       case SharedArtifactItem a:
-        return SharedArtifactLine(
+        return PhoneBubbleWidth(
+            child: SharedArtifactLine(
           client: widget.client,
           session: a.session.isEmpty ? widget.sessionId : a.session,
           id: a.id,
@@ -68,7 +69,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           kind: a.kind,
           url: a.url,
           to: a.to,
-        );
+        ));
       case ToolRunItem run:
         return _toolRun(run);
       case EnvelopeItem(:final kind, :final parsed):
@@ -196,7 +197,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Builder(
           builder: (ctx) => latest && kMobile
               ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: TranscriptStateCard(
                     // Stopped: the square glyph, amber because it needs you.
                     glyph: 'stop',
@@ -294,14 +295,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case NoticeItem n:
         return NoteLine(n.text, icon: n.icon, error: n.error, label: n.label);
       case SystemLineItem s when kMobile && s.step == 'runtime_reseeded':
-        // Variant C: a resume is a session state, so it joins the card family.
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: TranscriptStateCard(
-            glyph: 'play',
-            title: 'Resumed in a fresh conversation',
-            detail: s.reasoning,
-          ),
+        // A resume asks nothing of you: one quiet line, the why a tap away.
+        return TranscriptStateLine(
+          glyph: 'play',
+          title: 'Resumed in a fresh conversation',
+          detail: s.reasoning,
         );
       case SystemLineItem s:
         return SystemRow(
@@ -315,35 +313,39 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       case PresentedFilesItem(:final files):
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),
-          child: PresentedFiles(
-            client: widget.client,
-            files: files,
-            onOpenFileTab: widget.onOpenFileTab,
+          child: PhoneBubbleWidth(
+            child: PresentedFiles(
+              client: widget.client,
+              files: files,
+              onOpenFileTab: widget.onOpenFileTab,
+            ),
           ),
         );
       case ArtifactItem a:
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),
-          child: a.newest && artifactShowsInline(a.kind, a.display)
-              ? ArtifactInline(
-                  key: ValueKey('artifact-inline-${a.id}-${a.version}'),
-                  client: widget.client,
-                  session: widget.sessionId,
-                  id: a.id,
-                  version: a.version,
-                  title: a.title,
-                  kind: a.kind,
-                  caption: a.caption,
-                )
-              : ArtifactRow(
-                  client: widget.client,
-                  session: widget.sessionId,
-                  id: a.id,
-                  version: a.version,
-                  title: a.title,
-                  kind: a.kind,
-                  caption: a.caption,
-                ),
+          child: PhoneBubbleWidth(
+            child: a.newest && artifactShowsInline(a.kind, a.display)
+                ? ArtifactInline(
+                    key: ValueKey('artifact-inline-${a.id}-${a.version}'),
+                    client: widget.client,
+                    session: widget.sessionId,
+                    id: a.id,
+                    version: a.version,
+                    title: a.title,
+                    kind: a.kind,
+                    caption: a.caption,
+                  )
+                : ArtifactRow(
+                    client: widget.client,
+                    session: widget.sessionId,
+                    id: a.id,
+                    version: a.version,
+                    title: a.title,
+                    kind: a.kind,
+                    caption: a.caption,
+                  ),
+          ),
         );
       case QuestionRecordItem(:final event, :final answer):
         return _QuestionRecord(event, answer: answer);
@@ -630,7 +632,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         maxHeight: 600,
         child: Column(children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
+            padding: EdgeInsets.only(bottom: S.s12),
             child: Text(
               'Creates a new session with history up to the point you pick. '
               'This chat is left unchanged. Workspace files are shared.',

@@ -6,6 +6,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../crew_status.dart';
 import '../markdown_preview.dart';
+import '../message_reactions.dart' show messageReactionEmoji;
 import '../models.dart';
 import '../pins.dart';
 import '../platform.dart';
@@ -74,12 +75,25 @@ String cleanAgentStatusText(String text,
 /// The newest direct-thread message as a one-line preview, empty when there
 /// is no useful message to show. User messages keep their "You:" direction.
 String agentMessagePreview(CoordinationAgent agent,
+        {Map<String, String> groupTitles = const {}}) =>
+    lastMessagePreviewText(agent.lastMessage, groupTitles: groupTitles);
+
+/// One line for a newest message: a voice note says only that, and a
+/// reaction says who reacted with what ("You reacted 👍 to "okkk"").
+String lastMessagePreviewText(AgentLastMessage? last,
     {Map<String, String> groupTitles = const {}}) {
-  final last = agent.lastMessage;
   // Restart notices are the harness talking, not the agent.
   if (last == null || last.text.trim().startsWith('Snippet restarted')) {
     return '';
   }
+  final reaction = last.reaction;
+  if (reaction != null) {
+    final who = last.fromUser ? 'You reacted' : 'Reacted';
+    final on = cleanAgentStatusText(last.reactedTo, groupTitles: groupTitles);
+    final emoji = messageReactionEmoji(reaction);
+    return on.isEmpty ? '$who $emoji' : '$who $emoji to “$on”';
+  }
+  if (last.voice) return last.fromUser ? 'You: Voice note' : 'Voice note';
   final text = cleanAgentStatusText(last.text, groupTitles: groupTitles);
   return last.fromUser && text.isNotEmpty ? 'You: $text' : text;
 }
@@ -419,12 +433,6 @@ class _AgentCardState extends State<AgentCard> {
       final crew = widget.crew;
       final group = widget.group ?? agentGroupFor(agent, presence: presence);
       final status = _phoneLine(agent, crew, presence);
-      final lead = crew?.lead;
-      final time =
-          crew != null && crew.state != CrewState.standingBy && lead != null
-              ? agentRowTime(
-                  DateTime.fromMillisecondsSinceEpoch(lead.lastActive * 1000))
-              : agentRowTime(agent.lastMessage?.at);
       final needs = group == AgentGroup.needsYou;
       final busy = group == AgentGroup.working;
       final characterState = !agent.available
@@ -492,8 +500,6 @@ class _AgentCardState extends State<AgentCard> {
                       child: Text.rich(markdownPreviewSpan(sub, subStyle),
                           maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
-                    if (time.isNotEmpty && !busy)
-                      Text(', $time', maxLines: 1, style: subStyle),
                   ]),
                 ],
               ),
@@ -515,14 +521,6 @@ class _AgentCardState extends State<AgentCard> {
     final needs =
         kMobile && (group == AgentGroup.needsYou || agent.needsYouCount > 0);
     final crew = widget.crew;
-    final lead = crew?.lead;
-    final at = kMobile &&
-            crew != null &&
-            crew.state != CrewState.standingBy &&
-            lead != null
-        ? DateTime.fromMillisecondsSinceEpoch(lead.lastActive * 1000)
-        : last?.at;
-    final time = kMobile ? agentRowTime(at) : agentRowAgo(at);
     // Desktop previews the thread's last message, never a presence detail.
     // Desktop marks a direct ask with an amber dot and shows the ask itself,
     // so it is visible without a Home page.
@@ -557,8 +555,6 @@ class _AgentCardState extends State<AgentCard> {
       working: running,
       name: name,
       pinned: _isPinned,
-      time: time,
-      timeDetail: kMobile ? agentRowClock(at) : '',
       preview: line2,
       needs: needs,
       statusKind: statusKind,

@@ -373,8 +373,24 @@ class _ArtifactRowState extends State<ArtifactRow> {
     });
   }
 
+  /// Every file card in a chat is the same width on desktop: as wide as
+  /// its name needs, up to this, whichever chat it sits in.
+  static const double deskMaxWidth = 440;
+
   @override
   Widget build(BuildContext context) {
+    final card = _card(context);
+    if (kMobile) return card;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: deskMaxWidth),
+        child: card,
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context) {
     final f = _preview;
     if (f == null) return _compact(context);
     final isImage = widget.kind == 'image';

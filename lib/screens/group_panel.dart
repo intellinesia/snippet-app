@@ -122,7 +122,7 @@ class GroupPanelHero extends StatelessWidget {
     }
     return SizedBox.square(
       dimension: 40,
-      child: AgentMochi(ids.first, size: 40),
+      child: bareOnPhone(AgentMochi(ids.first, size: 40)),
     );
   }
 

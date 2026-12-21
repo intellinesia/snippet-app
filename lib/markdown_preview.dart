@@ -19,6 +19,8 @@ final _attach =
 final _attachCut = RegExp(r'\[attached (image|file)\b[^\]]*$');
 final _transcript = RegExp(r'\[Audio transcript for [^\]\r\n]+\]\r?\n?');
 final _noTranscript = RegExp(r'\[Audio transcription unavailable:[^\]]*\]');
+// A transcript marker cut off by a preview limit: `[Audio transcript for /ho`.
+final _transcriptCut = RegExp(r'\[Audio transcri[^\]]*$');
 final _audioExt = RegExp(r'\.(m4a|mp3|wav|ogg|oga|opus|aac|flac|amr|3gp)$',
     caseSensitive: false);
 
@@ -37,13 +39,14 @@ String describeAttachments(String raw,
     return raw;
   }
   final items = listed.isNotEmpty ? listed : parseAttachmentMarkers(raw);
-  bool voiceNote(MessageAttachment a) =>
+  bool audio(MessageAttachment a) =>
       a.isAudio || (!a.isImage && _audioExt.hasMatch(a.path));
   var images = items.where((a) => a.isImage).length;
-  var voice = items.where(voiceNote).length;
+  final voice = items.where((a) => a.voiceNote && audio(a)).length;
+  var filesWithAudio = items.where((a) => !a.voiceNote && audio(a)).length;
   final files = [
     for (final a in items)
-      if (!a.isImage && !voiceNote(a)) a.name,
+      if (!a.isImage && !audio(a)) a.name,
   ];
   // A marker cut off by a preview limit; the field already lists it.
   final cut = listed.isEmpty ? _attachCut.firstMatch(raw) : null;
@@ -54,16 +57,21 @@ String describeAttachments(String raw,
       files.add('');
     }
   }
-  final hasTranscript = _transcript.hasMatch(raw);
-  if (voice == 0 && (hasTranscript || _noTranscript.hasMatch(raw))) voice = 1;
+  final hasTranscript =
+      _transcript.hasMatch(raw) || _transcriptCut.hasMatch(raw);
+  if (voice + filesWithAudio == 0 && (hasTranscript || _noTranscript.hasMatch(raw))) {
+    filesWithAudio = 1;
+  }
   final text = raw
       .replaceAll(_attach, '')
       .replaceAll(_attachCut, '')
       .replaceAll(_transcript, '')
+      .replaceAll(_transcriptCut, '')
       .replaceAll(_noTranscript, '')
       .trim();
   final parts = [
     if (voice > 0) _count(voice, 'Voice note', 'voice notes'),
+    if (filesWithAudio > 0) _count(filesWithAudio, 'Audio', 'audio files'),
     if (images > 0) _count(images, 'Photo', 'photos'),
     if (files.length == 1) 'File ${files.first}'.trim(),
     if (files.length > 1) '${files.length} files',

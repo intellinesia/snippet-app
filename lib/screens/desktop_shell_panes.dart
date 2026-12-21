@@ -1388,10 +1388,11 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (need > 0)
           Tooltip(
-            message: 'Open needs you',
-            child: InkWell(
+            message: 'What needs you',
+            child: Builder(
+              builder: (anchor) => InkWell(
               key: const ValueKey('footer-needs-you'),
-              onTap: _openNeedsYou,
+              onTap: () => _showNeedsYou(anchor),
               borderRadius: BorderRadius.circular(R.of(6)),
               child: Container(
                 height: 26,
@@ -1408,6 +1409,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                       style: sans(11.5, color: AppColors.fg2, tabular: true)),
                 ]),
               ),
+            ),
             ),
           ),
         // The host only shows when it needs action; settings sits at the left.

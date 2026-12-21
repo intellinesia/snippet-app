@@ -50,7 +50,7 @@ DeskActionButton _action(WidgetTester tester) =>
     tester.widget<DeskActionButton>(find.byType(DeskActionButton));
 
 void main() {
-  testWidgets('desktop composer swaps mic, send and stop in one action slot',
+  testWidgets('desktop composer keeps send and stop in one action slot',
       (tester) async {
     tester.view.physicalSize = const Size(1100, 700);
     tester.view.devicePixelRatio = 1;
@@ -61,11 +61,14 @@ void main() {
     addTearDown(voice.dispose);
 
     await _pumpComposer(tester, input: input, voice: voice);
-    expect(_action(tester).icon, 'mic');
+    // Empty: a grey send arrow that does nothing yet.
+    expect(_action(tester).icon, 'arrow-up');
+    expect(_action(tester).onTap, isNull);
 
     await tester.enterText(find.byType(TextField), 'hello');
     await tester.pump();
     expect(_action(tester).icon, 'arrow-up');
+    expect(_action(tester).onTap, isNotNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     input.clear();

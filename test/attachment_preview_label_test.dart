@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/markdown_preview.dart';
 
 void main() {
-  const voice = '[attached file — read it at this exact path: /tmp/u/a.m4a]\n\n'
+  const voice = '[attached file — recorded voice note: /tmp/u/a.m4a]\n\n'
       '[Audio transcript for /tmp/u/a.m4a]\nplacement issue of the pin';
 
   test('voice notes, photos and files read as labels', () {
@@ -23,7 +23,7 @@ void main() {
     expect(
         flattenMarkdown('[attached file: /tmp/u/v.m4a]\n\n'
             '[Audio transcript for /tmp/u/v.m4a]\nkeep the context'),
-        'Voice note · keep the context');
+        'Audio · keep the context');
   });
 
   test('a marker cut off by truncation still reads as a label', () {

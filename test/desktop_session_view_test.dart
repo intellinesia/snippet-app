@@ -11,6 +11,8 @@ import 'package:snippet/chat/activity_dock.dart';
 import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/composer/chat_composer.dart';
+import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart';
@@ -468,5 +470,36 @@ void main() {
 
     expect(find.text('1.4s'), findsWidgets);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('session queues every restored attachment in order', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    const id = 'multi-draft';
+    Drafts.instance.save(
+      Drafts.keyFor('http://127.0.0.1:9090', id),
+      Draft(attachments: [
+        for (var i = 1; i <= 8; i++)
+          DraftAttachment(name: '$i.txt', remotePath: '/u/$i.txt'),
+      ]),
+      now: true,
+    );
+    final socket = await _pumpSession(t,
+        platform: TargetPlatform.linux, sessionId: id);
+    socket.pushJson({
+      'wire': 'snapshot',
+      'session_id': id,
+      'status': 'running',
+      'events': [],
+    });
+    await t.pump();
+    await t.pump();
+    t.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
+    await t.pump();
+    final queued = socket.sent.map(jsonDecode).singleWhere(
+        (frame) => frame['kind'] == 'queue');
+    expect(queued['attachments'], [
+      for (var i = 1; i <= 8; i++) {'path': '/u/$i.txt'},
+    ]);
+    await _disposeSession(t);
   });
 }

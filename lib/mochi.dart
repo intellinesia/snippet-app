@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'agent_character.dart';
+import 'platform.dart';
+import 'theme.dart';
 
 export 'agent_character.dart';
 
@@ -75,21 +77,19 @@ double rowAvatarSize(double rowHeight, {double min = 14, double max = 44}) =>
     (rowHeight * 0.66).roundToDouble().clamp(min, max).toDouble();
 
 /// An agent's character, kept in step with the remembered picks.
-/// The round tile behind a character: its own hue, flipped in lightness so
-/// the character stands out. A bright character sits on a deep tile and a
-/// strong one on a soft tint of itself.
-Color tileForCharacterColor(Color c) {
+bool get _darkLook => AppColors.bg.computeLuminance() <= 0.18;
+
+/// The square tile behind a character: its own hue, dark and rich in a dark
+/// look and a soft tint in a light one. A dark character gets a lighter tile
+/// in a dark look, and a pale one a deeper tile in a light look, so the
+/// character always stands out.
+Color tileForCharacterColor(Color c, {bool? dark}) {
+  final d = dark ?? _darkLook;
   final hsl = HSLColor.fromColor(c);
-  if (c.computeLuminance() > 0.42) {
-    return hsl
-        .withSaturation((hsl.saturation * 0.55).clamp(0.0, 0.5))
-        .withLightness(0.27)
-        .toColor();
-  }
-  return hsl
-      .withSaturation((hsl.saturation * 0.8).clamp(0.0, 0.75))
-      .withLightness(0.86)
-      .toColor();
+  final lum = c.computeLuminance();
+  final sat = (hsl.saturation * (d ? 0.55 : 0.6)).clamp(0.18, 0.55);
+  final light = d ? (lum < 0.12 ? 0.42 : 0.22) : (lum > 0.6 ? 0.62 : 0.86);
+  return HSLColor.fromAHSL(1, hsl.hue, sat, light).toColor();
 }
 
 /// The tile's outline: a square with slightly rounded corners.
@@ -98,8 +98,14 @@ ShapeBorder agentTileBorder(double size, {BorderSide side = BorderSide.none}) =>
         side: side,
         borderRadius: BorderRadius.all(Radius.circular(size * 0.26)));
 
-/// The agent's tile colour; null until the roster loads.
+/// Phones show avatars bare, in a circle, as before tiles; desktop gives
+/// them their tile.
+Widget bareOnPhone(Widget mochi) => kMobile ? ClipOval(child: mochi) : mochi;
+
+/// The agent's tile colour on desktop; null on phones and until the roster
+/// loads.
 Color? agentTileFor(String agentId) {
+  if (kMobile) return null;
   final c = agentTintFor(agentId);
   return c == null ? null : tileForCharacterColor(c);
 }

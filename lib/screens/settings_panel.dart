@@ -680,7 +680,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           'Accounts',
           'users',
           SettingsPage.accounts,
-          'Used in order, with failover'
+          'Subscriptions and API keys'
         ),
         (
           'Models',

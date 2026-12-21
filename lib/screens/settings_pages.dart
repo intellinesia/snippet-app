@@ -162,8 +162,19 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     ['exa', 'search', 'internet', 'browse'],
   ),
   SettingsPage.accounts: (
-    'Signed-in subscriptions and rotation',
-    ['subscription', 'rotation', 'chatgpt', 'xai', 'claude'],
+    'Signed-in subscriptions and API keys for this machine',
+    [
+      'subscription',
+      'rotation',
+      'chatgpt',
+      'xai',
+      'claude',
+      'api keys',
+      'jev',
+      'typesafe',
+      'gemini',
+      'classifier',
+    ],
   ),
 };
 

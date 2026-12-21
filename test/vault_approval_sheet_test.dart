@@ -110,6 +110,15 @@ Future<List<VaultDecision?>> _openSheet(WidgetTester t, _Sent sent,
 }
 
 void main() {
+  testWidgets('Vault review explains a flagged request without answering it', (t) async {
+    final sent = _Sent(), payload = _vault();
+    const reason = 'The classifier flagged a possible risk. Review the request.';
+    (payload['attention'] as Map)['reason'] = reason;
+    await _openSheet(t,sent,payload:payload);
+    expect(find.text(reason),findsOneWidget);
+    expect(find.text('Allow once'),findsOneWidget);
+    expect(sent.actions,isEmpty);
+  });
   Future<void> grow(WidgetTester t) async {
     await t.tap(find.byKey(const ValueKey('heads-up-pill')));
     await t.pumpAndSettle();
