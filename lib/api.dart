@@ -23,8 +23,10 @@ import 'chat/attachment_model.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
+import 'voice_rooms/client.dart';
 export 'chat/attachment_model.dart';
 export 'reach_models.dart';
+export 'voice_rooms/client.dart';
 export 'chat/unsend.dart' show UnsendFailure, UnsendResult;
 export 'theme_models.dart';
 
@@ -188,6 +190,10 @@ class DaemonClient {
   int _recurringGeneration = 0;
 
   DaemonClient(this.baseUrl, this.token);
+
+  /// The experimental voice-room control plane, separate from legacy Ambient.
+  late final VoiceRoomClient voiceRooms =
+      VoiceRoomClient(baseUrl: baseUrl, token: token, httpClient: _http);
 
   Uri _uri(String path, [Map<String, String>? extra]) {
     final base = Uri.parse(baseUrl);
@@ -893,32 +899,8 @@ class DaemonClient {
     return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
-  Future<AmbientSettings> enrollVoiceprint({
-    Uint8List? audioBytes,
-    String? label,
-    bool fromRecent = false,
-  }) async {
-    final r = await _post(
-      _uri('/ambient/voiceprints'),
-      headers: _json,
-      body: jsonEncode({
-        if (audioBytes != null) 'audio_base64': base64Encode(audioBytes),
-        if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
-        if (fromRecent) 'from_recent': true,
-      }),
-    );
-    if (r.statusCode != 200) throw _err('enroll voiceprint', r);
-    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<AmbientSettings> deleteVoiceprint({String? id}) async {
-    final r = await _delete(_uri('/ambient/voiceprints', {
-      if (id != null && id.trim().isNotEmpty) 'id': id.trim(),
-    }));
-    if (r.statusCode != 200) throw _err('delete voiceprint', r);
-    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
+  // Retain the secure legacy Accounts fallback for older daemons. This API
+  // does not enable the Gemini Passive microphone room.
   Future<AmbientSettings> setAmbientSettings({
     bool? enabled,
     String? mode,
@@ -972,14 +954,6 @@ class DaemonClient {
           : _err('save ambient settings', r);
     }
     return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  Future<bool> claimAmbientLease(String device, String label) async {
-    final r = await _post(_uri('/ambient/lease'),
-        headers: _json,
-        body: jsonEncode({'device': device, 'label': label, 'claim': true}));
-    if (r.statusCode != 200) throw _err('claim ambient listening', r);
-    return (jsonDecode(r.body) as Map<String, dynamic>)['held'] == true;
   }
 
   /// GET /ambient/recording; null when the daemon predates the endpoint.
@@ -2038,23 +2012,6 @@ class DaemonClient {
         }));
     if (r.statusCode != 200) throw _err('save reach policy', r);
     return AgentReach.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// GET /ambient/tuning: the listening device's attention profile.
-  Future<AmbientTuning> ambientTuning() async {
-    final r = await _get(_uri('/ambient/tuning'));
-    if (r.statusCode != 200) throw _err('load attention profile', r);
-    return AmbientTuning.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
-  }
-
-  /// POST /ambient/tuning: pick a profile, standing or for [minutes].
-  Future<AmbientTuning> setAmbientTuning(String profile, {int? minutes}) async {
-    final r = await _post(_uri('/ambient/tuning'),
-        headers: _json,
-        body: jsonEncode(
-            {'profile': profile, if (minutes != null) 'minutes': minutes}));
-    if (r.statusCode != 200) throw _err('set attention profile', r);
-    return AmbientTuning.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
   Future<void> setAgentNickname(String agentId, String? nickname) async {

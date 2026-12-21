@@ -1,20 +1,23 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/call_tracking.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/voice_screen.dart';
-import 'package:snippet/settings_form.dart';
 import 'package:snippet/theme.dart';
 
 class _Fake extends DaemonClient {
-  _Fake(this.policy) : super('http://x', 't');
+  _Fake(this.policy, {String baseUrl = 'http://x'}) : super(baseUrl, 't');
   final RecordingPolicy? policy;
   @override
   Future<ServerConfig> getConfig({bool force = false}) async =>
       ServerConfig.fromJson({
-        'voice': {'enabled': true, 'max_seconds': 180}
+        'voice': {'enabled': true, 'max_seconds': 180},
       });
   @override
   Future<AmbientSettings> getAmbientSettings() async =>
@@ -23,55 +26,45 @@ class _Fake extends DaemonClient {
   Future<RecordingPolicy?> getRecording() async => policy;
 }
 
-class _VoiceClassifier extends _Fake {
-  _VoiceClassifier({this.jevConsent, this.includeChat = false}) : super(null);
-  bool? jevConsent;
-  final bool includeChat;
-  final writes = <bool>[];
+class _ClassifierKeys extends _Fake {
+  _ClassifierKeys({required this.legacy})
+      : super(null, baseUrl: 'https://daemon.example');
+
+  final bool legacy;
+  final roomRequests = <String>[];
+
+  late final VoiceRoomClient _roomClient = VoiceRoomClient(
+    baseUrl: baseUrl,
+    token: token,
+    httpClient: MockClient((request) async {
+      roomRequests.add('${request.method} ${request.url.path}');
+      expect(request.url.path, '/voice/v1/capabilities');
+      if (legacy) return http.Response('{}', 404);
+      return http.Response(
+        jsonEncode({
+          'enabled': true,
+          'media_ready': false,
+          'passive_input_ready': true,
+          'gemini_model': 'gemini-live-duplex-1',
+          'modes': ['ambient'],
+          'providers': ['gemini_live'],
+        }),
+        200,
+      );
+    }),
+  );
 
   @override
-  Future<AmbientTuning> ambientTuning() async =>
-      throw StateError('Fixture has no tuning.');
+  VoiceRoomClient get voiceRooms => _roomClient;
 
   @override
   Future<AmbientSettings> getAmbientSettings() async =>
-      AmbientSettings.fromJson({
-        'watcher_key_set': true,
-        'watcher_chat_context': includeChat,
-        if (jevConsent != null) 'watcher_jev_enabled': jevConsent,
-      });
+      AmbientSettings.fromJson({'watcher_key_set': true});
 
   @override
-  Future<ClassifierSettingsStatus?> classifierSettings() async =>
-      const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
-
-  @override
-  Future<AmbientSettings> setAmbientSettings({
-    bool? enabled,
-    String? mode,
-    String? watcher,
-    bool? watcherChatContext,
-    bool? watcherJevEnabled,
-    String? typesafeKey,
-    int? conversationTimeoutSecs,
-    List<String>? wakePhrases,
-    String? assemblyaiKey,
-    String? deepgramKey,
-    String? rimeKey,
-    String? ttsProvider,
-    String? rimeModel,
-    String? rimeVoice,
-    String? deepgramHost,
-    String? ttsVoice,
-    int? ttsSpeed,
-    String? stt,
-  }) async {
-    if (watcherJevEnabled != null) {
-      writes.add(watcherJevEnabled);
-      jevConsent = watcherJevEnabled;
-    }
-    return getAmbientSettings();
-  }
+  Future<ClassifierSettingsStatus?> classifierSettings() async => legacy
+      ? null
+      : const ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: false);
 }
 
 final _json = {
@@ -87,9 +80,9 @@ final _json = {
         'keywords': ['standup'],
         'weekdays': [1],
         'from_hhmm': '09:00',
-        'to_hhmm': null
+        'to_hhmm': null,
       },
-      'created_at': 1
+      'created_at': 1,
     },
     {
       'id': 'r2',
@@ -97,8 +90,8 @@ final _json = {
       'mode': 'never',
       'basis': '',
       'when': {'keywords': [], 'weekdays': null},
-      'created_at': 2
-    }
+      'created_at': 2,
+    },
   ],
   'windows': [
     {
@@ -108,11 +101,17 @@ final _json = {
       'basis': '',
       'from_ms': 1000,
       'to_ms': 2000,
-      'created_at': 3
-    }
+      'created_at': 3,
+    },
   ],
   'recordings': [
-    {'id': 'a', 'started': 1700000000000, 'ended': 1700000600000, 'lines': 12, 'path': '/x'}
+    {
+      'id': 'a',
+      'started': 1700000000000,
+      'ended': 1700000600000,
+      'lines': 12,
+      'path': '/x',
+    },
   ],
 };
 
@@ -135,7 +134,7 @@ void main() {
       'call_id': 'c1',
       'state': 'tracking',
       'auto': true,
-      'label': 'Monday standup'
+      'label': 'Monday standup',
     })!;
     expect(e.auto, isTrue);
     final t = CallTracker();
@@ -150,100 +149,96 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(390, 3000);
     addTearDown(t.view.reset);
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    await t.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(body: VoiceScreen(client: client ?? _Fake(p))),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: VoiceScreen(client: client ?? _Fake(p))),
+      ),
+    );
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
   }
 
-  for (final includeChat in [false, true]) {
-    testWidgets('a saved Jev key is neutral (chat context: $includeChat)', (t) async {
-      final client = _VoiceClassifier(jevConsent: false, includeChat: includeChat);
-      await pump(t, null, client: client);
-      final row = find.byKey(const ValueKey('voice-jev-consent'));
-      final control =
-          find.descendant(of: row, matching: find.byType(SettingsSwitch));
-      expect(t.widget<SettingsSwitch>(control).value, isFalse);
-      expect(
-        find.text(includeChat
-            ? 'When on, Jev receives speech transcripts, recent Lead chat, and tool activity.'
-            : 'When on, Jev receives speech transcripts.'),
-        findsOneWidget,
-      );
-      expect(client.writes, isEmpty);
+  for (final legacy in [false, true]) {
+    testWidgets(
+      'Voice API keys stay separate from passive mic consent (legacy: $legacy)',
+      (t) async {
+        final original = debugDefaultTargetPlatformOverride;
+        try {
+          final client = _ClassifierKeys(legacy: legacy);
+          await pump(t, null, client: client);
+          final passive = find.text(legacy
+              ? 'Passive live listening unavailable'
+              : 'Start listening');
+          expect(passive, findsOneWidget);
+          expect(find.byKey(const ValueKey('voice-jev-consent')), findsNothing);
+          expect(client.roomRequests, ['GET /voice/v1/capabilities']);
 
-      await t.ensureVisible(control);
-      await t.tap(control);
-      await t.pumpAndSettle();
-      expect(client.writes, [true]);
-      expect(t.widget<SettingsSwitch>(control).value, isTrue);
+          await t.tap(find.text('API keys'));
+          await t.pumpAndSettle();
+          expect(find.text('API keys'), findsOneWidget);
+          expect(find.text('Jev'), findsOneWidget);
+          expect(find.text('Gemini'), findsOneWidget);
+          expect(find.text('Requires a newer daemon.'),
+              legacy ? findsOneWidget : findsNothing);
+          await t.tap(find.byTooltip('Back'));
+          await t.pumpAndSettle();
 
-      await t.tap(control);
-      await t.pumpAndSettle();
-      expect(client.writes, [true, false]);
-      expect(t.widget<SettingsSwitch>(control).value, isFalse);
-      debugDefaultTargetPlatformOverride = null;
-    });
+          expect(passive, findsOneWidget);
+          expect(client.roomRequests, ['GET /voice/v1/capabilities'],
+              reason: 'Looking at configured keys must not create a room');
+        } finally {
+          debugDefaultTargetPlatformOverride = original;
+        }
+      },
+    );
   }
 
   testWidgets(
-      'older Voice settings keep the Classifiers link without new consent',
-      (t) async {
-    final client = _VoiceClassifier();
-    await pump(t, null, client: client);
-    expect(find.byKey(const ValueKey('voice-jev-consent')), findsNothing);
-    final link = find.text('API keys');
-    await t.ensureVisible(link);
-    await t.tap(link);
-    await t.pumpAndSettle();
-    expect(find.text('API keys'), findsOneWidget);
-    expect(find.text('Jev'), findsOneWidget);
-    expect(client.writes, isEmpty);
-    debugDefaultTargetPlatformOverride = null;
-  });
+    'saved recordings keep retention controls but not old auto rules',
+    (t) async {
+      await pump(t, RecordingPolicy.fromJson(_json));
+      expect(sectionHeader('Recording history'), findsOneWidget);
+      expect(find.text('Keep recordings'), findsOneWidget);
+      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('12 lines'), findsOneWidget);
+      expect(find.text('Snooze'), findsNothing);
+      expect(find.text('Monday standup'), findsNothing);
+      expect(find.text('Voice notes'), findsWidgets);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
-  testWidgets('Recording section lists rules, windows and recordings',
-      (t) async {
-    await pump(t, RecordingPolicy.fromJson(_json));
-    expect(sectionHeader('Recording'), findsOneWidget);
-    expect(find.text('Snooze'), findsOneWidget);
-    expect(find.text('Keep recordings'), findsOneWidget);
-    expect(find.text('30 days'), findsOneWidget);
-    expect(find.text('Monday standup'), findsOneWidget);
-    expect(find.textContaining('always record my Monday standup'),
-        findsOneWidget);
-    expect(find.text('Family calls'), findsOneWidget);
-    expect(find.text('Lunch off'), findsOneWidget);
-    expect(find.text('12 lines'), findsOneWidget);
-    expect(find.text('Remove'), findsNWidgets(3));
-    debugDefaultTargetPlatformOverride = null;
-  });
-
-  testWidgets('empty rules show the hint', (t) async {
+  testWidgets('empty recording history remains visible', (t) async {
     await pump(
-        t,
-        RecordingPolicy.fromJson(
-            {'retention_days': 0, 'rules': [], 'windows': [], 'recordings': []}));
-    expect(find.textContaining('Ask Lead, for example'),
-        findsOneWidget);
+      t,
+      RecordingPolicy.fromJson({
+        'retention_days': 0,
+        'rules': [],
+        'windows': [],
+        'recordings': [],
+      }),
+    );
+    expect(find.text('No recordings yet'), findsOneWidget);
     expect(find.text('Forever'), findsOneWidget);
+    expect(find.textContaining('Ask Lead, for example'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a 404 hides the section', (t) async {
+  testWidgets('a 404 hides recording history, not manual voice settings', (
+    t,
+  ) async {
     await pump(t, null);
-    expect(sectionHeader('Recording'), findsNothing);
-    expect(sectionHeader('Rules'), findsNothing);
-    expect(sectionHeader('Replies'), findsOneWidget);
+    expect(sectionHeader('Recording history'), findsNothing);
+    expect(sectionHeader('Recordings'), findsNothing);
+    expect(sectionHeader('Voice notes'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }
 
 Finder sectionHeader(String text) => find.descendant(
-      of: find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.header == true),
-      matching: find.text(text),
-    );
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.header == true,
+  ),
+  matching: find.text(text),
+);

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'diagnostics.dart';
+import 'background_work.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +52,7 @@ Widget _buildErrorWidget(FlutterErrorDetails details) {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   applyMemoryBudget();
+  unawaited(BackgroundWork.retireLegacyAmbient());
   await Diag.init();
   // Keep a build failure inside a tool panel visible and dismissible instead of
   // leaving only the modal barrier over the previous screen.

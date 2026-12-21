@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'ambient/controller.dart';
 import 'ambient/live_caption.dart';
 import 'api.dart';
 import 'call_tracking.dart';
@@ -124,8 +123,6 @@ class MacosNotch {
           }
         case 'closeConversation':
           _closeActiveConversation();
-        case 'toggleAmbient':
-          await _toggleAmbient();
         case 'homeAction':
           final home = call.arguments;
           if (home is Map) await NotchHome.handleAction(home);
@@ -197,26 +194,6 @@ class MacosNotch {
       null => _channel.invokeMethod<void>('callClear'),
     };
     future.catchError((Object _) {});
-  }
-
-  static Future<void> _toggleAmbient() async {
-    final client = await _resolveClient(const {});
-    if (client == null) return;
-    final ctrl = AmbientController.instance;
-    final nextOn = !ctrl.running;
-    final (_, err) = await ctrl.setEnabled(client, nextOn);
-    showNotification(
-      title: 'Ambient Voice',
-      subtitle: err != null
-          ? 'Error: $err'
-          : (nextOn ? 'Listening turned on (⌥⇧Space)' : 'Listening turned off'),
-      kind: 'ambient',
-      payload: {
-        'url': client.baseUrl,
-        'session': 'lead',
-        'title': 'Lead',
-      },
-    );
   }
 
   /// Binds the active daemon client so Lead chats are always watched
@@ -794,8 +771,6 @@ class MacosNotch {
   }
 
   static Future<void> _sendReply(String text) async {
-    unawaited(
-        AmbientController.instance.voice.value?.stopNow() ?? Future.value());
     final client = _activeClient;
     final peerId = _activePeerAgentId;
     if (client != null && peerId != null) {
