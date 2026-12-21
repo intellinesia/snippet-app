@@ -67,9 +67,11 @@ class DeskNavLayout extends StatelessWidget {
         top: 0,
         bottom: 0,
         width: shape.railWidth,
-        child: ColoredBox(
+        child: DecoratedBox(
             key: const ValueKey('desk-rail-column'),
-            color: AppColors.windowChrome,
+            decoration: BoxDecoration(
+                color: Desk.stripFill,
+                border: Border(right: BorderSide(color: Desk.stripEdge))),
             child: rail),
       ),
     ]);
@@ -164,7 +166,7 @@ class _DeskFrameState extends State<DeskFrame>
         final narrow = deskNarrow(box.maxWidth);
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
         final docked = !narrow && !widget.listHidden;
-        final left = rail + (docked ? list : 0) + kDeskReaderGap;
+        final left = rail + (docked ? list + kDeskReaderGap : kDeskStripGap);
         _report((
           reader: Rect.fromLTRB(
               left,

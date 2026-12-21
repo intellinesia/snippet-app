@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 96;
+const double kDeskRailWidth = 84;
 const double kDeskRailWidthLarge = 128;
-const double kDeskListWidth = 400;
-const double kDeskListMinWidth = 300;
-const double kDeskListMaxWidth = 480;
+const double kDeskListWidth = 412;
+const double kDeskListMinWidth = 312;
+const double kDeskListMaxWidth = 492;
 const double kDeskReaderMinWidth = 520;
 
 /// Under this width the list hides and opens over the reader.
@@ -13,11 +13,17 @@ const double kDeskNarrow = 924;
 /// From this width up the list keeps the width the user gave it.
 const double kDeskWide = 1240;
 
-/// Ground between the list and the reader, and around the reader.
-const double kDeskReaderGap = 4;
+/// Ground between the list and the reader, between the strip and a reader with
+/// no list beside it, and around the reader.
+const double kDeskReaderGap = 0;
+const double kDeskStripGap = 4;
 const double kDeskReaderInset = 8;
 
-const String kDeskListWidthPref = 'desk_list_width';
+const String kDeskListWidthPref = 'desk_list_width_v2';
+
+/// Widths saved here are from before the list gained [kDeskListGrew].
+const String kDeskListWidthOldPref = 'desk_list_width';
+const double kDeskListGrew = 12;
 
 /// The rail grows with text, so names keep wrapping instead of clipping.
 double deskRailWidth(double textScale) =>

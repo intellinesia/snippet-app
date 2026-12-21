@@ -960,10 +960,17 @@ class _DesktopShellState extends State<DesktopShell>
 
   Future<void> _loadListWidth() async {
     final prefs = await SharedPreferences.getInstance();
-    final width = prefs.getDouble(kDeskListWidthPref);
+    var width = prefs.getDouble(kDeskListWidthPref);
+    final old = prefs.getDouble(kDeskListWidthOldPref);
+    if (old != null) {
+      width ??= old + kDeskListGrew;
+      await prefs.setDouble(kDeskListWidthPref, width);
+      await prefs.remove(kDeskListWidthOldPref);
+    }
     if (!mounted || width == null) return;
+    final chosen = width;
     setState(() => _listWidth =
-        width.clamp(kDeskListMinWidth, kDeskListMaxWidth).toDouble());
+        chosen.clamp(kDeskListMinWidth, kDeskListMaxWidth).toDouble());
   }
 
   void _saveListWidth() {

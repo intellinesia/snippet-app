@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../platform.dart';
-import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
-import 'desk_layout.dart';
 import 'desk_press.dart';
+import 'desk_strip_name.dart';
+import 'desk_strip_tip.dart';
 
 /// One agent or group on the rail.
 class DeskRailFace {
@@ -76,7 +76,7 @@ class DeskRail extends StatelessWidget {
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: const EdgeInsets.fromLTRB(5, 12, 5, 8),
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
             children: [
               if (onShowList != null)
                 Padding(
@@ -91,32 +91,31 @@ class DeskRail extends StatelessWidget {
                     ),
                   ),
                 ),
-              for (final (i, f) in faces.indexed)
-                Padding(
-                  padding: EdgeInsets.only(
-                      bottom: i == faces.length - 1
-                          ? 0
-                          : f.group
-                              ? 6
-                              : 1),
-                  child: _RailItem(key: ValueKey('desk-face-${f.id}'), face: f),
-                ),
+              for (final (i, f) in faces.indexed) ...[
+                if (i > 0)
+                  faces[i - 1].group && !f.group
+                      ? const _StripLine()
+                      : const SizedBox(height: 2),
+                _RailItem(key: ValueKey('desk-face-${f.id}'), face: f),
+              ],
             ],
           ),
         ),
       ),
       Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 10),
+        padding: const EdgeInsets.only(top: 4, bottom: 8),
         child: Column(children: [
           for (var i = 0; i < tools.length; i += 3)
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Row(children: [
               for (final t in tools.skip(i).take(3))
-                DeskToolButton(
-                  key: ValueKey('desk-tool-${t.id}'),
-                  icon: t.icon,
-                  label: t.label,
-                  selected: t.selected,
-                  onTap: t.onTap,
+                Expanded(
+                  child: DeskToolButton(
+                    key: ValueKey('desk-tool-${t.id}'),
+                    icon: t.icon,
+                    label: t.label,
+                    selected: t.selected,
+                    onTap: t.onTap,
+                  ),
                 ),
             ]),
         ]),
@@ -125,12 +124,33 @@ class DeskRail extends StatelessWidget {
   }
 }
 
+class _StripLine extends StatelessWidget {
+  const _StripLine();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Center(
+          child: SizedBox(
+              width: 36, height: 1, child: ColoredBox(color: Desk.stripLine)),
+        ),
+      );
+}
+
 class _RailItem extends StatelessWidget {
   const _RailItem({super.key, required this.face});
   final DeskRailFace face;
 
   @override
-  Widget build(BuildContext context) => DeskPress(
+  Widget build(BuildContext context) {
+    return DeskStripTip(
+      title: face.name,
+      state: switch (face.badge) {
+        DeskBadge.none => 'Not working',
+        DeskBadge.working => 'Working',
+        DeskBadge.needsYou => 'Needs you',
+      },
+      child: DeskPress(
         label: face.spoken,
         selected: face.selected,
         onTap: face.onTap,
@@ -138,47 +158,51 @@ class _RailItem extends StatelessWidget {
         onMenu: face.onMenu,
         builder: (context, state) {
           final fill = face.selected
-              ? Desk.selectedFill
+              ? Desk.stripSelected
               : state.hover
-                  ? Desk.hoverFill
-                  : AppColors.windowChrome;
+                  ? Desk.stripHover
+                  : Desk.stripFill;
+          final ink = face.selected
+              ? Desk.onSelected
+              : face.badge == DeskBadge.none && !state.lit
+                  ? Desk.stripName
+                  : Desk.stripNameWorking;
+          final name = sans(11.5,
+              weight: W.label, height: 13 / 11.5, spacing: -0.115, color: ink);
           return AnimatedContainer(
             duration: deskFade(context),
-            padding: const EdgeInsets.fromLTRB(0, 7, 0, 6),
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(
-                color: fill, borderRadius: BorderRadius.circular(12)),
-            foregroundDecoration: deskFocusRing(state.focus, 12),
-            child: Column(children: [
+                color: fill, borderRadius: BorderRadius.circular(11)),
+            foregroundDecoration: deskFocusRing(state.focus, 11),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
               Stack(clipBehavior: Clip.none, children: [
                 DeskFaces(
                     ids: face.faces,
                     size: 34,
                     group: face.group,
-                    groupFace: 23,
-                    groupSize: const Size(48, 37)),
+                    groupFace: 21,
+                    groupSize: const Size(44, 34)),
                 Positioned(
                     right: -6,
                     bottom: -3,
                     child: DeskFaceBadge(badge: face.badge, ground: fill)),
               ]),
-              const SizedBox(height: 5),
+              const SizedBox(height: 2),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  face.name,
-                  textAlign: TextAlign.center,
-                  maxLines: desktopTextScale(context) > 1.3 ? 4 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12,
-                      weight: W.label,
-                      height: 14 / 12,
-                      color: face.selected ? Desk.onSelected : Desk.railText),
-                ),
+                padding: const EdgeInsets.fromLTRB(3, 0, 3, 1),
+                child: DeskStripName(face.name,
+                    style: face.selected
+                        ? name.copyWith(fontWeight: FontWeight.w600)
+                        : name),
               ),
             ]),
           );
         },
-      );
+      ),
+    );
+  }
 }
 
 /// A 2px ring just inside the target's edge.
@@ -205,36 +229,40 @@ class DeskToolButton extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip ?? label,
-        excludeFromSemantics: true,
+  Widget build(BuildContext context) => DeskStripTip(
+        title: tooltip ?? label,
         child: DeskPress(
           label: label,
           selected: selected ? true : null,
           onTap: () => onTap(context),
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            constraints: BoxConstraints.tightFor(
-                    width: (deskRailWidth(desktopTextScale(context)) - 12) / 3)
-                .copyWith(minHeight: 36, maxHeight: double.infinity),
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: selected
-                  ? Desk.selectedFill
-                  : state.hover
-                      ? Desk.hoverFill
-                      : AppColors.windowChrome,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            foregroundDecoration: deskFocusRing(state.focus, 8),
-            // Three share the rail, so a big icon gives way rather than spill.
-            child: Center(
-              heightFactor: 1,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: AppIcon(icon,
-                    size: 19,
-                    color: selected ? Desk.onSelected : Desk.railText),
+          builder: (context, state) => ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 32),
+            child: Padding(
+              padding: const EdgeInsets.all(1),
+              child: AnimatedContainer(
+                duration: deskFade(context),
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 30),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? Desk.stripSelected
+                      : state.hover
+                          ? Desk.stripHover
+                          : Desk.stripFill,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                foregroundDecoration: deskFocusRing(state.focus, 9),
+                // Three share the strip, so a big icon gives way, not spills.
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AppIcon(icon,
+                        size: 19,
+                        color: selected ? Desk.onSelected : Desk.stripTool),
+                  ),
+                ),
               ),
             ),
           ),

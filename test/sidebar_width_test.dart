@@ -51,12 +51,12 @@ void main() {
   }
 
   test('the list keeps its width when wide and shrinks for the reader', () {
-    expect(deskListWidth(1440, null), 400);
+    expect(deskListWidth(1440, null), 412);
     expect(deskListWidth(1240, 480), 480);
     expect(deskListWidth(1240, 900), kDeskListMaxWidth);
     expect(deskListWidth(kDeskNarrow, null), kDeskListMinWidth);
     var last = 0.0;
-    for (var w = 928.0; w <= 1440; w += 4) {
+    for (var w = kDeskNarrow; w <= 1440; w += 4) {
       final list = deskListWidth(w, null);
       expect(list, greaterThanOrEqualTo(last), reason: '$w');
       expect(w - kDeskRailWidth - list - kDeskReaderGap - kDeskReaderInset,
@@ -85,8 +85,18 @@ void main() {
     }
   });
 
+  testWidgets('a width saved before the strip changed gains 12, once',
+      (tester) async {
+    await mountShell(tester, prefs: {kDeskListWidthOldPref: 350.0});
+    expect(listWidth(tester), 362);
+    expect(await saved(tester), 362);
+    final prefs = await tester.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.containsKey(kDeskListWidthOldPref), isFalse);
+    await unmountShell(tester);
+  });
+
   testWidgets(
-      'the handle drags the list within 300..480, saves, and resets on double-click',
+      'the handle drags the list within its limits, saves, and resets on double-click',
       (tester) async {
     await mountShell(tester);
     final handle = find.byKey(const ValueKey('sidebar-resize-handle'));

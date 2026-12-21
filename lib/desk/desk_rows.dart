@@ -63,7 +63,8 @@ class DeskSectionLabel extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 28),
             child: Row(children: [
               Text(label,
-                  style: sans(12.5, weight: W.label, color: Desk.secondText)),
+                  style: sans(12.5, color: Desk.secondText)
+                      .copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(width: 12),
               Expanded(
                 child: SizedBox(
@@ -104,14 +105,14 @@ class _Raised extends StatelessWidget {
 }
 
 Widget _face(DeskItem item) => SizedBox(
-      width: 32,
+      width: 24,
       child: Center(
         child: DeskFaces(
           ids: item.faces,
-          size: 32,
+          size: 24,
           group: item.group != null,
-          groupFace: 19,
-          groupSize: const Size(32, 31),
+          groupFace: 14,
+          groupSize: const Size(24, 23),
         ),
       ),
     );
@@ -166,11 +167,14 @@ class _DeskListRowState extends State<DeskListRow> {
     final selected = widget.selected && !picking;
     final renaming = widget.renameField != null;
     final lit = (_hover || _focus) && !picking && !renaming;
+    final strong = selected || item.unread || item.working || item.ask != null;
     final ink = selected
         ? Desk.onSelected
         : item.settled
             ? Desk.secondText
-            : Desk.listText;
+            : strong
+                ? Desk.listTitleStrong
+                : Desk.listTitle;
     final second = selected ? Desk.rowSelectedSecond : Desk.secondText;
 
     final text = Column(
@@ -182,7 +186,7 @@ class _DeskListRowState extends State<DeskListRow> {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: _title(ink, strong: selected || item.unread)),
+                style: _title(ink, strong: strong)),
         _secondLine(context, second, lit),
       ],
     );
@@ -237,8 +241,11 @@ class _DeskListRowState extends State<DeskListRow> {
                       const SizedBox(width: 10),
                     ],
                     _face(item),
-                    const SizedBox(width: 12),
-                    Expanded(child: text),
+                    const SizedBox(width: 11),
+                    Expanded(
+                        child: Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: text)),
                   ]),
                 ),
               ),
@@ -311,7 +318,10 @@ class _DeskListRowState extends State<DeskListRow> {
     }
     return Row(children: [
       Expanded(child: said),
-      for (final fact in facts) ...[const SizedBox(width: 8), fact],
+      for (final (i, fact) in facts.indexed) ...[
+        SizedBox(width: i == 0 ? 16 : 7),
+        fact,
+      ],
     ]);
   }
 }
@@ -456,7 +466,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Text(item.title, style: _title(Desk.onSelected, strong: true)),
+            Text(item.title, style: _title(Desk.listTitleStrong, strong: true)),
         const SizedBox(height: 1),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
@@ -493,9 +503,9 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IgnorePointer(
             child: Padding(
-                padding: const EdgeInsets.only(top: 3), child: _face(item)),
+                padding: const EdgeInsets.only(top: 7), child: _face(item)),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

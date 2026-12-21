@@ -114,7 +114,7 @@ void main() {
     'group row': _row(_item(null, group: true)),
     'needs-you card': _card(_item(_session(), ask: approval)),
   };
-  for (final width in const [kDeskListMinWidth - 14, kDeskListWidth - 14]) {
+  for (final width in const [kDeskListMinWidth - 26, kDeskListWidth - 26]) {
     for (final MapEntry(key: name, value: piece) in pieces.entries) {
       desktop('$name grows at 200% in $width', (t) async {
         final box = find.byType(piece.runtimeType);

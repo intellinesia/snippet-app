@@ -185,7 +185,7 @@ class _DeskListState extends State<DeskList> {
         children: [
           SizedBox(height: kMacOS ? kMacTitlebar : 0),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 10, 0),
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
             child: Row(children: [
               Expanded(child: _Search(onTap: widget.onSearch)),
               const SizedBox(width: 4),
@@ -194,7 +194,7 @@ class _DeskListState extends State<DeskList> {
           ),
           if (widget.offline) _Offline(onRetry: widget.onRetry),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 10, 0),
+            padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
             child: picking?.bar ?? _filters(),
           ),
           Expanded(child: _body(sections)),
@@ -263,7 +263,7 @@ class _DeskListState extends State<DeskList> {
         return Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 40, 20, 0),
+            padding: const EdgeInsets.fromLTRB(26, 40, 20, 0),
             child: Semantics(
               liveRegion: true,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -305,7 +305,7 @@ class _DeskListState extends State<DeskList> {
         },
         child: ListView.builder(
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(4, 0, 10, 12),
+          padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
           itemCount: entries.length,
           findChildIndexCallback: (key) => index[key],
           itemBuilder: (context, n) {
@@ -416,7 +416,7 @@ class _DeskListState extends State<DeskList> {
                 widget.only != DeskSessionsOnly.running);
     return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 212, 20, 24),
+        padding: const EdgeInsets.fromLTRB(26, 212, 20, 24),
         child: Column(children: [
           if (needs) ...[
             const DeskFaces(
@@ -563,7 +563,7 @@ class _Offline extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         liveRegion: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 10, 0),
+          padding: const EdgeInsets.fromLTRB(26, 8, 10, 0),
           child: Row(children: [
             Expanded(
               child: Text('Offline',

@@ -13,6 +13,27 @@ abstract final class Desk {
   /// Rail, search and filter text.
   static Color get railText => _c(0xFFB8B9BB, 0xFF555658);
 
+  /// Title of a row that is working or needs the user.
+  static Color get listTitleStrong => _c(0xFFF2F2F3, 0xFF171718);
+
+  /// Any other row's title.
+  static Color get listTitle => _c(0xFFDCDDDF, 0xFF2C2D2F);
+
+  /// The agent strip on the window's left.
+  static Color get stripFill => _c(0xFF0D0E0F, 0xFFDFE0E2);
+  static Color get stripEdge => _c(0xFF2E2F31, 0xFFCBCCCF);
+
+  /// Line between the groups and the agents.
+  static Color get stripLine => _c(0xFF2E2F31, 0xFFC9CACD);
+  static Color get stripName => _c(0xFFA3A4A7, 0xFF56575A);
+  static Color get stripNameWorking => _c(0xFFF2F2F3, 0xFF171718);
+  static Color get stripSelected => _c(0xFF37383B, 0xFFFFFFFF);
+  static Color get stripHover => _c(0xFF1F2022, 0xFFD3D4D7);
+  static Color get stripTool => _c(0xFFB8B9BB, 0xFF505153);
+  static Color get tipFill => _c(0xFF37383B, 0xFFFFFFFF);
+  static Color get tipSecond => _c(0xFFD3D4D6, 0xFF505153);
+  static Color get tipEdge => _c(0xFF4A4B4F, 0xFFD0D0D2);
+
   /// List second line and section label.
   static Color get secondText => _c(0xFFABACAF, 0xFF5E5F61);
 
