@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:snippet/chat/agent_cluster.dart';
 import 'package:snippet/chat/chat_info.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
+import 'package:snippet/widgets.dart' show AppIcon;
 
 import 'support/agent_shell_harness.dart';
 
@@ -105,6 +107,15 @@ void main() {
                 of: find.byKey(const ValueKey('window-strip-chat-tools')),
                 matching: find.byTooltip('Show panel')),
             findsOneWidget);
+        final groupMark = find.descendant(
+            of: find.byType(MainTabsStrip), matching: find.byType(AgentCluster));
+        expect(tester.getSize(groupMark), const Size.square(16));
+        for (final tip in ['Show panel', 'New session']) {
+          final button = find.byTooltip(tip);
+          final glyph = find.descendant(of: button, matching: find.byType(AppIcon));
+          expect(tester.getSize(glyph), const Size.square(14), reason: tip);
+          expect(tester.getSize(button), const Size.square(28), reason: tip);
+        }
         await tester.tap(find.byTooltip('Show panel'));
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);

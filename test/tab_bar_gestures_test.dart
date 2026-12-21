@@ -6,8 +6,44 @@ import 'package:snippet/api.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart' show AppIcon;
 
 void main() {
+  testWidgets('task tab uses the desktop pane glyph scale only on desktop',
+      (tester) async {
+    final task = ShellTab.task(
+      client: DaemonClient('https://daemon.invalid', 'test'),
+      instanceUrl: 'https://daemon.invalid',
+      taskId: 'task-1',
+      title: 'Audit prompts',
+    );
+    try {
+      for (final (platform, size) in [
+        (TargetPlatform.linux, 14.0),
+        (TargetPlatform.android, 12.0),
+      ]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: TopWorkspaceTabChip(
+                tab: task,
+                isActive: false,
+                status: null,
+                canClose: false,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ));
+        final glyph = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'task');
+        expect(tester.getSize(glyph), Size.square(size), reason: platform.name);
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets(
       'middle-click closes closable tabs, double-click empty space opens new session, tooltips include title and folder',
       (tester) async {

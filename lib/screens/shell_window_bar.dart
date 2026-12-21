@@ -105,17 +105,19 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
     final groupIds = tabGroupAgentIds(t);
     final hasProvider =
         widget.provider != null && providerLogoAsset(widget.provider) != null;
+    final glyphSize = kMobile ? 12.0 : PaneRow.icon;
     if (t.isLead) return AgentMochi('lead', size: 16);
-    if (t.isPrs) return AppIcon('pull-request', size: 12, color: color);
-    if (t.isBoard) return AppIcon('kanban', size: 12, color: color);
+    if (t.isPrs || t.isBoard) {
+      return AppIcon(tabIconKind(t), size: glyphSize, color: color);
+    }
     if (groupIds != null) return AgentCluster(ids: groupIds, size: 16);
     if (widget.agentId != null && widget.agentId!.isNotEmpty) {
       return ClipRRect(
           borderRadius: BorderRadius.circular(R.of(3)),
           child: AgentMochi(widget.agentId!, size: 14));
     }
-    if (hasProvider) return ProviderLogo(widget.provider, size: 12);
-    return AppIcon(tabIconKind(t), size: 12, color: color);
+    if (hasProvider) return ProviderLogo(widget.provider, size: glyphSize);
+    return AppIcon(tabIconKind(t), size: glyphSize, color: color);
   }
 
   Widget? _marker() {
@@ -208,9 +210,9 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                 padding: const EdgeInsets.fromLTRB(9, 0, 4, 0),
                 child: Row(children: [
                   SizedBox(
-                      width: scaledChrome(context, 14),
+                      width: scaledChrome(context, kMobile ? 14 : 16),
                       child: Center(child: _icon())),
-                  const SizedBox(width: 7),
+                  SizedBox(width: kMobile ? 7 : 5),
                   // The marker rides right after the label, not at the far
                   // edge where it would float between tabs.
                   Expanded(
@@ -595,7 +597,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
           child: IconBtn(
             'plus',
             size: 28,
-            iconSize: 11,
+            iconSize: kMobile ? 11 : PaneRow.icon,
             tooltip: 'New session',
             onTap: widget.onNewSession,
           ),
