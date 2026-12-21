@@ -5,6 +5,7 @@ import '../github_models.dart';
 import '../store.dart';
 import '../shell_panel.dart';
 import '../models.dart';
+import '../platform.dart';
 import '../share_inbound.dart';
 import '../tool_sheet.dart';
 import 'lead.dart';
@@ -19,6 +20,9 @@ bool shouldRestoreShellTab(OpenTabDescriptor tab, {required bool mobile}) =>
 
 /// Which top-level place the phone home is showing. The floating action bar
 /// switches this; desktop keeps its sidebar rail instead, so this is phone-only.
+/// Where the shell starts: the phone's one home, or the desktop list.
+MobileHome homeFirstTab() => kMobile ? MobileHome.home : MobileHome.chats;
+
 enum MobileHome {
   home('Home', 'home'),
   chats('Sessions', 'sessions'),

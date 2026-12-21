@@ -1,0 +1,559 @@
+import 'package:flutter/material.dart';
+
+import '../desk_tokens.dart';
+import '../diff_counts.dart';
+import '../settled_sessions.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'desk_faces.dart';
+import 'desk_list_model.dart';
+import 'desk_press.dart';
+import 'desk_rail.dart' show deskFocusRing;
+
+const double _radius = 11;
+
+TextStyle _title(Color color, {bool strong = false}) {
+  final style = sans(14.5,
+      weight: W.label,
+      height: 20 / 14.5,
+      spacing: -0.012 * 14.5,
+      color: color);
+  return strong ? style.copyWith(fontWeight: FontWeight.w600) : style;
+}
+
+TextStyle _second(Color color, {bool strong = false}) => sans(13,
+    height: 18 / 13, color: color, weight: strong ? W.label : null);
+
+String deskItemAge(DeskItem i) {
+  final s = i.session;
+  if (s != null && s.settled) {
+    final left = settledDaysLeft(s);
+    return left == null ? 'Settled' : '${left}d left';
+  }
+  return relativeTime(i.at);
+}
+
+/// Title, state, preview, age.
+String deskItemSpoken(DeskItem i, {bool draft = false}) => [
+      i.title,
+      if (i.ask != null) i.ask!.reason,
+      if (i.ask?.detail != null) i.ask!.detail!,
+      if (i.working) 'Working',
+      if (i.settled) 'Settled',
+      if (i.unread) 'Unread',
+      if (draft) 'Draft',
+      if (i.ask == null)
+        i.working
+            ? deskRepo(i)
+            : i.preview.isEmpty && i.isSession
+                ? 'No report'
+                : i.preview,
+      deskItemAge(i),
+    ].where((s) => s.isNotEmpty).join(', ');
+
+/// A section's name, then a line to the row's edge.
+class DeskSectionLabel extends StatelessWidget {
+  const DeskSectionLabel(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
+            child: Row(children: [
+              Text(label,
+                  style: sans(12.5, weight: W.label, color: Desk.secondText)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                    height: 1, child: ColoredBox(color: Desk.sectionLine)),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A fill with a 1px light along its top edge.
+class _Raised extends StatelessWidget {
+  const _Raised(
+      {required this.fill, this.edge, this.shadow = const [], this.focus});
+  final Color fill;
+  final Color? edge;
+  final List<BoxShadow> shadow;
+  final bool? focus;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: deskFade(context),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: edge ?? fill,
+            borderRadius: BorderRadius.circular(_radius),
+            boxShadow: shadow),
+        foregroundDecoration: deskFocusRing(focus ?? false, _radius),
+        padding: const EdgeInsets.only(top: 1),
+        child: AnimatedContainer(
+          duration: deskFade(context),
+          decoration: BoxDecoration(
+              color: fill, borderRadius: BorderRadius.circular(_radius)),
+          child: const SizedBox.expand(),
+        ),
+      );
+}
+
+Widget _face(DeskItem item) => SizedBox(
+      width: 32,
+      child: Center(
+        child: DeskFaces(
+          ids: item.faces,
+          size: 32,
+          group: item.group != null,
+          groupFace: 19,
+          groupSize: const Size(32, 31),
+        ),
+      ),
+    );
+
+/// A session, chat or group: two lines, with Reply and Open under the pointer.
+class DeskListRow extends StatefulWidget {
+  const DeskListRow({
+    super.key,
+    required this.item,
+    required this.onOpen,
+    required this.onOpenNew,
+    required this.onReply,
+    this.onMenu,
+    this.selected = false,
+    this.checked,
+    this.draft = false,
+    this.renameField,
+    this.focusNode,
+  });
+
+  final DeskItem item;
+  final VoidCallback onOpen;
+  final VoidCallback onOpenNew;
+  final VoidCallback onReply;
+  final void Function(Offset point)? onMenu;
+  final bool selected;
+
+  /// Ticked or not while picking several; null otherwise.
+  final bool? checked;
+  final bool draft;
+
+  /// Replaces the title while renaming.
+  final Widget? renameField;
+  final FocusNode? focusNode;
+
+  @override
+  State<DeskListRow> createState() => _DeskListRowState();
+}
+
+class _DeskListRowState extends State<DeskListRow> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final picking = widget.checked != null;
+    final selected = widget.selected && !picking;
+    final renaming = widget.renameField != null;
+    final lit = (_hover || _focus) && !picking && !renaming;
+    final ink = selected
+        ? Desk.onSelected
+        : item.settled
+            ? Desk.secondText
+            : Desk.listText;
+    final second = selected ? Desk.rowSelectedSecond : Desk.secondText;
+
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.renameField ??
+            Text(item.title,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: _title(ink, strong: selected || item.unread)),
+        const SizedBox(height: 1),
+        _secondLine(context, second, lit),
+      ],
+    );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (v) => setState(() => _focus = v &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional),
+        child: Stack(children: [
+          if (!renaming)
+            Positioned.fill(
+              child: Tooltip(
+                message: item.title,
+                waitDuration: const Duration(milliseconds: 700),
+                excludeFromSemantics: true,
+                child: DeskPress(
+                  label: deskItemSpoken(item, draft: widget.draft),
+                  selected: picking ? widget.checked : selected,
+                  focusNode: widget.focusNode,
+                  onTap: widget.onOpen,
+                  onMiddle: picking ? null : widget.onOpenNew,
+                  onMenu: picking ? null : widget.onMenu,
+                  builder: (context, state) => _Raised(
+                    fill: selected
+                        ? Desk.rowSelected
+                        : _hover || (widget.checked ?? false)
+                            ? Desk.hoverFill
+                            : AppColors.windowChrome,
+                    edge: selected ? Desk.rowSelectedEdge : null,
+                    shadow: selected ? Desk.rowSelectedShadow : const [],
+                    focus: state.focus,
+                  ),
+                ),
+              ),
+            ),
+          IgnorePointer(
+            ignoring: !renaming,
+            child: ExcludeSemantics(
+              excluding: !renaming,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(10, 7, lit ? 84 : 10, 7),
+                  child: Row(children: [
+                    if (picking) ...[
+                      _Check(widget.checked!),
+                      const SizedBox(width: 10),
+                    ],
+                    _face(item),
+                    const SizedBox(width: 12),
+                    Expanded(child: text),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          if (lit)
+            Positioned(
+              right: 10,
+              top: 0,
+              bottom: 0,
+              child: Row(children: [
+                _RowButton('desk-reply', 'Reply', widget.onReply),
+                const SizedBox(width: 4),
+                _RowButton('open-out', 'Open in new tab', widget.onOpenNew),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _secondLine(BuildContext context, Color color, bool lit) {
+    final item = widget.item;
+    final style = _second(color);
+    Widget line(String text) => Text(text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style);
+    final diff = deskDiff(item);
+    final age = widget.draft ? 'Draft' : deskItemAge(item);
+    final working = widget.selected ? Desk.onSelected : Desk.working;
+    return Row(children: [
+      if (item.working) ...[
+        DeskArc(size: 12, color: working),
+        const SizedBox(width: 5),
+        Text('Working', style: _second(working)),
+        const SizedBox(width: 8),
+        Expanded(child: line(deskRepo(item))),
+      ] else
+        Expanded(
+            child: line(item.preview.isEmpty && item.isSession
+                ? 'No report'
+                : item.preview)),
+      if (item.session?.keepAwake ?? false) ...[
+        const SizedBox(width: 8),
+        AppIcon('lock', size: 12, color: color),
+      ],
+      if (diff != null) ...[
+        const SizedBox(width: 8),
+        if (diff.added > 0)
+          Text('+${compactCount(diff.added)}',
+              style: _second(Desk.linesAdded)),
+        if (diff.added > 0 && diff.removed > 0) const SizedBox(width: 4),
+        if (diff.removed > 0)
+          Text('−${compactCount(diff.removed)}',
+              style: _second(Desk.linesRemoved)),
+      ],
+      if (!lit && age.isNotEmpty) ...[
+        const SizedBox(width: 8),
+        Text(age, style: style),
+      ],
+    ]);
+  }
+}
+
+class _RowButton extends StatelessWidget {
+  const _RowButton(this.icon, this.label, this.onTap);
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: DeskPress(
+          label: label,
+          onTap: onTap,
+          builder: (context, state) => Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: state.hover ? Desk.selectedFill : Desk.rowSelected,
+                borderRadius: BorderRadius.circular(8)),
+            foregroundDecoration: deskFocusRing(state.focus, 8),
+            child: AppIcon(icon, size: 16, color: Desk.onSelected),
+          ),
+        ),
+      );
+}
+
+class _Check extends StatelessWidget {
+  const _Check(this.on);
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: deskFade(context),
+        width: 16,
+        height: 16,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? AppColors.accentFill : Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+              color: on ? AppColors.accentFill : Desk.secondText, width: 1.5),
+        ),
+        child: on
+            ? AppIcon('check', size: 11, color: AppColors.accentFg)
+            : null,
+      );
+}
+
+/// Something waiting on the user. Approvals are answered here.
+class DeskNeedsCard extends StatefulWidget {
+  const DeskNeedsCard({
+    super.key,
+    required this.item,
+    required this.onOpen,
+    required this.onOpenNew,
+    required this.onDecide,
+    this.onMenu,
+    this.selected = false,
+    this.renameField,
+    this.focusNode,
+  });
+
+  final DeskItem item;
+  final VoidCallback onOpen;
+  final VoidCallback onOpenNew;
+
+  /// Sends the decision; false when it did not arrive.
+  final Future<bool> Function(bool approve) onDecide;
+  final void Function(Offset point)? onMenu;
+  final bool selected;
+  final Widget? renameField;
+  final FocusNode? focusNode;
+
+  @override
+  State<DeskNeedsCard> createState() => _DeskNeedsCardState();
+}
+
+class _DeskNeedsCardState extends State<DeskNeedsCard> {
+  bool _sending = false;
+
+  /// The decision that failed to send, offered again.
+  bool? _failed;
+
+  Object? _askOf(DeskItem i) => '${i.session?.attention}';
+
+  @override
+  void didUpdateWidget(DeskNeedsCard old) {
+    super.didUpdateWidget(old);
+    // A new request on the same session starts clean.
+    if (_askOf(old.item) != _askOf(widget.item)) {
+      _sending = false;
+      _failed = null;
+    }
+  }
+
+  Future<void> _decide(bool approve) async {
+    if (_sending) return;
+    final ask = _askOf(widget.item);
+    setState(() {
+      _sending = true;
+      _failed = null;
+    });
+    var ok = false;
+    try {
+      ok = await widget.onDecide(approve);
+    } catch (_) {}
+    if (!mounted || ok || ask != _askOf(widget.item)) return;
+    // Sent: the buttons stay off until the card goes with the next refresh.
+    setState(() {
+      _sending = false;
+      _failed = approve;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final ask = item.ask!;
+    final renaming = widget.renameField != null;
+    final label = _second(Desk.needsLabel);
+    final buttons = switch (ask.act) {
+      DeskAct.decide => [
+          _CardButton('Approve',
+              primary: true, onTap: _sending ? null : () => _decide(true)),
+          _CardButton('Deny', onTap: _sending ? null : () => _decide(false)),
+        ],
+      DeskAct.answer => [
+          _CardButton('Answer', primary: true, onTap: widget.onOpen)
+        ],
+      DeskAct.review => [
+          _CardButton('Review', primary: true, onTap: widget.onOpen)
+        ],
+      DeskAct.open => [
+          _CardButton('Open', primary: true, onTap: widget.onOpen)
+        ],
+    };
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.renameField ??
+            Text(item.title, style: _title(Desk.onSelected, strong: true)),
+        const SizedBox(height: 1),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: AppIcon('hand', size: 14, color: Desk.needsLabel),
+          ),
+          const SizedBox(width: 6),
+          Expanded(child: Text(ask.reason, style: label)),
+          const SizedBox(width: 8),
+          Text(deskItemAge(item), style: label),
+        ]),
+      ],
+    );
+    return Stack(children: [
+      Positioned.fill(
+        child: Tooltip(
+          message: ask.detail ?? item.title,
+          waitDuration: const Duration(milliseconds: 400),
+          excludeFromSemantics: true,
+          child: DeskPress(
+            label: deskItemSpoken(item),
+            selected: widget.selected,
+            focusNode: widget.focusNode,
+            onTap: widget.onOpen,
+            onMiddle: widget.onOpenNew,
+            onMenu: widget.onMenu,
+            builder: (context, state) => _Raised(
+                fill: Desk.needsCard,
+                edge: Desk.needsEdge,
+                focus: state.focus),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 9, 10, 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          IgnorePointer(
+            child: Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: _face(item)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                IgnorePointer(
+                  ignoring: !renaming,
+                  child: ExcludeSemantics(excluding: !renaming, child: head),
+                ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: buttons),
+                if (_failed != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(
+                              _failed!
+                                  ? "Couldn't send your approval"
+                                  : "Couldn't send your denial",
+                              style: label),
+                        ),
+                        const SizedBox(width: 8),
+                        _CardButton('Retry', onTap: () => _decide(_failed!)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _CardButton extends StatelessWidget {
+  const _CardButton(this.label, {this.primary = false, required this.onTap});
+  final String label;
+  final bool primary;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => DeskPress(
+        label: label,
+        enabled: onTap != null,
+        onTap: onTap ?? () {},
+        builder: (context, state) => Opacity(
+          opacity: onTap == null ? 0.55 : state.hover ? 0.9 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+                color: primary ? Desk.amber : Desk.denyFill,
+                borderRadius: BorderRadius.circular(9)),
+            foregroundDecoration: deskFocusRing(state.focus, 9),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(label,
+                  style: sans(13.5,
+                          color: primary ? Desk.amberInk : Desk.denyText)
+                      .copyWith(fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ),
+      );
+}

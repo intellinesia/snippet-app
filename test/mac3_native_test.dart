@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/clock.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/macos_system.dart';
-import 'package:snippet/screens/shell_rail.dart';
+import 'package:snippet/desk/desk_layout.dart';
 import 'package:snippet/text_size.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/wake_models.dart';
@@ -106,11 +106,11 @@ void main() {
     tester.platformDispatcher.clearPlatformBrightnessTestValue();
   });
 
-  test('M6: the sidebar grows with text and caps at 320 pt', () {
-    expect(sidebarWidthFor(1440, textScale: 2.0), 320);
-    expect(sidebarWidthFor(1000, textScale: 1.3), closeTo(301.6, 0.001));
-    expect(sidebarWidthFor(1000, textScale: 0.85), 220);
-    expect(sidebarWidthFor(1440, textScale: 1.0), 264);
+  test('M6: the rail grows with text and caps at 128 pt', () {
+    expect(deskRailWidth(0.85), 96);
+    expect(deskRailWidth(1), 96);
+    expect(deskRailWidth(1.5), 112);
+    expect(deskRailWidth(2.5), 128);
   });
 
   testWidgets('M6: desktop icons scale while phone icons keep native metrics',

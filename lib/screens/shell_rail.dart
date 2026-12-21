@@ -7,21 +7,6 @@ import '../widgets.dart';
 /// Width of the sidebar column. The nested navigation strip centres its icons
 /// over this column, and the panel below uses it exactly.
 const double kSidebarWidth = 264;
-const double kSidebarNarrowWidth = 232;
-const double kSidebarMinWidth = 220;
-const double kSidebarMaxWidth = 320;
-const String kSidebarWidthPref = 'sidebar_width';
-
-/// Default sidebar width for a window: 264 at 1x text, or 232 under 1100
-/// wide. It follows the desktop text scale so names do not collapse into
-/// ellipses at large text, with 320 as the practical upper bound. A width the
-/// user dragged to (persisted under [kSidebarWidthPref]) wins over this.
-double sidebarWidthFor(double windowWidth, {double textScale = 1.0}) {
-  final base = windowWidth < 1100 ? kSidebarNarrowWidth : kSidebarWidth;
-  return (base * textScale)
-      .clamp(kSidebarMinWidth, kSidebarMaxWidth)
-      .toDouble();
-}
 
 /// The sidebar work areas. The strip selects which panel the sidebar
 /// shows; it never changes the conversation in the main pane.
@@ -110,53 +95,3 @@ class RailIcon extends StatelessWidget {
     ]);
   }
 }
-
-class ShellSectionTabs extends StatelessWidget {
-  const ShellSectionTabs({
-    super.key,
-    required this.section,
-    required this.onSelect,
-    this.hidden = const {},
-  });
-
-  final ShellSection section;
-  final ValueChanged<ShellSection> onSelect;
-  final Set<ShellSection> hidden;
-
-  @override
-  Widget build(BuildContext context) {
-    Theme.of(context);
-    final shown =
-        ShellSection.values.where((s) => !hidden.contains(s)).toList();
-    final items = shown.isEmpty ? ShellSection.values : shown;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(S.of(10), S.s8, S.of(10), 0),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (final item in items) ...[
-          if (item != items.first) SizedBox(width: S.s2),
-          Tooltip(
-            message: item.label,
-            waitDuration: const Duration(milliseconds: 400),
-            child: Material(
-              color: item == section ? AppColors.surface2 : Colors.transparent,
-              borderRadius: BorderRadius.circular(R.of(9)),
-              child: InkWell(
-                onTap: () => onSelect(item),
-                borderRadius: BorderRadius.circular(R.of(9)),
-                child: SizedBox.square(
-                  dimension: 30,
-                  child: Center(
-                    child: AppIcon(item.icon,
-                        size: 17,
-                        color: item == section ? AppColors.fg1 : AppColors.fg3),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ]),
-    );
-  }
-}
-

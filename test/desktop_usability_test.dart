@@ -288,7 +288,7 @@ void main() {
 
   group('Sidebar session list recency ordering', () {
     testWidgets(
-        'sessions are grouped under their project, newest group first',
+        'sessions are one list, newest first',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
@@ -374,11 +374,9 @@ void main() {
         expect(posD, lessThan(posC));
         expect(posC, lessThan(posB));
         expect(posB, lessThan(posA));
-        // Each row's folder field; no project group headers.
-        expect(find.text('repo-alpha'), findsNWidgets(2));
-        expect(find.text('repo-beta'), findsOneWidget);
-        expect(find.text('repo-gamma'), findsOneWidget);
-        expect(find.text('/workspace/repo-alpha'), findsNothing);
+        // No project group headers.
+        expect(find.text('repo-alpha'), findsNothing);
+                expect(find.text('/workspace/repo-alpha'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

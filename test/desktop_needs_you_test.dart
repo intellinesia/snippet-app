@@ -1,12 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/needs_you_popover.dart';
+import 'package:snippet/desk/desk_list_model.dart';
+import 'package:snippet/desk/desk_rows.dart';
+import 'package:snippet/desk/desk_seam.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/screens/agent_view_mode.dart' as shell;
+import 'package:snippet/screens/session.dart' show SessionScreen;
+import 'package:snippet/theme.dart';
 
 import 'support/agent_shell_harness.dart';
 
-// Desktop has no Home page: the footer's needs-you count opens a popover with
-// every ask, who it is from and its actions, and an agent that asked you
-// something directly carries an amber dot in the sidebar.
+// Everything that waits on the user is a card in the list, under the Needs you
+// filter.
 
 Object? Function(String) _daemon({
   required List<Map<String, dynamic>> sessions,
@@ -27,40 +33,33 @@ Object? Function(String) _daemon({
 Map<String, dynamic> _waiting(String id, String title) =>
     {'id': id, 'title': title, 'status': 'waiting_for_input'};
 
+Finder _card(String key) => find.byKey(ValueKey('desk-row-$key'));
+
+Finder _in(String key, String text) =>
+    find.descendant(of: _card(key), matching: find.text(text));
+
 void main() {
-  testWidgets('a direct agent ask shows a dot and the popover opens that agent',
+  testWidgets('an agent that asked has a card that opens its chat',
       (tester) async {
     final daemon = (await tester.runAsync(() => FakeDaemon.start(
         extra: _daemon(sessions: const [], reviewerAsks: 1))))!;
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
 
-    expect(find.byKey(const ValueKey('agent-ask-dot')), findsOneWidget);
-    expect(find.byTooltip('Home'), findsNothing,
-        reason: 'desktop has no Home place any more');
-
-    await tester.tap(find.byKey(const ValueKey('footer-needs-you')));
+    await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
     await settle(tester);
-    final list = find.byType(NeedsYouList);
-    expect(list, findsOneWidget);
-    expect(find.descendant(of: list, matching: find.text('1 thing needs you')),
-        findsOneWidget);
-    expect(find.descendant(of: list, matching: find.text('Rust PR Reviewer')),
-        findsOneWidget);
+    expect(_in('agent:reviewer', 'Rust PR Reviewer'), findsOneWidget);
+    expect(_card('agent:snippet'), findsNothing);
 
-    await tester.tap(find.descendant(
-        of: find.byKey(const ValueKey('needs-you-agent-reviewer')),
-        matching: find.byKey(const ValueKey('needs-you-open'))));
+    await tester.tap(_in('agent:reviewer', 'Answer'));
     await settle(tester);
-    expect(find.byType(NeedsYouList), findsNothing,
-        reason: 'opening an ask closes the popover');
-    expect(find.text('Rust PR Reviewer'), findsWidgets);
+    expect(shell.openAgentTab.value, 'reviewer');
     // Let the opened chat's in-flight loads land before teardown.
     await settle(tester);
     await closeShell(tester);
   });
 
-  testWidgets('several waiting sessions list in the popover with their actions',
+  testWidgets('waiting sessions are cards; only an approval is decided there',
       (tester) async {
     final daemon = (await tester.runAsync(() => FakeDaemon.start(
         extra: _daemon(sessions: [
@@ -79,39 +78,60 @@ void main() {
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
 
-    await tester.tap(find.byKey(const ValueKey('footer-needs-you')));
+    await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
     await settle(tester);
-    final list = find.byType(NeedsYouList);
-    expect(list, findsOneWidget);
-    expect(find.descendant(of: list, matching: find.text('2 things need you')),
-        findsOneWidget);
-    expect(
-        find.descendant(of: list, matching: find.text('Approve the migration')),
-        findsOneWidget);
-    expect(find.descendant(of: list, matching: find.text('Pick a release name')),
-        findsOneWidget);
-    expect(find.descendant(of: list, matching: find.text('Quiet refactor')),
-        findsNothing,
-        reason: 'only what waits on you is listed');
-    final approval = find.byKey(const ValueKey('needs-you-session-s1'));
-    expect(
-        find.descendant(
-            of: approval, matching: find.byKey(const ValueKey('needs-you-approve'))),
-        findsOneWidget);
-    expect(
-        find.descendant(
-            of: approval, matching: find.byKey(const ValueKey('needs-you-deny'))),
-        findsOneWidget);
+    expect(_in('session:s1', 'Approve'), findsOneWidget);
+    expect(_in('session:s1', 'Deny'), findsOneWidget);
+    expect(_in('session:s2', 'Approve'), findsNothing);
+    expect(_card('session:s3'), findsNothing);
+    expect(DeskSeam.instance.order.value, hasLength(2));
 
-    await tester.tap(find.descendant(
-        of: find.byKey(const ValueKey('needs-you-session-s2')),
-        matching: find.byKey(const ValueKey('needs-you-open'))));
+    await tester.tap(_in('session:s2', 'Answer'));
     await settle(tester);
-    expect(find.byType(NeedsYouList), findsNothing);
-    expect(find.text('Pick a release name'), findsWidgets,
-        reason: 'Open goes to that session');
-    // Let the opened chat's in-flight loads land before teardown.
+    expect(
+        find.byWidgetPredicate((w) => w is SessionScreen && w.sessionId == 's2'),
+        findsOneWidget);
     await settle(tester);
     await closeShell(tester);
+  });
+
+  testWidgets('a decision that does not arrive keeps the card and offers Retry',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final sent = <bool>[];
+    var ok = false;
+    final item = deskItems(sessions: [
+      SessionInfo.fromJson({
+        ..._waiting('s1', 'Approve the migration'),
+        'attention': {'type': 'approval', 'text': 'Run: ls', 'command': 'ls'},
+      })
+    ]).single;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: DeskNeedsCard(
+          item: item,
+          onOpen: () {},
+          onOpenNew: () {},
+          onDecide: (approve) async {
+            sent.add(approve);
+            return ok;
+          },
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't send your approval"), findsOneWidget);
+
+    ok = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsNothing);
+    // Sent: the buttons stay off until the card goes.
+    await tester.tap(find.text('Deny'));
+    await tester.pumpAndSettle();
+    expect(sent, [true, true]);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

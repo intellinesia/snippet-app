@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'drafts.dart';
 import 'pins.dart';
-import 'screens/sidebar_mode.dart' show loadSidebarAgentsFirst;
 import 'ambient/ambient_edge_glow.dart';
 import 'notifications.dart';
 import 'notification_popovers.dart';
@@ -67,9 +66,6 @@ void main() async {
   } catch (_) {}
   await Drafts.instance.init();
   await Pins.instance.load();
-  try {
-    await loadSidebarAgentsFirst();
-  } catch (_) {}
   await ResponseCache.instance.init();
   if (kCanNotify) {
     try {

@@ -12,7 +12,6 @@ import '../quiet.dart';
 import '../theme.dart';
 import 'shell_models.dart';
 import 'new_menu.dart' show NewKind, phoneCreate;
-import 'sidebar_mode.dart' show homeFirstTab;
 
 /// Full-screen mobile shell layout with sliding sidebar and platform back handling.
 class MobileShell extends StatefulWidget {

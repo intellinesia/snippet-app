@@ -19,7 +19,7 @@ import '../mobile_kit.dart';
 import 'artifact_viewer.dart' show ArtifactViewer;
 import 'artifacts_home.dart';
 import 'tasks/task_common.dart' show TaskEmptyNote;
-import 'sessions_inbox.dart' show InboxFilterChip;
+import 'inbox_filter_chip.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey, KeyDownEvent;
 import '../app_activity.dart';
 

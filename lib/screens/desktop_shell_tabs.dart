@@ -1001,43 +1001,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     if (i >= 0) _activateTab(i);
   }
 
-  void _openNeedsYou() {
-    final directory = {for (final a in _coordinationAgents) a.id: a};
-    final sessions = [
-      for (final s in _sessions ?? const <SessionInfo>[])
-        if (directory[crewOwner(s)]?.needsYouItems == null &&
-            sessionNeedsYou(s))
-          s
-    ];
-    final owners = {
-      for (final s in sessions)
-        if (crewOwner(s) != null) crewOwner(s)!
-    };
-    final asks = [
-      for (final a in _coordinationAgents)
-        if (a.needsYouCount > 0 && !owners.contains(a.id)) a
-    ];
-    if (sessions.length + asks.length == 1) {
-      if (sessions.isNotEmpty) {
-        final s = sessions.first;
-        _openSession(s.id, s.title, s.profile);
-      } else {
-        final agent = asks.first;
-        final client = _client;
-        if (client != null && agent.nextAttention != null) {
-          unawaited(openAgentAttentionList(context, client, agent,
-              sessions: _sessions ?? const [],
-              onSession: (s) => _openSession(s.id, s.title, s.profile),
-              onFallback: () => _openRightAgent(agent)));
-        } else {
-          _openRightAgent(agent);
-        }
-      }
-      return;
-    }
-    SidebarState.openSessionsPage(
-        filter: sessions.isEmpty ? null : SessionsFilter.needsYou);
-  }
+  void _openNeedsYou() => SidebarState.showFilter(DeskFilter.needsYou);
 
   void _openTasksTab() {
     final client = _client;
