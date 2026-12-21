@@ -1,0 +1,41 @@
+import 'package:flutter/foundation.dart';
+
+/// What the desktop list and the reader tell each other, so neither imports the
+/// other. Item keys are 'session:<id>', 'agent:<id>' or 'group:<id>'.
+class DeskSeam {
+  DeskSeam._();
+  static final DeskSeam instance = DeskSeam._();
+
+  /// Keys of the list as shown, top to bottom. The list writes it.
+  final ValueNotifier<List<String>> order = ValueNotifier(const []);
+
+  /// Opens a list item in the current tab. The shell sets it.
+  void Function(String key)? open;
+
+  /// The right side panel. The shell sets the callback and keeps the flag.
+  VoidCallback? toggleSidePanel;
+  final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);
+
+  /// Reply asks a reader to focus its composer. A composer takes the request
+  /// whose key is its own with [takeComposerFocus], on build and on change.
+  final ValueNotifier<String?> composerFocus = ValueNotifier(null);
+
+  void requestComposerFocus(String key) {
+    composerFocus.value = null;
+    composerFocus.value = key;
+  }
+
+  bool takeComposerFocus(String key) {
+    if (composerFocus.value != key) return false;
+    composerFocus.value = null;
+    return true;
+  }
+
+  /// The item [delta] steps from [key] in the visible list, if any.
+  String? neighbour(String key, int delta) {
+    final keys = order.value;
+    final i = keys.indexOf(key);
+    final j = i + delta;
+    return i < 0 || j < 0 || j >= keys.length ? null : keys[j];
+  }
+}
