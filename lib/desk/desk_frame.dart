@@ -56,7 +56,10 @@ class DeskNavLayout extends StatelessWidget {
               excluding: hidden,
               child: ColoredBox(
                   key: const ValueKey('desk-list-column'),
-                  color: AppColors.windowChrome,
+                  // Docked, a fill would paint over the reader's edge.
+                  color: shape.docked
+                      ? Colors.transparent
+                      : AppColors.windowChrome,
                   child: list),
             ),
           ),
@@ -278,8 +281,8 @@ class DeskReaderSurface extends StatelessWidget {
           color: AppColors.surface1,
           borderRadius: BorderRadius.circular(radius),
           boxShadow: [
-            BoxShadow(color: Desk.readerRing, spreadRadius: 1),
             ...Desk.readerShadow,
+            BoxShadow(color: Desk.readerRing, spreadRadius: 1),
           ],
         ),
         child: ClipRRect(

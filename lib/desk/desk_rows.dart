@@ -220,7 +220,8 @@ class _DeskListRowState extends State<DeskListRow> {
                         ? Desk.rowSelected
                         : _hover || (widget.checked ?? false)
                             ? Desk.hoverFill
-                            : AppColors.windowChrome,
+                            // Clear, so the row above keeps its shadow.
+                            : Desk.hoverFill.withValues(alpha: 0),
                     edge: selected ? Desk.rowSelectedEdge : null,
                     shadow: selected ? Desk.rowSelectedShadow : const [],
                     focus: state.focus,
