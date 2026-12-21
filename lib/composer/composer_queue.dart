@@ -6,6 +6,7 @@ import '../widgets.dart';
 import 'composer_pill.dart';
 import '../mobile_kit.dart' show MK, MkGlass, kAndroidLook;
 import '../tap_detector.dart';
+import '../chat/hit_pad.dart';
 
 /// One held message as the queue shows it.
 class ComposerQueueEntry {
@@ -90,7 +91,9 @@ class ComposerQueueList extends StatelessWidget {
                       maxLines: 2,
                       style: kMobile
                           ? sans(11.5,
-                              weight: W.label, height: 16 / 11.5, color: AppColors.fg3)
+                              weight: W.label,
+                              height: 16 / 11.5,
+                              color: AppColors.fg3)
                           : sans(14, height: 19 / 14, color: AppColors.fg3)),
                 ),
                 link('Clear', onClear, AppColors.fg2),
@@ -112,7 +115,8 @@ class ComposerQueueList extends StatelessWidget {
   // Phone: one control surface beside the composer, rows split by hairlines.
   Widget _phone(int n) {
     Widget link(String label, VoidCallback onTap, {bool strong = false}) =>
-        Semantics(
+        HitPad(
+            child: Semantics(
           button: true,
           excludeSemantics: true,
           label: label,
@@ -135,7 +139,7 @@ class ComposerQueueList extends StatelessWidget {
               ),
             ),
           ),
-        );
+        ));
     final rows = <Widget>[
       for (var i = 0; i < n; i++) ...[
         if (i > 0)

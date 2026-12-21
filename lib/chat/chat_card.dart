@@ -6,6 +6,7 @@ import '../widgets.dart';
 import '../tap_detector.dart';
 import '../mochi.dart' show AgentMochi;
 import 'grouped_card.dart' show cardInk;
+import 'hit_pad.dart';
 
 /// The asking agent's colour for a card's primary button and selections.
 class ChatCardAccent extends InheritedWidget {
@@ -250,7 +251,7 @@ class ChatCardActions extends StatelessWidget {
               ],
             ]),
           if (link != null)
-            Semantics(
+            HitPad(child: Semantics(
               button: true,
               child: TapDetector(
                 behavior: HitTestBehavior.opaque,
@@ -265,7 +266,7 @@ class ChatCardActions extends StatelessWidget {
                               onLink == null ? AppColors.fgDisabled : AppColors.fg3)),
                 ),
               ),
-            ),
+            )),
         ],
       ),
     );

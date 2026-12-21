@@ -14,6 +14,7 @@ import '../mobile_kit.dart' show MkMorph;
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../app_activity.dart';
+import 'hit_pad.dart';
 
 /// A run in flight: its steps so far and when it began.
 class DockRun {
@@ -159,7 +160,7 @@ class _ActivityDockState extends State<ActivityDock> {
       );
     }
     // Board: a quiet centred meta line, "Working · 12s", with the morph.
-    return Semantics(
+    return HitPad(child: Semantics(
       button: true,
       label: 'Working, $clock${step.isEmpty ? '' : ', $step'}',
       excludeSemantics: true,
@@ -178,7 +179,7 @@ class _ActivityDockState extends State<ActivityDock> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

@@ -1,13 +1,13 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../mobile_kit/tokens.dart' show MK;
 import '../mochi.dart';
-import '../platform.dart' show kMobile;
+import '../platform.dart' show kMobile, kPhoneTarget;
 import '../tap_detector.dart' show TapDetector;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
+import 'hit_pad.dart';
 
 /// The reply's context, one quiet line above the bubble on phone:
 /// a bent arrow and the start of the message it answers. No box,
@@ -70,11 +70,12 @@ class ReplyContextLine extends StatelessWidget {
     if (onTap == null) return labelled;
     // No 44pt hit box here: it pushed the line away from its bubble. The
     // line and its padding take the tap.
-    return TapDetector(
+    return HitPad(
+        child: TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: labelled,
-    );
+    ));
   }
 }
 
@@ -151,7 +152,8 @@ class SeenFaces extends StatelessWidget {
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
-              child: bareOnPhone(AgentMochi(shown[shown.length - 1 - i], size: size)),
+              child: bareOnPhone(
+                  AgentMochi(shown[shown.length - 1 - i], size: size)),
             ),
           ),
       ]),
@@ -166,8 +168,7 @@ class SeenFaces extends StatelessWidget {
       excludeSemantics: true,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (extra > 0) ...[
-          Text('+$extra',
-              style: sans(11, color: AppColors.fg3, tabular: true)),
+          Text('+$extra', style: sans(11, color: AppColors.fg3, tabular: true)),
           const SizedBox(width: 3),
         ],
         stack,
@@ -348,8 +349,7 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
               height: 96,
               child: Stack(children: [
                 Align(
-                    alignment: const Alignment(0, -0.2),
-                    child: widget.header),
+                    alignment: const Alignment(0, -0.2), child: widget.header),
                 Positioned(
                   right: 12,
                   top: 8,
@@ -426,7 +426,7 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
               padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
+                padding: const EdgeInsets.fromLTRB(18, 2, 6, 2),
                 decoration: BoxDecoration(
                   color: AppColors.surface2,
                   borderRadius: BorderRadius.circular(26),
@@ -446,13 +446,15 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
                       style: sans(16, height: 22 / 16, color: AppColors.fg1),
                       decoration: InputDecoration(
                         isCollapsed: true,
+                        // What the 48 send target took from the pill.
+                        contentPadding: const EdgeInsets.symmetric(vertical: 2),
                         border: InputBorder.none,
                         hintText: widget.hint,
                         hintStyle: sans(16, color: AppColors.fg3),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Semantics(
                     button: true,
                     enabled: canSend,
@@ -463,24 +465,22 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
                       behavior: HitTestBehavior.opaque,
                       onTap: canSend ? _send : null,
                       child: SizedBox.square(
-                        dimension: 44,
+                        dimension: kPhoneTarget,
                         child: Center(
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 140),
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: canSend
-                                  ? AppColors.fg1
-                                  : AppColors.surface3,
+                              color:
+                                  canSend ? AppColors.fg1 : AppColors.surface3,
                               shape: BoxShape.circle,
                             ),
                             child: Center(
                               child: AppIcon('arrow-up',
                                   size: 17,
-                                  color: canSend
-                                      ? AppColors.bg
-                                      : AppColors.fg3),
+                                  color:
+                                      canSend ? AppColors.bg : AppColors.fg3),
                             ),
                           ),
                         ),

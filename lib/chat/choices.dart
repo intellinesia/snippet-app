@@ -5,6 +5,7 @@ import '../models.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'hit_pad.dart';
 
 /// Up to five non-empty choice labels attached to an agent message.
 List<String> eventChoices(CoordinationEvent event) {
@@ -129,7 +130,8 @@ class _ChoicePill extends StatelessWidget {
             : (disabled ? AppColors.fgDisabled : AppColors.fg1))
         : (disabled ? AppColors.fg2 : AppColors.fg1);
     final radius = BorderRadius.circular(kMobile ? R.pill : 6);
-    return Pressable(
+    return HitPad(
+        child: Pressable(
       kind: PressKind.button,
       enabled: onTap != null,
       child: Material(
@@ -168,6 +170,6 @@ class _ChoicePill extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }

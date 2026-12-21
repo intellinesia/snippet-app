@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../clock.dart';
+import 'hit_pad.dart';
 
 enum SignalTone { neutral, ok, run, danger, accent }
 
@@ -132,7 +133,7 @@ class SignalRow extends StatelessWidget {
         ],
         if (action != null) ...[
           SizedBox(width: S.s8),
-          TapDetector(
+          HitPad(child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onAction,
             child: SizedBox(
@@ -142,7 +143,7 @@ class SignalRow extends StatelessWidget {
                     style: sans(12, weight: FontWeight.w500, color: AppColors.fg1)),
               ),
             ),
-          ),
+          )),
         ],
       ],
     );

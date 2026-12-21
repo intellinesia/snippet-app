@@ -12,6 +12,7 @@ import '../platform.dart';
 import '../theme.dart';
 import 'composer_card.dart';
 import 'voice_note.dart';
+import '../chat/hit_pad.dart';
 
 /// Desktop transcript column; the composer card uses the same measure.
 /// The chat column's cap on desktop, as picked under Text width in Settings.
@@ -258,7 +259,8 @@ class ChatComposer extends StatelessWidget {
       // The system already moves the keyboard inset a frame at a time, so
       // the composer follows it directly; easing it again made the box lag
       // behind the keyboard and cover it while it opened.
-      builder: (context, _) => Padding(
+      builder: (context, _) => HitPadScope(
+          child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -266,9 +268,7 @@ class ChatComposer extends StatelessWidget {
           child: ConstrainedBox(
             // The gutter sits outside the column so it lines up with the rows.
             constraints: BoxConstraints(
-                maxWidth: kMobile
-                    ? double.infinity
-                    : kChatMeasure + 2 * 24),
+                maxWidth: kMobile ? double.infinity : kChatMeasure + 2 * 24),
             child: LiveCaptionAnchor(
               padding: EdgeInsets.fromLTRB(
                   kMobile ? 12 : 24,
@@ -278,7 +278,8 @@ class ChatComposer extends StatelessWidget {
                   // Over the keyboard it sits 8 off; the gap eases between
                   // the two as the keyboard moves, so it never snaps.
                   kMobile
-                      ? _dockGap(keyboard, math.max(26.0, mq.padding.bottom - 8))
+                      ? _dockGap(
+                          keyboard, math.max(26.0, mq.padding.bottom - 8))
                       : 18),
               child: ListenableBuilder(
                 listenable: Listenable.merge([voice, input, listen]),
@@ -356,7 +357,7 @@ class ChatComposer extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

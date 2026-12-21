@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 import 'attachment_hover_preview.dart';
+import '../chat/hit_pad.dart';
 
 class ComposerAttachmentBar extends StatelessWidget {
   const ComposerAttachmentBar({super.key, required this.tiles});
@@ -91,8 +92,9 @@ class ComposerAttachmentTile extends StatelessWidget {
   final VoidCallback? onRetry;
   bool get _failed => onRetry != null;
 
-  Widget _retryBtn() => IconBtn('refresh',
-      size: 28, iconSize: 13, tooltip: 'Retry upload', onTap: onRetry);
+  Widget _retryBtn() => HitPad(
+      child: IconBtn('refresh',
+          size: 28, iconSize: 13, tooltip: 'Retry upload', onTap: onRetry));
 
   static const side = 56.0;
 
@@ -137,11 +139,12 @@ class ComposerAttachmentTile extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: S.s8),
-                IconBtn('x',
-                    size: 32,
-                    iconSize: 14,
-                    tooltip: 'Remove voice note',
-                    onTap: onRemove),
+                HitPad(
+                    child: IconBtn('x',
+                        size: 32,
+                        iconSize: 14,
+                        tooltip: 'Remove voice note',
+                        onTap: onRemove)),
                 SizedBox(width: S.s4),
               ]),
             ),
@@ -238,7 +241,8 @@ class ComposerAttachmentTile extends StatelessWidget {
             child: Spinner(size: 14, color: AppColors.fg2),
           ),
         if (_failed) _retryBtn(),
-        Semantics(
+        HitPad(
+            child: Semantics(
           button: true,
           label: 'Remove $name',
           child: TapDetector(
@@ -251,7 +255,7 @@ class ComposerAttachmentTile extends StatelessWidget {
                   Center(child: AppIcon('x', size: 14, color: AppColors.fg2)),
             ),
           ),
-        ),
+        )),
         const SizedBox(width: 6),
       ]),
     );
@@ -343,7 +347,8 @@ class ComposerAttachmentTile extends StatelessWidget {
           ),
         ),
         if (_failed) _retryBtn(),
-        Semantics(
+        HitPad(
+            child: Semantics(
           button: true,
           label: 'Remove $name',
           child: TapDetector(
@@ -356,7 +361,7 @@ class ComposerAttachmentTile extends StatelessWidget {
                   Center(child: AppIcon('x', size: 12, color: AppColors.fg2)),
             ),
           ),
-        ),
+        )),
         const SizedBox(width: 4),
       ]),
     );
