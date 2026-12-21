@@ -14,6 +14,7 @@ import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'desk_rows.dart';
 import 'desk_seam.dart';
+import 'desk_tip.dart';
 
 /// Picking several sessions at once.
 class DeskPicking {
@@ -477,9 +478,9 @@ class _New extends StatelessWidget {
   final void Function(BuildContext anchor) onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: 'New',
-        excludeFromSemantics: true,
+  Widget build(BuildContext context) => DeskTip(
+        title: 'New',
+        below: true,
         child: DeskPress(
           key: const ValueKey('desk-new'),
           label: 'New',

@@ -7,7 +7,7 @@ import '../widgets.dart';
 import 'desk_faces.dart';
 import 'desk_press.dart';
 import 'desk_strip_name.dart';
-import 'desk_strip_tip.dart';
+import 'desk_tip.dart';
 
 /// One agent or group on the rail.
 class DeskRailFace {
@@ -143,7 +143,7 @@ class _RailItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DeskStripTip(
+    return DeskTip(
       title: face.name,
       state: switch (face.badge) {
         DeskBadge.none => 'Not working',
@@ -229,7 +229,7 @@ class DeskToolButton extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => DeskStripTip(
+  Widget build(BuildContext context) => DeskTip(
         title: tooltip ?? label,
         child: DeskPress(
           label: label,

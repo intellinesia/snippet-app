@@ -1,26 +1,33 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../theme.dart';
 
-/// The full name, and what it is doing, beside a strip item. It has its own
+/// A name in full, and a line under it, beside or [below] its target. It has
+/// its own
 /// overlay because the app turns Flutter's tooltips off everywhere.
-class DeskStripTip extends StatefulWidget {
-  const DeskStripTip(
-      {super.key, required this.title, this.state, required this.child});
+class DeskTip extends StatefulWidget {
+  const DeskTip(
+      {super.key,
+      required this.title,
+      this.state,
+      this.below = false,
+      this.wait = const Duration(milliseconds: 400),
+      required this.child});
   final String title;
   final String? state;
+  final bool below;
+  final Duration wait;
   final Widget child;
 
-  static const wait = Duration(milliseconds: 400);
-
   @override
-  State<DeskStripTip> createState() => _DeskStripTipState();
+  State<DeskTip> createState() => _DeskTipState();
 }
 
-class _DeskStripTipState extends State<DeskStripTip> {
+class _DeskTipState extends State<DeskTip> {
   final _portal = OverlayPortalController();
   Timer? _timer;
   bool _hover = false;
@@ -31,7 +38,7 @@ class _DeskStripTipState extends State<DeskStripTip> {
     _focus = focus ?? _focus;
     _timer?.cancel();
     if (_hover || _focus) {
-      _timer = Timer(DeskStripTip.wait, () {
+      _timer = Timer(widget.wait, () {
         if (mounted) _portal.show();
       });
     } else if (_portal.isShowing) {
@@ -64,7 +71,7 @@ class _DeskStripTipState extends State<DeskStripTip> {
           child: IgnorePointer(
             child: ExcludeSemantics(
               child: CustomSingleChildLayout(
-                delegate: _Beside(_target(overlay)),
+                delegate: _Beside(_target(overlay), widget.below),
                 child: _Tip(title: widget.title, state: widget.state),
               ),
             ),
@@ -91,21 +98,31 @@ class _DeskStripTipState extends State<DeskStripTip> {
 }
 
 class _Beside extends SingleChildLayoutDelegate {
-  _Beside(this.target);
+  _Beside(this.target, this.below);
   final Rect target;
+  final bool below;
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints box) =>
-      BoxConstraints(maxWidth: 280, maxHeight: box.maxHeight - 16);
+  BoxConstraints getConstraintsForChild(BoxConstraints box) => BoxConstraints(
+      maxWidth: below ? 360 : 280, maxHeight: box.maxHeight - 16);
 
   @override
-  Offset getPositionForChild(Size size, Size child) => Offset(
-      target.right + 4,
-      (target.center.dy - child.height / 2)
-          .clamp(8.0, size.height - child.height - 8));
+  Offset getPositionForChild(Size size, Size child) {
+    if (below) {
+      final under = target.bottom + 4;
+      final fits = under + child.height + 8 <= size.height;
+      return Offset(math.min(target.left, size.width - child.width - 8),
+          fits ? under : target.top - child.height - 4);
+    }
+    return Offset(
+        target.right + 4,
+        (target.center.dy - child.height / 2)
+            .clamp(8.0, size.height - child.height - 8));
+  }
 
   @override
-  bool shouldRelayout(_Beside old) => old.target != target;
+  bool shouldRelayout(_Beside old) =>
+      old.target != target || old.below != below;
 }
 
 class _Tip extends StatelessWidget {
@@ -115,7 +132,7 @@ class _Tip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        key: const ValueKey('desk-strip-tip'),
+        key: const ValueKey('desk-tip'),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
         decoration: BoxDecoration(
           color: Desk.tipFill,
@@ -132,6 +149,8 @@ class _Tip extends StatelessWidget {
                     .copyWith(fontWeight: FontWeight.w600)),
             if (state != null)
               Text(state!,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
                   style: sans(13, height: 18 / 13, color: Desk.tipSecond)),
           ],
         ),

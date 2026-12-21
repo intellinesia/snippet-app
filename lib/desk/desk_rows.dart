@@ -10,6 +10,7 @@ import 'desk_faces.dart';
 import 'desk_list_model.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
+import 'desk_tip.dart';
 
 const double _radius = 11;
 
@@ -203,10 +204,10 @@ class _DeskListRowState extends State<DeskListRow> {
         child: Stack(children: [
           if (!renaming)
             Positioned.fill(
-              child: Tooltip(
-                message: item.title,
-                waitDuration: const Duration(milliseconds: 700),
-                excludeFromSemantics: true,
+              child: DeskTip(
+                title: item.title,
+                below: true,
+                wait: const Duration(milliseconds: 700),
                 child: DeskPress(
                   label: deskItemSpoken(item, draft: widget.draft),
                   selected: picking ? widget.checked : selected,
@@ -333,9 +334,9 @@ class _RowButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: label,
-        excludeFromSemantics: true,
+  Widget build(BuildContext context) => DeskTip(
+        title: label,
+        below: true,
         child: DeskPress(
           label: label,
           onTap: onTap,
@@ -482,10 +483,10 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     );
     return Stack(children: [
       Positioned.fill(
-        child: Tooltip(
-          message: ask.detail ?? item.title,
-          waitDuration: const Duration(milliseconds: 400),
-          excludeFromSemantics: true,
+        child: DeskTip(
+          title: item.title,
+          state: ask.detail,
+          below: true,
           child: DeskPress(
             label: deskItemSpoken(item),
             selected: widget.selected,
