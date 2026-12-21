@@ -13,7 +13,6 @@ import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/message_focus_overlay.dart';
-import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_messaging.dart';
@@ -298,10 +297,12 @@ void main() {
         );
       }
 
-      // Tap Reply -> the focused reply view opens over the blurred chat.
+      // Once focus opens, the original transcript and composer are offstage.
       await t.tap(find.text('Reply'));
       await _pumpFrames(t);
       expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(find.byType(AgentThreadScreen), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
       expect(
           find.descendant(
               of: find.byType(PhoneReplyFocus), matching: find.text('Growth')),
