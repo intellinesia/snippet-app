@@ -135,7 +135,7 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
 
   @override
   void didChangePlatformBrightness() {
-    ThemeManager.instance.syncSystem();
+    if (kMobile) ThemeManager.instance.syncSystem();
   }
 
   @override
@@ -173,6 +173,8 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
       scrollBehavior:
           const MaterialScrollBehavior().copyWith(scrollbars: false),
       theme: buildAppTheme(),
+      themeAnimationDuration:
+          kMobile ? kThemeAnimationDuration : Duration.zero,
       // Deliberately NOT wrapped in WithForegroundTask. That widget is a
       // `WillPopScope`, and `Navigator.maybePop` consults WillPopScope callbacks
       // BEFORE a route's `PopScope` popDisposition. While the watcher service was

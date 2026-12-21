@@ -739,10 +739,10 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         (
           'This device',
-          'Theme and accent',
+          kMobile ? 'Theme and accent' : 'Theme and fonts',
           'sliders',
           SettingsPage.appearance,
-          'Theme, accent and fonts'
+          kMobile ? 'Theme, accent and fonts' : 'Light or dark, and fonts'
         ),
       ];
 
@@ -1776,7 +1776,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   String _pageTitle(SettingsPage page) => switch (page) {
         SettingsPage.general => widget.v5Desktop ? 'Machines' : 'General',
         SettingsPage.appearance =>
-          widget.v5Desktop ? 'Theme and accent' : 'Appearance',
+          widget.v5Desktop ? 'Theme and fonts' : 'Appearance',
         SettingsPage.models => 'Profiles',
         SettingsPage.routing => 'Routing',
         SettingsPage.memory => 'Memory',
@@ -2850,58 +2850,9 @@ class AppearanceScreen extends StatelessWidget {
           );
         }
 
-        // Four looks: Light, the device's own, Dark, and Black (Quiet dark
-        // taken down to near black). Selection reads in words as well.
-        ThemePreset preset(String name) => allPresets
-            .firstWhere((p) => p.name == name, orElse: () => allPresets.first);
-        final isQuiet = tm.current.name == 'quiet';
-        final looks = <(
-          String,
-          ThemePreset,
-          ThemePreset?,
-          bool,
-          Future<void> Function()
-        )>[
-          (
-            'Light',
-            preset('quiet-light'),
-            null,
-            !tm.followsSystem && tm.current.name == 'quiet-light',
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet-light');
-            }
-          ),
-          (
-            'System',
-            preset('quiet-light'),
-            preset('quiet'),
-            tm.followsSystem,
-            () async {
-              await tm.setBlack(false);
-              await tm.useSystem();
-            }
-          ),
-          (
-            'Dark',
-            preset('quiet'),
-            null,
-            !tm.followsSystem && isQuiet && !tm.black,
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet');
-            }
-          ),
-          (
-            'Black',
-            quietBlackPreset,
-            null,
-            !tm.followsSystem && isQuiet && tm.black,
-            () async {
-              await tm.applyTheme('quiet');
-              await tm.setBlack(true);
-            }
-          ),
+        final looks = <(String, ThemePreset, String)>[
+          ('Light', deskLightPreset, 'quiet-light'),
+          ('Dark', deskDarkPreset, 'quiet'),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2916,11 +2867,10 @@ class AppearanceScreen extends StatelessWidget {
                     child: _ThemeTile(
                       key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
                       preset: looks[i].$2,
-                      split: looks[i].$3,
                       label: looks[i].$1,
-                      selected: looks[i].$4,
-                      onTap: () =>
-                          unawaited(_runThemeUpdate(context, looks[i].$5)),
+                      selected: tm.current.name == looks[i].$3,
+                      onTap: () => unawaited(_runThemeUpdate(
+                          context, () => tm.applyTheme(looks[i].$3))),
                     ),
                   ),
                 ],
@@ -3002,54 +2952,31 @@ class AppearanceScreen extends StatelessWidget {
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({
     super.key,
-    this.split,
     required this.preset,
     required this.label,
     required this.selected,
     required this.onTap,
   });
   final ThemePreset preset;
-
-  /// A second palette shown on the right half (System: light and dark).
-  final ThemePreset? split;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  Widget _sample(ThemePreset p, BorderRadius r) => Container(
-        height: 44,
-        padding: EdgeInsets.symmetric(horizontal: S.s12),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(color: p.bg, borderRadius: r),
-        child: Text('Aa', style: sans(14, weight: W.label, color: p.fg1)),
-      );
-
   @override
   Widget build(BuildContext context) {
     final r = R.of(6);
-    final other = split;
-    final sample = other == null
-        ? Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: preset.border),
-            ),
-            child: _sample(preset, BorderRadius.circular(r - 1)),
-          )
-        : Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: AppColors.paneLine),
-            ),
-            child: Row(children: [
-              Expanded(
-                  child: _sample(preset,
-                      BorderRadius.horizontal(left: Radius.circular(r - 1)))),
-              Expanded(
-                  child: _sample(other,
-                      BorderRadius.horizontal(right: Radius.circular(r - 1)))),
-            ]),
-          );
+    final sample = Container(
+      height: 44,
+      padding: EdgeInsets.symmetric(horizontal: S.s12),
+      alignment: Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: preset.bg,
+        borderRadius: BorderRadius.circular(r),
+        border: Border.all(color: preset.border2),
+      ),
+      child:
+          Text('Aa', style: sans(14, weight: W.label, color: preset.fg1)),
+    );
     return Semantics(
       button: true,
       selected: selected,

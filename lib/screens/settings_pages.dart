@@ -95,7 +95,7 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
     [
       (
         page: SettingsPage.appearance,
-        label: 'Theme and accent',
+        label: 'Theme and fonts',
         icon: 'sliders',
         iconData: null,
       ),
@@ -126,8 +126,8 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     ['machines', 'connection', 'notifications'],
   ),
   SettingsPage.appearance: (
-    'Theme palette, accent colour, UI typeface and code font saved on this device.',
-    ['theme', 'accent', 'color', 'font', 'typeface', 'cove', 'geist'],
+    'Light or dark, UI typeface and code font saved on this device.',
+    ['theme', 'light', 'dark', 'font', 'typeface', 'cove', 'geist'],
   ),
   SettingsPage.models: (
     'Models, providers and the keys they use',

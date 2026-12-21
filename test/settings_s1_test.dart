@@ -213,7 +213,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await t.pumpAndSettle();
     expect(t.widget<Text>(find.byKey(const Key('settings-title'))).data,
-        'Theme and accent');
+        'Theme and fonts');
   });
 
   _spec('D6 Tab 20 times never reaches the app behind', (t) async {

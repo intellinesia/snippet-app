@@ -63,7 +63,7 @@ void main() {
     ClockFormat.instance.setForTest(true);
   });
 
-  testWidgets('M4: the macOS window appearance follows explicit presets and system',
+  testWidgets('M4: the macOS window appearance follows the chosen theme',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
@@ -83,7 +83,6 @@ void main() {
     });
 
     final tm = ThemeManager.instance;
-    await tm.useSystem();
     modes.clear();
     await tm.setName('quiet');
     await tester.pump();
@@ -94,9 +93,14 @@ void main() {
     await tester.pump();
     expect(modes.last, 'light');
 
+    // Desktop never follows the device.
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tm.setName('quiet');
     await tm.useSystem();
+    await tm.syncSystem();
     await tester.pump();
-    expect(modes.last, 'system');
+    expect(tm.activeId, 'quiet');
+    expect(modes.last, 'dark');
     messenger.setMockMethodCallHandler(MacOSSystem.channel, null);
     debugDefaultTargetPlatformOverride = null;
     tester.platformDispatcher.clearPlatformBrightnessTestValue();

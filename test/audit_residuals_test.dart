@@ -170,8 +170,9 @@ void main() {
                 reason: '$name/${platform.name} $token on $fillName');
           }
         }
+        // Graphite light gives fg3 and fg4 one value by design.
         expect(_contrast(p.fg3, p.surface3),
-            greaterThan(_contrast(p.fg4, p.surface3)),
+            greaterThanOrEqualTo(_contrast(p.fg4, p.surface3)),
             reason: '$name/${platform.name} ladder');
         debugDefaultTargetPlatformOverride = null;
       });
