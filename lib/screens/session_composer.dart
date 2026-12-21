@@ -959,7 +959,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     }
     final hint = _isLead
         ? 'Ask Lead…'
-        : (agent.isEmpty ? 'Reply to Snippet' : 'Message $agent');
+        : !_transcriptOpen && _finishedReport != null
+            ? 'Follow up with ${agent.isEmpty ? 'Snippet' : agent} on this session'
+            : (agent.isEmpty ? 'Reply to Snippet' : 'Message $agent');
     final rcpt = _recipientChip();
     final ownModel = _inboxAgentId(widget.sessionId) == null;
     return ChatComposer(

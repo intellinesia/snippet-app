@@ -8,6 +8,7 @@ import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_seam.dart';
+import 'reader_markdown.dart' show readerStrong;
 
 /// The band at the top of the desktop reader: 56 high with a line under it.
 /// At large text it grows instead of clipping.
@@ -61,11 +62,8 @@ class ReaderHeader extends StatelessWidget {
                       child: Text(title!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(15.5,
-                              height: 20 / 15.5,
-                              spacing: -0.012 * 15.5,
-                              weight: FontWeight.w600,
-                              color: AppColors.fg1)),
+                          style: readerStrong(15.5,
+                              height: 20 / 15.5, spacing: -0.012 * 15.5)),
                     ),
                   ),
                 if ((detail ?? '').isNotEmpty) ...[
@@ -132,6 +130,89 @@ class _ReaderIconButtonState extends State<ReaderIconButton> {
       ),
     );
   }
+}
+
+/// A 32px labelled button in the header.
+class ReaderTextButton extends StatelessWidget {
+  const ReaderTextButton(
+    this.label, {
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final String label;
+  final String icon;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = primary ? AppColors.accentFg : AppColors.fg1;
+    final fill = primary ? AppColors.accent : AppColors.surface2;
+    return ReaderPressable(
+      label: label,
+      onTap: onTap,
+      radius: 9,
+      fill: fill,
+      hoverFill: primary
+          ? AppColors.accent.withValues(alpha: 0.88)
+          : AppColors.surface3,
+      child: Stack(children: [
+        if (primary) const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: sans(13.5,
+                      height: 20 / 13.5, weight: FontWeight.w500, color: ink)),
+              const SizedBox(width: 7),
+              AppIcon(icon, size: 15, color: ink),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The 1px light along the top edge of every primary button.
+class ReaderPrimaryEdge extends StatelessWidget {
+  const ReaderPrimaryEdge({super.key, this.radius = 10});
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: _TopEdge(radius),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            color: Desk.primaryEdge,
+          ),
+        ),
+      );
+}
+
+/// What a 1px inset highlight leaves visible: the box less itself, 1px down.
+class _TopEdge extends CustomClipper<Path> {
+  const _TopEdge(this.radius);
+  final double radius;
+
+  @override
+  Path getClip(Size size) {
+    final box =
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
+    return Path.combine(PathOperation.difference, Path()..addRRect(box),
+        Path()..addRRect(box.shift(const Offset(0, 1))));
+  }
+
+  @override
+  bool shouldReclip(_TopEdge old) => old.radius != radius;
 }
 
 /// Hover fade, keyboard focus ring, Enter and Space, and a spoken label for

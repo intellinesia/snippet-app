@@ -356,18 +356,7 @@ class DeskSendButton extends StatelessWidget {
         child: SizedBox.square(
           dimension: scaledChrome(context, 36),
           child: Stack(children: [
-            // A 1px light along the top edge, as on every primary button.
-            Positioned.fill(
-              child: ClipPath(
-                clipper: const _TopEdge(),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    color: Desk.primaryEdge,
-                  ),
-                ),
-              ),
-            ),
+            const Positioned.fill(child: ReaderPrimaryEdge()),
             Center(
               child: busy
                   ? Spinner(size: 15, color: AppColors.accentFg)
@@ -377,22 +366,6 @@ class DeskSendButton extends StatelessWidget {
           ]),
         ),
       );
-}
-
-/// What a 1px inset highlight leaves visible: the box less itself, 1px down.
-class _TopEdge extends CustomClipper<Path> {
-  const _TopEdge();
-
-  @override
-  Path getClip(Size size) {
-    final box = RRect.fromRectAndRadius(
-        Offset.zero & size, const Radius.circular(10));
-    return Path.combine(PathOperation.difference, Path()..addRRect(box),
-        Path()..addRRect(box.shift(const Offset(0, 1))));
-  }
-
-  @override
-  bool shouldReclip(_TopEdge old) => false;
 }
 
 /// The desktop composer: one box with attach, the text, mic and send.

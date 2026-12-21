@@ -318,9 +318,8 @@ extension _SessionScreenSocketExt on _SessionScreenState {
               (cur.status == 'waiting_for_input' &&
                   cur.pendingQuestion != null);
       // The transcript also draws the run spinner and live lane cards.
-      final chromeChanged = cur == null ||
-          next.status != cur.status ||
-          j.containsKey('lanes');
+      final chromeChanged =
+          cur == null || next.status != cur.status || j.containsKey('lanes');
       if (eventsChanged || questionFlipped || chromeChanged) {
         _transcriptDirty = true;
       }
@@ -353,6 +352,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       }
       _setState(() {
         _state = next;
+        if (next.status == 'running') _transcriptOpen = true;
         if (!_isLead) {
           final nextTitle = next.title ?? widget.title;
           if (nextTitle != _title && nextTitle.isNotEmpty) {
@@ -447,9 +447,8 @@ extension _SessionScreenSocketExt on _SessionScreenState {
 
   void _armLivenessWatchdog(WebSocketChannel ch, {bool initial = false}) {
     _connectionWatchdog?.cancel();
-    final wait = initial
-        ? const Duration(seconds: 10)
-        : const Duration(seconds: 8);
+    final wait =
+        initial ? const Duration(seconds: 10) : const Duration(seconds: 8);
     _connectionWatchdog = Timer(wait, () {
       if (_closed || _parked || !identical(ch, _channel)) return;
       if (initial) {
@@ -529,7 +528,9 @@ extension _SessionScreenSocketExt on _SessionScreenState {
         _setState(() => _connError = _SessionScreenState._reconnecting);
       }
     });
-    if (_reconnectAttempt >= 6 && _connError == _SessionScreenState._reconnecting && mounted) {
+    if (_reconnectAttempt >= 6 &&
+        _connError == _SessionScreenState._reconnecting &&
+        mounted) {
       _setState(() => _connError = _SessionScreenState._unreachable);
     }
     _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {

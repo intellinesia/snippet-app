@@ -4,6 +4,7 @@ import '../../desk_tokens.dart';
 import '../../mochi.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import 'reader_markdown.dart' show readerStrong;
 
 /// Where a message's text starts, right of the 32px face.
 const double kReaderIndent = 46;
@@ -53,10 +54,7 @@ class ReaderPost extends StatelessWidget {
               child: Text(name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(14,
-                      height: 20 / 14,
-                      weight: FontWeight.w600,
-                      color: AppColors.fg1)),
+                  style: readerStrong(14, height: 20 / 14)),
             ),
             if (time != null) ...[
               const SizedBox(width: 8),

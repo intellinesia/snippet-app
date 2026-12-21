@@ -6,6 +6,11 @@ import '../../desk_tokens.dart';
 import '../../markdown_widgets.dart' show PreBlockBuilder;
 import '../../theme.dart';
 
+/// [sans] stops at 500; the approved reader sets its titles and names in 600.
+TextStyle readerStrong(double size, {double? height, double? spacing}) =>
+    sans(size, height: height, spacing: spacing, color: AppColors.fg1)
+        .copyWith(fontWeight: FontWeight.w600);
+
 /// Reading text on desktop: 15.5 on a 25 line.
 TextStyle readerBody({Color? color, FontWeight? weight}) => sans(15.5,
     height: 25 / 15.5,
@@ -19,16 +24,12 @@ const double _blockGap = 16;
 /// Desktop chat and report prose, over [base] for tables and rules.
 MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base) {
   final p = readerBody();
-  TextStyle head(double size) => sans(size,
-      height: 1.35,
-      spacing: -0.012 * size,
-      weight: FontWeight.w600,
-      color: AppColors.fg1);
+  TextStyle head(double size) =>
+      readerStrong(size, height: 1.35, spacing: -0.012 * size);
   return base.copyWith(
     p: p,
     pPadding: EdgeInsets.zero,
-    strong: p.copyWith(
-        fontWeight: weightFor(FontWeight.w600), color: AppColors.fg1),
+    strong: p.copyWith(fontWeight: FontWeight.w600, color: AppColors.fg1),
     em: p.copyWith(fontStyle: FontStyle.italic),
     a: p.copyWith(
         color: Desk.working,
