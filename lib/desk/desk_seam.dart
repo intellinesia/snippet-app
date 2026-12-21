@@ -1,7 +1,12 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart';
 
+/// Where the reader stands and what is beside it.
+typedef DeskStage = ({Rect reader, bool listShown, bool toolOpen});
+
 /// What the desktop list and the reader tell each other, so neither imports the
-/// other. Item keys are 'session:<id>', 'agent:<id>' or 'group:<id>'.
+/// other. Item keys are `session:<id>`, `agent:<id>` or `group:<id>`.
 class DeskSeam {
   DeskSeam._();
   static final DeskSeam instance = DeskSeam._();
@@ -15,6 +20,13 @@ class DeskSeam {
   /// The right side panel. The shell sets the callback and keeps the flag.
   VoidCallback? toggleSidePanel;
   final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);
+
+  /// Null while no desktop window is up. The frame writes it.
+  final ValueNotifier<DeskStage?> stage = ValueNotifier(null);
+
+  /// The inbox list is on screen, so its Needs you cards are too.
+  bool get inboxShown =>
+      stage.value != null && stage.value!.listShown && !stage.value!.toolOpen;
 
   /// Reply asks a reader to focus its composer. A composer takes the request
   /// whose key is its own with [takeComposerFocus], on build and on change.

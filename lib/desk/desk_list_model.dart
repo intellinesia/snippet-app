@@ -84,7 +84,8 @@ String _untitled(String title, String fallback) =>
 DeskAsk deskSessionAsk(SessionInfo s) {
   final type = '${s.attention?['type'] ?? ''}'.toLowerCase();
   if (type == 'approval') {
-    final can = approvalOf(s.attention) != null;
+    // Vault secrets are named in the session's own card, so they open it.
+    final can = approvalOf(s.attention)?.secrets.isEmpty ?? false;
     return DeskAsk('Needs your approval', can ? DeskAct.decide : DeskAct.review,
         detail: approvalPreview(s.attention));
   }
@@ -334,7 +335,6 @@ List<DeskSection> deskSections(Iterable<DeskItem> items, DateTime now) {
 ({int added, int removed})? deskDiff(DeskItem i) =>
     i.session == null ? null : sessionDiff(i.session!);
 
-String deskRepo(DeskItem i) =>
-    (i.session?.projectFolder.trim() ?? '').isEmpty
-        ? ''
-        : projectLabel(i.session!);
+String deskRepo(DeskItem i) => (i.session?.projectFolder.trim() ?? '').isEmpty
+    ? ''
+    : projectLabel(i.session!);

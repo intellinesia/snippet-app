@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'call_tracking.dart';
+import 'desk/desk_seam.dart';
 import 'chat/unsend.dart' show revokedNotificationIds;
 import 'device_events.dart';
 import 'direct_notifications.dart';
@@ -75,9 +76,16 @@ bool suppressVisibleNotification(Map<String, dynamic> payload) =>
     notificationAppForeground &&
     payload['url'] is String &&
     payload['session'] is String &&
-    visibleNotificationSession.value ==
-        notificationSessionKey(
-            payload['url'] as String, payload['session'] as String);
+    (_askOnDeskList(payload) ||
+        visibleNotificationSession.value ==
+            notificationSessionKey(
+                payload['url'] as String, payload['session'] as String));
+
+/// The desktop list already shows this ask as a Needs you card.
+bool _askOnDeskList(Map<String, dynamic> payload) =>
+    !kMobile &&
+    '${payload['kind'] ?? ''}'.split('.').last == 'waiting' &&
+    DeskSeam.instance.inboxShown;
 final Map<String, Future<void>> _fetches = {};
 
 Future<void> syncNotificationInstance(Instance instance,

@@ -5,18 +5,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
 import 'package:snippet/notification_sync.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/shell_frame.dart';
 import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 void main() {
   for (final size in [const Size(1440, 900), const Size(1100, 800)]) {
-    testWidgets('desktop toast clears chrome at ${size.width.toInt()}',
+    testWidgets(
+        'desktop toast sits at the foot of the reader at ${size.width.toInt()}',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       DaemonClient.wsConnector =
@@ -39,26 +40,12 @@ void main() {
           home: const NotificationPopovers(child: DesktopShell())));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
-      // Desktop never renders in-app toasts (asks sit on the composer).
       expect(find.byType(NotificationMessageCard), findsNothing);
-      final out = <String, Rect>{};
-      const chrome = 8 + kShellTabStripHeight;
-      // Every window-bar control (tab strip, back/forward, pane header tools).
-      for (final e in find.byType(Tooltip).evaluate()) {
-        final f = find.byWidget(e.widget);
-        final r = tester.getRect(f);
-        if (r.top < chrome && r.width > 0) {
-          out['${(e.widget as Tooltip).message}'] = r;
-        }
-      }
-      expect(out, isNotEmpty);
-      // ignore: avoid_print
-      print('DESKTOP ${size.width.toInt()} toasts=0 chrome=$out');
-      // Anchor for the call card, the one overlay desktop can show: chrome
-      // (the reader inset + kShellTabStripHeight).
-      for (final e in out.entries) {
-        expect(e.value.bottom, lessThanOrEqualTo(chrome), reason: e.key);
-      }
+      final reader = tester.getRect(find.byKey(const ValueKey('shell-panes')));
+      final toast = tester.getRect(find.byType(NotificationBanner));
+      expect(toast.left, reader.left + 16);
+      expect(toast.top, greaterThan(reader.top + 56));
+      expect(toast.bottom, lessThan(reader.bottom));
       foregroundNotifications.drain();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
@@ -67,7 +54,6 @@ void main() {
     });
   }
 }
-
 
 class _Socket extends StreamChannelMixin implements WebSocketChannel {
   final _controller = StreamController<dynamic>.broadcast();

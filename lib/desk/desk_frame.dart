@@ -5,6 +5,7 @@ import '../desk_tokens.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import 'desk_layout.dart';
+import 'desk_seam.dart';
 
 /// How long the list takes to slide over the reader in a narrow window.
 const Duration kDeskListSlide = Duration(milliseconds: 160);
@@ -84,6 +85,7 @@ class DeskFrame extends StatefulWidget {
     required this.reader,
     this.listHidden = false,
     this.listOver = false,
+    this.toolOpen = false,
     required this.onCloseList,
     this.listChoice,
     this.onListWidth,
@@ -99,6 +101,9 @@ class DeskFrame extends StatefulWidget {
 
   /// Narrow window: the list is open over the reader.
   final bool listOver;
+
+  /// A rail tool's page is open instead of a chat or session.
+  final bool toolOpen;
   final VoidCallback onCloseList;
 
   /// The width the user dragged to, if any.
@@ -129,8 +134,21 @@ class _DeskFrameState extends State<DeskFrame>
     }
   }
 
+  DeskStage? _stage;
+
+  void _report(DeskStage stage) {
+    if (stage == _stage) return;
+    _stage = stage;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) DeskSeam.instance.stage.value = _stage;
+    });
+  }
+
   @override
   void dispose() {
+    if (DeskSeam.instance.stage.value == _stage) {
+      DeskSeam.instance.stage.value = null;
+    }
     _curve.dispose();
     _slide.dispose();
     super.dispose();
@@ -147,6 +165,15 @@ class _DeskFrameState extends State<DeskFrame>
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
         final docked = !narrow && !widget.listHidden;
         final left = rail + (docked ? list : 0) + kDeskReaderGap;
+        _report((
+          reader: Rect.fromLTRB(
+              left,
+              kDeskReaderInset,
+              box.maxWidth - kDeskReaderInset,
+              box.maxHeight - kDeskReaderInset),
+          listShown: docked || (narrow && widget.listOver),
+          toolOpen: widget.toolOpen,
+        ));
         return FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),
           child: Stack(children: [

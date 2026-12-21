@@ -6,6 +6,7 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
+import 'desk_layout.dart';
 import 'desk_press.dart';
 
 /// One agent or group on the rail.
@@ -213,9 +214,10 @@ class DeskToolButton extends StatelessWidget {
           onTap: () => onTap(context),
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
-            width: 28,
-            height: 36,
-            alignment: Alignment.center,
+            constraints: BoxConstraints.tightFor(
+                    width: (deskRailWidth(desktopTextScale(context)) - 12) / 3)
+                .copyWith(minHeight: 36, maxHeight: double.infinity),
+            padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: selected
                   ? Desk.selectedFill
@@ -225,8 +227,16 @@ class DeskToolButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             foregroundDecoration: deskFocusRing(state.focus, 8),
-            child: AppIcon(icon,
-                size: 19, color: selected ? Desk.onSelected : Desk.railText),
+            // Three share the rail, so a big icon gives way rather than spill.
+            child: Center(
+              heightFactor: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: AppIcon(icon,
+                    size: 19,
+                    color: selected ? Desk.onSelected : Desk.railText),
+              ),
+            ),
           ),
         ),
       );

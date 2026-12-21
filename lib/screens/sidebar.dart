@@ -495,6 +495,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return id == null ? null : 'session:$id';
   }
 
+  /// No face is lit while a tool's page is open.
+  String? get _litFace =>
+      (widget.desk?.place ?? '').isNotEmpty ? null : _deskFace ?? _openKey;
+
   List<DeskItem> _deskItems(AgentsSidebarPanelState? panel) {
     final lead = panel?.leadAgent;
     return deskItems(
@@ -634,7 +638,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           faces: g.faceIds,
           group: true,
           badge: deskGroupBadge(g, everyone),
-          selected: (_deskFace ?? _openKey) == 'group:${g.id}',
+          selected: _litFace == 'group:${g.id}',
           onTap: () => _pickFace('group:${g.id}', () => panel.openGroup(g)),
           onMiddle: () => widget.desk?.inNewTab(() => panel.openGroup(g)),
           onMenu: (p) => panel.groupMenu(g, p),
@@ -645,7 +649,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           name: a.isLead ? 'Lead' : a.humanName,
           faces: [a.id],
           badge: deskCrewBadge(crew[a.id]),
-          selected: (_deskFace ?? _openKey) == 'agent:${a.id}',
+          selected: _litFace == 'agent:${a.id}',
           onTap: () => _pickFace('agent:${a.id}', () => _openFace(a)),
           onMiddle: () => widget.desk?.inNewTab(() => _openFace(a)),
           onMenu: a.isLead ? null : (p) => panel.agentMenu(a, p),
@@ -680,7 +684,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   /// A face opens its chat and narrows the list to it. Again, it lets go.
   void _pickFace(String id, VoidCallback open) {
-    if (_deskFace == id) {
+    if (_deskFace == id && _litFace == id && _openKey == id) {
       _setDeskFilter(DeskFilter.all);
       return;
     }

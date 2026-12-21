@@ -274,7 +274,8 @@ void showDesktopShortcutsDialog(BuildContext context) {
     maxHeight: 620,
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       shortcutRow('⌘/Ctrl N · ⌘/Ctrl T', 'New session'),
-      shortcutRow('⌘/Ctrl B', 'Toggle left sidebar'),
+      shortcutRow('⌘/Ctrl B', 'Show or hide the list'),
+      shortcutRow('↑ / ↓', 'Move through the list'),
       shortcutRow('⌘/Ctrl W', 'Close active tab'),
       shortcutRow('⌘/Ctrl 1–9 · Alt 1–9', 'Switch to tab'),
       shortcutRow('Ctrl Tab · Alt ← / → · ⌘ ⇧ [ / ]', 'Previous / next tab'),

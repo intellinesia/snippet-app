@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../desk_tokens.dart';
 import '../diff_counts.dart';
 import '../settled_sessions.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
@@ -14,15 +15,12 @@ const double _radius = 11;
 
 TextStyle _title(Color color, {bool strong = false}) {
   final style = sans(14.5,
-      weight: W.label,
-      height: 20 / 14.5,
-      spacing: -0.012 * 14.5,
-      color: color);
+      weight: W.label, height: 20 / 14.5, spacing: -0.012 * 14.5, color: color);
   return strong ? style.copyWith(fontWeight: FontWeight.w600) : style;
 }
 
-TextStyle _second(Color color, {bool strong = false}) => sans(13,
-    height: 18 / 13, color: color, weight: strong ? W.label : null);
+TextStyle _second(Color color, {bool strong = false}) =>
+    sans(13, height: 18 / 13, color: color, weight: strong ? W.label : null);
 
 String deskItemAge(DeskItem i) {
   final s = i.session;
@@ -270,7 +268,7 @@ class _DeskListRowState extends State<DeskListRow> {
     final diff = deskDiff(item);
     final age = widget.draft ? 'Draft' : deskItemAge(item);
     final working = widget.selected ? Desk.onSelected : Desk.working;
-    return Row(children: [
+    final said = Row(children: [
       if (item.working) ...[
         DeskArc(size: 12, color: working),
         const SizedBox(width: 5),
@@ -282,24 +280,35 @@ class _DeskListRowState extends State<DeskListRow> {
             child: line(item.preview.isEmpty && item.isSession
                 ? 'No report'
                 : item.preview)),
-      if (item.session?.keepAwake ?? false) ...[
-        const SizedBox(width: 8),
+    ]);
+    final facts = [
+      if (item.session?.keepAwake ?? false)
         AppIcon('lock', size: 12, color: color),
-      ],
-      if (diff != null) ...[
-        const SizedBox(width: 8),
-        if (diff.added > 0)
-          Text('+${compactCount(diff.added)}',
-              style: _second(Desk.linesAdded)),
-        if (diff.added > 0 && diff.removed > 0) const SizedBox(width: 4),
-        if (diff.removed > 0)
-          Text('−${compactCount(diff.removed)}',
-              style: _second(Desk.linesRemoved)),
-      ],
-      if (!lit && age.isNotEmpty) ...[
-        const SizedBox(width: 8),
-        Text(age, style: style),
-      ],
+      if (diff != null)
+        Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+          if (diff.added > 0)
+            Text('+${compactCount(diff.added)}',
+                style: _second(Desk.linesAdded)),
+          if (diff.removed > 0)
+            Text('−${compactCount(diff.removed)}',
+                style: _second(Desk.linesRemoved)),
+        ]),
+      if (!lit && age.isNotEmpty) Text(age, style: style),
+    ];
+    if (facts.isEmpty) return said;
+    // Large text gives the facts a line of their own.
+    if (desktopTextScale(context) > 1.3) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        said,
+        Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: facts),
+      ]);
+    }
+    return Row(children: [
+      Expanded(child: said),
+      for (final fact in facts) ...[const SizedBox(width: 8), fact],
     ]);
   }
 }
@@ -347,9 +356,8 @@ class _Check extends StatelessWidget {
           border: Border.all(
               color: on ? AppColors.accentFill : Desk.secondText, width: 1.5),
         ),
-        child: on
-            ? AppIcon('check', size: 11, color: AppColors.accentFg)
-            : null,
+        child:
+            on ? AppIcon('check', size: 11, color: AppColors.accentFg) : null,
       );
 }
 
@@ -473,9 +481,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
             onMiddle: widget.onOpenNew,
             onMenu: widget.onMenu,
             builder: (context, state) => _Raised(
-                fill: Desk.needsCard,
-                edge: Desk.needsEdge,
-                focus: state.focus),
+                fill: Desk.needsCard, edge: Desk.needsEdge, focus: state.focus),
           ),
         ),
       ),
@@ -484,8 +490,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IgnorePointer(
             child: Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: _face(item)),
+                padding: const EdgeInsets.only(top: 3), child: _face(item)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -537,7 +542,11 @@ class _CardButton extends StatelessWidget {
         enabled: onTap != null,
         onTap: onTap ?? () {},
         builder: (context, state) => Opacity(
-          opacity: onTap == null ? 0.55 : state.hover ? 0.9 : 1,
+          opacity: onTap == null
+              ? 0.55
+              : state.hover
+                  ? 0.9
+                  : 1,
           child: Container(
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -549,9 +558,9 @@ class _CardButton extends StatelessWidget {
               widthFactor: 1,
               heightFactor: 1,
               child: Text(label,
-                  style: sans(13.5,
-                          color: primary ? Desk.amberInk : Desk.denyText)
-                      .copyWith(fontWeight: FontWeight.w600)),
+                  style:
+                      sans(13.5, color: primary ? Desk.amberInk : Desk.denyText)
+                          .copyWith(fontWeight: FontWeight.w600)),
             ),
           ),
         ),

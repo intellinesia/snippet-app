@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import '../desk_tokens.dart';
 import '../platform.dart';
 import '../theme.dart';
-import '../components.dart' show ListSkeleton, LoadFailed;
+import '../components.dart' show ListSkeleton;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../widgets.dart' show AppIcon, Btn;
 import 'desk_faces.dart';
@@ -18,7 +18,10 @@ import 'desk_seam.dart';
 /// Picking several sessions at once.
 class DeskPicking {
   const DeskPicking(
-      {required this.ids, required this.onToggle, required this.onDone, required this.bar});
+      {required this.ids,
+      required this.onToggle,
+      required this.onDone,
+      required this.bar});
   final Set<String> ids;
   final ValueChanged<String> onToggle;
   final VoidCallback onDone;
@@ -228,9 +231,8 @@ class _DeskListState extends State<DeskList> {
                   DeskSessionsOnly.running => 'Sessions: Running',
                   DeskSessionsOnly.mine => 'Sessions: Mine',
                 },
-          count: only == DeskSessionsOnly.every && sessions > 0
-              ? sessions
-              : null,
+          count:
+              only == DeskSessionsOnly.every && sessions > 0 ? sessions : null,
           onMenu: _sessionsMenu),
       chip(DeskFilter.needsYou, 'Needs you', count: needs > 0 ? needs : null),
     ]);
@@ -262,7 +264,17 @@ class _DeskListState extends State<DeskList> {
           alignment: Alignment.topCenter,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 40, 20, 0),
-            child: LoadFailed(message: widget.error!, onRetry: widget.onRetry),
+            child: Semantics(
+              liveRegion: true,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.error!,
+                    textAlign: TextAlign.center,
+                    style:
+                        sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
+                const SizedBox(height: 12),
+                _Retry(onTap: widget.onRetry),
+              ]),
+            ),
           ),
         );
       }
@@ -302,11 +314,17 @@ class _DeskListState extends State<DeskList> {
               return DeskSectionLabel(e.label, key: _entryKey(e));
             }
             final item = e as DeskItem;
-            final last = n + 1 == entries.length || entries[n + 1] is DeskSection;
+            final last =
+                n + 1 == entries.length || entries[n + 1] is DeskSection;
             final card = item.ask != null && widget.picking == null;
             return Padding(
               key: _entryKey(e),
-              padding: EdgeInsets.only(bottom: last ? 0 : card ? 6 : 1),
+              padding: EdgeInsets.only(
+                  bottom: last
+                      ? 0
+                      : card
+                          ? 6
+                          : 1),
               child: card ? _card(item) : _row(item),
             );
           },
@@ -401,10 +419,7 @@ class _DeskListState extends State<DeskList> {
         child: Column(children: [
           if (needs) ...[
             const DeskFaces(
-                ids: ['lead'],
-                size: 56,
-                groupFace: 0,
-                groupSize: Size.zero),
+                ids: ['lead'], size: 56, groupFace: 0, groupSize: Size.zero),
             const SizedBox(height: 16),
           ],
           Text(title,
@@ -553,26 +568,33 @@ class _Offline extends StatelessWidget {
               child: Text('Offline',
                   style: sans(13.5, weight: W.label, color: Desk.listText)),
             ),
-            DeskPress(
-              label: 'Retry',
-              onTap: onRetry,
-              builder: (context, state) => Container(
-                constraints: const BoxConstraints(minHeight: 30),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                    color: state.hover ? Desk.rowSelected : Desk.selectedFill,
-                    borderRadius: BorderRadius.circular(9)),
-                foregroundDecoration: deskFocusRing(state.focus, 9),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text('Retry',
-                      style: sans(13.5,
-                          weight: W.label, color: Desk.onSelected)),
-                ),
-              ),
-            ),
+            _Retry(onTap: onRetry),
           ]),
+        ),
+      );
+}
+
+class _Retry extends StatelessWidget {
+  const _Retry({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => DeskPress(
+        label: 'Retry',
+        onTap: onTap,
+        builder: (context, state) => Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+              color: state.hover ? Desk.rowSelected : Desk.selectedFill,
+              borderRadius: BorderRadius.circular(9)),
+          foregroundDecoration: deskFocusRing(state.focus, 9),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text('Retry',
+                style: sans(13.5, weight: W.label, color: Desk.onSelected)),
+          ),
         ),
       );
 }

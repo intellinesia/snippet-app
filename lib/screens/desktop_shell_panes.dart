@@ -415,6 +415,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         key: const ValueKey('desk-frame'),
         listHidden: _listHidden,
         listOver: _listOver,
+        toolOpen: _railPlace.isNotEmpty,
         listChoice: _listWidth,
         onCloseList: _closeListOver,
         onListWidth: (w) => _setState(() => _listWidth = w),
@@ -455,6 +456,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     if (t == null) return '';
     if (t.isBoard) return 'tasks';
     if (t.isPrs) return 'prs';
+    if (t.isTerminal && t.termSessionKey == null) return 'terminal';
     return switch (t.readout?.request?.purpose) {
       ShellPanelPurpose.artifacts => 'artifacts',
       ShellPanelPurpose.wakes => 'wakes',

@@ -26,7 +26,8 @@ class DeskNavHost {
 
   final DeskShape shape;
 
-  /// The page the active tab shows: 'tasks', 'prs', 'artifacts', 'wakes' or ''.
+  /// The page the active tab shows: 'tasks', 'prs', 'artifacts', 'wakes',
+  /// 'terminal' or ''.
   final String place;
   final VoidCallback onSearch;
   final void Function(BuildContext anchor) onNew;
@@ -62,7 +63,7 @@ class DeskNavHost {
         DeskRailTool('terminal', 'terminal', 'Terminal', (anchor) {
           onPicked();
           onTerminal(anchor);
-        }),
+        }, selected: place == 'terminal'),
         DeskRailTool(
             'settings', 'filter', 'Settings', (_) => _leave(onSettings)),
       ];

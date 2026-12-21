@@ -55,6 +55,13 @@ abstract final class Desk {
   /// Primary button top highlight.
   static Color get primaryEdge => _c(0xFFFFFFFF, 0xFF44444B);
 
+  /// Secondary button fill.
+  static Color get secondaryFill => _c(0xFF37383B, 0xFFE9E9EB);
+
+  /// Selected tab in a side panel or the reader.
+  static Color get tabSelected => _c(0xFF37383B, 0xFFE2E2E4);
+  static Color get switchOutline => _c(0xFF77797D, 0xFF85878B);
+
   /// Amber means something needs the user. Use it nowhere else.
   static Color get amber => _c(0xFFFFC55C, 0xFFFFC55C);
   static Color get amberInk => _c(0xFF2A1B00, 0xFF2A1B00);
