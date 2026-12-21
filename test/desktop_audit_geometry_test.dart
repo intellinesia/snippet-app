@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
-import 'package:snippet/chat/group_post.dart';
+import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
 import 'package:snippet/screens/shell_card_tab_strip.dart';
@@ -122,17 +122,18 @@ void main() {
     await _desktop(() async {
       Widget header() => const SizedBox(
             width: 500,
-            child: GroupPostHeader(
+            child: ReaderPost(
               agentId: 'builder',
               name: 'Builder',
               time: '09:30',
+              child: Text('Done'),
             ),
           );
 
       await t.pumpWidget(_scaled(header(), 1));
-      final normal = t.getSize(find.byType(GroupPostHeader)).height;
+      final normal = t.getSize(find.byType(ReaderPost)).height;
       await t.pumpWidget(_scaled(header(), 2));
-      final large = t.getSize(find.byType(GroupPostHeader)).height;
+      final large = t.getSize(find.byType(ReaderPost)).height;
 
       expect(large, greaterThan(normal));
       expect(t.takeException(), isNull);

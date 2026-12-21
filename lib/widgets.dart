@@ -20,6 +20,9 @@ import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
 import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
+import 'desk/reader/reader_markdown.dart';
+import 'desk_tokens.dart';
+import 'message_reactions.dart' show MessageSelectionArea;
 import 'chat/inline_refs.dart'
     show refBuilders, refInlineSyntaxes, withRefResolver;
 import 'media_views.dart';
@@ -1950,9 +1953,8 @@ class AttachmentPill extends StatelessWidget {
   }
 }
 
-/// A compact, readable transcript attached to the audio pill. It is collapsed by
-/// default so the conversation stays compact, but can be expanded without hiding
-/// The original audio attachment.
+/// The transcript under a voice note: plain text on desktop, a card that opens
+/// on the phone.
 class AudioTranscriptCard extends StatefulWidget {
   final List<AudioTranscriptItem> items;
   const AudioTranscriptCard({super.key, required this.items});
@@ -1967,17 +1969,6 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
   String _lineFor(AudioTranscriptItem item) => item.unavailable
       ? 'Could not transcribe this audio: ${item.text}'
       : item.text;
-
-  String get _preview {
-    final first = widget.items.isEmpty ? '' : _lineFor(widget.items.first);
-    return first.replaceAll(RegExp(r'\s+'), ' ').trim();
-  }
-
-  bool get _canExpand {
-    if (widget.items.length > 1) return true;
-    if (widget.items.isEmpty) return false;
-    return _lineFor(widget.items.first).contains('\n') || _preview.length > 110;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2094,70 +2085,18 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(top: S.s4),
-      child: InkWell(
-        onTap: _canExpand ? () => setState(() => _expanded = !_expanded) : null,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 48 : 0),
-          child: AnimatedSize(
-            duration: Motion.base,
-            curve: Motion.enter,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!_expanded)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _preview.isEmpty ? 'Transcript' : _preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: kMobile
-                              ? sans(
-                                  13,
-                                  height: 18 / 12.5,
-                                  color: AppColors.fg2,
-                                )
-                              : sans(12, height: 1.4, color: AppColors.fg2),
-                        ),
-                      ),
-                      if (_canExpand) ...[
-                        SizedBox(width: S.s8),
-                        AppIcon('chevron-down', size: 13, color: AppColors.fg3),
-                      ],
-                    ],
-                  )
-                else ...[
-                  for (var i = 0; i < widget.items.length; i++) ...[
-                    if (i > 0) SizedBox(height: S.s6),
-                    Text(
-                      _lineFor(widget.items[i]),
-                      style: sans(
-                        kMobile ? 13 : 12,
-                        height: kMobile ? 19 / 13 : 1.4,
-                        color: widget.items[i].unavailable
-                            ? AppColors.fg3
-                            : AppColors.fg2,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: S.s4),
-                  Row(
-                    children: [
-                      const Spacer(),
-                      AppIcon('chevron-up', size: 13, color: AppColors.fg3),
-                    ],
-                  ),
-                ],
-              ],
+    return MessageSelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, item) in widget.items.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Text(
+              _lineFor(item),
+              style: readerBody(color: item.unavailable ? Desk.time : null),
             ),
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }

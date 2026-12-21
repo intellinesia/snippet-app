@@ -262,7 +262,8 @@ class SentAttachmentMedia extends StatelessWidget {
       // One card per note: the phone draws it here around a bare player;
       // the desktop player is its own bordered card.
       add(Container(
-        constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
+        constraints:
+            BoxConstraints(maxWidth: kMobile ? 272 : double.infinity),
         padding: kMobile
             ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8)
             : EdgeInsets.zero,
@@ -1064,17 +1065,19 @@ class _VoiceNoteState extends State<VoiceNote> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 2),
           DesktopVoiceNoteRow(
             recorded: widget.recorded,
             state: state,
+            duration: _duration,
             progress: progress,
             seed: (widget.url ?? widget.path).hashCode,
             onToggle: _toggle,
             onSeek: _seekTo,
             onRetry: _toggle,
           ),
-          if (_error != null && widget.transcript != null) ...[
-            SizedBox(height: S.s6),
+          if (widget.transcript != null) ...[
+            const SizedBox(height: 9),
             widget.transcript!,
           ],
         ],

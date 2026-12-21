@@ -193,7 +193,7 @@ Widget _audioCard(
   // One card per note: the phone draws it here around a bare player; the
   // desktop player is its own bordered card.
   return Container(
-    constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
+    constraints: BoxConstraints(maxWidth: kMobile ? 272 : double.infinity),
     padding:
         kMobile ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8) : EdgeInsets.zero,
     decoration: kMobile

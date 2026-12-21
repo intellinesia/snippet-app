@@ -713,51 +713,20 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     );
   }
 
-  /// Desktop: how full the context is, under the composer; opens usage.
-  Widget? _contextUsage() {
-    final s = _state;
-    final win = s?.contextWindow ?? 0;
-    final used = s?.lastPromptTokens ?? 0;
+  /// How full the context is, as "62% of 200k".
+  ({double share, String label})? get _contextUse {
+    final win = _state?.contextWindow ?? 0;
+    final used = _state?.lastPromptTokens ?? 0;
     if (win <= 0 || used <= 0) return null;
     final f = (used / win).clamp(0.0, 1.0);
-    String k(int v) => v >= 1000 ? '${(v / 1000).round()}k' : '$v';
-    final color = f > 0.9
-        ? AppColors.danger
-        : f > 0.8
-            ? AppColors.run
-            : AppColors.fg3;
-    return Tooltip(
-      message: '${(f * 100).round()}% of ${k(win)} context',
-      child: HoverSurface(
-        radius: 6,
-        onTap: () {
-          sessionRailPageRequest.value = 'usage';
-          if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
-          sessionRailFloating.value = true;
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('${(f * 100).round()}% context',
-                style: sans(12,
-                    height: 16 / 12, color: AppColors.fg3, tabular: true)),
-            const SizedBox(width: 7),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                width: 24,
-                height: 3,
-                child: LinearProgressIndicator(
-                  value: f,
-                  color: color,
-                  backgroundColor: AppColors.fg1.withValues(alpha: 0.12),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      ),
-    );
+    final k = win >= 1000 ? '${(win / 1000).round()}k' : '$win';
+    return (share: f, label: '${(f * 100).round()}% of $k');
+  }
+
+  void _openUsage() {
+    sessionRailPageRequest.value = 'usage';
+    if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
+    sessionRailFloating.value = true;
   }
 
   Widget _modelChip(bool compact) => Builder(
@@ -1008,7 +977,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       contentInsertion: _keyboardContent,
       fieldWrapper: (field) => SlashKeys(controller: _slash, child: field),
       banner: kMobile && rcpt != null ? rcpt : null,
-      deskRecipient: rcpt,
       above: [
         composerPinCardForSession(widget.sessionId),
         if (_heldQueue.isNotEmpty) _queuedCard(),
@@ -1022,43 +990,35 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       deskAttach: kMobile
           ? null
           : DeskComposerPlusButton(
+              // Keyed so panel actions (Usage > Switch) anchor to it.
+              key: _modelChipKey,
               onPhoto: () => unawaited(_pickDesktopPhoto()),
               onFile: () => unawaited(_pickFiles()),
               onVoice: () => unawaited(_voice.toggleRecording()),
               onCanvas: () => unawaited(_newCanvasFromComposer()),
+              model: _modelLabel ?? 'Auto',
+              onModel: ownModel ? _switchModel : null,
+              usage: _contextUse?.label,
+              onUsage: _openUsage,
             ),
       onAttach: _onAttachTap,
-      // The phone tray carries the model; the desktop card keeps it inline.
+      // The phone tray and the desktop attach menu carry the model.
       trailing: kMobile && !_showsQuickActions && ownModel && !_isLead
           ? _modelChip
           : null,
-      deskModel: ownModel
-          ? Row(mainAxisSize: MainAxisSize.min, children: [
-              // Keyed so panel actions (Usage > Switch) anchor to the chip.
-              Builder(
-                key: _modelChipKey,
-                builder: (chipCtx) => DeskModelChip(
-                  icon: _modelProvider == null
-                      ? 'cpu'
-                      : 'provider:$_modelProvider',
-                  label: _modelLabel ?? 'Auto',
-                  onTap: () => _switchModel(chipCtx),
-                ),
-              ),
-            ])
-          : null,
-      deskUsage: kMobile ? null : _contextUsage(),
-      deskHint: !kMobile && running
-          ? () => DeskRunningLabel(
-                startedAt: DateTime.tryParse(_state?.turnStartedAt ?? ''),
-              )
-          : null,
-      deskCold: _showsCold(running)
-          ? ColdChip(
-              mode: _resumeMode,
-              resumeTokens: (_cold!['resume_tokens'] as num?)?.toInt(),
-              onPick: _onColdPick)
-          : null,
+      deskNotes: kMobile
+          ? const []
+          : [
+              if ((_contextUse?.share ?? 0) > 0.8)
+                TextAction('Context ${_contextUse!.label} full',
+                    icon: 'gauge', onTap: _openUsage),
+              if (_showsCold(running))
+                ColdChip(
+                    mode: _resumeMode,
+                    resumeTokens: (_cold!['resume_tokens'] as num?)?.toInt(),
+                    onPick: _onColdPick),
+              if (rcpt != null) rcpt,
+            ],
       running: running,
       sending: _sendingAudio,
       hasDraft: () => _hasDraft,

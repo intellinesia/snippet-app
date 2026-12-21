@@ -10,7 +10,6 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/grouped_card.dart';
-import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/models.dart';
@@ -395,7 +394,6 @@ void main() {
 
     // Variant C: both sides bubble; the agent's sits left, yours right.
     expect(find.byType(ChatBubble), findsNWidgets(2));
-    expect(find.byType(SoftLane), findsNothing);
     expect(find.text('Can you check the logs?'), findsOneWidget);
     expect(find.text('All clear, no errors found.'), findsOneWidget);
     final mine = t.widget<ChatBubble>(find.ancestor(

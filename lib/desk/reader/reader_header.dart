@@ -1,0 +1,316 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app_activity.dart';
+import '../../desk_tokens.dart';
+import '../../text_size.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
+import '../desk_seam.dart';
+
+/// The band at the top of the desktop reader: 56 high with a line under it.
+/// At large text it grows instead of clipping.
+class ReaderHeader extends StatelessWidget {
+  const ReaderHeader({
+    super.key,
+    this.leading = const [],
+    this.title,
+    this.detail,
+    this.status,
+    this.actions = const [],
+    this.child,
+  });
+
+  static const double height = 56;
+
+  final List<Widget> leading;
+  final String? title;
+
+  /// Beside the title: a group's members, or what an agent is doing.
+  final String? detail;
+  final Widget? status;
+  final List<Widget> actions;
+
+  /// Replaces everything in the band, for the search field.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    return Container(
+      key: const ValueKey('reader-header'),
+      constraints: const BoxConstraints(minHeight: height),
+      padding: EdgeInsets.only(left: leading.isEmpty ? 24 : 12, right: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: child ??
+          Row(children: [
+            for (final (i, w) in leading.indexed) ...[
+              if (i > 0) const SizedBox(width: 2),
+              w,
+            ],
+            if (leading.isNotEmpty) const SizedBox(width: 10),
+            Expanded(
+              child: Row(children: [
+                if (title != null)
+                  Flexible(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(15.5,
+                              height: 20 / 15.5,
+                              spacing: -0.012 * 15.5,
+                              weight: FontWeight.w600,
+                              color: AppColors.fg1)),
+                    ),
+                  ),
+                if ((detail ?? '').isNotEmpty) ...[
+                  if (title != null) const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13.5,
+                            height: 20 / 13.5, color: Desk.readerHeaderText)),
+                  ),
+                ],
+                if (status != null) ...[const SizedBox(width: 12), status!],
+              ]),
+            ),
+            for (final w in actions) ...[const SizedBox(width: 10), w],
+          ]),
+    );
+  }
+}
+
+/// A 34px square button in the header or composer.
+class ReaderIconButton extends StatefulWidget {
+  const ReaderIconButton(
+    this.icon, {
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    this.selected = false,
+    this.iconSize = 18,
+    this.size = 34,
+  });
+
+  final String icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool selected;
+  final double iconSize;
+  final double size;
+
+  @override
+  State<ReaderIconButton> createState() => _ReaderIconButtonState();
+}
+
+class _ReaderIconButtonState extends State<ReaderIconButton> {
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onTap != null;
+    final ink = widget.selected ? Desk.onSelected : Desk.readerIcon;
+    return ReaderPressable(
+      tooltip: widget.tooltip,
+      selected: widget.selected,
+      onTap: widget.onTap,
+      radius: 10,
+      fill: widget.selected ? Desk.selectedFill : null,
+      hoverFill: widget.selected ? Desk.selectedFill : AppColors.surface3,
+      child: SizedBox.square(
+        dimension: scaledChrome(context, widget.size),
+        child: Center(
+          child: AppIcon(widget.icon,
+              size: widget.iconSize,
+              color: on ? ink : ink.withValues(alpha: 0.4)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hover fade, keyboard focus ring, Enter and Space, and a spoken label for
+/// any reader button.
+class ReaderPressable extends StatefulWidget {
+  const ReaderPressable({
+    super.key,
+    required this.child,
+    required this.onTap,
+    required this.radius,
+    this.tooltip,
+    this.label,
+    this.fill,
+    this.hoverFill,
+    this.selected,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final double radius;
+  final String? tooltip;
+
+  /// Spoken instead of [tooltip] when they differ.
+  final String? label;
+  final Color? fill;
+  final Color? hoverFill;
+  final bool? selected;
+
+  @override
+  State<ReaderPressable> createState() => _ReaderPressableState();
+}
+
+class _ReaderPressableState extends State<ReaderPressable> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onTap != null;
+    final base = widget.fill ?? Colors.transparent;
+    final shape = BorderRadius.circular(widget.radius);
+    Widget w = FocusableActionDetector(
+      enabled: on,
+      mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
+      onShowHoverHighlight: (v) => setState(() => _hover = v),
+      onShowFocusHighlight: (v) => setState(() => _focus = v),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          widget.onTap?.call();
+          return null;
+        }),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: reduceMotion(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 100),
+          decoration: BoxDecoration(
+              color: on && _hover ? widget.hoverFill ?? base : base,
+              borderRadius: shape),
+          foregroundDecoration: _focus
+              ? BoxDecoration(
+                  borderRadius: shape,
+                  border: Border.all(color: Desk.focusRing, width: 2))
+              : null,
+          child: widget.child,
+        ),
+      ),
+    );
+    w = Semantics(
+      button: true,
+      enabled: on,
+      selected: widget.selected,
+      label: widget.label ?? widget.tooltip,
+      onTap: widget.onTap,
+      excludeSemantics: widget.label != null || widget.tooltip != null,
+      child: w,
+    );
+    return widget.tooltip == null
+        ? w
+        : Tooltip(
+            message: widget.tooltip!, excludeFromSemantics: true, child: w);
+  }
+}
+
+/// Shows or hides the shell's side panel, the same on every kind of chat.
+class ReaderPanelButton extends StatelessWidget {
+  const ReaderPanelButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: DeskSeam.instance.sidePanelOpen,
+        builder: (_, open, __) => ReaderIconButton(
+          'panel-right',
+          key: const ValueKey('reader-side-panel'),
+          tooltip: open ? 'Hide side panel' : 'Show side panel',
+          selected: open,
+          onTap: () => DeskSeam.instance.toggleSidePanel?.call(),
+        ),
+      );
+}
+
+/// The one amber thing in the header: something here waits for the user, and
+/// for how long.
+class ReaderNeedsYou extends StatefulWidget {
+  const ReaderNeedsYou({super.key, this.label = 'Needs you', this.since});
+
+  final String label;
+  final DateTime? since;
+
+  @override
+  State<ReaderNeedsYou> createState() => _ReaderNeedsYouState();
+}
+
+class _ReaderNeedsYouState extends State<ReaderNeedsYou> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = ActivityPoll(const Duration(seconds: 30), (_) {
+      if (mounted && widget.since != null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final since = widget.since;
+    final age =
+        since == null ? '' : waitLabel(DateTime.now().difference(since));
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      AppIcon('hand', size: 14, color: AppColors.run),
+      const SizedBox(width: 6),
+      Text(age.isEmpty ? widget.label : '${widget.label} $age',
+          maxLines: 1,
+          softWrap: false,
+          style: sans(13.5,
+              height: 20 / 13.5,
+              weight: FontWeight.w500,
+              color: AppColors.run)),
+    ]);
+  }
+}
+
+/// Daemon times are Unix seconds, 0 when unknown.
+DateTime? sinceOf(int seconds) =>
+    seconds <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+
+/// "4m", "2h" or "3d"; nothing in the first minute.
+String waitLabel(Duration d) => d.inMinutes < 1
+    ? ''
+    : d.inHours < 1
+        ? '${d.inMinutes}m'
+        : d.inDays < 1
+            ? '${d.inHours}h'
+            : '${d.inDays}d';
+
+/// The reader's height, so the composer can stop growing at 40% of it.
+class ReaderBox extends InheritedWidget {
+  const ReaderBox({super.key, required this.height, required super.child});
+
+  final double height;
+
+  static Widget wrap(Widget child) => LayoutBuilder(
+      builder: (_, box) => ReaderBox(height: box.maxHeight, child: child));
+
+  static double heightOf(BuildContext context) {
+    final h = context.dependOnInheritedWidgetOfExactType<ReaderBox>()?.height;
+    return h != null && h.isFinite ? h : MediaQuery.sizeOf(context).height;
+  }
+
+  @override
+  bool updateShouldNotify(ReaderBox old) => old.height != height;
+}

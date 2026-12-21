@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/reader/reader_header.dart' show ReaderPressable;
+import '../desk_tokens.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -230,12 +232,14 @@ class DesktopFileChip extends StatelessWidget {
 
 enum DesktopVoiceNoteState { idle, loading, playing, paused, failed }
 
+/// A voice note in a message: play, the wave, and how long it runs.
 class DesktopVoiceNoteRow extends StatelessWidget {
   const DesktopVoiceNoteRow({
     super.key,
     this.state = DesktopVoiceNoteState.idle,
     this.progress = 0,
     this.seed = 0,
+    this.duration,
     this.onToggle,
     this.onSeek,
     this.onRetry,
@@ -246,6 +250,9 @@ class DesktopVoiceNoteRow extends StatelessWidget {
   final DesktopVoiceNoteState state;
   final double progress;
   final int seed;
+
+  /// Null until the player has read the file.
+  final Duration? duration;
   final VoidCallback? onToggle;
   final ValueChanged<double>? onSeek;
   final VoidCallback? onRetry;
@@ -255,76 +262,71 @@ class DesktopVoiceNoteRow extends StatelessWidget {
     final failed = state == DesktopVoiceNoteState.failed;
     final playing = state == DesktopVoiceNoteState.playing;
     final loading = state == DesktopVoiceNoteState.loading;
-    return Container(
-      height: 48,
-      constraints: const BoxConstraints(maxWidth: 360),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            button: true,
-            label: '${playing ? 'Pause' : 'Play'} ${recorded ? 'voice note' : 'audio'}',
-            child: Material(
-              color: AppColors.surface2,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: failed ? null : onToggle,
-                child: SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: Center(
-                    child: loading
-                        ? Spinner(size: 12, color: AppColors.fg2)
-                        : AppIcon(playing ? 'pause' : 'play',
-                            size: 13, color: AppColors.fg1),
+    final d = duration;
+    final quiet = sans(13.5,
+        height: 20 / 13.5, tabular: true, color: Desk.readerHeaderText);
+    void seek(double x, double width) =>
+        onSeek?.call((x / width).clamp(0.0, 1.0));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ReaderPressable(
+          onTap: failed ? null : onToggle,
+          radius: 16,
+          label: '${playing ? 'Pause' : 'Play'} '
+              '${recorded ? 'voice note' : 'audio'}',
+          fill: AppColors.accent,
+          hoverFill: AppColors.accent.withValues(alpha: 0.88),
+          child: SizedBox.square(
+            dimension: 32,
+            child: Center(
+              child: loading
+                  ? Spinner(size: 13, color: AppColors.accentFg)
+                  : AppIcon(playing ? 'pause' : 'play',
+                      size: 15, color: AppColors.accentFg),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        if (failed) ...[
+          Flexible(child: Text('Could not load', style: quiet)),
+          const SizedBox(width: 10),
+          DesktopRichButton('Retry',
+              variant: DesktopRichButtonVariant.ghost, onTap: onRetry),
+        ] else ...[
+          Flexible(
+            child: SizedBox(
+              width: DesktopWaveformPainter.bars * 5 - 3,
+              height: 32,
+              child: LayoutBuilder(
+                builder: (_, box) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (g) => seek(g.localPosition.dx, box.maxWidth),
+                  onHorizontalDragUpdate: (g) =>
+                      seek(g.localPosition.dx, box.maxWidth),
+                  child: CustomPaint(
+                    size: Size(box.maxWidth, 32),
+                    painter: DesktopWaveformPainter(
+                      seed: seed,
+                      progress: state == DesktopVoiceNoteState.idle
+                          ? 1
+                          : progress.clamp(0.0, 1.0),
+                      played: Desk.messageBody,
+                      rest: AppColors.fg3,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          if (failed) ...[
-            AppIcon('x', size: 13, color: AppColors.fg2),
-            const SizedBox(width: 6),
-            Text('Could not load', style: sans(12, color: AppColors.fg2)),
-            const SizedBox(width: 10),
-            DesktopRichButton('Retry',
-                variant: DesktopRichButtonVariant.ghost, onTap: onRetry),
-          ] else ...[
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: onSeek == null
-                  ? null
-                  : (d) => onSeek!((d.localPosition.dx / 168).clamp(0.0, 1.0)),
-              onHorizontalDragUpdate: onSeek == null
-                  ? null
-                  : (d) => onSeek!((d.localPosition.dx / 168).clamp(0.0, 1.0)),
-              child: SizedBox(
-                width: 168,
-                height: 28,
-                child: CustomPaint(
-                  painter: DesktopWaveformPainter(
-                    seed: seed,
-                    progress: progress.clamp(0.0, 1.0),
-                    played: AppColors.fg1,
-                    rest: AppColors.fg3,
-                  ),
-                ),
-              ),
-            ),
-            // No duration: the wave is the note; its length tells nothing
-            // you act on.
-            const SizedBox(width: 4),
+          if (d != null && d > Duration.zero) ...[
+            const SizedBox(width: 12),
+            Text(
+                '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: quiet),
           ],
         ],
-      ),
+      ],
     );
   }
 }
@@ -337,6 +339,9 @@ class DesktopWaveformPainter extends CustomPainter {
     required this.rest,
   });
 
+  /// 2 wide and 3 apart; a narrow note shows fewer.
+  static const int bars = 64;
+
   final int seed;
   final double progress;
   final Color played;
@@ -344,20 +349,18 @@ class DesktopWaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const count = 42;
-    final step = size.width / count;
+    final count = ((size.width + 3) / 5).floor().clamp(1, bars);
     final rnd = math.Random(seed);
     for (var i = 0; i < count; i++) {
       final wave = (math.sin((i + seed % 17) * 0.9) + 1) / 2;
-      final noise = rnd.nextDouble() * 0.35;
-      final h = 5 + (wave * 13 + noise * 8).clamp(0.0, 19.0);
-      final x = i * step + step / 2;
-      final paint = Paint()
-        ..color = i / count <= progress ? played : rest
-        ..strokeWidth = math.max(1.6, step * 0.34)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(x, size.height / 2 - h / 2),
-          Offset(x, size.height / 2 + h / 2), paint);
+      final noise = rnd.nextDouble();
+      final h = 2 + (wave * 0.55 + noise * 0.45) * 20;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(i * 5, (size.height - h) / 2, 2, h),
+            const Radius.circular(1)),
+        Paint()..color = (i + 0.5) / count <= progress ? played : rest,
+      );
     }
   }
 

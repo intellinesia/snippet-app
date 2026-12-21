@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
+import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -15,7 +16,6 @@ import 'voice_note.dart';
 /// Desktop transcript column; the composer card uses the same measure.
 /// The chat column's cap on desktop, as picked under Text width in Settings.
 double get kChatMeasure => DeskPrefs.instance.chatMeasure;
-double get kDesktopComposerWidth => kChatMeasure;
 
 /// The one composer for session chats, agent threads and group threads, on
 /// phone and desktop: field, attach, voice note, send and stop, docked with
@@ -35,7 +35,6 @@ class ChatComposer extends StatelessWidget {
     this.onAttachFrom,
     this.attach,
     this.deskAttach,
-    this.deskRecipient,
     this.onStop,
     this.onSteer,
     this.running = false,
@@ -51,10 +50,7 @@ class ChatComposer extends StatelessWidget {
     this.fieldWrapper,
     this.contentInsertion,
     this.trailing,
-    this.deskModel,
-    this.deskCold,
-    this.deskHint,
-    this.deskUsage,
+    this.deskNotes = const [],
     this.highlight = false,
     this.attentionExclude,
     this.besideCard,
@@ -84,9 +80,6 @@ class ChatComposer extends StatelessWidget {
   /// Desktop-specific attach control; [attach] remains the phone slot.
   final Widget? deskAttach;
 
-  /// Recipient label or chip immediately left of the desktop action button.
-  final Widget? deskRecipient;
-
   /// Stop is offered while [running]; [onSteer] is the long-press send.
   final VoidCallback? onStop;
   final VoidCallback? onSteer;
@@ -111,12 +104,9 @@ class ChatComposer extends StatelessWidget {
   final Widget Function(Widget field)? fieldWrapper;
   final ContentInsertionConfiguration? contentInsertion;
   final Widget Function(bool compact)? trailing;
-  final Widget? deskModel;
-  final Widget? deskCold;
-  final Widget? Function()? deskHint;
 
-  /// Context usage, shown at the right of the line under the card.
-  final Widget? deskUsage;
+  /// See [DeskComposerCard.notes].
+  final List<Widget> deskNotes;
   final bool highlight;
   final String? attentionExclude;
 
@@ -219,9 +209,8 @@ class ChatComposer extends StatelessWidget {
     Widget field = TextField(
       controller: input,
       focusNode: focus,
-      contentInsertionConfiguration: kMobile ? contentInsertion : null,
       minLines: 1,
-      maxLines: 4,
+      maxLines: null,
       cursorWidth: 1.5,
       cursorColor: AppColors.fg1,
       onSubmitted: (_) => _submit(),
@@ -229,53 +218,27 @@ class ChatComposer extends StatelessWidget {
       decoration: DeskComposerCard.decoration(hint),
     );
     if (fieldWrapper != null) field = fieldWrapper!(field);
+    final stop = running && onStop != null && !hasDraft();
     return DeskComposerCard(
-      attentionExclude: attentionExclude,
       highlight: highlight,
-      focus: focus,
       attachments: attachmentBar,
       field: CallbackShortcuts(bindings: _bindings, child: field),
       attach: deskAttach ??
-          DeskIconButton('plus',
-              tooltip: 'Attach',
-              onTap: onAttach,
-              iconSize: 14,
-              color: AppColors.fg2),
-      model: deskModel,
-      cold: deskCold,
-      hint: deskHint?.call(),
-      recipient: deskRecipient,
-      usage: deskUsage,
-      // The mic always sits beside send, as its own button.
+          ReaderIconButton('plus',
+              tooltip: 'Attach', iconSize: 19, onTap: onAttach),
+      notes: deskNotes,
       mic: kCanRecord
-          ? DeskIconButton('mic',
+          ? ReaderIconButton('mic',
               tooltip: 'Record',
-              onTap: () => unawaited(voice.toggleRecording()),
-              iconSize: 14,
-              color: AppColors.fg3)
+              iconSize: 19,
+              onTap: () => unawaited(voice.toggleRecording()))
           : null,
-      action: _deskAction(),
+      action: DeskSendButton(
+        busy: sending,
+        stop: stop,
+        onTap: stop ? onStop : (canSend() ? onSend : null),
+      ),
     );
-  }
-
-  /// Desktop has one 28×28 action. It is mic when empty, send when armed,
-  /// stop while the turn runs, and a spinner while a stop/send is in flight.
-  Widget _deskAction() {
-    if (sending) {
-      return DeskActionButton(
-          icon: 'arrow-up', tooltip: 'Sending', busy: true, onTap: null);
-    }
-    if (running && onStop != null) {
-      return DeskActionButton(
-          icon: 'stop', tooltip: 'Stop', soft: true, onTap: onStop);
-    }
-    if (canSend()) {
-      return DeskActionButton(
-          icon: 'arrow-up', tooltip: 'Send', on: true, onTap: onSend);
-    }
-    // Nothing typed yet: send waits, greyed; the mic is beside it.
-    return DeskActionButton(
-        icon: 'arrow-up', tooltip: 'Send', on: false, onTap: null);
   }
 
   /// Space under the phone pill: [rest] with no keyboard, 8 above it, and
@@ -305,12 +268,12 @@ class ChatComposer extends StatelessWidget {
             constraints: BoxConstraints(
                 maxWidth: kMobile
                     ? double.infinity
-                    : kDesktopComposerWidth + 2 * S.s20),
+                    : kChatMeasure + 2 * 24),
             child: LiveCaptionAnchor(
               padding: EdgeInsets.fromLTRB(
-                  kMobile ? 12 : S.s20,
+                  kMobile ? 12 : 24,
                   S.s8,
-                  kMobile ? 12 : S.s20,
+                  kMobile ? 12 : 24,
                   // Board: the phone composer floats 26 off the bottom edge.
                   // Over the keyboard it sits 8 off; the gap eases between
                   // the two as the keyboard moves, so it never snaps.

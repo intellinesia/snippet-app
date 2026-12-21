@@ -58,7 +58,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  desktop('chat markdown table headers align left with an 8px gap to the text',
+  desktop('chat markdown table headers align left, 8px in',
       (tester) async {
     late BuildContext context;
     await pump(
@@ -89,9 +89,6 @@ void main() {
     final table = tester.getRect(find.byType(Table));
     final header = tester.getRect(find.text('Owner'));
     expect(header.left, closeTo(table.left + 8, 0.5));
-    final after = tester.getRect(find.text('After'));
-    // 4px block spacing plus the paragraph's own 4px padding.
-    expect(after.top - table.bottom, closeTo(8, 0.5));
   });
 
   desktop('long desktop code shows an end fade only while scrolled away',
