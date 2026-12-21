@@ -147,6 +147,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   OpenThreadCounts _counts = const OpenThreadCounts();
   List<CoordinationAgent> _agents = const [];
   List<GroupSummary> _groups = const [];
+  Future<List<DirectThreadSummary>>? _directs;
 
   @override
   void initState() {
@@ -241,6 +242,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         for (final s in states) _loadBucket(s, wanted[s]!, owner, threadId),
       ]);
       if (!mounted || gen != _gen) return;
+      _prepareChats(pages.expand((p) => p.items));
       setState(() {
         for (final (i, s) in states.indexed) {
           final b = _buckets.putIfAbsent(s, _Bucket.new);
@@ -290,6 +292,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           cursor: b.cursor,
           limit: 50);
       if (!mounted) return;
+      _prepareChats(page.items);
       setState(() {
         final seen = {for (final t in b.items) t.id};
         b.items = [
@@ -365,18 +368,36 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     _debounce = Timer(const Duration(milliseconds: 150), _load);
   }
 
+  // Resolve opaque DM ids while the list is visible. The follow-up owner
+  // isn't necessarily the agent who sent the question.
+  void _prepareChats(Iterable<OpenThread> items) {
+    if (!kMobile || _directs != null) return;
+    bool direct(String? id) => id != null && !id.startsWith('group:');
+    if (items.any((t) => direct(t.threadId) || direct(t.askedThread))) {
+      _directs = widget.client.directThreads().catchError(
+          (Object _) => const <DirectThreadSummary>[]);
+    }
+  }
+
+  Future<bool> _openConversation(String id, String? focus) =>
+      openNotificationConversation(context, widget.client, id,
+          focusEventId: focus,
+          directViaProfile: kMobile,
+          knownGroups: kMobile ? _groups : const [],
+          knownAgents: _agents,
+          knownDirects: _directs);
+
   Future<void> _openOrigin(OpenThread t) async {
     final tid = t.threadId;
     final focus = t.originMessage;
     if (tid != null) {
-      final ok = await openNotificationConversation(context, widget.client, tid,
-          focusEventId: focus, directViaProfile: kMobile);
+      final ok = await _openConversation(tid, focus);
       if (!ok && mounted) toast(context, "Can't open that conversation");
       return;
     }
     if (kMobile) {
       unawaited(openPhoneAgentChat(context, widget.client, t.owner,
-          focusEventId: focus));
+          focusEventId: focus, knownAgents: _agents));
     } else {
       openAgentThread(context,
           client: widget.client,
@@ -393,8 +414,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       await _openOrigin(item);
     } else if (thread != null) {
       try {
-        if (await openNotificationConversation(context, widget.client, thread,
-            focusEventId: event, directViaProfile: kMobile)) {
+        if (await _openConversation(thread, event)) {
           return;
         }
       } catch (_) {
@@ -403,7 +423,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       if (mounted) toast(context, "Can't open that question");
     } else if (kMobile) {
       await openPhoneAgentChat(context, widget.client, item.owner,
-          focusEventId: event);
+          focusEventId: event, knownAgents: _agents);
     } else {
       openAgentThread(context,
           client: widget.client,

@@ -13,7 +13,6 @@ import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/message_focus_overlay.dart';
-import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_messaging.dart';
@@ -152,17 +151,19 @@ Future<void> _pumpFrames(WidgetTester t, [int n = 6]) async {
   }
 }
 
-void _expectOverlayCopyMatchesOriginal(WidgetTester t) {
-  final original = find.descendant(
-      of: find.byType(MessageBubbleInteractive),
-      matching: find.byType(MarkdownBody));
-  final copy = find.descendant(
-      of: find.byType(MessageFocusOverlay),
-      matching: find.byType(MarkdownBody));
-  expect(original, findsOneWidget);
-  expect(copy, findsOneWidget);
-  expect(t.getSize(copy), t.getSize(original));
-  expect(t.getTopLeft(copy).dx, closeTo(t.getTopLeft(original).dx, 0.01));
+Future<void> _checkDesktopHold(WidgetTester t) async {
+  final message = find.byType(MarkdownBody);
+  final original = t.getRect(message);
+  await t.longPress(find.byType(MessageBubbleInteractive),
+      kind: PointerDeviceKind.mouse);
+  await _pumpFrames(t);
+  expect(find.text('Copy'), findsOneWidget);
+  expect(find.byType(MessageFocusOverlay), findsNothing);
+  expect(message, findsOneWidget);
+  expect(t.getRect(message), original);
+  expect(t.takeException(), isNull);
+  await t.tapAt(const Offset(8, 8));
+  await _pumpFrames(t);
 }
 
 void main() {
@@ -298,10 +299,12 @@ void main() {
         );
       }
 
-      // Tap Reply -> the focused reply view opens over the blurred chat.
+      // Once focus opens, the original transcript and composer are offstage.
       await t.tap(find.text('Reply'));
       await _pumpFrames(t);
       expect(find.byType(PhoneReplyFocus), findsOneWidget);
+      expect(find.byType(AgentThreadScreen), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
       expect(
           find.descendant(
               of: find.byType(PhoneReplyFocus), matching: find.text('Growth')),
@@ -361,7 +364,7 @@ void main() {
     }
   });
 
-  testWidgets('desktop hover shows nothing; holding opens the view and reacts',
+  testWidgets('desktop hover shows nothing; hold opens the reaction menu',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     try {
@@ -380,13 +383,11 @@ void main() {
       expect(find.byType(MessageActionsView), findsNothing);
       expect(find.byType(MessageFocusOverlay), findsNothing);
 
-      // MSG-08: a hold opens the focus overlay, sized to 28 targets.
       await t.longPress(find.text('Finished running benchmarks.'),
           kind: PointerDeviceKind.mouse);
       await _pumpFrames(t);
-      expect(find.byType(MessageFocusOverlay), findsOneWidget);
-      final eyes = find.descendant(
-          of: find.byType(MessageFocusOverlay), matching: find.text('👀'));
+      expect(find.byType(MessageFocusOverlay), findsNothing);
+      final eyes = find.text('👀');
       expect(
           t.getSize(
               find.ancestor(of: eyes, matching: find.byType(SizedBox)).first),
@@ -395,9 +396,7 @@ void main() {
           t
               .getSize(find
                   .ancestor(
-                      of: find.descendant(
-                          of: find.byType(MessageFocusOverlay),
-                          matching: find.text('Reply')),
+                      of: find.text('Reply'),
                       matching: find.byType(SizedBox))
                   .first)
               .height,
@@ -465,13 +464,7 @@ void main() {
       final client = _FakeClient([_ev('m1', 1, 'human', body)]);
       await _open(t, client, size: const Size(890, 889));
 
-      await t.longPress(find.byType(MessageBubbleInteractive),
-          kind: PointerDeviceKind.mouse);
-      await _pumpFrames(t);
-
-      expect(find.byType(MessageFocusOverlay), findsOneWidget);
-      expect(t.takeException(), isNull);
-      _expectOverlayCopyMatchesOriginal(t);
+      await _checkDesktopHold(t);
 
       await t.pumpWidget(const SizedBox());
     } finally {
@@ -479,7 +472,7 @@ void main() {
     }
   });
 
-  testWidgets('desktop hold on a long agent post keeps the copy aligned',
+  testWidgets('desktop hold keeps a long agent post in place without a copy',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     try {
@@ -491,13 +484,7 @@ void main() {
       final client = _FakeClient([_ev('m1', 1, 'agent', body)]);
       await _open(t, client, size: const Size(890, 889));
 
-      await t.longPress(find.byType(MessageBubbleInteractive),
-          kind: PointerDeviceKind.mouse);
-      await _pumpFrames(t);
-
-      expect(find.byType(MessageFocusOverlay), findsOneWidget);
-      expect(t.takeException(), isNull);
-      _expectOverlayCopyMatchesOriginal(t);
+      await _checkDesktopHold(t);
 
       await t.pumpWidget(const SizedBox());
     } finally {

@@ -321,7 +321,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                   builder: (ctx) => IconBtn('plus',
                       key: const ValueKey('chat-header-add'),
                       size: 28,
-                      iconSize: 12,
+                      iconSize: _chatHeaderIconSize,
                       tooltip: 'Open a tab',
                       onTap: () =>
                           _showAgentAddMenu(ctx, agent.id, sessions)),
@@ -371,7 +371,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         Builder(
           builder: (ctx) => IconBtn('plus',
               size: 28,
-              iconSize: 12,
+              iconSize: _chatHeaderIconSize,
               tooltip: 'Open a tab',
               onTap: () => _showPaneAddMenu(ctx)),
         ),
@@ -380,10 +380,12 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     );
   }
 
+  double get _chatHeaderIconSize => kMobile ? 12 : PaneRow.icon;
+
   /// The agent, Lead or group panel: opened only from the chat header.
   Widget _panelButton(String icon, String what) => IconBtn(icon,
       size: 28,
-      iconSize: 12,
+      iconSize: _chatHeaderIconSize,
       active: !_panelHidden,
       tooltip: _panelHidden ? 'Show $what' : 'Hide $what',
       onTap: _togglePanel);
@@ -400,7 +402,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
           if (docked && on) return const SizedBox.shrink();
           return IconBtn('sidebar',
               size: 28,
-              iconSize: 12,
+              iconSize: _chatHeaderIconSize,
               active: on,
               tooltip: on ? 'Hide session panel' : 'Show session panel',
               onTap: () {
@@ -1469,7 +1471,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                   builder: (ctx) => IconBtn('plus',
                       key: const ValueKey('chat-header-add'),
                       size: 28,
-                      iconSize: 12,
+                      iconSize: _chatHeaderIconSize,
                       tooltip: 'Open a tab',
                       onTap: () =>
                           _showAgentAddMenu(ctx, agent.id, sessions)),
@@ -1483,7 +1485,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
               Builder(
                 builder: (ctx) => IconBtn('plus',
                     size: 28,
-                    iconSize: 12,
+                    iconSize: _chatHeaderIconSize,
                     tooltip: 'Open a tab',
                     onTap: () => _showPaneAddMenu(ctx)),
               ),

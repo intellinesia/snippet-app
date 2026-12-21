@@ -297,7 +297,7 @@ void main() {
       }
     });
 
-    testWidgets('Escape dismisses on desktop', (t) async {
+    testWidgets('desktop hold opens an undimmed menu until Escape', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       t.view.physicalSize = const Size(1024, 700);
       t.view.devicePixelRatio = 1;
@@ -310,6 +310,8 @@ void main() {
                 child: MessageBubbleInteractive(
                   text: 'Desktop message',
                   onReply: () {},
+                  onInfo: () {},
+                  onUnsend: () {},
                   onReact: (_) {},
                   focusBuilder: (_) => const ChatBubble(
                     mine: false,
@@ -331,13 +333,26 @@ void main() {
           ),
         );
 
-        await t.longPress(find.text('Desktop message'));
+        final message = find.text('Desktop message');
+        final original = t.getRect(message);
+        final point = original.centerRight - const Offset(8, 0);
+        await t.longPressAt(point);
         await _pumpFrames(t);
-        expect(find.byType(MessageFocusOverlay), findsOneWidget);
+        expect(find.byType(MessageFocusOverlay), findsNothing);
+        expect(message, findsOneWidget);
+        expect(t.getRect(message), original);
+        for (final label in ['Reply', 'Copy', 'Message info', 'Unsend']) {
+          expect(find.text(label), findsOneWidget);
+        }
+        expect(find.bySemanticsLabel('More reactions'), findsOneWidget);
+        final reaction = t.getCenter(find.text(kMessageReactions.first));
+        expect((reaction - point).distance, lessThan(40));
+        final route = ModalRoute.of(t.element(find.text('Reply')))!;
+        expect(route.barrierColor, Colors.transparent);
 
         await t.sendKeyEvent(LogicalKeyboardKey.escape);
         await _pumpFrames(t);
-        expect(find.byType(MessageFocusOverlay), findsNothing);
+        expect(find.text('Reply'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -392,8 +407,15 @@ void main() {
             kind: PointerDeviceKind.mouse);
         await _pumpFrames(t);
 
-        expect(find.byType(MessageFocusOverlay), findsOneWidget);
+        expect(find.byType(MessageFocusOverlay), findsNothing);
+        expect(find.text('Copy'), findsOneWidget);
         expect(t.takeException(), isNull);
+        await t.tap(find.bySemanticsLabel('More reactions'));
+        await _pumpFrames(t);
+        expect(find.text(kMoreReactions.first.$1), findsOneWidget);
+        await t.tapAt(const Offset(8, 8));
+        await _pumpFrames(t);
+        expect(find.text(kMoreReactions.first.$1), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

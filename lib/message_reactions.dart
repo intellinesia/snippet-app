@@ -961,7 +961,7 @@ class _SheetAction extends StatelessWidget {
   }
 }
 
-/// Holding a message opens the focused overlay (phone) or actions sheet
+/// Holding a message opens the focused overlay (phone) or context menu
 /// (desktop); on phone, swiping right replies.
 class MessageBubbleInteractive extends StatefulWidget {
   const MessageBubbleInteractive({
@@ -1067,30 +1067,27 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
   }
 
   void _openMenuAt(Offset point) {
-    // Let a right-click's own word selection land first.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      showMessageContextMenu(
-        context,
-        point: point,
-        text: widget.text,
-        selection: _selection.value,
-        onReply: widget.onReply,
-        onReact: widget.onReact,
-        onInfo: widget.onInfo,
-        onUnsend: widget.onUnsend,
-        onTrack: widget.onTrack,
-      );
-    });
+    showMessageContextMenu(
+      context,
+      point: point,
+      text: widget.text,
+      selection: _selection.value,
+      onReply: widget.onReply,
+      onReact: widget.onReact,
+      onInfo: widget.onInfo,
+      onUnsend: widget.onUnsend,
+      onTrack: widget.onTrack,
+    );
   }
 
-  // A hold opens the focus overlay on both form factors (MSG-08); desktop
-  // sizes it to 28 targets. Right-click keeps the context menu (MSG-09).
-  void _open() {
+  void _open([Offset? point]) {
+    if (!kMobile && point != null) return _openMenuAt(point);
     final targetCtx = _bubbleKey.currentContext ?? _contentKey.currentContext;
     final box = targetCtx?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
+    // Child controls can also request the menu without a pointer position.
+    if (!kMobile) return _openMenuAt(rect.center);
     final react = widget.onReact;
     showMessageFocusOverlay(
       context,
@@ -1116,7 +1113,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       LongPressGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
         () => LongPressGestureRecognizer(debugOwner: this),
-        (r) => r.onLongPress = _open,
+        (r) => r.onLongPressStart = (details) => _open(details.globalPosition),
       ),
       if (canSwipe)
         _SwipeRightReplyRecognizer:
@@ -1204,7 +1201,11 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       selection: _selection,
       child: Listener(
         onPointerDown: (e) {
-          if (e.buttons == kSecondaryMouseButton) _openMenuAt(e.position);
+          if (e.buttons != kSecondaryMouseButton) return;
+          // Let a right-click's own word selection land first.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openMenuAt(e.position);
+          });
         },
         child: detector,
       ),
