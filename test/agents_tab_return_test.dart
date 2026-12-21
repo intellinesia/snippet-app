@@ -70,7 +70,6 @@ Widget _sidebar(_Client client, {CoordinationAgent? agent}) => MaterialApp(
           onSessionDeleted: (_) {},
           health: {client.baseUrl: true},
           onRefreshHealth: () {},
-          topInset: false,
           mobileHome: MobileHome.agents,
           onMobileHome: (_) {},
           agent: agent,

@@ -147,7 +147,6 @@ extension _DesktopShellMobileExt on _DesktopShellState {
     return MobileShell(
       activeTabBody: tab != null ? _tabBody(tab, primary: true) : null,
       sidebar: _sidebar(
-        topInset: false,
         onAfterPick: () {
           if (_tabs.isNotEmpty) {
             _setState(() {

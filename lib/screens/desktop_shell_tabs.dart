@@ -250,6 +250,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final client = _client;
     if (inst == null) return;
     if (client != null) unawaited(client.leadOpen().catchError((_) => ''));
+    if (!kMobile) return _ensureMainTab(inst);
     var same = 0;
     var foreign = 0;
     var extras = 0;
@@ -326,9 +327,43 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     _syncPage();
   }
 
+  /// Desktop: Lead is an ordinary tab. It opens by itself only when there
+  /// would be none, and a Lead from another machine goes.
+  void _ensureMainTab(Instance inst) {
+    final foreign = [
+      for (final t in _tabs)
+        if (t.isLead && t.instanceUrl != inst.url) t
+    ];
+    if (foreign.isEmpty && _mainTabs.isNotEmpty) {
+      if (_activeIndex < 0) _setState(_normalizeActiveIndex);
+      return;
+    }
+    final active = _activeTab;
+    _setState(() {
+      for (final t in foreign) {
+        _tabs.remove(t);
+        _clearTabState(t.key);
+      }
+      if (_mainTabs.isEmpty) _tabs.add(_mcTabFor(inst));
+      _activeIndex = active == null ? -1 : _tabs.indexOf(active);
+      _normalizeActiveIndex();
+      final t = _tabs[_activeIndex];
+      _groupRootKey[t.pane] = t.key;
+      _activeKey[t.pane] = t.key;
+    });
+    _persistTabs();
+    _syncPage();
+  }
+
   void _openLeadTab() {
     final inst = _active;
     if (inst == null) return;
+    if (!kMobile) {
+      final i =
+          _tabs.indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
+      _openMainTab(i >= 0 ? null : _mcTabFor(inst), i);
+      return;
+    }
     _ensurePinnedLead();
     final i = _tabs
         .indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
@@ -352,12 +387,13 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     if (keep < 0 || keep >= _tabs.length) return;
     final kept = _tabs[keep];
     final url = _active?.url;
-    final pinned = _tabs
-        .where((tab) => tab.isLead && tab.instanceUrl == url)
-        .toList();
+    // Lead is pinned on the phone only.
     final survivors = <_ShellTab>[
-      ...pinned.where((tab) => !identical(tab, kept)),
-      kept,
+      for (final tab in _tabs)
+        if (identical(tab, kept) ||
+            (kMobile && tab.isLead && tab.instanceUrl == url) ||
+            (!kMobile && tab.groupSessionKey == kept.key))
+          tab,
     ];
     final keptKeys = survivors.map((tab) => tab.key).toSet();
     final removed = _tabs
@@ -399,27 +435,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     _syncPage();
   }
 
-  void _tabMenu(int i) {
-    if (i < 0 || i >= _tabs.length) return;
-    final t = _tabs[i];
-    Offset? anchor;
-    final key = _chipKeys[t.key];
-    final box = key?.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize) {
-      anchor = box.localToGlobal(Offset(box.size.width / 2, box.size.height));
-    }
-    showTabContextMenu(
-      context: context,
-      tab: t,
-      index: i,
-      hasNonLeadTabs: _tabs.any((tab) => !tab.isLead),
-      onCloseTab: () => _closeTab(i),
-      onCloseOthers: () => _closeOthers(i),
-      onCloseAll: _closeAllTabs,
-      position: anchor,
-    );
-  }
-
   bool _canCloseTab(_ShellTab t) =>
       (_isAuxiliary(t) && !t.isTerminal) ||
       t.isPrs ||
@@ -427,7 +442,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       t.isReadout ||
       t.isBoard;
 
-  bool _canCloseTopTab(_ShellTab t) => !t.isLead;
+  /// The last Lead tab stays: there is always something to read.
+  bool _canCloseTopTab(_ShellTab t) =>
+      !t.isLead || (!kMobile && _mainTabs.length > 1);
 
   void _closeTab(int i, {bool force = false}) {
     if (i < 0 || i >= _tabs.length) return;
@@ -453,6 +470,8 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       _groupRootKey.removeWhere((_, root) => !_tabs.any((t) => t.key == root));
       _normalizeActiveIndex(i);
     });
+    final inst = _active;
+    if (!kMobile && inst != null) _ensureMainTab(inst);
     _persistTabs();
     _syncPage();
   }
@@ -589,21 +608,25 @@ extension _DesktopShellTabsExt on _DesktopShellState {
           HardwareKeyboard.instance.isMetaPressed ||
           HardwareKeyboard.instance.isControlPressed);
 
-  /// The index [probe] may take over, or -1 when it must be a new tab: Lead
-  /// is pinned, inner tabs hang off their root, and Cmd or Ctrl opens beside.
+  /// The index a new page may take over, or -1 when it must be a new tab.
   int _replaceableIndex() {
-    if (kMobile || _newTabIntent) return -1;
+    if (kMobile || _newTabIntent || _forceNewTab) return -1;
     final i = _activeIndex;
     if (i < 0 || i >= _tabs.length) return -1;
     final t = _tabs[i];
-    if (t.isLead || t.pane != _Pane.left || _isAuxiliary(t) || t.isDraft) {
+    if (t.pane != _Pane.left || _isAuxiliary(t) || t.isDraft) return -1;
+    // A file, a diff or a terminal you can see hangs off this tab. Shells
+    // that are only waiting in the background move to the next one.
+    if (_tabs.any((x) => x.groupSessionKey == t.key && !_isWaitingShell(x))) {
       return -1;
     }
-    if (_tabs.any((x) => x.groupSessionKey == t.key)) return -1;
     // Place pages are where you open things from; keep them.
     if (_isPlaceTab(t)) return -1;
     return i;
   }
+
+  bool _isWaitingShell(_ShellTab t) =>
+      t.isTerminal && t.termSessionKey == null && _hiddenTabs.contains(t.key);
 
   /// Sessions, Tasks, Artifacts, Agents and PRs: destinations that always
   /// get their own tab and are never replaced.
@@ -626,6 +649,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final old = _tabs[r];
     old.readout?.request?.complete();
     _tabs[r] = tab;
+    for (final t in _tabs) {
+      if (t.groupSessionKey == old.key) t.groupSessionKey = tab.key;
+    }
     _clearTabState(old.key);
     _activeKey.removeWhere((_, k) => k == old.key);
     _groupRootKey.removeWhere((_, k) => k == old.key);
@@ -646,7 +672,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   /// of another that is open, so clicking Sessions, then Tasks, then
   /// Artifacts leaves one tab, not three.
   int _placeSlot(_ShellTab tab) {
-    if (kMobile || _newTabIntent) return -1;
+    if (kMobile || _newTabIntent || _forceNewTab) return -1;
     final place = _placeOf(tab);
     if (place == null) return -1;
     return _tabs.indexWhere((t) {
@@ -660,6 +686,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       final slot = _placeSlot(tab);
       if (slot >= 0) {
         _setState(() {
+          _listOver = false;
           final old = _tabs[slot];
           old.readout?.request?.complete();
           tab.pane = _Pane.left;
@@ -678,7 +705,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         return;
       }
     }
-    if (_newTabIntent) {
+    if (_newTabIntent && !_forceNewTab) {
       // Middle or Cmd/Ctrl click opens beside, without taking focus.
       if (existing < 0) {
         _setState(() => _placeTab(tab!..pane = _Pane.left));
@@ -687,6 +714,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       return;
     }
     _setState(() {
+      _listOver = false;
       if (existing >= 0) {
         _activeIndex = existing;
       } else {
@@ -973,35 +1001,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     if (i >= 0) _activateTab(i);
   }
 
-  /// The footer's needs-you count: one ask opens straight to it; more open
-  /// Sessions on Needs you, with any direct agent asks marked in the
-  /// sidebar's agent list.
-  /// The amber dot's popover: every ask, with its actions in place.
-  void _showNeedsYou(BuildContext anchor) {
-    final client = _client;
-    if (client == null) {
-      _openNeedsYou();
-      return;
-    }
-    unawaited(showNeedsYouPopover(
-      anchor,
-      client: client,
-      sessions: _sessions ?? const <SessionInfo>[],
-      agents: _coordinationAgents,
-      onOpenSession: (s) => _openSession(s.id, s.title, s.profile),
-      onOpenAgent: (agent, item) {
-        if (item == null) {
-          _openRightAgent(agent);
-          return;
-        }
-        unawaited(openAgentAttention(context, client, agent, item,
-            sessions: _sessions ?? const [],
-            onSession: (s) => _openSession(s.id, s.title, s.profile),
-            onFallback: () => _openRightAgent(agent)));
-      },
-    ));
-  }
-
   void _openNeedsYou() {
     final directory = {for (final a in _coordinationAgents) a.id: a};
     final sessions = [
@@ -1092,31 +1091,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         -1);
   }
 
-  void _openArtifactsTile() {
-    final client = _client;
-    final session = _tileSessionId();
-    if (client == null) return;
-    if (session == null) {
-      toast(context, 'Open a session to see its artifacts.');
-      return;
-    }
-    _openReadoutTab(_RightTab.request(ShellPanelRequest(
-      purpose: ShellPanelPurpose.deliverables,
-      id: 'artifacts',
-      client: client,
-      sessionId: session,
-      title: 'Artifacts',
-      builder: (_, close) => SessionDeliverables(
-        client: client,
-        session: session,
-        files: const [],
-        onOpenFileTab: (path, name) =>
-            _openFileTab(client, _active?.url ?? '', path, name),
-        onClose: close,
-      ),
-    )));
-  }
-
   void _openWakesTile() {
     final client = _client;
     if (client == null) return;
@@ -1196,21 +1170,69 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     return seen == null || seen < done;
   }
 
-  Widget _mainTabsRow() => MainTabsStrip(
+  /// Every tab in the reader: the main ones, each followed by the files,
+  /// diffs and terminals open under it while it is the current one.
+  List<_ShellTab> get _stripTabs {
+    final active = _activeTab;
+    final shown = _tabsIn(_Pane.left);
+    return [
+      for (final t in _mainTabs) ...[
+        t,
+        if (t == active)
+          for (final x in shown)
+            if (_isAuxiliary(x)) x,
+      ],
+    ];
+  }
+
+  /// The strip over the reader; nothing with a single tab.
+  Widget _readerStrip(
+      VoidCallback onDragStarted, void Function(DraggableDetails) onDragEnd) {
+    final tabs = _stripTabs;
+    final desk = _activeAgent;
+    return ListenableBuilder(
+      listenable: agentWorkView,
+      builder: (context, _) {
+        final onDesk = desk != null &&
+            desk.id != 'lead' &&
+            agentWorkView.value.contains(desk.id);
+        if (tabs.length < 2 && !onDesk) return const SizedBox.shrink();
+        return ShellTabStripFrame(
+          tabs: _mainTabsRow(tabs, onDragStarted, onDragEnd),
+          trailing: [
+            if (onDesk)
+              _DeskWorkChip(onClose: () => setAgentWorkView(desk.id, false)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _mainTabsRow(List<_ShellTab> tabs, VoidCallback onDragStarted,
+          void Function(DraggableDetails) onDragEnd) =>
+      MainTabsStrip(
         controller: _stripController,
-        tabs: _mainTabs,
-        activeTab: _activeTab,
+        tabs: tabs,
+        activeTab: _shownItemInPane(_Pane.left).$1 ?? _activeTab,
         statusForTab: _statusForTab,
-        canCloseTab: _canCloseTopTab,
-        onActivateTab: _activateTabAt,
-        onCloseTab: (t) => _closeTabAt(t, force: true),
+        canCloseTab: (t) => _isAuxiliary(t) || _canCloseTopTab(t),
+        onActivateTab: (t) => _isAuxiliary(t)
+            ? _activateIn(_Pane.left, t)
+            : _activateTabAt(t),
+        onCloseTab: (t) => t.isTerminal
+            ? _hideTabView(_Pane.left, t)
+            : _isAuxiliary(t)
+                ? _closePaneTab(t)
+                : _closeTabAt(t, force: true),
+        draggable: _isAuxiliary,
+        onDragStarted: onDragStarted,
+        onDragEnd: onDragEnd,
         onNewSession: _newSessionFlow,
         chipKeyFor: (key) => _chipKeys.putIfAbsent(key, () => GlobalKey()),
         providerFor: (t) => _tabProviders[t.profile],
         agentFor: _agentForTab,
         folderFor: _folderForTab,
         unreadFor: _tabUnread,
-        mcAttentionCount: _mcAttentionCount,
         onCloseOthers: () {
           final a = _activeTab;
           final i = a == null ? -1 : _tabs.indexOf(a);
@@ -1219,36 +1241,26 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         onCloseAll: _closeAllTabs,
       );
 
-  Future<void> _downloadActiveFile() async {
-    final tab = _activeTab;
-    if (tab == null || !tab.isFile) return;
-    try {
-      final message = await downloadRemoteFileWithCancel(
-        context,
-        tab.client,
-        path: tab.filePath!,
-        name: tab.title,
-      );
-      if (!mounted) return;
-      if (message != null) toast(context, message);
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
-  }
+  /// Opens a list item by its seam key, in the current tab.
+  void _openDeskItem(String key) => SidebarState.openItem(key);
 
-  void _editActiveFile() {
-    final tab = _activeTab;
-    if (tab == null || !tab.isFile) return;
-    presentScreen(
-      context,
-      style: PanelStyle.dialog,
-      dismissible: false,
-      builder: (_, close) => EditorScreen(
-        client: tab.client,
-        path: tab.filePath!,
-        name: tab.title,
-        onClose: close,
-      ),
-    );
-  }
+}
+
+/// Says the agent's desk is showing instead of its chat, with the way back.
+class _DeskWorkChip extends StatelessWidget {
+  const _DeskWorkChip({required this.onClose});
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        key: const ValueKey('desk-work-chip'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon('layers', size: 13, color: AppColors.fg3),
+          const SizedBox(width: 6),
+          Text('Desk work', style: sans(12, color: AppColors.fg1)),
+          IconBtn('x',
+              size: 28, iconSize: 11, tooltip: 'Back to chat', onTap: onClose),
+        ],
+      );
 }

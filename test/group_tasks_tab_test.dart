@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_info.dart';
+import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/tasks/task_board.dart';
 import 'package:snippet/screens/tasks/task_common.dart';
@@ -36,10 +37,10 @@ Finder get _infoTasksRow => find.descendant(
     of: find.byType(GroupInfoPanel), matching: find.text('Tasks'));
 
 Future<void> _openGroupInfo(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('group-row-g1')));
+  await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
   await settle(tester, 8);
   expect(find.byType(GroupThreadScreen), findsOneWidget);
-  await tester.tap(find.byTooltip('Show panel'));
+  DeskSeam.instance.toggleSidePanel!();
   await settle(tester);
   expect(find.byType(GroupInfoPanel), findsOneWidget);
 }
@@ -85,7 +86,7 @@ void main() {
         await tester.runAsync(() => FakeDaemon.start(extra: _extra));
     try {
       await mountShell(tester, daemon!);
-      await tester.tap(find.byTooltip('Tasks').first);
+      await tester.tap(find.byKey(const ValueKey('desk-tool-tasks')));
       await settle(tester);
       expect(find.byType(TaskBoard), findsOneWidget);
       await _openGroupInfo(tester);

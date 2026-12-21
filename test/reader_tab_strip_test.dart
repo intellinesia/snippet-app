@@ -1,5 +1,9 @@
+import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:snippet/screens/agent_view_mode.dart' as open;
+import 'package:snippet/screens/shell_window_bar.dart';
 
 import 'support/agent_shell_harness.dart';
 
@@ -14,29 +18,31 @@ Object? _extra(String path) => switch (path) {
       _ => null,
     };
 
-// M1: a lone chat has no pane row; its "+" rides the window strip.
-Finder _headerAdd() => find.descendant(
-    of: find.byKey(const ValueKey('window-strip-chat-tools')),
-    matching: find.byKey(const ValueKey('chat-header-add')));
-
 void main() {
-  testWidgets('Lead has no "+"; a lone non-lead agent keeps it on the window strip',
+  testWidgets('a plain click reuses the tab; a middle click brings the strip',
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
     addTearDown(() => daemon.server.close(force: true));
+    final strip = find.byKey(const ValueKey('shell-tab-strip'));
+    Finder face(String id) => find.byKey(ValueKey('desk-face-agent:$id'));
 
     await mountShell(tester, daemon);
-    await tester.tap(find.byKey(const ValueKey('agent-card-snippet')));
+    await tester.tap(face('snippet'));
     await settle(tester);
-    expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
-    expect(_headerAdd(), findsOneWidget);
+    expect(open.openAgentTab.value, 'snippet');
+    expect(strip, findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('agents-lead-row')));
+    await tester.tap(face('lead'));
     await settle(tester);
-    expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
-    expect(_headerAdd(), findsNothing);
-    expect(find.byTooltip('Open a tab'), findsNothing);
+    expect(open.openAgentTab.value, 'lead');
+    expect(strip, findsNothing);
+
+    await tester.tap(face('snippet'), buttons: kMiddleMouseButton);
+    await settle(tester);
+    expect(strip, findsOneWidget);
+    expect(tester.widget<MainTabsStrip>(find.byType(MainTabsStrip)).tabs,
+        hasLength(2));
 
     // Let the Lead chat's in-flight loads land before teardown.
     await settle(tester);

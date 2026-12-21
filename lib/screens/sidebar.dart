@@ -12,6 +12,9 @@ import 'package:flutter/services.dart';
 import '../agent_directory.dart';
 import '../api.dart';
 import '../crew_status.dart';
+import '../desk/desk_frame.dart' show DeskNavLayout;
+import '../desk/desk_nav.dart';
+import '../desk/desk_rail.dart';
 import '../drafts.dart';
 import '../models.dart';
 import '../pins.dart';
@@ -34,7 +37,7 @@ import '../pull_refresh.dart';
 import '../motion.dart';
 import '../page_stack.dart';
 import '../mochi.dart';
-import 'agent_view_mode.dart' show activeShellPlace;
+import 'agent_view_mode.dart' show activeShellPlace, openAgentTab, openGroupTab;
 import 'all_agents_view.dart';
 import '../panel.dart' show presentScreen;
 import '../shell_panel.dart' show ShellPanelPurpose;
@@ -157,15 +160,12 @@ class Sidebar extends StatefulWidget {
   final void Function(Instance) onSelectInstance;
   final VoidCallback onOpenLead;
   final ValueChanged<CoordinationAgent>? onOpenAgent;
-  final VoidCallback? onOpenPalette;
-  final VoidCallback? onOpenTasks;
-  final VoidCallback? onOpenPullRequests;
-  final VoidCallback? onOpenArtifacts;
-  final VoidCallback? onOpenWakes;
+
+  /// Desktop: the rail and list's place in the window and their tools.
+  final DeskNavHost? desk;
 
   /// Runs after any destination-level sidebar navigation in the narrow drawer.
   final VoidCallback? onAfterPick;
-  final Widget? desktopFooter;
   final void Function(String id, String title, String? profile) onOpenSession;
   final VoidCallback onAddInstance;
   final void Function(Instance, String) onRenameInstance;
@@ -173,7 +173,6 @@ class Sidebar extends StatefulWidget {
   final void Function(String id) onSessionDeleted;
   final Map<String, bool> health;
   final VoidCallback onRefreshHealth;
-  final bool topInset;
   final void Function(String action)? onSessionAction;
 
   /// Phone home destination + its setter. Owned by the shell so that back can
@@ -208,13 +207,8 @@ class Sidebar extends StatefulWidget {
     required this.onSelectInstance,
     required this.onOpenLead,
     this.onOpenAgent,
-    this.onOpenPalette,
-    this.onOpenTasks,
-    this.onOpenPullRequests,
-    this.onOpenArtifacts,
-    this.onOpenWakes,
+    this.desk,
     this.onAfterPick,
-    this.desktopFooter,
     required this.onOpenSession,
     required this.onAddInstance,
     required this.onRenameInstance,
@@ -222,7 +216,6 @@ class Sidebar extends StatefulWidget {
     required this.onSessionDeleted,
     required this.health,
     required this.onRefreshHealth,
-    required this.topInset,
     this.onSessionAction,
     required this.mobileHome,
     this.mobileTopBar,
@@ -257,14 +250,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // The desktop title bar's one "new" button reaches the mounted sidebar here.
   static SidebarState? _desktop;
 
-  /// New session, or the new agent/group menu when the sidebar shows agents.
-  static void openNew(BuildContext anchor, VoidCallback fallback) {
+  /// Opens `session:`, `agent:` or `group:` items in the current tab.
+  static void openItem(String key) {
     final st = _desktop;
-    if (st == null || !st.mounted || !sidebarAgentsFirst.value) {
-      fallback();
-      return;
-    }
-    st._agentsPanelKey.currentState?.openCreateMenu(anchor, above: false);
+    if (st != null && st.mounted) st._openItem(key);
   }
 
   /// The agent rail's "All sessions" link switches the sidebar to its list.
@@ -570,10 +559,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     final hasClient = widget.client != null;
+    final desk = widget.desk;
+    if (!kMobile && desk != null) return _deskNav(desk);
     return Container(
       color: !kMobile ? Colors.transparent : AppColors.bg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (widget.topInset && kMacOS) SizedBox(height: kMacTitlebar + 6),
         if (kMobile) ...[
           // The bar is a SIBLING of the content, not an overlay: the content
           // gets the remaining height, so nothing hides behind the bar and no
@@ -585,18 +575,122 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             ]),
           ),
         ],
-        if (!kMobile) ...[
-          if (hasClient && (_sessions?.isNotEmpty ?? false) && _selecting)
-            Padding(
-              padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s8, S.s4),
-              child: _selectionBar(mobile: false),
-            ),
-          // Sectioned, collapsible sidebar — the reference's left column.
-          Expanded(child: _sectionedSidebar()),
-        ],
       ]),
     );
   }
+
+  Widget _deskNav(DeskNavHost desk) {
+    final client = widget.client;
+    if (client == null) {
+      return DeskNavLayout(
+        shape: desk.shape,
+        rail: DeskRail(faces: const [], tools: desk.tools),
+        list: _deskList(desk),
+      );
+    }
+    return AgentsSidebarPanel(
+      key: _agentsPanelKey,
+      client: client,
+      sessions: widget.sessions,
+      deskBuilder: (context, panel) => ListenableBuilder(
+        listenable: Listenable.merge(
+            [client.presence, openAgentTab, openGroupTab, activeShellPlace]),
+        builder: (context, _) => DeskNavLayout(
+          shape: desk.shape,
+          rail: DeskRail(
+            faces: _railFaces(client, panel),
+            tools: desk.tools,
+            onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
+          ),
+          list: _deskList(desk),
+        ),
+      ),
+    );
+  }
+
+  Widget _deskList(DeskNavHost desk) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if ((_sessions?.isNotEmpty ?? false) && _selecting)
+          Padding(
+            padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s8, S.s4),
+            child: _selectionBar(mobile: false),
+          ),
+        Expanded(child: _sectionedSidebar()),
+      ]);
+
+  /// Groups first, then Lead, then agents: pinned on top, then by name, so a
+  /// face never moves under the pointer.
+  List<DeskRailFace> _railFaces(
+      DaemonClient client, AgentsSidebarPanelState panel) {
+    final lead = panel.leadAgent;
+    final agents = [...panel.agents]..sort((a, b) => deskFaceOrder(
+        panel.pinnedAt(a), a.humanName, panel.pinnedAt(b), b.humanName));
+    final groups = panel.groups
+      ..sort((a, b) => deskFaceOrder(
+          panel.pinnedAt(a), a.title, panel.pinnedAt(b), b.title));
+    final crew = {
+      for (final e in deriveCrew(
+          [if (lead != null) lead, ...agents],
+          [
+            for (final s in widget.sessions ?? const <SessionInfo>[])
+              if (!s.settled) s
+          ],
+          presence: client.presence,
+          includeAgentNeedsYou: true))
+        e.agent.id: e,
+    };
+    final everyone = [if (lead != null) lead, ...agents];
+    return [
+      for (final g in groups)
+        DeskRailFace(
+          id: 'group:${g.id}',
+          name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
+          faces: g.faceIds,
+          group: true,
+          badge: deskGroupBadge(g, everyone),
+          selected: openGroupTab.value == g.id,
+          onTap: () => _pickFace('group:${g.id}', () => panel.openGroup(g)),
+          onMiddle: () => widget.desk?.inNewTab(() => panel.openGroup(g)),
+          onMenu: (p) => panel.groupMenu(g, p),
+        ),
+      for (final a in everyone)
+        DeskRailFace(
+          id: 'agent:${a.id}',
+          name: a.isLead ? 'Lead' : a.humanName,
+          faces: [a.id],
+          badge: deskCrewBadge(crew[a.id]),
+          selected: openAgentTab.value == a.id,
+          onTap: () => _pickFace('agent:${a.id}', () => _openFace(a)),
+          onMiddle: () => widget.desk?.inNewTab(() => _openFace(a)),
+          onMenu: a.isLead ? null : (p) => panel.agentMenu(a, p),
+        ),
+    ];
+  }
+
+  void _openItem(String key) {
+    final cut = key.indexOf(':');
+    if (cut < 0) return;
+    final id = key.substring(cut + 1);
+    final panel = _agentsPanelKey.currentState;
+    switch (key.substring(0, cut)) {
+      case 'session':
+        final s = widget.sessions?.where((s) => s.id == id).firstOrNull;
+        widget.onOpenSession(id, s?.title ?? '', s?.profile);
+      case 'agent' when id == 'lead':
+        widget.onOpenLead();
+      case 'agent':
+        final a = panel?.agents.where((a) => a.id == id).firstOrNull;
+        if (a != null) widget.onOpenAgent?.call(a);
+      case 'group':
+        final g = panel?.groups.where((g) => g.id == id).firstOrNull;
+        if (g != null) panel!.openGroup(g);
+    }
+  }
+
+  void _openFace(CoordinationAgent a) =>
+      a.isLead ? widget.onOpenLead() : widget.onOpenAgent?.call(a);
+
+  void _pickFace(String id, VoidCallback open) => open();
 
   /// Full-surface placeholder for a phone destination with no machine.
   ///
@@ -1319,7 +1413,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     setState(() => _place = p);
     switch (p) {
       case QuietPlace.tasks:
-        widget.onOpenTasks?.call();
+        widget.desk?.onTasks();
       case QuietPlace.agents:
         final c = widget.client;
         if (c != null) {
@@ -1362,48 +1456,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         onNewSession: widget.onNewSession,
         filter: filter);
   }
-
-  /// The places and Settings, as a row of small icons along the foot of
-  /// the sidebar, so the list of agents and sessions starts at the top.
-  Widget _desktopNav() => ValueListenableBuilder<String>(
-        valueListenable: activeShellPlace,
-        builder: (_, place, __) {
-          Widget icon(String name, String label, bool on, VoidCallback? tap,
-                  {String? tip}) =>
-              IconBtn(name,
-                  key: ValueKey(label == 'Settings'
-                      ? 'sidebar-settings'
-                      : 'sidebar-nav-${label.toLowerCase()}'),
-                  size: 28,
-                  iconSize: 15,
-                  active: on,
-                  tooltip: tip ?? label,
-                  onTap: tap);
-          void nav(VoidCallback open) {
-            widget.onAfterPick?.call();
-            open();
-          }
-
-          return Row(mainAxisSize: MainAxisSize.min, children: [
-            icon('sessions', 'Sessions', place == 'sessions',
-                () => _openSessionsPage()),
-            const SizedBox(width: 2),
-            icon('list-checks', 'Tasks', place == 'tasks',
-                () => nav(() => _selectPlace(QuietPlace.tasks))),
-            const SizedBox(width: 2),
-            icon('artifacts', 'Artifacts', place == 'artifacts',
-                () => nav(() => openArtifactsList(context))),
-          ]);
-        },
-      );
-
-  /// Settings holds the footer's left end on its own.
-  Widget _settingsIcon() => IconBtn('settings',
-      key: const ValueKey('sidebar-settings'),
-      size: 28,
-      iconSize: 15,
-      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
-      onTap: widget.onOpenSettings);
 
   void _toggleAgentSearch() {
     setState(() {
@@ -1683,6 +1735,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
                     Reveal(
                       show: !_agentsCollapsed,
                       child: _agentList(widget.client!,
+                          mirror: true,
                           lead: mc,
                           onOpenLead: widget.onOpenLead,
                           embedded: true),
@@ -1700,18 +1753,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         child: SidebarHoverScope(
           child: _withSidebarKeyboard(body),
         ),
-      ),
-      // Footer: the places and Settings as small icons, then any shell
-      // tools at the right.
-      Container(
-        height: 44,
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-        child: Row(children: [
-          if (hasClient) _settingsIcon(),
-          if (widget.desktopFooter != null) widget.desktopFooter!,
-          const Spacer(),
-          if (hasClient) _desktopNav(),
-        ]),
       ),
     ]);
   }

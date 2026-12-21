@@ -76,7 +76,13 @@ class AgentsSidebarPanel extends StatefulWidget {
     this.onOpenSession,
     this.embedded = false,
     this.onAgentCountChanged,
+    this.deskBuilder,
   });
+
+  /// Desktop: draws the rail and list from this panel's agents, groups and
+  /// previews, in place of the panel's own rows.
+  final Widget Function(BuildContext context, AgentsSidebarPanelState panel)?
+      deskBuilder;
 
   /// Desktop: opens a nested live session under the selected agent or group.
   final void Function(SessionInfo session)? onOpenSession;
@@ -348,6 +354,32 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
     }
   }
 
+  /// Groups worth listing, as the daemon sent them.
+  List<GroupSummary> get groups =>
+      visibleGroups(_groups.data ?? const <GroupSummary>[]).toList();
+
+  CoordinationAgent? get leadAgent => _mc;
+  AgentLastMessage? get leadLast => _mcLast;
+
+  void openGroup(GroupSummary g) => _openGroup(g);
+
+  Future<void> groupMenu(GroupSummary g, Offset point) =>
+      _groupActions(g, point: point);
+
+  Future<void> agentMenu(CoordinationAgent a, Offset point) => showAgentMenu(
+        context,
+        client: widget.client,
+        agent: a,
+        point: point,
+        pinned: _isPinnedAgent(a),
+        onTogglePin: () =>
+            Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
+        onDelete: a.isLead ? null : () => _deleteAgent(a),
+        onChanged: refresh,
+      );
+
+  int? pinnedAt(Object item) => _entryPinnedAt(item);
+
   void _openGroup(GroupSummary g) {
     openGroupThread(context, client: widget.client, group: g);
     _groups.refresh();
@@ -598,6 +630,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   /// dropped) when no agent reports counts at all.
   @override
   Widget build(BuildContext context) {
+    final desk = widget.deskBuilder;
+    if (desk != null) return desk(context, this);
     final q = effectiveQuery.toLowerCase();
     final mc = widget.lead;
     final onOpenMc = widget.onOpenLead;

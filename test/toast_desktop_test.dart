@@ -42,7 +42,7 @@ void main() {
       // Desktop never renders in-app toasts (asks sit on the composer).
       expect(find.byType(NotificationMessageCard), findsNothing);
       final out = <String, Rect>{};
-      const chrome = kShellTitleRowHeight + kShellTabStripHeight;
+      const chrome = 8 + kShellTabStripHeight;
       // Every window-bar control (tab strip, back/forward, pane header tools).
       for (final e in find.byType(Tooltip).evaluate()) {
         final f = find.byWidget(e.widget);
@@ -55,7 +55,7 @@ void main() {
       // ignore: avoid_print
       print('DESKTOP ${size.width.toInt()} toasts=0 chrome=$out');
       // Anchor for the call card, the one overlay desktop can show: chrome
-      // (kShellTitleRowHeight + kShellTabStripHeight).
+      // (the reader inset + kShellTabStripHeight).
       for (final e in out.entries) {
         expect(e.value.bottom, lessThanOrEqualTo(chrome), reason: e.key);
       }

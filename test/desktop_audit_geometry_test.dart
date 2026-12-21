@@ -7,8 +7,7 @@ import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/group_post.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
-import 'package:snippet/screens/shell_card_tab_strip.dart';
-import 'package:snippet/screens/shell_models.dart';
+import 'package:snippet/screens/desktop_shell.dart';
 import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
@@ -158,7 +157,7 @@ void main() {
     });
   });
 
-  testWidgets('m1 narrow tab strip compresses cards before clipping labels',
+  testWidgets('m1 narrow tab strip compresses tabs before clipping labels',
       (t) async {
     await _desktop(() async {
       t.view.devicePixelRatio = 1;
@@ -177,26 +176,24 @@ void main() {
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
-          body: CardTabStrip(
+          body: MainTabsStrip(
             controller: ScrollController(),
             tabs: tabs,
-            activeIndex: 0,
-            onMenu: () {},
-            subtitleForTab: (_) => 'session',
+            activeTab: tabs.first,
+            statusForTab: (_) => null,
             canCloseTab: (_) => true,
             onActivateTab: (_) {},
-            onTabMenu: (_) {},
             onCloseTab: (_) {},
-            onNewTab: () {},
-            chipKeyFor: (key) => GlobalKey(),
+            onNewSession: () {},
+            chipKeyFor: (_) => GlobalKey(),
           ),
         ),
       ));
       await t.pump();
 
-      final width = t.getSize(find.byType(CardTabChip).first).width;
-      expect(width, lessThan(220));
-      expect(width, greaterThanOrEqualTo(148));
+      final width = t.getSize(find.byType(TopWorkspaceTabChip).first).width;
+      expect(width, lessThanOrEqualTo(200));
+      expect(width, greaterThanOrEqualTo(112));
       expect(t.takeException(), isNull);
     });
   });

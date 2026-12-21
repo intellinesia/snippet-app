@@ -308,6 +308,11 @@ class MainTabsStrip extends StatefulWidget {
   final VoidCallback? onCloseOthers;
   final VoidCallback? onCloseAll;
 
+  /// Tabs that can be dragged to the other pane.
+  final bool Function(ShellTab)? draggable;
+  final VoidCallback? onDragStarted;
+  final void Function(DraggableDetails)? onDragEnd;
+
   const MainTabsStrip({
     super.key,
     this.controller,
@@ -326,6 +331,9 @@ class MainTabsStrip extends StatefulWidget {
     this.mcAttentionCount = 0,
     this.onCloseOthers,
     this.onCloseAll,
+    this.draggable,
+    this.onDragStarted,
+    this.onDragEnd,
   });
 
   @override
@@ -439,6 +447,19 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     );
   }
 
+  Widget _drag(ShellTab t, Widget chip) {
+    if (!(widget.draggable?.call(t) ?? false)) return chip;
+    return Draggable<ShellTab>(
+      data: t,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: TabDragFeedback(tab: t),
+      childWhenDragging: Opacity(opacity: 0.4, child: chip),
+      onDragStarted: widget.onDragStarted,
+      onDragEnd: widget.onDragEnd,
+      child: chip,
+    );
+  }
+
   double _tabWidth(BuildContext context, ShellTab t) {
     final status = widget.statusForTab(t);
     final failed = status == 'failed' || status == 'error';
@@ -542,7 +563,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
             padding: EdgeInsets.only(right: _gap),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TopWorkspaceTabChip(
+              child: _drag(t, TopWorkspaceTabChip(
                 tab: t,
                 width: widthOf(t),
                 provider: widget.providerFor?.call(t),
@@ -557,7 +578,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
                 chipKey: widget.chipKeyFor(t.key),
                 attentionCount: t.isLead ? widget.mcAttentionCount : 0,
                 onContextMenu: kMobile ? null : (p) => _tabMenu(t, p),
-              ),
+              )),
             ),
           ));
       final shown = <Widget>[for (final t in visible) chip(t)];
@@ -955,130 +976,6 @@ class _OverflowRowState extends State<_OverflowRow> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// The complete macOS window title bar with navigation buttons, tabs strip, and utility actions.
-class MacWindowBar extends StatelessWidget {
-  final bool sidebarHidden;
-  final VoidCallback? onToggleSidebar;
-  final bool canNavigateBack;
-  final bool canNavigateForward;
-  final VoidCallback onNavigateBack;
-  final VoidCallback onNavigateForward;
-  final Widget tabsRow;
-  final List<Widget> tools;
-  final bool reserveWindowControls;
-
-  const MacWindowBar({
-    super.key,
-    this.sidebarHidden = false,
-    this.onToggleSidebar,
-    required this.canNavigateBack,
-    required this.canNavigateForward,
-    required this.onNavigateBack,
-    required this.onNavigateForward,
-    required this.tabsRow,
-    this.tools = const [],
-    this.reserveWindowControls = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (kMobile) {
-      return Container(
-        height: 44,
-        padding: EdgeInsets.fromLTRB(S.s8, 0, S.of(10), 0),
-        decoration: BoxDecoration(
-          color: AppColors.windowBg,
-          border: Border(
-              bottom:
-                  BorderSide(color: AppColors.line.withValues(alpha: 0.65))),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (sidebarHidden) ...[
-                  if (reserveWindowControls) const SizedBox(width: 80),
-                  if (onToggleSidebar != null)
-                    IconBtn('sidebar',
-                        size: 28,
-                        iconSize: 15,
-                        tooltip: kMacOS
-                            ? 'Show sidebar (⌘B)'
-                            : 'Show sidebar (Ctrl+B)',
-                        onTap: onToggleSidebar),
-                ],
-                IconBtn('chevron-left',
-                    size: 28,
-                    iconSize: 15,
-                    tooltip: 'Back',
-                    onTap: canNavigateBack ? onNavigateBack : null),
-                IconBtn('chevron-right',
-                    size: 28,
-                    iconSize: 15,
-                    tooltip: 'Forward',
-                    onTap: canNavigateForward ? onNavigateForward : null),
-                SizedBox(width: S.s4),
-              ]),
-            ),
-            Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: tabsRow)),
-            SizedBox(width: S.s8),
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final tool in tools) ...[
-                    tool,
-                    SizedBox(width: S.s2),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      height: 32,
-      decoration: BoxDecoration(
-        color: AppColors.windowBg,
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
-      child: Row(children: [
-        if (sidebarHidden)
-          SizedBox(
-            width: 232,
-            child: Row(children: [
-              if (reserveWindowControls) const SizedBox(width: 70),
-              if (onToggleSidebar != null)
-                IconBtn('sidebar',
-                    size: 28,
-                    iconSize: 14,
-                    tooltip:
-                        kMacOS ? 'Show sidebar (⌘B)' : 'Show sidebar (Ctrl+B)',
-                    onTap: onToggleSidebar),
-              IconBtn('chevron-left',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Back',
-                  onTap: canNavigateBack ? onNavigateBack : null),
-              IconBtn('chevron-right',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Forward',
-                  onTap: canNavigateForward ? onNavigateForward : null),
-            ]),
-          )
-        else
-          const SizedBox(width: 8),
-        Expanded(child: tabsRow),
-      ]),
     );
   }
 }

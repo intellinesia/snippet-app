@@ -1,11 +1,11 @@
-import 'sidebar.dart' show SidebarBrand, SidebarState;
+import 'sidebar.dart' show SidebarState;
 import 'dart:async';
 
 import '../desk_attention.dart';
-import '../needs_you_popover.dart';
 import 'agent_attention_navigation.dart';
 import '../chat/link_preview.dart' show linkPreviewClient;
-import '../chat/chat_header_bar.dart';
+import 'package:flutter/gestures.dart'
+    show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,9 +19,11 @@ import '../swr.dart';
 import '../session_status_updates.dart';
 import '../session_seen.dart';
 import '../command_palette.dart';
-import 'session_header.dart' show sessionBarTools, SessionStatusPill;
-import '../presence.dart' show PresenceStore;
 import 'agent_view_mode.dart';
+import '../desk/desk_frame.dart';
+import '../desk/desk_layout.dart';
+import '../desk/desk_nav.dart';
+import '../desk/desk_seam.dart';
 import '../device_events.dart';
 import '../mochi.dart' show sessionAgents;
 import '../models.dart';
@@ -38,7 +40,6 @@ import '../shell_panel.dart';
 import '../platform.dart';
 import '../share_inbound.dart';
 import '../shells.dart';
-import '../text_size.dart';
 import '../store.dart';
 import '../term.dart' show SessionTermView;
 import '../theme.dart';
@@ -47,7 +48,6 @@ import '../widgets.dart';
 import '../crew_widgets.dart' show runCrewAgentAction;
 import 'add_instance.dart';
 import 'agent_panel.dart';
-import 'editor.dart';
 import 'files.dart';
 import 'git.dart';
 import 'inbound_share_picker.dart';
@@ -69,28 +69,22 @@ import 'pull_requests.dart';
 import 'session_list_row.dart' show sessionNeedsYou, shellNeedsYouCount;
 import 'sessions_inbox.dart' show SessionsFilter;
 import '../crew_status.dart' show crewOwner;
-import 'artifact_viewer.dart' show SessionDeliverables;
 import 'open_threads_screen.dart';
 import 'wakes_screen.dart';
 import 'workspace_tab.dart';
 import 'settings_overlay.dart';
 import 'mac_menu_bar.dart';
-import 'file_changes.dart' show sessionChangeSteps;
-import '../tool_activity.dart' show fileChanges;
-import 'pane_add_menu.dart';
 import '../composer/desktop_composer.dart' show DeskComposerMeta;
 import 'session_rail.dart'
     show
         kSessionRailMinColumn,
-        sessionRailFraction,
+        kSessionRailMinOuter,
         sessionRailOuterWidth,
         sessionRailCollapsed,
         sessionRailFloating,
         sessionRailPageRequest,
         setSessionRailCollapsed;
-import 'shell_card_tab_strip.dart';
 import 'shell_frame.dart';
-import 'shell_main_pane.dart';
 import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'shell_pane_view.dart';
@@ -100,19 +94,15 @@ import 'shell_shortcuts.dart';
 import 'sidebar_mode.dart';
 import 'shell_sidebar_host.dart';
 import 'shell_split_view.dart';
-import 'shell_status_bar.dart';
 import 'shell_welcome.dart';
 import 'shell_window_bar.dart';
-import 'usage.dart' show usageProviderTitle;
 import '../motion.dart';
 import '../app_activity.dart';
 
 export 'inbound_share_picker.dart';
 export 'mobile_shell.dart';
 export 'settings_panel.dart';
-export 'shell_card_tab_strip.dart';
 export 'shell_components.dart';
-export 'shell_main_pane.dart';
 export 'shell_models.dart';
 export 'shell_pane_view.dart';
 export 'shell_rail_tools.dart';
@@ -146,7 +136,6 @@ class _DesktopShellState extends State<DesktopShell>
     if (mounted) setState(fn);
   }
 
-  final _scaffoldKey = GlobalKey<ScaffoldState>();
   final InstanceStore _store = InstanceStore();
   List<Instance> _instances = const [];
   Instance? _active;
@@ -207,7 +196,6 @@ class _DesktopShellState extends State<DesktopShell>
   // Non-null when the last session fetch failed — rendered as an offline/retry
   // state so an unreachable daemon doesn't masquerade as "No chats yet".
   String? _sessionsError;
-  bool _drawerOpen = false;
 
   /// Phone navigation is intentionally not a collapsed desktop drawer. Chats is
   /// a full-screen home, and one active session is its own full-screen reading
@@ -270,21 +258,23 @@ class _DesktopShellState extends State<DesktopShell>
   /// answerable without opening anything. Kept separate from [_sessions] so a
   /// coordination failure can never take the session list down with it.
   bool _sidebarGit = false;
-  bool _sidebarHidden = false;
+
+  /// The docked list, hidden with Ctrl/Cmd+B. The rail stays.
+  bool _listHidden = false;
+
+  /// Narrow window: the list is open over the reader.
+  bool _listOver = false;
   bool _settingsOpen = false;
   bool _paletteOpen = false;
 
-  /// The active chat column's width, so the window strip's panel toggle can
-  /// tell docked from floating while the chat draws no pane row.
-  final ValueNotifier<double> _chatWidth = ValueNotifier(0);
+  /// The active chat column's width: decides docked or floating panel.
+  double _chatWidth = 0;
 
-  /// The user's dragged width; null follows [sidebarWidthFor] the window.
-  double? _sidebarWidthPref;
-  double get _sidebarWidth =>
-      _sidebarWidthPref ??
-      sidebarWidthFor(MediaQuery.sizeOf(context).width,
-          textScale: desktopTextScale(context));
-  List<ShellUsageItem> _usageItems = const [];
+  /// The list width the user dragged to.
+  double? _listWidth;
+
+  /// Set while an open must land in a tab of its own.
+  bool _forceNewTab = false;
 
   /// Secondary-pane width, dragged by its handle. Width-driven rather than a
   /// flex ratio because a flex ratio cannot be dragged and has no natural size.
@@ -373,7 +363,7 @@ class _DesktopShellState extends State<DesktopShell>
   /// Close ONE readout tab. Does not collapse the pane — other tabs may remain,
   /// and even an empty pane stays open so the next rail tap lands somewhere.
   Future<Object?> _openShellPanel(ShellPanelRequest request) {
-    _closeDrawer();
+    _closeListOver();
     // Desktop has no right pane beside the chat and its panel: panels open as tabs.
     if (!kMobile) {
       if (request.purpose == ShellPanelPurpose.conversation) {
@@ -566,7 +556,12 @@ class _DesktopShellState extends State<DesktopShell>
     _startSessionsTicker();
     if (!kMobile) HardwareKeyboard.instance.addHandler(_handleGlobalShortcuts);
     if (!kMobile) {
-      loadSidebarAgentsFirst();
+      unawaited(_loadListWidth());
+      sessionRailCollapsed.addListener(_syncPanelFlag);
+      sessionRailFloating.addListener(_syncPanelFlag);
+      DeskSeam.instance
+        ..open = _openDeskItem
+        ..toggleSidePanel = _toggleSidePanel;
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
     // Global shells mirror into tabs whenever the daemon reports a change: a
@@ -592,7 +587,15 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   void dispose() {
-    _chatWidth.dispose();
+    if (!kMobile) {
+      sessionRailCollapsed.removeListener(_syncPanelFlag);
+      sessionRailFloating.removeListener(_syncPanelFlag);
+      if (DeskSeam.instance.open == _openDeskItem) {
+        DeskSeam.instance
+          ..open = null
+          ..toggleSidePanel = null;
+      }
+    }
     for (final tab in _rightTabs) {
       tab.request?.complete();
     }
@@ -674,9 +677,10 @@ class _DesktopShellState extends State<DesktopShell>
   bool _handleGlobalShortcuts(KeyEvent event) {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
-        _drawerOpen &&
-        !settingsOverlayOpen) {
-      _scaffoldKey.currentState?.closeDrawer();
+        _listOver &&
+        !settingsOverlayOpen &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _closeListOver();
       return true;
     }
     // The app behind the Settings modal stays inert; only its toggle passes.
@@ -874,23 +878,11 @@ class _DesktopShellState extends State<DesktopShell>
     if (mounted && _activeTab?.key == key) setState(() {});
   }
 
-  /// Narrow window: the overlay sidebar closes once the shown page changes,
-  /// whichever drawer control or row caused it.
-  String? _drawerPageKey;
-  void _closeDrawerIfPageChanged() {
-    final key =
-        '${_activePane.name}|${_activeKey[_activePane]}|${_activeTab?.key}';
-    final changed = key != _drawerPageKey;
-    _drawerPageKey = key;
-    if (changed) _closeDrawer();
-  }
-
-  void _closeDrawer() {
-    if (_drawerOpen) _scaffoldKey.currentState?.closeDrawer();
+  void _closeListOver() {
+    if (_listOver) setState(() => _listOver = false);
   }
 
   void _syncPage() {
-    _closeDrawerIfPageChanged();
     _recordTabHistory();
     final currentKey = _activeTab?.key;
     final stale = _rightTabs
@@ -942,33 +934,6 @@ class _DesktopShellState extends State<DesktopShell>
     }
   }
 
-  String _macRepositoryLabel() {
-    final tab = _activeTab;
-    if (tab == null) return _active?.label ?? 'Workspace';
-    if (tab.isFile) {
-      final path = tab.filePath ?? '';
-      final slash = path.lastIndexOf('/');
-      final parent = slash > 0 ? path.substring(0, slash) : '';
-      return lastPathSegment(parent, ifEmpty: 'Workspace');
-    }
-    final id = tab.sessionId;
-    SessionInfo? session;
-    if (id != null) {
-      for (final candidate in _sessions ?? const <SessionInfo>[]) {
-        if (candidate.id == id) {
-          session = candidate;
-          break;
-        }
-      }
-    }
-    final project = lastPathSegment(session?.projectFolder ?? '',
-        ifEmpty: _active?.label ?? 'Workspace');
-    final branch = session?.branch;
-    return session?.inWorktree == true && branch != null
-        ? '$project · $branch'
-        : project;
-  }
-
   /// The active tab's workspace folder, or null when it cannot be resolved
   /// (no session open, file tab, or the folder is not in the list yet). The
   /// files panel falls back to the daemon home when this is null.
@@ -987,34 +952,48 @@ class _DesktopShellState extends State<DesktopShell>
   Timer? _persistTabsDebounce;
 
   void _toggleSidebar() {
-    setState(() => _sidebarHidden = !_sidebarHidden);
+    final narrow = deskNarrow(MediaQuery.sizeOf(context).width);
+    setState(() =>
+        narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
   }
 
-  Future<void> _loadSidebarWidth() async {
+  bool get _listShown => deskNarrow(MediaQuery.sizeOf(context).width)
+      ? _listOver
+      : !_listHidden;
+
+  Future<void> _loadListWidth() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.get(kSidebarWidthPref);
-    final width = raw is num ? raw.toDouble() : null;
+    final width = prefs.getDouble(kDeskListWidthPref);
     if (!mounted || width == null) return;
-    _sidebarWidthPref = width.clamp(kSidebarMinWidth, kSidebarMaxWidth);
+    setState(() => _listWidth =
+        width.clamp(kDeskListMinWidth, kDeskListMaxWidth).toDouble());
   }
 
-  void _saveSidebarWidth() {
-    final width = _sidebarWidthPref;
+  void _saveListWidth() {
+    final width = _listWidth;
     SharedPreferences.getInstance().then((p) => width == null
-        ? p.remove(kSidebarWidthPref)
-        : p.setDouble(kSidebarWidthPref, width));
+        ? p.remove(kDeskListWidthPref)
+        : p.setDouble(kDeskListWidthPref, width));
   }
 
-  void _resizeSidebar(double delta) {
-    setState(() {
-      _sidebarWidthPref =
-          (_sidebarWidth + delta).clamp(kSidebarMinWidth, kSidebarMaxWidth);
-    });
+  /// Runs [open] so that what it opens gets a tab of its own, in front.
+  void _inNewTab(VoidCallback open) {
+    _forceNewTab = true;
+    try {
+      open();
+    } finally {
+      _forceNewTab = false;
+    }
   }
 
-  void _resetSidebarWidth() {
-    setState(() => _sidebarWidthPref = null);
-    _saveSidebarWidth();
+  /// Opens a page of the session's side panel.
+  void _openSessionPage(String page) {
+    sessionRailPageRequest.value = page;
+    if (!_sessionPanelDocks) {
+      sessionRailFloating.value = true;
+    } else if (sessionRailCollapsed.value) {
+      setSessionRailCollapsed(false);
+    }
   }
 
   void _openActiveWorkspace() {
@@ -1039,7 +1018,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _openCommandPalette({String query = ''}) {
     if (_paletteOpen) return;
-    _closeDrawer();
+    _closeListOver();
     final tab = _activeTab;
     final client = _client;
     final url = _active?.url ?? '';
@@ -1153,11 +1132,66 @@ class _DesktopShellState extends State<DesktopShell>
       cmd(
         'toggle-sidebar',
         'sidebar',
-        _sidebarHidden ? 'Show left sidebar' : 'Hide left sidebar',
+        _listShown ? 'Hide list' : 'Show list',
         _toggleSidebar,
         shortcut: kMacOS ? '⌘ B' : 'Ctrl+B',
         keywords: const ['sidebar', 'collapse', 'expand', 'panel', 'left'],
       ),
+      if (!kMobile) ...[
+        if (_canNavigateBack)
+          cmd('back', 'back', 'Back', _navigateBack,
+              keywords: const ['previous', 'history']),
+        if (_canNavigateForward)
+          cmd('forward', 'forward', 'Forward', _navigateForward,
+              keywords: const ['next', 'history']),
+        cmd('needs-you', 'hand', 'Needs you', _openNeedsYou,
+            subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount' : '',
+            keywords: const ['approvals', 'questions', 'waiting']),
+        cmd('all-tasks', 'tasks', 'Tasks', _openTasksTab,
+            keywords: const ['board']),
+        cmd('all-prs', 'pull-request', 'Pull requests', _openPullRequestsTile,
+            keywords: const ['github', 'review']),
+        cmd('all-artifacts', 'artifacts', 'Artifacts', _openArtifactsPage),
+        cmd('all-wakes', 'wakes', 'Wakes', _openWakesTile,
+            keywords: const ['schedule', 'alarms']),
+        cmd('new-terminal', 'terminal', 'New terminal', _newGlobalShell,
+            keywords: const ['shell']),
+        if (_mainTabs.length > 1 && tab != null)
+          cmd('close-others', 'layers', 'Close other tabs',
+              () => _closeOthers(_tabs.indexOf(tab)),
+              kind: PaletteKind.session),
+        if (tab != null && (_dockedInfo || tab.isSessionChat))
+          cmd('side-panel', 'sidebar', 'Toggle side panel', _toggleSidePanel,
+              kind: PaletteKind.session,
+              keywords: const ['info', 'overview', 'members']),
+        if (tab != null && tab.isSessionChat) ...[
+          for (final (id, icon, label) in const [
+            ('overview', 'list', 'Overview'),
+            ('checkpoints', 'history', 'Checkpoints'),
+            ('lanes', 'git-branch', 'Lanes'),
+          ])
+            cmd('page-$id', icon, label, () => _openSessionPage(id),
+                kind: PaletteKind.session,
+                keywords: const ['this chat', 'panel']),
+          act('shell', 'terminal', 'Session shell',
+              keywords: const ['terminal']),
+        ],
+        if (_activeAgent case final a? when a.id != 'lead')
+          agentWorkView.value.contains(a.id)
+              ? cmd('agent-chat', 'chat', '${a.humanName}: Chat',
+                  () => setAgentWorkView(a.id, false),
+                  kind: PaletteKind.session)
+              : cmd('agent-desk', 'layers', '${a.humanName}: Desk work',
+                  () => setAgentWorkView(a.id, true),
+                  kind: PaletteKind.session),
+        for (final inst in _instances)
+          if (inst.url != _active?.url)
+            cmd('host-${inst.url}', 'server', 'Switch to ${inst.label}',
+                () => _selectInstance(inst),
+                keywords: const ['host', 'machine', 'server']),
+        cmd('add-host', 'server', 'Add machine', _addInstanceFlow,
+            keywords: const ['host', 'server', 'connect']),
+      ],
       for (final (_, rows) in kSettingsGroups)
         for (final r in rows)
           cmd(r.page.name, settingsPageIcon(r.page), 'Settings: ${r.label}',
@@ -1373,7 +1407,6 @@ class _DesktopShellState extends State<DesktopShell>
 
   Future<void> _loadInstances() async {
     final items = await _store.load();
-    if (!kMobile) await _loadSidebarWidth();
     if (!mounted) return;
     setState(() {
       _instances = items;
@@ -1401,7 +1434,6 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   Future<void> _refreshHealth() async {
-    unawaited(_refreshUsage());
     await Future.wait(_instances.map((i) async {
       final ok = await DaemonClient(i.url, i.token).health();
       if (mounted && _health[i.url] != ok) setState(() => _health[i.url] = ok);
@@ -1674,7 +1706,6 @@ class _DesktopShellState extends State<DesktopShell>
       _coordinationAgents = const [];
       _mcAgent = null;
       _liveStatus.clear();
-      _usageItems = const [];
     });
     final client = _client;
     if (client != null) _seedCachedHomeSessions(client);
@@ -1685,7 +1716,6 @@ class _DesktopShellState extends State<DesktopShell>
     _startOnChats();
     _connectEventsWatch();
     _loadSessions();
-    unawaited(_refreshUsage());
   }
 
   void _openSession(String id, String title, String? profile,
@@ -1848,9 +1878,9 @@ class _DesktopShellState extends State<DesktopShell>
         share: share);
   }
 
-  Widget _sidebar({VoidCallback? onAfterPick, bool topInset = true}) =>
+  Widget _sidebar({VoidCallback? onAfterPick, DeskNavHost? desk}) =>
       ShellSidebarHost(
-        desktopFooter: kMobile ? null : _sidebarFooter(),
+        desk: desk,
         effectiveSection: _effectiveSection,
         shells: _shells.shells,
         focusShellId: _shells.focusId,
@@ -1884,8 +1914,7 @@ class _DesktopShellState extends State<DesktopShell>
         onGitTab: (t) => setState(() => _gitTab = t),
         onOpenPullRequest: (n) => _dispatchSessionAction('pull_requests', '$n'),
         onSection: (s) => _setState(() => _section = s),
-        topInset: topInset,
-        onAfterPick: onAfterPick,
+        onAfterPick: onAfterPick ?? desk?.onPicked,
         instances: _instances,
         selectedSessionId: _sessionId,
         sessions: _sessions,
@@ -1897,11 +1926,6 @@ class _DesktopShellState extends State<DesktopShell>
         onNewSessionIn: kMobile ? null : _openDraftTab,
         onSelectInstance: _selectInstance,
         onOpenLead: _openLeadTab,
-        onOpenPalette: kMobile ? null : _openCommandPalette,
-        onOpenTasks: kMobile ? null : _openTasksTab,
-        onOpenPullRequests: kMobile ? null : _openPullRequestsTile,
-        onOpenArtifacts: kMobile ? null : _openArtifactsTile,
-        onOpenWakes: kMobile ? null : _openWakesTile,
         onAddInstance: _addInstanceFlow,
         onRenameInstance: _renameInstance,
         onRemoveInstance: _removeInstance,
@@ -1967,7 +1991,6 @@ class _DesktopShellState extends State<DesktopShell>
     final key = _activeTab?.key;
     if (key == null) return;
     _macSessionControls[key]?.performAction(action, extra);
-    if (_drawerOpen) _scaffoldKey.currentState?.closeDrawer();
   }
 
 
@@ -1982,17 +2005,32 @@ class _DesktopShellState extends State<DesktopShell>
       onNewTab: _newSessionFlow,
       onCloseTab: _closeActiveTab,
       onToggleSidebar: _toggleSidebar,
-      sidebarHidden: _sidebarHidden,
+      sidebarHidden: !_listShown,
       onShortcuts: _showDesktopShortcuts,
       child: _buildShell(context),
     );
   }
 
+  void _reportVisibleSession() {
+    final shown = _shownItemInPane(_focusedPane).$1;
+    final visible = _appForeground &&
+        shown != null &&
+        !_isAuxiliary(shown) &&
+        !shown.isLead;
+    reportVisibleNotificationSession(visible ? shown.instanceUrl : null,
+        visible ? shown.sessionId : null);
+  }
+
   Widget _buildShell(BuildContext context) {
-    final openAgent = _activeTab?.readout?.agent?.id;
+    final openAgent = (_activeTab?.isLead ?? false)
+        ? 'lead'
+        : _activeTab?.readout?.agent?.id;
     if (openAgentTab.value != openAgent) {
-      WidgetsBinding.instance.addPostFrameCallback(
-          (_) => openAgentTab.value = _activeTab?.readout?.agent?.id);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => openAgentTab.value = openAgent);
+    }
+    if (!kMobile) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncPanelFlag());
     }
     final seenId = _activeTab?.sessionId;
     if (seenId != null && !(_activeTab?.isLead ?? false)) {
@@ -2038,6 +2076,7 @@ class _DesktopShellState extends State<DesktopShell>
       );
     }
     if (kMobile) return _mobileShell();
+    _reportVisibleSession();
     return DeskAttentionScope(
             client: _client,
             asks: DeskAttentionScope.asksFrom(_sessions),
@@ -2046,107 +2085,18 @@ class _DesktopShellState extends State<DesktopShell>
                 open: _openShellPanel,
                 client: _client,
                 sessionId: _activeTab?.sessionId,
-                child: LayoutBuilder(builder: (context, c) {
-                  _ShellTab? visibleTab;
-                  if (c.maxWidth < kShellCompact) {
-                    if (_activeIndex >= 0 && _activeIndex < _tabs.length) {
-                      visibleTab = _tabs[_activeIndex];
-                    }
-                  } else {
-                    final pane = _focusedPane;
-                    final tabs = _tabsIn(pane);
-                    final key = _activeKey[pane];
-                    final selected =
-                        tabs.where((t) => t.key == key).firstOrNull;
-                    final readoutSelected =
-                        _rightTabs.any((r) => r.pane == pane && r.key == key);
-                    visibleTab = selected ??
-                        (!readoutSelected && tabs.isNotEmpty
-                            ? tabs.first
-                            : null);
-                  }
-                  final visible = _appForeground &&
-                      visibleTab != null &&
-                      !_isAuxiliary(visibleTab) &&
-                      !visibleTab.isLead;
-                  reportVisibleNotificationSession(
-                      visible ? visibleTab.instanceUrl : null,
-                      visible ? visibleTab.sessionId : null);
-                  // Narrow window → keep the native shell but collapse the sidebar to a drawer.
-                  if (c.maxWidth < kShellCompact) {
-                    // Full-width drawer on phones; a capped one on a shrunk desktop window.
-                    final drawerW = kMobile
-                        ? c.maxWidth
-                        : (c.maxWidth * 0.86).clamp(280.0, 360.0);
-                    // Back from an open session: reveal the sessions drawer FIRST, then a
-                    // second back exits. (Only intercept when a session is open and the drawer
-                    // is closed; from the open drawer or the home placeholder, back exits.)
-                    return PopScope(
-                      canPop: _drawerOpen || _sessionId == null,
-                      onPopInvokedWithResult: (didPop, _) {
-                        if (didPop) return;
-                        _scaffoldKey.currentState?.openDrawer();
-                      },
-                      child: Scaffold(
-                        key: _scaffoldKey,
-                        backgroundColor: Colors.transparent,
-                        onDrawerChanged: (open) =>
-                            setState(() => _drawerOpen = open),
-                        // Keep drawer gestures confined to the physical edge. A wide edge
-                        // target competes with fast, slightly angled transcript scrolling.
-                        drawerEdgeDragWidth: kMobile ? 20 : 24,
-                        drawer: Drawer(
-                          width: drawerW,
-                          backgroundColor: AppColors.windowBg,
-                          shape: const RoundedRectangleBorder(),
-                          child: SafeArea(
-                              child: _sidebar(
-                                  topInset: !kMacOS,
-                                  onAfterPick: () => _scaffoldKey.currentState
-                                      ?.closeDrawer())),
-                        ),
-                        // Narrow: the toolbar's sidebar-toggle is at the far left under the
-                        // traffic lights, so inset the whole pane below them.
-                        body: ColoredBox(
-                          color: AppColors.windowChrome,
-                          child: SafeArea(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                  top: kMacOS ? kMacTitlebar : 0),
-                              child: _mainPane(
-                                  onMenu: () =>
-                                      _scaffoldKey.currentState?.openDrawer()),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  // Wide macOS uses a persistent sidebar column beside the content column.
-                  // The tab strip belongs only to the content pane, so the sidebar can use
-                  // the full height below the native title bar without an empty header gap.
-                  if (kMacOS) {
-                    return Scaffold(
-                      // The window paints the chrome surface; the reading pane inside it is
-                      // the darker canvas.
-                      backgroundColor: Colors.transparent,
-                      body: SafeArea(
-                        child: Column(children: [
-                          _bodyRow(topInset: false),
-                        ]),
-                      ),
-                    );
-                  }
-
-                  return Scaffold(
-                    backgroundColor: Colors.transparent,
-                    body: SafeArea(
-                      child: Column(children: [
-                        _bodyRow(topInset: false),
-                      ]),
-                    ),
-                  );
-                })));
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (e) {
+                      if (e.buttons & kBackMouseButton != 0) _navigateBack();
+                      if (e.buttons & kForwardMouseButton != 0) {
+                        _navigateForward();
+                      }
+                    },
+                    child: SafeArea(child: _deskFrame()),
+                  ),
+                )));
   }
 }
-

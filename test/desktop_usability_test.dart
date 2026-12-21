@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/desk/desk_frame.dart';
+import 'package:snippet/desk/desk_nav.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/file_tree_sidebar_panel.dart';
 import 'package:snippet/screens/git_diff_sidebar_panel.dart';
@@ -87,6 +89,25 @@ class _FakeDaemonClient extends DaemonClient {
           {bool create = false}) async =>
       {'ok': true};
 }
+
+void _none() {}
+
+final _desk = DeskNavHost(
+  shape: const DeskShape(
+      railWidth: 96, listWidth: 400, listShown: 1, docked: true),
+  place: '',
+  onSearch: _none,
+  onNew: (_) {},
+  onTasks: _none,
+  onPullRequests: _none,
+  onArtifacts: _none,
+  onWakes: _none,
+  onTerminal: (_) {},
+  onSettings: _none,
+  onShowList: _none,
+  onPicked: _none,
+  inNewTab: (open) => open(),
+);
 
 void main() {
   group('ShellShortcutsHandler', () {
@@ -311,10 +332,11 @@ void main() {
         await tester.pumpWidget(MaterialApp(
           home: Scaffold(
             body: SizedBox(
-              width: 300,
+              width: 496,
               height: 900,
               child: Sidebar(
                 client: client,
+                desk: _desk,
                 active: null,
                 instances: const [],
                 health: const {},
@@ -331,7 +353,6 @@ void main() {
                 onSessionDeleted: (_) {},
                 onRefreshHealth: () {},
                 onOpenLead: () {},
-                topInset: false,
                 mobileHome: MobileHome.chats,
                 onMobileHome: (_) {},
                 agent: null,
@@ -372,10 +393,11 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            width: 300,
+            width: 496,
             height: 900,
             child: Sidebar(
               client: client,
+                desk: _desk,
               active: null,
               instances: const [],
               health: const {},
@@ -399,7 +421,6 @@ void main() {
               onSessionDeleted: (_) {},
               onRefreshHealth: () {},
               onOpenLead: () {},
-              topInset: false,
               mobileHome: MobileHome.chats,
               onMobileHome: (_) {},
               agent: null,

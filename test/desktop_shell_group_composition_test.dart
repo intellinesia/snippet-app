@@ -1,12 +1,12 @@
+import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:snippet/chat/agent_cluster.dart';
 import 'package:snippet/chat/chat_info.dart';
+import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
-import 'package:snippet/widgets.dart' show AppIcon;
 
 import 'support/agent_shell_harness.dart';
 
@@ -48,7 +48,7 @@ Object? _groupsExtra(String path) {
 }
 
 Future<void> _openGroup(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('group-row-g1')));
+  await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
   await settle(tester, 8);
 }
 
@@ -69,18 +69,24 @@ void main() {
     try {
       await mountShell(tester, daemon!);
       await _openGroup(tester);
-      final group = strip().activeTab!;
-      final count = strip().tabs.length;
-      expect(group.readout?.request?.id, 'group:g1');
+      expect(find.byType(MainTabsStrip), findsNothing,
+          reason: 'one tab needs no strip');
 
-      await _openGroup(tester);
-      expect(strip().tabs, hasLength(count));
-      strip().onActivateTab(strip().tabs.firstWhere((t) => t.isLead));
+      await tester.tap(find.byKey(const ValueKey('desk-face-agent:snippet')),
+          buttons: kMiddleMouseButton);
       await settle(tester);
-      expect(strip().activeTab!.isLead, isTrue);
+      final group =
+          strip().tabs.firstWhere((t) => t.readout?.request?.id == 'group:g1');
+      final other = strip().tabs.firstWhere((t) => t != group);
+      final count = strip().tabs.length;
+      expect(count, 2);
+
+      strip().onActivateTab(other);
+      await settle(tester);
+      expect(strip().activeTab, same(other));
       await _openGroup(tester);
       expect(strip().tabs, hasLength(count));
-      expect(strip().activeTab!, same(group));
+      expect(strip().activeTab, same(group));
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));
@@ -100,34 +106,20 @@ void main() {
         expect(find.byType(GroupThreadScreen), findsOneWidget);
         // XO-03: the members panel is closed until the header opens it.
         expect(find.byType(GroupInfoPanel), findsNothing);
-        // M1: a lone group draws no pane row; the toggle is on the window strip.
-        expect(find.byKey(const ValueKey('chat-header-bar')), findsNothing);
-        expect(
-            find.descendant(
-                of: find.byKey(const ValueKey('window-strip-chat-tools')),
-                matching: find.byTooltip('Show panel')),
-            findsOneWidget);
-        final groupMark = find.descendant(
-            of: find.byType(MainTabsStrip), matching: find.byType(AgentCluster));
-        expect(tester.getSize(groupMark), const Size.square(16));
-        for (final tip in ['Show panel', 'New session']) {
-          final button = find.byTooltip(tip);
-          final glyph = find.descendant(of: button, matching: find.byType(AppIcon));
-          expect(tester.getSize(glyph), const Size.square(14), reason: tip);
-          expect(tester.getSize(button), const Size.square(28), reason: tip);
-        }
-        await tester.tap(find.byTooltip('Show panel'));
+        DeskSeam.instance.toggleSidePanel!();
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);
 
-        final widthBeforeCollapse =
-            tester.getRect(find.byType(GroupThreadScreen)).width;
+        final reader = find.byKey(const ValueKey('shell-panes'));
+        final widthBeforeCollapse = tester.getRect(reader).width;
         await _collapseSidebar(tester);
         expect(find.byType(GroupThreadScreen), findsOneWidget);
-        expect(tester.getRect(find.byType(GroupThreadScreen)).width,
+        expect(tester.getRect(reader).width,
             greaterThan(widthBeforeCollapse + 100),
             reason: 'the Ctrl+B collapse must actually remove the sidebar width');
         expect(tester.takeException(), isNull);
+        // Let the group's in-flight loads land before teardown.
+        await settle(tester);
       } finally {
         await closeShell(tester);
         await tester.runAsync(() => daemon!.server.close(force: true));
