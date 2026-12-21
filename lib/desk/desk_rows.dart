@@ -128,6 +128,7 @@ class DeskListRow extends StatefulWidget {
     this.selected = false,
     this.checked,
     this.draft = false,
+    this.lines = true,
     this.renameField,
     this.focusNode,
   });
@@ -142,6 +143,9 @@ class DeskListRow extends StatefulWidget {
   /// Ticked or not while picking several; null otherwise.
   final bool? checked;
   final bool draft;
+
+  /// Shows the lines a session added and removed.
+  final bool lines;
 
   /// Replaces the title while renaming.
   final Widget? renameField;
@@ -179,7 +183,6 @@ class _DeskListRowState extends State<DeskListRow> {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: _title(ink, strong: selected || item.unread)),
-        const SizedBox(height: 1),
         _secondLine(context, second, lit),
       ],
     );
@@ -265,7 +268,7 @@ class _DeskListRowState extends State<DeskListRow> {
         softWrap: false,
         overflow: TextOverflow.ellipsis,
         style: style);
-    final diff = deskDiff(item);
+    final diff = widget.lines ? deskDiff(item) : null;
     final age = widget.draft ? 'Draft' : deskItemAge(item);
     final working = widget.selected ? Desk.onSelected : Desk.working;
     final said = Row(children: [

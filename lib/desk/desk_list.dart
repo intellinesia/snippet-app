@@ -365,6 +365,7 @@ class _DeskListState extends State<DeskList> {
       selected: item.key == widget.selectedKey,
       checked: picking?.ids.contains(id),
       draft: widget.draftIds.contains(id),
+      lines: widget.filter == DeskFilter.sessions,
       renameField: _rename(item),
       focusNode: _node(item.key),
       onOpen: () =>
