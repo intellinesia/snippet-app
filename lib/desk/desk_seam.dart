@@ -1,6 +1,6 @@
 import 'dart:ui' show Rect;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// Where the reader stands and what is beside it.
 typedef DeskStage = ({Rect reader, bool listShown, bool toolOpen});
@@ -13,6 +13,14 @@ class DeskSeam {
 
   /// Keys of the list as shown, top to bottom. The list writes it.
   final ValueNotifier<List<String>> order = ValueNotifier(const []);
+
+  /// A rail tool's own list, shown in place of the inbox while [place] is the
+  /// open tool ('tasks', 'prs', 'wakes', 'terminal'). The tool's page sets it.
+  final ValueNotifier<({String place, WidgetBuilder list})?> toolList =
+      ValueNotifier(null);
+
+  /// The tool whose page wants the list hidden (full task, files), if any.
+  final ValueNotifier<String?> fullWidth = ValueNotifier(null);
 
   /// Opens a list item in the current tab. The shell sets it.
   void Function(String key)? open;

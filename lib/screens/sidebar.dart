@@ -162,9 +162,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   final Set<String> _selected = {};
 
-
   double get _scrollBottomPad => _selecting ? 24.0 : 0.0;
-
 
   late MobileHome _currentHome = widget.mobileHome;
   MobileHome? _prevHome;
@@ -451,7 +449,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       return DeskNavLayout(
         shape: desk.shape,
         rail: DeskRail(faces: const [], tools: desk.tools),
-        list: _deskList(desk),
+        list: _toolList(desk) ?? _deskList(desk),
       );
     }
     return AgentsSidebarPanel(
@@ -459,8 +457,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       client: client,
       sessions: widget.sessions,
       deskBuilder: (context, panel) => ListenableBuilder(
-        listenable: Listenable.merge(
-            [client.presence, openAgentTab, openGroupTab, activeShellPlace]),
+        listenable: Listenable.merge([
+          client.presence,
+          openAgentTab,
+          openGroupTab,
+          activeShellPlace,
+          DeskSeam.instance.toolList,
+        ]),
         builder: (context, _) => DeskNavLayout(
           shape: desk.shape,
           rail: DeskRail(
@@ -468,10 +471,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             tools: desk.tools,
             onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
           ),
-          list: _deskList(desk, panel),
+          list: _toolList(desk) ?? _deskList(desk, panel),
         ),
       ),
     );
+  }
+
+  Widget? _toolList(DeskNavHost desk) {
+    final tool = DeskSeam.instance.toolList.value;
+    return tool == null || tool.place != desk.place
+        ? null
+        : Builder(builder: tool.list);
   }
 
   DeskFilter _deskFilter = DeskFilter.all;
@@ -508,9 +518,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         ...?panel?.agents,
       ],
       groups: panel?.groups ?? const <GroupSummary>[],
-      pinnedAt: (item) => item is SessionInfo
-          ? _sessionPinnedAt(item)
-          : panel?.pinnedAt(item),
+      pinnedAt: (item) =>
+          item is SessionInfo ? _sessionPinnedAt(item) : panel?.pinnedAt(item),
     );
   }
 
@@ -619,14 +628,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       ..sort((a, b) => deskFaceOrder(
           panel.pinnedAt(a), a.title, panel.pinnedAt(b), b.title));
     final crew = {
-      for (final e in deriveCrew(
-          [if (lead != null) lead, ...agents],
-          [
-            for (final s in widget.sessions ?? const <SessionInfo>[])
-              if (!s.settled) s
-          ],
-          presence: client.presence,
-          includeAgentNeedsYou: true))
+      for (final e in deriveCrew([
+        if (lead != null) lead,
+        ...agents
+      ], [
+        for (final s in widget.sessions ?? const <SessionInfo>[])
+          if (!s.settled) s
+      ], presence: client.presence, includeAgentNeedsYou: true))
         e.agent.id: e,
     };
     final everyone = [if (lead != null) lead, ...agents];
@@ -754,8 +762,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // new one starts, so two titles or two composers never show at once, and
   // the new page arrives from the side of the picked tab and settles.
   static const _axisOut = Interval(0.0, 0.3, curve: Easing.standardAccelerate);
-  static const _axisIn =
-      Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisIn = Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
   static const _axisShift = 20.0;
 
   Widget _homeLayer(
@@ -1095,8 +1102,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       );
       if (!mounted) return;
       if (selected == 'tab') {
-        widget.desk?.inNewTab(
-            () => widget.onOpenSession(s.id, s.title, s.profile));
+        widget.desk
+            ?.inNewTab(() => widget.onOpenSession(s.id, s.title, s.profile));
       } else if (selected == 'copy') {
         await Clipboard.setData(ClipboardData(text: s.title.trim()));
         if (mounted) toast(context, 'Title copied');
@@ -1181,11 +1188,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
         ]
       : [
-          for (final i in deskFiltered(
-              _deskItems(_agentsPanelKey.currentState),
-              filter: DeskFilter.sessions,
-              only: _deskOnly,
-              face: _deskFace))
+          for (final i in deskFiltered(_deskItems(_agentsPanelKey.currentState),
+              filter: DeskFilter.sessions, only: _deskOnly, face: _deskFace))
             i.session!,
         ];
 

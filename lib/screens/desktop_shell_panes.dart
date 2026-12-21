@@ -30,17 +30,17 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     if (t.isReadout) {
       final origin = t.readoutOrigin;
       return Container(
-            key: ValueKey('body-${t.key}'),
-            color: kMobile ? AppColors.pageBg : Colors.transparent,
-            child: _rightTabBody(
-              t.readout!,
-              origin == null ? null : _macSessionStatuses[origin]?.state,
-              origin == null ? null : _macSessionControls[origin],
-              deskTrailing: null,
-              onDeskInfo: t.readout!.isAgent ? _showAgentInfo : null,
-              onAgentAction: null,
-            ),
-          );
+        key: ValueKey('body-${t.key}'),
+        color: kMobile ? AppColors.pageBg : Colors.transparent,
+        child: _rightTabBody(
+          t.readout!,
+          origin == null ? null : _macSessionStatuses[origin]?.state,
+          origin == null ? null : _macSessionControls[origin],
+          deskTrailing: null,
+          onDeskInfo: t.readout!.isAgent ? _showAgentInfo : null,
+          onAgentAction: null,
+        ),
+      );
     }
     if (t.isDraft) {
       return NewSessionDraft(
@@ -143,65 +143,59 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         project: lastPathSegment(info?.folder ?? t.workspacePath),
         branch: (info?.branch ?? '').trim(),
         online: _sessionsError == null,
-        child: LayoutBuilder(
-            builder: (context, box) {
-              _noteChatWidth(t, box.maxWidth);
-              return SessionScreen(
-                  onTogglePanel: null,
-                  onDeskInfo: t.isLead ? _showAgentInfo : null,
-                  deskActions: primary
-                      ? () => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: _headerTools(t))
-                      : null,
-                  key: ValueKey('body-${t.key}'),
-                  client: t.client,
-                  sessionId: t.sessionId!,
-                  title: t.title,
-                  profile: t.profile,
-                  embedded: true,
-                  inboundShare: primary ? t.inboundShare : null,
-                  onShareConsumed: !primary || t.inboundShare == null
-                      ? null
-                      : () => _setState(() => t.inboundShare = null),
-                  acceptDrops: primary,
-                  live: visible,
-                  mobileActive: !kMobile ||
-                      (_appForeground &&
-                          !_mobileChatsOpen &&
-                          _mobileHome.isSessionsHome),
-                  onTitle: (title) => _onSessionTitle(t.sessionId!, title),
-                  onDeleted:
-                      primary ? () => _onSessionDeleted(t.sessionId!) : null,
-                  onMenu: kMobile ? _showMobileChats : null,
-                  mobileTopBar: kMobile && t.isLead
-                      ? (openActions) =>
-                          _mobileMissionBar(onActions: openActions)
-                      : null,
-                  onOpenFileTab: (path, name) =>
-                      _openFileTab(t.client, t.instanceUrl, path, name),
-                  onOpenToolBatch: null,
-                  onOpenSession: _openSessionView,
-                  onMacStatus: (state, running) =>
-                      _setMacSessionStatus(t.key, state, running),
-                  onMacControls: !kMobile
-                      ? (stop, performAction) =>
-                          _setMacSessionControls(t.key, stop, performAction)
-                      : null,
-                  onGithubReady:
-                      !kMobile ? (ok) => _setGithubReady(t.key, ok) : null,
-                  onShowPullRequests: !kMobile ? _openPrsTab : null,
-                  onTerminalHost: !kMobile
-                      ? (host, open) => _setTerminalHost(t.key, host, open)
-                      : null,
-                  onOpenRightPanel: null,
-                  onOpenWorkspace: !kMobile ? _openActiveWorkspace : null,
-                  onOpenDiffTab: !kMobile
-                      ? (f) =>
-                          _openDiffTab(t.client, t.instanceUrl, t.sessionId!, f)
-                      : null,
-                );
-            }));
+        child: LayoutBuilder(builder: (context, box) {
+          _noteChatWidth(t, box.maxWidth);
+          return SessionScreen(
+            onTogglePanel: null,
+            onDeskInfo: t.isLead ? _showAgentInfo : null,
+            deskActions: primary
+                ? () => Row(
+                    mainAxisSize: MainAxisSize.min, children: _headerTools(t))
+                : null,
+            key: ValueKey('body-${t.key}'),
+            client: t.client,
+            sessionId: t.sessionId!,
+            title: t.title,
+            profile: t.profile,
+            embedded: true,
+            inboundShare: primary ? t.inboundShare : null,
+            onShareConsumed: !primary || t.inboundShare == null
+                ? null
+                : () => _setState(() => t.inboundShare = null),
+            acceptDrops: primary,
+            live: visible,
+            mobileActive: !kMobile ||
+                (_appForeground &&
+                    !_mobileChatsOpen &&
+                    _mobileHome.isSessionsHome),
+            onTitle: (title) => _onSessionTitle(t.sessionId!, title),
+            onDeleted: primary ? () => _onSessionDeleted(t.sessionId!) : null,
+            onMenu: kMobile ? _showMobileChats : null,
+            mobileTopBar: kMobile && t.isLead
+                ? (openActions) => _mobileMissionBar(onActions: openActions)
+                : null,
+            onOpenFileTab: (path, name) =>
+                _openFileTab(t.client, t.instanceUrl, path, name),
+            onOpenToolBatch: null,
+            onOpenSession: _openSessionView,
+            onMacStatus: (state, running) =>
+                _setMacSessionStatus(t.key, state, running),
+            onMacControls: !kMobile
+                ? (stop, performAction) =>
+                    _setMacSessionControls(t.key, stop, performAction)
+                : null,
+            onGithubReady: !kMobile ? (ok) => _setGithubReady(t.key, ok) : null,
+            onShowPullRequests: !kMobile ? _openPrsTab : null,
+            onTerminalHost: !kMobile
+                ? (host, open) => _setTerminalHost(t.key, host, open)
+                : null,
+            onOpenRightPanel: null,
+            onOpenWorkspace: !kMobile ? _openActiveWorkspace : null,
+            onOpenDiffTab: !kMobile
+                ? (f) => _openDiffTab(t.client, t.instanceUrl, t.sessionId!, f)
+                : null,
+          );
+        }));
   }
 
   /// Whether the session panel docks or floats depends on the chat's width.
@@ -411,28 +405,30 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     return path.substring(root.length + 1);
   }
 
-  Widget _deskFrame() => DeskFrame(
-        key: const ValueKey('desk-frame'),
-        listHidden: _listHidden,
-        listOver: _listOver,
-        toolOpen: _railPlace.isNotEmpty,
-        listChoice: _listWidth,
-        onCloseList: _closeListOver,
-        onListWidth: (w) => _setState(() => _listWidth = w),
-        onListWidthEnd: _saveListWidth,
-        onListWidthReset: () {
-          _setState(() => _listWidth = null);
-          _saveListWidth();
-        },
-        nav: (context, shape) => ShellPanelScope(
-          open: _openShellPanel,
-          client: _client,
-          sessionId: _activeTab?.sessionId,
-          child: KeyedSubtree(
-              key: _panelScopeKey, child: _sidebar(desk: _navHost(shape))),
-        ),
-        reader: _splitView(),
-      );
+  Widget _deskFrame() => ValueListenableBuilder(
+      valueListenable: DeskSeam.instance.fullWidth,
+      builder: (context, full, _) => DeskFrame(
+            key: const ValueKey('desk-frame'),
+            listHidden: _listHidden || (full != null && full == _railPlace),
+            listOver: _listOver,
+            toolOpen: _railPlace.isNotEmpty,
+            listChoice: _listWidth,
+            onCloseList: _closeListOver,
+            onListWidth: (w) => _setState(() => _listWidth = w),
+            onListWidthEnd: _saveListWidth,
+            onListWidthReset: () {
+              _setState(() => _listWidth = null);
+              _saveListWidth();
+            },
+            nav: (context, shape) => ShellPanelScope(
+              open: _openShellPanel,
+              client: _client,
+              sessionId: _activeTab?.sessionId,
+              child: KeyedSubtree(
+                  key: _panelScopeKey, child: _sidebar(desk: _navHost(shape))),
+            ),
+            reader: _splitView(),
+          ));
 
   DeskNavHost _navHost(DeskShape shape) => DeskNavHost(
         shape: shape,
@@ -596,8 +592,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     final tabReadouts = [
       for (final r in _rightTabs)
         if (r.pane == _Pane.right &&
-            (r.originTabKey == tab.key ||
-                (kMobile && r.originTabKey == null)))
+            (r.originTabKey == tab.key || (kMobile && r.originTabKey == null)))
           r
     ];
     if (agent != null) {
