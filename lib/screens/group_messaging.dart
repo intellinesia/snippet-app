@@ -18,6 +18,10 @@ import '../composer/composer_attachments.dart';
 import '../composer/thread_composer_kit.dart';
 import '../composer/voice_note.dart';
 import '../drafts.dart';
+import '../desk/reader/reader_focus.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_post.dart';
+import '../desk/reader/reader_search.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
@@ -35,9 +39,10 @@ import '../chat/send_flight.dart';
 import '../mochi.dart';
 import '../panel.dart';
 import '../platform.dart';
+import '../presence.dart';
 import '../pull_refresh.dart';
 import '../swr.dart';
-import '../glass.dart' show StatusInset, TopFadeMask;
+import '../glass.dart' show StatusInset;
 import '../theme.dart';
 import '../widgets.dart';
 import '../chat/agent_cluster.dart';
@@ -49,14 +54,14 @@ import '../chat/stage_header.dart';
 import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
-import 'agent_card.dart'
-    show AgentRowShell, LitTile, TeamRow, agentRowTime;
+import 'agent_card.dart' show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../clock.dart';
+import '../chat/hit_pad.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -1047,7 +1052,24 @@ class GroupThreadScreen extends StatefulWidget {
   State<GroupThreadScreen> createState() => _GroupThreadScreenState();
 }
 
-class _GroupThreadScreenState extends State<GroupThreadScreen> {
+class _GroupThreadScreenState extends State<GroupThreadScreen>
+    with ReaderComposerFocus {
+  @override
+  String get deskKey => 'group:${widget.group.id}';
+  @override
+  FocusNode get deskFocus => _inputFocus;
+
+  late final ReaderSearch _search = ReaderSearch(
+    rows: () => [
+      for (final item in _derivedThread().view.items)
+        if (item is! ThreadSystemLine && item.event.eventId.isNotEmpty)
+          (item.event.eventId, searchText(item.event.body)),
+    ],
+    onShow: _scrollToMessage,
+  )..addListener(() {
+      if (mounted) setState(() {});
+    });
+
   void _closePage() {
     if (widget.onClose != null) {
       widget.onClose!();
@@ -1166,6 +1188,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   @override
   void dispose() {
     DraftSink.unregister(this);
+    if (!kMobile) _search.dispose();
     _unsentSub?.cancel();
     _thread.dispose();
     _kit.dispose();
@@ -1408,6 +1431,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     }
     final rows = _visibleRows;
     if (!_scroll.hasClients || rows.isEmpty) return;
+    if (!kMobile) {
+      unawaited(revealRow(
+        _scroll,
+        count: () => _visibleRows.length,
+        target: () => _visibleRows.indexWhere((e) => e.eventId == eventId),
+        rowContext: (i) =>
+            _messageKeys[_visibleRows[i].eventId]?.currentContext,
+        current: () => mounted,
+      ));
+      return;
+    }
     final idx = rows.indexWhere((e) => e.eventId == eventId);
     if (idx < 0) return;
     // Reversed list: the newest row sits at offset 0.
@@ -1540,8 +1574,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
       if (mounted) {
         // The text, attachments and quote belong to the same send. Never
         // restore just the missing fields into a newer, unrelated draft.
-        final composerClear =
-            clearedRevision == _composerRevision &&
+        final composerClear = clearedRevision == _composerRevision &&
             _input.text.isEmpty &&
             _attachments.isEmpty &&
             _replyTo == null &&
@@ -1599,10 +1632,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Desktop: the tab, bar and panel carry the identity; no stage.
-    final hideChrome = widget.embedded || !kMobile;
+    if (!kMobile) return _deskBuild();
+    final hideChrome = widget.embedded;
     return _kit.dropTarget(Material(
-      color: kMobile ? AppColors.pageCanvas : AppColors.panelBg,
+      color: AppColors.pageCanvas,
       child: _chrome(
           SafeArea(
             top: !hideChrome,
@@ -1613,18 +1646,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned.fill(
-                          child: kMobile
-                              ? _body(hideChrome: hideChrome)
-                              : hideChrome
-                                  // Rows dissolve inside the 12px gutter, not slice at the strip hairline.
-                                  ? TopFadeMask(
-                                      clear: 0,
-                                      fade: 12,
-                                      child: _body(hideChrome: hideChrome))
-                                  : TopFadeMask(
-                                      clear: StageBar.height - 24,
-                                      child: _body(hideChrome: hideChrome))),
+                      Positioned.fill(child: HitPadScope(child: _body(hideChrome: hideChrome))),
                       if (!hideChrome)
                         Positioned(
                           top: 0,
@@ -1633,8 +1655,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                           child: _header(),
                         ),
                       Positioned(
-                        right: kMobile ? 12 : 16,
-                        bottom: kMobile ? 8 : 12,
+                        right: 12,
+                        bottom: 8,
                         child: JumpToLatest(
                           visible: !_bottom.stickToBottom,
                           unread: _unreadBelow,
@@ -1652,39 +1674,78 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     ));
   }
 
+  Widget _deskBuild() => _kit.dropTarget(Material(
+        color: AppColors.surface1,
+        child: ReaderBox.wrap(Column(children: [
+          _deskHeader(),
+          Expanded(
+            child: Stack(clipBehavior: Clip.hardEdge, children: [
+              Positioned.fill(child: _body(hideChrome: true)),
+              Positioned(
+                right: 16,
+                bottom: 12,
+                child: JumpToLatest(
+                  visible: !_bottom.stickToBottom,
+                  unread: _unreadBelow,
+                  onTap: _jumpToLatest,
+                ),
+              ),
+            ]),
+          ),
+          _composer(),
+        ])),
+      ));
+
+  Widget _deskHeader() {
+    if (_search.open) {
+      return ReaderHeader(child: ReaderSearchBar(search: _search));
+    }
+    final docked =
+        widget.embedded || ShellRequestScope.maybeOf(context) != null;
+    return ListenableBuilder(
+      listenable: widget.client.presence,
+      builder: (_, __) {
+        final waiting = _waitingAgent;
+        return ReaderHeader(
+          title: _title,
+          detail: groupActivityStatus(_group, _agentName) ?? _memberNames(),
+          status: waiting == null ? null : ReaderNeedsYou(since: sinceOf(waiting.since)),
+          actions: [
+            ReaderIconButton('search',
+                key: const ValueKey('reader-search'),
+                tooltip: 'Search this chat',
+                onTap: _search.show),
+            if (docked)
+              const ReaderPanelButton()
+            else ...[
+              ReaderIconButton('task',
+                  tooltip: (_openTaskCount ?? 0) > 0
+                      ? 'Tasks, $_openTaskCount open'
+                      : 'Tasks',
+                  onTap: () => openTasksPage(context, widget.client,
+                      agentIds: _groupAgentIds)),
+              ReaderIconButton('info',
+                  tooltip: 'Group info', onTap: _openGroupInfo),
+              if (widget.onClose != null)
+                ReaderIconButton('x', tooltip: 'Close', onTap: _closePage),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  void _openGroupInfo() => unawaited(showGroupInfo(
+        context,
+        client: widget.client,
+        group: _group,
+        onOpenTasks: () =>
+            openTasksPage(context, widget.client, agentIds: _groupAgentIds),
+        onChanged: () => unawaited(_reloadGroup()),
+      ));
+
   Widget _header() {
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
-    final canGoBack = kMobile
-        ? (widget.onClose != null || canPop)
-        : (!widget.embedded &&
-            widget.showBack &&
-            (widget.onClose != null || canPop));
-    final tasksBtn = ChatGlassButton(
-      icon: 'task',
-      tooltip: 'Tasks',
-      badge: (_openTaskCount ?? 0) > 0 ? _openTaskCount : null,
-      onTap: () =>
-          openTasksPage(context, widget.client, agentIds: _groupAgentIds),
-    );
-    final docked = kMobile ? null : ShellRequestScope.maybeOf(context);
-    final toggleSide = docked?.sidePanel != null ? docked?.toggleSide : null;
-    // Docked in a shell tab, the group name toggles the info panel.
-    final Widget? trailing = toggleSide != null || kMobile
-        ? null
-        : !kMobile && !widget.embedded && widget.onClose != null
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  tasksBtn,
-                  SizedBox(width: S.s6),
-                  ChatGlassButton(
-                    icon: 'x',
-                    tooltip: 'Close',
-                    onTap: widget.onClose!,
-                  ),
-                ],
-              )
-            : tasksBtn;
     return ListenableBuilder(
       listenable: widget.client.presence,
       builder: (_, __) => StageBar(
@@ -1692,28 +1753,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         title: _title,
         subtitle: _stageSubtitle(),
         subtitleHand: _groupNeedsYou,
-        onTap: () {
-          if (toggleSide != null) {
-            toggleSide();
-            return;
-          }
-          unawaited(showGroupInfo(
-            context,
-            client: widget.client,
-            group: _group,
-            onOpenTasks: () =>
-                openTasksPage(context, widget.client, agentIds: _groupAgentIds),
-            onChanged: () => unawaited(_reloadGroup()),
-          ));
-        },
-        onBack: canGoBack ? _closePage : null,
-        trailing: trailing,
+        onTap: _openGroupInfo,
+        onBack: widget.onClose != null || canPop ? _closePage : null,
       ),
     );
   }
-
-  /// Desktop: the group's identity pinned over the conversation, like an
-  /// agent page: stacked faces, name, one meta line, a dots menu.
 
   /// The explicit turn holder stands first on the stage.
   List<String> _activeIds() {
@@ -1745,21 +1789,34 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final status = groupActivityStatus(_group, _agentName);
     if (status != null) return status;
     // Members by name: "X Scout, Buddy and you".
-    final names = [for (final id in _group.agentIds) _agentName(id)];
-    if (_group.members.any((m) => m.kind == 'human')) names.add('you');
+    return _memberNames(you: _group.members.any((m) => m.kind == 'human'));
+  }
+
+  String _memberNames({bool you = false}) {
+    final names = [
+      for (final id in _group.agentIds) _agentName(id),
+      if (you) 'you',
+    ];
     if (names.length <= 1) return names.join();
     return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
   }
 
   /// Any agent in the group is waiting on you.
-  bool get _groupNeedsYou {
-    final store = widget.client.presence;
-    return _group.agentIds.any((id) {
-      final p = store.presenceForAgentId(id);
-      return p != null &&
-          p.state == 'waiting' &&
-          (p.detail == 'user' || p.detail.isEmpty);
-    });
+  bool get _groupNeedsYou => _waitingAgent != null;
+
+  /// The agent that has waited on you the longest.
+  Presence? get _waitingAgent {
+    Presence? first;
+    for (final id in _group.agentIds) {
+      final p = widget.client.presence.presenceForAgentId(id);
+      if (p == null ||
+          p.state != 'waiting' ||
+          (p.detail != 'user' && p.detail.isNotEmpty)) {
+        continue;
+      }
+      if (first == null || p.since < first.since) first = p;
+    }
+    return first;
   }
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1838,7 +1895,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
   }
 
   Widget _body({required bool hideChrome}) {
-    final topPad = hideChrome ? 12.0 : StageBar.height;
+    final topPad = !kMobile
+        ? kReaderGap
+        : hideChrome
+            ? 12.0
+            : StageBar.height;
     if (_loading) {
       return const Center(child: Spinner(size: 24));
     }
@@ -1944,7 +2005,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         controller: _scroll,
         reverse: true,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16),
+        padding: kMobile
+            ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
+            // With the composer's own 8, the last line ends 22 above it.
+            : EdgeInsets.fromLTRB(24, topPad, 24, 14),
         itemCount: items.length + offset,
         findChildIndexCallback: (key) => rowIndex[key],
         itemBuilder: (_, raw) {
@@ -2098,14 +2162,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     }
   }
 
-  // Desktop runs sit flush under their head, as in the agent chat.
-  Widget _indented({required bool mine, required Widget child}) => child;
-
-  /// Agent posts: flush on the phone, at x+36 under the header's name on
-  /// desktop (MSG-03).
-  static double get _agentIndent =>
-      kMobile ? GroupPostHeader.indent : kSoftIndent;
-
   /// Reactions ride the bubble's bottom corner as one small pill.
   Widget _withTapback(
           Widget bubble, CoordinationEvent e, List<ReactionGroup> reactions,
@@ -2137,7 +2193,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
         ? 0.0
         : kMobile
             ? (run.first ? 28.0 : ChatColors.runGap)
-            : (run.first ? ChatColors.groupGap : ChatColors.runGap);
+            : kReaderGap;
     if (sys != null) {
       final at = _eventTime(e);
       final time = at == null ? null : _dayTimeStamp(at).$2;
@@ -2167,24 +2223,33 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
     final choices = eventChoices(e);
     final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
     // Variant C: both sides bubble on the phone — the agent's turn sits left
-    // on s2, yours right on s3; desktop keeps prose and soft bubbles.
+    // on s2, yours right on s3.
     final msg = rowItem is ThreadMessage ? rowItem : null;
     final bodyText = msg?.text ??
         stripHarnessEnvelopes(
             e.payload['body'] is String ? e.payload['body'] as String : '');
-    Widget wrapMine(Widget child) => kMobile
-        ? _yourBubble(child, tail: run.last)
-        : ConstrainedBox(
-            constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * 0.5),
-            child: SoftBubble(
-                mine: true, first: run.first, last: run.last, child: child),
-          );
     final replyToId = groupReplyTo(e);
     final quotedTarget = replyToId == null ? null : byId[replyToId];
     // Desktop: a reply right under the message it answers needs no quote.
     final adjacent = !kMobile && replyToId != null && replyToId == prevId;
-    final quote = replyToId == null || adjacent
+    if (!kMobile) {
+      return _deskItem(
+        e,
+        card: card,
+        mine: mine,
+        stamp: stamp,
+        topGap: topGap,
+        reactions: reactions,
+        choices: choices,
+        chosen: chosen,
+        forwarded: msg?.forwarded,
+        body: bodyText,
+        quote: replyToId == null || adjacent
+            ? null
+            : _deskQuote(replyToId, quotedTarget),
+      );
+    }
+    final quote = replyToId == null
         ? null
         : ReplyContextLine(
             text: quotedTarget != null
@@ -2206,7 +2271,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
             padding: EdgeInsets.only(
               top: S.s2,
               bottom: S.s2,
-              left: mine ? 0 : _agentIndent,
+              left: mine ? 0 : GroupPostHeader.indent,
               right: mine ? S.s4 : 0,
             ),
             child: quote,
@@ -2226,16 +2291,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           forwarded: msg?.forwarded,
           attachments: e.payload['attachments'],
           mine: mine,
-          quote: kMobile && withQuote && !quoteFirst ? quote : null,
-          markdown: (text) => kMobile
-              ? groupBubbleMarkdown(text, _mentionIds)
-              : groupMarkdownWithMentions(text, _mentionIds),
+          quote: withQuote && !quoteFirst ? quote : null,
+          markdown: (text) => groupBubbleMarkdown(text, _mentionIds),
           wrapText: (child) {
-            if (!kMobile) {
-              return mine
-                  ? wrapMine(child)
-                  : SoftBubble(first: run.first, last: run.last, child: child);
-            }
             return mine
                 ? _yourBubble(child, first: run.first, tail: run.last)
                 : ChatBubble(
@@ -2246,24 +2304,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                     hug: msg?.forwarded == null ? chatHugText(bodyText) : null,
                     child: child);
           },
-          softLineBreak: kMobile,
+          softLineBreak: true,
         );
     final at = _eventTime(e);
-    Widget lane(Widget child) => SoftLane(
-          agentId: e.actorId,
-          name: _agentName(e.actorId),
-          time: at == null ? null : _dayTimeStamp(at).$2,
-          lead: e.actorId == _group.lead,
-          first: run.first,
-          last: run.last,
-          share: card != null ? 1 : 0.82,
-          child: child,
-        );
     final receiptSending = mine && e.eventId.startsWith('local-');
-    final receiptDelivered = mine && groupPostFullyDelivered(e, _group);
-    // No time under the bubbles: only a send in flight says so.
-    final mineAt =
-        !kMobile && mine && run.last && receiptSending ? _eventTime(e) : null;
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
@@ -2275,8 +2319,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
           if (stamp != null) _dayDivider(stamp),
           if (quoteFirst)
             Padding(
-              padding:
-                  EdgeInsets.only(top: S.s2, left: kMobile ? 12 : _agentIndent),
+              padding: const EdgeInsets.only(top: 2, left: 12),
               child: quote,
             ),
           if (!mine && run.first)
@@ -2289,63 +2332,48 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
-          if (quotedLine != null && !quoteFirst && (!kMobile || card != null))
-            quotedLine,
-          _indented(
-              mine: mine,
-              child: _sendFlight(
-                  e.eventId,
-                  MessageBubbleInteractive(
-                    text: e.body,
+          if (quotedLine != null && !quoteFirst && card != null) quotedLine,
+          _sendFlight(
+              e.eventId,
+              MessageBubbleInteractive(
+                text: e.body,
+                mine: mine,
+                onReply: _canQuote(e) && !_group.isArchived
+                    ? () => _startReply(e,
+                        bubble: (_) => buildContent(withQuote: false))
+                    : null,
+                onReact: (name) => unawaited(_sendReaction(e, name)),
+                // The daemon allows unsend in archived groups too.
+                onUnsend: canUnsend(e) ? () => _unsend(e) : null,
+                onTrack: mine && e.eventId.isNotEmpty
+                    ? () => unawaited(trackMessage(context,
+                        client: widget.client, event: e, nameOf: _agentName))
+                    : null,
+                onInfo: () => showGroupMessageInfo(
+                  context,
+                  event: e,
+                  agentName: _agentName,
+                ),
+                focusBuilder: (_) => buildContent(withQuote: false),
+                builder: (_, __, bubbleKey) => _rowFor(
+                  card: card,
+                  mine: mine,
+                  child: _withTapback(
+                    KeyedSubtree(key: bubbleKey, child: buildContent()),
+                    e,
+                    reactions,
                     mine: mine,
-                    onReply: _canQuote(e) && !_group.isArchived
-                        ? () => _startReply(e,
-                            bubble: (_) => buildContent(withQuote: false))
-                        : null,
-                    onReact: (name) => unawaited(_sendReaction(e, name)),
-                    // The daemon allows unsend in archived groups too.
-                    onUnsend: canUnsend(e) ? () => _unsend(e) : null,
-                    onTrack: mine && e.eventId.isNotEmpty
-                        ? () => unawaited(trackMessage(context,
-                            client: widget.client,
-                            event: e,
-                            nameOf: _agentName))
-                        : null,
-                    onInfo: () => showGroupMessageInfo(
-                      context,
-                      event: e,
-                      agentName: _agentName,
-                    ),
-                    focusBuilder: (_) => buildContent(withQuote: false),
-                    builder: (_, __, bubbleKey) => _rowFor(
-                      lane: lane,
-                      card: card,
-                      mine: mine,
-                      avatar: null,
-                      avatarSlot: false,
-                      child: _withTapback(
-                        KeyedSubtree(key: bubbleKey, child: buildContent()),
-                        e,
-                        reactions,
-                        mine: mine,
-                      ),
-                    ),
-                  ))),
+                  ),
+                ),
+              )),
           // Variant C drops read ticks; only an in-flight send shows.
-          if (mine && kMobile && receiptSending)
+          if (mine && receiptSending)
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: ReceiptTicks(delivered: false, sending: true),
             ),
           // Seen: who read it, as faces under the run's last bubble.
-          if (mine && kMobile && run.last)
-            _seenByLine(e, lift: reactions.isEmpty),
-          if (mineAt != null)
-            SentMeta(
-              time: _dayTimeStamp(mineAt).$2,
-              delivered: receiptDelivered,
-              state: receiptSending ? SendState.sending : null,
-            ),
+          if (mine && run.last) _seenByLine(e, lift: reactions.isEmpty),
           if (choices.isNotEmpty)
             LayoutBuilder(
               builder: (_, box) {
@@ -2353,7 +2381,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 return Padding(
                   padding: EdgeInsets.only(
                     top: S.s6,
-                    left: mine ? 0 : _agentIndent,
+                    left: mine ? 0 : GroupPostHeader.indent,
                     right: mine ? S.of(5) : 0,
                   ),
                   child: ConstrainedBox(
@@ -2367,6 +2395,100 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
                 );
               },
             ),
+        ],
+      ),
+    );
+  }
+
+  ReaderQuote _deskQuote(String id, CoordinationEvent? target) => ReaderQuote(
+        text: _unsentIds.contains(id)
+            ? 'Original message deleted'
+            : target == null
+                ? 'Original message unavailable'
+                : quotePreviewText(target.body,
+                    field: target.payload['attachments']),
+        author: target == null || _unsentIds.contains(id)
+            ? null
+            : _quoteAuthor(target, self: 'You'),
+        onTap: target == null ? null : () => _scrollToMessage(id),
+      );
+
+  Widget _deskItem(
+    CoordinationEvent e, {
+    required Widget? card,
+    required bool mine,
+    required (String, String)? stamp,
+    required double topGap,
+    required List<ReactionGroup> reactions,
+    required List<String> choices,
+    required String? chosen,
+    required ForwardedQuote? forwarded,
+    required String body,
+    required Widget? quote,
+  }) {
+    final at = _eventTime(e);
+    final content = card ??
+        ChatMessageWithAttachments(
+          client: widget.client,
+          body: body,
+          draft: !mine && e.payload['is_draft'] == true,
+          forwarded: forwarded,
+          attachments: e.payload['attachments'],
+          mine: mine,
+          markdown: (text) => groupMarkdownWithMentions(text, _mentionIds),
+        );
+    return Padding(
+      key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
+      padding: EdgeInsets.only(top: topGap),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (stamp != null) _dayDivider(stamp),
+          MessageBubbleInteractive(
+            text: e.body,
+            mine: mine,
+            onReply: _canQuote(e) && !_group.isArchived
+                ? () => _startReply(e)
+                : null,
+            onReact: (name) => unawaited(_sendReaction(e, name)),
+            // The daemon allows unsend in archived groups too.
+            onUnsend: canUnsend(e) ? () => _unsend(e) : null,
+            onTrack: mine && e.eventId.isNotEmpty
+                ? () => unawaited(trackMessage(context,
+                    client: widget.client, event: e, nameOf: _agentName))
+                : null,
+            onInfo: () =>
+                showGroupMessageInfo(context, event: e, agentName: _agentName),
+            builder: (_, __, bubbleKey) => _withTapback(
+              ReaderPost(
+                key: bubbleKey,
+                agentId: mine ? null : e.actorId,
+                name: mine ? 'You' : _agentFullName(e.actorId),
+                time: at == null ? null : _dayTimeStamp(at).$2,
+                note: mine && e.eventId.startsWith('local-') ? 'Sending' : null,
+                quote: quote,
+                found: _search.open && _search.current == e.eventId,
+                child: choices.isEmpty
+                    ? content
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          content,
+                          const SizedBox(height: 10),
+                          ChatChoices(
+                            choices: choices,
+                            chosen: chosen,
+                            onPick: (c) => unawaited(_sendChoice(e, c)),
+                          ),
+                        ],
+                      ),
+              ),
+              e,
+              reactions,
+              mine: mine,
+            ),
+          ),
         ],
       ),
     );
@@ -2418,37 +2540,27 @@ class _GroupThreadScreenState extends State<GroupThreadScreen> {
 
   // Cards share the bubbles' lane: same avatar column, same width cap.
   Widget _rowFor({
-    required Widget Function(Widget) lane,
     required Widget? card,
     required bool mine,
-    required Widget? avatar,
-    required bool avatarSlot,
     required Widget child,
   }) =>
       !mine
           ? Padding(
-              padding: EdgeInsets.only(left: _agentIndent),
-              child: kMobile
-                  // Variant C: the agent's bubble lane, capped like the DM's.
-                  ? ChatBubbleRow(mine: false, fill: card != null, child: child)
-                  : Align(alignment: Alignment.centerLeft, child: child))
-          : ChatBubbleRow(
-              mine: mine,
-              avatar: avatar,
-              avatarSlot: avatarSlot,
-              fill: card != null,
-              child: child);
+              padding: EdgeInsets.only(left: GroupPostHeader.indent),
+              // Variant C: the agent's bubble lane, capped like the DM's.
+              child:
+                  ChatBubbleRow(mine: false, fill: card != null, child: child))
+          : ChatBubbleRow(mine: true, fill: card != null, child: child);
 
-  Widget _wideCap(Widget child) => kMobile
-      ? child
-      : ChatMeasure(child: child);
+  Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);
 
   Widget _sendFlight(String id, Widget child) =>
       kMobile && _sendInIds.contains(id)
           ? SendFlightTarget(child: child)
           : child;
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) =>
+      _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
 
   bool _canSend() =>
       (_input.text.trim().isNotEmpty ||

@@ -53,7 +53,7 @@ void main() {
     expect(t.getSize(find.byType(DesktopFileChip)).height, 28);
     expect(
         t.getSize(find.byType(DesktopFileChip)).width, lessThanOrEqualTo(320));
-    expect(t.getSize(find.byType(DesktopVoiceNoteRow)).height, 48);
+    expect(t.getSize(find.byType(DesktopVoiceNoteRow)).height, 32);
     expect(t.getSize(find.byType(DesktopRichButton)).height, 28);
     expect(find.text('report.pdf'), findsOneWidget);
     expect(find.text('1.2 MB'), findsOneWidget);

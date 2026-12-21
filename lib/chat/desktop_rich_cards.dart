@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/reader/reader_header.dart' show ReaderPressable;
+import '../desk_tokens.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -60,8 +62,8 @@ class DesktopRichButton extends StatelessWidget {
         child: InkWell(
           onTap: inactive ? null : onTap,
           borderRadius: BorderRadius.circular(radius),
-          child: SizedBox(
-            height: phone ? 36 : 28,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: phone ? 36 : 28),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: icon == null ? 12 : 10),
               child: Row(
@@ -148,7 +150,8 @@ class DesktopCardIconButton extends StatelessWidget {
               child: Center(
                 child: AppIcon(icon,
                     size: 13.5,
-                    color: onTap == null ? AppColors.fgDisabled : AppColors.fg2),
+                    color:
+                        onTap == null ? AppColors.fgDisabled : AppColors.fg2),
               ),
             ),
           ),
@@ -185,8 +188,7 @@ class DesktopFileChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = Container(
-      height: 28,
-      constraints: const BoxConstraints(maxWidth: 320),
+      constraints: const BoxConstraints(minHeight: 28, maxWidth: 320),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: AppColors.surface1,
@@ -230,12 +232,14 @@ class DesktopFileChip extends StatelessWidget {
 
 enum DesktopVoiceNoteState { idle, loading, playing, paused, failed }
 
+/// A voice note in a message: play, the wave, and how long it runs.
 class DesktopVoiceNoteRow extends StatelessWidget {
   const DesktopVoiceNoteRow({
     super.key,
     this.state = DesktopVoiceNoteState.idle,
     this.progress = 0,
     this.seed = 0,
+    this.duration,
     this.onToggle,
     this.onSeek,
     this.onRetry,
@@ -246,6 +250,9 @@ class DesktopVoiceNoteRow extends StatelessWidget {
   final DesktopVoiceNoteState state;
   final double progress;
   final int seed;
+
+  /// Null until the player has read the file.
+  final Duration? duration;
   final VoidCallback? onToggle;
   final ValueChanged<double>? onSeek;
   final VoidCallback? onRetry;
@@ -255,76 +262,71 @@ class DesktopVoiceNoteRow extends StatelessWidget {
     final failed = state == DesktopVoiceNoteState.failed;
     final playing = state == DesktopVoiceNoteState.playing;
     final loading = state == DesktopVoiceNoteState.loading;
-    return Container(
-      height: 48,
-      constraints: const BoxConstraints(maxWidth: 360),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            button: true,
-            label: '${playing ? 'Pause' : 'Play'} ${recorded ? 'voice note' : 'audio'}',
-            child: Material(
-              color: AppColors.surface2,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: failed ? null : onToggle,
-                child: SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: Center(
-                    child: loading
-                        ? Spinner(size: 12, color: AppColors.fg2)
-                        : AppIcon(playing ? 'pause' : 'play',
-                            size: 13, color: AppColors.fg1),
+    final d = duration;
+    final quiet = sans(13.5,
+        height: 20 / 13.5, tabular: true, color: Desk.readerHeaderText);
+    void seek(double x, double width) =>
+        onSeek?.call((x / width).clamp(0.0, 1.0));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ReaderPressable(
+          onTap: failed ? null : onToggle,
+          radius: 16,
+          label: '${playing ? 'Pause' : 'Play'} '
+              '${recorded ? 'voice note' : 'audio'}',
+          fill: AppColors.accent,
+          hoverFill: AppColors.accent.withValues(alpha: 0.88),
+          child: SizedBox.square(
+            dimension: 32,
+            child: Center(
+              child: loading
+                  ? Spinner(size: 13, color: AppColors.accentFg)
+                  : AppIcon(playing ? 'pause' : 'play',
+                      size: 15, color: AppColors.accentFg),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        if (failed) ...[
+          Flexible(child: Text('Could not load', style: quiet)),
+          const SizedBox(width: 10),
+          DesktopRichButton('Retry',
+              variant: DesktopRichButtonVariant.ghost, onTap: onRetry),
+        ] else ...[
+          Flexible(
+            child: SizedBox(
+              width: DesktopWaveformPainter.bars * 5 - 3,
+              height: 32,
+              child: LayoutBuilder(
+                builder: (_, box) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (g) => seek(g.localPosition.dx, box.maxWidth),
+                  onHorizontalDragUpdate: (g) =>
+                      seek(g.localPosition.dx, box.maxWidth),
+                  child: CustomPaint(
+                    size: Size(box.maxWidth, 32),
+                    painter: DesktopWaveformPainter(
+                      seed: seed,
+                      progress: state == DesktopVoiceNoteState.idle
+                          ? 1
+                          : progress.clamp(0.0, 1.0),
+                      played: Desk.messageBody,
+                      rest: AppColors.fg3,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          if (failed) ...[
-            AppIcon('x', size: 13, color: AppColors.fg2),
-            const SizedBox(width: 6),
-            Text('Could not load', style: sans(12, color: AppColors.fg2)),
-            const SizedBox(width: 10),
-            DesktopRichButton('Retry',
-                variant: DesktopRichButtonVariant.ghost, onTap: onRetry),
-          ] else ...[
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: onSeek == null
-                  ? null
-                  : (d) => onSeek!((d.localPosition.dx / 168).clamp(0.0, 1.0)),
-              onHorizontalDragUpdate: onSeek == null
-                  ? null
-                  : (d) => onSeek!((d.localPosition.dx / 168).clamp(0.0, 1.0)),
-              child: SizedBox(
-                width: 168,
-                height: 28,
-                child: CustomPaint(
-                  painter: DesktopWaveformPainter(
-                    seed: seed,
-                    progress: progress.clamp(0.0, 1.0),
-                    played: AppColors.fg1,
-                    rest: AppColors.fg3,
-                  ),
-                ),
-              ),
-            ),
-            // No duration: the wave is the note; its length tells nothing
-            // you act on.
-            const SizedBox(width: 4),
+          if (d != null && d > Duration.zero) ...[
+            const SizedBox(width: 12),
+            Text(
+                '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: quiet),
           ],
         ],
-      ),
+      ],
     );
   }
 }
@@ -337,6 +339,9 @@ class DesktopWaveformPainter extends CustomPainter {
     required this.rest,
   });
 
+  /// 2 wide and 3 apart; a narrow note shows fewer.
+  static const int bars = 64;
+
   final int seed;
   final double progress;
   final Color played;
@@ -344,20 +349,18 @@ class DesktopWaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const count = 42;
-    final step = size.width / count;
+    final count = ((size.width + 3) / 5).floor().clamp(1, bars);
     final rnd = math.Random(seed);
     for (var i = 0; i < count; i++) {
       final wave = (math.sin((i + seed % 17) * 0.9) + 1) / 2;
-      final noise = rnd.nextDouble() * 0.35;
-      final h = 5 + (wave * 13 + noise * 8).clamp(0.0, 19.0);
-      final x = i * step + step / 2;
-      final paint = Paint()
-        ..color = i / count <= progress ? played : rest
-        ..strokeWidth = math.max(1.6, step * 0.34)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(x, size.height / 2 - h / 2),
-          Offset(x, size.height / 2 + h / 2), paint);
+      final noise = rnd.nextDouble();
+      final h = 2 + (wave * 0.55 + noise * 0.45) * 20;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(i * 5, (size.height - h) / 2, 2, h),
+            const Radius.circular(1)),
+        Paint()..color = (i + 0.5) / count <= progress ? played : rest,
+      );
     }
   }
 
@@ -439,8 +442,8 @@ class DesktopSentAttachmentRow extends StatelessWidget {
         child: InkWell(
           onTap: state == DesktopAttachmentState.sent ? onOpen : null,
           borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            height: 64,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(children: [
@@ -513,8 +516,7 @@ class DesktopSentAttachmentRow extends StatelessWidget {
         onTap: state == DesktopAttachmentState.sent ? onOpen : null,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 52,
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(minHeight: 52, maxWidth: 420),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
             children: [
@@ -592,8 +594,8 @@ class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-            child: SizedBox(
-              height: 34,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 34),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(children: [
@@ -640,8 +642,8 @@ class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(height: 1, color: AppColors.border),
-                SizedBox(
-                  height: 34,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 34),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Row(children: [
@@ -721,25 +723,30 @@ class DesktopLinkPreviewCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: Image.memory(image!,
-                  width: 72, height: 72, fit: BoxFit.cover,
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
                   gaplessPlayback: true),
             )
           else
-          Container(
-            width: 32,
-            height: 32,
-            clipBehavior: Clip.antiAlias,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: AppColors.border),
+            Container(
+              width: 32,
+              height: 32,
+              clipBehavior: Clip.antiAlias,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: favicon == null
+                  ? AppIcon('globe', size: 16, color: AppColors.fg2)
+                  : Image(
+                      image: favicon!,
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.cover),
             ),
-            child: favicon == null
-                ? AppIcon('globe', size: 16, color: AppColors.fg2)
-                : Image(
-                    image: favicon!, width: 32, height: 32, fit: BoxFit.cover),
-          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -882,8 +889,8 @@ class _DesktopCodeBlockCardState extends State<DesktopCodeBlockCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 28,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
             child: Padding(
               padding: const EdgeInsets.only(left: 10, right: 2),
               child: Row(children: [
@@ -936,8 +943,8 @@ class _DesktopCodeBlockCardState extends State<DesktopCodeBlockCard> {
                   _visible += 5;
                 }
               }),
-              child: SizedBox(
-                height: 28,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 28),
                 child: Center(
                   child: Text(
                     expanded
@@ -1076,8 +1083,8 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
         ),
       ),
     );
-    final headerRow = SizedBox(
-      height: 40,
+    final headerRow = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(children: [
@@ -1219,9 +1226,8 @@ class DesktopPullRequestCard extends StatelessWidget {
       DesktopPullRequestState.checksFailing => 'Checks failing',
     };
     if (kMobile) {
-      final chipLabel = state == DesktopPullRequestState.checksFailing
-          ? 'Open'
-          : stateLabel;
+      final chipLabel =
+          state == DesktopPullRequestState.checksFailing ? 'Open' : stateLabel;
       return TapDetector(
         onTap: onOpen,
         child: Container(
@@ -1232,7 +1238,8 @@ class DesktopPullRequestCard extends StatelessWidget {
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               AppIcon('pull-request', size: 14, color: AppColors.fg1),
               const SizedBox(width: 8),
@@ -1247,7 +1254,7 @@ class DesktopPullRequestCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(children: [
               Container(
-                height: 22,
+                constraints: const BoxConstraints(minHeight: 22),
                 padding: const EdgeInsets.symmetric(horizontal: 6.5),
                 decoration: BoxDecoration(
                   color: AppColors.surface3,
@@ -1263,7 +1270,8 @@ class DesktopPullRequestCard extends StatelessWidget {
               ),
               if (checksTotal > 0) ...[
                 const SizedBox(width: 10),
-                AppIcon(failing ? 'x' : 'check', size: 12, color: AppColors.fg2),
+                AppIcon(failing ? 'x' : 'check',
+                    size: 12, color: AppColors.fg2),
                 const SizedBox(width: 4),
                 Text(
                   failing
@@ -1415,43 +1423,43 @@ class DesktopCommitCard extends StatelessWidget {
           ),
         )
       : Material(
-        color: AppColors.surface1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            height: 32,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(children: [
-                Text(hash.length > 7 ? hash.substring(0, 7) : hash,
-                    style: codeMono(12,
-                        weight: FontWeight.w500, color: AppColors.fg1)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(message,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12, color: AppColors.fg1)),
-                ),
-                if (authorAvatar != null) ...[
+          color: AppColors.surface1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: AppColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onOpen,
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
+                  Text(hash.length > 7 ? hash.substring(0, 7) : hash,
+                      style: codeMono(12,
+                          weight: FontWeight.w500, color: AppColors.fg1)),
                   const SizedBox(width: 8),
-                  SizedBox(width: 18, height: 18, child: authorAvatar),
-                ],
-                if (time.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(time, style: sans(11.5, color: AppColors.fg3)),
-                ],
-              ]),
+                  Expanded(
+                    child: Text(message,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12, color: AppColors.fg1)),
+                  ),
+                  if (authorAvatar != null) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(width: 18, height: 18, child: authorAvatar),
+                  ],
+                  if (time.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(time, style: sans(11.5, color: AppColors.fg3)),
+                  ],
+                ]),
+              ),
             ),
           ),
-        ),
-      );
+        );
 }
 
 class DesktopVoiceTranscriptCard extends StatefulWidget {
@@ -1485,8 +1493,8 @@ class _DesktopVoiceTranscriptCardState
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           InkWell(
             onTap: () => setState(() => _open = !_open),
-            child: SizedBox(
-              height: 34,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 34),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(children: [
@@ -1498,10 +1506,7 @@ class _DesktopVoiceTranscriptCardState
                             weight: FontWeight.w500, color: AppColors.fg1)),
                   ),
                   DisclosureChevron(
-                      open: _open,
-                      down: true,
-                      size: 13,
-                      color: AppColors.fg3),
+                      open: _open, down: true, size: 13, color: AppColors.fg3),
                 ]),
               ),
             ),
@@ -1586,7 +1591,8 @@ class DesktopNotificationMessageCard extends StatelessWidget {
     final fill = surface >= 2 ? AppColors.surface2 : AppColors.surface1;
     final actions = switch (actionKind) {
       DesktopNotificationActionKind.approval => [
-          DesktopRichButton('Approve', busy: sending,
+          DesktopRichButton('Approve',
+              busy: sending,
               variant: DesktopRichButtonVariant.primary,
               onTap: onApprove),
           DesktopRichButton('Deny',
@@ -1808,8 +1814,8 @@ class DesktopImageGalleryGrid extends StatelessWidget {
               child: Center(
                 child: Text('+$overflowCount',
                     // The overlay is always dark, so the count is always white.
-                    style: sans(15,
-                        weight: FontWeight.w500, color: Colors.white)),
+                    style:
+                        sans(15, weight: FontWeight.w500, color: Colors.white)),
               ),
             ),
           ),

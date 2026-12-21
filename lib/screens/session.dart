@@ -50,6 +50,9 @@ import '../api.dart';
 import '../clock.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
+import '../desk/reader/reader_focus.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/session_report.dart';
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../drafts.dart';
@@ -132,6 +135,7 @@ import 'lead/lead_state.dart'
         WatchEnvelope,
         AssignmentEnvelope;
 import '../app_activity.dart';
+import '../chat/hit_pad.dart';
 
 part 'session_socket.dart';
 part 'session_appbar.dart';
@@ -339,7 +343,16 @@ String _normEchoText(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 String? _inboxAgentId(String sessionId) => agentIdFromInboxSessionId(sessionId);
 
 class _SessionScreenState extends State<SessionScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ReaderComposerFocus {
+  @override
+  String get deskKey => 'session:${widget.sessionId}';
+  @override
+  FocusNode get deskFocus => _inputFocus;
+
+  /// Shows the transcript even when there is a report. Set by Open session, a
+  /// sent message and a live run, so a turn ending never swaps the page away.
+  bool _transcriptOpen = false;
+
   /// Jump-to-latest control over the transcript.
   Widget _newMessagesPill() {
     void jump() {
@@ -576,6 +589,7 @@ class _SessionScreenState extends State<SessionScreen>
     SendFlight.arm(_inputFieldKey);
     // Sending into a brand-new empty chat should still animate the first row.
     _rowsSeeded = true;
+    _transcriptOpen = true;
     _pending.add(msg);
     _pendingNonce.add(nonce);
     _pendingEchoBaseline
@@ -1548,7 +1562,8 @@ class _SessionScreenState extends State<SessionScreen>
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      ListView.builder(
+      HitPadScope(
+          child: ListView.builder(
         controller: _scroll,
         reverse: true,
         scrollCacheExtent: ScrollCacheExtent.pixels(400),
@@ -1556,7 +1571,7 @@ class _SessionScreenState extends State<SessionScreen>
         itemCount: itemCount,
         findChildIndexCallback: findChildIndexCallback,
         itemBuilder: itemBuilder,
-      );
+      ));
 
   bool _onScroll(ScrollNotification n) {
     // Repaint only on the pinned/unpinned edge — it toggles the floating
@@ -1684,6 +1699,7 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptDirty = false;
     }
     final items = _transcriptCache!;
+    final report = _transcriptOpen ? null : _finishedReport;
     final viewItems = _view.items;
     final newestKey = viewItems.isEmpty ? null : viewItems.last.key;
     if (newestKey != _lastItemKey) {
@@ -1876,244 +1892,218 @@ class _SessionScreenState extends State<SessionScreen>
                                                             child:
                                                                 DelayedSpinner(
                                                                     size: 22))
-                                                        : NotificationListener<
-                                                                ScrollNotification>(
-                                                            onNotification:
-                                                                _onScroll,
-                                                            child: Builder(
-                                                                builder:
-                                                                    (context) {
-                                                              final timeline =
-                                                                  <Widget>[
-                                                                if (items
-                                                                        .isEmpty &&
-                                                                    !running &&
-                                                                    !widget
-                                                                        .readOnly)
-                                                                  Padding(
-                                                                    padding: EdgeInsets.only(
-                                                                        top: S.of(
-                                                                            48),
-                                                                        bottom:
-                                                                            S.s24),
-                                                                    child: Column(
-                                                                        children: [
-                                                                          AgentMochi(
-                                                                              _sessionAgentId ?? 'snippet',
-                                                                              size: kMobile ? 96 : 120),
-                                                                          SizedBox(
-                                                                              height: S.of(14)),
-                                                                          Text(
-                                                                              'What are we making?',
-                                                                              style: sans(kMobile ? 22 : 26, spacing: -0.4, color: AppColors.fg1)),
-                                                                        ]),
-                                                                  ),
-                                                                // Desktop: Lead's identity tops its history, like an agent thread.
-                                                                if (_isLead &&
-                                                                    !kMobile &&
-                                                                    _transcriptStart ==
-                                                                        0 &&
-                                                                    items
-                                                                        .isNotEmpty)
-                                                                  const AgentTranscriptHead(
-                                                                      key: ValueKey(
-                                                                          'mc-head'),
-                                                                      agentId:
-                                                                          'lead',
-                                                                      name:
-                                                                          'Lead',
-                                                                      purpose:
-                                                                          'Coordinates your agents and sessions'),
-                                                                if (_transcriptStart >
-                                                                        0 &&
-                                                                    items
-                                                                        .isNotEmpty)
-                                                                  Padding(
-                                                                    key: const ValueKey(
-                                                                        'load-earlier'),
-                                                                    padding: EdgeInsets.only(
-                                                                        bottom:
-                                                                            S.s12),
-                                                                    child:
-                                                                        Center(
-                                                                      child: _loadingOlderTranscript
-                                                                          ? const SizedBox(
-                                                                              height: 28,
-                                                                              child: Center(child: Spinner(size: 14)))
-                                                                          : TextAction('Show earlier messages', icon: 'history', onTap: _loadOlderTranscript),
+                                                        : report != null
+                                                            ? _reportView(
+                                                                report)
+                                                            : NotificationListener<
+                                                                    ScrollNotification>(
+                                                                onNotification:
+                                                                    _onScroll,
+                                                                child: Builder(
+                                                                    builder:
+                                                                        (context) {
+                                                                  final timeline =
+                                                                      <Widget>[
+                                                                    if (items
+                                                                            .isEmpty &&
+                                                                        !running &&
+                                                                        !widget
+                                                                            .readOnly)
+                                                                      Padding(
+                                                                        padding: EdgeInsets.only(
+                                                                            top:
+                                                                                S.of(48),
+                                                                            bottom: S.s24),
+                                                                        child: Column(
+                                                                            children: [
+                                                                              AgentMochi(_sessionAgentId ?? 'snippet', size: kMobile ? 96 : 120),
+                                                                              SizedBox(height: S.of(14)),
+                                                                              Text('What are we making?', style: sans(kMobile ? 22 : 26, spacing: -0.4, color: AppColors.fg1)),
+                                                                            ]),
+                                                                      ),
+                                                                    // Desktop: Lead's identity tops its history, like an agent thread.
+                                                                    if (_isLead &&
+                                                                        !kMobile &&
+                                                                        _transcriptStart ==
+                                                                            0 &&
+                                                                        items
+                                                                            .isNotEmpty)
+                                                                      const AgentTranscriptHead(
+                                                                          key: ValueKey(
+                                                                              'mc-head'),
+                                                                          agentId:
+                                                                              'lead',
+                                                                          name:
+                                                                              'Lead',
+                                                                          purpose:
+                                                                              'Coordinates your agents and sessions'),
+                                                                    if (_transcriptStart >
+                                                                            0 &&
+                                                                        items
+                                                                            .isNotEmpty)
+                                                                      Padding(
+                                                                        key: const ValueKey(
+                                                                            'load-earlier'),
+                                                                        padding:
+                                                                            EdgeInsets.only(bottom: S.s12),
+                                                                        child:
+                                                                            Center(
+                                                                          child: _loadingOlderTranscript
+                                                                              ? const SizedBox(height: 28, child: Center(child: Spinner(size: 14)))
+                                                                              : TextAction('Show earlier messages', icon: 'history', onTap: _loadOlderTranscript),
+                                                                        ),
+                                                                      ),
+                                                                    ...items,
+                                                                    // Optimistic bubbles for messages sent but not yet echoed.
+                                                                    for (var pi =
+                                                                            0;
+                                                                        pi <
+                                                                            _pending
+                                                                                .length;
+                                                                        pi++)
+                                                                      Opacity(
+                                                                          key: ValueKey(
+                                                                              'pending-$pi-${_pending[pi].hashCode}'),
+                                                                          opacity:
+                                                                              0.5,
+                                                                          child: Padding(
+                                                                              padding: EdgeInsets.only(bottom: S.s12),
+                                                                              child: _pendingBubble(_pending[pi]))),
+                                                                    _LiveStreamRow(
+                                                                      key: const ValueKey(
+                                                                          'live-stream-row'),
+                                                                      frame:
+                                                                          _liveFrame,
+                                                                      agentId: _me
+                                                                              ?.displayAgentId ??
+                                                                          'snippet',
+                                                                      running:
+                                                                          running,
+                                                                      dockActive: kMobile
+                                                                          ? _view.dock !=
+                                                                              null
+                                                                          : _view.liveRun !=
+                                                                              null,
+                                                                      compacting:
+                                                                          s.compacting,
+                                                                      startedAt:
+                                                                          s.turnStartedAt,
+                                                                      hasVisibleAction:
+                                                                          _turnHasVisibleAction(
+                                                                              events),
+                                                                      steps: _turnToolCalls(
+                                                                          events),
+                                                                      compactionDetail:
+                                                                          _latestCompactionDetail(
+                                                                              events),
                                                                     ),
-                                                                  ),
-                                                                ...items,
-                                                                // Optimistic bubbles for messages sent but not yet echoed.
-                                                                for (var pi = 0;
-                                                                    pi <
-                                                                        _pending
-                                                                            .length;
-                                                                    pi++)
-                                                                  Opacity(
-                                                                      key: ValueKey(
-                                                                          'pending-$pi-${_pending[pi].hashCode}'),
-                                                                      opacity:
-                                                                          0.5,
-                                                                      child: Padding(
-                                                                          padding:
-                                                                              EdgeInsets.only(bottom: S.s12),
-                                                                          child: _pendingBubble(_pending[pi]))),
-                                                                _LiveStreamRow(
-                                                                  key: const ValueKey(
-                                                                      'live-stream-row'),
-                                                                  frame:
-                                                                      _liveFrame,
-                                                                  agentId: _me
-                                                                          ?.displayAgentId ??
-                                                                      'snippet',
-                                                                  running:
-                                                                      running,
-                                                                  dockActive: kMobile
-                                                                      ? _view.dock !=
-                                                                          null
-                                                                      : _view.liveRun !=
-                                                                          null,
-                                                                  compacting: s
-                                                                      .compacting,
-                                                                  startedAt: s
-                                                                      .turnStartedAt,
-                                                                  hasVisibleAction:
-                                                                      _turnHasVisibleAction(
-                                                                          events),
-                                                                  steps:
-                                                                      _turnToolCalls(
-                                                                          events),
-                                                                  compactionDetail:
-                                                                      _latestCompactionDetail(
-                                                                          events),
-                                                                ),
-                                                              ];
-                                                              Key rowKey(
-                                                                      int i) =>
-                                                                  timeline[i]
-                                                                      .key ??
-                                                                  ValueKey(
-                                                                      'timeline-$i');
-                                                              // A new row lands at index 0 of the reversed list and shifts
-                                                              // the rest; matching by key keeps them mounted.
-                                                              final rowIndex =
-                                                                  <Key, int>{
-                                                                for (var i = 0;
-                                                                    i <
-                                                                        timeline
-                                                                            .length;
-                                                                    i++)
-                                                                  rowKey(
-                                                                      i): timeline
-                                                                          .length -
-                                                                      1 -
-                                                                      i,
-                                                              };
-                                                              if (!_rowsSeeded &&
-                                                                  timeline.length >
-                                                                      1) {
-                                                                _rowsSeeded =
-                                                                    true;
-                                                                for (var i = 0;
-                                                                    i <
-                                                                        timeline
-                                                                            .length;
-                                                                    i++) {
-                                                                  _shownRows.add(
-                                                                      rowKey(
-                                                                          i));
-                                                                }
-                                                              }
-                                                              final list =
-                                                                  ScrollConfiguration(
-                                                                behavior: ScrollConfiguration.of(
-                                                                        context)
-                                                                    .copyWith(
-                                                                        scrollbars:
-                                                                            false),
-                                                                child:
-                                                                    _transcriptList(
-                                                                  padding: EdgeInsets.fromLTRB(
-                                                                      kMobile
-                                                                          ? M
-                                                                              .gutter
-                                                                          : S
-                                                                              .s20,
-                                                                      _glassHeader
-                                                                          ? _mobileHeaderTopPad(
-                                                                              s)
-                                                                          : (_deskHeader
-                                                                              ? _deskHeaderHeight +
-                                                                                  S
-                                                                                      .s12
-                                                                              : S
-                                                                                  .s16),
-                                                                      kMobile
-                                                                          ? M
-                                                                              .gutter
-                                                                          : S
-                                                                              .s20,
-                                                                      _glassHeader
-                                                                          ? _composerSolidH +
-                                                                              (_view.dock != null ? 48 : 0)
-                                                                          : S.s24),
-                                                                  itemCount:
-                                                                      timeline
-                                                                          .length,
-                                                                  findChildIndexCallback:
-                                                                      (key) =>
-                                                                          rowIndex[
-                                                                              key],
-                                                                  itemBuilder:
-                                                                      (context,
-                                                                          index) {
-                                                                    final at =
-                                                                        timeline.length -
+                                                                  ];
+                                                                  Key rowKey(
+                                                                          int
+                                                                              i) =>
+                                                                      timeline[
+                                                                              i]
+                                                                          .key ??
+                                                                      ValueKey(
+                                                                          'timeline-$i');
+                                                                  // A new row lands at index 0 of the reversed list and shifts
+                                                                  // the rest; matching by key keeps them mounted.
+                                                                  final rowIndex =
+                                                                      <Key,
+                                                                          int>{
+                                                                    for (var i =
+                                                                            0;
+                                                                        i <
+                                                                            timeline
+                                                                                .length;
+                                                                        i++)
+                                                                      rowKey(i):
+                                                                          timeline.length -
+                                                                              1 -
+                                                                              i,
+                                                                  };
+                                                                  if (!_rowsSeeded &&
+                                                                      timeline.length >
+                                                                          1) {
+                                                                    _rowsSeeded =
+                                                                        true;
+                                                                    for (var i =
+                                                                            0;
+                                                                        i < timeline.length;
+                                                                        i++) {
+                                                                      _shownRows.add(
+                                                                          rowKey(
+                                                                              i));
+                                                                    }
+                                                                  }
+                                                                  final list =
+                                                                      ScrollConfiguration(
+                                                                    behavior: ScrollConfiguration.of(
+                                                                            context)
+                                                                        .copyWith(
+                                                                            scrollbars:
+                                                                                false),
+                                                                    child:
+                                                                        _transcriptList(
+                                                                      padding: EdgeInsets.fromLTRB(
+                                                                          kMobile
+                                                                              ? M
+                                                                                  .gutter
+                                                                              : 24,
+                                                                          _glassHeader
+                                                                              ? _mobileHeaderTopPad(s)
+                                                                              : (_deskHeader ? _deskHeaderHeight + S.s12 : S.s16),
+                                                                          kMobile ? M.gutter : 24,
+                                                                          _glassHeader ? _composerSolidH + (_view.dock != null ? 48 : 0) : (kMobile ? S.s24 : 14)),
+                                                                      itemCount:
+                                                                          timeline
+                                                                              .length,
+                                                                      findChildIndexCallback:
+                                                                          (key) =>
+                                                                              rowIndex[key],
+                                                                      itemBuilder:
+                                                                          (context,
+                                                                              index) {
+                                                                        final at = timeline.length -
                                                                             1 -
                                                                             index;
-                                                                    final child =
-                                                                        timeline[
-                                                                            at];
-                                                                    final key =
-                                                                        rowKey(
-                                                                            at);
-                                                                    final fresh =
-                                                                        _rowsSeeded &&
-                                                                            _shownRows.add(key);
-                                                                    return KeyedSubtree(
-                                                                      key: key,
-                                                                      child:
-                                                                          _centerWide(
-                                                                        Align(
-                                                                          alignment:
-                                                                              Alignment.centerLeft,
+                                                                        final child =
+                                                                            timeline[at];
+                                                                        final key =
+                                                                            rowKey(at);
+                                                                        final fresh =
+                                                                            _rowsSeeded &&
+                                                                                _shownRows.add(key);
+                                                                        return KeyedSubtree(
+                                                                          key:
+                                                                              key,
                                                                           child:
-                                                                              SizedBox(
-                                                                            width:
-                                                                                double.infinity,
-                                                                            child:
-                                                                                RowSizeWatch(
-                                                                              onResize: _rowResized,
-                                                                              child: MessageEnter(
-                                                                                animate: fresh && _stickToBottom,
-                                                                                child: RepaintBoundary(child: child),
+                                                                              _centerWide(
+                                                                            Align(
+                                                                              alignment: Alignment.centerLeft,
+                                                                              child: SizedBox(
+                                                                                width: double.infinity,
+                                                                                child: RowSizeWatch(
+                                                                                  onResize: _rowResized,
+                                                                                  child: MessageEnter(
+                                                                                    animate: fresh && _stickToBottom,
+                                                                                    child: RepaintBoundary(child: child),
+                                                                                  ),
+                                                                                ),
                                                                               ),
                                                                             ),
                                                                           ),
-                                                                        ),
-                                                                      ),
-                                                                    );
-                                                                  },
-                                                                ),
-                                                              );
-                                                              return _deskHeader
-                                                                  // Rows scrolled under the pane edge soften instead of slicing (m7).
-                                                                  ? ScrolledTopFadeMask(
-                                                                      child:
-                                                                          list)
-                                                                  : list;
-                                                            })),
+                                                                        );
+                                                                      },
+                                                                    ),
+                                                                  );
+                                                                  return _deskHeader
+                                                                      // Rows scrolled under the pane edge soften instead of slicing (m7).
+                                                                      ? ScrolledTopFadeMask(
+                                                                          child:
+                                                                              list)
+                                                                      : list;
+                                                                })),
                                                     if (_glassHeader)
                                                       Positioned(
                                                         left: 0,
@@ -2190,6 +2180,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                       ),
                                                     // Painted over the fade so the controls are never veiled.
                                                     if (_unseenBelow &&
+                                                        report == null &&
                                                         s != null)
                                                       Positioned(
                                                         left:

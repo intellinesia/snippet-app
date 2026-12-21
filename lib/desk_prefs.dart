@@ -5,8 +5,8 @@ import 'platform.dart';
 
 /// How wide the chat column may grow on desktop.
 enum ChatWidth {
-  narrow('Narrow', 680),
-  medium('Medium', 840),
+  narrow('Narrow', 600),
+  medium('Medium', 704),
   wide('Wide', 1080);
 
   const ChatWidth(this.label, this.measure);

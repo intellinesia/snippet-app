@@ -46,8 +46,8 @@ Future<void> _pumpComposer(
   await tester.pump();
 }
 
-DeskActionButton _action(WidgetTester tester) =>
-    tester.widget<DeskActionButton>(find.byType(DeskActionButton));
+DeskSendButton _action(WidgetTester tester) =>
+    tester.widget<DeskSendButton>(find.byType(DeskSendButton));
 
 void main() {
   testWidgets('desktop composer keeps send and stop in one action slot',
@@ -61,20 +61,23 @@ void main() {
     addTearDown(voice.dispose);
 
     await _pumpComposer(tester, input: input, voice: voice);
-    // Empty: a grey send arrow that does nothing yet.
-    expect(_action(tester).icon, 'arrow-up');
+    expect(_action(tester).stop, isFalse);
     expect(_action(tester).onTap, isNull);
 
     await tester.enterText(find.byType(TextField), 'hello');
     await tester.pump();
-    expect(_action(tester).icon, 'arrow-up');
+    expect(_action(tester).stop, isFalse);
     expect(_action(tester).onTap, isNotNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     input.clear();
     await _pumpComposer(tester, input: input, voice: voice, running: true);
-    expect(_action(tester).icon, 'stop');
-    expect(find.byType(DeskActionButton), findsOneWidget);
+    expect(_action(tester).stop, isTrue);
+    expect(find.byType(DeskSendButton), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'also this');
+    await tester.pump();
+    expect(_action(tester).stop, isFalse);
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -14,6 +14,7 @@ import '../transcript.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../app_activity.dart';
+import 'hit_pad.dart';
 
 class LedgerPhrase {
   const LedgerPhrase({
@@ -382,7 +383,7 @@ class _LedgerLineState extends State<LedgerLine> {
                         style: sans(kMobile ? 13 : 12, color: AppColors.fg2)),
                   ),
                 ),
-              HoverSurface(
+              HitPad(child: HoverSurface(
                 radius: 6,
                 onTap: widget.onTap,
                 child: Padding(
@@ -390,7 +391,7 @@ class _LedgerLineState extends State<LedgerLine> {
                   child: DisclosureChevron(
                       open: widget.open, size: 13, color: AppColors.fg3),
                 ),
-              ),
+              )),
             ],
           ),
         ),

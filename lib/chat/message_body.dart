@@ -5,6 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../api.dart';
 import '../canvas/canvas_link.dart';
+import '../desk/reader/reader_markdown.dart';
 import '../canvas/artifact_link_card.dart' show linkCardFor;
 import '../media_views.dart';
 import '../message_reactions.dart';
@@ -154,17 +155,7 @@ String _blockquotePlainText(md.Node node) {
 }
 
 Widget _phoneListBullet(MarkdownBulletParameters parameters) {
-  if (!kMobile) {
-    return Text(
-      parameters.style == BulletStyle.unorderedList
-          ? '•'
-          : '${parameters.index + 1}.',
-      textAlign: parameters.style == BulletStyle.unorderedList
-          ? TextAlign.center
-          : TextAlign.right,
-      style: sans(15, color: AppColors.fg2),
-    );
-  }
+  if (!kMobile) return readerBullet(parameters);
   if (parameters.style == BulletStyle.unorderedList) {
     // A glyph, not a drawn dot: list rows align on the text baseline, and a
     // box with no baseline gets pinned to the top of the row.
@@ -622,6 +613,7 @@ class _ForwardedBlock extends StatelessWidget {
         normalizeLiteralNewlines(hideAttachmentMarkers(quote.text)).trim();
     final attachments = parseSentAttachments(quote.text);
     final place = quote.place.isEmpty ? '' : ' in a ${quote.place}';
+    final gaps = kMobile ? null : ReaderGaps();
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -653,9 +645,10 @@ class _ForwardedBlock extends StatelessWidget {
                       inlineSyntaxes: refInlineSyntaxes,
                       styleSheet: styleSheet,
                       builders: <String, MarkdownElementBuilder>{
-                        'pre': PreBlockBuilder(),
+                        'pre': gaps?.pre ?? PreBlockBuilder(),
                         ...refBuilders,
                       },
+                      paddingBuilders: gaps?.paddings ?? const {},
                       bulletBuilder: _phoneListBullet,
                       onTapLink: (txt, href, title) =>
                           openMarkdownLink(href, context, txt),
@@ -742,25 +735,30 @@ class ChatMessageBody extends StatelessWidget {
             blockquoteDecoration: const BoxDecoration(),
           )
         : textStyle;
-    final builders = <String, MarkdownElementBuilder>{
-      'pre': PreBlockBuilder(),
-      if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
-      ...refBuilders,
-    };
-    Widget? textWidget;
-    if (segments.length == 1 && segments.first is _MarkdownSegment) {
-      final seg = segments.first as _MarkdownSegment;
-      textWidget = MarkdownBody(
-        data: unwrapCodedLinks(markdown?.call(seg.text) ?? seg.text),
+    Widget prose(String text) {
+      final gaps = kMobile ? null : ReaderGaps();
+      return MarkdownBody(
+        data: unwrapCodedLinks(markdown?.call(text) ?? text),
         selectable: false,
         softLineBreak: softLineBreak,
         extensionSet: chatMarkdownExtensions,
         inlineSyntaxes: refInlineSyntaxes,
         styleSheet: styleSheet,
-        builders: builders,
+        builders: {
+          'pre': gaps?.pre ?? PreBlockBuilder(),
+          if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
+          ...refBuilders,
+        },
+        paddingBuilders: gaps?.paddings ?? const {},
         bulletBuilder: _phoneListBullet,
         onTapLink: (txt, href, title) => openMarkdownLink(href, context, txt),
       );
+    }
+
+    Widget? textWidget;
+    if (segments.length == 1 && segments.first is _MarkdownSegment) {
+      final seg = segments.first as _MarkdownSegment;
+      textWidget = prose(seg.text);
     } else if (segments.isNotEmpty) {
       textWidget = Column(
         mainAxisSize: MainAxisSize.min,
@@ -769,28 +767,10 @@ class ChatMessageBody extends StatelessWidget {
           for (var i = 0; i < segments.length; i++) ...[
             if (i > 0)
               SizedBox(
-                height: !kMobile &&
-                        (segments[i] is! _MarkdownSegment ||
-                            segments[i - 1] is! _MarkdownSegment)
-                    ? (segments[i] is! _MarkdownSegment &&
-                            segments[i - 1] is! _MarkdownSegment
-                        ? 8
-                        : 10)
-                    : S.s6,
+                height: kMobile ? S.s6 : 16,
               ),
             switch (segments[i]) {
-              _MarkdownSegment(:final text) => MarkdownBody(
-                  data: unwrapCodedLinks(markdown?.call(text) ?? text),
-                  selectable: false,
-                  softLineBreak: softLineBreak,
-                  extensionSet: chatMarkdownExtensions,
-                  inlineSyntaxes: refInlineSyntaxes,
-                  styleSheet: styleSheet,
-                  builders: builders,
-                  bulletBuilder: _phoneListBullet,
-                  onTapLink: (txt, href, title) =>
-                      openMarkdownLink(href, context, txt),
-                ),
+              _MarkdownSegment(:final text) => prose(text),
               _LinkSegment(:final url, :final uri) =>
                 _LinkCard(url: url, uri: uri),
               _CanvasSegment(:final card) => linkCardFor(card, client),
@@ -820,8 +800,9 @@ class ChatMessageBody extends StatelessWidget {
               client: client,
               text: body,
               attachments: this.attachments,
-              crossAxisAlignment:
-                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: kMobile && mine
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
             ),
             if (styledText != null || pasted.isNotEmpty) SizedBox(height: S.s6),
           ],
@@ -1030,19 +1011,21 @@ class ChatMessageWithAttachments extends StatelessWidget {
       client: client,
       text: body,
       attachments: attachments,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: kMobile && mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
     );
     if (!chatMessageHasTextContent(body) && forwarded == null) {
       return withQuote(media);
     }
     return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: kMobile && mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         media,
-        SizedBox(height: S.s6),
+        SizedBox(height: kMobile ? S.s6 : 10),
         textOrPieces(),
       ],
     ));

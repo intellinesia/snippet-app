@@ -5,6 +5,7 @@ import '../approval_code.dart' show calmShellSpan;
 import '../components.dart' show Spinner;
 import '../platform.dart';
 import '../theme.dart';
+import 'hit_pad.dart';
 
 /// Desktop Quiet asks share one locked treatment: tonal surfaces, one 6px
 /// amber dot, neutral type, and compact 28pt actions. These primitives are
@@ -123,7 +124,7 @@ class AskButton extends StatelessWidget {
     final radius = BorderRadius.circular(kMobile ? 8 : 6);
     final hPad =
         kMobile ? 10.0 : (variant == AskButtonVariant.ghost ? 8.0 : 11.0);
-    return Semantics(
+    return HitPad(child: Semantics(
       button: true,
       enabled: enabled,
       label: label,
@@ -178,7 +179,7 @@ class AskButton extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

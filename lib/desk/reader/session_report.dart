@@ -1,0 +1,292 @@
+import 'package:flutter/material.dart';
+
+import '../../api.dart';
+import '../../chat/chat_style.dart';
+import '../../chat/message_body.dart';
+import '../../chat/model/classify_session.dart';
+import '../../clock.dart';
+import '../../desk_prefs.dart' show ChatMeasure;
+import '../../desk_tokens.dart';
+import '../../diff_counts.dart';
+import '../../mochi.dart';
+import '../../models.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
+import '../desk_seam.dart';
+import 'reader_header.dart';
+import 'reader_markdown.dart' show readerStrong;
+
+/// What the agent said last in its latest turn, and when. Null when it said
+/// nothing: a report is never made up.
+({String text, DateTime? at})? sessionReport(
+    List<Map<String, dynamic>> events) {
+  for (var i = events.length - 1; i >= 0; i--) {
+    final e = events[i];
+    switch (e['kind']) {
+      case 'user_input' || 'steer' || 'model_error':
+        return null;
+      case 'assistant_text':
+        final text = (e['text']?.toString() ?? '').trim();
+        if (text.isEmpty || isProviderLimitLine(text)) continue;
+        return (text: text, at: eventTime(e));
+    }
+  }
+  return null;
+}
+
+/// "today, 7:56 pm", "Sunday, 7:56 pm" within the week, then the date.
+String finishedWhen(DateTime at, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final days = DateTime(n.year, n.month, n.day)
+      .difference(DateTime(at.year, at.month, at.day))
+      .inDays;
+  final label = chatDayLabel(at, now: n);
+  final day = switch (days) {
+    0 => 'today',
+    1 => 'yesterday',
+    > 1 && < 7 when at.year == n.year => label.split(',').first,
+    _ => at.year == n.year ? label.split(', ').last : label,
+  };
+  return '$day, ${wallClock(at)}';
+}
+
+/// The header of a session: steps through the visible list on the left, the
+/// way between report and transcript on the right.
+class SessionReaderHeader extends StatelessWidget {
+  const SessionReaderHeader({
+    super.key,
+    required this.itemKey,
+    this.title,
+    this.detail,
+    this.status,
+    this.onOpenSession,
+    this.onOpenReport,
+    this.extra = const [],
+  });
+
+  /// This session's key in the list; null for one the list never shows.
+  final String? itemKey;
+  final String? title;
+  final String? detail;
+  final Widget? status;
+  final VoidCallback? onOpenSession;
+  final VoidCallback? onOpenReport;
+  final List<Widget> extra;
+
+  Widget _step(String key, int delta) {
+    final to = DeskSeam.instance.neighbour(key, delta);
+    return ReaderIconButton(
+      delta < 0 ? 'chevron-up' : 'chevron-down',
+      key: ValueKey(delta < 0 ? 'reader-previous' : 'reader-next'),
+      tooltip: delta < 0 ? 'Previous' : 'Next',
+      onTap: to == null ? null : () => DeskSeam.instance.open?.call(to),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: DeskSeam.instance.order,
+        builder: (_, __, ___) => ReaderHeader(
+          leading: [
+            if (itemKey case final key?) ...[_step(key, -1), _step(key, 1)],
+          ],
+          title: title,
+          detail: detail,
+          status: status,
+          actions: [
+            ...extra,
+            if (onOpenSession != null)
+              ReaderTextButton('Open session',
+                  icon: 'external-link', primary: true, onTap: onOpenSession!),
+            if (onOpenReport != null)
+              ReaderTextButton('Open report',
+                  icon: 'file-text', onTap: onOpenReport!),
+            const ReaderPanelButton(),
+          ],
+        ),
+      );
+}
+
+/// A finished session as a page: who, what, the facts, then the report.
+class SessionReportView extends StatelessWidget {
+  const SessionReportView({
+    super.key,
+    required this.client,
+    required this.agentId,
+    required this.agentName,
+    required this.title,
+    required this.report,
+    this.finishedAt,
+    this.session,
+    this.onPullRequest,
+  });
+
+  final DaemonClient client;
+  final String agentId;
+  final String agentName;
+  final String title;
+  final String report;
+  final DateTime? finishedAt;
+
+  /// Source of the facts; each is left out when the session has none.
+  final SessionInfo? session;
+  final void Function(SessionPr pr)? onPullRequest;
+
+  List<Widget> _facts() {
+    final value = sans(14.5,
+        height: 22 / 14.5, weight: FontWeight.w500, color: AppColors.fg1);
+    final pr = session?.pr;
+    final branch = (session?.branch ?? '').trim();
+    final diff = session?.shownChanges;
+    return [
+      if (pr != null && pr.number > 0)
+        _Fact(
+          'Pull request',
+          onTap: onPullRequest == null ? null : () => onPullRequest!(pr),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            AppIcon('git-pull-request-arrow', size: 16, color: AppColors.fg1),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                  ['#${pr.number}', if (pr.state.isNotEmpty) pr.state]
+                      .join(' '),
+                  style: value),
+            ),
+          ]),
+        ),
+      if (branch.isNotEmpty)
+        _Fact('Branch',
+            child: Tooltip(
+              message: branch,
+              child: Text(branch,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mono(14.5 * 0.92,
+                      height: 22 / (14.5 * 0.92),
+                      weight: FontWeight.w500,
+                      color: AppColors.fg1)),
+            )),
+      if (diff != null && (diff.files > 0 || diff.added + diff.removed > 0))
+        _Fact('Changes',
+            child: Text.rich(TextSpan(style: value, children: [
+              TextSpan(
+                  text: '+${compactCount(diff.added)}',
+                  style: TextStyle(color: Desk.linesAdded)),
+              TextSpan(
+                  text: ' \u2212${compactCount(diff.removed)}',
+                  style: TextStyle(color: Desk.linesRemoved)),
+              if (diff.files > 0)
+                TextSpan(
+                    text: ' in ${diff.files} '
+                        '${diff.files == 1 ? 'file' : 'files'}'),
+            ]))),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final at = finishedAt;
+    final facts = _facts();
+    return SingleChildScrollView(
+      key: const ValueKey('session-report'),
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 22),
+      child: ChatMeasure(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              AgentMochi(agentId, size: 28, tile: false),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(agentName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: readerStrong(14, height: 20 / 14)),
+              ),
+              const SizedBox(width: 10),
+              Text(at == null ? 'Finished' : 'Finished ${finishedWhen(at)}',
+                  style: sans(13, height: 20 / 13, color: Desk.time)),
+            ]),
+            const SizedBox(height: 12),
+            Semantics(
+              header: true,
+              child: Text(title,
+                  style:
+                      readerStrong(28, height: 35 / 28, spacing: -0.028 * 28)),
+            ),
+            const SizedBox(height: 22),
+            if (facts.isNotEmpty) ...[
+              _FactsStrip(facts),
+              const SizedBox(height: 26),
+            ],
+            ChatMessageBody(client: client, body: report, mine: false),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Three equal columns between two lines. Large text stacks them.
+class _FactsStrip extends StatelessWidget {
+  const _FactsStrip(this.facts);
+  final List<Widget> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = BorderSide(color: Desk.factsLine);
+    final stacked = MediaQuery.textScalerOf(context).scale(100) > 150;
+    return Container(
+      key: const ValueKey('session-facts'),
+      padding: const EdgeInsets.only(top: 12, bottom: 15),
+      decoration: BoxDecoration(border: Border(top: line, bottom: line)),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, f) in facts.indexed) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  f,
+                ],
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // A missing fact leaves its column free, so widths never move.
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 28),
+                  Expanded(
+                      child: i < facts.length ? facts[i] : const SizedBox()),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, {required this.child, this.onTap});
+  final String label;
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: sans(13, height: 18 / 13, color: Desk.time)),
+        child,
+      ],
+    );
+    return onTap == null
+        ? body
+        : Align(
+            alignment: Alignment.centerLeft,
+            heightFactor: 1,
+            child: ReaderPressable(onTap: onTap, radius: 6, child: body));
+  }
+}

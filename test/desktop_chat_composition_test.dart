@@ -7,6 +7,7 @@ import 'package:snippet/chat/chat_info.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/theme.dart';
 
 class _Client extends DaemonClient {
@@ -73,7 +74,7 @@ Future<void> _pumpFrames(WidgetTester tester) async {
 void main() {
   for (final size in const [Size(1440, 900), Size(1024, 700)]) {
     testWidgets(
-        'desktop group chat draws no in-pane head and keeps its transcript in the pane at ${size.width.toInt()}x${size.height.toInt()}',
+        'desktop group chat carries its own header and keeps its transcript in the pane at ${size.width.toInt()}x${size.height.toInt()}',
         (tester) async {
       _desktop(tester, size);
       try {
@@ -91,12 +92,12 @@ void main() {
         expect(material.color, AppColors.panelBg);
         expect(material.color!.a, 1.0);
 
-        // The shell's XO-03 bar carries the identity; the screen draws no head.
-        expect(find.text('App Redesign'), findsNothing);
-        final screen = tester.getRect(find.byType(GroupThreadScreen));
+        expect(find.text('App Redesign'), findsOneWidget);
+        final header = tester.getRect(find.byType(ReaderHeader));
+        expect(header.height, 56);
         final transcript =
             tester.getRect(find.textContaining('Alpha release note').first);
-        expect(transcript.top, greaterThanOrEqualTo(screen.top),
+        expect(transcript.top, greaterThanOrEqualTo(header.bottom),
             reason: 'transcript content must stay inside the chat pane');
         expect(tester.takeException(), isNull);
       } finally {

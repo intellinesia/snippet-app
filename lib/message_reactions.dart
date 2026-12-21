@@ -1333,8 +1333,7 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
 /// Reactions on a bubble: one small pill with up to three emoji and a count
 /// only past one, tucked half onto the bubble's top-right corner and ringed
 /// in the page colour so it reads as a tab. Tap it to see who reacted. On
-/// desktop a quiet add button shows beside it only while the message is
-/// hovered.
+/// desktop it ends the author line, with an add button on hover.
 class ReactionTuck extends StatefulWidget {
   const ReactionTuck({
     super.key,
@@ -1390,9 +1389,6 @@ class _ReactionTuckState extends State<ReactionTuck> {
               ),
             ),
           );
-    // The pill rides the bubble's top-right corner, half on it, on every
-    // bubble and both form factors. On desktop the add button waits to its
-    // left until the message is hovered.
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1400,18 +1396,26 @@ class _ReactionTuckState extends State<ReactionTuck> {
         pill,
       ],
     );
-    final body = Stack(clipBehavior: Clip.none, children: [
-      Padding(
-        padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
-        child: widget.child,
-      ),
-      Positioned(top: 0, right: widget.inset, child: row),
-    ]);
-    if (kMobile) return body;
+    if (kMobile) {
+      return Stack(clipBehavior: Clip.none, children: [
+        Padding(
+          padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
+          child: widget.child,
+        ),
+        Positioned(top: 0, right: widget.inset, child: row),
+      ]);
+    }
+    // Desktop: at the end of the author line, inside your own box.
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: body,
+      child: Stack(children: [
+        widget.child,
+        Positioned(
+            top: widget.mine ? 13 : 0,
+            right: widget.mine ? 14 : 0,
+            child: row),
+      ]),
     );
   }
 }
