@@ -632,8 +632,8 @@ class DeskQueueCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (n > 1)
-            SizedBox(
-              height: 24,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 24),
               child: Row(children: [
                 Expanded(
                   child: Text('$n queued, sent in order when this turn ends',
@@ -660,8 +660,8 @@ class DeskQueueCard extends StatelessWidget {
     );
   }
 
-  Widget _row(DeskQueueEntry e, {required bool single}) => SizedBox(
-        height: 26,
+  Widget _row(DeskQueueEntry e, {required bool single}) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 26),
         child: Row(children: [
           AppIcon('clock', size: 12, color: AppColors.fg3),
           const SizedBox(width: 8),
@@ -820,8 +820,8 @@ class DeskPinCard extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: SizedBox(
-                  height: 20,
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 20),
                   child: Row(children: [
                     AppIcon(icon, size: 14, color: AppColors.fg2),
                     const SizedBox(width: 8),
@@ -1031,8 +1031,8 @@ class DeskOption extends StatelessWidget {
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
-                width: 20,
-                height: 20,
+                width: scaledChrome(context, 20),
+                height: scaledChrome(context, 20),
                 margin: const EdgeInsets.only(top: 1),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -1162,8 +1162,8 @@ class _DeskComposerRunningLineState extends State<DeskComposerRunningLine> {
         'Running${_deskRunningElapsed(widget.startedAt)}${step.isEmpty ? '' : ' · $step'}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
-      child: SizedBox(
-        height: 22,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 22),
         child: Row(children: [
           SizedBox(
             width: 14,
@@ -1181,9 +1181,8 @@ class _DeskComposerRunningLineState extends State<DeskComposerRunningLine> {
           if (widget.queued > 0) ...[
             const SizedBox(width: 8),
             Container(
-              height: 22,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              alignment: Alignment.center,
+              constraints: const BoxConstraints(minHeight: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: AppColors.surface2,
                 borderRadius: BorderRadius.circular(R.of(6)),
