@@ -246,6 +246,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
 
   String _agent(String id) => shortAgentName(_agentNames[id] ?? id);
 
+  String _owner(TaskItem t) => deskTaskOwner(t, _sessions, _agentNames);
+
   String _workspace(TaskItem t) =>
       lastPathSegment(_sessions[t.sessionId]?.projectFolder ?? '');
 
@@ -253,7 +255,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         for (final t in _feed.tasks)
           if (_tab.matches(t.status) &&
               taskMatches(t, _query) &&
-              _filter.matches(t, _workspace) &&
+              _filter.matches(t, _owner, _workspace) &&
               (_people.isEmpty || _peopleTasks.contains(t.id)))
             t
       ], _sort);
@@ -427,7 +429,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   }
 
   Future<void> _filterMenu(BuildContext anchor) async {
-    final agents = {for (final t in _feed.tasks) t.createdById}..remove('');
+    final agents = {for (final t in _feed.tasks) _owner(t)}..remove('');
     final spaces = {for (final t in _feed.tasks) _workspace(t)}..remove('');
     final people = _people;
     // Every row stays put, so a second choice never lands on a moved one.
@@ -444,23 +446,14 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           appMenuHeading<Object>('Sort by'),
           for (final s in TaskSort.values)
             appMenuItem<Object>(value: s, label: s.label, selected: s == _sort),
-          appMenuHeading<Object>('Status'),
-          for (final s in TaskStatus.values)
-            appMenuItem<Object>(
-                value: _filter.copyWith(
-                    statuses: _filter.statuses.contains(s)
-                        ? ({..._filter.statuses}..remove(s))
-                        : {..._filter.statuses, s}),
-                label: s.label,
-                selected: _filter.statuses.contains(s)),
-          if (agents.isNotEmpty) appMenuHeading<Object>('Agent'),
+          if (agents.isNotEmpty) appMenuHeading<Object>('Filter by agent'),
           for (final a in agents)
             appMenuItem<Object>(
                 value:
                     _filter.copyWith(agent: a, clearAgent: _filter.agent == a),
                 label: _agent(a),
                 selected: _filter.agent == a),
-          if (spaces.isNotEmpty) appMenuHeading<Object>('Workspace'),
+          if (spaces.isNotEmpty) appMenuHeading<Object>('Filter by repo'),
           for (final w in spaces)
             appMenuItem<Object>(
                 value: _filter.copyWith(
@@ -722,7 +715,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   }
 
   Widget _row(TaskItem t) {
-    final owner = deskTaskOwner(t, _sessions, _agentNames);
+    final owner = _owner(t);
     final section = DeskTaskSection.of(t.status);
     final needs = section == DeskTaskSection.needsYou;
     final working = section == DeskTaskSection.working;
