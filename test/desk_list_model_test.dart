@@ -84,6 +84,19 @@ void main() {
     });
   });
 
+  test('pinned entries run by last activity, not by when they were pinned', () {
+    final items = deskItems(
+      sessions: [
+        _s('older', at: DateTime(2026, 12, 14)),
+        _s('newer', at: DateTime(2026, 12, 17)),
+      ],
+      pinnedAt: (i) => (i as SessionInfo).id == 'older' ? 2 : 1,
+    );
+    final pinned = deskSections(items, _now).single;
+    expect(pinned.label, 'Pinned');
+    expect([for (final i in pinned.items) i.title], ['newer', 'older']);
+  });
+
   test('filters split chats from sessions, and Running and Mine narrow them',
       () {
     final items = deskItems(

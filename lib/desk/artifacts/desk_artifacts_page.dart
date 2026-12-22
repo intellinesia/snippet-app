@@ -18,6 +18,7 @@ import '../../screens/file_preview_parts.dart' show PreviewNotice;
 import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../widgets.dart';
+import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
 import '../desk_rows.dart';
@@ -347,7 +348,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+                      padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
                       child: Row(children: [
                         Expanded(child: _searchField()),
                         const SizedBox(width: 4),

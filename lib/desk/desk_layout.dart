@@ -21,6 +21,10 @@ const double kDeskReaderGap = 0;
 const double kDeskStripGap = 4;
 const double kDeskReaderInset = 8;
 
+/// Above the search in every list, and between the Mac window buttons and the
+/// strip's first face.
+const double kDeskTopInset = 12;
+
 const String kDeskListWidthPref = 'desk_list_width_v2';
 
 /// Widths saved here are from before the list gained [kDeskListGrew].

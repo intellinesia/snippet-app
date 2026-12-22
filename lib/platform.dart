@@ -44,9 +44,9 @@ bool get kWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 /// Height reserved for the macOS traffic lights when the sidebar has to clear
 /// the native window chrome (narrow layout, drawer).
 ///
-/// The runner centres the lights 26 pt from the top (MainFlutterWindow.swift,
-/// `paintedTitleBarHeight` 52), so they end near 32.
-const double kMacTitlebar = 34.0;
+/// The runner centres the lights 30 pt from the top (MainFlutterWindow.swift,
+/// `paintedTitleBarHeight` 60), so they end near 37.
+const double kMacTitlebar = 38.0;
 
 /// The desktop layout (sidebar + panes) kicks in at/above this logical width.
 const double kDesktopBreakpoint = 900;

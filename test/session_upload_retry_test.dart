@@ -17,6 +17,8 @@ import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'support/temp_dir.dart';
+
 class _FakeSocket extends StreamChannelMixin implements WebSocketChannel {
   final controller = StreamController<dynamic>.broadcast();
   final sent = <String>[];
@@ -151,13 +153,7 @@ Future<void> _io(WidgetTester tester, [Future<void>? work]) async {
   if (failure != null) throw failure!;
 }
 
-Directory _files() {
-  final dir = Directory.systemTemp.createTempSync('session-upload-recovery-');
-  addTearDown(() {
-    if (dir.existsSync()) dir.deleteSync(recursive: true);
-  });
-  return dir;
-}
+Directory _files() => testTempDir('session-upload-recovery-');
 
 File _file(Directory dir, String name) => File('${dir.path}/$name')
   ..writeAsBytesSync(utf8.encode('contents of $name'));
