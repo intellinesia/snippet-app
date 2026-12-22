@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../chat/fold_card.dart' show kCardRadius;
 import '../api.dart' show DaemonClient;
 import '../components.dart' show LoadingBlock, Spinner;
 import '../media_views.dart' show DaemonScope;
@@ -316,7 +317,7 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
             decoration: BoxDecoration(
               // Phone board: a flat surface2 card on the thread, no outline.
               color: kMobile ? AppColors.surface2 : AppColors.surface1,
-              borderRadius: BorderRadius.circular(kMobile ? 18 : 8),
+              borderRadius: BorderRadius.circular(kCardRadius),
             ),
             child: Material(
               type: MaterialType.transparency,

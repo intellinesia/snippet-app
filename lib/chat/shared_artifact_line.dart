@@ -1,6 +1,7 @@
 // A share_artifact step as one line: "Shared" and the artifact as a chip
 // with a single action; images add a small thumbnail underneath.
 
+import 'fold_card.dart' show kCardRadius;
 import '../platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -260,7 +261,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(kCardRadius),
           ),
           child: Row(children: [
             AppIcon(icon, size: 16, color: iconColor),
@@ -290,7 +291,7 @@ class _SharedArtifactLineState extends State<SharedArtifactLine> {
         padding: EdgeInsets.only(left: 10, right: action == null ? 12 : 5),
         decoration: BoxDecoration(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(kMobile ? 18 : 15),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           AppIcon(icon, size: 16, color: iconColor),

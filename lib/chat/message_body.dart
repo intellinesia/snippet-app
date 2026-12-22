@@ -15,6 +15,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
+import 'fold_card.dart';
+import 'open_cards.dart';
+import 'signal_row.dart' show agentDisplayName;
 import 'inline_refs.dart';
 import 'link_preview.dart';
 export 'link_preview.dart'
@@ -612,63 +615,54 @@ class _ForwardedBlock extends StatelessWidget {
     final text =
         normalizeLiteralNewlines(hideAttachmentMarkers(quote.text)).trim();
     final attachments = parseSentAttachments(quote.text);
-    final place = quote.place.isEmpty ? '' : ' in a ${quote.place}';
-    final gaps = kMobile ? null : ReaderGaps();
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 2, color: AppColors.fg3),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Forwarded from ${quote.from}$place',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12,
-                          weight: FontWeight.w500, color: AppColors.fg2)),
-                  if (text.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    MarkdownBody(
-                      data: unwrapCodedLinks(text),
-                      selectable: false,
-                      softLineBreak: softLineBreak,
-                      extensionSet: chatMarkdownExtensions,
-                      inlineSyntaxes: refInlineSyntaxes,
-                      styleSheet: styleSheet,
-                      builders: <String, MarkdownElementBuilder>{
-                        'pre': gaps?.pre ?? PreBlockBuilder(),
-                        ...refBuilders,
-                      },
-                      paddingBuilders: gaps?.paddings ?? const {},
-                      bulletBuilder: _phoneListBullet,
-                      onTapLink: (txt, href, title) =>
-                          openMarkdownLink(href, context, txt),
-                    ),
-                  ],
-                  for (final a in attachments) ...[
-                    const SizedBox(height: 4),
-                    QuotedReplyLine(
-                      text: a.name ??
-                          (a.path.isEmpty ? 'Attachment' : baseName(a.path)),
-                      author:
-                          a.kind == MediaKind.image ? 'Image' : 'Attachment',
-                      mine: mine,
-                    ),
-                  ],
-                ],
-              ),
+    final from =
+        quote.from == 'you' ? quote.from : agentDisplayName(quote.from);
+    final gaps = kMobile ? null : ReaderGaps(blocks: 8);
+    final words = styleSheet.copyWith(p: FoldCard.bodyStyle);
+    return FoldCard(
+      id: Object.hash('forward', quote.from, quote.text),
+      // The reply arrow, facing the other way.
+      lead: Transform.flip(
+          flipX: true,
+          child: AppIcon('corner-up-left', size: 16, color: AppColors.fg2)),
+      name: kMobile
+          ? (quote.from == 'you' ? 'You' : from)
+          : 'Forwarded from $from',
+      kind: quote.place.isEmpty ? '' : 'in a ${quote.place}',
+      text: firstWords(text),
+      files: attachments.length,
+      more: attachments.isNotEmpty || moreThanFirstWords(text),
+      body: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (text.isNotEmpty)
+            MarkdownBody(
+              data: unwrapCodedLinks(text),
+              selectable: false,
+              softLineBreak: softLineBreak,
+              extensionSet: chatMarkdownExtensions,
+              inlineSyntaxes: refInlineSyntaxes,
+              styleSheet: words,
+              builders: <String, MarkdownElementBuilder>{
+                'pre': gaps?.pre ?? PreBlockBuilder(),
+                ...refBuilders,
+              },
+              paddingBuilders: gaps?.paddings ?? const {},
+              bulletBuilder: _phoneListBullet,
+              onTapLink: (txt, href, title) =>
+                  openMarkdownLink(href, context, txt),
             ),
-          ),
-        ]),
+          for (final a in attachments) ...[
+            const SizedBox(height: 4),
+            QuotedReplyLine(
+              text: a.name ??
+                  (a.path.isEmpty ? 'Attachment' : baseName(a.path)),
+              author: a.kind == MediaKind.image ? 'Image' : 'Attachment',
+              mine: mine,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -791,7 +785,7 @@ class ChatMessageBody extends StatelessWidget {
         : (kMobile ? textWidget : MessageSelectionArea(child: textWidget));
     final hasExtras = attachments.isNotEmpty || pasted.isNotEmpty;
     final hasOwn = styledText != null || hasExtras;
-    final Widget content;
+    Widget content;
     if (!hasExtras) {
       content = styledText ?? const SizedBox.shrink();
     } else {
@@ -818,6 +812,7 @@ class ChatMessageBody extends StatelessWidget {
         ],
       );
     }
+    if (mine) content = KeepOpen(child: content);
     final quote = forwarded;
     if (quote == null) return content;
     return Column(

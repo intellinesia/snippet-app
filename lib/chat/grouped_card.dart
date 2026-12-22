@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fold_card.dart' show kCardRadius;
 import '../platform.dart';
 import '../settings_form.dart' show Grouped;
 import '../theme.dart';
@@ -47,7 +48,7 @@ class GroupedCard extends StatelessWidget {
       return Container(
         decoration: BoxDecoration(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(

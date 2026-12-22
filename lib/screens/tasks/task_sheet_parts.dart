@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../chat/fold_card.dart';
+import '../../chat/brief_disclosure.dart';
+import '../../chat/signal_row.dart';
 
 import '../../clock.dart';
 import '../../mobile_kit.dart';
@@ -193,44 +196,28 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(_WavePainter old) => old.color != color;
 }
 
-/// One update: a small dot, the sentence, and when under it.
+/// One update: who, the first words and when, until opened.
 class TaskUpdateLine extends StatelessWidget {
-  const TaskUpdateLine({super.key, required this.text, required this.when});
+  const TaskUpdateLine(
+      {super.key, this.agentId = '', required this.text, required this.when});
+  final String agentId;
   final String text;
   final String when;
+
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              width: 22,
-              height: 24,
-              child: Center(
-                child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                        color: AppColors.fg2, shape: BoxShape.circle)),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(text,
-                        style: sans(_big, height: 1.45, color: AppColors.fg1)),
-                    if (when.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(when,
-                            style: sans(_small,
-                                color: AppColors.fg3, tabular: true)),
-                      ),
-                  ]),
-            ),
-          ]),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: AgentNamesBuilder(
+          builder: (_, names) => FoldCard(
+            icon: 'message',
+            agentId: agentId,
+            name: agentId.isEmpty ? '' : agentDisplayName(agentId, names),
+            text: firstWords(text),
+            time: when,
+            more: moreThanFirstWords(text),
+            body: (_) => CardMarkdownBody(
+                body: text, blockSpacing: 8, style: FoldCard.bodyStyle),
+          ),
         ),
       );
 }

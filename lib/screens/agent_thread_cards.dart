@@ -1,5 +1,8 @@
 import '../diagnostics.dart';
 import 'package:flutter/material.dart';
+import '../chat/fold_card.dart';
+import '../chat/brief_disclosure.dart';
+import '../screens/tasks/task_common.dart';
 
 import '../api.dart';
 import '../open_threads/chase_card.dart';
@@ -10,7 +13,6 @@ import '../chat/chat_card.dart';
 import '../mochi.dart';
 import '../chat/decided_card.dart';
 import '../chat/grouped_card.dart';
-import '../markdown_preview.dart' show plainPreview;
 import '../chat/chat_style.dart';
 import '../media_views.dart';
 import '../models.dart';
@@ -190,30 +192,12 @@ Widget _audioCard(
   final fromAttachment = (attachment['transcript'] ?? '').toString().trim();
   final transcriptText =
       fromAttachment.isNotEmpty ? fromAttachment : e.body.trim();
-  // One card per note: the phone draws it here around a bare player; the
-  // desktop player is its own bordered card.
-  return Container(
-    constraints: BoxConstraints(maxWidth: kMobile ? 272 : double.infinity),
-    padding:
-        kMobile ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8) : EdgeInsets.zero,
-    decoration: kMobile
-        ? BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(ChatColors.radius),
-          )
-        : null,
-    child: VoiceNote(
-      client: client,
-      ink: AppColors.fg1,
-      path: fallbackPath,
-      url: resolvedUrl,
-      duration: duration,
-      transcript: AudioTranscriptCard(
-        items: [
-          if (transcriptText.isNotEmpty) AudioTranscriptItem(transcriptText),
-        ],
-      ),
-    ),
+  return VoiceNote(
+    client: client,
+    path: fallbackPath,
+    url: resolvedUrl,
+    duration: duration,
+    words: transcriptText,
   );
 }
 
@@ -354,6 +338,7 @@ Widget _chatCardShell({
   String? body,
   Widget? child,
   Widget? footer,
+  VoidCallback? onTitle,
 }) {
   final cleanTitle = title?.trim() ?? '';
   final cleanBody = body?.trim() ?? '';
@@ -364,7 +349,7 @@ Widget _chatCardShell({
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -405,8 +390,8 @@ Widget _chatCardShell({
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (cleanTitle.isNotEmpty)
-                    Text(
-                      cleanTitle,
+                    _shellTitle(
+                      cleanTitle, onTitle,
                       style: sans(13,
                           height: 18 / 13,
                           weight: FontWeight.w500,
@@ -414,8 +399,8 @@ Widget _chatCardShell({
                     ),
                   if (cleanBody.isNotEmpty) ...[
                     if (cleanTitle.isNotEmpty) const SizedBox(height: 3),
-                    Text(
-                      cleanBody,
+                    CardMarkdownBody(
+                      body: cleanBody,
                       style: sans(12, height: 17 / 12, color: AppColors.fg2),
                     ),
                   ],
@@ -443,7 +428,7 @@ Widget _chatCardShell({
     padding: EdgeInsets.all(kMobile ? 12 : S.of(14)),
     decoration: BoxDecoration(
       color: kMobile ? AppColors.surface1 : AppColors.surface2,
-      borderRadius: BorderRadius.circular(R.of(8)),
+      borderRadius: BorderRadius.circular(kCardRadius),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,8 +450,9 @@ Widget _chatCardShell({
         ),
         if (cleanTitle.isNotEmpty) ...[
           SizedBox(height: S.s6),
-          Text(
+          _shellTitle(
             cleanTitle,
+            onTitle,
             style: sans(
               13,
               weight: W.label,
@@ -476,8 +462,8 @@ Widget _chatCardShell({
         ],
         if (cleanBody.isNotEmpty) ...[
           SizedBox(height: cleanTitle.isEmpty ? 6 : 4),
-          Text(
-            cleanBody,
+          CardMarkdownBody(
+            body: cleanBody,
             style: kMobile
                 ? sans(12.5, height: 17 / 12.5, color: AppColors.fg2)
                 : chatText(mine: false).copyWith(color: ChatColors.meta),
@@ -983,14 +969,21 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
             : task.description.trim());
     final inReview = task.status == TaskStatus.inReview;
     final showFooter = inReview || _error != null;
+    void open() => openTaskDetail(context, widget.client, widget.taskId);
+    if (!showFooter) {
+      return TaskGoCard(
+          status: task.status.label,
+          title: task.title,
+          reason: bodyText,
+          onOpen: open);
+    }
     return _chatCardShell(
       icon: 'check-square',
       label: _headerLabel(task),
       title: task.title,
+      onTitle: open,
       body: bodyText.isNotEmpty ? bodyText : null,
-      footer: !showFooter
-          ? null
-          : Column(
+      footer: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (inReview && task.hasChecklist)
@@ -1014,7 +1007,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
                           children: [
                             Expanded(
                               child: _chatPill(
-                                label: 'Accept',
+                                label: 'Approve',
                                 primary: true,
                                 disabled: _busy || task.checklistCompletionHold != null,
                                 onTap: () => _submitVerdict('approve', task),
@@ -1656,38 +1649,6 @@ class TaskResultCard extends StatelessWidget {
 
   String _s(String key) => '${result[key] ?? ''}'.trim();
 
-  (String, String, Color) _status() => switch (_s('status').toLowerCase()) {
-        'done' => ('Task done', 'check-circle', AppColors.ok),
-        'blocked' => ('Task blocked', 'alert-circle', AppColors.busy),
-        'failed' => ('Task failed', 'x-circle', AppColors.danger),
-        final other when other.isNotEmpty => (
-            'Task ${other.toLowerCase()}',
-            'clock',
-            AppColors.fg3,
-          ),
-        _ => ('Task', 'clock', AppColors.fg3),
-      };
-
-  String _date() {
-    final t = DateTime.tryParse(event.createdAt)?.toLocal();
-    if (t == null) return '';
-    const m = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
-    ];
-    return '${t.day} ${m[t.month - 1]}';
-  }
-
   void _openSession(BuildContext context, String sessionId, String title) {
     if (sessionId.isEmpty) return;
     Diag.crumb('task card tap -> $sessionId "$title"');
@@ -1719,131 +1680,83 @@ class TaskResultCard extends StatelessWidget {
     final fallback = event.body.trim();
     final title = rawTitle.isNotEmpty
         ? rawTitle
-        : (fallback.isNotEmpty ? fallback : 'Task result');
-    final rawSummary = _s('summary');
-    final summary = rawSummary.isNotEmpty
-        ? rawSummary
-        : (rawTitle.isNotEmpty && fallback != rawTitle ? fallback : '');
+        : (fallback.isNotEmpty ? firstWords(fallback) : 'Task result');
+    final summary = _s('summary');
+    final taskId = _s('task_id').isNotEmpty
+        ? _s('task_id')
+        : (_eventTaskId(event) ?? '');
     final sessionId = _s('session_id');
-    final (statusLabel, icon, color) = _status();
-    final date = _date();
-    final tap = sessionId.isEmpty
-        ? null
-        : () => _openSession(context, sessionId, title);
-    final plain = plainPreview(summary);
-    if (!kMobile) {
-      final statusKey = _s('status').toLowerCase();
-      final blocked = statusKey == 'blocked';
-      final (badgeBg, badgeFg) = switch (statusKey) {
-        'done' => (
-            AppColors.diffAddFg.withValues(alpha: 0.13),
-            AppColors.diffAddFg,
-          ),
-        'blocked' => (AppColors.busy.withValues(alpha: 0.13), AppColors.busy),
-        'failed' => (
-            AppColors.danger.withValues(alpha: 0.13),
-            AppColors.danger,
-          ),
-        _ => (AppColors.surface2, AppColors.fg3),
-      };
-      return Material(
-        color: AppColors.surface1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: tap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
-                child: Row(children: [
-                  Container(
-                    width: 18,
-                    height: 18,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: AppIcon(icon, size: 11, color: badgeFg),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(statusLabel,
-                        style: sans(11,
-                            height: 15 / 11,
-                            weight: FontWeight.w500,
-                            color: badgeFg)),
-                  ),
-                  const Spacer(),
-                  if (date.isNotEmpty)
-                    Text(date,
-                        style: sans(11.5,
-                            height: 15 / 11.5, color: AppColors.fg3)),
-                  if (sessionId.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    AppIcon('chevron-right', size: 13, color: AppColors.fg3),
-                  ],
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            height: 18 / 13,
-                            weight: FontWeight.w500,
-                            color: AppColors.fg1)),
-                    if (plain.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(plain,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: blocked
-                              ? codeMono(11.5,
-                                  height: 17 / 11.5, color: AppColors.fg2)
-                              : sans(12,
-                                  height: 17 / 12, color: AppColors.fg2)),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return GroupedCard(segments: [
-      GroupedCardHeader(
-        icon: icon,
-        iconColor: color,
-        title: title,
-        sub: date.isEmpty ? statusLabel : '$statusLabel \u00b7 $date',
-        trailing: sessionId.isEmpty ? null : GroupedCardHeader.chevron(),
-        onTap: tap,
-      ),
-      if (plain.isNotEmpty)
-        GroupedCardBody(text: plain, maxLines: 2, onTap: tap),
-    ]);
+    final status = _s('status').replaceAll('_', ' ').toLowerCase();
+    return TaskGoCard(
+      status: status.isEmpty
+          ? ''
+          : '${status[0].toUpperCase()}${status.substring(1)}',
+      title: title,
+      reason: summary.isNotEmpty
+          ? summary
+          : (rawTitle.isNotEmpty && fallback != rawTitle ? fallback : ''),
+      onOpen: taskId.isNotEmpty
+          ? () => openTaskDetail(context, client, taskId)
+          : sessionId.isEmpty
+              ? null
+              : () => _openSession(context, sessionId, title),
+    );
   }
+}
+
+/// A task that needs nothing from the user: one line that goes to it.
+class TaskGoCard extends StatelessWidget {
+  const TaskGoCard({
+    super.key,
+    required this.status,
+    required this.title,
+    this.reason = '',
+    this.onOpen,
+  });
+
+  final String status;
+  final String title;
+
+  /// Shown after the title when the task is blocked or failed.
+  final String reason;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final alarm = status == 'Blocked' || status == 'Failed';
+    return FoldCard(
+      icon: alarm
+          ? 'alert-triangle'
+          : switch (status) {
+              'Done' => 'check',
+              'Cancelled' => 'x-circle',
+              _ => 'clock',
+            },
+      kind: 'Task',
+      status: status,
+      alarm: alarm,
+      title: title,
+      text: alarm ? firstWords(reason) : '',
+      onGo: onOpen,
+    );
+  }
+}
+
+/// The title, a link to the task when [onTap] is set.
+Widget _shellTitle(String title, VoidCallback? onTap,
+    {required TextStyle style}) {
+  final text = Text(title, style: style);
+  if (onTap == null) return text;
+  return CardRowPress(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
+      child: Row(children: [
+        Expanded(child: text),
+        const SizedBox(width: 9),
+        AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+        const SizedBox(width: 4),
+      ]),
+    ),
+  );
 }

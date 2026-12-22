@@ -11,6 +11,8 @@ import '../models.dart' show InferenceProfile, agentIdTitle;
 import '../envelope.dart';
 import '../platform.dart';
 import '../theme.dart';
+import 'brief_disclosure.dart' show CardMarkdownBody;
+import 'fold_card.dart' show CardRowPress;
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../clock.dart';
@@ -160,24 +162,8 @@ class SignalRow extends StatelessWidget {
           child: row),
     );
     if (onTap == null) return padded;
-    return _LineTarget(onTap: onTap!, child: padded);
+    return CardRowPress(onTap: onTap!, child: padded);
   }
-}
-
-class _LineTarget extends StatelessWidget {
-  const _LineTarget({required this.onTap, required this.child});
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: child,
-        ),
-      );
 }
 
 // ---------------------------------------------------------------------------
@@ -440,7 +426,9 @@ Future<void> showSignalDetails(BuildContext context,
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(S.s12),
-                child: SelectableText(body, style: textStyle),
+                child: isCode
+                    ? SelectableText(body, style: textStyle)
+                    : CardMarkdownBody(body: body, style: textStyle),
               ),
             ),
           ],
@@ -458,7 +446,9 @@ Future<void> showSignalDetails(BuildContext context,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SelectableText(body, style: textStyle),
+        isCode
+                    ? SelectableText(body, style: textStyle)
+                    : CardMarkdownBody(body: body, style: textStyle),
         if (body.trim().isNotEmpty) ...[
           SizedBox(height: S.s16),
           Align(

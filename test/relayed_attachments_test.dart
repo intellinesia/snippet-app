@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/desktop_pick.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
@@ -82,6 +83,11 @@ Future<void> _pump(WidgetTester t, Widget child, TargetPlatform plat) async {
   await t.pump();
 }
 
+Future<void> _openCard(WidgetTester t) async {
+  await t.tap(find.byType(FoldCard));
+  await t.pumpAndSettle();
+}
+
 // The platform override must be cleared before the binding checks it.
 void _on(String name, TargetPlatform plat,
         Future<void> Function(WidgetTester t) body) =>
@@ -112,7 +118,8 @@ void main() {
                   fromKind: 'agent',
                   body: 'Numbers attached.\n\n$_marker')),
           plat);
-      expect(find.text('Message from Acra'), findsOneWidget);
+      expect(find.text('Numbers attached.'), findsOneWidget);
+      await _openCard(t);
       expect(find.text('Q4 report.pdf'), findsOneWidget);
       expect(find.text('Numbers attached.'), findsOneWidget);
       expect(find.textContaining('attached file'), findsNothing);
@@ -125,6 +132,7 @@ void main() {
           AgentMessageCard(
               client: client, agentId: 'acra', outbound: false, body: _marker),
           plat);
+      await _openCard(t);
       expect(find.text('Q4 report.pdf'), findsOneWidget);
       expect(find.textContaining('attached file'), findsNothing);
     });
@@ -146,6 +154,7 @@ void main() {
                   fromKind: 'agent',
                   body: 'For the release.\n\n$_marker')),
           plat);
+      await _openCard(t);
       expect(find.text('Q4 report.pdf'), findsOneWidget);
       expect(find.text('For the release.'), findsOneWidget);
       expect(find.textContaining('attached file'), findsNothing);
