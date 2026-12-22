@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../task_reason.dart';
 import '../../api.dart';
+import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../models.dart';
 import '../../panel.dart';
 import '../../platform.dart';
@@ -165,6 +166,10 @@ VoidCallback? openTasksInTab;
 Future<void> openTaskDetail(
     BuildContext context, DaemonClient client, String taskId) {
   if (taskId.startsWith('pending-')) return Future.value();
+  if (!kMobile && openTasksInTab != null) {
+    showDeskTask(client, taskId);
+    return Future.value();
+  }
   if (!kMobile && openTaskInTab != null) {
     openTaskInTab!(client, taskId);
     return Future.value();

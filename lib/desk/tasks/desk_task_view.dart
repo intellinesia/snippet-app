@@ -1,0 +1,733 @@
+part of '../../screens/tasks/task_detail_screen.dart';
+
+/// The width a full view needs before its side column stands beside the text.
+const double _kSideMin = 1092;
+const double _kSideWidth = 316;
+const double _kSideGap = 64;
+
+String _capital(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// The desktop task: one page in the reader, or the full view with its side
+/// column.
+extension _DeskTaskView on _TaskDetailScreenState {
+  String _agentName(String id) =>
+      shortAgentName(_names[id] ?? (id == 'lead' ? 'Lead' : agentIdTitle(id)));
+
+  /// The session's agent, else whoever holds the turn, else who filed it.
+  String _ownerId(TaskItem t) {
+    final active = roster.where((a) => a.active);
+    return taskOwnerAgent(t, _sessionsById, _names)?.id ??
+        active.where((a) => a.hasSessionLease).firstOrNull?.agentId ??
+        active.firstOrNull?.agentId ??
+        (t.createdByKind == 'agent' ? t.createdById : '');
+  }
+
+  Widget _deskPage(TaskItem? t) => ReaderBox.wrap(LayoutBuilder(
+        builder: (context, box) => Column(children: [
+          _deskHeader(t, narrow: box.maxWidth < 480),
+          Expanded(
+            child: t != null
+                ? _kit.dropTarget(_deskBody(t))
+                : loading
+                    ? const Center(child: DelayedSpinner(size: 22))
+                    : _deskProblem(),
+          ),
+        ]),
+      ));
+
+  Widget _deskProblem() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text("Couldn't load this task",
+                textAlign: TextAlign.center,
+                style: readerStrong(15.5, height: 22 / 15.5)),
+            if (error != null) ...[
+              const SizedBox(height: 3),
+              Text(error!,
+                  textAlign: TextAlign.center,
+                  style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+            ],
+            const SizedBox(height: 12),
+            DeskRetry(onTap: _retry),
+          ]),
+        ),
+      );
+
+  // Header -----------------------------------------------------------------
+
+  bool get _isFull =>
+      widget.full || (widget.onFull == null && !widget.embedded);
+
+  Widget _deskHeader(TaskItem? t, {required bool narrow}) {
+    final at = widget.position;
+    final step = widget.onStep;
+    final session = t != null && t.sessionId.isNotEmpty;
+    return ReaderHeader(
+      leading: [
+        if (widget.embedded && widget.onClose != null)
+          ReaderIconButton('chevron-left',
+              tooltip: 'Back', onTap: widget.onClose),
+        if (step != null) ...[
+          ReaderIconButton('chevron-up',
+              key: const ValueKey('task-pane-prev'),
+              tooltip: 'Previous task',
+              onTap: at == null || at.$1 <= 1 ? null : () => step(-1)),
+          ReaderIconButton('chevron-down',
+              key: const ValueKey('task-pane-next'),
+              tooltip: 'Next task',
+              onTap: at == null || at.$1 >= at.$2 ? null : () => step(1)),
+        ],
+      ],
+      detail: _isFull || at == null ? 'Tasks' : '${at.$1} of ${at.$2}',
+      actions: [
+        if (session)
+          narrow
+              ? ReaderIconButton('external-link',
+                  tooltip: 'Open session', onTap: () => _openSession(t))
+              : ReaderTextButton('Open session',
+                  icon: 'external-link',
+                  primary: true,
+                  onTap: () => _openSession(t)),
+        Builder(
+          builder: (anchor) => ReaderIconButton('more-horizontal',
+              tooltip: 'More',
+              onTap: t == null ? null : () => _moreMenu(anchor, t)),
+        ),
+        if (_toggleFull case final toggle?)
+          ReaderIconButton(_isFull ? 'minimize' : 'expand',
+              key: const ValueKey('task-full'),
+              tooltip: _isFull ? 'Show the list' : 'Open full view',
+              onTap: toggle),
+      ],
+    );
+  }
+
+  VoidCallback? get _toggleFull =>
+      widget.onFull ??
+      (openTasksInTab == null
+          ? null
+          : () => showDeskTask(widget.client, widget.taskId,
+              full: widget.embedded));
+
+  Future<void> _moreMenu(BuildContext anchor, TaskItem t) async {
+    final pick = await showAppMenu<Object>(context,
+        anchor: anchor,
+        below: true,
+        alignEnd: true,
+        minWidth: 200,
+        maxWidth: 240,
+        items: [
+          appMenuItem(value: 'agent', label: 'Add an agent', icon: 'agent'),
+          appMenuItem(value: 'link', label: 'Link a task', icon: 'link'),
+          appMenuItem(value: 'copy', label: 'Copy ID', icon: 'copy'),
+          appMenuHeading('Change status'),
+          for (final s in taskGroupOrder.take(5))
+            appMenuItem(
+                value: s,
+                label: s.label,
+                selected: s == t.status,
+                enabled: !busy && (s != TaskStatus.done || !t.hasChecklist)),
+        ]);
+    if (!mounted) return;
+    switch (pick) {
+      case 'agent':
+        await _addAgent();
+      case 'link':
+        await _linkTask();
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: t.id));
+        if (mounted) toast(context, 'Copied');
+      case final TaskStatus s when s != t.status:
+        await _setStatus(s);
+    }
+  }
+
+  // Page -------------------------------------------------------------------
+
+  Widget _deskBody(TaskItem t) => ListenableBuilder(
+        listenable: DeskPrefs.instance,
+        builder: (context, _) => LayoutBuilder(builder: (context, box) {
+          final width = box.maxWidth;
+          final measure = DeskPrefs.instance.chatMeasure;
+          final wide = _isFull && width >= _kSideMin;
+          final double main, left;
+          if (wide) {
+            main = math.min(measure, width - 48 - _kSideGap - _kSideWidth);
+            // 12 left of centre, where the design puts it.
+            left =
+                math.max(24, (width - main - _kSideGap - _kSideWidth - 12) / 2);
+          } else {
+            main = math.max(0, math.min(measure, width - 48));
+            left = (width - main) / 2;
+          }
+          final right = width - left - main;
+          final updates = _updates;
+          final page = CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(left, 32, right, 0),
+                sliver: SliverToBoxAdapter(
+                    child: _deskIntro(t, wide: wide, updates: updates)),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(left, 0, right, 22),
+                sliver: SliverList.separated(
+                  itemCount: updates.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 16),
+                  itemBuilder: (_, i) => _deskUpdate(updates[i]),
+                ),
+              ),
+            ],
+          );
+          return Column(children: [
+            Expanded(
+              child: Stack(children: [
+                Positioned.fill(child: page),
+                if (wide)
+                  Positioned(
+                    left: left + main + _kSideGap,
+                    top: 0,
+                    bottom: 0,
+                    width: _kSideWidth,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.only(top: 36, bottom: 24),
+                      child: _deskSide(t),
+                    ),
+                  ),
+              ]),
+            ),
+            Padding(
+              padding: EdgeInsets.only(
+                  left: math.max(0, left - 24), right: math.max(0, right - 24)),
+              child: _deskComposer(t),
+            ),
+          ]);
+        }),
+      );
+
+  List<TaskUpdate> get _updates => taskUpdates(log, [
+        for (final e in room?.visibleEvents ?? const <CoordinationEvent>[])
+          if (_verdictLine(e) != null ||
+              e.body.trim().isNotEmpty ||
+              SentAttachmentMedia.hasAttachments('',
+                  field: e.payload['attachments']))
+            e
+      ]);
+
+  /// Everything above the updates.
+  Widget _deskIntro(TaskItem t,
+      {required bool wide, required List<TaskUpdate> updates}) {
+    final review = t.status == TaskStatus.inReview;
+    final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
+    final note = _note(t);
+    final line = (note.step ?? note.reason ?? note.replacedBy ?? '').trim();
+    final files = _changedFiles();
+    final commits = [for (final turn in turns) ...turn.commits];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(t.title,
+              key: const ValueKey('task-page-title'),
+              style: readerStrong(28, height: 35 / 28, spacing: -0.028 * 28)),
+        ),
+        if (!wide) ...[
+          const SizedBox(height: 22),
+          ReaderFacts([
+            for (final (label, value) in _deskFacts(t, all: _isFull))
+              // The card already says it is waiting for a review.
+              if (label != 'Status' || !review) ReaderFact(label, child: value),
+          ]),
+        ],
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Row(children: [
+              Expanded(
+                  child: Text("Couldn't load the latest on this task",
+                      style: sans(13.5, height: 20 / 13.5, color: Desk.time))),
+              DeskRetry(onTap: _retry),
+            ]),
+          ),
+        if (line.isNotEmpty && !review) ...[
+          const SizedBox(height: 16),
+          Text(line, style: readerBody()),
+        ],
+        if (review) ...[
+          SizedBox(height: wide ? 22 : 24),
+          _deskReview(t),
+        ],
+        _deskHead('Brief'),
+        if (brief.trim().isEmpty)
+          Text('No brief yet.', style: readerBody(color: Desk.time))
+        else
+          ChatMessageBody(client: widget.client, body: brief, mine: false),
+        TaskChecklistSection(t, foldEarlier: true),
+        if (_artifacts.isNotEmpty) ...[
+          _deskHead('Artifacts'),
+          for (final a in _artifacts) _deskArtifact(t, a),
+        ],
+        if (files.isNotEmpty || commits.isNotEmpty) ...[
+          _deskHead('Changed files'),
+          for (final f in files) _deskPath('file', f),
+          for (final c in commits) _deskPath('git-branch', c),
+        ],
+        if (_isFull && !wide) ...[
+          const SizedBox(height: 28),
+          ..._deskPeople(t),
+        ],
+        if (updates.isNotEmpty) _deskHead('Updates'),
+      ],
+    );
+  }
+
+  Widget _deskHead(String label) => Padding(
+        padding: const EdgeInsets.only(top: 28, bottom: 8),
+        child: Semantics(
+            header: true,
+            child: Text(label, style: readerStrong(14.5, height: 20 / 14.5))),
+      );
+
+  Widget _deskArtifact(TaskItem t, ArtifactInfo a) {
+    final at = a.latest?.createdAt;
+    return ReaderPressable(
+      label: 'Open ${a.title}',
+      radius: 10,
+      hoverFill: AppColors.surface2,
+      onTap: () => openArtifact(context,
+          client: widget.client,
+          session: t.sessionId,
+          id: a.id,
+          version: a.latest?.n),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 36),
+        child: Row(children: [
+          AppIcon(a.kind == 'canvas' ? 'layout' : 'file-text',
+              size: 18, color: Desk.readerIcon),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(a.title,
+                  style: sans(14.5, height: 22 / 14.5, color: AppColors.fg1))),
+          if (at != null) ...[
+            const SizedBox(width: 12),
+            Text(relativeTime(at),
+                style: sans(13, height: 18 / 13, color: Desk.time)),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _deskPath(String icon, String text) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 28),
+        child: Row(children: [
+          AppIcon(icon, size: 15, color: Desk.time),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(text, style: codeMono(13, color: Desk.messageBody))),
+        ]),
+      );
+
+  // Facts ------------------------------------------------------------------
+
+  TextStyle get _factStyle => sans(14.5,
+      height: 22 / 14.5, weight: FontWeight.w500, color: AppColors.fg1);
+
+  /// Label and value of each fact this task has. [all] adds what only the
+  /// full view shows.
+  List<(String, Widget)> _deskFacts(TaskItem t, {bool all = false}) {
+    final owner = _ownerId(t);
+    final repo = lastPathSegment(session?.projectFolder ?? '');
+    final own = _fs(t);
+    final branch = (own?.branch ?? '').trim();
+    final changes = own?.shownChanges;
+    final paths = {
+      for (final a in roster)
+        if (a.active && a.scope.trim().isNotEmpty) a.scope.trim()
+    }.join(', ');
+    final started = DateTime.tryParse(t.createdAt);
+    final age = started == null
+        ? ''
+        : relativeTime(started.millisecondsSinceEpoch ~/ 1000);
+    Widget text(String s) => Text(s, style: _factStyle);
+    final working = t.status == TaskStatus.inProgress;
+    final status = (
+      'Status',
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        if (working) ...[
+          DeskArc(size: 13, color: Desk.working),
+          const SizedBox(width: 6),
+        ],
+        Flexible(child: text(working ? 'Working' : t.status.label)),
+      ]) as Widget
+    );
+    return [
+      if (!all) status,
+      if (owner.isNotEmpty)
+        (
+          'Owner',
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            AgentMochi(owner, size: 20, tile: false),
+            const SizedBox(width: 8),
+            Flexible(child: text(_agentName(owner))),
+          ])
+        ),
+      if (all) status,
+      ('Priority', text(priorityWord(t.priority))),
+      if (repo.isNotEmpty) ('Repo', text(repo)),
+      if (all) ...[
+        if (age.isNotEmpty)
+          ('Started', text(age == 'now' ? 'Just now' : '$age ago')),
+        if (branch.isNotEmpty) ('Branch', text(branch)),
+        if (changes != null &&
+            (changes.files > 0 || changes.added + changes.removed > 0))
+          (
+            'Changes',
+            text([
+              diffLabel(changes.added, changes.removed) ?? '',
+              if (changes.files > 0)
+                'in ${changes.files} ${changes.files == 1 ? 'file' : 'files'}',
+            ].where((s) => s.isNotEmpty).join(' '))
+          ),
+        if (paths.isNotEmpty) ('Owned paths', text(paths)),
+      ],
+    ];
+  }
+
+  Widget _deskSide(TaskItem t) {
+    final label = sans(13, height: 18 / 13, color: Desk.time);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (name, value) in _deskFacts(t, all: true))
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 36),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(104),
+                    child: Text(name, style: label)),
+                Expanded(
+                    child:
+                        Align(alignment: Alignment.centerLeft, child: value)),
+              ]),
+            ),
+          ),
+        const SizedBox(height: 16),
+        ..._deskPeople(t),
+      ],
+    );
+  }
+
+  /// Agents and Related, each under a line.
+  List<Widget> _deskPeople(TaskItem t) {
+    Widget head(String label, String add, String tip, VoidCallback onAdd) =>
+        Container(
+          padding: const EdgeInsets.only(top: 12),
+          decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Desk.factsLine))),
+          child: Row(children: [
+            Expanded(
+                child: Semantics(
+                    header: true,
+                    child: Text(label,
+                        style: readerStrong(14.5, height: 20 / 14.5)))),
+            ReaderIconButton(add,
+                tooltip: tip, size: 32, iconSize: 18, onTap: onAdd),
+          ]),
+        );
+    final quiet = sans(13, height: 18 / 13, color: Desk.time);
+    final related = <(String, String)>[
+      for (final id in links.blockedBy) ('Blocked by', id),
+      for (final l in links.links)
+        if (l.kind == TaskLinkKind.relatesTo)
+          ('Relates to', l.toTaskId == t.id ? l.fromTaskId : l.toTaskId),
+    ];
+    return [
+      head('Agents', 'plus', 'Add an agent', _addAgent),
+      if (roster.isEmpty)
+        Text('Nobody assigned yet', style: quiet)
+      else
+        for (final a in roster) _deskAgent(a),
+      const SizedBox(height: 16),
+      head('Related', 'plus', 'Link a task', _linkTask),
+      if (related.isEmpty) Text('No linked tasks', style: quiet),
+      for (final (kind, id) in related)
+        ReaderPressable(
+          radius: 8,
+          onTap: () => openTaskDetail(context, widget.client, id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(kind, style: quiet),
+              Text(titles[id] ?? id, style: _factStyle),
+            ]),
+          ),
+        ),
+    ];
+  }
+
+  Widget _deskAgent(TaskAgent a) {
+    final turn = _lastTurn(a);
+    final state = _agentLabel(a);
+    final sub = [
+      // Holding the turn is the usual case; only the rest is worth a word.
+      if (state != 'has the turn' && state != 'in the session') state,
+      a.scope,
+      if (turn != null && !turn.open) _turnSummary(turn),
+    ].where((s) => s.isNotEmpty).join(', ');
+    final quiet = sans(13, height: 18 / 13, color: Desk.time);
+    final pass = !_closed && a.active && !a.hasSessionLease;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(children: [
+        AgentMochi(a.agentId,
+            size: 28,
+            tile: false,
+            state: _holdsTurn(a)
+                ? AgentCharacterState.working
+                : AgentCharacterState.idle),
+        const SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_agentName(a.agentId),
+                style: a.active
+                    ? _factStyle
+                    : _factStyle.copyWith(color: Desk.time)),
+            if (sub.isNotEmpty) Text(sub, style: quiet),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(_capital(a.role), style: quiet)),
+      ]),
+    );
+    if (!pass && turn == null) return row;
+    return Tooltip(
+      message: pass ? 'Pass the turn' : 'Show the last turn',
+      child: ReaderPressable(
+        radius: 10,
+        onTap: pass ? () => _transferLeaseTo(a) : () => _showTurn(turn!),
+        child: row,
+      ),
+    );
+  }
+
+  // Review -----------------------------------------------------------------
+
+  Widget _deskReview(TaskItem t) {
+    final words = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: AppIcon('hand', size: 18, color: Desk.needsLabel)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Ready for your review',
+              style: readerStrong(15, height: 21 / 15)),
+          Text('Approve closes the task. Send back returns it with your note.',
+              style: sans(13.5, height: 20 / 13.5, color: Desk.needsLabel)),
+        ]),
+      ),
+    ]);
+    final held = t.checklistCompletionHold != null;
+    final buttons = Wrap(spacing: 12, runSpacing: 8, children: [
+      DeskCardButton('Send back',
+          onTap:
+              busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
+      DeskCardButton('Approve',
+          primary: true,
+          onTap: busy || held ? null : () => _setStatus(TaskStatus.done)),
+    ]);
+    return LayoutBuilder(builder: (context, box) {
+      final beside =
+          box.maxWidth >= MediaQuery.textScalerOf(context).scale(560);
+      return Stack(children: [
+        Positioned.fill(
+          child: DeskRaised(
+              fill: Desk.needsCard, edge: Desk.needsEdge, radius: 14),
+        ),
+        Padding(
+          key: const ValueKey('task-review'),
+          padding: const EdgeInsets.fromLTRB(18, 15, 16, 16),
+          child: beside
+              ? Row(children: [
+                  Expanded(child: words),
+                  const SizedBox(width: 16),
+                  buttons,
+                ])
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [words, const SizedBox(height: 12), buttons]),
+        ),
+      ]);
+    });
+  }
+
+  // Updates ----------------------------------------------------------------
+
+  Widget _deskUpdate(TaskUpdate u) => switch (u) {
+        TaskAutomatic(:final entries) => _deskAutomatic(entries),
+        TaskPost(entry: final e?) => ReaderPost(
+            agentId: e.agentId,
+            name: _agentName(e.agentId),
+            time: taskWhen(e.createdAt),
+            child: ChatMessageBody(
+                client: widget.client, body: taskUpdateText(e), mine: false),
+          ),
+        TaskPost(:final event) => _deskMessage(event!),
+      };
+
+  Widget _deskMessage(CoordinationEvent e) {
+    if (_verdictLine(e) case final line?) {
+      return Text(line, style: sans(13, height: 18 / 13, color: Desk.time));
+    }
+    final mine = e.actorKind == 'human';
+    final by = _speakerId(e);
+    final kind = e.payload['kind']?.toString();
+    final to = e.addressedTo.map(_agentName).join(', ');
+    return ReaderPost(
+      agentId: mine ? null : by,
+      name: mine ? 'You' : _agentName(by),
+      time: taskWhen(e.createdAt),
+      note: [
+        if (e.eventType == 'task.lease_transferred')
+          'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
+        else if (to.isNotEmpty)
+          'to $to',
+        if (kind == 'question' || kind == 'blocker') kind!,
+      ].join(', '),
+      child: ChatMessageBody(
+          client: widget.client,
+          body: e.body,
+          attachments: e.payload['attachments'],
+          mine: mine),
+    );
+  }
+
+  Widget _deskAutomatic(List<BoardEntry> entries) {
+    final open = _openAutomatic.contains(entries.last.id);
+    final n = entries.length;
+    final quiet = sans(13.5, height: 20 / 13.5, color: Desk.time);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Semantics(
+        expanded: open,
+        child: ReaderPressable(
+          radius: 8,
+          onTap: () => _update(() => open
+              ? _openAutomatic.remove(entries.last.id)
+              : _openAutomatic.add(entries.last.id)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const SizedBox(width: kReaderIndent),
+              Flexible(
+                  child: Text('$n automatic ${n == 1 ? 'update' : 'updates'}',
+                      style: quiet)),
+              const SizedBox(width: 6),
+              AppIcon(open ? 'chevron-up' : 'chevron-down',
+                  size: 14, color: Desk.time),
+              const SizedBox(width: 8),
+            ]),
+          ),
+        ),
+      ),
+      if (open)
+        for (final e in entries)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(kReaderIndent, 6, 0, 0),
+            child: Text(
+                '${_agentName(e.agentId)}, ${taskWhen(e.createdAt)}: ${taskUpdateText(e)}',
+                style: quiet),
+          ),
+    ]);
+  }
+
+  // Composer ---------------------------------------------------------------
+
+  String get _noteFor {
+    final to = addressee;
+    if (to != null) return _agentName(to);
+    final holder =
+        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
+    return holder == null || _closed ? '' : _agentName(holder.agentId);
+  }
+
+  Widget _deskComposer(TaskItem t) {
+    final to = _noteFor;
+    bool has() => _composer.text.trim().isNotEmpty || _attachments.isNotEmpty;
+    bool canSend() =>
+        !_postingNote && room != null && (has() || _voice.isActive);
+    void send() => unawaited(_send());
+    return ValueListenableBuilder(
+      valueListenable: _kit.dragging,
+      builder: (context, dragging, _) => ChatComposer(
+        input: _composer,
+        focus: _noteFocus,
+        hint: to.isEmpty ? 'Add a note' : 'Add a note to $to',
+        voice: _voice,
+        listen: _attachments,
+        recipient: to,
+        highlight: dragging,
+        shortcuts: _kit.shortcuts(canSend: canSend, onSend: send),
+        contentInsertion: _kit.keyboardContent,
+        attachments: () => _attachments.isEmpty
+            ? null
+            : IgnorePointer(
+                ignoring: _postingNote,
+                child: _attachments.buildBar(context,
+                    onInsertText: (s) => appendToInput(_composer, s))),
+        onAttach: () => unawaited(_attachments.pickFiles()),
+        deskAttach: Builder(
+          builder: (anchor) => ReaderIconButton('plus',
+              tooltip: 'Add',
+              iconSize: 19,
+              onTap: _postingNote ? null : () => _plusMenu(anchor)),
+        ),
+        sending: _postingNote,
+        hasDraft: has,
+        canSend: canSend,
+        onSend: send,
+      ),
+    );
+  }
+
+  Future<void> _plusMenu(BuildContext anchor) async {
+    final members = {
+      for (final a in roster)
+        if (a.active) a.agentId
+    };
+    final pick = await showAppMenu<String>(context,
+        anchor: anchor,
+        minWidth: 190,
+        maxWidth: 260,
+        items: [
+          appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
+          appMenuHeading('Send to'),
+          appMenuItem(
+              value: 'to:',
+              label: 'Everyone on this task',
+              selected: addressee == null),
+          for (final id in {...members, 'lead'})
+            appMenuItem(
+                value: 'to:$id',
+                label: _agentName(id),
+                selected: addressee == id),
+        ]);
+    if (pick == null || !mounted) return;
+    if (pick == 'file') {
+      await _attachments.pickFiles();
+    } else {
+      final id = pick.substring(3);
+      _update(() => addressee = id.isEmpty ? null : id);
+      _noteFocus.requestFocus();
+    }
+  }
+}
