@@ -12,6 +12,7 @@ import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
+import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -107,6 +108,7 @@ Future<_FakeSocket> _pumpSession(
   required TargetPlatform platform,
   Size size = const Size(1280, 800),
   String sessionId = 'sess-1',
+  bool embedded = false,
   VoidCallback? onTogglePanel,
 }) async {
   debugDefaultTargetPlatformOverride = platform;
@@ -132,6 +134,7 @@ Future<_FakeSocket> _pumpSession(
       client: DaemonClient('http://127.0.0.1:9090', 'tok'),
       sessionId: sessionId,
       title: 'Test Session',
+      embedded: embedded,
       onTogglePanel: onTogglePanel,
     ),
   ));
@@ -301,6 +304,49 @@ void main() {
     expect(find.text('Stop'), findsNothing);
     expect(find.byType(RunSpinner), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the agent is named once per turn, and Lead can be searched',
+      (tester) async {
+    final socket = await _pumpSession(tester,
+        platform: TargetPlatform.linux, sessionId: 'lead', embedded: true);
+    socket.pushJson({
+      'wire': 'snapshot',
+      'status': 'idle',
+      'workspace': '/tmp/ws',
+      'events': [
+        {'kind': 'user_input', 'text': 'merge it'},
+        {'kind': 'assistant_text', 'text': 'Merging now.'},
+        _bashCall('gh pr merge'),
+        _bashResult(),
+        {'kind': 'assistant_text', 'text': 'Merged.'},
+        {'kind': 'user_input', 'text': 'thanks'},
+        {'kind': 'assistant_text', 'text': 'Any time.'},
+      ],
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    List<String> names() => [
+          for (final p in tester.widgetList<ReaderPost>(find.byType(ReaderPost)))
+            p.name
+        ];
+    expect(names().where((n) => n == 'Lead'), hasLength(2));
+    expect(names().where((n) => n == 'You'), hasLength(2));
+    expect(find.text('Merged.', findRichText: true), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('reader-search')));
+    await tester.pump();
+    await tester.enterText(
+        find.byKey(const ValueKey('reader-search-field')), 'merg');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('3 of 3'), findsOneWidget);
+    expect(
+        tester
+            .widgetList<ReaderPost>(find.byType(ReaderPost))
+            .where((p) => p.found),
+        hasLength(1));
+    await _disposeSession(tester);
   });
 
   testWidgets('phone keeps the dock between tool calls while the model thinks',

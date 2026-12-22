@@ -150,7 +150,9 @@ class SentAttachment {
   final String? name;
   final int? size;
   final bool voiceNote;
-  const SentAttachment(this.path, this.kind, {this.name, this.size, this.voiceNote = false});
+  final Duration? duration;
+  const SentAttachment(this.path, this.kind,
+      {this.name, this.size, this.voiceNote = false, this.duration});
 
   factory SentAttachment.of(MessageAttachment a) {
     final byPath = mediaKindOf(a.path);
@@ -166,6 +168,7 @@ class SentAttachment {
       name: a.name,
       size: a.size,
       voiceNote: a.voiceNote,
+      duration: a.duration,
     );
   }
 }
@@ -277,6 +280,7 @@ class SentAttachmentMedia extends StatelessWidget {
           client: client,
           path: clip.path,
           recorded: clip.voiceNote,
+          duration: clip.duration,
           transcript: transcript,
         ),
       ));

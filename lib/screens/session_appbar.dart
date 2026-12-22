@@ -1235,6 +1235,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   }
 
   Widget _readerHeader() {
+    if (_isLead && _search.open) {
+      return ReaderHeader(
+          child: ReaderSearchBar(search: _search, partial: _transcriptStart > 0));
+    }
     final s = _state;
     final report = _finishedReport;
     final onReport = report != null && !_transcriptOpen;
@@ -1251,7 +1255,16 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       status: needs ? const ReaderNeedsYou() : null,
       onOpenSession: onReport ? () => show(true) : null,
       onOpenReport: report != null && !onReport ? () => show(false) : null,
-      extra: [if (_isLead) _mcHeaderActions(s)],
+      extra: [
+        if (_isLead) ...[
+          ReaderIconButton('search',
+              key: const ValueKey('reader-search'),
+              tooltip: 'Search this chat',
+              onTap: _search.show),
+          // In the shell, Lead's options live in the side panel.
+          if (widget.deskActions == null) _mcHeaderActions(s),
+        ],
+      ],
     );
   }
 
@@ -1541,29 +1554,6 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
 
   // No header row on desktop; the window bar carries status and actions.
   double get _deskHeaderHeight => 8;
-
-  /// With the session panel open, its header holds the actions; the chat
-  /// header carries them only when the panel is hidden or does not fit, and
-  /// then a panel button shows it (docked, or floating when it cannot dock).
-  Widget _deskHeaderBar(HarnessState? s, bool running, {bool rail = false}) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([sessionRailCollapsed, sessionRailFloating]),
-      builder: (_, __) {
-        final docked = rail && !sessionRailCollapsed.value;
-        final floating = !rail && !_isLead && sessionRailFloating.value;
-        return _deskHeaderBarWith(s, running, actions: !docked && !floating);
-      },
-    );
-  }
-
-  Widget _deskHeaderBarWith(HarnessState? s, bool running,
-      {required bool actions}) {
-    // Status sits beside the title in the tab, never bare on the strip.
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      // Sessions keep their tools in the pane row and the "/" menu.
-      if (actions && _isLead) _mcHeaderActions(s),
-    ]);
-  }
 
   Widget _workspaceChips(HarnessState? s) => Row(
         mainAxisSize: MainAxisSize.min,
