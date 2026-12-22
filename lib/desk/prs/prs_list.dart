@@ -174,6 +174,7 @@ class _PrsListState extends State<PrsList> {
     final ref = PrRef(repo.key, pr.number);
     final selected = m.selected == ref;
     final state = prRowState(pr);
+    final failed = prRowFailed(pr);
     final at = _seconds(pr.updatedAt);
     final age = relativeTime(at);
     return Padding(
@@ -198,7 +199,13 @@ class _PrsListState extends State<PrsList> {
           final said = Row(children: [
             Text('#${pr.number}', style: style),
             const SizedBox(width: 8),
-            Expanded(child: DeskSecondStatus(state, style: style)),
+            if (failed) ...[
+              AppIcon('alert-triangle', size: 13, color: AppColors.danger),
+              const SizedBox(width: 5),
+            ],
+            Expanded(
+                child: DeskSecondStatus(state,
+                    style: failed ? deskRowSecond(AppColors.danger) : style)),
           ]);
           return DeskSecondLine(said: said, facts: [
             if (!lit && age.isNotEmpty) Text(age, style: style),

@@ -70,6 +70,14 @@ class _PrStateCard extends PrMergeBox {
 class _PrStateCardState extends _PrMergeBoxState {
   bool _checksOpen = false;
 
+  bool get _next => prMergeIsNext(widget.pr);
+
+  String get _mergeName => switch (_method) {
+        'squash' => 'Squash and merge',
+        'rebase' => 'Rebase and merge',
+        _ => 'Merge',
+      };
+
   void _state(String action, String done) => _run(
       () => widget.client.prState(widget.session, _s.number, action), done);
 
@@ -121,12 +129,8 @@ class _PrStateCardState extends _PrMergeBoxState {
                 child: _PrButton(
                     auto && !widget.status.isAdmin
                         ? 'Enable auto-merge'
-                        : switch (_method) {
-                            'squash' => 'Squash and merge',
-                            'rebase' => 'Rebase and merge',
-                            _ => 'Merge',
-                          },
-                    primary: _ready,
+                        : _mergeName,
+                    primary: _next,
                     onTap: on(_confirm)),
               ),
               if (widget.status.mergeMethods.length > 1) ...[
@@ -134,7 +138,7 @@ class _PrStateCardState extends _PrMergeBoxState {
                 Builder(
                     builder: (anchor) => _PrButton('Merge method',
                         icon: 'chevron-down',
-                        primary: _ready,
+                        primary: _next,
                         onTap: on(() => _pickMethod(anchor)))),
               ],
             ]),
@@ -285,6 +289,20 @@ class _PrStateCardState extends _PrMergeBoxState {
     );
   }
 
+  Widget _named(String name, TextEditingController c, {int lines = 1}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ExcludeSemantics(
+            child: Text(name,
+                style: sans(13,
+                    height: 18 / 13, weight: W.label, color: AppColors.fg1))),
+        const SizedBox(height: 6),
+        Semantics(
+            label: name,
+            child: _field(c, '',
+                lines: lines,
+                style: sans(14, height: 20 / 14, color: AppColors.fg1))),
+      ]);
+
   Widget _form() {
     final blocked = !_ready;
     final auto = blocked && widget.status.autoMerge && !_admin;
@@ -298,9 +316,9 @@ class _PrStateCardState extends _PrMergeBoxState {
               'rebased onto ${_s.base}.',
               style: sans(13.5, height: 20 / 13.5, color: Desk.time))
         else ...[
-          _field(_subject, 'Commit message'),
-          const SizedBox(height: 8),
-          _field(_body, 'Extended description', lines: 4),
+          _named('Title', _subject),
+          const SizedBox(height: 12),
+          _named('Description', _body, lines: 4),
         ],
         const SizedBox(height: 8),
         _check(_deleteBranch, 'Delete ${_s.head} after merging',
@@ -322,10 +340,10 @@ class _PrStateCardState extends _PrMergeBoxState {
                       _busy ? null : () => setState(() => _confirming = false)),
               if (auto)
                 _PrButton('Enable auto-merge',
-                    primary: true, onTap: _busy ? null : _enableAuto)
+                    primary: _next, onTap: _busy ? null : _enableAuto)
               else
-                _PrButton('Confirm ${_short(_method)}',
-                    primary: true,
+                _PrButton(_mergeName,
+                    primary: _next,
                     onTap: _busy || (blocked && !_admin) ? null : _merge),
             ]),
       ]),
