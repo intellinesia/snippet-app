@@ -37,7 +37,6 @@ import '../notification_inbox.dart';
 import '../notification_conversation.dart';
 import '../direct_notifications.dart';
 import 'tasks/task_common.dart';
-import 'tasks/task_detail_screen.dart';
 import '../panel.dart';
 import '../shell_panel.dart';
 import '../platform.dart';
@@ -551,7 +550,6 @@ class _DesktopShellState extends State<DesktopShell>
     // not a separate full-screen route.
     onNotifTap = _onNotif;
     if (!kMobile) {
-      openTaskInTab = _openTaskTabById;
       openTasksInTab = _openTasksTab;
       openLeadInTab = _openLeadTab;
       openSessionInTab = (_, id, title) => _openSession(id, title, null);
@@ -626,7 +624,6 @@ class _DesktopShellState extends State<DesktopShell>
     // is the entire point of it being daemon-wide.
     _shells.dispose();
     if (onNotifTap == _onNotif) onNotifTap = null;
-    openTaskInTab = null;
     openTasksInTab = null;
     openLeadInTab = null;
     openSessionInTab = null;

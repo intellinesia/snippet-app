@@ -154,10 +154,6 @@ class TaskEmptyNote extends StatelessWidget {
       mood: mood ?? (title.startsWith('Select') ? EmptyMood.resting : null));
 }
 
-/// Set by the desktop shell so a task opened from anywhere lands in its own
-/// tab beside the session, rather than a panel over it.
-void Function(DaemonClient client, String taskId)? openTaskInTab;
-
 /// Set by the desktop shell: focus its top-level Tasks tab, creating it if
 /// absent, so Tasks never nests inside a conversation's panel.
 VoidCallback? openTasksInTab;
@@ -168,10 +164,6 @@ Future<void> openTaskDetail(
   if (taskId.startsWith('pending-')) return Future.value();
   if (!kMobile && openTasksInTab != null) {
     showDeskTask(client, taskId);
-    return Future.value();
-  }
-  if (!kMobile && openTaskInTab != null) {
-    openTaskInTab!(client, taskId);
     return Future.value();
   }
   if (kMobile) return openTaskPhoneDetail(context, client, taskId);

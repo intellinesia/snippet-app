@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/tasks/desk_tasks_page.dart' show deskTaskRequest;
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/open_threads/chase_card.dart';
@@ -294,9 +295,9 @@ void main() {
       }),
     ]);
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    String? opened;
-    openTaskInTab = (_, id) => opened = id;
-    addTearDown(() => openTaskInTab = null);
+    openTasksInTab = () {};
+    addTearDown(() => openTasksInTab = null);
+    addTearDown(() => deskTaskRequest.value = null);
     await tester.pumpWidget(
         MaterialApp(home: OpenThreadsScreen(client: client, tab: true)));
     await tester.pumpAndSettle();
@@ -304,7 +305,7 @@ void main() {
     expect(find.text('Needs the staging logs'), findsOneWidget);
     expect(find.textContaining('In progress'), findsNothing);
     await tester.tap(find.text('Confirm the migration'));
-    expect(opened, 'task-1');
+    expect(deskTaskRequest.value?.id, 'task-1');
     debugDefaultTargetPlatformOverride = null;
   });
 

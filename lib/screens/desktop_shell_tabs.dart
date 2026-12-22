@@ -40,7 +40,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
               (!t.isPrs &&
                   !t.isDraft &&
                   !t.isReadout &&
-                  !t.isTask &&
                   !t.isWorkspace))
           .toList();
       final active = _activeTab == null ? -1 : keep.indexOf(_activeTab!);
@@ -808,43 +807,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       }
     });
     _persistTabs();
-    _syncPage();
-  }
-
-  Future<void> _openTaskTabById(DaemonClient client, String taskId) async {
-    final url = _active?.url ?? '';
-    try {
-      final task = await client.getTask(taskId);
-      if (mounted) _openTaskTab(client, url, task);
-    } catch (_) {}
-  }
-
-  void _openTaskTab(DaemonClient client, String url, TaskItem task) {
-    _leaveSettings();
-    final pane = _focusedPane;
-    final group = _activeGroupKeyFor(pane) ?? _activeTab?.key;
-    if (group == null) return;
-    final existing = _tabs.indexWhere(
-        (t) => t.isTask && t.instanceUrl == url && t.taskId == task.id);
-    _setState(() {
-      if (existing >= 0) {
-        final t = _tabs[existing];
-        t
-          ..pane = pane
-          ..groupSessionKey = group;
-        _dockAux(pane, t.key);
-      } else {
-        _tabs.add(_ShellTab.task(
-          client: client,
-          instanceUrl: url,
-          taskId: task.id,
-          title: task.title.trim().isEmpty ? 'Task' : task.title.trim(),
-          pane: pane,
-          groupSessionKey: group,
-        ));
-        _dockAux(pane, _tabs.last.key);
-      }
-    });
     _syncPage();
   }
 

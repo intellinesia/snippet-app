@@ -142,7 +142,6 @@ extension _DesktopShellMobileExt on _DesktopShellState {
         _mobileHome.isSessionsHome &&
         tab != null &&
         !tab.isBoard &&
-        !tab.isTask &&
         !tab.isFile &&
         !tab.isDiff &&
         !tab.isTerminal;

@@ -73,14 +73,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onClose: () => _closePaneTab(t),
       );
     }
-    if (t.isTask) {
-      return TaskDetailScreen(
-        key: ValueKey('body-${t.key}'),
-        client: t.client,
-        taskId: t.taskId!,
-        pane: true,
-      );
-    }
     if (t.isBoard) {
       return kMobile
           ? TaskKanban(key: ValueKey('body-${t.key}'), client: t.client)
@@ -242,7 +234,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       t.isFile ||
       t.isDiff ||
       (kMobile && t.isBoard) ||
-      t.isTask ||
       // Desktop: session views opened from + live in the session's inner strip.
       (!kMobile &&
           (t.isReadout || t.isWorkspace || t.isPrs) &&
