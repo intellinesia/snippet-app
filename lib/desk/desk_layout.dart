@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 84;
+const double kDeskRailWidth = 72;
 const double kDeskRailWidthLarge = 128;
 const double kDeskListWidth = 412;
 const double kDeskListMinWidth = 312;
@@ -9,7 +9,8 @@ const double kDeskReaderMinWidth = 520;
 
 /// Under this width the list hides and opens over the reader. Large text needs
 /// more; see [deskNarrow].
-const double kDeskNarrow = 924;
+const double kDeskNarrow =
+    kDeskRailWidth + kDeskListMinWidth + kDeskReaderMinWidth + kDeskReaderInset;
 
 /// From this width up the list keeps the width the user gave it.
 const double kDeskWide = 1240;

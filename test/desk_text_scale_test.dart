@@ -193,11 +193,11 @@ void main() {
     for (var i = 0; i < 6; i++) {
       expect(tool(i).center.dx, tool(0).center.dx);
       expect(tool(i).shortestSide, greaterThanOrEqualTo(28));
-      if (i > 0) expect(tool(i).top, greaterThan(tool(i - 1).bottom));
+      if (i > 0) expect(tool(i).top, greaterThanOrEqualTo(tool(i - 1).bottom));
     }
     await _pump(t, rail, deskRailWidth(2), 2, height: 500);
-    expect(tool(0).right, lessThan(tool(1).left));
-    expect(tool(2).top, greaterThan(tool(0).bottom));
+    expect(tool(0).center.dx, tool(5).center.dx);
+    expect(tool(1).top, greaterThanOrEqualTo(tool(0).bottom));
     expect(tool(5).bottom, lessThan(500));
   });
 }

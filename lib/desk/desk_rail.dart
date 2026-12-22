@@ -69,6 +69,7 @@ class DeskRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).height < 700;
     return Column(children: [
       SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
@@ -104,28 +105,18 @@ class DeskRail extends StatelessWidget {
       ),
       if (tools.isNotEmpty) ...[
         const _StripLine(),
-        // Short windows need space for the scrolling faces as well.
-        SizedBox(
-          width: MediaQuery.sizeOf(context).height < 700 ? 76 : 36,
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 4,
-            runSpacing: 2,
-            children: [
-              for (final t in tools)
-                SizedBox.square(
-                  dimension: 36,
-                  child: DeskToolButton(
-                    key: ValueKey('desk-tool-${t.id}'),
-                    icon: t.icon,
-                    label: t.label,
-                    selected: t.selected,
-                    onTap: t.onTap,
-                  ),
-                ),
-            ],
+        for (final t in tools)
+          SizedBox(
+            width: 36,
+            height: compact ? 32 : 38,
+            child: DeskToolButton(
+              key: ValueKey('desk-tool-${t.id}'),
+              icon: t.icon,
+              label: t.label,
+              selected: t.selected,
+              onTap: t.onTap,
+            ),
           ),
-        ),
         const SizedBox(height: 8),
       ],
     ]);
@@ -179,7 +170,7 @@ class _RailItem extends StatelessWidget {
               weight: W.label, height: 13 / 11.5, spacing: -0.115, color: ink);
           return AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 58),
+            constraints: const BoxConstraints(minHeight: 54),
             padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(
                 color: fill, borderRadius: BorderRadius.circular(11)),
@@ -188,10 +179,10 @@ class _RailItem extends StatelessWidget {
               Stack(clipBehavior: Clip.none, children: [
                 DeskFaces(
                     ids: face.faces,
-                    size: 34,
+                    size: 30,
                     group: face.group,
-                    groupFace: 21,
-                    groupSize: const Size(44, 34)),
+                    groupFace: 18,
+                    groupSize: const Size(38, 30)),
                 Positioned(
                     right: -6,
                     bottom: -3,
