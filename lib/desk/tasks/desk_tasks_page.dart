@@ -631,9 +631,13 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       selected: selected,
       strong: needs || working,
       checked: _checked.isEmpty ? null : _checked.contains(t.id),
-      spoken: [t.title, state, if (working) repo, owner.isEmpty ? '' : _agent(owner), age]
-          .where((s) => s.isNotEmpty)
-          .join(', '),
+      spoken: [
+        t.title,
+        state,
+        if (working) repo,
+        owner.isEmpty ? '' : _agent(owner),
+        age
+      ].where((s) => s.isNotEmpty).join(', '),
       buttons: const [],
       onOpen: () => _checked.isEmpty ? _select(t) : _toggleCheck(t),
       onMenu: (point) => unawaited(_rowMenu(t, point)),
@@ -643,10 +647,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           child: owner.isEmpty
               ? AppIcon('task', size: 18, color: Desk.secondText)
               : DeskFaces(
-                  ids: [owner],
-                  size: 24,
-                  groupFace: 0,
-                  groupSize: Size.zero),
+                  ids: [owner], size: 24, groupFace: 0, groupSize: Size.zero),
         ),
       ),
       second: (context, color, _) {
@@ -817,6 +818,7 @@ class _MoreRow extends StatelessWidget {
         builder: (context, state) => AnimatedContainer(
           duration: deskFade(context),
           constraints: const BoxConstraints(minHeight: 32),
+          margin: const EdgeInsets.only(top: 1),
           padding: const EdgeInsets.fromLTRB(45, 6, 10, 6),
           decoration: BoxDecoration(
               color: state.hover

@@ -241,7 +241,7 @@ class ReaderFacts extends StatelessWidget {
     final columns = facts.length > 3 ? 4 : 3;
     return Container(
       key: const ValueKey('session-facts'),
-      padding: const EdgeInsets.only(top: 12, bottom: 15),
+      padding: const EdgeInsets.only(top: 11, bottom: 14),
       decoration: BoxDecoration(border: Border(top: line, bottom: line)),
       child: LayoutBuilder(builder: (context, box) {
         final stacked = scale > 1.5 || box.maxWidth < columns * 110;

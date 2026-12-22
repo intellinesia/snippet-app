@@ -151,7 +151,9 @@ extension _DeskTaskView on _TaskDetailScreenState {
         builder: (context, _) => LayoutBuilder(builder: (context, box) {
           final width = box.maxWidth;
           final measure = DeskPrefs.instance.chatMeasure;
-          final wide = _isFull && width >= _kSideMin;
+          // Large text would break words in the side column.
+          final wide = _isFull &&
+              width >= MediaQuery.textScalerOf(context).scale(_kSideMin);
           final double main, left;
           if (wide) {
             main = math.min(measure, width - 48 - _kSideGap - _kSideWidth);
@@ -281,7 +283,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
           const SizedBox(height: 28),
           ..._deskPeople(t),
         ],
-        if (updates.isNotEmpty) _deskHead('Updates'),
+        if (updates.isNotEmpty) ...[
+          _deskHead('Updates'),
+          const SizedBox(height: 8),
+        ],
       ],
     );
   }
@@ -429,7 +434,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
   List<Widget> _deskPeople(TaskItem t) {
     Widget head(String label, String add, String tip, VoidCallback onAdd) =>
         Container(
-          padding: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.only(top: 13),
           decoration: BoxDecoration(
               border: Border(top: BorderSide(color: Desk.factsLine))),
           child: Row(children: [
@@ -439,7 +444,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
                     child: Text(label,
                         style: readerStrong(14.5, height: 20 / 14.5)))),
             ReaderIconButton(add,
-                tooltip: tip, size: 32, iconSize: 18, onTap: onAdd),
+                tooltip: tip, size: 30, iconSize: 18, onTap: onAdd),
           ]),
         );
     final quiet = sans(13, height: 18 / 13, color: Desk.time);
@@ -496,6 +501,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
                 : AgentCharacterState.idle),
         const SizedBox(width: 10),
         Expanded(
+          flex: 3,
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_agentName(a.agentId),
@@ -506,7 +512,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
           ]),
         ),
         const SizedBox(width: 12),
-        Flexible(child: Text(_capital(a.role), style: quiet)),
+        Expanded(
+            flex: 2,
+            child:
+                Text(_capital(a.role), textAlign: TextAlign.end, style: quiet)),
       ]),
     );
     if (!pass && turn == null) return row;
