@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
 import 'desk/desk_button.dart';
@@ -1082,6 +1083,8 @@ class SettingsSwitch extends StatelessWidget {
               child: OverflowBox(
                 maxWidth: 14,
                 maxHeight: 14,
+                // Filling the track would centre the knob whichever way it is set.
+                fit: OverflowBoxFit.deferToChild,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                       shape: BoxShape.circle,
