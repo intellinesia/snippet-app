@@ -100,8 +100,9 @@ class ShellShortcutsHandler {
       if (action != null) {
         final focus = FocusManager.instance.primaryFocus?.context;
         if (focus?.findAncestorWidgetOfExactType<EditableText>() != null ||
-            focus?.findAncestorWidgetOfExactType<TerminalView>() != null)
+            focus?.findAncestorWidgetOfExactType<TerminalView>() != null) {
           return false;
+        }
         action();
         return true;
       }
