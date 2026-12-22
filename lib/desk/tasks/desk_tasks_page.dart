@@ -446,6 +446,16 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           appMenuHeading<Object>('Sort by'),
           for (final s in TaskSort.values)
             appMenuItem<Object>(value: s, label: s.label, selected: s == _sort),
+          appMenuHeading<Object>('Filter by status'),
+          // The tabs cover the rest; these are the ones that are stuck.
+          for (final s in const [TaskStatus.blocked, TaskStatus.failed])
+            appMenuItem<Object>(
+                value: _filter.copyWith(
+                    statuses: _filter.statuses.contains(s)
+                        ? ({..._filter.statuses}..remove(s))
+                        : {..._filter.statuses, s}),
+                label: s.label,
+                selected: _filter.statuses.contains(s)),
           if (agents.isNotEmpty) appMenuHeading<Object>('Filter by agent'),
           for (final a in agents)
             appMenuItem<Object>(

@@ -160,7 +160,7 @@ void main() {
         final tm = ThemeManager.instance..resetForTest();
         await tm.setName(name);
         final p = currentTheme;
-        final menu = kMobile ? p.surface2 : PaneRow.tabPlate;
+        final menu = kMobile ? p.surface2 : PaneRow.menuPlate;
         for (final (fill, fillName) in [
           (p.surface3, 'surface3'),
           (menu, 'menu')
