@@ -249,6 +249,43 @@ void main() {
   });
 
   group('GitDiffSidebarPanel revalidation', () {
+    for (final (width, clean) in const [
+      (300.0, false),
+      (336.0, false),
+      (336.0, true),
+    ]) {
+      testWidgets('fits $width at 200%, clean: $clean', (t) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        try {
+          final fake = _FakeDaemonClient();
+          if (clean) fake.gitFiles.clear();
+          await t.pumpWidget(MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: Scaffold(
+                body: SizedBox(
+                  width: width,
+                  child: GitDiffSidebarPanel(
+                    client: fake,
+                    workspacePath: '/workspace',
+                    sessionId: 'sess-1',
+                    showHeader: false,
+                  ),
+                ),
+              ),
+            ),
+          ));
+          await t.pump(const Duration(milliseconds: 500));
+          await t.pump(const Duration(milliseconds: 500));
+          expect(t.takeException(), isNull);
+          if (!clean) expect(find.textContaining('Commit 1'), findsOneWidget);
+          await t.pumpWidget(const SizedBox());
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
+
     testWidgets('background refresh updates git status silently',
         (tester) async {
       final fake = _FakeDaemonClient();
