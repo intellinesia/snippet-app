@@ -464,28 +464,29 @@ class _ShellSplitViewState extends State<ShellSplitView>
                   pane: ShellPane.left,
                   onExpand: () => widget.onExpandPane(ShellPane.left));
           // One tree for both, so the chat keeps its state across widths.
-          return Stack(children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: left),
-              if (!floating) right,
-            ]),
-            if (floating)
-              Positioned(
-                top: 0,
-                right: 0,
-                bottom: 0,
-                child: DecoratedBox(
-                  key: const ValueKey('shell-floating-panel'),
-                  decoration: BoxDecoration(
-                      color: AppColors.panelFill,
-                      boxShadow: showRight ? Desk.readerShadow : const []),
-                  child: EscapeCloses(
-                      active: !kMobile && showRight,
-                      onClose: _closeRight,
-                      child: right),
+          return EscapeCloses(
+            active: () => !kMobile && floating && showRight,
+            onClose: _closeRight,
+            child: Stack(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: left),
+                if (!floating) right,
+              ]),
+              if (floating)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    key: const ValueKey('shell-floating-panel'),
+                    decoration: BoxDecoration(
+                        color: AppColors.panelFill,
+                        boxShadow: showRight ? Desk.readerShadow : const []),
+                    child: right,
+                  ),
                 ),
-              ),
-          ]);
+            ]),
+          );
         }),
       ),
     ]);

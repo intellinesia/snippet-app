@@ -701,17 +701,18 @@ class _DesktopShellState extends State<DesktopShell>
 
   bool _handleGlobalShortcuts(KeyEvent event) {
     final settings = _settings;
+    if (event is KeyDownEvent) EscapeCloses.taken = false;
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
         (ModalRoute.of(context)?.isCurrent ?? true)) {
       if (_listOver) {
-        EscapeCloses.used(event);
+        EscapeCloses.taken = true;
         _closeListOver();
         return true;
       }
       // With focus inside, a field or the page takes Escape first.
       if (settings != null && !_settingsKeys.hasFocus) {
-        EscapeCloses.used(event);
+        EscapeCloses.taken = true;
         settings.escape();
         return true;
       }

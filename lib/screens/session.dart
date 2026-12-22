@@ -1725,6 +1725,9 @@ class _SessionScreenState extends State<SessionScreen>
   bool get _glassHeader => kMobile && !widget.readOnly;
   double _composerH = 0;
 
+  /// The session panel is showing as a floating card.
+  bool _railFloats = false;
+
   // The fade sits over rows; only the solid ground below it reserves space.
   double get _composerSolidH => math.max(0.0, _composerH - _composerFade);
 
@@ -2329,7 +2332,10 @@ class _SessionScreenState extends State<SessionScreen>
       onOpenFile: widget.onOpenFileTab,
       onOpenTools: widget.onOpenToolBatch,
       workspace: _state?.workspace,
-      child: scaffold,
+      child: EscapeCloses(
+          active: () => _railFloats,
+          onClose: () => sessionRailFloating.value = false,
+          child: scaffold),
     );
     return kMacOS
         ? DropTarget(

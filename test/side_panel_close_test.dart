@@ -8,11 +8,14 @@ import 'package:snippet/desk/escape_closes.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/artifact_grid.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
+import 'package:snippet/screens/session_rail.dart' show SessionRail;
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_split_view.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 import 'package:xterm/xterm.dart';
+
+import 'support/agent_shell_harness.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('http://127.0.0.1:1', 'test');
@@ -68,10 +71,11 @@ Widget _split(List<ShellTab> right, void Function(ShellTab) onDismiss,
       ),
     );
 
-void _desktop(String name, Future<void> Function(WidgetTester t) body) =>
+void _desktop(String name, Future<void> Function(WidgetTester t) body,
+        {TargetPlatform platform = TargetPlatform.macOS}) =>
     testWidgets(name, (t) async {
       SharedPreferences.setMockInitialValues({});
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      debugDefaultTargetPlatformOverride = platform;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       try {
@@ -136,7 +140,7 @@ void main() {
         [_tab('Changes'), _tab('Files')], (t) => closed.add(t.title),
         chat: Builder(builder: (c) {
           page = c;
-          return TextField(focusNode: chat);
+          return Scaffold(body: TextField(focusNode: chat));
         })));
     await t.pumpAndSettle();
     chat.requestFocus();
@@ -149,19 +153,69 @@ void main() {
     expect(closed, isEmpty);
 
     // The shell used this press to close something else.
-    bool take(KeyEvent e) {
-      EscapeCloses.used(e);
-      return true;
-    }
-
-    HardwareKeyboard.instance.addHandler(take);
+    EscapeCloses.taken = true;
     await escape(t);
-    HardwareKeyboard.instance.removeHandler(take);
     expect(closed, isEmpty);
+    EscapeCloses.taken = false;
 
     await escape(t);
     expect(closed, ['Changes', 'Files']);
-  });
+  }, platform: TargetPlatform.linux);
+
+  // The real editor: a text field takes Escape before the panel hears of it.
+  for (final (platform, kind) in [
+    for (final p in [TargetPlatform.linux, TargetPlatform.macOS])
+      for (final k in ['agent', 'session']) (p, k)
+  ]) {
+    testWidgets(
+        'Escape in the composer closes a floating $kind panel, $platform',
+        (t) async {
+      final daemon = (await t.runAsync(() => FakeDaemon.start(
+          extra: (path) => path == '/sessions'
+              ? [
+                  {
+                    'id': 'w/s1',
+                    'folder': '/w',
+                    'conversation': 's1',
+                    'title': 'Fix the export',
+                    'status': 'idle',
+                    'last_active':
+                        DateTime.now().millisecondsSinceEpoch ~/ 1000
+                  }
+                ]
+              : null)))!;
+      addTearDown(() => daemon.server.close(force: true));
+      await mountShell(t, daemon);
+      debugDefaultTargetPlatformOverride = platform;
+
+      final agent = kind == 'agent';
+      await t.tap(agent
+          ? find.byKey(const ValueKey('desk-face-agent:snippet'))
+          : find.text('Fix the export').first);
+      await settle(t);
+      t.view.physicalSize = Size(agent ? 780 : 710, 900);
+      await settle(t);
+      final panel = agent
+          ? find.byKey(const ValueKey('shell-floating-panel'))
+          : find.byType(SessionRail);
+      bool shown() => panel.evaluate().isNotEmpty && t.getSize(panel).width > 0;
+      if (!shown()) {
+        await t.tap(find.byKey(const ValueKey('reader-side-panel')));
+        await settle(t);
+      }
+      expect(shown(), isTrue);
+
+      final editor =
+          t.widget<EditableText>(find.byType(EditableText).last).focusNode;
+      editor.requestFocus();
+      await settle(t, 2);
+      expect(editor.hasPrimaryFocus, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(shown(), isFalse);
+      await closeShell(t);
+    });
+  }
 
   _desktop('a terminal in a floating panel keeps Escape', (t) async {
     t.view.physicalSize = const Size(780, 900);

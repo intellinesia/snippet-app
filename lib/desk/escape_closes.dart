@@ -3,21 +3,25 @@ import 'package:flutter/widgets.dart';
 
 /// Closes a floating panel on Escape wherever focus is. Whatever has focus
 /// goes first, so an open menu or preview closes before the panel does.
+///
+/// [child] holds the panel and what it floats over. The press is caught on its
+/// way up from there because a text field would keep it; the late handler
+/// covers focus anywhere else.
 class EscapeCloses extends StatefulWidget {
   const EscapeCloses(
       {super.key,
-      this.active = true,
+      required this.active,
       required this.onClose,
       required this.child});
-  final bool active;
+
+  /// Asked at the press: is a floating panel showing?
+  final ValueGetter<bool> active;
   final VoidCallback onClose;
   final Widget child;
 
-  static KeyEvent? _used;
-
-  /// Global key handlers run before this and cannot stop it, so they say when
-  /// a press was theirs.
-  static void used(KeyEvent event) => _used = event;
+  /// Set by global key handlers, which run first and cannot stop a press, when
+  /// they used this one.
+  static bool taken = false;
 
   @override
   State<EscapeCloses> createState() => _EscapeClosesState();
@@ -37,11 +41,17 @@ class _EscapeClosesState extends State<EscapeCloses> {
   }
 
   KeyEventResult _onKey(KeyEvent event) {
-    if (!widget.active ||
-        event is! KeyDownEvent ||
+    if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape ||
-        identical(event, EscapeCloses._used) ||
+        EscapeCloses.taken ||
+        !widget.active() ||
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    // A text field's own menu closes first.
+    final field = primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (field?.selectionOverlay?.toolbarIsVisible ?? false) {
       return KeyEventResult.ignored;
     }
     widget.onClose();
@@ -49,5 +59,10 @@ class _EscapeClosesState extends State<EscapeCloses> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) => _onKey(event),
+      child: widget.child);
 }
