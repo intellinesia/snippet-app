@@ -152,6 +152,20 @@ void main() {
     expect(find.text('Inner'), findsNothing);
     expect(closed, isEmpty);
 
+    // The text field's own menu.
+    final field = t.state<EditableTextState>(find.byType(EditableText));
+    await t.enterText(find.byType(EditableText), 'text');
+    field.userUpdateTextEditingValue(
+        field.textEditingValue.copyWith(
+            selection: const TextSelection(baseOffset: 0, extentOffset: 4)),
+        SelectionChangedCause.longPress);
+    await t.pump();
+    expect(field.showToolbar(), isTrue);
+    await t.pumpAndSettle();
+    await escape(t);
+    expect(field.selectionOverlay?.toolbarIsVisible ?? false, isFalse);
+    expect(closed, isEmpty);
+
     // The shell used this press to close something else.
     EscapeCloses.taken = true;
     await escape(t);

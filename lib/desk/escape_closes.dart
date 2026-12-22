@@ -51,6 +51,7 @@ class _EscapeClosesState extends State<EscapeCloses> {
     // A text field's own menu closes first.
     final field = primaryFocus?.context
         ?.findAncestorStateOfType<EditableTextState>();
+    // ignore: invalid_use_of_visible_for_testing_member
     if (field?.selectionOverlay?.toolbarIsVisible ?? false) {
       return KeyEventResult.ignored;
     }
