@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/desktop_rich_cards.dart';
+import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/desk/reader/reader_post.dart';
@@ -11,6 +12,8 @@ import 'package:snippet/desk/reader/reader_search.dart';
 import 'package:snippet/desk/reader/session_report.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/tool_activity.dart';
+import 'package:snippet/transcript.dart';
 
 void _noop() {}
 
@@ -107,7 +110,26 @@ Map<String, Widget Function()> _surfaces() => {
           hash: 'abc1234', message: 'Align desktop rich cards'),
       'transcript': () =>
           const DesktopVoiceTranscriptCard(lines: ['first', 'second']),
+      'finished steps': () => _finishedSteps(),
+      'running step': () => LedgerLiveScope(
+          startedAt: null,
+          onStop: _noop,
+          child: LedgerStrip(rows: const [], steps: [
+            ToolStep(
+                tool: 'bash',
+                args: const {'command': 'cargo test'},
+                startMs: DateTime.now().millisecondsSinceEpoch)
+          ])),
     };
+
+Widget _finishedSteps() {
+  final step = ToolStep(
+      tool: 'bash',
+      args: const {'command': 'cargo test'},
+      result: const {'exit_code': 0});
+  return LedgerLine(
+      rows: [DenseToolRow(step)], steps: [step], open: false, onTap: _noop);
+}
 
 void main() {
   for (final MapEntry(key: name, value: build) in _surfaces().entries) {
@@ -148,4 +170,18 @@ void main() {
       expect(cut, isEmpty);
     });
   }
+
+  testWidgets('finished steps grow with the text once, not twice', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await t.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+                body: Align(
+                    alignment: Alignment.topLeft, child: _finishedSteps())))));
+    final height = t.getRect(find.textContaining('Ran')).height;
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+    expect(height, lessThan(40));
+  });
 }

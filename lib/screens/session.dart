@@ -5,12 +5,12 @@ import '../quiet.dart'
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu;
 import 'artifacts_screen.dart' show openArtifactsList;
-import '../chat/chat_style.dart' show PhoneBubbleWidth;
+import '../chat/chat_style.dart'
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel;
 import '../chat/state_card.dart';
 import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';
 import '../diagnostics.dart';
-import 'session_header.dart';
 import 'package:snippet/ambient/controller.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -34,6 +34,7 @@ import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
 import '../chat/anchored_scroll.dart';
+import '../chat/message_body.dart' show ChatMessageWithAttachments;
 import '../chat/message_enter.dart';
 
 import '../chat/chat_card.dart';
@@ -52,6 +53,8 @@ import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_post.dart';
+import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
@@ -76,6 +79,7 @@ import '../settings_form.dart';
 import 'session_actions_page.dart';
 import '../share_inbound.dart';
 import '../session_seen.dart';
+import '../message_reactions.dart' show MessageBubbleInteractive;
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';
@@ -98,7 +102,6 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
-import 'agent_transcript_head.dart';
 import 'agent_messaging.dart';
 import 'package:xterm/xterm.dart';
 import 'files.dart';
@@ -578,11 +581,30 @@ class _SessionScreenState extends State<SessionScreen>
 
   /// The faint bubble for a message not yet echoed. Its text flies in from the
   /// input at the moment of sending; the echoed bubble then replaces it.
-  Widget _pendingBubble(String text) {
-    final bubble = Bubble(
-        mine: true, text: text, selectable: false, client: widget.client);
-    return kMobile ? SendFlightTarget(child: bubble) : bubble;
-  }
+  Widget _pendingBubble(String text) => kMobile
+      ? SendFlightTarget(
+          child: Bubble(
+              mine: true, text: text, selectable: false, client: widget.client))
+      : _deskMessage(text: text, mine: true, note: 'Sending');
+
+  /// The agent already spoke this turn, so a live answer needs no name.
+  bool _replyNamed = false;
+
+  final Map<String, GlobalKey> _postKeys = {};
+
+  /// Find in the Lead chat.
+  late final ReaderSearch _search = ReaderSearch(
+    rows: () => [
+      for (final item in _view.items)
+        if (item is UserTurnItem)
+          (item.key, searchText(item.text))
+        else if (item is AgentReplyItem && !item.quiet)
+          (item.key, searchText(item.text)),
+    ],
+    onShow: _showPost,
+  )..addListener(() {
+      if (mounted) setState(() => _transcriptDirty = true);
+    });
 
   void _trackPending(String msg, String nonce) {
     SendFlight.arm(_inputFieldKey);
@@ -1072,7 +1094,10 @@ class _SessionScreenState extends State<SessionScreen>
       final a = agents.where((x) => x.id == id).firstOrNull;
       if (a != null) {
         _knownAgentNames[id] = a.displayName;
-        setState(() => _meAgentName = a.displayName);
+        setState(() {
+          _meAgentName = a.displayName;
+          _transcriptDirty = true;
+        });
       }
     }).catchError((_) {});
   }
@@ -1605,6 +1630,7 @@ class _SessionScreenState extends State<SessionScreen>
     DraftSink.unregister(this);
     _closed = true;
     Diag.crumb('session close ${widget.sessionId}');
+    if (_isLead && !kMobile) _search.dispose();
     _viewFeed.dispose();
     _tray.dispose();
     _agentEventsSub?.cancel();
@@ -1919,22 +1945,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                                               Text('What are we making?', style: sans(kMobile ? 22 : 26, spacing: -0.4, color: AppColors.fg1)),
                                                                             ]),
                                                                       ),
-                                                                    // Desktop: Lead's identity tops its history, like an agent thread.
-                                                                    if (_isLead &&
-                                                                        !kMobile &&
-                                                                        _transcriptStart ==
-                                                                            0 &&
-                                                                        items
-                                                                            .isNotEmpty)
-                                                                      const AgentTranscriptHead(
-                                                                          key: ValueKey(
-                                                                              'mc-head'),
-                                                                          agentId:
-                                                                              'lead',
-                                                                          name:
-                                                                              'Lead',
-                                                                          purpose:
-                                                                              'Coordinates your agents and sessions'),
                                                                     if (_transcriptStart >
                                                                             0 &&
                                                                         items
@@ -1963,13 +1973,19 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           key: ValueKey(
                                                                               'pending-$pi-${_pending[pi].hashCode}'),
                                                                           opacity:
-                                                                              0.5,
+                                                                              kMobile ? 0.5 : 1,
                                                                           child: Padding(
                                                                               padding: EdgeInsets.only(bottom: S.s12),
                                                                               child: _pendingBubble(_pending[pi]))),
                                                                     _LiveStreamRow(
                                                                       key: const ValueKey(
                                                                           'live-stream-row'),
+                                                                      message: kMobile
+                                                                          ? null
+                                                                          : (text) => _deskMessage(
+                                                                              text: text,
+                                                                              mine: false,
+                                                                              named: _replyNamed),
                                                                       frame:
                                                                           _liveFrame,
                                                                       agentId: _me
@@ -2052,7 +2068,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                               ? _mobileHeaderTopPad(s)
                                                                               : (_deskHeader ? _deskHeaderHeight + S.s12 : S.s16),
                                                                           kMobile ? M.gutter : 24,
-                                                                          _glassHeader ? _composerSolidH + (_view.dock != null ? 48 : 0) : (kMobile ? S.s24 : 14)),
+                                                                          _glassHeader ? _composerSolidH + (_view.dock != null ? 48 : 0) : (kMobile ? S.s24 : 9)),
                                                                       itemCount:
                                                                           timeline
                                                                               .length,
@@ -2228,20 +2244,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           s)) ??
                                                               _mobileHeader(s),
                                                         ),
-                                                      ),
-                                                    if (_deskHeader)
-                                                      Positioned(
-                                                        top: 0,
-                                                        left: 0,
-                                                        right: 0,
-                                                        child: SessionBarPublisher(
-                                                            sessionId: widget
-                                                                .sessionId,
-                                                            child: _deskHeaderBar(
-                                                                s, running,
-                                                                rail: _railVisible(
-                                                                    column
-                                                                        .maxWidth))),
                                                       ),
                                                   ]),
                                             ),

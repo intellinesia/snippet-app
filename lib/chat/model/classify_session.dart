@@ -228,7 +228,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         }
         final visibleText = stripHarnessEnvelopes(text);
         if (visibleText.isEmpty) break;
-        final when = ctx.phone ? eventTime(e) : null;
+        final when = eventTime(e);
         if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
           lastDay = when;
           add(DayItem('$key-day', idx, when));

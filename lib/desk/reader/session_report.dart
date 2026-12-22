@@ -97,7 +97,7 @@ class SessionReaderHeader extends StatelessWidget {
             ...extra,
             if (onOpenSession != null)
               ReaderTextButton('Open session',
-                  icon: 'external-link', primary: true, onTap: onOpenSession!),
+                  icon: 'open-out', primary: true, onTap: onOpenSession!),
             if (onOpenReport != null)
               ReaderTextButton('Open report',
                   icon: 'file-text', onTap: onOpenReport!),
