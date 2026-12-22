@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
+import '../inline_flow.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../settings_table.dart';
@@ -28,6 +29,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   bool? _keySet;
   Object? _error;
   bool _busy = false;
+  bool _removing = false;
   final _keyField = TextEditingController();
 
   @override
@@ -87,6 +89,32 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     await _save(key.trim(), 'Key saved');
   }
 
+  static const _removeTitle = 'Remove the web search key?';
+  static const _removeBody =
+      'New sessions lose web search until you paste a key again.';
+
+  Future<void> _removeKey() async {
+    if (!kMobile) {
+      setState(() => _removing = true);
+      return;
+    }
+    final ok = await confirmAction(context,
+        title: _removeTitle, body: _removeBody, confirmLabel: 'Remove');
+    if (ok && mounted) await _save('', 'Key removed');
+  }
+
+  Widget _removeStrip() => InlineConfirmStrip(
+        title: _removeTitle,
+        body: _removeBody,
+        onCancel: () {
+          if (mounted) setState(() => _removing = false);
+        },
+        onConfirm: () {
+          setState(() => _removing = false);
+          _save('', 'Key removed');
+        },
+      );
+
   Widget _desktopKey() {
     final empty = _keyField.text.trim().isEmpty;
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -131,7 +159,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
               subtitle: 'Turns web search off for new sessions',
               danger: true,
               chevron: false,
-              onTap: _busy ? null : () => _save('', 'Key removed'),
+              onTap: _busy ? null : _removeKey,
             ),
         ]),
         Padding(
@@ -163,12 +191,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             sub: 'From dashboard.exa.ai',
             trailing: _desktopKey(),
           ),
-          if (keySet)
+          if (keySet && _removing)
+            _removeStrip()
+          else if (keySet)
             SettingsRow(
               label: 'Remove key',
               sub: 'Turns web search off for new sessions',
-              trailing: SettingsPill('Remove',
-                  onTap: _busy ? null : () => _save('', 'Key removed')),
+              trailing:
+                  SettingsPill('Remove', onTap: _busy ? null : _removeKey),
             ),
         ],
       ),
