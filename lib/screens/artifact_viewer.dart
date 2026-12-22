@@ -2005,6 +2005,14 @@ class SessionDeliverables extends StatefulWidget {
   final void Function(String path, String name)? onOpenFileTab;
   final VoidCallback? onClose;
 
+  static final _asked = ValueNotifier<(String, String)?>(null);
+
+  /// Shows one artifact in this session's panel if it is already open.
+  static void show(String session, String id) {
+    _asked.value = null;
+    _asked.value = (session, id);
+  }
+
   @override
   State<SessionDeliverables> createState() => _SessionDeliverablesState();
 }
@@ -2070,14 +2078,41 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
   @override
   void initState() {
     super.initState();
+    SessionDeliverables._asked.addListener(_onAsked);
     unawaited(_load());
     _poll = ActivityPoll(
         const Duration(seconds: 5), (_) => unawaited(_load(quiet: true)));
   }
 
+  void _onAsked() {
+    final asked = SessionDeliverables._asked.value;
+    if (asked == null || asked.$1 != widget.session) return;
+    setState(() => _selected = asked.$2);
+    unawaited(_load(quiet: true));
+  }
+
+  /// Too narrow for the list and the document: the document has the panel,
+  /// with a way back to the list.
+  Widget _alone(ArtifactInfo a) => ArtifactViewer(
+        key: ValueKey('deliverable-${a.id}'),
+        client: widget.client,
+        session: widget.session,
+        id: a.id,
+        pane: ArtifactPane(
+          leading: [
+            ReaderIconButton('arrow-left',
+                tooltip: 'All artifacts',
+                onTap: () => setState(() => _selected = null)),
+          ],
+          source: a.title,
+          actions: const [],
+        ),
+      );
+
   @override
   void dispose() {
     _poll?.cancel();
+    SessionDeliverables._asked.removeListener(_onAsked);
     super.dispose();
   }
 
@@ -2124,7 +2159,13 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
         _error == null &&
         artifacts != null &&
         (artifacts.isNotEmpty || files.isNotEmpty);
-    return _wrap(context, artifacts, files, splitAt640: splitAt640);
+    if (kMobile) return _wrap(context, artifacts, files);
+    return LayoutBuilder(builder: (context, box) {
+      final open = artifacts?.where((a) => a.id == _selected).firstOrNull;
+      return box.maxWidth < 640 && open != null
+          ? _alone(open)
+          : _wrap(context, artifacts, files, splitAt640: splitAt640);
+    });
   }
 
   Widget _wrap(BuildContext context, List<ArtifactInfo>? artifacts,
@@ -2218,6 +2259,8 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
                                           artifacts: artifacts,
                                           files: files,
                                           onOpenFileTab: widget.onOpenFileTab,
+                                          onSelect: (a) => setState(
+                                              () => _selected = a.id),
                                           showHeader:
                                               ShellPanelRoot.inPanel(context) &&
                                                   !tabRoot,

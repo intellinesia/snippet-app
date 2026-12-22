@@ -3,10 +3,14 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../desk/reader/reader_header.dart';
+import '../platform.dart';
 import '../desk_tokens.dart';
 import '../memory_budget.dart' show scheduleMemoryRelief;
 import '../theme.dart';
+import '../widgets.dart' show SidePaneHead;
 import 'shell_models.dart';
 import 'shell_nav.dart' show kPaneSplitHandleWidth;
 import 'shell_pane_view.dart';
@@ -337,6 +341,28 @@ class _ShellSplitViewState extends State<ShellSplitView>
       ]);
     }
 
+    // A panel alone in the side pane has no strip, so it gets a header.
+    final alone = !kMobile &&
+        p == ShellPane.right &&
+        list.length + readouts.length == 1 &&
+        shownReadout != _filesTab;
+    final head = !alone
+        ? ''
+        : (shownReadout?.label ?? shownTab?.readout?.label ?? shownTab!.title);
+    void dismiss() => shownTab != null
+        ? widget.onDismissTab(p, shownTab)
+        : widget.onCloseReadout(shownReadout!);
+    if (!kMobile && p == ShellPane.right) {
+      content = CallbackShortcuts(
+        bindings: {
+          // A terminal needs Escape for itself.
+          if (alone && !(shownTab?.isTerminal ?? false))
+            const SingleActivator(LogicalKeyboardKey.escape): dismiss,
+        },
+        child: SidePaneHead(title: head, child: content),
+      );
+    }
+
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => widget.onFocusPane?.call(p),
@@ -365,6 +391,10 @@ class _ShellSplitViewState extends State<ShellSplitView>
                 onDragStarted: () => setState(() => _dragActive = true),
                 onDragEnd: _endDrag,
               ),
+            if (alone)
+              ReaderHeader(title: head, actions: [
+                ReaderIconButton('x', tooltip: 'Close', onTap: dismiss),
+              ]),
             Expanded(child: content),
           ],
         ),

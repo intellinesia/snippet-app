@@ -1,0 +1,161 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/api.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/screens/artifact_grid.dart';
+import 'package:snippet/screens/artifact_viewer.dart';
+import 'package:snippet/screens/shell_models.dart';
+import 'package:snippet/screens/shell_split_view.dart';
+import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart';
+
+class _Client extends DaemonClient {
+  _Client() : super('http://127.0.0.1:1', 'test');
+  @override
+  Future<List<ArtifactInfo>> artifacts(String session) async => [
+        for (final id in ['a1', 'a2'])
+          ArtifactInfo(
+              id: id,
+              title: 'Report $id',
+              kind: 'markdown',
+              caption: '',
+              versions: const [
+                ArtifactVersion(
+                    n: 1, createdAt: 1766390000, entry: 'i.md', source: '', url: '/i.md')
+              ])
+      ];
+  @override
+  Future<String> artifactText(String path) async => 'The report body.';
+}
+
+ShellTab _tab(String id) => ShellTab.session(
+    client: _Client(), instanceUrl: '', sessionId: id, title: id);
+
+Widget _split(List<ShellTab> right, void Function(ShellTab) onDismiss,
+        {Widget? body, double pane = 340}) =>
+    MaterialApp(
+      theme: buildAppTheme(),
+      home: Material(
+        child: ShellSplitView(
+          paneWidth: pane,
+          leftCollapsed: false,
+          rightCollapsed: false,
+          leftTabs: [_tab('chat')],
+          rightTabs: right,
+          readouts: const [],
+          activeKey: {if (right.isNotEmpty) ShellPane.right: right.first.key},
+          focusedPane: ShellPane.right,
+          statusForTab: (_) => null,
+          canCloseTab: (_) => true,
+          tabBodyBuilder: (t, _, __) =>
+              t.title == 'chat' ? const SizedBox() : body ?? const SizedBox(),
+          readoutBodyBuilder: (_) => const SizedBox(),
+          fallbackBuilder: (_) => const SizedBox(),
+          onPaneResize: (_) {},
+          onExpandPane: (_) {},
+          onMoveTab: (_, __) {},
+          onMoveReadout: (_, __) {},
+          onActivateTab: (_, __) {},
+          onActivateReadout: (_, __) {},
+          onDismissTab: (_, t) => onDismiss(t),
+          onCloseReadout: (_) {},
+        ),
+      ),
+    );
+
+void _desktop(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) async {
+      SharedPreferences.setMockInitialValues({});
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      try {
+        await body(t);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 6));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+final _close = find.bySemanticsLabel('Close');
+
+void main() {
+  _desktop('a panel alone in the side pane can be closed at every width',
+      (t) async {
+    final closed = <String>[];
+    for (final (window, pane) in [(1440.0, 340.0), (1440.0, 900.0), (820.0, 340.0)]) {
+      t.view.physicalSize = Size(window, 900);
+      await t.pumpWidget(_split([_tab('Changes')], (t) => closed.add(t.title),
+          body: const DeskTabHeader(title: 'Changes', subtitle: '3 files'),
+          pane: pane));
+      await t.pumpAndSettle();
+      expect(find.text('Changes'), findsOneWidget);
+      expect(find.text('3 files'), findsOneWidget);
+      await t.tap(_close);
+      await t.pumpWidget(const SizedBox());
+    }
+    expect(closed, ['Changes', 'Changes', 'Changes']);
+  });
+
+  _desktop('Escape closes the panel only when focus is inside it', (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    var closed = 0;
+    final inside = FocusNode();
+    addTearDown(inside.dispose);
+    await t.pumpWidget(_split([_tab('Changes')], (_) => closed++,
+        body: Focus(focusNode: inside, child: const SizedBox.expand())));
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(closed, 0);
+    inside.requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(closed, 1);
+  });
+
+  _desktop('a chosen artifact shows at every width', (t) async {
+    Widget panel(double width) => MaterialApp(
+        theme: buildAppTheme(),
+        home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+                width: width,
+                child: SessionDeliverables(
+                    client: _Client(),
+                    session: 's',
+                    files: const [],
+                    initialSelectedId: 'a1'))));
+    t.view.physicalSize = const Size(1440, 900);
+    Future<void> load() async {
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    String shown() => t.widget<ArtifactViewer>(find.byType(ArtifactViewer)).id;
+
+    await t.pumpWidget(panel(340));
+    await load();
+    expect(shown(), 'a1');
+    expect(find.byType(ArtifactGrid), findsNothing);
+    // Asking for another one while the panel is open.
+    SessionDeliverables.show('s', 'a2');
+    await load();
+    expect(shown(), 'a2');
+    await t.tap(find.bySemanticsLabel('All artifacts'));
+    await load();
+    expect(find.byType(ArtifactViewer), findsNothing);
+    await t.tap(find.text('Report a1'));
+    await load();
+    expect(shown(), 'a1');
+
+    await t.pumpWidget(panel(900));
+    await load();
+    expect(shown(), 'a1');
+    expect(find.byType(ArtifactGrid), findsOneWidget);
+  });
+}

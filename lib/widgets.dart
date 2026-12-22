@@ -3078,6 +3078,22 @@ class ShellPanelRoot extends InheritedWidget {
   bool updateShouldNotify(ShellPanelRoot old) => false;
 }
 
+/// Set by a side pane that already draws the page's name and close button.
+class SidePaneHead extends InheritedWidget {
+  const SidePaneHead({super.key, required this.title, required super.child});
+  final String title;
+
+  static bool names(BuildContext context, String title) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SidePaneHead>()
+          ?.title
+          .toLowerCase() ==
+      title.trim().toLowerCase();
+
+  @override
+  bool updateShouldNotify(SidePaneHead old) => old.title != title;
+}
+
 /// The page head at the root of a desktop tab: start-aligned title, optional
 /// meta line and actions on the right, matching the rail tab pages (Wakes).
 class DeskTabHeader extends StatelessWidget {
@@ -3095,6 +3111,10 @@ class DeskTabHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final sub = subtitle?.trim() ?? '';
+    final title = SidePaneHead.names(context, this.title) ? '' : this.title;
+    if (title.isEmpty && sub.isEmpty && actions.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 16, 8),
       child: Row(

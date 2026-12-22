@@ -409,6 +409,9 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
               ));
       return;
     }
+    if (initialArtifactId != null) {
+      SessionDeliverables.show(widget.sessionId, initialArtifactId);
+    }
     presentScreen(context,
         style: PanelStyle.dialog,
         maxWidth: 1120,
