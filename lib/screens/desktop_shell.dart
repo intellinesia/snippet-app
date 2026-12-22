@@ -24,6 +24,7 @@ import '../desk/desk_layout.dart';
 import '../desk/desk_list_model.dart' show DeskFilter;
 import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
+import '../desk/terminal/desk_terminals_page.dart';
 import '../device_events.dart';
 import '../mochi.dart' show sessionAgents;
 import '../models.dart';

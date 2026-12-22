@@ -1,5 +1,7 @@
 part of 'desktop_shell.dart';
 
+const _terminalPageId = 'terminals';
+
 extension _DesktopShellPanesExt on _DesktopShellState {
   SessionInfo? _draftSource(String? folder) {
     if (folder == null || folder.isEmpty) return null;
@@ -452,7 +454,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     if (t == null) return '';
     if (t.isBoard) return 'tasks';
     if (t.isPrs) return 'prs';
-    if (t.isTerminal && t.termSessionKey == null) return 'terminal';
+    if (t.readout?.request?.id == _terminalPageId) return 'terminal';
     return switch (t.readout?.request?.purpose) {
       ShellPanelPurpose.artifacts => 'artifacts',
       ShellPanelPurpose.wakes => 'wakes',
@@ -463,22 +465,41 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _openArtifactsPage() =>
       openArtifactsList(_panelScopeKey.currentContext ?? context);
 
-  /// Rail Terminal: straight to a new shell, or a pick when some are running.
-  Future<void> _openTerminalTool(BuildContext anchor) async {
-    final shells = _shells.shells;
-    if (shells.isEmpty) {
-      _newGlobalShell();
-      return;
-    }
-    final pick = await showAppMenu<String>(anchor, anchor: anchor, items: [
-      for (final s in shells)
-        appMenuItem(value: s.id, icon: 'terminal', label: s.title),
-      const PopupMenuDivider(height: 9),
-      appMenuItem(value: '', icon: 'plus', label: 'New terminal'),
-    ]);
-    if (pick == null || !mounted) return;
-    pick.isEmpty ? _newGlobalShell() : _focusGlobalShell(pick);
+  /// Rail Terminal: its page, in a tab of its own so no session gives way.
+  void _openTerminalTool(BuildContext _) {
+    final client = _client;
+    final url = _active?.url;
+    if (client == null || url == null) return;
+    final tab = _ShellTab.readoutTab(
+        client: client,
+        instanceUrl: url,
+        tab: _RightTab.request(ShellPanelRequest(
+          purpose: ShellPanelPurpose.generic,
+          id: _terminalPageId,
+          client: client,
+          title: 'Terminal',
+          builder: (_, __) => DeskTerminalsPage(
+            client: client,
+            shells: _shells,
+            sessions: _terminalSessions,
+            onPicked: _closeListOver,
+          ),
+        )));
+    final existing = _tabs.indexWhere((t) => t.key == tab.key);
+    _inNewTab(() => _openMainTab(existing >= 0 ? null : tab, existing));
   }
+
+  List<DeskTermSession> _terminalSessions() => [
+        for (final t in _tabs)
+          if (t.sessionId case final id?)
+            if (_termHosts[t.key] case final host?)
+              (
+                id: id,
+                title: t.title,
+                host: host,
+                mounted: _Pane.values.any((p) => _tabsIn(p).contains(t)),
+              ),
+      ];
 
   Widget _splitView() => ShellSplitView(
         key: const ValueKey('shell-split'),
