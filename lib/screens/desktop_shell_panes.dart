@@ -519,7 +519,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             client: client,
             shells: _shells,
             sessions: _terminalSessions,
-            onPicked: _closeListOver,
           ),
         )));
     final existing = _tabs.indexWhere((t) => t.key == tab.key);

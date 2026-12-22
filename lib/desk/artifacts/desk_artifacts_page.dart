@@ -19,11 +19,10 @@ import '../../screens/file_preview_parts.dart' show PreviewNotice;
 import '../../theme.dart';
 import '../../toast_avoid.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show deskNarrow;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
-import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
+import '../desk_search_field.dart';
 import '../desk_seam.dart';
 import '../reader/reader_header.dart';
 import 'artifact_model.dart';
@@ -43,7 +42,7 @@ class DeskArtifactsPage extends StatefulWidget {
 class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
   late final _previews = ArtifactPreviews(widget.client);
   final _draft = MakeDraft();
-  final _search = TextEditingController();
+  String _query = '';
   final _searchFocus = FocusNode(debugLabel: 'artifacts-search');
   final _readerKeys = FocusNode(debugLabel: 'artifacts-reader');
   final _listKeys = FocusNode(debugLabel: 'artifacts-list');
@@ -99,7 +98,6 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     });
     _poll?.cancel();
     _draft.dispose();
-    _search.dispose();
     _searchFocus.dispose();
     _readerKeys.dispose();
     _listKeys.dispose();
@@ -157,7 +155,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
   }
 
   List<ArtifactCard> get _shown =>
-      filterArtifactCards(_all ?? const [], query: _search.text, kind: _kind);
+      filterArtifactCards(_all ?? const [], query: _query, kind: _kind);
 
   List<(String, List<ArtifactCard>)> get _sections =>
       artifactSections(_shown, DateTime.now());
@@ -170,8 +168,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       _searching = false;
     });
     _readerKeys.requestFocus();
-    // The tab is already open: this only closes a list over the reader.
-    if (deskNarrow(MediaQuery.sizeOf(context).width)) focusArtifacts(context);
+    DeskSeam.instance.closeListOver?.call();
   }
 
   void _goHome() => _set(() {
@@ -180,8 +177,10 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       });
 
   void _closeSearch() {
-    _search.clear();
-    _set(() => _searching = false);
+    _set(() {
+      _query = '';
+      _searching = false;
+    });
     _readerKeys.requestFocus();
   }
 
@@ -433,43 +432,13 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     );
   }
 
-  Widget _searchField() => ListenableBuilder(
-        listenable: _searchFocus,
-        builder: (context, _) => Container(
-          key: const ValueKey('artifacts-search-field'),
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.only(left: 11, right: 4),
-          decoration: BoxDecoration(
-              color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
-          foregroundDecoration: deskFocusRing(_searchFocus.hasFocus, 10),
-          child: Row(children: [
-            AppIcon('search', size: 16, color: Desk.railText),
-            const SizedBox(width: 9),
-            Expanded(
-              child: TextField(
-                controller: _search,
-                focusNode: _searchFocus,
-                onChanged: (_) => _set(() {}),
-                cursorColor: AppColors.fg1,
-                cursorWidth: 1.5,
-                style: sans(14, color: Desk.listText),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: 'Search artifacts',
-                  hintMaxLines: 1,
-                  hintStyle: sans(14, color: Desk.railText),
-                ),
-              ),
-            ),
-            if (_searching || _search.text.isNotEmpty)
-              ReaderIconButton('x',
-                  size: 28,
-                  iconSize: 14,
-                  tooltip: _searching ? 'Close search' : 'Clear',
-                  onTap: _closeSearch),
-          ]),
-        ),
+  Widget _searchField() => DeskSearchField(
+        key: const ValueKey('artifacts-search-field'),
+        hint: 'Search artifacts',
+        text: _query,
+        focusNode: _searchFocus,
+        onChanged: (q) => _set(() => _query = q),
+        onClose: _searching ? _closeSearch : null,
       );
 
   /// What stands in for the items when there are none to show.
@@ -543,7 +512,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
 
   Widget _galleryHeader() {
     int count(String? kind) =>
-        filterArtifactCards(_all ?? const [], query: _search.text, kind: kind)
+        filterArtifactCards(_all ?? const [], query: _query, kind: kind)
             .length;
     return ReaderHeader(
       // Tabs carry their own padding, so the band takes its tighter inset.
@@ -558,7 +527,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
               for (final (kind, label) in artifactKinds)
                 if (kind == null ||
                     _kind == kind ||
-                    _search.text.trim().isEmpty ||
+                    _query.trim().isEmpty ||
                     count(kind) > 0)
                   _KindTab(
                     key: ValueKey('artifacts-kind-${kind ?? 'all'}'),

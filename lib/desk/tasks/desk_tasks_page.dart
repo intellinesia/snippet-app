@@ -17,12 +17,12 @@ import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_faces.dart';
-import '../desk_layout.dart' show deskNarrow;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
+import '../desk_search_field.dart';
 import '../desk_seam.dart';
 import '../desk_tip.dart';
 import '../reader/reader_header.dart';
@@ -54,7 +54,7 @@ class DeskTasksPage extends StatefulWidget {
 
 class _DeskTasksPageState extends State<DeskTasksPage> {
   late final TaskFeed _feed = TaskFeed(widget.client, onChange: _sync);
-  final _search = TextEditingController();
+  String _query = '';
   final _searchFocus = FocusNode(debugLabel: 'tasks-search');
   final _readerKeys = FocusNode(debugLabel: 'tasks-reader');
   final _listKeys = FocusNode(debugLabel: 'tasks-list');
@@ -107,7 +107,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       seam.fullWidth.value = null;
     });
     _feed.dispose();
-    _search.dispose();
     _searchFocus.dispose();
     _readerKeys.dispose();
     _listKeys.dispose();
@@ -190,7 +189,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   List<DeskTaskGroup> get _groups => deskTaskGroups([
         for (final t in _feed.tasks)
           if (_tab.matches(t.status) &&
-              taskMatches(t, _search.text) &&
+              taskMatches(t, _query) &&
               _filter.matches(t, _workspace))
             t
       ], _sort);
@@ -210,8 +209,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       _creating = false;
     });
     _readerKeys.requestFocus();
-    // The Tasks tab is already open: this only closes a list over the reader.
-    if (deskNarrow(MediaQuery.sizeOf(context).width)) openTasksInTab?.call();
+    DeskSeam.instance.closeListOver?.call();
   }
 
   void _toggleCheck(TaskItem t) => _set(() =>
@@ -402,8 +400,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
     if (typing) {
       if (k == LogicalKeyboardKey.escape) {
-        if (focus == _searchFocus) _search.clear();
-        _set(() {});
         _readerKeys.requestFocus();
         return KeyEventResult.handled;
       }
@@ -479,10 +475,12 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
                       child: Row(children: [
                         Expanded(
-                          child: _SearchField(
-                              controller: _search,
-                              focus: _searchFocus,
-                              onChanged: () => _set(() {})),
+                          child: DeskSearchField(
+                              fieldKey: const ValueKey('desk-tasks-search'),
+                              hint: 'Search tasks',
+                              text: _query,
+                              focusNode: _searchFocus,
+                              onChanged: (q) => _set(() => _query = q)),
                         ),
                         const SizedBox(width: 4),
                         DeskNew(label: 'New task', onTap: (_) => _create()),
@@ -755,54 +753,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           ),
         ),
       ]);
-}
-
-/// The list's search, typed into in place.
-class _SearchField extends StatelessWidget {
-  const _SearchField(
-      {required this.controller, required this.focus, required this.onChanged});
-  final TextEditingController controller;
-  final FocusNode focus;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: focus,
-        builder: (context, _) => Container(
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.only(left: 11, right: 4),
-          decoration: BoxDecoration(
-              color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
-          foregroundDecoration: deskFocusRing(focus.hasFocus, 10),
-          child: Row(children: [
-            AppIcon('search', size: 16, color: Desk.railText),
-            const SizedBox(width: 9),
-            Expanded(
-              child: TextField(
-                key: const ValueKey('desk-tasks-search'),
-                controller: controller,
-                focusNode: focus,
-                onChanged: (_) => onChanged(),
-                cursorColor: AppColors.fg1,
-                cursorWidth: 1.5,
-                style: sans(14, color: Desk.listText),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: 'Search tasks',
-                  hintStyle: sans(14, color: Desk.railText),
-                ),
-              ),
-            ),
-            if (controller.text.isNotEmpty)
-              ReaderIconButton('x', size: 28, iconSize: 14, tooltip: 'Clear',
-                  onTap: () {
-                controller.clear();
-                onChanged();
-              }),
-          ]),
-        ),
-      );
 }
 
 /// "Show 97 more", in line with the titles above it.

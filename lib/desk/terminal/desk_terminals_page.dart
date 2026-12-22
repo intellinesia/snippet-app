@@ -18,8 +18,8 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_list.dart' show DeskFilterChip, DeskNew;
 import '../desk_list_model.dart' show DeskItem;
-import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
+import '../desk_search_field.dart';
 import '../desk_seam.dart';
 import '../reader/reader_header.dart';
 import 'session_shell_link.dart';
@@ -56,22 +56,18 @@ class DeskTerminalsPage extends StatefulWidget {
     required this.client,
     required this.shells,
     required this.sessions,
-    this.onPicked,
   });
 
   final DaemonClient client;
   final ShellsController shells;
   final List<DeskTermSession> Function() sessions;
 
-  /// A row was picked: closes a list that lies over the reader.
-  final VoidCallback? onPicked;
-
   @override
   State<DeskTerminalsPage> createState() => _DeskTerminalsPageState();
 }
 
 class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
-  final _search = TextEditingController();
+  String _query = '';
   final _searchFocus = FocusNode(debugLabel: 'terminals-search');
   final _nodes = <String, FocusNode>{};
   final _listTick = ValueNotifier(0);
@@ -115,7 +111,6 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     });
     _link?.dispose();
     _ages.cancel();
-    _search.dispose();
     _searchFocus.dispose();
     for (final n in _nodes.values) {
       n.dispose();
@@ -186,7 +181,7 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
       ];
 
   List<DeskTermSection> get _sections =>
-      deskTermSections(_terms, filter: _filter, query: _search.text);
+      deskTermSections(_terms, filter: _filter, query: _query);
 
   List<DeskTerm> get _shown => [for (final s in _sections) ...s.terms];
 
@@ -240,21 +235,21 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
       _selected = t.key;
       _settle();
     });
-    widget.onPicked?.call();
+    DeskSeam.instance.closeListOver?.call();
   }
 
   void _create() {
     final s = widget.shells.create();
     _set(() {
       _filter = DeskTermFilter.all;
-      _search.clear();
+      _query = '';
       _selected = 'shell:${s.id}';
       // Already open: creating it said so.
       _attached = _selected;
       _link?.dispose();
       _link = null;
     });
-    widget.onPicked?.call();
+    DeskSeam.instance.closeListOver?.call();
   }
 
   Future<void> _rename(DeskTerm t) async {
@@ -380,10 +375,12 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
                   child: Row(children: [
                     Expanded(
-                      child: _Search(
-                          text: _search,
-                          focus: _searchFocus,
-                          onChanged: () => _set(() {})),
+                      child: DeskSearchField(
+                          fieldKey: const ValueKey('terminals-search'),
+                          hint: 'Search terminals',
+                          text: _query,
+                          focusNode: _searchFocus,
+                          onChanged: (q) => _set(() => _query = q)),
                     ),
                     const SizedBox(width: 4),
                     DeskNew(label: 'New terminal', onTap: (_) => _create()),
@@ -414,7 +411,7 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     // With no terminal at all the reader says so.
     if (none) return const SizedBox();
     if (sections.isEmpty) {
-      return _search.text.trim().isNotEmpty
+      return _query.trim().isNotEmpty
           ? const _Said('Nothing matches', 'Try a name or a folder.')
           : _Said('No ${_filter.label.toLowerCase()} terminals',
               'The others are under All.');
@@ -638,56 +635,6 @@ class _Said extends StatelessWidget {
                   style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
               if (action != null) ...[const SizedBox(height: 16), action!],
             ]),
-          ),
-        ),
-      );
-}
-
-/// The list's search, typed into in place.
-class _Search extends StatelessWidget {
-  const _Search(
-      {required this.text, required this.focus, required this.onChanged});
-  final TextEditingController text;
-  final FocusNode focus;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: focus,
-        builder: (context, field) => Container(
-          constraints: BoxConstraints(minHeight: scaledChrome(context, 36)),
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-              color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
-          foregroundDecoration: deskFocusRing(focus.hasFocus, 10),
-          child: Row(children: [
-            AppIcon('search', size: 16, color: Desk.railText),
-            const SizedBox(width: 9),
-            Expanded(child: field!),
-          ]),
-        ),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              text.clear();
-              onChanged();
-              focus.unfocus();
-            },
-          },
-          child: TextField(
-            key: const ValueKey('terminals-search'),
-            controller: text,
-            focusNode: focus,
-            onChanged: (_) => onChanged(),
-            style: sans(14, color: Desk.listText),
-            cursorWidth: 1.5,
-            cursorColor: Desk.listText,
-            decoration: InputDecoration(
-              isCollapsed: true,
-              border: InputBorder.none,
-              hintText: 'Search terminals',
-              hintStyle: sans(14, color: Desk.railText),
-            ),
           ),
         ),
       );
