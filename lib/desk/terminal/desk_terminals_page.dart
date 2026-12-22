@@ -574,15 +574,15 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     if (shells.unreachable) {
       return const _Said("Can't reach this machine",
           'Your terminals keep running. Trying again.',
-          top: 260);
+          top: 24);
     }
     if (!shells.ready) return const Center(child: DelayedSpinner(size: 18));
     if (_terms.isNotEmpty) {
       return const _Said('No terminal selected', 'Pick one from the list.',
-          top: 260);
+          top: 24);
     }
     return _Said('No terminals open', 'They keep running until you close them.',
-        top: 260, action: _Button('New terminal', onTap: _create));
+        top: 24, action: _Button('New terminal', onTap: _create));
   }
 }
 
