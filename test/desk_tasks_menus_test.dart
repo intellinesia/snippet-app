@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/desk_press.dart';
+import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/tasks/desk_tasks_page.dart';
 import 'package:snippet/models.dart';
@@ -22,6 +23,25 @@ class _Fake extends DaemonClient {
             'id': status,
             'title': 'A $status task',
             'status': status,
+            'created_by_kind': 'agent',
+            'created_by_id': status == 'todo' ? 'writer' : 'rev',
+            'updated_at': '2026-11-01T00:00:00Z',
+          }),
+        if (status == 'in_review')
+          TaskItem.fromJson({
+            'id': 'review',
+            'title': 'A review',
+            'status': status,
+            'checklist_summary': {'done': 1, 'total': 3},
+            'updated_at': '2026-11-01T00:00:00Z',
+          }),
+        if (status == 'backlog')
+          TaskItem.fromJson({
+            'id': 'mine',
+            'title': 'A task of my own',
+            'status': status,
+            'created_by_kind': 'human',
+            'created_by_id': 'local',
             'updated_at': '2026-11-01T00:00:00Z',
           }),
       ];
@@ -32,6 +52,8 @@ class _Fake extends DaemonClient {
     return [
       CoordinationAgent.fromJson(
           {'id': 'rev', 'display_name': 'Reviewer', 'handle': 'rev'}),
+      CoordinationAgent.fromJson(
+          {'id': 'writer', 'display_name': 'Writer', 'handle': 'writer'}),
     ];
   }
 
@@ -82,19 +104,21 @@ void main() {
     await t.tap(find.byWidgetPredicate(
         (w) => w is DeskPress && w.label == 'Filter and sort'));
     await _settle(t);
-    // The rows beneath carry status names too; the menu is drawn last.
-    Finder row(TaskStatus s) => find.text(s.label).last;
-    final done = t.getCenter(row(TaskStatus.done));
+    final reviewer = t.getCenter(find.text('Reviewer').last);
+    expect(find.text('Filter by agent'), findsOneWidget);
+    expect(find.text('local'), findsNothing);
 
-    await t.tap(row(TaskStatus.todo));
+    await t.tap(find.text('Writer').last);
     await _settle(t);
     expect(find.text('Clear filters'), findsOneWidget);
-    expect(t.getCenter(row(TaskStatus.done)), done);
+    expect(t.getCenter(find.text('Reviewer').last), reviewer);
     expect(find.text('A done task'), findsNothing);
+    expect(find.text('A todo task'), findsWidgets);
 
-    await t.tapAt(done);
+    await t.tapAt(reviewer);
     await _settle(t);
     expect(find.text('A done task'), findsWidgets);
+    expect(find.text('A todo task'), findsNothing);
     expect(find.text('Clear filters'), findsOneWidget);
 
     await t.tapAt(const Offset(1200, 850));
@@ -118,6 +142,17 @@ void main() {
     await _settle(t);
     expect(find.text('Assign to'), findsOneWidget);
     expect(find.text('Reviewer'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('a review says why Approve is off', (t) async {
+    await _open(t, _Fake());
+    await t.tap(find.text('A review').first, warnIfMissed: false);
+    await _settle(t);
+    DeskCardButton approve() => t.widget(find.byWidgetPredicate(
+        (w) => w is DeskCardButton && w.label == 'Approve'));
+    expect(approve().onTap, isNull);
+    expect(find.text('2 checklist items are still open.'), findsOneWidget);
     await _close(t);
   });
 }
