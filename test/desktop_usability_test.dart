@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -111,6 +110,55 @@ final _desk = DeskNavHost(
 
 void main() {
   group('ShellShortcutsHandler', () {
+    for (final mac in [true, false]) {
+      testWidgets('history keys respect editing focus, mac: $mac', (t) async {
+        debugDefaultTargetPlatformOverride =
+            mac ? TargetPlatform.macOS : TargetPlatform.linux;
+        final visits = <String>[];
+        final handler = ShellShortcutsHandler(
+          onCloseActiveTab: () {},
+          onNewSession: () {},
+          onActivateRelativeTab: (_) {},
+          onActivateTab: (_) {},
+          onOpenActiveFiles: () {},
+          onOpenMacGit: () {},
+          onToggleSidebar: () {},
+          onToggleRightPanel: () {},
+          onOpenCommandPalette: () {},
+          onFocusComposer: () {},
+          onStopRunningTask: () {},
+          onShowShortcuts: () {},
+          onBack: () => visits.add('back'),
+          onForward: () => visits.add('forward'),
+        );
+
+        final keys = HardwareKeyboard.instance;
+        keys.addHandler(handler.handleKeyEvent);
+        Future<void> navigate(bool cmd) async {
+          final mod =
+              cmd ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.altLeft;
+          await t.sendKeyDownEvent(mod);
+          await t.sendKeyEvent(cmd
+              ? LogicalKeyboardKey.bracketLeft
+              : LogicalKeyboardKey.arrowLeft);
+          await t.sendKeyEvent(cmd
+              ? LogicalKeyboardKey.bracketRight
+              : LogicalKeyboardKey.arrowRight);
+          await t.sendKeyUpEvent(mod);
+        }
+
+        await navigate(mac);
+        await navigate(!mac);
+        await t.pumpWidget(const MaterialApp(
+            home: Scaffold(body: TextField(autofocus: true))));
+        await t.pump();
+        await navigate(mac);
+        keys.removeHandler(handler.handleKeyEvent);
+        debugDefaultTargetPlatformOverride = null;
+        expect(visits, ['back', 'forward']);
+      });
+    }
+
     test('handles tab navigation, lifecycle, and toggles', () {
       bool showedShortcuts = false;
 
@@ -324,9 +372,7 @@ void main() {
   });
 
   group('Sidebar session list recency ordering', () {
-    testWidgets(
-        'sessions are one list, newest first',
-        (tester) async {
+    testWidgets('sessions are one list, newest first', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
         tester.view.physicalSize = const Size(1200, 900);
@@ -413,7 +459,7 @@ void main() {
         expect(posB, lessThan(posA));
         // No project group headers.
         expect(find.text('repo-alpha'), findsNothing);
-                expect(find.text('/workspace/repo-alpha'), findsNothing);
+        expect(find.text('/workspace/repo-alpha'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -432,7 +478,7 @@ void main() {
             height: 900,
             child: Sidebar(
               client: client,
-                desk: _desk,
+              desk: _desk,
               active: null,
               instances: const [],
               health: const {},

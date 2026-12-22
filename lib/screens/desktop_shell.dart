@@ -664,6 +664,8 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   late final _shortcutsHandler = ShellShortcutsHandler(
+    onBack: _navigateBack,
+    onForward: _navigateForward,
     onCloseActiveTab: _closeActiveTab,
     onNewSession: _newSessionFlow,
     onActivateRelativeTab: _activateRelativeMainTab,
@@ -681,6 +683,8 @@ class _DesktopShellState extends State<DesktopShell>
 
   /// Settings covers the session, so the session's own shortcuts do nothing.
   late final _settingsShortcuts = ShellShortcutsHandler(
+    onBack: _navigateBack,
+    onForward: _navigateForward,
     onCloseActiveTab: _leaveSettings,
     onNewSession: _newSessionFlow,
     onActivateRelativeTab: _activateRelativeMainTab,

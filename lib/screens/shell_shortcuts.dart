@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 import 'package:flutter/services.dart';
 
 import '../text_size.dart';
@@ -7,6 +9,7 @@ import '../widgets.dart';
 
 /// Centralized keyboard shortcut handler for the desktop shell.
 class ShellShortcutsHandler {
+  final VoidCallback? onBack, onForward;
   final void Function() onCloseActiveTab;
   final void Function() onNewSession;
   final void Function(int delta) onActivateRelativeTab;
@@ -22,6 +25,8 @@ class ShellShortcutsHandler {
   final void Function() onShowShortcuts;
 
   const ShellShortcutsHandler({
+    this.onBack,
+    this.onForward,
     required this.onCloseActiveTab,
     required this.onNewSession,
     required this.onActivateRelativeTab,
@@ -80,6 +85,27 @@ class ShellShortcutsHandler {
   bool handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     final key = event.logicalKey;
+
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    if (!shiftDown && !ctrlDown && metaDown == mac && altDown != mac) {
+      final back =
+          mac ? LogicalKeyboardKey.bracketLeft : LogicalKeyboardKey.arrowLeft;
+      final forward =
+          mac ? LogicalKeyboardKey.bracketRight : LogicalKeyboardKey.arrowRight;
+      final action = key == back
+          ? onBack
+          : key == forward
+              ? onForward
+              : null;
+      if (action != null) {
+        final focus = FocusManager.instance.primaryFocus?.context;
+        if (focus?.findAncestorWidgetOfExactType<EditableText>() != null ||
+            focus?.findAncestorWidgetOfExactType<TerminalView>() != null)
+          return false;
+        action();
+        return true;
+      }
+    }
 
     // 1. Alt + 1..9 (Linux/Windows tab jumping; Option+Arrow is reserved for word navigation)
     if (!cmdOrCtrl && altDown && !shiftDown) {
@@ -158,10 +184,7 @@ class ShellShortcutsHandler {
           key == LogicalKeyboardKey.tab && shiftDown ? -1 : 1);
       return true;
     }
-    if (key == LogicalKeyboardKey.pageUp &&
-        ctrlDown &&
-        !altDown &&
-        !metaDown) {
+    if (key == LogicalKeyboardKey.pageUp && ctrlDown && !altDown && !metaDown) {
       onActivateRelativeTab(-1);
       return true;
     }
@@ -278,7 +301,13 @@ void showDesktopShortcutsDialog(BuildContext context) {
       shortcutRow('↑ / ↓', 'Move through the list'),
       shortcutRow('⌘/Ctrl W', 'Close active tab'),
       shortcutRow('⌘/Ctrl 1–9 · Alt 1–9', 'Switch to tab'),
-      shortcutRow('Ctrl Tab · Alt ← / → · ⌘ ⇧ [ / ]', 'Previous / next tab'),
+      shortcutRow(
+          'Ctrl Tab · Ctrl/⌘ Alt ← / → · ⌘ ⇧ [ / ]', 'Previous / next tab'),
+      shortcutRow(
+          defaultTargetPlatform == TargetPlatform.macOS
+              ? '⌘ [ / ]'
+              : 'Alt ← / →',
+          'Back / forward'),
       shortcutRow('⌘/Ctrl K · ⌘/Ctrl P', 'Command palette'),
       shortcutRow('⌘/Ctrl L', 'Focus message input'),
       shortcutRow('⌘/Ctrl ⇧ E · ⌘/Ctrl ⇧ F', 'File explorer'),
