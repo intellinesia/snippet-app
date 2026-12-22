@@ -78,7 +78,9 @@ Future<void> _pump(WidgetTester t, Widget child, double width, double scale,
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
     home: MediaQuery(
-      data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+      data: MediaQueryData(
+          size: Size(width, height ?? 900),
+          textScaler: TextScaler.linear(scale)),
       child: Material(
         child: Align(
           alignment: Alignment.topLeft,
@@ -187,11 +189,15 @@ void main() {
     expect(t.takeException(), isNull);
     expect(tall('desk-face-group:g'), greaterThan(group));
     expect(tall('desk-face-agent:a'), greaterThan(agent));
-    final tools = [
-      for (var i = 0; i < 3; i++)
-        t.getRect(find.byKey(ValueKey('desk-tool-$i')))
-    ];
-    expect(tools[0].right, lessThanOrEqualTo(tools[1].left));
-    expect(tools[2].right, lessThanOrEqualTo(deskRailWidth(2)));
+    Rect tool(int i) => t.getRect(find.byKey(ValueKey('desk-tool-$i')));
+    for (var i = 0; i < 6; i++) {
+      expect(tool(i).center.dx, tool(0).center.dx);
+      expect(tool(i).shortestSide, greaterThanOrEqualTo(28));
+      if (i > 0) expect(tool(i).top, greaterThan(tool(i - 1).bottom));
+    }
+    await _pump(t, rail, deskRailWidth(2), 2, height: 500);
+    expect(tool(0).right, lessThan(tool(1).left));
+    expect(tool(2).top, greaterThan(tool(0).bottom));
+    expect(tool(5).bottom, lessThan(500));
   });
 }

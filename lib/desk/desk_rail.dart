@@ -102,13 +102,19 @@ class DeskRail extends StatelessWidget {
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 8),
-        child: Column(children: [
-          for (var i = 0; i < tools.length; i += 3)
-            Row(children: [
-              for (final t in tools.skip(i).take(3))
-                Expanded(
+      if (tools.isNotEmpty) ...[
+        const _StripLine(),
+        // Short windows need space for the scrolling faces as well.
+        SizedBox(
+          width: MediaQuery.sizeOf(context).height < 700 ? 76 : 36,
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 4,
+            runSpacing: 2,
+            children: [
+              for (final t in tools)
+                SizedBox.square(
+                  dimension: 36,
                   child: DeskToolButton(
                     key: ValueKey('desk-tool-${t.id}'),
                     icon: t.icon,
@@ -117,9 +123,11 @@ class DeskRail extends StatelessWidget {
                     onTap: t.onTap,
                   ),
                 ),
-            ]),
-        ]),
-      ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
     ]);
   }
 }
@@ -252,7 +260,6 @@ class DeskToolButton extends StatelessWidget {
                   borderRadius: BorderRadius.circular(9),
                 ),
                 foregroundDecoration: deskFocusRing(state.focus, 9),
-                // Three share the strip, so a big icon gives way, not spills.
                 child: Center(
                   widthFactor: 1,
                   heightFactor: 1,
