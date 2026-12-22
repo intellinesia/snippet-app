@@ -1007,19 +1007,29 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       deskAttach: kMobile
           ? null
           : DeskComposerPlusButton(
-              // Keyed so panel actions (Usage > Switch) anchor to it.
-              key: _modelChipKey,
               onPhoto: () => unawaited(_pickDesktopPhoto()),
               onFile: () => unawaited(_pickFiles()),
               onVoice: () => unawaited(_voice.toggleRecording()),
               onCanvas: () => unawaited(_newCanvasFromComposer()),
-              model: _modelLabel ?? 'Auto',
-              onModel: ownModel ? _switchModel : null,
               usage: _contextUse?.label,
               onUsage: _openUsage,
             ),
+      deskModel: kMobile || !ownModel
+          ? null
+          : (compact) => Builder(
+                // Keyed so panel actions (Usage > Switch) anchor to it.
+                key: _modelChipKey,
+                builder: (chip) => DeskModelChip(
+                  icon: _modelProvider == null
+                      ? 'cpu'
+                      : 'provider:$_modelProvider',
+                  label: _modelLabel ?? 'Auto',
+                  compact: compact,
+                  onTap: () => _switchModel(chip),
+                ),
+              ),
       onAttach: _onAttachTap,
-      // The phone tray and the desktop attach menu carry the model.
+      // The phone tray carries the model.
       trailing: kMobile && !_showsQuickActions && ownModel && !_isLead
           ? _modelChip
           : null,

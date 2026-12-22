@@ -51,6 +51,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
+import '../composer/desktop_composer.dart' show DeskModelChip;
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_post.dart';
