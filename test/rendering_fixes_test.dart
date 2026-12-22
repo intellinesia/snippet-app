@@ -47,7 +47,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
-  testWidgets('forwarded messages use one compact contained quote',
+  testWidgets('forwarded messages close to one line',
       (tester) async {
     final event = CoordinationEvent.fromJson({
       'event_id': 'ev-forward',
@@ -82,7 +82,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(find.text('Forwarded from you in a group'), findsOneWidget);
+    expect(find.textContaining('did we work on a general way'), findsOneWidget);
     expect(find.text('Draft message'), findsNothing);
     expect(find.text('Use draft'), findsNothing);
     expect(find.text('Dismiss'), findsNothing);

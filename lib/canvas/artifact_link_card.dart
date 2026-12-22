@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../chat/fold_card.dart' show kCardRadius;
 import '../api.dart' show DaemonClient;
 import '../media_views.dart' show DaemonScope;
 import '../platform.dart';
@@ -168,7 +169,7 @@ class _ArtifactLinkCardState extends State<ArtifactLinkCard> {
     final video =
         const {'MP4', 'MOV', 'WEBM', 'MKV', 'M4V', 'AVI'}.contains(type) ||
             kind == 'video';
-    final radius = BorderRadius.circular(kMobile ? 18 : 14);
+    final radius = BorderRadius.circular(kCardRadius);
     final titleStyle = sans(kMobile ? 15 : 13.5,
         weight: kMobile ? FontWeight.w400 : W.label,
         height: 1.3,

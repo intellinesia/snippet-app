@@ -71,7 +71,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('ArtifactRow and ArtifactInline text previews use compact LoadingInline instead of tall skeleton blocks',
+  testWidgets('ArtifactRow text previews use compact LoadingInline instead of tall skeleton blocks',
       (tester) async {
     final pending = Completer<List<ArtifactInfo>>();
     final client = _ArtifactClient(onArtifacts: (_) => pending.future);
@@ -91,15 +91,6 @@ void main() {
               kind: 'markdown',
               caption: '',
             ),
-            ArtifactInline(
-              client: client,
-              session: 's1',
-              id: 'm2',
-              version: 1,
-              title: 'Inline spec',
-              kind: 'markdown',
-              caption: '',
-            ),
           ],
         ),
       ),
@@ -108,7 +99,7 @@ void main() {
 
     expect(find.byType(Skeleton), findsNothing);
     expect(find.byType(LoadingBlock), findsNothing);
-    expect(find.byType(LoadingInline), findsNWidgets(2));
+    expect(find.byType(LoadingInline), findsOneWidget);
     for (final el in find.byType(LoadingInline).evaluate()) {
       final box = el.renderObject! as RenderBox;
       expect(box.size.height, lessThan(60));

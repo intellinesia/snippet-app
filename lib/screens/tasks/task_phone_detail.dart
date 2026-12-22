@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../chat/open_cards.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
@@ -338,7 +339,9 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     final hasResources = t.sessionId.isNotEmpty ||
         results.isNotEmpty ||
         links.blockedBy.isNotEmpty;
-    return ListView(
+    return OpenCards(
+      chat: t.id,
+      child: ListView(
       key: const ValueKey('task-detail-scroll'),
       padding: EdgeInsets.fromLTRB(_gutter, 2, _gutter, 24),
       children: [
@@ -393,7 +396,10 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           const TaskWavyRule(),
           TaskSheetLabel('Updates', top: 22),
           for (final e in shown)
-            TaskUpdateLine(text: taskUpdateText(e), when: taskWhen(e.createdAt)),
+            TaskUpdateLine(
+                agentId: e.agentId,
+                text: taskUpdateText(e),
+                when: taskWhen(e.createdAt)),
           if (updates.length > fold)
             Semantics(
               button: true,
@@ -433,7 +439,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           for (final a in results) _result(t, a, owner?.name),
         ],
       ],
-    );
+    ));
   }
 
   Widget _result(TaskItem t, ArtifactInfo a, String? owner) {

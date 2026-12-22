@@ -129,7 +129,7 @@ void main() {
     for (final light in [false, true]) {
       final suffix = light ? 'light' : 'dark';
       await _pumpScene(t, _Client([_desk()]), light: light, desktop: false);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
       expect(find.text('TEST_VAULT_KEY'), findsWidgets);
       await _shot(t, 'agent-chat-live-desk-approval-393-$suffix');
     }
@@ -138,7 +138,7 @@ void main() {
     await t.pump();
     await _pumpScene(t, _Client([_desk(ask: false)]),
         light: false, desktop: false);
-    expect(find.text('Allow once'), findsNothing);
+    expect(find.text('Approve'), findsNothing);
     await _shot(t, 'agent-chat-no-live-desk-approval-393-dark');
 
     await t.pumpWidget(const SizedBox());

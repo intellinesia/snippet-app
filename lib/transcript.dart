@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'chat/brief_disclosure.dart';
+import 'chat/handoff_brief_card.dart';
 import 'chat/ledger_line.dart';
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
@@ -1562,7 +1563,7 @@ class HandoffNotice extends StatelessWidget {
     final to = '${event['to'] ?? ''}'.trim();
     final rawNote = '${event['note'] ?? ''}';
     final note = rawNote.trim();
-    final showBrief = BriefDisclosure.isLong(rawNote);
+    final showBrief = isLongBrief(rawNote);
     final by = '${event['by'] ?? ''}'.trim();
     final pending = event['pending'] == true;
     return AgentNamesBuilder(builder: (context, names) {
@@ -1617,7 +1618,7 @@ class HandoffNotice extends StatelessWidget {
           if (showBrief)
             Padding(
               padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
-              child: BriefDisclosure(body: rawNote),
+              child: HandoffBriefCard(body: rawNote),
             ),
           if (quote.isNotEmpty)
             Padding(

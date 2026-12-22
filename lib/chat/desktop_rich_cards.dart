@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'fold_card.dart' show kCardRadius;
 import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_tokens.dart';
 import '../platform.dart';
@@ -244,7 +245,11 @@ class DesktopVoiceNoteRow extends StatelessWidget {
     this.onSeek,
     this.onRetry,
     this.recorded = true,
+    this.fill = false,
   });
+
+  /// The wave takes the whole width.
+  final bool fill;
 
   final bool recorded;
   final DesktopVoiceNoteState state;
@@ -296,7 +301,9 @@ class DesktopVoiceNoteRow extends StatelessWidget {
         ] else ...[
           Flexible(
             child: SizedBox(
-              width: DesktopWaveformPainter.bars * 5 - 3,
+              width: fill
+                  ? double.infinity
+                  : DesktopWaveformPainter.bars * 5 - 3,
               height: 32,
               child: LayoutBuilder(
                 builder: (_, box) => GestureDetector(
@@ -308,6 +315,7 @@ class DesktopVoiceNoteRow extends StatelessWidget {
                     size: Size(box.maxWidth, 32),
                     painter: DesktopWaveformPainter(
                       seed: seed,
+                      most: fill ? 1000 : DesktopWaveformPainter.bars,
                       progress: state == DesktopVoiceNoteState.idle
                           ? 1
                           : progress.clamp(0.0, 1.0),
@@ -337,10 +345,12 @@ class DesktopWaveformPainter extends CustomPainter {
     required this.progress,
     required this.played,
     required this.rest,
+    this.most = bars,
   });
 
   /// 2 wide and 3 apart; a narrow note shows fewer.
   static const int bars = 64;
+  final int most;
 
   final int seed;
   final double progress;
@@ -349,7 +359,7 @@ class DesktopWaveformPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final count = ((size.width + 3) / 5).floor().clamp(1, bars);
+    final count = ((size.width + 3) / 5).floor().clamp(1, most);
     final rnd = math.Random(seed);
     for (var i = 0; i < count; i++) {
       final wave = (math.sin((i + seed % 17) * 0.9) + 1) / 2;
@@ -438,10 +448,10 @@ class DesktopSentAttachmentRow extends StatelessWidget {
       };
       return Material(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         child: InkWell(
           onTap: state == DesktopAttachmentState.sent ? onOpen : null,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
@@ -511,10 +521,10 @@ class DesktopSentAttachmentRow extends StatelessWidget {
     }
     return Material(
       color: AppColors.surface1,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(kCardRadius),
       child: InkWell(
         onTap: state == DesktopAttachmentState.sent ? onOpen : null,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         child: Container(
           constraints: const BoxConstraints(minHeight: 52, maxWidth: 420),
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -584,7 +594,7 @@ class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -593,7 +603,8 @@ class _DesktopPastedTextCardState extends State<DesktopPastedTextCard> {
         children: [
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(kCardRadius)),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 34),
               child: Padding(
@@ -780,13 +791,13 @@ class DesktopLinkPreviewCard extends StatelessWidget {
     return Material(
       color: AppColors.surface1,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         side: BorderSide(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 420, minHeight: 56),
           padding: const EdgeInsets.all(10),
@@ -815,7 +826,7 @@ class DesktopDraftBlock extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           border: Border.all(color: AppColors.border),
         ),
         child: Column(
@@ -1106,7 +1117,7 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
         ? headerRow
         : InkWell(
             onTap: () => setState(() => _expanded = true),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
             child: headerRow,
           );
     return SizedBox(
@@ -1114,7 +1125,7 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
       child: Material(
         color: AppColors.surface1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           side: BorderSide(color: AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1148,7 +1159,7 @@ class DesktopMarkdownTable extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         child: Table(
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -1236,7 +1247,7 @@ class DesktopPullRequestCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
           decoration: BoxDecoration(
             color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
           ),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1301,7 +1312,7 @@ class DesktopPullRequestCard extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         border: Border.all(color: AppColors.border),
       ),
       child: Row(children: [
@@ -1368,10 +1379,10 @@ class DesktopCommitCard extends StatelessWidget {
   Widget build(BuildContext context) => kMobile
       ? Material(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           child: InkWell(
             onTap: onOpen,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
             child: SizedBox(
               height: 68,
               child: Padding(
@@ -1425,13 +1436,13 @@ class DesktopCommitCard extends StatelessWidget {
       : Material(
           color: AppColors.surface1,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
             side: BorderSide(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onOpen,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 32),
               child: Padding(
@@ -1487,7 +1498,7 @@ class _DesktopVoiceTranscriptCardState
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           border: Border.all(color: AppColors.border),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [

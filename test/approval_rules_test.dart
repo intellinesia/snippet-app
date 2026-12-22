@@ -281,7 +281,7 @@ void main() {
       expect(sent['kind'], 'approve_rule');
       expect(sent['via'], 'desk');
       expect(find.textContaining('Approved'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
     });
 
     testWidgets('without the new fields it has no link or headline',
@@ -289,7 +289,7 @@ void main() {
       await pump(t, ev(withRule: false));
       expect(find.textContaining('Always allow'), findsNothing);
       expect(find.text('Push the rebased branch?'), findsNothing);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
     });
 
     testWidgets('an approved_rule outcome reads as approved', (t) async {
@@ -297,7 +297,7 @@ void main() {
       (e.payload['approval'] as Map)['outcome'] = {'state': 'approved_rule'};
       await pump(t, e);
       expect(find.textContaining('Approved'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
     });
   });
 }

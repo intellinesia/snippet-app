@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../chat/fold_card.dart' show kCardRadius;
 import '../api.dart';
 import '../chat/chat_card.dart';
 import '../composer/desktop_composer.dart' show DeskIconButton;
@@ -166,7 +167,7 @@ class PresentedFileCard extends StatelessWidget {
     return Material(
       color: AppColors.surface1,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         side: BorderSide(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -227,7 +228,7 @@ class PresentedFileCard extends StatelessWidget {
   /// Desktop: one 30pt TC row in the tool rows' language, not a big card.
   Widget _deskRow(BuildContext context) {
     final meta = [_kindLabel, if (caption.isNotEmpty) caption].join(' · ');
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(kCardRadius);
     return Material(
       color: AppColors.surface1,
       shape: RoundedRectangleBorder(
@@ -369,7 +370,7 @@ class MediaRow extends StatelessWidget {
         radius: 12,
         child: Material(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(R.lg),
+          borderRadius: BorderRadius.circular(kCardRadius),
           clipBehavior: Clip.antiAlias,
           child: row,
         ),
@@ -518,7 +519,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
           child: SizeEase(
             child: Material(
               color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(R.lg),
+              borderRadius: BorderRadius.circular(kCardRadius),
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
                 for (var i = 0; i < visible.length; i++) ...[

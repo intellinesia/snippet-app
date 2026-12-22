@@ -85,7 +85,7 @@ class _QuestionRecord extends StatelessWidget {
           width: double.infinity,
           decoration: BoxDecoration(
             color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(kCardRadius),
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,

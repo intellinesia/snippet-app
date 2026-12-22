@@ -230,6 +230,18 @@ class TabEnter extends StatefulWidget {
   State<TabEnter> createState() => _TabEnterState();
 }
 
+/// Whether the tab around this widget is the one on show. True outside tabs.
+class TabShown extends InheritedWidget {
+  const TabShown({super.key, required this.shown, required super.child});
+  final bool shown;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TabShown>()?.shown ?? true;
+
+  @override
+  bool updateShouldNotify(TabShown old) => old.shown != shown;
+}
+
 class _TabEnterState extends State<TabEnter>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c =
@@ -282,7 +294,7 @@ class _TabEnterState extends State<TabEnter>
       },
       child: FadeTransition(
           opacity: still ? kAlwaysCompleteAnimation : _opacity,
-          child: widget.child),
+          child: TabShown(shown: widget.active, child: widget.child)),
     );
   }
 }

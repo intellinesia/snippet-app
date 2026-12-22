@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../chat/fold_card.dart';
+import '../../chat/open_cards.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
@@ -22,7 +24,7 @@ import '../../desk/tasks/task_updates.dart';
 import '../../desk_prefs.dart';
 import '../../desk_tokens.dart';
 import '../../drafts.dart';
-import '../../media_views.dart' show SentAttachmentMedia;
+import '../../media_views.dart' show SentAttachmentMedia, parseSentAttachments;
 import '../../composer/composer_attachments.dart';
 import '../../desktop_pick.dart' show PickedLocalFile;
 import '../../composer/composer_card.dart' show ComposerIconButton;

@@ -300,9 +300,9 @@ void main() {
     }
     final missing = await show('/tmp/other.m4a');
     expect(missing.recorded, isFalse);
-    expect((missing.transcript as Text).data, 'No transcript available');
+    expect(missing.words, isEmpty);
     final matching = await show('/tmp/clip.m4a');
-    expect((matching.transcript as AudioTranscriptCard).items.single.text, 'Spoken example');
+    expect(matching.words, 'Spoken example');
   });
 
   testWidgets('posted audio remains playable on both daemon wire versions',

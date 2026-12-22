@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/chat/brief_disclosure.dart';
 import 'package:snippet/chat/group_notice.dart';
 import 'package:snippet/chat/system_notice.dart';
@@ -64,6 +65,13 @@ Future<void> _pump(
   await t.pump();
 }
 
+final _card = find.byType(FoldCard);
+
+Future<void> _toggle(WidgetTester t) async {
+  await t.tapAt(t.getTopLeft(_card) + const Offset(60, 20));
+  await t.pumpAndSettle();
+}
+
 void main() {
   for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
     testWidgets(
@@ -98,19 +106,15 @@ void main() {
             scale: mobile ? 2 : 1,
           );
           expect(find.text('Polish handoffs'), findsOneWidget);
-          expect(
-            find.text('Make notification handoffs easier to read.'),
-            findsOneWidget,
-          );
           expect(find.byType(CardMarkdownBody), findsNothing);
           // No buttons inside the card: the brief itself opens and closes.
           expect(find.byType(TextButton), findsNothing);
           expect(find.text('Show full brief'), findsNothing);
-          final show = find.bySemanticsLabel(RegExp(r'^Brief(\n|$)'));
+          final show = _card;
           expect(show, findsOneWidget);
           if (mobile)
             expect(t.getSize(show).height, greaterThanOrEqualTo(48));
-          await t.tap(show);
+          await _toggle(t);
           await t.pumpAndSettle();
 
           final md = t.widget<MarkdownBody>(find.byType(MarkdownBody));
@@ -122,20 +126,16 @@ void main() {
           expect(md.data, contains('**DELIVERABLE:** Send the exact'));
           expect(md.data, contains('`flutter test`'));
           expect(md.data, contains('https://example.invalid/spec'));
-          expect(md.selectable, isFalse);
-          expect(
-            t.getSize(find.byType(MarkdownBody)).width,
-            lessThanOrEqualTo(720),
-          );
+          expect(md.selectable, isTrue);
           expect(t.takeException(), isNull);
 
-          await t.longPress(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+          await t.longPressAt(t.getTopLeft(_card) + const Offset(60, 20));
           await t.pump();
           expect(copied, _flatBrief);
-          await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+          await _toggle(t);
           await t.pumpAndSettle();
           expect(find.byType(CardMarkdownBody), findsNothing);
-          expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
+          expect(_card, findsOneWidget);
           await t.pump(const Duration(seconds: 4));
           await t.pumpAndSettle();
         } finally {
@@ -177,8 +177,8 @@ void main() {
           find.textContaining('"Take over the last check."'),
           findsOneWidget,
         );
-        expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
-        await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+        expect(_card, findsOneWidget);
+        await _toggle(t);
         await t.pumpAndSettle();
         final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
         expect(body.data, _markdownBrief.trim());
@@ -200,8 +200,8 @@ void main() {
       )!;
       await _pump(t, SystemNoticeLine(notice: notice));
       expect(find.text('Handed over by Lead'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
-      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+      expect(_card, findsOneWidget);
+      await _toggle(t);
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, _markdownBrief.trim());
@@ -227,8 +227,8 @@ void main() {
                 '<handoff_note>Fallback note.</handoff_note>'
                 '<note>Internal routing instruction.</note></handoff>',
           ));
-      expect(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')), findsOneWidget);
-      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+      expect(_card, findsOneWidget);
+      await _toggle(t);
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, _markdownBrief.trim());
@@ -284,7 +284,7 @@ void main() {
             toAgent: 'moss',
           ));
       expect(find.text('rook passed the turn to moss.'), findsOneWidget);
-      await t.tap(find.bySemanticsLabel(RegExp(r'^Brief(\n|$)')));
+      await _toggle(t);
       await t.pumpAndSettle();
       final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
       expect(body.data, transfer);

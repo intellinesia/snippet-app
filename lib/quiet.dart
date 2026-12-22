@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'chat/fold_card.dart' show kCardRadius;
 import 'mobile_kit/cards.dart' show MkNotice;
 import 'tap_detector.dart';
 import 'platform.dart';
@@ -283,7 +284,7 @@ class QuietNeedsYou extends StatelessWidget {
     padding: EdgeInsets.all(S.s12),
     decoration: BoxDecoration(
       color: AppColors.surface1,
-      borderRadius: BorderRadius.circular(R.of(14)),
+      borderRadius: BorderRadius.circular(kCardRadius),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,

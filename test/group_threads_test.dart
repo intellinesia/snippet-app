@@ -20,11 +20,11 @@ import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/group_messaging.dart';
-import 'package:snippet/screens/session.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/message_reactions.dart';
+import 'package:snippet/screens/tasks/task_phone_detail.dart';
 import 'package:snippet/theme.dart';
 
 void main() {
@@ -606,7 +606,7 @@ void main() {
       expect(find.text('Waiting for approval · t1 · Auth fix · Worker session'),
           findsOneWidget);
 
-      await tester.tap(find.text('Allow once'));
+      await tester.tap(find.text('Approve'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -777,7 +777,7 @@ void main() {
       }
 
       final before = client.groupEventsCalls;
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
 
       client.thread = [
         makeApproval(
@@ -791,7 +791,7 @@ void main() {
       });
       await tester.pump(const Duration(milliseconds: 400));
       expect(client.groupEventsCalls, before);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
 
       client.deviceEvents.add({
         'kind': 'coordination_event_updated',
@@ -803,14 +803,14 @@ void main() {
 
       expect(client.groupEventsCalls, before + 1);
       expect(find.text('No longer waiting on this'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets(
-        'task_result payload renders TaskResultCard and tap opens session',
+        'task_result payload renders TaskResultCard and goes to its task',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -869,15 +869,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Build API'), findsOneWidget);
-      expect(find.textContaining('Task done'), findsOneWidget);
-      expect(find.textContaining('Shipped'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
 
       await tester.tap(find.byType(TaskResultCard));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final opened = tester.widget<SessionScreen>(find.byType(SessionScreen));
-      expect(opened.sessionId, 'sess-res-1');
+      final opened =
+          tester.widget<TaskPhoneDetail>(find.byType(TaskPhoneDetail));
+      expect(opened.taskId, 't-res-1');
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 20));

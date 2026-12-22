@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../platform.dart';
 import '../theme.dart';
@@ -7,137 +6,29 @@ import '../transcript_card.dart';
 import '../widgets.dart';
 import 'inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
-/// Presentation only: short notes stay inline; a long brief shows its opening
-/// lines fading into the card over a small chevron. A tap on the brief opens
-/// or closes it, a long press copies the source body.
-class BriefDisclosure extends StatefulWidget {
-  const BriefDisclosure({super.key, required this.body});
-  final String body;
-
-  static bool isLong(String body) {
-    final text = body.trim();
-    return text.length > 240 ||
-        text.split('\n').where((line) => line.trim().isNotEmpty).length > 4;
-  }
-
-  @override
-  State<BriefDisclosure> createState() => _BriefDisclosureState();
+/// Whether a brief needs more than the few lines a quiet row can carry.
+bool isLongBrief(String body) {
+  final text = body.trim();
+  return text.length > 240 ||
+      text.split('\n').where((line) => line.trim().isNotEmpty).length > 4;
 }
 
-class _BriefDisclosureState extends State<BriefDisclosure> {
-  bool _expanded = false;
+/// A brief in full, with an older one-line brief split at its labels.
+class BriefBody extends StatelessWidget {
+  const BriefBody({super.key, required this.body, this.style});
+  final String body;
+  final TextStyle? style;
 
   @override
-  void didUpdateWidget(BriefDisclosure oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.body != widget.body) _expanded = false;
-  }
-
-  Future<void> _copy() async {
-    HapticFeedback.mediumImpact();
-    try {
-      await Clipboard.setData(ClipboardData(text: widget.body));
-      if (mounted) toast(context, 'Brief copied');
-    } catch (_) {
-      if (mounted) toast(context, 'Could not copy the brief', danger: true);
-    }
-  }
-
-  void _toggle() {
-    tapHaptic();
-    setState(() => _expanded = !_expanded);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final raw = widget.body;
-    if (!BriefDisclosure.isLong(raw)) return CardMarkdownBody(body: raw);
-    final sections = _legacySections(raw);
-    final excerpt = _openingExcerpt(sections?.first.$2 ?? raw);
-    final full = CardMarkdownBody(
-      body: sections == null
-          ? raw
-          : sections.map((part) => '**${part.$1}:** ${part.$2}').join('\n\n'),
-      blockSpacing: 10,
-      preserveLineBreaks: true,
-      // The brief itself is the control: a tap closes it again.
-      selectable: false,
-    );
-    final style = TranscriptCard.bodyStyle;
-    final ink = AppColors.fg3;
-    // Closed: the opening lines fade into the card over a small chevron,
-    // so the card shows there is more without a button.
-    final Widget closed = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white, Colors.white, Colors.transparent],
-            stops: [0, 0.45, 1],
-          ).createShader(r),
-          child: Text(excerpt,
-              maxLines: 4, overflow: TextOverflow.clip, style: style),
-        ),
-        Center(child: AppIcon('chevron-down', size: 16, color: ink)),
-      ],
-    );
-    final Widget open = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        full,
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Center(child: AppIcon('chevron-up', size: 16, color: ink)),
-        ),
-      ],
-    );
-    final reduced = reduceMotion(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Semantics(
-          button: true,
-          expanded: _expanded,
-          label: 'Brief',
-          hint: _expanded ? 'Tap to close' : 'Tap to read the full brief',
-          onLongPressHint: 'Copy the brief',
-          onLongPress: _copy,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _toggle,
-            onLongPress: _copy,
-            // Desktop: a right click copies, since a mouse rarely long-presses.
-            onSecondaryTap: _copy,
-            child: AnimatedSize(
-              duration: reduced ? Duration.zero : Motion.base,
-              reverseDuration: reduced ? Duration.zero : Motion.close,
-              curve: Motion.enter,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: reduced ? Duration.zero : Motion.fast,
-                switchInCurve: Motion.enter,
-                switchOutCurve: Curves.easeOut,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [...previous, if (current != null) current],
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(_expanded),
-                  child: _expanded ? open : closed,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CardMarkdownBody(
+        body: _legacySections(body)
+                ?.map((part) => '**${part.$1}:** ${part.$2}')
+                .join('\n\n') ??
+            body,
+        blockSpacing: 10,
+        preserveLineBreaks: true,
+        style: style,
+      );
 }
 
 /// A small, quiet pill button for expanding or copying inside a card: a soft
@@ -236,39 +127,25 @@ List<(String, String)>? _legacySections(String raw) {
   return sections;
 }
 
-String _openingExcerpt(String raw) {
-  final opening = raw
-      .trim()
-      .split('\n')
-      .first
-      .replaceFirst(RegExp(r'^(?:#{1,6}|[-*+]|\d+\.)[ \t]+'), '')
-      .trim();
-  if (opening.startsWith('```') || opening.startsWith('~~~')) {
-    return 'Open to read the full brief.';
-  }
-  if (opening.length <= 200) return opening;
-  final clipped = String.fromCharCodes(opening.runes.take(200));
-  final at = clipped.lastIndexOf(' ');
-  return '${at > 120 ? clipped.substring(0, at) : clipped}…';
-}
-
 class CardMarkdownBody extends StatelessWidget {
   final String body;
   final bool selectable;
   final double blockSpacing;
   final bool preserveLineBreaks;
+  final TextStyle? style;
   const CardMarkdownBody({
     super.key,
     required this.body,
     this.selectable = true,
     this.blockSpacing = 4,
     this.preserveLineBreaks = false,
+    this.style,
   });
 
   @override
   Widget build(BuildContext context) {
     final body = this.body.trim();
-    final text = TranscriptCard.bodyStyle;
+    final text = style ?? TranscriptCard.bodyStyle;
     final sheet = markdownStyle(context).copyWith(
       p: text,
       listBullet: text,

@@ -101,6 +101,14 @@ class ChatBottomTracker {
   bool stickToBottom = true;
   bool userScrolling = false;
   bool _programmatic = false;
+  bool _cardMoving = false;
+
+  /// While a card opens or closes its top stays put, even at the newest
+  /// message, where rows otherwise grow upwards.
+  void cardMoving(bool now, ScrollController scroll) {
+    _cardMoving = now;
+    if (!now) stickToBottom = atBottom(scroll);
+  }
 
   static const double _bottomThreshold = 80;
 
@@ -169,9 +177,8 @@ class ChatBottomTracker {
     double delta,
     double? bottomInViewport,
   ) {
-    if (stickToBottom || userScrolling || delta == 0 || !scroll.hasClients) {
-      return;
-    }
+    if (delta == 0 || !scroll.hasClients) return;
+    if (!_cardMoving && (stickToBottom || userScrolling)) return;
     if (bottomInViewport != null && bottomInViewport <= 0) return;
     scroll.correctBy(delta);
   }

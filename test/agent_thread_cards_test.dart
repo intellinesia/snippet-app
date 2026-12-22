@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/grouped_card.dart';
 import 'package:snippet/chat/chat_style.dart';
@@ -16,8 +17,8 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
-import 'package:snippet/shell_panel.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/transcript.dart';
 import 'package:snippet/widgets.dart';
@@ -184,7 +185,7 @@ void main() {
     );
   });
 
-  testWidgets('audio payload renders a voice note, transcript hidden',
+  testWidgets('audio payload renders a voice note over one line of its transcript',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await _open(t, [
@@ -200,9 +201,9 @@ void main() {
 
     expect(find.byType(AudioTranscriptCard), findsNothing);
     expect(find.byType(VoiceNote), findsOneWidget);
-    expect(find.text('Here is my quick voice update.'), findsNothing);
-    // No duration shows on a voice note.
-    expect(find.text('0:05'), findsNothing);
+    // The words close to one line under the player.
+    expect(find.text('Here is my quick voice update.'), findsOneWidget);
+    expect(find.text('0:05'), findsOneWidget);
     expect(find.bySemanticsLabel('Play voice note'), findsOneWidget);
     expect(find.byType(ChatBubble), findsNothing);
     final note = t.widget<VoiceNote>(find.byType(VoiceNote));
@@ -441,20 +442,20 @@ void main() {
     expect(find.text('Started working on it.'), findsOneWidget);
     expect(find.text('XDR+ISE demo: fix TTS acronyms'), findsOneWidget);
     expect(find.textContaining('Task in review'), findsOneWidget);
-    expect(find.text('Accept'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Send back'), findsOneWidget);
     expect(client.getTaskCalls['t-100'], 1);
 
-    await t.tap(find.text('Accept'));
+    await t.tap(find.text('Approve'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
 
     expect(client.verdicts, hasLength(1));
     expect(client.verdicts.single.taskId, 't-100');
     expect(client.verdicts.single.verdict, 'approve');
-    expect(find.text('Accept'), findsNothing);
+    expect(find.text('Approve'), findsNothing);
     expect(find.text('Send back'), findsNothing);
-    expect(find.textContaining('Task \u00b7 Done'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -524,6 +525,25 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('opening the newest card keeps its top still', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final code = [for (var i = 0; i < 30; i++) 'line$i();'].join('\n');
+    await _open(t, [
+      for (var i = 1; i < 12; i++) _ev(i, 'agent', 'Message $i.\n\nMore.', {}),
+      _ev(12, 'agent', '```dart\n$code\n```', {}),
+    ]);
+    final card = find.byType(FoldCard).last;
+    final top = t.getTopLeft(card).dy;
+    await t.tapAt(t.getTopLeft(card) + const Offset(60, 20));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+      expect(t.getTopLeft(card).dy, closeTo(top, 1), reason: 'frame $i');
+    }
+    expect(t.getSize(card).height, greaterThan(400));
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('missing task falls back to rendering event as bubble',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -533,7 +553,7 @@ void main() {
 
     expect(find.byType(ChatBubble), findsOneWidget);
     expect(find.text('Fallback message body'), findsOneWidget);
-    expect(find.text('Allow once'), findsNothing);
+    expect(find.text('Approve'), findsNothing);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -551,7 +571,7 @@ void main() {
       ],
     });
     final card = agentThreadEventCard(ev, client: client, agentId: 'growth');
-    expect(card, isA<Container>());
+    expect(card, isA<VoiceNote>());
   });
 
   testWidgets('desk-forwarded approval names its session and offers decisions',
@@ -577,7 +597,7 @@ void main() {
     expect(find.text('Waiting for approval · t1 · Auth cleanup · Fix login'),
         findsOneWidget);
     expect(find.text('Needs the full suite before the PR.'), findsOneWidget);
-    expect(find.text('Allow once'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
   });
 
@@ -606,14 +626,14 @@ void main() {
         ];
       await _open(t, const [], client: client);
 
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
       expect(find.text('Deny'), findsOneWidget);
       expect(find.text('TEST_VAULT_KEY'), findsWidgets);
-      final allowY = t.getTopLeft(find.text('Allow once')).dy;
+      final allowY = t.getTopLeft(find.text('Approve')).dy;
       final composerY = t.getTopLeft(find.byType(TextField).last).dy;
       expect(allowY, lessThan(composerY));
 
-      await t.tap(find.text('Allow once'));
+      await t.tap(find.text('Approve'));
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));
       final sent = jsonDecode(ch.sent.single as String) as Map;
@@ -646,7 +666,7 @@ void main() {
         ];
       await _open(t, thread, client: client);
 
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
       expect(find.text('Deny'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
@@ -676,7 +696,7 @@ void main() {
         ];
       await _open(t, thread, client: client);
 
-      expect(find.text('Allow once'), findsNWidgets(2));
+      expect(find.text('Approve'), findsNWidgets(2));
       await t.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -746,7 +766,7 @@ void main() {
           _deskSession({'type': 'approval', 'tool': 'bash', 'text': 'flutter test'}),
         ];
       await _open(t, const [], client: client);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
       final calls = client.sessionsCalls;
 
       client.sessionList = [
@@ -761,7 +781,7 @@ void main() {
       await t.pump();
 
       expect(client.sessionsCalls, greaterThan(calls));
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
       await t.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -775,24 +795,16 @@ void main() {
       ];
     await _open(t, const [], client: client);
 
-    expect(find.text('Allow once'), findsNothing);
+    expect(find.text('Approve'), findsNothing);
     expect(find.text('Open desk'), findsNothing);
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets(
-      'task_result renders in direct agent thread with tone and opens session',
+      'task_result renders in direct agent thread and goes to its task',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    String? openedSession;
-    String? openedTitle;
-    openSessionInTab = (_, id, title) {
-      openedSession = id;
-      openedTitle = title;
-    };
-    addTearDown(() => openSessionInTab = null);
-
     await _open(t, [
       _ev(1, 'agent', 'Done', {
         'task_result': {
@@ -825,17 +837,18 @@ void main() {
 
     expect(find.byType(TaskResultCard), findsNWidgets(3));
     expect(find.text('Index docs'), findsOneWidget);
-    expect(find.text('Push release'), findsOneWidget);
-    expect(find.text('Run suite'), findsOneWidget);
+    expect(find.textContaining('Push release'), findsOneWidget);
+    expect(find.textContaining('Run suite'), findsOneWidget);
 
-    expect(find.textContaining('Task done'), findsOneWidget);
-    expect(find.textContaining('Task blocked'), findsOneWidget);
-    expect(find.textContaining('Task failed'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Blocked'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
 
-    await t.tap(find.text('Push release'));
+    await t.tap(find.textContaining('Push release'));
     await t.pump();
-    expect(openedSession, 'sess-rel');
-    expect(openedTitle, 'Push release');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(t.widget<TaskDetailScreen>(find.byType(TaskDetailScreen)).taskId,
+        't-2');
 
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
@@ -907,12 +920,12 @@ void main() {
       await t.pump();
 
       expect(client.sessionsCalls, 0);
-      expect(find.text('Allow once'), findsNWidgets(2));
+      expect(find.text('Approve'), findsNWidgets(2));
       expect(find.text('Deny'), findsNWidgets(2));
 
       await t.tap(find.descendant(
         of: find.byKey(const ValueKey('c1')),
-        matching: find.text('Allow once'),
+        matching: find.text('Approve'),
       ));
       await t.pump(const Duration(milliseconds: 50));
       await t.pump(const Duration(milliseconds: 50));
@@ -929,7 +942,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('c2')),
-          matching: find.text('Allow once'),
+          matching: find.text('Approve'),
         ),
         findsOneWidget,
       );
@@ -960,7 +973,7 @@ void main() {
 
         expect(client.sessionsCalls, 0);
         expect(find.textContaining(c.label), findsOneWidget);
-        expect(find.text('Allow once'), findsNothing);
+        expect(find.text('Approve'), findsNothing);
         expect(find.text('Deny'), findsNothing);
       });
     }
@@ -976,7 +989,7 @@ void main() {
       final client = await _open(t, [live]);
       final before = client.threadPageCalls;
 
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
       expect(find.textContaining('Approved'), findsNothing);
 
       client.thread = [resolved];
@@ -987,7 +1000,7 @@ void main() {
       });
       await t.pump(const Duration(milliseconds: 400));
       expect(client.threadPageCalls, before);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
 
       client.deviceEvents.add({
         'kind': 'coordination_event_updated',
@@ -999,7 +1012,7 @@ void main() {
 
       expect(client.threadPageCalls, before + 1);
       expect(find.textContaining('Approved'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
   });
@@ -1087,7 +1100,7 @@ void main() {
     expect(find.textContaining('Declined'), findsNWidgets(2));
     expect(find.text('No longer waiting on this'), findsOneWidget);
     expect(find.textContaining('Rejected'), findsNothing);
-    expect(find.text('Allow once'), findsNothing);
+    expect(find.text('Approve'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 }

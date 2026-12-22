@@ -72,7 +72,7 @@ void main() {
   });
 
   testWidgets(
-      'phone turn changes collapse has no review CTA; expanded uses 36-high actions',
+      'phone turn changes offer the review only once open',
       (tester) async {
     usePhone();
     await tester.pumpWidget(wrap(TurnChangesCard(
@@ -96,12 +96,12 @@ void main() {
     // Name over its folder.
     expect(find.text('a.dart'), findsOneWidget);
     expect(find.text('lib'), findsNWidgets(2));
-    expect(find.text('Revert all'), findsOneWidget);
+    expect(find.text('Review changes'), findsOneWidget);
     expect(
         tester
             .getSize(find
                 .ancestor(
-                    of: find.text('Revert all'),
+                    of: find.text('Review changes'),
                     matching: find.byType(Container))
                 .first)
             .height,
