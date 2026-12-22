@@ -386,12 +386,12 @@ class _RoutingScreenState extends State<RoutingScreen> {
     'memory': 'book',
   };
 
-  /// Desktop: one card, a row per kind of work; the name on the left and its
+  /// Desktop: a row per kind of work; the name on the left and its
   /// model chain on the right.
   Widget _deskRow(String key, String title, String about, {Widget? chain}) {
     final chosen = _routes[key] ?? const [];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 28,
@@ -413,10 +413,12 @@ class _RoutingScreenState extends State<RoutingScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title,
-                  style: sans(13.5, weight: W.label, color: AppColors.fg1)),
-              const SizedBox(height: 2),
+                  style: sans(14.5,
+                      height: 22 / 14.5,
+                      weight: W.label,
+                      color: AppColors.fg1)),
               Text(about,
-                  style: sans(12.5, height: 1.35, color: AppColors.fg3)),
+                  style: sans(13.5, height: 18 / 13.5, color: AppColors.fg3)),
             ]),
           ),
         ),
@@ -430,34 +432,17 @@ class _RoutingScreenState extends State<RoutingScreen> {
   }
 
   Widget _deskRoutes() {
-    final radius = BorderRadius.circular(R.lg);
     final rows = <Widget>[
       _deskRow('session', 'Session model', 'Chats you start',
           chain: _sessionChain()),
       for (final (key, title, about) in _routeDefs) _deskRow(key, title, about),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: radius,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Container(height: 1, color: AppColors.line),
-              rows[i],
-            ],
-          ]),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 12, 2, 0),
-        child:
-            Text(_note, style: sans(12.5, height: 1.5, color: AppColors.fg3)),
-      ),
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0) Container(height: 1, color: AppColors.border),
+        rows[i],
+      ],
+      const SettingsFootnote(_note),
     ]);
   }
 

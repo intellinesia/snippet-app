@@ -129,9 +129,11 @@ class SettingsTable extends StatelessWidget {
         ),
         if (footnote != null && footnote!.isNotEmpty)
           Padding(
-            padding: EdgeInsets.only(top: S.s12, bottom: S.s16, left: 2),
+            padding:
+                EdgeInsets.only(top: S.s12, bottom: S.s16, left: flat ? 0 : 2),
             child: Text(footnote!,
-                style: sans(12.5, weight: W.body, color: AppColors.fg3)),
+                style: sans(flat ? 13 : 12.5,
+                    weight: W.body, color: AppColors.fg3)),
           ),
       ],
     );
@@ -230,14 +232,17 @@ class SettingsTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 20,
+        constraints: const BoxConstraints(minHeight: 20),
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.accent.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(label,
-            style: sans(11.5, weight: W.label, color: AppColors.accent)),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(label,
+              style: sans(11.5, weight: W.label, color: AppColors.accent)),
+        ),
       );
 }

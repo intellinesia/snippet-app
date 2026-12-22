@@ -190,7 +190,13 @@ class DeskSettingsList extends StatelessWidget {
                       if (rows.any((r) => shown.contains(r.page))) ...[
                         DeskSectionLabel(group),
                         for (final r in rows)
-                          if (shown.contains(r.page)) _row(r.page),
+                          if (shown.contains(r.page))
+                            _row(r.page,
+                                last: r.page ==
+                                    rows
+                                        .lastWhere(
+                                            (r) => shown.contains(r.page))
+                                        .page),
                       ],
                   ],
                 ),
@@ -231,12 +237,12 @@ class DeskSettingsList extends StatelessWidget {
         ]),
       );
 
-  Widget _row(SettingsPage page) {
+  Widget _row(SettingsPage page, {required bool last}) {
     final selected = page == model.page;
     final ink = selected ? Desk.onSelected : Desk.listText;
     return Padding(
       key: ValueKey('settings-row-${page.name}'),
-      padding: const EdgeInsets.only(bottom: 1),
+      padding: EdgeInsets.only(bottom: last ? 0 : 1),
       child: DeskPress(
         label: settingsPageLabel(page),
         selected: selected,

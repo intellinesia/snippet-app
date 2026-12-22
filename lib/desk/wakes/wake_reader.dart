@@ -83,8 +83,8 @@ class WakeReader extends StatelessWidget {
           border: last
               ? null
               : Border(bottom: BorderSide(color: AppColors.border))),
-      child: Row(children: [
-        Expanded(
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Flexible(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,7 +203,7 @@ class WakeReader extends StatelessWidget {
                           ],
                         ),
                       ],
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 21),
                       if (facts.isNotEmpty) ...[
                         ReaderFacts([
                           for (final (label, value) in facts)
@@ -218,7 +218,7 @@ class WakeReader extends StatelessWidget {
                       ],
                       if (brief.isNotEmpty) ...[
                         _section(watch == null ? 'Brief' : 'Wakes on'),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 9),
                         Text(
                             watch == null
                                 ? brief
@@ -226,7 +226,7 @@ class WakeReader extends StatelessWidget {
                             style: readerBody()),
                       ],
                       if (limits.isNotEmpty) ...[
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 27),
                         _section('Limits'),
                         for (final (i, (label, about, value)) in limits.indexed)
                           _limit(label, about, value,

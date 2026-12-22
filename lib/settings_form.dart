@@ -397,7 +397,7 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: SettingsChromeScope.flat(context)
-            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 28)
+            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 27)
             : EdgeInsets.only(bottom: Grouped.sectionGap),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -468,8 +468,9 @@ class SettingsRow extends StatelessWidget {
     // Quiet: a load failure is amber; red stays for destructive actions.
     final failure =
         danger && RegExp(r"^(Couldn|Unable|Failed)").hasMatch(label);
+    // Amber is kept for what needs you.
     final tint = failure
-        ? AppColors.run
+        ? (SettingsChromeScope.flat(context) ? AppColors.danger : AppColors.run)
         : danger
             ? AppColors.danger
             : accent
