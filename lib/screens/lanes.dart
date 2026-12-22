@@ -407,7 +407,7 @@ class _AgentLanesView extends StatelessWidget {
       rest = 'Needs you · Paused at its time limit';
     } else if (lane.running) {
       final act = (lane.activity ?? '').trim();
-      rest = act.isEmpty ? 'Working' : act;
+      rest = act.isNotEmpty ? act : (kMobile ? 'Working' : 'Running');
       value = laneElapsed(lane);
       if (!kMobile && canAct) {
         trailing = LaneControlButton(
@@ -581,7 +581,7 @@ List<Widget> laneSections(List<LaneInfo> lanes,
     }
   }
 
-  section('In progress', running, Tone.run);
+  section(kMobile ? 'In progress' : 'Running', running, Tone.run);
   section('Paused', paused, Tone.neutral);
   section('Failed', failed, Tone.danger);
   section('Completed', completed, Tone.ok);
@@ -830,7 +830,7 @@ class _LaneDetailCardState extends State<LaneDetailCard> {
       toneBg = AppColors.surface2;
     }
     final pill = lane.running
-        ? 'In progress'
+        ? (kMobile ? 'In progress' : 'Running')
         : switch (lane.status) {
             'failed' => 'Failed',
             'cancelled' => 'Cancelled',

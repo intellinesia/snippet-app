@@ -477,9 +477,11 @@ extension _RailPages on _SessionRailState {
               ? null
               : st.isEmpty
                   ? 'Done'
-                  : int.tryParse(st) != null
-                      ? 'Exit $st'
-                      : st,
+                  : switch (int.tryParse(st)) {
+                      null => st,
+                      0 => 'Done',
+                      _ => 'Failed',
+                    },
           trailing: running
               ? _stop(() async {
                   final asked = await confirmStopJob(context, widget.client,

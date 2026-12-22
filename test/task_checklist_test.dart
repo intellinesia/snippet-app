@@ -239,7 +239,10 @@ void main() {
         expect(c.reads, initial + 1);
         expect(find.text('2 of 4 done'), findsOneWidget);
         final active = find.byKey(const ValueKey('fix'));
-        expect(find.descendant(of: active, matching: find.text('In progress')),
+        expect(
+            find.descendant(
+                of: active,
+                matching: find.text(phone ? 'In progress' : 'Working')),
             findsOneWidget);
         expect(t.takeException(), isNull);
         expect(find.byKey(const ValueKey('mark-done')), findsNothing);
