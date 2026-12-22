@@ -6,6 +6,7 @@ import 'dart:convert';
 import '../chat/chat_info.dart' show GroupInfoPanel, showGroupInfo;
 import '../motion_routes.dart';
 import 'package:flutter/material.dart';
+import '../chat/open_cards.dart';
 import '../mobile_kit.dart';
 import 'package:flutter/services.dart';
 
@@ -1425,7 +1426,19 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   GlobalKey _keyForEvent(String eventId) =>
       _messageKeys.putIfAbsent(eventId, GlobalKey.new);
 
+  /// The message a link, reply or search last went to.
+  (String, int)? _jumped;
+
+  Object? _jumpTo(String id) => id.isEmpty
+      ? null
+      : _jumped?.$1 == id
+          ? _jumped
+          : _search.open && _search.current == id
+              ? 'search'
+              : null;
+
   void _scrollToMessage(String eventId) {
+    setState(() => _jumped = (eventId, (_jumped?.$2 ?? 0) + 1));
     final ctx = _messageKeys[eventId]?.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(
@@ -2079,74 +2092,79 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     // Reversed so the thread opens at its newest post with no jump.
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
-      child: ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: kMobile
-            ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
-            // With the composer's own 8, the last line ends 22 above it.
-            : EdgeInsets.fromLTRB(24, topPad, 24, 14),
-        itemCount: items.length + offset,
-        findChildIndexCallback: (key) => rowIndex[key],
-        itemBuilder: (_, raw) {
-          final index = raw;
-          final i = items.length - 1 - index;
-          final rowItem = items[i];
-          final e = rowItem.event;
-          final rowId = _rowIdFor(e);
-          final fresh = _rowsSeeded && _shownIds.add(rowId);
-          final at = _eventTime(e);
-          final prevAt = i > 0 ? _eventTime(items[i - 1].event) : null;
-          // Desktop marks only the day; each post carries its own time.
-          final showStamp =
-              at != null && (prevAt == null || !_sameDay(prevAt, at));
-          final stamp = showStamp ? _dayTimeStamp(at) : null;
-          // The header carries a time only after a 10 minute gap.
-          final headerTime = at != null &&
-              (prevAt == null ||
-                  at.difference(prevAt).abs() >= const Duration(minutes: 10));
-          final unreadHere = kMobile &&
-              _unreadDividerSequence != null &&
-              _unreadDividerSequence! > 0 &&
-              e.sequence == _unreadDividerSequence;
-          final item = _wideCap(
-            _item(
-              rowItem,
-              card: cards[e],
-              index: i,
-              stamp: stamp,
-              headerTime: headerTime,
-              reactions: reactionsByTarget[e.eventId] ?? const [],
-              byId: byId,
-              prevId: i > 0 ? items[i - 1].event.eventId : null,
-            ),
-          );
-          return KeyedSubtree(
-            key: ValueKey(rowId),
-            child: RowSizeWatch(
-              onResize: _rowResized,
-              child: MessageEnter(
-                animate: fresh &&
-                    _bottom.stickToBottom &&
-                    !(kMobile && _sendInIds.contains(rowId)),
-                child: unreadHere
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: UnreadDivider(count: widget.group.unread),
-                          ),
-                          item,
-                        ],
-                      )
-                    : item,
+      child: OpenCards(
+        chat: widget.group.id,
+        onMoving: (now) => _bottom.cardMoving(now, _scroll),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: kMobile
+              ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
+              // With the composer's own 8, the last line ends 22 above it.
+              : EdgeInsets.fromLTRB(24, topPad, 24, 14),
+          itemCount: items.length + offset,
+          findChildIndexCallback: (key) => rowIndex[key],
+          itemBuilder: (_, raw) {
+            final index = raw;
+            final i = items.length - 1 - index;
+            final rowItem = items[i];
+            final e = rowItem.event;
+            final rowId = _rowIdFor(e);
+            final fresh = _rowsSeeded && _shownIds.add(rowId);
+            final at = _eventTime(e);
+            final prevAt = i > 0 ? _eventTime(items[i - 1].event) : null;
+            // Desktop marks only the day; each post carries its own time.
+            final showStamp =
+                at != null && (prevAt == null || !_sameDay(prevAt, at));
+            final stamp = showStamp ? _dayTimeStamp(at) : null;
+            // The header carries a time only after a 10 minute gap.
+            final headerTime = at != null &&
+                (prevAt == null ||
+                    at.difference(prevAt).abs() >= const Duration(minutes: 10));
+            final unreadHere = kMobile &&
+                _unreadDividerSequence != null &&
+                _unreadDividerSequence! > 0 &&
+                e.sequence == _unreadDividerSequence;
+            final item = _wideCap(CardJump(
+              jump: _jumpTo(e.eventId),
+              child: _item(
+                rowItem,
+                card: cards[e],
+                index: i,
+                stamp: stamp,
+                headerTime: headerTime,
+                reactions: reactionsByTarget[e.eventId] ?? const [],
+                byId: byId,
+                prevId: i > 0 ? items[i - 1].event.eventId : null,
               ),
-            ),
-          );
-        },
+            ));
+            return KeyedSubtree(
+              key: ValueKey(rowId),
+              child: RowSizeWatch(
+                onResize: _rowResized,
+                child: MessageEnter(
+                  animate: fresh &&
+                      _bottom.stickToBottom &&
+                      !(kMobile && _sendInIds.contains(rowId)),
+                  child: unreadHere
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: UnreadDivider(count: widget.group.unread),
+                            ),
+                            item,
+                          ],
+                        )
+                      : item,
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

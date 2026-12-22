@@ -6,12 +6,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../chat/fold_card.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../api.dart';
-import '../chat/chat_card.dart';
 import '../chat/grouped_card.dart';
 import '../markdown_preview.dart' show plainPreview;
 import '../gesture_physics.dart';
@@ -473,6 +473,7 @@ bool artifactShowsInline(String kind, String? display) {
   };
 }
 
+/// An artifact the agent put in the chat: one line that opens the viewer.
 class ArtifactInline extends StatefulWidget {
   const ArtifactInline({
     super.key,
@@ -497,13 +498,9 @@ class ArtifactInline extends StatefulWidget {
   State<ArtifactInline> createState() => _ArtifactInlineState();
 }
 
-class _ArtifactInlineState extends State<ArtifactInline>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  late Future<ArtifactVersion?> _version = _load();
-  Future<String>? _text;
+class _ArtifactInlineState extends State<ArtifactInline> {
+  late final Future<ArtifactVersion?>? _picture =
+      widget.kind == 'image' ? _load() : null;
 
   Future<ArtifactVersion?> _load() async {
     final all = await widget.client.artifacts(widget.session);
@@ -511,148 +508,44 @@ class _ArtifactInlineState extends State<ArtifactInline>
     return a?.version(widget.version) ?? a?.latest;
   }
 
-  Future<String> _textOf(ArtifactVersion v) =>
-      _text ??= widget.client.artifactText(v.url);
-
-  Widget _loading() => widget.kind == 'image'
-      ? LoadingBlock(height: 280, radius: R.card, spinner: true)
-      : const LoadingInline();
-
-  Widget _note(String text) => Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s8),
-        child: Text(text, style: sans(13, color: AppColors.fg3)),
-      );
-
-  Widget _textBody(ArtifactVersion v, Widget Function(String) render) =>
-      FutureBuilder<String>(
-        future: _textOf(v),
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) return _loading();
-          if (snap.hasError) {
-            return SizedBox(
-              height: 72,
-              child: LoadFailed(onRetry: () => setState(() => _text = null)),
-            );
-          }
-          if (!snap.hasData) return _loading();
-          return render(snap.data!);
-        },
-      );
-
-  Widget _body(ArtifactVersion v) {
-    final uri = widget.client.artifactUri(v.url);
-    switch (widget.kind) {
-      case 'markdown':
-        return _textBody(
-            v,
-            (text) => MarkdownBody(
-                data: unicodeBulletsToMarkdown(text),
-                styleSheet: markdownStyle(context),
-                builders: {'pre': PreBlockBuilder()}));
-      case 'csv':
-        return _textBody(
-            v,
-            (text) => MarkdownBody(
-                data: _csvMarkdown(text),
-                styleSheet: markdownStyle(context),
-                builders: {'pre': PreBlockBuilder()}));
-      case 'code':
-        return _textBody(
-            v,
-            (text) => Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.all(S.s12),
-                  decoration: BoxDecoration(
-                    color: AppColors.tint1,
-                    borderRadius: BorderRadius.circular(R.card),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Text(text,
-                        style: codeMono(12, height: 1.5, color: AppColors.fg2)),
-                  ),
-                ));
-      case 'image':
-        // A fixed slot, so the card keeps its height while the image loads.
-        return SizedBox(
-          height: 280,
-          child: ArtifactImage(
-              client: widget.client,
-              url: v.url,
-              fit: BoxFit.contain,
-              radius: R.card),
-        );
-      default:
-        return _InlineWebPage(key: ValueKey(uri.toString()), uri: uri);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s6),
-      child: ChatCard(
-        maxWidth: double.infinity,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(ChatCard.pad),
-            child: FutureBuilder<ArtifactVersion?>(
-              future: _version,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return _loading();
-                }
-                if (snap.hasError) {
-                  return SizedBox(
-                    height: 72,
-                    child: LoadFailed(
-                      onRetry: () {
-                        setState(() {
-                          _version = _load();
-                        });
-                      },
+    final picture = _picture;
+    final icon =
+        AppIcon(artifactIcon(widget.kind), size: 16, color: AppColors.fg2);
+    return FoldCard(
+      leadWidth: picture == null ? 20 : 24,
+      lead: picture == null
+          ? icon
+          : FutureBuilder<ArtifactVersion?>(
+              future: picture,
+              builder: (_, snap) => switch (snap.data) {
+                final v? => OverflowBox(
+                    minHeight: 24,
+                    maxHeight: 24,
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: ArtifactImage(
+                          client: widget.client,
+                          url: v.url,
+                          radius: 4,
+                          fallback: icon),
                     ),
-                  );
-                }
-                final v = snap.data;
-                if (v == null) {
-                  return _note('This artifact is no longer available.');
-                }
-                return _body(v);
+                  ),
+                _ => icon,
               },
             ),
-          ),
-          ChatCardFooter(
-            title: widget.title,
-            meta: [
-              _artifactKindLabel(widget.kind),
-              'v${widget.version}',
-              if (widget.caption.isNotEmpty) widget.caption
-            ].join(' · '),
-            onTap: () => openArtifact(context,
-                client: widget.client,
-                session: widget.session,
-                id: widget.id,
-                version: widget.version),
-          ),
-        ],
-      ),
+      name: widget.title,
+      kind: '${_artifactKindLabel(widget.kind)}, version ${widget.version}',
+      phoneKind: 'Version ${widget.version}',
+      text: widget.caption,
+      onGo: () => openArtifact(context,
+          client: widget.client,
+          session: widget.session,
+          id: widget.id,
+          version: widget.version),
     );
   }
-}
-
-String _csvMarkdown(String text) {
-  final rows = _CsvTable(text: text)._rows().take(201).toList();
-  if (rows.isEmpty) return '';
-  final width = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-  String line(List<String> r) =>
-      '| ${List.generate(width, (i) => (i < r.length ? r[i] : '').replaceAll('|', '\\|')).join(' | ')} |';
-  return [
-    line(rows.first),
-    '|${List.filled(width, '---').join('|')}|',
-    for (final r in rows.skip(1)) line(r),
-  ].join('\n');
 }
 
 String _cssHex(Color c) =>
@@ -845,11 +738,10 @@ class MermaidDiagram extends StatelessWidget {
 }
 
 class _InlineWebPage extends StatefulWidget {
-  const _InlineWebPage({super.key, this.uri, this.html});
-  final Uri? uri;
-  final String? html;
+  const _InlineWebPage({super.key, required this.html});
+  final String html;
 
-  String get cacheKey => uri?.toString() ?? 'html:${html.hashCode}';
+  String get cacheKey => 'html:${html.hashCode}';
 
   @override
   State<_InlineWebPage> createState() => _InlineWebPageState();
@@ -978,10 +870,6 @@ class _InlineWebPageState extends State<_InlineWebPage> {
           if (u == null || u.scheme == 'about' || u.scheme == 'data') {
             return NavigationDecision.navigate;
           }
-          final same = widget.uri != null &&
-              u.replace(fragment: '').toString() ==
-                  widget.uri!.replace(fragment: '').toString();
-          if (same) return NavigationDecision.navigate;
           launchUrl(u, mode: LaunchMode.externalApplication);
           return NavigationDecision.prevent;
         },
@@ -995,9 +883,7 @@ class _InlineWebPageState extends State<_InlineWebPage> {
         },
       ));
     if (!kMacOS) c.setBackgroundColor(Colors.transparent);
-    final html = widget.html;
-    if (html != null) return c..loadHtmlString(html);
-    return c..loadRequest(widget.uri!);
+    return c..loadHtmlString(widget.html);
   }();
 
   void _scheduleReveal() {

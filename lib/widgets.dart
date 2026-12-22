@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 export 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'package:flutter/material.dart';
+import 'chat/brief_disclosure.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
@@ -1405,10 +1406,14 @@ class Reveal extends StatefulWidget {
     required this.child,
     this.axis = Axis.vertical,
     this.fade = true,
+    this.onSettled,
   });
 
   final bool show;
   final Widget child;
+
+  /// Runs when the open or close movement ends.
+  final VoidCallback? onSettled;
 
   /// Horizontal slides a side column in from its leading edge.
   final Axis axis;
@@ -1427,6 +1432,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
         reverseDuration: Motion.close,
       )..addStatusListener((s) {
         if (s == AnimationStatus.dismissed && mounted) setState(() {});
+        if (!s.isAnimating) widget.onSettled?.call();
       });
   late final CurvedAnimation _size = CurvedAnimation(
     parent: _c,
@@ -1847,6 +1853,9 @@ class AudioTranscriptItem {
   final bool unavailable;
   final String? sourcePath;
   const AudioTranscriptItem(this.text, {this.unavailable = false, this.sourcePath});
+
+  String get line =>
+      unavailable ? 'Could not transcribe this audio: $text' : text;
 }
 
 /// Extract the daemon's audio transcript block(s) without exposing its internal
@@ -1968,16 +1977,12 @@ class AudioTranscriptCard extends StatefulWidget {
 class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
   bool _expanded = false;
 
-  String _lineFor(AudioTranscriptItem item) => item.unavailable
-      ? 'Could not transcribe this audio: ${item.text}'
-      : item.text;
-
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     if (kMobile) {
-      final first = widget.items.isEmpty ? '' : _lineFor(widget.items.first);
-      final body = widget.items.map(_lineFor).join('\n');
+      final first = widget.items.isEmpty ? '' : widget.items.first.line;
+      final body = widget.items.map((i) => i.line).join('\n');
       final quote = first.replaceAll(RegExp(r'\s+'), ' ').trim();
       return Padding(
         padding: EdgeInsets.only(top: S.s4),
@@ -2093,8 +2098,10 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
         children: [
           for (final (i, item) in widget.items.indexed) ...[
             if (i > 0) const SizedBox(height: 6),
-            Text(
-              _lineFor(item),
+            CardMarkdownBody(
+              body: item.line,
+              selectable: false,
+              blockSpacing: 8,
               style: readerBody(color: item.unavailable ? Desk.time : null),
             ),
           ],

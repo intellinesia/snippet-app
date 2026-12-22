@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fold_card.dart' show kCardRadius;
 import '../platform.dart';
 import '../mochi.dart';
 import '../theme.dart';
@@ -108,7 +109,7 @@ class DecidedCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -180,7 +181,7 @@ class DecidedCard extends StatelessWidget {
       decoration: BoxDecoration(
         // Phone board: surface2 on the surface1 thread, no outline.
         color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(kMobile ? 18 : R.card),
+        borderRadius: BorderRadius.circular(kCardRadius),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(

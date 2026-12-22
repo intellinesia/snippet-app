@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'brief_disclosure.dart';
+import 'handoff_brief_card.dart';
 
 enum GroupNoticeKind { turn, approved, sentBack, plain }
 
@@ -32,7 +33,7 @@ String? groupHandoffBrief(CoordinationEvent event) {
     return null;
   }
   final body = event.body;
-  return BriefDisclosure.isLong(body) ? body : null;
+  return isLongBrief(body) ? body : null;
 }
 
 /// A thread event that is not a message: a turn passing, a verdict, a
@@ -105,19 +106,7 @@ class GroupNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final brief = handoffBrief;
     if (brief != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Handoff',
-                style: sans(kMobile ? 13 : 12,
-                    weight: W.label, color: AppColors.fg2)),
-            const SizedBox(height: 4),
-            BriefDisclosure(body: brief),
-          ],
-        ),
-      );
+      return HandoffBriefCard(body: brief);
     }
     if (!kMobile) return _desk();
     final style = sans(kMobile ? 13 : 12, color: AppColors.fg2);

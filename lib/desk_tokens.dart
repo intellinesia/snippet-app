@@ -73,6 +73,9 @@ abstract final class Desk {
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);
   static Color get yourEdge => _c(0xFF3C3D3F, 0xFFE9E9EA);
   static Color get factsLine => _c(0xFF353638, 0xFFE6E7E7);
+
+  /// A message card under the pointer, or open.
+  static Color get cardFill => _c(0xFF2A2A2C, 0xFFF3F3F4);
   static Color get linkUnderline => _c(0xFF717377, 0xFFB8BABE);
 
   /// Primary button top highlight.

@@ -8,6 +8,8 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'brief_disclosure.dart';
+import 'fold_card.dart';
+import 'handoff_brief_card.dart';
 import 'signal_row.dart' show showSignalDetails;
 
 /// A daemon envelope shown as one muted line: icon, summary, full note.
@@ -488,7 +490,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,18 +499,8 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             for (final (k, v) in _rows)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2.5),
-                child: Text.rich(
-                  TextSpan(children: [
-                    if (k != null)
-                      TextSpan(
-                          text: '$k: ',
-                          style: text.copyWith(color: AppColors.fg3)),
-                    TextSpan(text: v),
-                  ]),
-                  maxLines: 8,
-                  overflow: TextOverflow.ellipsis,
-                  style: text,
-                ),
+                child: CardMarkdownBody(
+                    body: k == null ? v : '$k: $v', style: text),
               ),
           ],
         ),
@@ -587,7 +579,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
                 height: 14,
                 child: Center(
                   child: DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg3),
+                      open: _open, down: true, size: 14, color: AppColors.fg3),
                 ),
               ),
             ),
@@ -603,13 +595,9 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         Semantics(
           button: true,
           expanded: _open,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: TapDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = !_open),
-              child: line,
-            ),
+          child: CardRowPress(
+            onTap: () => setState(() => _open = !_open),
+            child: line,
           ),
         ),
         Reveal(show: _open, child: _detail()),
@@ -629,7 +617,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         for (final brief in notice.handoffBriefs)
           Padding(
             padding: EdgeInsets.only(left: kMobile ? 12 : 22),
-            child: BriefDisclosure(body: brief),
+            child: HandoffBriefCard(body: brief),
           ),
       ],
     );

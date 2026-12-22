@@ -33,7 +33,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
+              padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
               child: _deskRow(item, events,
                   named: named, last: identical(item, view.items.last))),
         ));
@@ -43,7 +43,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       out.add(KeyedSubtree(
         key: ValueKey(item.key),
         child: Padding(
-            padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
+            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
             child: _transcriptRow(item, events)),
       ));
     }
@@ -65,6 +65,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     return out;
   }
+
+  /// Cards that close sit 8 apart; everything else keeps the usual gap.
+  double _rowGap(TranscriptItem item) =>
+      item is EnvelopeItem || item is AgentMessageItem || item is LaneThreadItem
+          ? 8
+          : transcriptGap;
 
   /// Work between messages lines up with their text, not with the faces.
   Widget _deskIndent(Widget row) => kMobile
@@ -119,7 +125,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       key: _isLead ? _postKeys.putIfAbsent(key, GlobalKey.new) : null,
       padding:
           EdgeInsets.only(top: named ? 3 : 8, bottom: last ? 0 : (named ? 3 : 8)),
-      child: MessageBubbleInteractive(
+      child: CardJump(
+          jump: found ? 'search' : null,
+          child: MessageBubbleInteractive(
         text: text,
         mine: mine,
         builder: (_, __, bubbleKey) => _deskMessage(
@@ -131,7 +139,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           attachments: attachments,
           found: found,
         ),
-      ),
+      )),
     );
   }
 

@@ -136,7 +136,7 @@ void main() {
     expect(_subtitle('Needs you - proj'), findsOneWidget);
     expect(find.text('Rook asks'), findsOneWidget);
     expect(find.text('waiting 2 min'), findsOneWidget);
-    expect(find.text('Allow once'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 3));

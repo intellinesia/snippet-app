@@ -164,7 +164,7 @@ void main() {
       expect(shownTimes(t).where((s) => s.isNotEmpty), isEmpty);
     });
 
-    _test('no duration shows, even when it is known', (t) async {
+    _test('the length shows once it is known', (t) async {
       await _pump(
           t,
           Center(
@@ -172,7 +172,7 @@ void main() {
                   client: _FakeClient(),
                   path: '/a.m4a',
                   duration: const Duration(seconds: 42))));
-      expect(shownTimes(t), isNot(contains('0:42')));
+      expect(shownTimes(t), contains('0:42'));
     });
   });
 
@@ -388,7 +388,7 @@ void main() {
         _test('$where: $actor short reply keeps a readable quote', (t) async {
           await open(t, group, forward(actor, 'ok'));
           final bubble = find.ancestor(
-              of: find.text('Forwarded from you in a group'),
+              of: find.text('You'),
               matching: find.byType(ChatBubble));
           expect(bubble, findsOneWidget);
           expect(find.byType(ChatBubble), findsOneWidget);
@@ -401,8 +401,9 @@ void main() {
             (t) async {
           await open(t, group, forward(actor, '', attached: true));
           expect(find.text('plan.txt'), findsOneWidget);
+          expect(find.text(quoted), findsOneWidget);
           await _shot(t, 'forward-media-$where-$actor');
-          expect(find.text('Forwarded from you in a group'), findsOneWidget);
+          expect(find.text('You'), findsOneWidget);
           await t.pumpWidget(const SizedBox());
         });
       }

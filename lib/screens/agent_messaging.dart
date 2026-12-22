@@ -9,6 +9,7 @@ import 'shell_nav.dart' show sessionBusy;
 
 import '../motion_routes.dart';
 import 'package:flutter/material.dart';
+import '../chat/open_cards.dart';
 import '../mobile_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1075,6 +1076,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         toast(context, "Can't find the original message in this chat");
         return;
       }
+      setState(() => _jumped = (id, ticket));
       final revealed = await _revealFocusedMessage(id, current);
       if (!mounted || !current()) return;
       if (revealed) {
@@ -1092,6 +1094,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       }
     }
   }
+
+  /// The message a link, reply or search last went to.
+  (String, int)? _jumped;
+
+  Object? _jumpTo(String id) => id.isEmpty
+      ? null
+      : _jumped?.$1 == id
+          ? _jumped
+          : _search.open && _search.current == id
+              ? 'search'
+              : null;
 
   Future<bool> _revealFocusedMessage(String id, bool Function() current) =>
       revealRow(
@@ -1815,7 +1828,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,
             );
-            final row = _wideCap(message);
+            final row = _wideCap(CardJump(jump: _jumpTo(ev.eventId), child: message));
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -1861,15 +1874,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        scrollCacheExtent: ScrollCacheExtent.pixels(400),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: padding,
-        itemCount: itemCount,
-        findChildIndexCallback: findChildIndexCallback,
-        itemBuilder: itemBuilder,
+      OpenCards(
+        chat: widget.agentId,
+        onMoving: (now) => _bottom.cardMoving(now, _scroll),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          scrollCacheExtent: ScrollCacheExtent.pixels(400),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: padding,
+          itemCount: itemCount,
+          findChildIndexCallback: findChildIndexCallback,
+          itemBuilder: itemBuilder,
+        ),
       );
 
   ({

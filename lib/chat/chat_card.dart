@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fold_card.dart' show kCardRadius;
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -72,7 +73,7 @@ class ChatCard extends StatelessWidget {
               // A surface step, not an outline, sets the card apart.
               color:
                   fill ?? (kMobile ? AppColors.surface2 : AppColors.surface2),
-              borderRadius: BorderRadius.circular(kMobile ? 22 : R.of(16)),
+              borderRadius: BorderRadius.circular(kCardRadius),
               border: border == null ? null : Border.all(color: border!),
             ),
             // Own Material so row hovers paint inside the rounded clip.
@@ -669,7 +670,7 @@ class ChatCardFooter extends StatelessWidget {
   }
 }
 
-/// Phone approval buttons per spec CH-05: Allow once (primary), then Always
+/// Phone approval buttons per spec CH-05: Approve (primary), then Always
 /// allow and Deny side by side. Never red; targets 48.
 class ApprovalDecideButtons extends StatelessWidget {
   const ApprovalDecideButtons({
@@ -735,13 +736,13 @@ class ApprovalDecideButtons extends StatelessWidget {
       return Row(children: [
         Expanded(child: _btn('Deny', onDeny, primary: false)),
         const SizedBox(width: 8),
-        Expanded(child: _btn('Allow once', onAllowOnce, primary: true)),
+        Expanded(child: _btn('Approve', onAllowOnce, primary: true)),
       ]);
     }
     return Row(children: [
       Expanded(child: _btn('Deny', onDeny, primary: false)),
       const SizedBox(width: 8),
-      Expanded(child: _btn('Allow once', onAllowOnce, primary: true)),
+      Expanded(child: _btn('Approve', onAllowOnce, primary: true)),
       const SizedBox(width: 8),
       Expanded(
           child: _btn('Always allow', onAlways!, primary: false, ghost: true)),

@@ -6,6 +6,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
+import 'chat/fold_card.dart';
+import 'chat/brief_disclosure.dart';
+import 'markdown_preview.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -259,30 +262,12 @@ class SentAttachmentMedia extends StatelessWidget {
           .where((t) => t.sourcePath == clip.path ||
               (audio.length == 1 && t.unavailable && t.sourcePath == null))
           .toList();
-      final transcript = matched.isEmpty
-          ? Text('No transcript available', style: TS.meta())
-          : AudioTranscriptCard(items: matched);
-      // One card per note: the phone draws it here around a bare player;
-      // the desktop player is its own bordered card.
-      add(Container(
-        constraints:
-            BoxConstraints(maxWidth: kMobile ? 272 : double.infinity),
-        padding: kMobile
-            ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8)
-            : EdgeInsets.zero,
-        decoration: kMobile
-            ? BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(16),
-              )
-            : null,
-        child: VoiceNote(
-          client: client,
-          path: clip.path,
-          recorded: clip.voiceNote,
-          duration: clip.duration,
-          transcript: transcript,
-        ),
+      add(VoiceNote(
+        client: client,
+        path: clip.path,
+        recorded: clip.voiceNote,
+        duration: clip.duration,
+        words: matched.map((t) => t.line).join('\n\n'),
       ));
     }
     return Column(
@@ -801,10 +786,10 @@ class FileChip extends StatelessWidget {
     // Quiet tile: borderless s2 card, name in body ink, meta in fg4.
     return Material(
       color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(kCardRadius),
       child: InkWell(
         onTap: tap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(kCardRadius),
         child: Container(
           constraints: const BoxConstraints(minHeight: 56, maxWidth: 320),
           padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
@@ -847,10 +832,10 @@ class VoiceNote extends StatefulWidget {
   final String path;
   final String? url;
   final Duration? duration;
-  final Widget? transcript;
 
-  /// Text colour of the bubble it sits in; controls and wave follow it.
-  final Color? ink;
+  /// The transcript, one line until opened. Empty leaves the line out.
+  final String words;
+
   final bool recorded;
   const VoiceNote(
       {super.key,
@@ -858,9 +843,8 @@ class VoiceNote extends StatefulWidget {
       this.path = '',
       this.url,
       this.duration,
-      this.transcript,
-      this.recorded = true,
-      this.ink});
+      this.words = '',
+      this.recorded = true});
 
   @override
   State<VoiceNote> createState() => _VoiceNoteState();
@@ -974,32 +958,31 @@ class _VoiceNoteState extends State<VoiceNote> {
   Future<void> _seekTo(double fraction) => _pb.seek(_src, fraction);
 
   Widget _mobile(double progress) {
-    // One surface: the note's own card holds the button and the wave, with
-    // no inner box and no duration.
+    final d = _duration;
     return SizedBox(
       width: double.infinity,
-      height: 44,
+      height: 48,
       child: Row(children: [
         Semantics(
           button: true,
-          label: '${_playing ? 'Pause' : 'Play'} ${widget.recorded ? 'voice note' : 'audio'}',
-          child: Material(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              onTap: _error == null ? _toggle : null,
-              borderRadius: BorderRadius.circular(22),
-              child: SizedBox(
-                width: 44,
-                height: 36,
-                child: Center(
+          label:
+              '${_playing ? 'Pause' : 'Play'} ${widget.recorded ? 'voice note' : 'audio'}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _error == null ? _toggle : null,
+            child: SizedBox.square(
+              dimension: 48,
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: AppColors.accent, shape: BoxShape.circle),
                   child: _loading
-                      ? Spinner(size: 14, color: AppColors.fg1)
-                      : Padding(
-                          padding: EdgeInsets.only(left: _playing ? 0 : 1.5),
-                          child: AppIcon(_playing ? 'pause' : 'play',
-                              size: 14, color: AppColors.fg1),
-                        ),
+                      ? Spinner(size: 14, color: AppColors.accentFg)
+                      : AppIcon(_playing ? 'pause' : 'play',
+                          size: 16, color: AppColors.accentFg),
                 ),
               ),
             ),
@@ -1044,7 +1027,12 @@ class _VoiceNoteState extends State<VoiceNote> {
               );
             }),
           ),
-          const SizedBox(width: 4),
+          if (d > Duration.zero) ...[
+            const SizedBox(width: 8),
+            Text(
+                '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: sans(13.5, color: AppColors.fg3, tabular: true)),
+          ],
         ],
       ]),
     );
@@ -1065,13 +1053,13 @@ class _VoiceNoteState extends State<VoiceNote> {
                   : _position > Duration.zero
                       ? DesktopVoiceNoteState.paused
                       : DesktopVoiceNoteState.idle;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 2),
-          DesktopVoiceNoteRow(
+      return _card(Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: SizedBox(
+          height: 36,
+          child: DesktopVoiceNoteRow(
             recorded: widget.recorded,
+            fill: true,
             state: state,
             duration: _duration,
             progress: progress,
@@ -1080,14 +1068,29 @@ class _VoiceNoteState extends State<VoiceNote> {
             onSeek: _seekTo,
             onRetry: _toggle,
           ),
-          if (widget.transcript != null) ...[
-            const SizedBox(height: 9),
-            widget.transcript!,
-          ],
-        ],
-      );
+        ),
+      ));
     }
-    return _mobile(progress);
+    return _card(Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
+        child: _mobile(progress)));
+  }
+
+  Widget _card(Widget player) {
+    final words = widget.words.trim();
+    return FoldCard(
+      id: Object.hash('voice', widget.url ?? widget.path),
+      top: player,
+      text: words.isEmpty
+          ? ''
+          : plainMultilineMarkdown(words).replaceAll(RegExp(r'\s+'), ' ').trim(),
+      openText: 'Transcript',
+      more: moreThanFirstWords(words),
+      body: words.isEmpty
+          ? null
+          : (_) => CardMarkdownBody(
+              body: words, blockSpacing: 8, style: FoldCard.bodyStyle),
+    );
   }
 }
 
@@ -1794,7 +1797,7 @@ class _PastedTextCardState extends State<PastedTextCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

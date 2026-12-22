@@ -167,7 +167,9 @@ extension _DeskTaskView on _TaskDetailScreenState {
           }
           final right = width - left - main;
           final updates = _updates;
-          final page = CustomScrollView(
+          final page = OpenCards(
+              chat: t.id,
+              child: CustomScrollView(
             controller: _scroll,
             slivers: [
               SliverPadding(
@@ -179,12 +181,12 @@ extension _DeskTaskView on _TaskDetailScreenState {
                 padding: EdgeInsets.fromLTRB(left, 0, right, 22),
                 sliver: SliverList.separated(
                   itemCount: updates.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 16),
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (_, i) => _deskUpdate(updates[i]),
                 ),
               ),
             ],
-          );
+          ));
           return Column(children: [
             Expanded(
               child: Stack(children: [
@@ -580,15 +582,40 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   Widget _deskUpdate(TaskUpdate u) => switch (u) {
         TaskAutomatic(:final entries) => _deskAutomatic(entries),
-        TaskPost(entry: final e?) => ReaderPost(
+        TaskPost(entry: final e?) => _deskFold(
+            id: e.id,
             agentId: e.agentId,
-            name: _agentName(e.agentId),
-            time: taskWhen(e.createdAt),
-            child: ChatMessageBody(
-                client: widget.client, body: taskUpdateText(e), mine: false),
-          ),
+            at: e.createdAt,
+            body: taskUpdateText(e)),
         TaskPost(:final event) => _deskMessage(event!),
       };
+
+  Widget _deskFold({
+    required Object id,
+    required String agentId,
+    required String at,
+    required String body,
+    String kind = '',
+    Object? attachments,
+  }) {
+    final files = parseSentAttachments(body, field: attachments).length;
+    final words = hideAttachmentMarkers(body);
+    return FoldCard(
+      id: id,
+      agentId: agentId,
+      name: _agentName(agentId),
+      kind: kind,
+      text: firstWords(words),
+      files: files,
+      time: taskWhen(at),
+      more: files > 0 || moreThanFirstWords(words),
+      body: (_) => ChatMessageBody(
+          client: widget.client,
+          body: body,
+          attachments: attachments,
+          mine: false),
+    );
+  }
 
   Widget _deskMessage(CoordinationEvent e) {
     if (_verdictLine(e) case final line?) {
@@ -598,6 +625,19 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final by = _speakerId(e);
     final kind = e.payload['kind']?.toString();
     final to = e.addressedTo.map(_agentName).join(', ');
+    final asks = kind == 'question' || kind == 'blocker';
+    // The user's own words, and a question someone may answer, stay open.
+    if (!mine && !asks) {
+      return _deskFold(
+          id: e.eventId,
+          agentId: by,
+          at: e.createdAt,
+          kind: e.eventType == 'task.lease_transferred'
+              ? 'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
+              : (to.isEmpty ? '' : 'to $to'),
+          body: e.body,
+          attachments: e.payload['attachments']);
+    }
     return ReaderPost(
       agentId: mine ? null : by,
       name: mine ? 'You' : _agentName(by),
@@ -607,7 +647,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
           'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
         else if (to.isNotEmpty)
           'to $to',
-        if (kind == 'question' || kind == 'blocker') kind!,
+        if (asks) kind!,
       ].join(', '),
       child: ChatMessageBody(
           client: widget.client,

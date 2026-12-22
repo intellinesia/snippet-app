@@ -5,6 +5,7 @@ import '../quiet.dart'
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu;
 import 'artifacts_screen.dart' show openArtifactsList;
+import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel;
 import '../chat/state_card.dart';
@@ -20,6 +21,7 @@ import 'dart:math' as math;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../chat/open_cards.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1614,14 +1616,18 @@ class _SessionScreenState extends State<SessionScreen>
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        scrollCacheExtent: ScrollCacheExtent.pixels(400),
-        padding: padding,
-        itemCount: itemCount,
-        findChildIndexCallback: findChildIndexCallback,
-        itemBuilder: itemBuilder,
+      OpenCards(
+        chat: widget.sessionId,
+        onMoving: (now) => _bottom.cardMoving(now, _scroll),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          scrollCacheExtent: ScrollCacheExtent.pixels(400),
+          padding: padding,
+          itemCount: itemCount,
+          findChildIndexCallback: findChildIndexCallback,
+          itemBuilder: itemBuilder,
+        ),
       );
 
   bool _onScroll(ScrollNotification n) {

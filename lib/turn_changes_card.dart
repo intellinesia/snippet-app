@@ -5,6 +5,7 @@ import 'mobile_kit/tokens.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'chat/fold_card.dart';
 import 'tap_detector.dart';
 
 /// End-of-turn summary of what the turn changed on disk. One line until
@@ -78,14 +79,14 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kCardRadius),
           border: Border.all(color: AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
+          CardRowPress(
+            expanded: _open,
             onTap: () => setState(() => _open = !_open),
             child: SizedBox(
               height: 30,
@@ -119,7 +120,7 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     height: 28,
                     child: Center(
                       child: DisclosureChevron(
-                          open: _open, size: 12, color: AppColors.fg3),
+                          open: _open, down: true, size: 14, color: AppColors.fg3),
                     ),
                   ),
                 ]),
@@ -274,16 +275,13 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
         decoration: BoxDecoration(
           // The phone transcript sits on surface1, so the card steps up one.
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(MK.groupRadius),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         clipBehavior: Clip.antiAlias,
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Semantics(
-            button: true,
-            expanded: _open,
-            child: TapDetector(
-              behavior: HitTestBehavior.opaque,
+          CardRowPress(
+              expanded: _open,
               onTap: () => setState(() => _open = !_open),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 64),
@@ -331,7 +329,6 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                   ]),
                 ),
               ),
-            ),
           ),
           Reveal(
             show: _open,
@@ -374,10 +371,7 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     else if (reverted)
                       Text('Reverted', style: sans(13, color: AppColors.fg3)),
                     const Spacer(),
-                    if (reverted)
-                      action('Undo', widget.onReview)
-                    else if (!reverting)
-                      action('Revert all', widget.onReview),
+                    if (!reverting) action('Review changes', widget.onReview),
                   ]),
                 ),
               ],
