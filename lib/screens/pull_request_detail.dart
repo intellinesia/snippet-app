@@ -1026,7 +1026,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final review = switch (s.reviewDecision) {
       'APPROVED' => ('check-circle', AppColors.ok, 'Approved', approved.isEmpty ? '' : 'by ${approved.join(', ')}'),
       'CHANGES_REQUESTED' => ('alert-circle', AppColors.danger, 'Changes requested', changes.isEmpty ? '' : 'by ${changes.join(', ')}'),
-      'REVIEW_REQUIRED' => ('eye', AppColors.run, 'Review required', s.reviewers.isEmpty ? '' : 'Requested from ${s.reviewers.join(', ')}'),
+      'REVIEW_REQUIRED' => ('eye', AppColors.busy, 'Review required', s.reviewers.isEmpty ? '' : 'Requested from ${s.reviewers.join(', ')}'),
       _ => ('eye', AppColors.fg3, reviewers.isEmpty ? 'No reviews yet' : '${reviewers.length} review${reviewers.length == 1 ? '' : 's'}', ''),
     };
     final checks = s.checks;
@@ -1034,16 +1034,16 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final pending = checks.where((c) => c.state == ChecksState.pending).length;
     final check = switch (rollup(checks)) {
       ChecksState.failing => ('x-circle', AppColors.danger, '$failing failing check${failing == 1 ? '' : 's'}'),
-      ChecksState.pending => ('clock', AppColors.run, '$pending check${pending == 1 ? '' : 's'} running'),
+      ChecksState.pending => ('clock', AppColors.busy, '$pending check${pending == 1 ? '' : 's'} running'),
       ChecksState.passing => ('check-circle', AppColors.ok, 'All checks have passed'),
       ChecksState.none => ('check-circle', AppColors.fg3, 'No checks'),
     };
     final merge = switch (pr.mergeState) {
       'CLEAN' || 'HAS_HOOKS' => ('check-circle', AppColors.ok, 'Ready to merge', 'No conflicts with ${s.base}'),
       'DIRTY' => ('alert-triangle', AppColors.danger, 'This branch has conflicts', 'Resolve them before merging'),
-      'BEHIND' => ('alert-triangle', AppColors.run, 'Branch is out of date', 'Update it with ${s.base}'),
+      'BEHIND' => ('alert-triangle', AppColors.busy, 'Branch is out of date', 'Update it with ${s.base}'),
       'BLOCKED' => ('x-circle', AppColors.danger, 'Merging is blocked', 'Required reviews or checks are missing'),
-      'UNSTABLE' => ('alert-triangle', AppColors.run, 'Some checks failed', 'It can still be merged'),
+      'UNSTABLE' => ('alert-triangle', AppColors.busy, 'Some checks failed', 'It can still be merged'),
       'DRAFT' => ('git-branch', AppColors.fg3, 'Draft', 'Mark it ready before merging'),
       _ => ('clock', AppColors.fg3, 'Checking mergeability', ''),
     };
@@ -1084,7 +1084,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                         size: 13,
                         color: switch (c.state) {
                           ChecksState.failing => AppColors.danger,
-                          ChecksState.pending => AppColors.run,
+                          ChecksState.pending => AppColors.busy,
                           _ => AppColors.ok,
                         }),
                     SizedBox(width: S.s8),
@@ -1890,7 +1890,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     }
     final children = <Widget>[];
     if (pr.mergeState == 'BEHIND') {
-      children.add(_notice('alert-triangle', AppColors.run, 'This branch is out of date with ${_s.base}',
+      children.add(_notice('alert-triangle', AppColors.busy, 'This branch is out of date with ${_s.base}',
           'Update it so the merge uses the latest ${_s.base}.',
           actions: [Builder(builder: (anchor) => _secondary('Update branch', () => _update(anchor)))]));
       children.add(SizedBox(height: S.of(14)));

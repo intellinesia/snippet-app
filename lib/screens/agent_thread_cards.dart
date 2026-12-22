@@ -1658,7 +1658,7 @@ class TaskResultCard extends StatelessWidget {
 
   (String, String, Color) _status() => switch (_s('status').toLowerCase()) {
         'done' => ('Task done', 'check-circle', AppColors.ok),
-        'blocked' => ('Task blocked', 'alert-circle', AppColors.run),
+        'blocked' => ('Task blocked', 'alert-circle', AppColors.busy),
         'failed' => ('Task failed', 'x-circle', AppColors.danger),
         final other when other.isNotEmpty => (
             'Task ${other.toLowerCase()}',
@@ -1739,7 +1739,7 @@ class TaskResultCard extends StatelessWidget {
             AppColors.diffAddFg.withValues(alpha: 0.13),
             AppColors.diffAddFg,
           ),
-        'blocked' => (AppColors.run.withValues(alpha: 0.13), AppColors.run),
+        'blocked' => (AppColors.busy.withValues(alpha: 0.13), AppColors.busy),
         'failed' => (
             AppColors.danger.withValues(alpha: 0.13),
             AppColors.danger,

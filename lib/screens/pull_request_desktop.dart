@@ -176,7 +176,7 @@ class _PrListPanelState extends State<PrListPanel> {
       case ChecksState.failing:
         state('checks failing', AppColors.danger);
       case ChecksState.pending:
-        state('checks running', AppColors.run);
+        state('checks running', AppColors.busy);
       case ChecksState.none:
     }
     switch (pr.reviewDecision) {

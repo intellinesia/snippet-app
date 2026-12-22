@@ -23,7 +23,7 @@ Color gitLetterColour(String l) => switch (l) {
       'A' => AppColors.ok,
       'D' => AppColors.danger,
       'R' => AppColors.accent,
-      _ => AppColors.run,
+      _ => AppColors.busy,
     };
 
 class LineCounts {

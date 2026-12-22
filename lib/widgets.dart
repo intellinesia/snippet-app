@@ -749,7 +749,7 @@ class _StatusDotState extends State<StatusDot>
       widget.color ??
       switch (widget.status) {
         'online' => AppColors.ok,
-        'running' => AppColors.run,
+        'running' => AppColors.busy,
         'offline' => AppColors.danger,
         _ => AppColors.fg3,
       };
@@ -3536,7 +3536,7 @@ class ProviderLogo extends StatelessWidget {
     switch (status) {
       'modified' => (
         letter: 'M',
-        color: kMobile ? AppColors.fg2 : AppColors.run,
+        color: AppColors.fg2,
       ),
       'added' => (letter: 'A', color: AppColors.ok),
       'untracked' => (letter: 'U', color: AppColors.fg3),

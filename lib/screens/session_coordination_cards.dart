@@ -78,7 +78,7 @@ class _ThreadCard extends StatelessWidget {
     final fs = kMobile ? 12.5 : 12.0;
     final small = sans(fs, height: 16 / 12, color: AppColors.fg3);
     final dot = switch (tone) {
-      Tone.run => AppColors.run,
+      Tone.run => AppColors.busy,
       Tone.ok => AppColors.diffAddFg,
       Tone.danger => AppColors.danger,
       Tone.accent => AppColors.accent,

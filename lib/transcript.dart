@@ -67,7 +67,7 @@ class RunSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Spinner(size: size, color: color ?? AppColors.run));
+      Center(child: Spinner(size: size, color: color ?? AppColors.busy));
 }
 
 /// The fold line of a finished run of tool calls: "Worked for 38s", flush

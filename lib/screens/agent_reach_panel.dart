@@ -186,7 +186,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
                 reach.onCall
                     ? 'You are on a call, so held channels wait.'
                     : 'Quiet hours now, so held channels wait.',
-                style: sans(12, color: AppColors.run)),
+                style: sans(12, color: AppColors.busy)),
           ),
         const AgentPageCaption('Where each kind goes'),
         SettingsGroup(children: [
@@ -277,7 +277,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
               reach.onCall
                   ? 'You are on a call, so held channels wait.'
                   : 'Quiet hours now, so held channels wait.',
-              style: sans(11.5, color: AppColors.run),
+              style: sans(11.5, color: AppColors.busy),
             ),
           ),
         const SizedBox(height: 20),

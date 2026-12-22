@@ -31,7 +31,7 @@ enum ShellTone { chat, ticket, artifact, review, agent, neutral }
 
 Color toneColor(ShellTone tone) => switch (tone) {
       ShellTone.chat => AppColors.fg3,
-      ShellTone.ticket => AppColors.run,
+      ShellTone.ticket => AppColors.busy,
       ShellTone.review => AppColors.ok,
       ShellTone.artifact => AppColors.fg3,
       ShellTone.agent => AppColors.fg2,
@@ -65,7 +65,7 @@ bool sessionBusy(SessionInfo s) => s.isWorking;
 Color sessionStateColor(String? status) {
   switch (status) {
     case 'running':
-      return AppColors.run; // amber — busy
+      return AppColors.busy; // amber — busy
     case 'waiting_for_input':
       return AppColors.fg1; // brightest — needs you
     default:

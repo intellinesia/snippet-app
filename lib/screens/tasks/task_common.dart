@@ -99,11 +99,11 @@ Color statusColor(TaskStatus status) => !kMobile
       }
     : switch (status) {
         TaskStatus.todo => AppColors.fg3,
-        TaskStatus.inProgress => AppColors.run,
+        TaskStatus.inProgress => AppColors.busy,
         TaskStatus.inReview => AppColors.accent,
-        TaskStatus.blocked => AppColors.run,
+        TaskStatus.blocked => AppColors.busy,
         TaskStatus.done => AppColors.ok,
-        TaskStatus.failed => AppColors.run,
+        TaskStatus.failed => AppColors.fault,
         TaskStatus.cancelled => AppColors.fg3,
       };
 

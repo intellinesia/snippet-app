@@ -465,12 +465,10 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Quiet: a load failure is amber; red stays for destructive actions.
     final failure =
         danger && RegExp(r"^(Couldn|Unable|Failed)").hasMatch(label);
-    // Amber is kept for what needs you.
     final tint = failure
-        ? (SettingsChromeScope.flat(context) ? AppColors.danger : AppColors.run)
+        ? AppColors.fault
         : danger
             ? AppColors.danger
             : accent

@@ -895,7 +895,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.run)),
+          child: Text(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
     if (hosted) {
@@ -1267,7 +1267,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.run)),
+          child: Text(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
   }
@@ -1510,7 +1510,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
         Expanded(
             child: Text(_err ?? 'Checking this machine…',
                 style: sans(12,
-                    color: _err == null ? AppColors.fg3 : AppColors.run))),
+                    color: _err == null ? AppColors.fg3 : AppColors.fault))),
         recheck,
       ]);
     } else {
@@ -1526,7 +1526,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
           : !signedIn
               ? (
                   'alert-triangle',
-                  AppColors.run,
+                  AppColors.busy,
                   '$_label isn\'t signed in',
                   _devin
                       ? 'Add a Devin account under Accounts, or run devin auth login on the machine running Snippet (over SSH add --force-manual-token-flow).'
@@ -1716,7 +1716,7 @@ class _SubSignInState extends State<_SubSignIn> {
       Btn(widget.buttonLabel, icon: 'key', small: true, onTap: _begin),
       if (_err != null) ...[
         SizedBox(height: S.s8),
-        Text(_err!, style: sans(12, color: AppColors.run))
+        Text(_err!, style: sans(12, color: AppColors.fault))
       ],
     ]);
   }

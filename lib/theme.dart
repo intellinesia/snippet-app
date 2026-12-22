@@ -1343,6 +1343,15 @@ class AppColors {
   static Color get okBg => currentTheme.okBg;
   static Color get run => currentTheme.run;
 
+  // Desktop keeps amber for what needs you, so other states name their own.
+  /// Under way, or waiting on something other than you.
+  static Color get busy => kMobile ? run : fg2;
+  static Color get busyBg => kMobile ? runBg : surface3;
+
+  /// Something failed.
+  static Color get fault => kMobile ? run : danger;
+  static Color get lineGone => kMobile ? run : currentTheme.diffDelFg;
+
   /// Opaque amber tint for needs-you surfaces (attention bar, needs-you
   /// banner): 342F24 on dark, E8E4D9 on light (spec 3 rule G).
   static Color get attentionTint => quietDesk

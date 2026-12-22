@@ -1296,14 +1296,14 @@ class _GutterMarks extends LeafRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _MarksRender(notifier, marks, AppColors.ok, AppColors.run);
+      _MarksRender(notifier, marks, AppColors.ok, AppColors.busy);
 
   @override
   void updateRenderObject(BuildContext context, _MarksRender r) => r
     ..notifier = notifier
     ..marks = marks
     ..ok = AppColors.ok
-    ..run = AppColors.run;
+    ..run = AppColors.busy;
 }
 
 class _MarksRender extends RenderBox {

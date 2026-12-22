@@ -2009,7 +2009,7 @@ class _AgentBoardViewState extends State<AgentBoardView> {
         if (_waiting(e)) ...[
           SizedBox(height: S.s12),
           Text('No report has come back yet.',
-              style: sans(_body, color: AppColors.run)),
+              style: sans(_body, color: AppColors.busy)),
         ],
       ],
       actions: [
@@ -2280,5 +2280,5 @@ class _WaitingTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _StateTag('Waiting for report', AppColors.run);
+      _StateTag('Waiting for report', AppColors.busy);
 }

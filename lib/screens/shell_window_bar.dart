@@ -962,7 +962,7 @@ class _OverflowRowState extends State<_OverflowRow> {
                 width: 5,
                 height: 5,
                 decoration:
-                    BoxDecoration(color: AppColors.run, shape: BoxShape.circle),
+                    BoxDecoration(color: AppColors.busy, shape: BoxShape.circle),
               ),
             if (widget.canClose && _hover)
               TapDetector(

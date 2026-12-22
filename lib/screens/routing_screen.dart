@@ -280,7 +280,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
                           width: 6,
                           height: 6,
                           decoration: BoxDecoration(
-                              color: AppColors.run, shape: BoxShape.circle),
+                              color: AppColors.busy, shape: BoxShape.circle),
                         ),
                       ],
                     ]),

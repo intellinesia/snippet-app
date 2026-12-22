@@ -141,7 +141,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
         'in_review' => ('In review', AppColors.accent, AppColors.accentBg),
         'blocked' => ('Blocked', AppColors.danger, AppColors.dangerBg),
         'done' => ('Done', AppColors.ok, AppColors.okBg),
-        _ => ('Working', AppColors.run, AppColors.runBg),
+        _ => ('Working', AppColors.busy, AppColors.busyBg),
       };
 
   String _when(LeadTask t) {

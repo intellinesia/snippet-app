@@ -19,7 +19,7 @@ enum Tone { neutral, accent, ok, run, danger }
       Tone.neutral => (AppColors.fg2, AppColors.hover),
       Tone.accent => (AppColors.accent, AppColors.accentBg),
       Tone.ok => (AppColors.ok, AppColors.okBg),
-      Tone.run => (AppColors.run, AppColors.runBg),
+      Tone.run => (AppColors.busy, AppColors.busyBg),
       Tone.danger => (AppColors.danger, AppColors.dangerBg),
     };
 

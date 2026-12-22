@@ -123,7 +123,7 @@ String _hour(DateTime d) => wallClock(DateTime(d.year, d.month, d.day, d.hour));
 List<Color> get _palette => [
       AppColors.accent,
       AppColors.ok,
-      AppColors.run,
+      Color.lerp(AppColors.fg1, AppColors.surface3, 0.75)!,
       AppColors.danger,
       Color.lerp(AppColors.accent, AppColors.fg3, 0.55)!,
       AppColors.fg3,

@@ -180,7 +180,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
   Widget? _checksPill(PrSummary pr) => switch (rollup(pr.checks)) {
         ChecksState.passing => prPill('Checks passed', AppColors.ok),
         ChecksState.failing => prPill('Checks failing', AppColors.danger),
-        ChecksState.pending => prPill('Checks running', AppColors.run),
+        ChecksState.pending => prPill('Checks running', AppColors.busy),
         ChecksState.none => null,
       };
 
