@@ -188,9 +188,9 @@ class _DeskListState extends State<DeskList> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
             child: Row(children: [
-              Expanded(child: _Search(onTap: widget.onSearch)),
+              Expanded(child: DeskSearch(onTap: widget.onSearch)),
               const SizedBox(width: 4),
-              _New(onTap: widget.onNew),
+              DeskNew(onTap: widget.onNew),
             ]),
           ),
           if (widget.offline) _Offline(onRetry: widget.onRetry),
@@ -211,7 +211,7 @@ class _DeskListState extends State<DeskList> {
     final only = widget.only;
     Widget chip(DeskFilter f, String label,
             {int? count, void Function(Offset)? onMenu}) =>
-        _Filter(
+        DeskFilterChip(
           key: ValueKey('desk-filter-${f.name}'),
           label: label,
           // A picked face leaves the counts out: they are for everything.
@@ -273,7 +273,7 @@ class _DeskListState extends State<DeskList> {
                     style:
                         sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
                 const SizedBox(height: 12),
-                _Retry(onTap: widget.onRetry),
+                DeskRetry(onTap: widget.onRetry),
               ]),
             ),
           ),
@@ -443,8 +443,9 @@ class _DeskListState extends State<DeskList> {
   }
 }
 
-class _Search extends StatelessWidget {
-  const _Search({required this.onTap});
+/// The list's search button; opens the command palette.
+class DeskSearch extends StatelessWidget {
+  const DeskSearch({super.key, required this.onTap});
   final VoidCallback onTap;
 
   @override
@@ -473,17 +474,21 @@ class _Search extends StatelessWidget {
       );
 }
 
-class _New extends StatelessWidget {
-  const _New({required this.onTap});
+/// The square button beside the search.
+class DeskNew extends StatelessWidget {
+  const DeskNew(
+      {super.key, required this.onTap, this.label = 'New', this.icon = 'plus'});
   final void Function(BuildContext anchor) onTap;
+  final String label;
+  final String icon;
 
   @override
   Widget build(BuildContext context) => DeskTip(
-        title: 'New',
+        title: label,
         below: true,
         child: DeskPress(
           key: const ValueKey('desk-new'),
-          label: 'New',
+          label: label,
           onTap: () => onTap(context),
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
@@ -495,15 +500,16 @@ class _New extends StatelessWidget {
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: AppIcon('plus', size: 19, color: Desk.listText),
+              child: AppIcon(icon, size: 19, color: Desk.listText),
             ),
           ),
         ),
       );
 }
 
-class _Filter extends StatelessWidget {
-  const _Filter({
+/// One filter under the search.
+class DeskFilterChip extends StatelessWidget {
+  const DeskFilterChip({
     super.key,
     required this.label,
     this.count,
@@ -570,14 +576,15 @@ class _Offline extends StatelessWidget {
               child: Text('Offline',
                   style: sans(13.5, weight: W.label, color: Desk.listText)),
             ),
-            _Retry(onTap: onRetry),
+            DeskRetry(onTap: onRetry),
           ]),
         ),
       );
 }
 
-class _Retry extends StatelessWidget {
-  const _Retry({required this.onTap});
+/// Try a failed load again.
+class DeskRetry extends StatelessWidget {
+  const DeskRetry({super.key, required this.onTap});
   final VoidCallback onTap;
 
   @override

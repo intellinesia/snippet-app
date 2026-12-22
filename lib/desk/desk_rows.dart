@@ -14,13 +14,13 @@ import 'desk_tip.dart';
 
 const double _radius = 11;
 
-TextStyle _title(Color color, {bool strong = false}) {
+TextStyle deskRowTitle(Color color, {bool strong = false}) {
   final style = sans(14.5,
       weight: W.label, height: 20 / 14.5, spacing: -0.012 * 14.5, color: color);
   return strong ? style.copyWith(fontWeight: FontWeight.w600) : style;
 }
 
-TextStyle _second(Color color, {bool strong = false}) =>
+TextStyle deskRowSecond(Color color, {bool strong = false}) =>
     sans(13, height: 18 / 13, color: color, weight: strong ? W.label : null);
 
 String deskItemAge(DeskItem i) {
@@ -78,9 +78,13 @@ class DeskSectionLabel extends StatelessWidget {
 }
 
 /// A fill with a 1px light along its top edge.
-class _Raised extends StatelessWidget {
-  const _Raised(
-      {required this.fill, this.edge, this.shadow = const [], this.focus});
+class DeskRaised extends StatelessWidget {
+  const DeskRaised(
+      {super.key,
+      required this.fill,
+      this.edge,
+      this.shadow = const [],
+      this.focus});
   final Color fill;
   final Color? edge;
   final List<BoxShadow> shadow;
@@ -124,9 +128,14 @@ class DeskListRow extends StatefulWidget {
     super.key,
     required this.item,
     required this.onOpen,
-    required this.onOpenNew,
-    required this.onReply,
+    this.onOpenNew,
+    this.onReply,
     this.onMenu,
+    this.face,
+    this.second,
+    this.spoken,
+    this.strong,
+    this.buttons,
     this.selected = false,
     this.checked,
     this.draft = false,
@@ -137,9 +146,24 @@ class DeskListRow extends StatefulWidget {
 
   final DeskItem item;
   final VoidCallback onOpen;
-  final VoidCallback onOpenNew;
-  final VoidCallback onReply;
+  final VoidCallback? onOpenNew;
+  final VoidCallback? onReply;
   final void Function(Offset point)? onMenu;
+
+  /// In place of the item's face, in the same 24 box.
+  final Widget? face;
+
+  /// In place of the second line; gets its colour and whether [buttons] show.
+  final Widget Function(BuildContext context, Color color, bool lit)? second;
+
+  /// In place of the spoken label.
+  final String? spoken;
+
+  /// Bright, bold title; decided from the item when null.
+  final bool? strong;
+
+  /// In place of Reply and Open under the pointer.
+  final List<DeskRowButton>? buttons;
   final bool selected;
 
   /// Ticked or not while picking several; null otherwise.
@@ -167,8 +191,17 @@ class _DeskListRowState extends State<DeskListRow> {
     final picking = widget.checked != null;
     final selected = widget.selected && !picking;
     final renaming = widget.renameField != null;
-    final lit = (_hover || _focus) && !picking && !renaming;
-    final strong = selected || item.unread || item.working || item.ask != null;
+    final buttons = widget.buttons ??
+        [
+          if (widget.onReply case final reply?)
+            DeskRowButton('desk-reply', 'Reply', reply),
+          if (widget.onOpenNew case final open?)
+            DeskRowButton('open-out', 'Open in new tab', open),
+        ];
+    final lit =
+        (_hover || _focus) && !picking && !renaming && buttons.isNotEmpty;
+    final strong = selected ||
+        (widget.strong ?? (item.unread || item.working || item.ask != null));
     final ink = selected
         ? Desk.onSelected
         : item.settled
@@ -187,8 +220,9 @@ class _DeskListRowState extends State<DeskListRow> {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: _title(ink, strong: strong)),
-        _secondLine(context, second, lit),
+                style: deskRowTitle(ink, strong: strong)),
+        widget.second?.call(context, second, lit) ??
+            _secondLine(context, second, lit),
       ],
     );
 
@@ -209,13 +243,14 @@ class _DeskListRowState extends State<DeskListRow> {
                 below: true,
                 wait: const Duration(milliseconds: 700),
                 child: DeskPress(
-                  label: deskItemSpoken(item, draft: widget.draft),
+                  label: widget.spoken ??
+                      deskItemSpoken(item, draft: widget.draft),
                   selected: picking ? widget.checked : selected,
                   focusNode: widget.focusNode,
                   onTap: widget.onOpen,
                   onMiddle: picking ? null : widget.onOpenNew,
                   onMenu: picking ? null : widget.onMenu,
-                  builder: (context, state) => _Raised(
+                  builder: (context, state) => DeskRaised(
                     fill: selected
                         ? Desk.rowSelected
                         : _hover || (widget.checked ?? false)
@@ -236,13 +271,14 @@ class _DeskListRowState extends State<DeskListRow> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 54),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(10, 7, lit ? 84 : 10, 7),
+                  padding: EdgeInsets.fromLTRB(
+                      10, 7, lit ? 16 + 34.0 * buttons.length : 10, 7),
                   child: Row(children: [
                     if (picking) ...[
                       _Check(widget.checked!),
                       const SizedBox(width: 10),
                     ],
-                    _face(item),
+                    widget.face ?? _face(item),
                     const SizedBox(width: 11),
                     Expanded(
                         child: Padding(
@@ -258,11 +294,7 @@ class _DeskListRowState extends State<DeskListRow> {
               right: 10,
               top: 0,
               bottom: 0,
-              child: Row(children: [
-                _RowButton('desk-reply', 'Reply', widget.onReply),
-                const SizedBox(width: 4),
-                _RowButton('open-out', 'Open in new tab', widget.onOpenNew),
-              ]),
+              child: Row(spacing: 4, children: buttons),
             ),
         ]),
       ),
@@ -271,7 +303,7 @@ class _DeskListRowState extends State<DeskListRow> {
 
   Widget _secondLine(BuildContext context, Color color, bool lit) {
     final item = widget.item;
-    final style = _second(color);
+    final style = deskRowSecond(color);
     Widget line(String text) => Text(text,
         maxLines: 1,
         softWrap: false,
@@ -284,7 +316,7 @@ class _DeskListRowState extends State<DeskListRow> {
       if (item.working) ...[
         DeskArc(size: 12, color: working),
         const SizedBox(width: 5),
-        Text('Working', style: _second(working)),
+        Text('Working', style: deskRowSecond(working)),
         const SizedBox(width: 8),
         Expanded(child: line(deskRepo(item))),
       ] else
@@ -300,10 +332,10 @@ class _DeskListRowState extends State<DeskListRow> {
         Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
           if (diff.added > 0)
             Text('+${compactCount(diff.added)}',
-                style: _second(Desk.linesAdded)),
+                style: deskRowSecond(Desk.linesAdded)),
           if (diff.removed > 0)
             Text('−${compactCount(diff.removed)}',
-                style: _second(Desk.linesRemoved)),
+                style: deskRowSecond(Desk.linesRemoved)),
         ]),
       if (!lit && age.isNotEmpty) Text(age, style: style),
     ];
@@ -328,8 +360,9 @@ class _DeskListRowState extends State<DeskListRow> {
   }
 }
 
-class _RowButton extends StatelessWidget {
-  const _RowButton(this.icon, this.label, this.onTap);
+/// A button a row shows under the pointer.
+class DeskRowButton extends StatelessWidget {
+  const DeskRowButton(this.icon, this.label, this.onTap, {super.key});
   final String icon;
   final String label;
   final VoidCallback onTap;
@@ -447,28 +480,29 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     final item = widget.item;
     final ask = item.ask!;
     final renaming = widget.renameField != null;
-    final label = _second(Desk.needsLabel);
+    final label = deskRowSecond(Desk.needsLabel);
     final buttons = switch (ask.act) {
       DeskAct.decide => [
-          _CardButton('Approve',
+          DeskCardButton('Approve',
               primary: true, onTap: _sending ? null : () => _decide(true)),
-          _CardButton('Deny', onTap: _sending ? null : () => _decide(false)),
+          DeskCardButton('Deny', onTap: _sending ? null : () => _decide(false)),
         ],
       DeskAct.answer => [
-          _CardButton('Answer', primary: true, onTap: widget.onOpen)
+          DeskCardButton('Answer', primary: true, onTap: widget.onOpen)
         ],
       DeskAct.review => [
-          _CardButton('Review', primary: true, onTap: widget.onOpen)
+          DeskCardButton('Review', primary: true, onTap: widget.onOpen)
         ],
       DeskAct.open => [
-          _CardButton('Open', primary: true, onTap: widget.onOpen)
+          DeskCardButton('Open', primary: true, onTap: widget.onOpen)
         ],
     };
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Text(item.title, style: _title(Desk.listTitleStrong, strong: true)),
+            Text(item.title,
+                style: deskRowTitle(Desk.listTitleStrong, strong: true)),
         const SizedBox(height: 1),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
@@ -495,7 +529,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
             onTap: widget.onOpen,
             onMiddle: widget.onOpenNew,
             onMenu: widget.onMenu,
-            builder: (context, state) => _Raised(
+            builder: (context, state) => DeskRaised(
                 fill: Desk.needsCard, edge: Desk.needsEdge, focus: state.focus),
           ),
         ),
@@ -532,7 +566,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                               style: label),
                         ),
                         const SizedBox(width: 8),
-                        _CardButton('Retry', onTap: () => _decide(_failed!)),
+                        DeskCardButton('Retry', onTap: () => _decide(_failed!)),
                       ]),
                     ),
                   ),
@@ -545,8 +579,10 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
   }
 }
 
-class _CardButton extends StatelessWidget {
-  const _CardButton(this.label, {this.primary = false, required this.onTap});
+/// A button on an amber card.
+class DeskCardButton extends StatelessWidget {
+  const DeskCardButton(this.label,
+      {super.key, this.primary = false, required this.onTap});
   final String label;
   final bool primary;
   final VoidCallback? onTap;

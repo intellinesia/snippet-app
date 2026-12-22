@@ -140,7 +140,7 @@ class SessionReportView extends StatelessWidget {
     final diff = session?.shownChanges;
     return [
       if (pr != null && pr.number > 0)
-        _Fact(
+        ReaderFact(
           'Pull request',
           onTap: onPullRequest == null ? null : () => onPullRequest!(pr),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -155,7 +155,7 @@ class SessionReportView extends StatelessWidget {
           ]),
         ),
       if (branch.isNotEmpty)
-        _Fact('Branch',
+        ReaderFact('Branch',
             child: Tooltip(
               message: branch,
               child: Text(branch,
@@ -167,7 +167,7 @@ class SessionReportView extends StatelessWidget {
                       color: AppColors.fg1)),
             )),
       if (diff != null && (diff.files > 0 || diff.added + diff.removed > 0))
-        _Fact('Changes',
+        ReaderFact('Changes',
             child: Text.rich(TextSpan(style: value, children: [
               TextSpan(
                   text: '+${compactCount(diff.added)}',
@@ -217,7 +217,7 @@ class SessionReportView extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             if (facts.isNotEmpty) ...[
-              _FactsStrip(facts),
+              ReaderFacts(facts),
               const SizedBox(height: 26),
             ],
             ChatMessageBody(client: client, body: report, mine: false),
@@ -229,8 +229,8 @@ class SessionReportView extends StatelessWidget {
 }
 
 /// Three equal columns between two lines. Large text stacks them.
-class _FactsStrip extends StatelessWidget {
-  const _FactsStrip(this.facts);
+class ReaderFacts extends StatelessWidget {
+  const ReaderFacts(this.facts, {super.key});
   final List<Widget> facts;
 
   @override
@@ -266,8 +266,9 @@ class _FactsStrip extends StatelessWidget {
   }
 }
 
-class _Fact extends StatelessWidget {
-  const _Fact(this.label, {required this.child, this.onTap});
+/// One labelled value in [ReaderFacts].
+class ReaderFact extends StatelessWidget {
+  const ReaderFact(this.label, {super.key, required this.child, this.onTap});
   final String label;
   final Widget child;
   final VoidCallback? onTap;
