@@ -60,6 +60,10 @@ String prRowState(PrSummary pr) {
   return line[0].toUpperCase() + line.substring(1);
 }
 
+/// Checks failed on a pull request that can still be acted on.
+bool prRowFailed(PrSummary pr) =>
+    pr.state == 'OPEN' && rollup(pr.checks) == ChecksState.failing;
+
 bool prMatches(PrSummary p, String query) {
   final q = query.trim().toLowerCase();
   return q.isEmpty ||

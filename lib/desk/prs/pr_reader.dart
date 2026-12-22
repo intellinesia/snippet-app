@@ -565,7 +565,7 @@ class _PrReaderState extends State<_PrReader> {
                 builder: (anchor) => _PrButton(
                     pending == 0 ? 'Review' : 'Finish review ($pending)',
                     key: const ValueKey('pr-review'),
-                    primary: true,
+                    primary: !prMergeIsNext(pr),
                     onTap: _busy ? null : () => _review(anchor)),
               ),
             ],

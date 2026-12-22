@@ -94,6 +94,21 @@ void main() {
     });
   });
 
+  test('merging is the main step only when nothing is in the way', () {
+    bool next(String merge, [List<String> checks = const []]) =>
+        prMergeIsNext(_detail(_summary(checks: checks), merge: merge));
+    expect(next('CLEAN', ['SUCCESS']), isTrue);
+    expect(next('UNSTABLE', ['FAILURE']), isFalse);
+    expect(next('BLOCKED'), isFalse);
+    expect(next('BEHIND'), isFalse);
+  });
+
+  test('a row stands out only while its failure can be acted on', () {
+    expect(prRowFailed(_summary(checks: ['SUCCESS', 'FAILURE'])), isTrue);
+    expect(prRowFailed(_summary(checks: ['SUCCESS'])), isFalse);
+    expect(prRowFailed(_summary(state: 'MERGED', checks: ['FAILURE'])), isFalse);
+  });
+
   group('files', () {
     test('sit under their folders in the order they come up', () {
       PrFile f(String p) =>

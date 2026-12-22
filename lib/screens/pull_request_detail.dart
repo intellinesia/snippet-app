@@ -1751,11 +1751,11 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     );
   }
 
-  Widget _field(TextEditingController c, String hint, {int lines = 1}) => TextField(
+  Widget _field(TextEditingController c, String hint, {int lines = 1, TextStyle? style}) => TextField(
         controller: c,
         minLines: lines,
         maxLines: lines == 1 ? 1 : 10,
-        style: lines == 1 ? sans(14, weight: W.label, color: AppColors.fg1) : mono(13, height: 1.5, color: AppColors.fg1),
+        style: style ?? (lines == 1 ? sans(14, weight: W.label, color: AppColors.fg1) : mono(13, height: 1.5, color: AppColors.fg1)),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TS.body(AppColors.fg3),
