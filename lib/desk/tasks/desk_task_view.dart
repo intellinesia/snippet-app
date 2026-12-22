@@ -89,7 +89,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
                   tooltip: 'Open session', onTap: () => _openSession(t))
               : ReaderTextButton('Open session',
                   icon: 'open-out',
-                  primary: true,
+                  // A review's main button is Approve.
+                  primary: t.status != TaskStatus.inReview,
                   onTap: () => _openSession(t)),
         Builder(
           builder: (anchor) => ReaderIconButton('more-horizontal',
@@ -531,6 +532,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
   // Review -----------------------------------------------------------------
 
   Widget _deskReview(TaskItem t) {
+    final held = t.checklistCompletionHold != null;
+    final open = t.checklistTotal - t.checklistDone;
     final words = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -540,12 +543,16 @@ extension _DeskTaskView on _TaskDetailScreenState {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Ready for your review',
               style: readerStrong(15, height: 21 / 15)),
-          Text('Approve closes the task. Send back returns it with your note.',
+          Text(
+              !held
+                  ? 'Approve closes the task. Send back returns it with your note.'
+                  : open == 1
+                      ? '1 checklist item is still open.'
+                      : '$open checklist items are still open.',
               style: sans(13.5, height: 20 / 13.5, color: Desk.needsLabel)),
         ]),
       ),
     ]);
-    final held = t.checklistCompletionHold != null;
     final buttons = Wrap(spacing: 12, runSpacing: 8, children: [
       DeskCardButton('Send back',
           onTap:

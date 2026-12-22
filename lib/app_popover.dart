@@ -354,7 +354,10 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   final _keys = <int, GlobalKey>{};
   int _active = -1;
 
-  bool get _hasSearch => _items.where(_selectable).length >= _searchFrom;
+  // Search would drop the headings a menu of several choices is read by.
+  bool get _hasSearch =>
+      widget.onStay == null &&
+      _items.where(_selectable).length >= _searchFrom;
 
   List<PopupMenuEntry<T>> get _shown {
     final q = _search.text.trim().toLowerCase();
@@ -461,20 +464,10 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         ),
       );
     }
-    PopupMenuItem<T>? leadingHeading;
-    if (!kMobile && _hasSearch && _items.isNotEmpty) {
-      final first = _items.first;
-      if (first is PopupMenuItem<T> &&
-          !first.enabled &&
-          (first.child is AppMenuHeading || first.child is Text)) {
-        leadingHeading = first;
-      }
-    }
     final children = <Widget>[];
     var firstGroup = true;
     for (var i = 0; i < shown.length; i++) {
       final e = shown[i];
-      if (leadingHeading != null && identical(e, leadingHeading)) continue;
       if (e is PopupMenuDivider) {
         children.add(
           Container(
@@ -561,11 +554,6 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_hasSearch && !kMobile) ...[
-              if (leadingHeading != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(S.s8, S.s4, S.s8, 0),
-                  child: leadingHeading.child,
-                ),
               // A bare query line over a full-width hairline.
               SizedBox(
                 height: 30,
@@ -580,10 +568,12 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
                     border: InputBorder.none,
                     hintText: 'Search',
                     hintStyle: sans(12.5, color: AppColors.fg3),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                    prefixIcon: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: S.s8),
+                      child: AppIcon('search', size: 14, color: AppColors.fg3),
                     ),
+                    prefixIconConstraints: const BoxConstraints(),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                 ),
               ),
