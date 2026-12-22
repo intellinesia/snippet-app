@@ -1411,6 +1411,10 @@ abstract final class PaneRow {
       ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.7)!
       : currentTheme.surface2;
 
+  /// White in light, where the plate is the same grey as the list behind it.
+  static Color get menuPlate =>
+      _quietLight ? currentTheme.surface1 : tabPlate;
+
   /// Active labels sit well below white.
   static Color get labelOn => _quietLight
       ? Color.lerp(AppColors.fg1, AppColors.fg2, 0.72)!

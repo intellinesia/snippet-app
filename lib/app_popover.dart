@@ -73,10 +73,11 @@ class AppPopoverSurface extends StatelessWidget {
           borderRadius: radius, boxShadow: kMobile ? overlayShadow : null),
       child: Material(
         // The menu fill is its #15 plate, one step below surface2.
-        color: kMobile ? AppColors.surface2 : PaneRow.tabPlate,
+        color: kMobile ? AppColors.surface2 : PaneRow.menuPlate,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(color: AppColors.panelOutline),
+          side: BorderSide(
+              color: kMobile ? AppColors.panelOutline : AppColors.lineStrong),
         ),
         clipBehavior: Clip.antiAlias,
         child: body,
