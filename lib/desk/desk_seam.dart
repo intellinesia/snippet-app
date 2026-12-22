@@ -1,5 +1,3 @@
-import 'dart:ui' show Rect;
-
 import 'package:flutter/widgets.dart';
 
 /// Where the reader stands and what is beside it.

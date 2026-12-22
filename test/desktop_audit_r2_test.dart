@@ -3,27 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/desk/reader/reader_markdown.dart';
 import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/glass.dart';
-import 'package:snippet/models.dart';
 import 'package:snippet/screens/sidebar_tiles.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
-
-class _Client extends DaemonClient {
-  _Client() : super('http://127.0.0.1:1', 'tok');
-
-  @override
-  Future<bool> health({Duration timeout = const Duration(seconds: 2)}) async =>
-      false;
-
-  @override
-  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
-      const [];
-}
 
 void _desk(String name, Future<void> Function(WidgetTester) body) {
   testWidgets(name, (t) async {
