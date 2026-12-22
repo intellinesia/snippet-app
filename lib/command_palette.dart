@@ -38,6 +38,9 @@ class PaletteItem {
   final List<String> keywords;
   final VoidCallback run;
 
+  /// Stops or changes the agent's work. Never picked by default, nor recent.
+  final bool risky;
+
   const PaletteItem({
     required this.id,
     required this.kind,
@@ -47,6 +50,7 @@ class PaletteItem {
     this.subtitle = '',
     this.shortcut = '',
     this.keywords = const [],
+    this.risky = false,
   });
 }
 
@@ -214,13 +218,24 @@ class _PaletteState extends State<_Palette> {
   final Map<PaletteKind, List<PaletteItem>> _loaded = {};
   final Set<PaletteKind> _loading = {};
   List<String> _recent = const [];
-  int _selected = 0;
+
+  /// The row the arrows or pointer chose; null leaves the default.
+  String? _picked;
+  String? _hovered;
+  int _selected = -1;
+  late String _typed = _ctrl.text;
   List<Object> _rows = const [];
 
   @override
   void initState() {
     super.initState();
-    _ctrl.addListener(() => setState(() => _selected = 0));
+    _ctrl.addListener(() {
+      if (_ctrl.text == _typed) return;
+      setState(() {
+        _typed = _ctrl.text;
+        _picked = null;
+      });
+    });
     _loadRecent();
     for (final s in widget.sources) {
       _loading.add(s.kind);
@@ -292,7 +307,7 @@ class _PaletteState extends State<_Palette> {
       if (best == null) return null;
       total += best;
     }
-    if (_recent.contains(item.id)) total += 15;
+    if (!item.risky && _recent.contains(item.id)) total += 15;
     return total;
   }
 
@@ -309,7 +324,7 @@ class _PaletteState extends State<_Palette> {
       final byId = {for (final i in _all) i.id: i};
       final recent = [
         for (final id in _recent)
-          if (byId[id] != null) byId[id]!,
+          if (byId[id] case final item? when !item.risky) item,
       ];
       final shown = <String>{};
       void section(PaletteKind label, Iterable<PaletteItem> items, int cap) {
@@ -324,7 +339,11 @@ class _PaletteState extends State<_Palette> {
       Iterable<PaletteItem> of(PaletteKind k) =>
           widget.items.where((i) => i.kind == k);
       section(PaletteKind.recent, recent, kMobile ? _recentMax : 2);
-      section(PaletteKind.session, of(PaletteKind.session), 6);
+      final chat = of(PaletteKind.session);
+      section(
+          PaletteKind.session,
+          [...chat.where((i) => !i.risky), ...chat.where((i) => i.risky)],
+          6);
       if (!kMobile) {
         section(PaletteKind.command, of(PaletteKind.command), 20);
         section(PaletteKind.setting,
@@ -379,9 +398,10 @@ class _PaletteState extends State<_Palette> {
   List<PaletteItem> get _selectable => _rows.whereType<PaletteItem>().toList();
 
   void _move(int delta) {
-    final n = _selectable.length;
-    if (n == 0) return;
-    setState(() => _selected = ((_selected + delta) % n + n) % n);
+    final rows = _selectable;
+    if (rows.isEmpty) return;
+    final to = _selected < 0 && delta < 0 ? -1 : _selected + delta;
+    setState(() => _picked = rows[to % rows.length].id);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureVisible());
   }
 
@@ -408,16 +428,26 @@ class _PaletteState extends State<_Palette> {
     }
   }
 
+  /// Rows arrive while the palette is open, so a choice is kept by id. With
+  /// nothing typed, Enter must never land on a risky row by itself.
+  int _selection(List<PaletteItem> rows) {
+    final picked =
+        _picked == null ? -1 : rows.indexWhere((i) => i.id == _picked);
+    if (picked >= 0) return picked;
+    if (_parsed.$2.isEmpty) return rows.indexWhere((i) => !i.risky);
+    return rows.isEmpty ? -1 : 0;
+  }
+
   void _run(PaletteItem item) {
-    _remember(item.id);
+    if (!item.risky) _remember(item.id);
     Navigator.pop(context);
     item.run();
   }
 
   void _runSelected() {
     final list = _selectable;
-    if (list.isEmpty) return;
-    _run(list[_selected.clamp(0, list.length - 1)]);
+    if (_selected < 0 || _selected >= list.length) return;
+    _run(list[_selected]);
   }
 
   @override
@@ -425,7 +455,7 @@ class _PaletteState extends State<_Palette> {
     Theme.of(context);
     _rows = _buildRows();
     final selectable = _selectable;
-    if (_selected >= selectable.length) _selected = 0;
+    _selected = _selection(selectable);
     final (kinds, q) = _parsed;
     final busy = _loading.isNotEmpty && (q.isNotEmpty || kinds != null);
     var index = -1;
@@ -592,8 +622,16 @@ class _PaletteState extends State<_Palette> {
         ? const <String>[]
         : item.shortcut.split(RegExp(r'[\s+]+')).where((k) => k.isNotEmpty);
     return MouseRegion(
+      // The pointer lights a risky row but never aims Enter at it.
       onHover: (_) {
-        if (_selected != i) setState(() => _selected = i);
+        if (_hovered == item.id && (item.risky || selected)) return;
+        setState(() {
+          _hovered = item.id;
+          if (!item.risky) _picked = item.id;
+        });
+      },
+      onExit: (_) {
+        if (_hovered == item.id) setState(() => _hovered = null);
       },
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
@@ -602,7 +640,7 @@ class _PaletteState extends State<_Palette> {
           height: _rowHeight,
           padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s8 : S.of(10)),
           decoration: BoxDecoration(
-            color: selected
+            color: selected || (item.risky && _hovered == item.id)
                 ? (kMobile ? AppColors.surface3 : AppColors.surface2)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(kMobile ? R.of(10) : R.md),
