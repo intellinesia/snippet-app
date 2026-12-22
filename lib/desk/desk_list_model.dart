@@ -86,7 +86,10 @@ DeskAsk deskSessionAsk(SessionInfo s) {
   if (type == 'approval') {
     // Vault secrets are named in the session's own card, so they open it.
     final can = approvalOf(s.attention)?.secrets.isEmpty ?? false;
-    return DeskAsk('Needs your approval', can ? DeskAct.decide : DeskAct.review,
+    final command = '${s.attention?['command'] ?? ''}'.trim();
+    return DeskAsk(
+        command.isEmpty ? 'Needs your approval' : 'Wants to run a command',
+        can ? DeskAct.decide : DeskAct.review,
         detail: approvalPreview(s.attention));
   }
   final text = '${s.attention?['text'] ?? ''}'.trim();
@@ -100,7 +103,8 @@ DeskAsk deskSessionAsk(SessionInfo s) {
   if (s.attention == null && sessionStoppedStatus(s.status)) {
     return const DeskAsk('Stopped with an error', DeskAct.open);
   }
-  return DeskAsk('Waiting for your answer', DeskAct.answer, detail: detail);
+  // What it waits for is unknown, so it may not be a question.
+  return DeskAsk('Waiting for you', DeskAct.open, detail: detail);
 }
 
 DeskAsk _agentAsk(AgentAttentionItem? item) => DeskAsk(
@@ -327,7 +331,7 @@ List<DeskSection> deskSections(Iterable<DeskItem> items, DateTime now) {
     if (needs.isNotEmpty)
       DeskSection('Needs you', needs..sort(newest), needsYou: true),
     if (pinned.isNotEmpty) DeskSection('Pinned', pinned..sort(newest)),
-    if (working.isNotEmpty) DeskSection('Working now', working..sort(newest)),
+    if (working.isNotEmpty) DeskSection('Working', working..sort(newest)),
     for (final d in days.entries) DeskSection(d.key, d.value),
   ];
 }
