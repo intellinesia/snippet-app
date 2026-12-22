@@ -93,6 +93,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Map<String, String> _agentNames = const {};
   Map<String, SessionInfo> _sessions = const {};
   bool _loadingContext = false;
+  Future<bool>? _agentsRequest;
   final _askedFor = <String>{};
 
   @override
@@ -218,19 +219,30 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Future<void> _loadContext() async {
     if (_loadingContext) return;
     _loadingContext = true;
-    try {
-      final agents = await widget.client.coordinationAgents();
-      _set(() => _agentNames = {
-            for (final a in agents)
-              if (a.displayName.trim().isNotEmpty) a.id: a.displayName.trim(),
-          });
-    } catch (_) {}
+    await _loadAgents();
     try {
       final sessions = await widget.client.sessions();
       _set(() => _sessions = {for (final s in sessions) s.id: s});
     } catch (_) {}
     _loadingContext = false;
   }
+
+  /// Whether the list arrived. Callers share a request already on its way.
+  Future<bool> _loadAgents() => _agentsRequest ??= () async {
+        try {
+          final agents = await widget.client.coordinationAgents();
+          _set(() => _agentNames = {
+                for (final a in agents)
+                  if (a.displayName.trim().isNotEmpty)
+                    a.id: a.displayName.trim(),
+              });
+          return true;
+        } catch (_) {
+          return false;
+        } finally {
+          _agentsRequest = null;
+        }
+      }();
 
   String _agent(String id) => shortAgentName(_agentNames[id] ?? id);
 
@@ -330,7 +342,25 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
 
   Future<void> _assign(TaskItem t,
       {BuildContext? anchor, Offset? point}) async {
-    if (_agentNames.isEmpty) return;
+    if (_agentNames.isEmpty) {
+      final loaded = await _loadAgents();
+      if (!mounted) return;
+      if (!loaded) {
+        toast(context, "Couldn't load agents",
+            danger: true,
+            actionLabel: 'Try again',
+            onAction: () {
+              if (mounted) unawaited(_assign(t, anchor: anchor, point: point));
+            });
+        return;
+      }
+      if (_agentNames.isEmpty) {
+        toast(context, 'No agents to assign');
+        return;
+      }
+      // The row can go while the list loads.
+      if (anchor != null && !anchor.mounted) anchor = context;
+    }
     final picked = await showAppMenu<String>(context,
         anchor: anchor,
         point: point,
@@ -392,21 +422,18 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Future<void> _filterMenu(BuildContext anchor) async {
     final agents = {for (final t in _feed.tasks) t.createdById}..remove('');
     final spaces = {for (final t in _feed.tasks) _workspace(t)}..remove('');
-    final pick = await showAppMenu<Object>(context,
-        anchor: anchor,
-        below: true,
-        alignEnd: true,
-        minWidth: 220,
-        maxWidth: 280,
-        items: [
-          if (_filtered)
+    final people = _people;
+    // Every row stays put, so a second choice never lands on a moved one.
+    List<PopupMenuEntry<Object>> items() => [
+          appMenuItem<Object>(
+              value: 'clear',
+              label: 'Clear filters',
+              enabled: _filtered),
+          if (people.isNotEmpty)
             appMenuItem<Object>(
-                value: const TaskFilter(), label: 'Clear filters'),
-          if (_people.isNotEmpty)
-            appMenuItem<Object>(
-                value: const <String>{},
-                label: _people.map(_agent).join(', '),
-                selected: true),
+                value: _people.isEmpty ? people : const <String>{},
+                label: people.map(_agent).join(', '),
+                selected: _people.isNotEmpty),
           appMenuHeading<Object>('Sort by'),
           for (final s in TaskSort.values)
             appMenuItem<Object>(value: s, label: s.label, selected: s == _sort),
@@ -433,20 +460,33 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     workspace: w, clearWorkspace: _filter.workspace == w),
                 label: w,
                 selected: _filter.workspace == w),
-        ]);
-    if (!mounted) return;
-    switch (pick) {
-      case final TaskSort sort:
-        _set(() => _sort = sort);
-      case final TaskFilter filter:
-        _set(() {
-          _filter = filter;
-          if (filter.isEmpty) _people = const {};
+        ];
+    await showAppMenu<Object>(context,
+        anchor: anchor,
+        below: true,
+        alignEnd: true,
+        minWidth: 220,
+        maxWidth: 280,
+        items: items(),
+        onStay: (pick) {
+          _applyFilter(pick);
+          return items();
         });
-      case Set<String>():
-        _set(() => _people = const {});
-    }
   }
+
+  void _applyFilter(Object pick) => _set(() {
+        switch (pick) {
+          case final TaskSort sort:
+            _sort = sort;
+          case final TaskFilter filter:
+            _filter = filter;
+          case final Set<String> people:
+            _people = people;
+          case 'clear':
+            _filter = const TaskFilter();
+            _people = const {};
+        }
+      });
 
   bool get _filtered => !_filter.isEmpty || _people.isNotEmpty;
 
