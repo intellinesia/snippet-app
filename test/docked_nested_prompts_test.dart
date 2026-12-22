@@ -68,7 +68,8 @@ class _DockState extends State<_Dock> {
 
   @override
   Widget build(BuildContext context) => DockedInfoNav(
-        push: (title, body, {actions = const [], scroll = true}) => setState(() => _page = Builder(builder: body)),
+        push: (title, body, {actions = const [], scroll = true}) =>
+            setState(() => _page = Builder(builder: body)),
         pop: () => setState(() => _page = null),
         child: _page ?? widget.child,
       );
@@ -98,6 +99,8 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
@@ -127,11 +130,10 @@ void main() {
     final result = dockedPick<int>(ctx,
         title: 'Ping every',
         options: const [(5, '5 min', 'repeat'), (10, '10 min', null)],
-        selected: 5,
-        fallback: () async {
-          fellBack = true;
-          return null;
-        });
+        selected: 5, fallback: () async {
+      fellBack = true;
+      return null;
+    });
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(find.text('5 min'), findsOneWidget);

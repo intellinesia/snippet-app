@@ -8,6 +8,7 @@ import 'package:snippet/models.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
+import 'package:snippet/screens/group_panel.dart';
 import 'package:snippet/theme.dart';
 
 class _Client extends DaemonClient {
@@ -33,7 +34,10 @@ class _Client extends DaemonClient {
     int after = 0,
     int limit = 100,
   }) async =>
-      [for (final e in initialEvents) if (e.sequence > after) e];
+      [
+        for (final e in initialEvents)
+          if (e.sequence > after) e
+      ];
 }
 
 GroupSummary _group() => GroupSummary.fromJson({
@@ -127,10 +131,9 @@ void main() {
       expect(find.text('You'), findsOneWidget);
       expect(find.text('Sashy'), findsWidgets);
       expect(find.text('Duke'), findsWidgets);
-      final first = tester.getRect(find.text('You').first);
-      final second = tester.getRect(find.text('Sashy').first);
-      expect(second.top - first.top, 45,
-          reason: '44-high member rows plus the section divider');
+      final rows = find.byType(GroupPanelMemberRow);
+      expect(
+          tester.getRect(rows.at(1)).top - tester.getRect(rows.at(0)).top, 48);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

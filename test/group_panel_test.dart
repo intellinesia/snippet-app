@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/screens/group_panel.dart';
 import 'package:snippet/theme.dart';
 
@@ -10,16 +11,11 @@ Widget _rowHarness({required VoidCallback onRemove}) => MaterialApp(
         body: Center(
           child: SizedBox(
             width: 292,
-            child: GroupPanelSection(
-              children: [
-                GroupPanelMemberRow(
-                  avatar: const SizedBox.square(dimension: 24),
-                  name: 'Acra | Harness Architect',
-                  isLead: true,
-                  status: const Text('Idle'),
-                  onRemove: onRemove,
-                ),
-              ],
+            child: GroupPanelMemberRow(
+              avatar: const SizedBox.square(dimension: 28),
+              name: 'Acra | Harness Architect',
+              role: 'Leads',
+              onRemove: onRemove,
             ),
           ),
         ),
@@ -33,9 +29,8 @@ void main() {
     await tester.pumpWidget(_rowHarness(onRemove: () => removed = true));
     await tester.pumpAndSettle();
 
-    expect(tester.getSize(find.byType(GroupPanelMemberRow)).height, 44);
-    expect(tester.getSize(find.byType(InkResponse)).width,
-        greaterThanOrEqualTo(32));
+    expect(tester.getSize(find.byType(GroupPanelMemberRow)).height, 48);
+    expect(tester.getSize(find.byType(ReaderIconButton)), const Size(28, 28));
 
     await tester.tap(find.text('Acra | Harness Architect'));
     await tester.pumpAndSettle();
@@ -43,7 +38,7 @@ void main() {
 
     await tester.longPress(find.text('Acra | Harness Architect'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Remove from group'));
+    await tester.tap(find.byTooltip('Remove Acra | Harness Architect'));
     await tester.pumpAndSettle();
     expect(removed, isTrue);
   });
@@ -54,8 +49,6 @@ void main() {
     await tester.pumpWidget(_rowHarness(onRemove: () => removed = true));
     await tester.pumpAndSettle();
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
