@@ -30,6 +30,7 @@ import '../desk/wakes/desktop_wakes.dart';
 import '../desk/terminal/desk_terminals_page.dart';
 import '../device_events.dart';
 import '../mochi.dart' show sessionAgents;
+import '../keyboard_moves.dart';
 import '../models.dart';
 import '../macos_notch.dart';
 import '../notifications.dart';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../../desk_tokens.dart';
+import '../../keyboard_moves.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -230,9 +231,8 @@ class _Tab extends StatefulWidget {
   State<_Tab> createState() => _TabState();
 }
 
-class _TabState extends State<_Tab> {
+class _TabState extends State<_Tab> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -269,11 +269,11 @@ class _TabState extends State<_Tab> {
     );
     if (tab.onClose == null) return pill;
     // Close lies over the label's end, so a tab is no wider than its name.
-    final show = _hover || _focus;
+    final show = _hover || keyFocus;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (v) => setState(() => _focus = v),
+      onFocusChange: focusChanged,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
