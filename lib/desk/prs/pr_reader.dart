@@ -114,12 +114,17 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
         Expanded(
           child: _model.settling
               ? const Center(child: DelayedSpinner(size: 18))
-              : Center(
-                  child: Text(
-                      _model.order.isEmpty
-                          ? 'No pull requests'
-                          : 'Pick a pull request to read it here.',
-                      style: sans(13.5, height: 20 / 13.5, color: Desk.time))),
+              // The list beside it says what went wrong.
+              : _model.order.isEmpty &&
+                      (_model.failed || _model.repos.any((r) => r.error != null))
+                  ? const SizedBox()
+                  : Center(
+                      child: Text(
+                          _model.order.isEmpty
+                              ? 'No pull requests'
+                              : 'Pick a pull request to read it here.',
+                          style: sans(13.5,
+                              height: 20 / 13.5, color: Desk.time))),
         ),
       ]);
     }
@@ -242,7 +247,7 @@ class _PrReaderState extends State<_PrReader> {
   Map<String, List<DiffLine>>? _diff;
   bool _diffFailed = false;
   String? _diffOid;
-  String? _error;
+  bool _failed = false;
   bool _busy = false;
   bool _sending = false;
   bool _preview = false;
@@ -252,7 +257,7 @@ class _PrReaderState extends State<_PrReader> {
 
   PrCommit? _commit;
   Map<String, List<DiffLine>>? _commitDiff;
-  String? _commitError;
+  bool _commitFailed = false;
   String? _commitPath;
 
   final _comment = TextEditingController();
@@ -321,7 +326,7 @@ class _PrReaderState extends State<_PrReader> {
       setState(() {
         _diffOid = pr.headOid;
         _pr = pr;
-        _error = null;
+        _failed = false;
         if (!pr.files.any((f) => f.path == _path)) {
           _path = _prFileOrder(pr.files).firstOrNull?.path;
         }
@@ -329,7 +334,7 @@ class _PrReaderState extends State<_PrReader> {
     } catch (e) {
       if (!mounted) return;
       _pr == null
-          ? setState(() => _error = '$e')
+          ? setState(() => _failed = true)
           : toast(context, '$e', danger: true);
     }
   }
@@ -374,7 +379,7 @@ class _PrReaderState extends State<_PrReader> {
     setState(() {
       _commit = c;
       _commitDiff = null;
-      _commitError = null;
+      _commitFailed = false;
       _commitPath = null;
     });
     widget.onWide?.call(true);
@@ -386,8 +391,8 @@ class _PrReaderState extends State<_PrReader> {
         _commitDiff = d;
         _commitPath = _prFileOrder(_filesOf(d)).firstOrNull?.path;
       });
-    } catch (e) {
-      if (mounted && _commit == c) setState(() => _commitError = '$e');
+    } catch (_) {
+      if (mounted && _commit == c) setState(() => _commitFailed = true);
     }
   }
 
@@ -595,7 +600,7 @@ class _PrReaderState extends State<_PrReader> {
     final pr = _pr;
     final Widget body;
     if (pr == null) {
-      body = _error == null
+      body = !_failed
           ? const Center(child: DelayedSpinner(size: 18))
           : Center(
               child: Padding(
@@ -604,12 +609,12 @@ class _PrReaderState extends State<_PrReader> {
                   Text("Couldn't load this pull request",
                       style: readerStrong(15.5, height: 22 / 15.5)),
                   const SizedBox(height: 3),
-                  Text(_error!,
+                  Text(prCheckAgain,
                       textAlign: TextAlign.center,
                       style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
                   const SizedBox(height: 16),
                   _PrButton('Retry', onTap: () {
-                    setState(() => _error = null);
+                    setState(() => _failed = false);
                     _load();
                   }),
                 ]),
@@ -786,8 +791,8 @@ class _PrReaderState extends State<_PrReader> {
         ]),
       ),
       Expanded(
-        child: _commitError != null
-            ? prMessage(_commitError!)
+        child: _commitFailed
+            ? prMessage("Couldn't load this commit. $prCheckAgain")
             : diff == null
                 ? const Center(child: DelayedSpinner(size: 18))
                 : _PrFilesView(
