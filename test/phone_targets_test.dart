@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
+import 'package:snippet/desk/reader/reader_header.dart' show ReaderPressable;
 import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/artifacts_screen.dart';
 import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/widgets.dart' show Btn;
 
 import 'canvas_layout_test.dart' show EmptyCanvasClient;
 
@@ -54,12 +54,12 @@ void main() {
         fresh = tester.getSize(find.byWidgetPredicate((w) =>
             w is Semantics && w.properties.label == 'Start a canvas'));
       } else {
-        // Desktop filter chips are PaneRow.pill (28) high.
-        chip = tester.getSize(find
-            .ancestor(of: find.text('All'), matching: find.byType(Container))
-            .first);
+        chip = tester
+            .getSize(find.byKey(const ValueKey('artifacts-kind-all')));
         fresh = tester.getSize(find
-            .ancestor(of: find.text('New canvas'), matching: find.byType(Btn))
+            .ancestor(
+                of: find.text('New canvas'),
+                matching: find.byType(ReaderPressable))
             .first);
       }
       // ignore: avoid_print
