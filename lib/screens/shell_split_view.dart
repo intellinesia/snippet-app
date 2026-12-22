@@ -3,10 +3,15 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../desk/escape_closes.dart';
+import '../desk/reader/reader_header.dart';
+import '../platform.dart';
 import '../desk_tokens.dart';
 import '../memory_budget.dart' show scheduleMemoryRelief;
 import '../theme.dart';
+import '../widgets.dart' show SidePaneHead;
 import 'shell_models.dart';
 import 'shell_nav.dart' show kPaneSplitHandleWidth;
 import 'shell_pane_view.dart';
@@ -52,6 +57,7 @@ class ShellSplitView extends StatefulWidget {
     required this.onActivateReadout,
     required this.onDismissTab,
     required this.onCloseReadout,
+    this.onHidePanel,
     this.onFocusPane,
     this.hostFor,
     this.hostInset,
@@ -85,6 +91,9 @@ class ShellSplitView extends StatefulWidget {
   final void Function(ShellPane pane, RightTab readout) onActivateReadout;
   final void Function(ShellPane pane, ShellTab tab) onDismissTab;
   final ValueChanged<RightTab> onCloseReadout;
+
+  /// Hides [rightPanel].
+  final VoidCallback? onHidePanel;
   final ValueChanged<ShellPane>? onFocusPane;
 
   /// Desktop: the session tab kept showing under an inner tab, so its panel stays.
@@ -337,6 +346,21 @@ class _ShellSplitViewState extends State<ShellSplitView>
       ]);
     }
 
+    // A panel alone in the side pane has no strip, so it gets a header.
+    final alone = !kMobile &&
+        p == ShellPane.right &&
+        list.length + readouts.length == 1 &&
+        shownReadout != _filesTab;
+    final head = !alone
+        ? ''
+        : (shownReadout?.label ?? shownTab?.readout?.label ?? shownTab!.title);
+    void dismiss() => shownTab != null
+        ? widget.onDismissTab(p, shownTab)
+        : widget.onCloseReadout(shownReadout!);
+    if (!kMobile && p == ShellPane.right) {
+      content = SidePaneHead(title: head, child: content);
+    }
+
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => widget.onFocusPane?.call(p),
@@ -365,11 +389,25 @@ class _ShellSplitViewState extends State<ShellSplitView>
                 onDragStarted: () => setState(() => _dragActive = true),
                 onDragEnd: _endDrag,
               ),
+            if (alone)
+              ReaderHeader(title: head, actions: [
+                ReaderIconButton('x', tooltip: 'Close', onTap: dismiss),
+              ]),
             Expanded(child: content),
           ],
         ),
       ),
     );
+  }
+
+  void _closeRight() {
+    if (widget.rightPanel != null) return widget.onHidePanel?.call();
+    for (final t in [...widget.rightTabs]) {
+      if (widget.canCloseTab(t)) widget.onDismissTab(ShellPane.right, t);
+    }
+    for (final r in [...widget.readouts]) {
+      if (r.pane == ShellPane.right) widget.onCloseReadout(r);
+    }
   }
 
   @override
@@ -403,8 +441,20 @@ class _ShellSplitViewState extends State<ShellSplitView>
                       width: widget.paneWidth
                           .clamp(kSessionRailMinOuter, maxPane)
                           .toDouble(),
-                      child: _dropOn(ShellPane.right,
-                          _paneView(ShellPane.right, roundRight: true)),
+                      child: CallbackShortcuts(
+                        bindings: {
+                          if (!kMobile)
+                            const SingleActivator(LogicalKeyboardKey.escape):
+                                _closeRight,
+                        },
+                        // Without this the panel reads out as one button.
+                        child: Semantics(
+                          container: true,
+                          explicitChildNodes: true,
+                          child: _dropOn(ShellPane.right,
+                              _paneView(ShellPane.right, roundRight: true)),
+                        ),
+                      ),
                     ),
                   ));
           final left = showLeft
@@ -414,25 +464,29 @@ class _ShellSplitViewState extends State<ShellSplitView>
                   pane: ShellPane.left,
                   onExpand: () => widget.onExpandPane(ShellPane.left));
           // One tree for both, so the chat keeps its state across widths.
-          return Stack(children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: left),
-              if (!floating) right,
-            ]),
-            if (floating)
-              Positioned(
-                top: 0,
-                right: 0,
-                bottom: 0,
-                child: DecoratedBox(
-                  key: const ValueKey('shell-floating-panel'),
-                  decoration: BoxDecoration(
-                      color: AppColors.panelFill,
-                      boxShadow: showRight ? Desk.readerShadow : const []),
-                  child: right,
+          return EscapeCloses(
+            active: () => !kMobile && floating && showRight,
+            onClose: _closeRight,
+            child: Stack(children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: left),
+                if (!floating) right,
+              ]),
+              if (floating)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    key: const ValueKey('shell-floating-panel'),
+                    decoration: BoxDecoration(
+                        color: AppColors.panelFill,
+                        boxShadow: showRight ? Desk.readerShadow : const []),
+                    child: right,
+                  ),
                 ),
-              ),
-          ]);
+            ]),
+          );
         }),
       ),
     ]);
