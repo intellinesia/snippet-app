@@ -15,6 +15,7 @@ import 'lanes.dart' show openLaneView;
 import '../mochi.dart' show AgentMochi;
 import '../theme.dart';
 import '../widgets.dart';
+import 'processes.dart' show confirmStopJob, confirmStopLane;
 import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry;
 import 'agent_wake_panel.dart' show AgentWakePanel;
 
@@ -378,11 +379,9 @@ class _SessionRailState extends State<SessionRail> {
     });
   }
 
-  Future<void> _stopLane(String lane) async {
-    try {
-      await widget.client.cancelLane(widget.sessionId, lane);
-    } catch (_) {}
-  }
+  Future<void> _stopLane(LaneInfo lane) => confirmStopLane(
+      context, widget.client,
+      session: widget.sessionId, id: lane.id, name: lane.title);
 
   @override
   Widget build(BuildContext context) {
