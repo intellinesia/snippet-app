@@ -10,7 +10,7 @@ import '../canvas/artifact_cards.dart';
 import '../canvas/artifact_link_card.dart';
 import '../canvas/canvas_nav.dart';
 import '../media_views.dart' show DaemonScope;
-import '../panel.dart';
+import '../shell_panel.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -38,17 +38,16 @@ void openArtifactsList(BuildContext c) {
 /// is no shell to hold it.
 bool focusArtifacts(BuildContext c) {
   final daemon = DaemonScope.maybeOf(c) ?? DaemonScope.current;
-  if (kMobile || daemon == null || ShellPanelScope.maybeOf(c) == null) {
-    return false;
-  }
-  presentScreen<void>(
-    c,
-    style: PanelStyle.drawer,
+  final shell = ShellPanelScope.maybeOf(c);
+  if (kMobile || daemon == null || shell == null) return false;
+  // No session: the tab is found by it, and there is one gallery per machine.
+  shell.open(ShellPanelRequest(
     purpose: ShellPanelPurpose.artifacts,
-    panelId: 'all',
+    id: 'all',
+    client: daemon,
     title: 'Artifacts',
-    builder: (ctx, _) => ArtifactsScreen(client: daemon),
-  );
+    builder: (_, __) => ArtifactsScreen(client: daemon),
+  ));
   return true;
 }
 
@@ -196,9 +195,11 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
           }
           final key = '${run.first.kind}|${run.first.session}|${run.first.id}';
           final open = _openFolds.contains(key);
-          body.add(_foldRow(run, open: open, onTap: () => setState(() {
-                if (!_openFolds.remove(key)) _openFolds.add(key);
-              })));
+          body.add(_foldRow(run,
+              open: open,
+              onTap: () => setState(() {
+                    if (!_openFolds.remove(key)) _openFolds.add(key);
+                  })));
           if (open) body.addAll([for (final c in run) _artifactRow(c)]);
         }
       }
@@ -214,11 +215,9 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
         // An empty page offers its one extended FAB instead (section 7).
         if (_all?.isEmpty != true)
           MkIndexComposerDock(
-          child: MkIndexComposer(
-              hint: 'Start a canvas',
-              enabled: !_creating,
-              onTap: _newCanvas),
-        ),
+            child: MkIndexComposer(
+                hint: 'Start a canvas', enabled: !_creating, onTap: _newCanvas),
+          ),
       ]),
     );
     return Scaffold(
@@ -300,7 +299,11 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
     }
     return [
       for (final run in out)
-        if (run.length >= 3) run else ...[for (final c in run) [c]]
+        if (run.length >= 3)
+          run
+        else ...[
+          for (final c in run) [c]
+        ]
     ];
   }
 
@@ -322,8 +325,8 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
   /// The 46 preview tile: the thumbnail when there is one, else the kind
   /// glyph on a tonal square.
   Widget _tile(ArtifactCard c) {
-    final glyph = Center(
-        child: AppIcon(_tileIcon(c), size: 22, color: AppColors.fg2));
+    final glyph =
+        Center(child: AppIcon(_tileIcon(c), size: 22, color: AppColors.fg2));
     return Container(
       width: 46,
       height: 46,
@@ -587,7 +590,8 @@ class _NewCanvasSheetState extends State<NewCanvasSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 18),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: a ? AppColors.surface3 : AppColors.fg1.withValues(alpha: 0.10),
+            color:
+                a ? AppColors.surface3 : AppColors.fg1.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(a ? 16 : 14),
           ),
           child: Semantics(

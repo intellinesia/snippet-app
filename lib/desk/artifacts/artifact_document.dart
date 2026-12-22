@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
@@ -17,7 +19,7 @@ class ArtifactDocument extends StatelessWidget {
     final base = readerMarkdown(agentMarkdownStyle(context));
     final cell = sans(14.5, height: 20 / 14.5, color: Desk.messageBody);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 30, 24, 48),
+      padding: const EdgeInsets.fromLTRB(24, 31, 24, 48),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 704),
@@ -28,15 +30,13 @@ class ArtifactDocument extends StatelessWidget {
                 data: text,
                 styleSheet: base.copyWith(
                   h1: readerStrong(28, height: 35 / 28, spacing: -0.028 * 28),
-                  h1Padding: const EdgeInsets.only(bottom: 3),
                   h2: readerStrong(15.5, height: 25 / 15.5),
-                  h2Padding: const EdgeInsets.only(top: 7),
                   h3: readerStrong(15.5, height: 25 / 15.5),
                   tableHead:
                       sans(13.5, height: 20 / 13.5, color: Desk.secondText),
                   tableHeadAlign: TextAlign.left,
                   tableBody: cell,
-                  tableColumnWidth: const IntrinsicColumnWidth(flex: 1),
+                  tableColumnWidth: const _ColumnByContent(),
                   tableCellsPadding: const EdgeInsets.fromLTRB(0, 10, 16, 10),
                   tableHeadCellsPadding:
                       const EdgeInsets.fromLTRB(0, 10, 16, 10),
@@ -44,7 +44,7 @@ class ArtifactDocument extends StatelessWidget {
                 builders: {'pre': gaps.pre},
                 paddingBuilders: {
                   for (final e in gaps.paddings.entries)
-                    e.key: _DocumentGap(e.value),
+                    e.key: _DocumentGap(e.key, e.value),
                 },
                 bulletBuilder: readerBullet,
                 onTapLink: (_, href, __) => openMarkdownLink(href, context),
@@ -59,7 +59,8 @@ class ArtifactDocument extends StatelessWidget {
 
 /// Documents set their blocks 12 apart, chat 16.
 class _DocumentGap extends MarkdownPaddingBuilder {
-  _DocumentGap(this.chat);
+  _DocumentGap(this.tag, this.chat);
+  final String tag;
   final MarkdownPaddingBuilder chat;
 
   @override
@@ -69,6 +70,34 @@ class _DocumentGap extends MarkdownPaddingBuilder {
   @override
   EdgeInsets getPadding() {
     final top = chat.getPadding().resolve(TextDirection.ltr).top;
-    return EdgeInsets.only(top: top > 4 ? top - 4 : 0);
+    final gap = top > 4 ? top - 4 : 0.0;
+    return switch (tag) {
+      'h1' => EdgeInsets.only(top: gap, bottom: 7),
+      'h2' => EdgeInsets.only(top: gap == 0 ? 0 : gap + 12, bottom: 1),
+      _ => EdgeInsets.only(top: gap),
+    };
+  }
+}
+
+/// Fills the column, sharing it by how much each table column holds.
+class _ColumnByContent extends TableColumnWidth {
+  const _ColumnByContent();
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      0;
+
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      0;
+
+  @override
+  double flex(Iterable<RenderBox> cells) {
+    var width = 0.0;
+    for (final c in cells) {
+      width = math.max(width, c.getMaxIntrinsicWidth(double.infinity));
+    }
+    // One long column must not starve the short ones.
+    return width.clamp(64.0, 480.0);
   }
 }

@@ -80,7 +80,7 @@ class ArtifactGallery extends StatelessWidget {
       key: const PageStorageKey('artifacts-gallery'),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(_side, 24, _side, 0),
+          padding: const EdgeInsets.fromLTRB(_side, 25, _side, 0),
           sliver: SliverToBoxAdapter(
             child: _column(_MakeBox(
                 client: client, draft: draft, onNewCanvas: onNewCanvas)),
@@ -90,7 +90,7 @@ class ArtifactGallery extends StatelessWidget {
           SliverFillRemaining(hasScrollBody: false, child: note)
         else ...[
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(_side, 26, _side, 10),
+            padding: const EdgeInsets.fromLTRB(_side, 24, _side, 11),
             sliver: SliverToBoxAdapter(
               child: _column(
                 Semantics(
@@ -405,8 +405,9 @@ class _Preview extends StatelessWidget {
     final type = artifactType(card);
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 2),
         AppIcon(type.icon, size: 28, color: Desk.secondText),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         Text(type.label,
             style: sans(13, height: 18 / 13, color: Desk.secondText)),
       ]),
@@ -444,7 +445,7 @@ class _Preview extends StatelessWidget {
           alignment: Alignment.topLeft,
           maxHeight: double.infinity,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
+            padding: const EdgeInsets.fromLTRB(22, 21, 22, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -360,7 +360,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
                       ]),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 6, 0),
                       child: Wrap(spacing: 2, runSpacing: 2, children: [
                         for (final (kind, label) in artifactKinds)
                           DeskFilterChip(
@@ -413,7 +413,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       onOpen: () => _show(c),
       onMenu: (point) => unawaited(_menu(c, point)),
       face: SizedBox(
-        width: 24,
+        width: 32,
         child: Center(
           child: AppIcon(artifactType(c).icon, size: 20, color: Desk.listText),
         ),
@@ -546,8 +546,10 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
         filterArtifactCards(_all ?? const [], query: _search.text, kind: kind)
             .length;
     return ReaderHeader(
+      // Tabs carry their own padding, so the band takes its tighter inset.
+      leading: const [SizedBox.shrink()],
       child: Row(children: [
-        const SizedBox(width: 0),
+        const SizedBox(width: 4),
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
