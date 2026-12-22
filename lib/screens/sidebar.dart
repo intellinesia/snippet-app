@@ -478,6 +478,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   Widget? _toolList(DeskNavHost desk) {
+    if (desk.list case final list?) return Builder(builder: list);
     final tool = DeskSeam.instance.toolList.value;
     return tool == null || tool.place != desk.place
         ? null

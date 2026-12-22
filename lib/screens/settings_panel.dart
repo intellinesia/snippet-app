@@ -1,4 +1,6 @@
+import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_prefs.dart';
+import '../desk_tokens.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -1207,7 +1209,8 @@ class SettingsPanelState extends State<SettingsPanel> {
             ),
           SettingsPill('Cancel', onTap: _addMachineBusy ? null : back),
           SizedBox(width: S.s8),
-          SettingsPill('Connect', busy: _addMachineBusy,
+          SettingsPill('Connect',
+              busy: _addMachineBusy,
               onTap: canConnect ? _submitAddMachine : null),
         ]),
       ],
@@ -1869,7 +1872,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -2463,7 +2467,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -2857,12 +2862,11 @@ class AppearanceScreen extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SettingsSectionLabel('Theme'),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < looks.length; i++) ...[
-                  if (i > 0) SizedBox(width: S.s12),
+                  if (i > 0) const SizedBox(width: 20),
                   Expanded(
                     child: _ThemeTile(
                       key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
@@ -2876,7 +2880,6 @@ class AppearanceScreen extends StatelessWidget {
                 ],
               ],
             ),
-            SizedBox(height: S.s20),
             ListenableBuilder(
               listenable: DeskPrefs.instance,
               builder: (context, _) {
@@ -2912,7 +2915,7 @@ class AppearanceScreen extends StatelessWidget {
               },
             ),
             SettingsGroup(
-              header: 'Typography',
+              header: 'Type',
               children: [
                 SettingsRow(
                   label: 'Interface font',
@@ -2940,6 +2943,7 @@ class AppearanceScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SettingsFootnote('Saved on this device only.'),
           ],
         );
       },
@@ -2947,8 +2951,8 @@ class AppearanceScreen extends StatelessWidget {
   }
 }
 
-/// Flat theme tile: the palette's own ground and ink, name, and a worded
-/// selected state so selection never rests on colour alone.
+/// A small picture of the desktop in [preset], its name, and a worded chosen
+/// state so the choice never rests on colour alone.
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({
     super.key,
@@ -2962,73 +2966,104 @@ class _ThemeTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  @override
-  Widget build(BuildContext context) {
-    final r = R.of(6);
-    final sample = Container(
-      height: 44,
-      padding: EdgeInsets.symmetric(horizontal: S.s12),
-      alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        color: preset.bg,
-        borderRadius: BorderRadius.circular(r),
-        border: Border.all(color: preset.border2),
-      ),
-      child:
-          Text('Aa', style: sans(14, weight: W.label, color: preset.fg1)),
-    );
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label theme',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            padding: EdgeInsets.all(S.s8),
-            decoration: BoxDecoration(
-              // Desktop tiles use the settings card plate; selection is the brighter edge.
-              color: kMobile
-                  ? (selected ? AppColors.surface2 : AppColors.surface1)
-                  : Grouped.card,
-              borderRadius: BorderRadius.circular(R.of(8)),
-              border: Border.all(
-                  color: selected
-                      ? (kMobile ? AppColors.border2 : AppColors.fg3)
-                      : (kMobile ? AppColors.border : Grouped.cardBorder)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sample,
-                SizedBox(height: S.s8),
-                SizedBox(
-                  height: 20,
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              weight: selected ? W.label : null,
-                              color: AppColors.fg1)),
-                    ),
-                    if (selected) ...[
-                      AppIcon('check', size: 12, color: AppColors.fg2),
-                      SizedBox(width: S.s4),
-                      Text('Selected', style: sans(11, color: AppColors.fg2)),
-                    ],
-                  ]),
+  Widget _bar(double w, double h, Color color, double r) => SizedBox(
+        width: w,
+        height: h,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(r)),
+        ),
+      );
+
+  Widget _picture() {
+    final lit = preset.name == 'quiet-light';
+    final mark = Desk.previewMark(lit);
+    return ExcludeSemantics(
+      child: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: preset.bg,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+                color: selected ? Desk.working : Desk.switchOutline,
+                spreadRadius: selected ? 2 : 1),
+          ],
+        ),
+        child: Stack(children: [
+          for (final top in const [14.0, 42.0])
+            Positioned(left: 12, top: top, child: _bar(20, 20, mark, 10)),
+          Positioned(
+              left: 44, top: 14, child: _bar(74, 22, Desk.previewRow(lit), 6)),
+          Positioned(left: 44, top: 46, child: _bar(60, 6, mark, 3)),
+          Positioned(
+            left: 130,
+            right: 6,
+            top: 6,
+            bottom: 6,
+            child: Container(
+              clipBehavior: Clip.hardEdge,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              decoration: BoxDecoration(
+                  color: preset.surface1,
+                  borderRadius: BorderRadius.circular(8)),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Aa',
+                        textScaler: TextScaler.noScaling,
+                        style: sans(22, color: preset.fg1)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    _bar(120, 6, mark, 3),
+                    const SizedBox(height: 8),
+                    _bar(84, 6, mark, 3),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => ReaderPressable(
+        label: '$label theme',
+        selected: selected,
+        radius: 12,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _picture(),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
+              child: Row(children: [
+                Expanded(
+                  child: Text(label,
+                      style: sans(14.5,
+                          height: 22 / 14.5,
+                          weight: W.label,
+                          color: AppColors.fg1)),
+                ),
+                if (selected) ...[
+                  AppIcon('check', size: 15, color: AppColors.fg3),
+                  const SizedBox(width: 4),
+                  Text('Selected',
+                      style: sans(13.5,
+                          height: 20 / 13.5,
+                          weight: W.label,
+                          color: AppColors.fg3)),
+                ],
+              ]),
+            ),
+          ],
+        ),
+      );
 }
 
 Future<void> _runThemeUpdate(
@@ -3887,7 +3922,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                               'The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
-                        Btn('Connect', busy: _busy,
+                        Btn('Connect',
+                            busy: _busy,
                             small: true,
                             disabled: !canConnect,
                             onTap: canConnect ? _connect : null),

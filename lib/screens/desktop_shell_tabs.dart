@@ -74,9 +74,10 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final byUrl = {for (final inst in instances) inst.url: inst};
     final restored = <_ShellTab>[];
     final chats = <OpenTabDescriptor>[];
-    final activeD = saved.activeIndex >= 0 && saved.activeIndex < saved.tabs.length
-        ? saved.tabs[saved.activeIndex]
-        : null;
+    final activeD =
+        saved.activeIndex >= 0 && saved.activeIndex < saved.tabs.length
+            ? saved.tabs[saved.activeIndex]
+            : null;
     _ShellTab? activeTab;
     // Saved order: a restored tab, or the chat key of a tab reopened later.
     final order = <Object>[];
@@ -125,11 +126,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
           groupSessionKey: descriptor.groupSessionKey,
         ));
       } else if (descriptor.sessionId != null) {
-        final mc = isLeadTab(
-            sessionId: descriptor.sessionId, title: descriptor.title);
-        if (mc &&
-            restored
-                .any((t) => t.isLead && t.instanceUrl == inst.url)) {
+        final mc =
+            isLeadTab(sessionId: descriptor.sessionId, title: descriptor.title);
+        if (mc && restored.any((t) => t.isLead && t.instanceUrl == inst.url)) {
           continue;
         }
         restored.add(_ShellTab.session(
@@ -193,8 +192,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       for (final o in order)
         if (o is _ShellTab)
           o
-        else if (_tabs.where((t) => _chatOf(t) == o).firstOrNull
-            case final t?)
+        else if (_tabs.where((t) => _chatOf(t) == o).firstOrNull case final t?)
           t,
     }.where(_tabs.contains).toList();
     final slots = [
@@ -262,8 +260,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         continue;
       }
       if (same == 0) {
-        leftover =
-            !isDedicatedLeadSession(t.sessionId) || t.title != 'Lead';
+        leftover = !isDedicatedLeadSession(t.sessionId) || t.title != 'Lead';
       } else {
         extras++;
       }
@@ -359,14 +356,12 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final inst = _active;
     if (inst == null) return;
     if (!kMobile) {
-      final i =
-          _tabs.indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
+      final i = _tabs.indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
       _openMainTab(i >= 0 ? null : _mcTabFor(inst), i);
       return;
     }
     _ensurePinnedLead();
-    final i = _tabs
-        .indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
+    final i = _tabs.indexWhere((t) => t.isLead && t.instanceUrl == inst.url);
     if (i >= 0) {
       _activateTab(i);
       if (kMobile) {
@@ -396,9 +391,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
           tab,
     ];
     final keptKeys = survivors.map((tab) => tab.key).toSet();
-    final removed = _tabs
-        .where((tab) => !keptKeys.contains(tab.key))
-        .toList();
+    final removed = _tabs.where((tab) => !keptKeys.contains(tab.key)).toList();
     final removedKeys = removed.map((tab) => tab.key).toList();
     for (final tab in removed) {
       tab.readout?.request?.complete();
@@ -421,8 +414,8 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   void _closeAllTabs() {
     final url = _active?.url;
     _setState(() {
-      for (final tab in _tabs.where((t) =>
-          !t.isLead || (url != null && t.instanceUrl != url))) {
+      for (final tab in _tabs
+          .where((t) => !t.isLead || (url != null && t.instanceUrl != url))) {
         tab.readout?.request?.complete();
         _clearTabState(tab.key);
       }
@@ -489,6 +482,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
 
   void _activateTab(int i) {
     if (i < 0 || i >= _tabs.length) return;
+    _leaveSettings();
     FocusManager.instance.primaryFocus?.unfocus();
     _setState(() {
       _activeIndex = i;
@@ -680,6 +674,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openMainTab(_ShellTab? tab, int existing) {
+    if (!_newTabIntent || _forceNewTab) _leaveSettings();
     if (tab != null && existing < 0) {
       final slot = _placeSlot(tab);
       if (slot >= 0) {
@@ -764,6 +759,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       !kMobile && !_rightCollapsed ? _Pane.right : _focusedPane;
 
   void _openInnerTab(_ShellTab probe, int existing) {
+    _leaveSettings();
     final pane = _canvasPane;
     final group = _activeGroupKeyFor(pane) ?? _activeTab?.key;
     if (group == null) return;
@@ -781,6 +777,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openFileTab(DaemonClient client, String url, String path, String name) {
+    _leaveSettings();
     // Desktop: files open in the main pane beside the chat, so the panel they
     // were picked from stays where it is.
     final pane = kMobile ? _canvasPane : _Pane.left;
@@ -821,6 +818,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openTaskTab(DaemonClient client, String url, TaskItem task) {
+    _leaveSettings();
     final pane = _focusedPane;
     final group = _activeGroupKeyFor(pane) ?? _activeTab?.key;
     if (group == null) return;
@@ -968,11 +966,12 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     _navigatingHistory = false;
   }
 
-  bool get _canNavigateBack => _tabHistoryPos > 0;
+  bool get _canNavigateBack => _tabHistoryPos > 0 || _settings != null;
   bool get _canNavigateForward =>
       _tabHistoryPos >= 0 && _tabHistoryPos < _tabHistory.length - 1;
 
   void _navigateBack() {
+    if (_settings != null) return _leaveSettings();
     if (!_canNavigateBack) return;
     final targetKey = _tabHistory[_tabHistoryPos - 1];
     final i = _tabs.indexWhere((t) => t.key == targetKey);
@@ -1038,7 +1037,8 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       id: 'wakes',
       client: client,
       title: 'Wakes',
-      builder: (_, close) => WakesScreen(client: client, embedded: true, tab: true),
+      builder: (_, close) =>
+          WakesScreen(client: client, embedded: true, tab: true),
     )));
   }
 
@@ -1050,8 +1050,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       id: 'open-threads',
       client: client,
       title: 'Open threads',
-      builder: (_, close) =>
-          OpenThreadsScreen(client: client, tab: true),
+      builder: (_, close) => OpenThreadsScreen(client: client, tab: true),
     )));
   }
 
@@ -1155,9 +1154,8 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         activeTab: _shownItemInPane(_Pane.left).$1 ?? _activeTab,
         statusForTab: _statusForTab,
         canCloseTab: (t) => _isAuxiliary(t) || _canCloseTopTab(t),
-        onActivateTab: (t) => _isAuxiliary(t)
-            ? _activateIn(_Pane.left, t)
-            : _activateTabAt(t),
+        onActivateTab: (t) =>
+            _isAuxiliary(t) ? _activateIn(_Pane.left, t) : _activateTabAt(t),
         onCloseTab: (t) => t.isTerminal
             ? _hideTabView(_Pane.left, t)
             : _isAuxiliary(t)
@@ -1182,7 +1180,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
 
   /// Opens a list item by its seam key, in the current tab.
   void _openDeskItem(String key) => SidebarState.openItem(key);
-
 }
 
 /// Says the agent's desk is showing instead of its chat, with the way back.

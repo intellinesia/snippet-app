@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../platform.dart';
 import '../solar_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
-/// One row in the settings page list shared by the dialog's list column and
+/// One row in the settings page list shared by desktop Settings' list and
 /// the phone sheet's index.
 typedef SettingsPageRow = ({
   SettingsPage page,
@@ -113,7 +114,9 @@ SettingsPageRow? settingsPageRow(SettingsPage page) {
 }
 
 String settingsPageLabel(SettingsPage page) =>
-    settingsPageRow(page)?.label ?? 'Settings';
+    !kMobile && page == SettingsPage.appearance
+        ? 'Theme'
+        : settingsPageRow(page)?.label ?? 'Settings';
 
 String settingsPageIcon(SettingsPage page) =>
     settingsPageRow(page)?.icon ?? 'laptop';
@@ -206,8 +209,7 @@ List<SettingsHit> searchSettingsPages(String query,
     for (final row in rows) {
       final value = values[row.page] ?? '';
       final keys = settingsPageKeywords(row.page);
-      final hay =
-          [row.label, group, value, ...keys].join(' ').toLowerCase();
+      final hay = [row.label, group, value, ...keys].join(' ').toLowerCase();
       if (!words.every(hay.contains)) continue;
       final named = '${row.label} $group'.toLowerCase();
       final keyHit = words.every(named.contains)

@@ -24,6 +24,7 @@ import '../desk/desk_layout.dart';
 import '../desk/desk_list_model.dart' show DeskFilter;
 import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
+import '../desk/settings/desk_settings.dart';
 import '../device_events.dart';
 import '../mochi.dart' show sessionAgents;
 import '../models.dart';
@@ -262,6 +263,11 @@ class _DesktopShellState extends State<DesktopShell>
   /// Narrow window: the list is open over the reader.
   bool _listOver = false;
   bool _settingsOpen = false;
+
+  /// Desktop: Settings, open over the list and the reader.
+  DeskSettings? _settings;
+  final _settingsKeys = FocusNode(
+      debugLabel: 'Settings', canRequestFocus: false, skipTraversal: true);
   bool _paletteOpen = false;
 
   /// The active chat column's width: decides docked or floating panel.
@@ -374,8 +380,8 @@ class _DesktopShellState extends State<DesktopShell>
         // Agent pages are tabs in that agent's own panel, scoped to its tab.
         final existing =
             _rightTabs.where((t) => t.key == request.key).firstOrNull;
-        final tab = existing ??
-            _RightTab.request(request, originTabKey: root.key);
+        final tab =
+            existing ?? _RightTab.request(request, originTabKey: root.key);
         tab
           ..originTabKey = root.key
           ..pane = _Pane.right;
@@ -459,10 +465,9 @@ class _DesktopShellState extends State<DesktopShell>
   /// Lead has no working tree — it orchestrates other sessions — so
   /// its Terminal and Git Diff are two buttons that open empty panels. Hiding
   /// them is honest about what MC can do.
-  Set<ShellSection> get _hiddenSections =>
-      (_activeTab?.isLead ?? false)
-          ? const {ShellSection.terminal, ShellSection.git, ShellSection.files}
-          : const {ShellSection.terminal, ShellSection.files};
+  Set<ShellSection> get _hiddenSections => (_activeTab?.isLead ?? false)
+      ? const {ShellSection.terminal, ShellSection.git, ShellSection.files}
+      : const {ShellSection.terminal, ShellSection.files};
 
   /// The section actually rendered.
   ///
@@ -558,6 +563,7 @@ class _DesktopShellState extends State<DesktopShell>
       sessionRailFloating.addListener(_syncPanelFlag);
       DeskSeam.instance
         ..open = _openDeskItem
+        ..closeListOver = _closeListOver
         ..toggleSidePanel = _toggleSidePanel;
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
@@ -590,6 +596,7 @@ class _DesktopShellState extends State<DesktopShell>
       if (DeskSeam.instance.open == _openDeskItem) {
         DeskSeam.instance
           ..open = null
+          ..closeListOver = null
           ..toggleSidePanel = null;
       }
     }
@@ -599,6 +606,8 @@ class _DesktopShellState extends State<DesktopShell>
     for (final tab in _tabs) {
       tab.readout?.request?.complete();
     }
+    _settings?.dispose();
+    _settingsKeys.dispose();
     reportVisibleNotificationSession(null, null);
     WidgetsBinding.instance.removeObserver(this);
     if (!kMobile) {
@@ -671,21 +680,38 @@ class _DesktopShellState extends State<DesktopShell>
     onShowShortcuts: _showDesktopShortcuts,
   );
 
+  /// Settings covers the session, so the session's own shortcuts do nothing.
+  late final _settingsShortcuts = ShellShortcutsHandler(
+    onCloseActiveTab: _leaveSettings,
+    onNewSession: _newSessionFlow,
+    onActivateRelativeTab: _activateRelativeMainTab,
+    onActivateTab: _activateMainTab,
+    onOpenActiveFiles: () {},
+    onOpenMacGit: () {},
+    onToggleSidebar: _toggleSidebar,
+    onOpenCommandPalette: _openCommandPalette,
+    onOpenSettings: _openShellSettings,
+    onStopRunningTask: () {},
+    onShowShortcuts: _showDesktopShortcuts,
+  );
+
   bool _handleGlobalShortcuts(KeyEvent event) {
+    final settings = _settings;
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
-        _listOver &&
-        !settingsOverlayOpen &&
         (ModalRoute.of(context)?.isCurrent ?? true)) {
-      _closeListOver();
-      return true;
+      if (_listOver) {
+        _closeListOver();
+        return true;
+      }
+      // With focus inside, a field or the page takes Escape first.
+      if (settings != null && !_settingsKeys.hasFocus) {
+        settings.escape();
+        return true;
+      }
     }
-    // The app behind the Settings modal stays inert; only its toggle passes.
-    if (settingsOverlayOpen &&
-        event.logicalKey != LogicalKeyboardKey.comma) {
-      return false;
-    }
-    return _shortcutsHandler.handleKeyEvent(event);
+    return (settings == null ? _shortcutsHandler : _settingsShortcuts)
+        .handleKeyEvent(event);
   }
 
   /// Drop every per-tab bookkeeping entry for a tab that is going away.
@@ -879,6 +905,13 @@ class _DesktopShellState extends State<DesktopShell>
     if (_listOver) setState(() => _listOver = false);
   }
 
+  void _leaveSettings() {
+    final open = _settings;
+    if (open == null) return;
+    setState(() => _settings = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => open.dispose());
+  }
+
   void _syncPage() {
     _recordTabHistory();
     final currentKey = _activeTab?.key;
@@ -950,13 +983,12 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _toggleSidebar() {
     final narrow = deskNarrow(MediaQuery.sizeOf(context).width);
-    setState(() =>
-        narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
+    setState(
+        () => narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
   }
 
-  bool get _listShown => deskNarrow(MediaQuery.sizeOf(context).width)
-      ? _listOver
-      : !_listHidden;
+  bool get _listShown =>
+      deskNarrow(MediaQuery.sizeOf(context).width) ? _listOver : !_listHidden;
 
   Future<void> _loadListWidth() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1129,8 +1161,7 @@ class _DesktopShellState extends State<DesktopShell>
           keywords: const ['session', 'create', 'new']),
       cmd('open-threads', 'list-checks', 'Open threads', _openThreadsTab,
           keywords: const ['loose ends', 'follow up', 'tracked', 'asked']),
-      cmd('lead', 'layers', 'Lead',
-          _openLeadTab,
+      cmd('lead', 'layers', 'Lead', _openLeadTab,
           subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount need you' : '',
           keywords: const ['lead', 'orchestrator', 'tasks']),
       cmd(
@@ -1198,7 +1229,10 @@ class _DesktopShellState extends State<DesktopShell>
       ],
       for (final (_, rows) in kSettingsGroups)
         for (final r in rows)
-          cmd(r.page.name, settingsPageIcon(r.page), 'Settings: ${r.label}',
+          cmd(
+              r.page.name,
+              settingsPageIcon(r.page),
+              'Settings: ${settingsPageLabel(r.page)}',
               () => _openShellSettings(r.page, _settingsOrigin(tab)),
               kind: PaletteKind.setting,
               keywords: settingsPageKeywords(r.page)),
@@ -1582,7 +1616,10 @@ class _DesktopShellState extends State<DesktopShell>
           text: text,
           paths: [for (final f in files) f.path],
           names: [for (final f in files) f.name],
-          recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
+          recordedPaths: {
+            for (final f in files)
+              if (f.voiceNote) f.path
+          },
           send: true,
         ));
     _loadSessions();
@@ -1628,7 +1665,10 @@ class _DesktopShellState extends State<DesktopShell>
             text: text,
             paths: [for (final f in files) f.path],
             names: [for (final f in files) f.name],
-            recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
+            recordedPaths: {
+              for (final f in files)
+                if (f.voiceNote) f.path
+            },
             send: true,
           ));
       final i = _tabs.indexOf(draft);
@@ -1689,7 +1729,10 @@ class _DesktopShellState extends State<DesktopShell>
                   text: text,
                   paths: [for (final f in files) f.path],
                   names: [for (final f in files) f.name],
-                  recordedPaths: {for (final f in files) if (f.voiceNote) f.path},
+                  recordedPaths: {
+                    for (final f in files)
+                      if (f.voiceNote) f.path
+                  },
                   send: true,
                 ));
             _loadSessions();
@@ -1997,13 +2040,12 @@ class _DesktopShellState extends State<DesktopShell>
     _macSessionControls[key]?.performAction(action, extra);
   }
 
-
   @override
   Widget build(BuildContext context) {
     if (kMobile) return _buildShell(context);
     return MacMenuBar(
       onSettings: () {
-        if (!_settingsOpen) _openShellSettings();
+        if (_settings == null) _openShellSettings();
       },
       onNewChat: _newSessionFlow,
       onNewTab: _newSessionFlow,
@@ -2018,17 +2060,17 @@ class _DesktopShellState extends State<DesktopShell>
   void _reportVisibleSession() {
     final shown = _shownItemInPane(_focusedPane).$1;
     final visible = _appForeground &&
+        _settings == null &&
         shown != null &&
         !_isAuxiliary(shown) &&
         !shown.isLead;
-    reportVisibleNotificationSession(visible ? shown.instanceUrl : null,
-        visible ? shown.sessionId : null);
+    reportVisibleNotificationSession(
+        visible ? shown.instanceUrl : null, visible ? shown.sessionId : null);
   }
 
   Widget _buildShell(BuildContext context) {
-    final openAgent = (_activeTab?.isLead ?? false)
-        ? 'lead'
-        : _activeTab?.readout?.agent?.id;
+    final openAgent =
+        (_activeTab?.isLead ?? false) ? 'lead' : _activeTab?.readout?.agent?.id;
     if (openAgentTab.value != openAgent) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => openAgentTab.value = openAgent);
@@ -2043,15 +2085,15 @@ class _DesktopShellState extends State<DesktopShell>
     final reqId = _activeTab?.readout?.request?.id ?? '';
     final openGroup = reqId.startsWith('group:') ? reqId.substring(6) : null;
     final place = reqId == 'all-agents'
-            ? 'agents'
-            : reqId == 'all-sessions'
-                ? 'sessions'
-                : _activeTab?.isBoard == true
-                    ? 'tasks'
-                    : _activeTab?.readout?.request?.purpose ==
-                            ShellPanelPurpose.artifacts
-                        ? 'artifacts'
-                        : '';
+        ? 'agents'
+        : reqId == 'all-sessions'
+            ? 'sessions'
+            : _activeTab?.isBoard == true
+                ? 'tasks'
+                : _activeTab?.readout?.request?.purpose ==
+                        ShellPanelPurpose.artifacts
+                    ? 'artifacts'
+                    : '';
     if (activeShellPlace.value != place) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => activeShellPlace.value = place);
@@ -2082,25 +2124,25 @@ class _DesktopShellState extends State<DesktopShell>
     if (kMobile) return _mobileShell();
     _reportVisibleSession();
     return DeskAttentionScope(
+        client: _client,
+        asks: DeskAttentionScope.asksFrom(_sessions),
+        onOpen: (s) => _openSession(s.id, s.title, s.profile),
+        child: ShellPanelScope(
+            open: _openShellPanel,
             client: _client,
-            asks: DeskAttentionScope.asksFrom(_sessions),
-            onOpen: (s) => _openSession(s.id, s.title, s.profile),
-            child: ShellPanelScope(
-                open: _openShellPanel,
-                client: _client,
-                sessionId: _activeTab?.sessionId,
-                child: Scaffold(
-                  backgroundColor: Colors.transparent,
-                  body: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (e) {
-                      if (e.buttons & kBackMouseButton != 0) _navigateBack();
-                      if (e.buttons & kForwardMouseButton != 0) {
-                        _navigateForward();
-                      }
-                    },
-                    child: SafeArea(child: _deskFrame()),
-                  ),
-                )));
+            sessionId: _activeTab?.sessionId,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (e) {
+                  if (e.buttons & kBackMouseButton != 0) _navigateBack();
+                  if (e.buttons & kForwardMouseButton != 0) {
+                    _navigateForward();
+                  }
+                },
+                child: SafeArea(child: _deskFrame()),
+              ),
+            )));
   }
 }

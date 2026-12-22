@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'desk/desk_button.dart';
+import 'desk/desk_press.dart';
+import 'desk/desk_rail.dart' show deskFocusRing;
+import 'desk/reader/reader_header.dart' show ReaderPressable;
+import 'desk_tokens.dart';
+import 'desktop_layout.dart' show SettingsChromeScope;
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
-import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead, mkTileFill;
+import 'mobile_kit/tokens.dart'
+    show MK, kAndroidLook, mkSectionHead, mkTileFill;
 
 // ---------------------------------------------------------------------------
 // Grouped rows, design language v7 (option A).
@@ -144,6 +151,12 @@ class SettingsIcon extends StatelessWidget {
     final size = Grouped.icon;
     final c = color ?? Grouped.iconColor;
     final data = iconData;
+    if (SettingsChromeScope.flat(context)) {
+      final ink = color ?? Desk.readerIcon;
+      return data != null
+          ? Icon(data, size: 18, color: ink)
+          : AppIcon(name!, size: 18, color: ink);
+    }
     if (!kMobile) {
       // Snippet Desk: a 28px tonal tile, the same well the agent panel uses.
       return Container(
@@ -205,15 +218,22 @@ class SettingsSectionLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        // Desktop captions sit on the card edge, in line with page text and tables.
-        padding: EdgeInsets.fromLTRB(kMobile ? (kAndroidLook ? 12 : 16) : 0, 0,
-            kMobile ? (kAndroidLook ? 12 : 16) : 0, Grouped.labelGap),
-        child: Semantics(
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      ? Semantics(
           header: true,
-          child: Text(text, style: Grouped.labelStyle()),
-        ),
-      );
+          child: Text(text,
+              style: sans(14.5, height: 20 / 14.5, color: AppColors.fg1)
+                  .copyWith(fontWeight: FontWeight.w600)),
+        )
+      : Padding(
+          // Desktop captions sit on the card edge, in line with page text and tables.
+          padding: EdgeInsets.fromLTRB(kMobile ? (kAndroidLook ? 12 : 16) : 0,
+              0, kMobile ? (kAndroidLook ? 12 : 16) : 0, Grouped.labelGap),
+          child: Semantics(
+            header: true,
+            child: Text(text, style: Grouped.labelStyle()),
+          ),
+        );
 }
 
 /// A standalone caption with the section gap above it, for a page that lays
@@ -224,7 +244,8 @@ class SettingsGroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(top: Grouped.sectionGap),
+        padding: EdgeInsets.only(
+            top: SettingsChromeScope.flat(context) ? 28 : Grouped.sectionGap),
         child: SettingsSectionLabel(text),
       );
 }
@@ -235,11 +256,17 @@ class SettingsFootnote extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? Grouped.padX : 0,
-            Grouped.footGap, kMobile ? Grouped.padX : 0, 0),
-        child: Text(text, style: Grouped.footStyle()),
-      );
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      ? Padding(
+          padding: const EdgeInsets.only(top: 20),
+          child: Text(text,
+              style: sans(13, height: 18 / 13, color: AppColors.fg3)),
+        )
+      : Padding(
+          padding: EdgeInsets.fromLTRB(kMobile ? Grouped.padX : 0,
+              Grouped.footGap, kMobile ? Grouped.padX : 0, 0),
+          child: Text(text, style: Grouped.footStyle()),
+        );
 }
 
 /// One tile of a group: the row surface, clipped so ink stays inside.
@@ -266,6 +293,26 @@ class GroupedTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = children.length;
+    if (SettingsChromeScope.flat(context)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, row) in children.indexed)
+              Container(
+                foregroundDecoration: i == n - 1
+                    ? null
+                    : BoxDecoration(
+                        border: Border(
+                            bottom: BorderSide(color: AppColors.border))),
+                child: row,
+              ),
+          ],
+        ),
+      );
+    }
     if (!kMobile) {
       // Snippet Desk: one tonal surface1 card with no outline, rows split
       // by a hairline gap of the page showing through.
@@ -349,7 +396,9 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(bottom: Grouped.sectionGap),
+        padding: SettingsChromeScope.flat(context)
+            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 28)
+            : EdgeInsets.only(bottom: Grouped.sectionGap),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -431,6 +480,7 @@ class SettingsRow extends StatelessWidget {
             ? SettingsIcon(icon, iconData: iconData, color: iconColor ?? tint)
             : null);
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final flat = SettingsChromeScope.flat(context);
     final s = sub;
     final hasSub = subWidget != null || (s != null && s.isNotEmpty);
     final text = Column(
@@ -441,29 +491,50 @@ class SettingsRow extends StatelessWidget {
             Text(label,
                 maxLines: largeText ? null : 1,
                 overflow: largeText ? null : TextOverflow.ellipsis,
-                style: Grouped.titleStyle(tint)),
+                style: flat
+                    ? sans(14.5,
+                        height: 22 / 14.5,
+                        weight: W.label,
+                        color: tint ?? AppColors.fg1)
+                    : Grouped.titleStyle(tint)),
         if (hasSub)
           Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: EdgeInsets.only(top: flat ? 0 : 2),
             child: subWidget ??
                 Text(s!,
                     maxLines: subMaxLines,
                     overflow:
                         subMaxLines == null ? null : TextOverflow.ellipsis,
-                    style: Grouped.subStyle()),
+                    style: flat
+                        ? sans(13.5, height: 18 / 13.5, color: AppColors.fg3)
+                        : Grouped.subStyle()),
           ),
       ],
     );
+    final double minHeight = flat
+        ? 64
+        : hasSub
+            ? Grouped.rowMinTwoLine
+            : Grouped.rowMin;
+    final pad = EdgeInsets.symmetric(
+        horizontal: kMobile
+            ? Grouped.padX
+            : flat
+                ? 0
+                : 16,
+        vertical: flat ? 10 : Grouped.padY);
+    final double gap = flat ? 16 : 12;
+    TextStyle valueStyle() => flat
+        ? sans(13.5, height: 20 / 13.5, color: valueColor ?? AppColors.fg3)
+        : Grouped.valueStyle(valueColor);
     final v = value;
     final hasValue = v != null && v.isNotEmpty;
     // Large text: the value or control wraps under the name, never clips.
     if (largeText && (hasValue || trailing != null)) {
       final stacked = ConstrainedBox(
-        constraints: BoxConstraints(
-            minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
+          padding: pad,
           child: Row(children: [
             if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
             Expanded(
@@ -478,8 +549,7 @@ class SettingsRow extends StatelessWidget {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (hasValue)
-                              Text(v, style: Grouped.valueStyle(valueColor)),
+                            if (hasValue) Text(v, style: valueStyle()),
                             if (trailing != null) trailing!,
                           ]),
                     ),
@@ -495,6 +565,9 @@ class SettingsRow extends StatelessWidget {
         ),
       );
       if (onTap == null && onLongPress == null) return stacked;
+      if (flat && onTap != null) {
+        return SettingsFlatTap(onTap: onTap!, child: stacked);
+      }
       return Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -511,17 +584,17 @@ class SettingsRow extends StatelessWidget {
           if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
           Expanded(child: text),
           if (v != null && v.isNotEmpty) ...[
-            const SizedBox(width: 12),
+            SizedBox(width: gap),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: valueMax ?? 200),
               child: Text(v,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: Grouped.valueStyle(valueColor)),
+                  style: valueStyle()),
             ),
           ],
-          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+          if (trailing != null) ...[SizedBox(width: gap), trailing!],
           if (chevron && !(kMobile && kAndroidLook))
             Transform.translate(
               offset: const Offset(4, 0),
@@ -533,11 +606,9 @@ class SettingsRow extends StatelessWidget {
             ),
         ]);
     final content = ConstrainedBox(
-      constraints: BoxConstraints(
-          minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
+      constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-            horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
+        padding: pad,
         child: v == null || v.isEmpty
             ? row(null)
             : LayoutBuilder(
@@ -546,6 +617,9 @@ class SettingsRow extends StatelessWidget {
       ),
     );
     if (onTap == null && onLongPress == null) return content;
+    if (flat && onTap != null) {
+      return SettingsFlatTap(onTap: onTap!, child: content);
+    }
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -558,6 +632,35 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A pressable row on the reader: its hover fill reaches 10 past the text.
+class SettingsFlatTap extends StatelessWidget {
+  const SettingsFlatTap({super.key, required this.onTap, required this.child});
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DeskPress(
+        onTap: onTap,
+        builder: (context, state) => Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: -10,
+            right: -10,
+            top: 0,
+            bottom: 0,
+            child: AnimatedContainer(
+              duration: deskFade(context),
+              decoration: BoxDecoration(
+                color: Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              foregroundDecoration: deskFocusRing(state.focus, 10),
+            ),
+          ),
+          child,
+        ]),
+      );
 }
 
 /// A row that picks a value. Phones show the choice under the title, never
@@ -666,36 +769,62 @@ class SettingsDropdownBox extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 28,
-        constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
-        padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-        decoration: BoxDecoration(
-          color: AppColors.fg1.withValues(alpha: 0.035),
-          borderRadius: BorderRadius.circular(R.of(6)),
-          border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
-        ),
-        child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (leading != null) ...[leading!, const SizedBox(width: 7)],
-                  Flexible(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12.5, color: color ?? AppColors.fg1)),
-                  ),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: AppIcon('chevron-down', size: 12, color: AppColors.fg3),
-              ),
-            ]),
-      );
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      ? Container(
+          constraints: const BoxConstraints(minHeight: 32, maxWidth: 280),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+              color: Desk.secondaryFill,
+              borderRadius: BorderRadius.circular(9)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 7)],
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13.5,
+                      height: 20 / 13.5,
+                      weight: W.label,
+                      color: color ?? AppColors.fg1)),
+            ),
+            const SizedBox(width: 7),
+            AppIcon('chevron-down', size: 13, color: AppColors.fg1),
+          ]),
+        )
+      : Container(
+          height: 28,
+          constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
+          padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+          decoration: BoxDecoration(
+            color: AppColors.fg1.withValues(alpha: 0.035),
+            borderRadius: BorderRadius.circular(R.of(6)),
+            border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
+          ),
+          child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 7)
+                    ],
+                    Flexible(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(12.5, color: color ?? AppColors.fg1)),
+                    ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child:
+                      AppIcon('chevron-down', size: 12, color: AppColors.fg3),
+                ),
+              ]),
+        );
 }
 
 /// Compatibility name for the round 5 icon tile: now a bare icon, no tile.
@@ -884,6 +1013,7 @@ class SettingsSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (SettingsChromeScope.flat(context)) return _deskSwitch(context);
     final w = kMobile ? 52.0 : 30.0;
     final h = kMobile ? 32.0 : 18.0;
     final knob = kMobile ? 24.0 : 14.0;
@@ -919,6 +1049,46 @@ class SettingsSwitch extends StatelessWidget {
                             ? AppColors.fg1
                             : Colors.white)
                     : (kMobile ? AppColors.fg1 : AppColors.fg2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _deskSwitch(BuildContext context) {
+    final change = onChanged;
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        child: ReaderPressable(
+          radius: 11,
+          onTap: change == null ? null : () => change(!value),
+          child: Padding(
+            // 22 tall to the eye, 28 to the pointer.
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: AnimatedContainer(
+              duration: reduceMotion(context) ? Duration.zero : Motion.fast,
+              width: 36,
+              height: 22,
+              padding: const EdgeInsets.all(4),
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              decoration: BoxDecoration(
+                color: value ? AppColors.accent : Desk.secondaryFill,
+                border: Border.all(
+                    color: value ? AppColors.accent : Desk.switchOutline),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: OverflowBox(
+                maxWidth: 14,
+                maxHeight: 14,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: value ? AppColors.accentFg : Desk.readerIcon),
+                  child: const SizedBox.square(dimension: 14),
+                ),
               ),
             ),
           ),
@@ -962,6 +1132,12 @@ class SettingsPopup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (SettingsChromeScope.flat(context)) {
+      return Builder(
+        builder: (anchor) => DeskButton(label,
+            menu: true, leading: leading, onTap: () => _open(context, anchor)),
+      );
+    }
     if (!kMobile) {
       return Builder(
         builder: (anchor) => MouseRegion(
@@ -1037,23 +1213,36 @@ class SettingsField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final flat = SettingsChromeScope.flat(context);
     final style = mono
         ? sans(kMobile ? 15 : 13, color: AppColors.fg1)
         : sans(kMobile ? 15 : 13, color: AppColors.fg1);
     return SizedBox(
       width: kMobile ? (width > 210 ? 210 : width) : width,
       child: Container(
-        height: kMobile ? 34 : 28,
+        height: flat
+            ? null
+            : kMobile
+                ? 34
+                : 28,
+        constraints: flat ? const BoxConstraints(minHeight: 32) : null,
         padding: kMobile
             ? EdgeInsets.zero
-            : EdgeInsets.symmetric(horizontal: S.of(9)),
-        decoration: kMobile
-            ? null
-            : BoxDecoration(
-                color: AppColors.fg1.withValues(alpha: 0.035),
-                borderRadius: BorderRadius.circular(R.of(6)),
-                border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
-              ),
+            : EdgeInsets.symmetric(horizontal: flat ? 12 : S.of(9)),
+        decoration: flat
+            ? BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.border2),
+              )
+            : kMobile
+                ? null
+                : BoxDecoration(
+                    color: AppColors.fg1.withValues(alpha: 0.035),
+                    borderRadius: BorderRadius.circular(R.of(6)),
+                    border:
+                        Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
+                  ),
         child: Row(children: [
           Expanded(
             child: TextField(

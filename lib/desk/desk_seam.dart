@@ -25,6 +25,10 @@ class DeskSeam {
   /// Opens a list item in the current tab. The shell sets it.
   void Function(String key)? open;
 
+  /// Puts away a list that is open over the reader; a docked list stays. A
+  /// tool's own list calls it when a row is picked. The shell sets it.
+  VoidCallback? closeListOver;
+
   /// The right side panel. The shell sets the callback and keeps the flag.
   VoidCallback? toggleSidePanel;
   final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);

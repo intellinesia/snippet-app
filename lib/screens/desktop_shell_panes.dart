@@ -405,7 +405,48 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     return path.substring(root.length + 1);
   }
 
-  Widget _deskFrame() => ValueListenableBuilder(
+  /// The open tab, or Settings over it. The tab stays built, so leaving
+  /// Settings returns to it as it was.
+  Widget _reader() {
+    final settings = _settings;
+    final c = _client;
+    final open = settings != null && c != null;
+    return Stack(fit: StackFit.expand, children: [
+      Offstage(
+        offstage: open,
+        child: TickerMode(
+          enabled: !open,
+          child: ExcludeFocus(excluding: open, child: _splitView()),
+        ),
+      ),
+      if (settings != null && c != null)
+        DeskSettingsPage(
+          key: ValueKey((settings, _active?.url)),
+          model: settings,
+          host: SettingsHost(
+            client: c,
+            instances: _instances,
+            active: _active,
+            onRemove: _removeInstance,
+            onRename: _renameInstance,
+            onSelect: _selectInstance,
+            onAdd: _onInstanceAdded,
+            page: settings.first,
+            targetId: settings.targetId,
+            onPage: settings.open,
+          ),
+        ),
+    ]);
+  }
+
+  Widget _deskFrame() => Focus(
+        focusNode: _settingsKeys,
+        onKeyEvent: (node, e) =>
+            _settings?.onKey(node, e) ?? KeyEventResult.ignored,
+        child: _deskPanes(),
+      );
+
+  Widget _deskPanes() => ValueListenableBuilder(
       valueListenable: DeskSeam.instance.fullWidth,
       builder: (context, full, _) => DeskFrame(
             key: const ValueKey('desk-frame'),
@@ -427,7 +468,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
               child: KeyedSubtree(
                   key: _panelScopeKey, child: _sidebar(desk: _navHost(shape))),
             ),
-            reader: _splitView(),
+            reader: _reader(),
           ));
 
   DeskNavHost _navHost(DeskShape shape) => DeskNavHost(
@@ -444,10 +485,15 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onShowList: _toggleSidebar,
         onPicked: _closeListOver,
         inNewTab: _inNewTab,
+        list: switch (_settings) {
+          final s? => (_) => DeskSettingsList(key: ObjectKey(s), model: s),
+          _ => null,
+        },
       );
 
   /// The rail tool whose page is open.
   String get _railPlace {
+    if (_settings != null) return 'settings';
     final t = _activeTab;
     if (t == null) return '';
     if (t.isBoard) return 'tasks';
@@ -650,6 +696,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _newGlobalShell() {
     final root = _activeTab;
     if (root == null) return;
+    _leaveSettings();
     final s = _shells.create();
     // Creating it may already have mirrored it into a hidden tab.
     if (_tabs.any((t) => t.termSessionKey == null && t.termId == s.id)) {
@@ -673,6 +720,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   }
 
   void _focusGlobalShell(String id) {
+    _leaveSettings();
     _shells.focus(id);
     for (final t in _tabs) {
       if (t.isTerminal && t.termSessionKey == null && t.termId == id) {
@@ -782,10 +830,11 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onAgentAction: onAgentAction,
       );
 
-  /// Settings is an overlay (spec S0): every entry (gear, shortcut, palette)
-  /// lands on the same dialog. Opening again while it is up closes it.
+  /// Every entry (rail, shortcut, palette, menu) lands on the same Settings.
+  /// Opening again without naming a page closes it.
   void _openShellSettings(
       [SettingsPage? page, String? backLabel, String? targetId]) {
+    if (!kMobile) return _openDeskSettings(page, backLabel, targetId);
     if (_settingsOpen) {
       closeSettingsOverlay();
       return;
@@ -808,6 +857,37 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       targetId: targetId,
       onSearchAll: (q) => _openCommandPalette(query: q),
     ).whenComplete(() => _settingsOpen = false);
+  }
+
+  void _openDeskSettings(
+      SettingsPage? page, String? backLabel, String? targetId) {
+    if (_client == null) return;
+    if (page == SettingsPage.wakes) return _openWakesTile();
+    final open = _settings;
+    if (open != null && page == null) return _leaveSettings();
+    if (open != null && targetId == null) {
+      open.open(page!);
+      return;
+    }
+    if (open != null) _leaveSettings();
+    final next = DeskSettings(
+      page: page,
+      backLabel: backLabel,
+      targetId: targetId,
+      onClose: _leaveSettings,
+      onWakes: _openWakesTile,
+      onSearchAll: (q) {
+        _leaveSettings();
+        _openCommandPalette(query: q);
+      },
+    );
+    _setState(() {
+      _listOver = false;
+      _settings = next;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _settings == next) next.focusPage();
+    });
   }
 
   Widget _recentPlaceholder() => ShellRecentPlaceholder(
