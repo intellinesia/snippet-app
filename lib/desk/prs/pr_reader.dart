@@ -524,54 +524,64 @@ class _PrReaderState extends State<_PrReader> {
       ],
     ];
     final pending = _pending.length;
+    final tabs = pr == null
+        ? const SizedBox()
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: 2, children: [
+              _tabButton(_PrTab.conversation, 'Conversation'),
+              _tabButton(
+                  _PrTab.commits,
+                  pr.commits.isEmpty
+                      ? 'Commits'
+                      : 'Commits ${pr.commits.length}'),
+              _tabButton(_PrTab.files,
+                  pr.files.isEmpty ? 'Files' : 'Files ${pr.files.length}'),
+            ]),
+          );
     return ReaderHeader(
       leading: leading.isEmpty ? const [SizedBox.shrink()] : leading,
-      child: Row(children: [
-        for (final (i, w) in leading.indexed) ...[
-          if (i > 0) const SizedBox(width: 2),
-          w,
-        ],
-        SizedBox(width: leading.isEmpty ? 2 : 10),
-        Expanded(
-          child: pr == null
-              ? const SizedBox()
-              : SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(spacing: 2, children: [
-                    _tabButton(_PrTab.conversation, 'Conversation'),
-                    _tabButton(
-                        _PrTab.commits,
-                        pr.commits.isEmpty
-                            ? 'Commits'
-                            : 'Commits ${pr.commits.length}'),
-                    _tabButton(
-                        _PrTab.files,
-                        pr.files.isEmpty
-                            ? 'Files'
-                            : 'Files ${pr.files.length}'),
-                  ]),
-                ),
-        ),
-        if (pr != null) ...[
-          if (_open) ...[
-            const SizedBox(width: 10),
-            _PrButton(pending == 0 ? 'Review' : 'Finish review ($pending)',
-                key: const ValueKey('pr-review'),
-                primary: true,
-                onTap: _busy ? null : _review),
+      child: LayoutBuilder(builder: (context, box) {
+        // Short of room, the tabs take a line of their own.
+        final cramped =
+            pr != null && box.maxWidth < 560 * desktopTextScale(context);
+        final row = Row(children: [
+          for (final (i, w) in leading.indexed) ...[
+            if (i > 0) const SizedBox(width: 2),
+            w,
           ],
-          const SizedBox(width: 10),
-          Builder(
-              builder: (anchor) => ReaderIconButton('more-horizontal',
-                  tooltip: 'More', onTap: _busy ? null : () => _menu(anchor))),
-          const SizedBox(width: 10),
-          ReaderIconButton('panel-right',
-              key: const ValueKey('reader-side-panel'),
-              tooltip: _details ? 'Hide side panel' : 'Show side panel',
-              selected: _details,
-              onTap: () => setState(() => _details = !_details)),
-        ],
-      ]),
+          SizedBox(width: leading.isEmpty ? 2 : 10),
+          Expanded(child: cramped ? const SizedBox() : tabs),
+          if (pr != null) ...[
+            if (_open) ...[
+              const SizedBox(width: 10),
+              _PrButton(pending == 0 ? 'Review' : 'Finish review ($pending)',
+                  key: const ValueKey('pr-review'),
+                  primary: true,
+                  onTap: _busy ? null : _review),
+            ],
+            const SizedBox(width: 10),
+            Builder(
+                builder: (anchor) => ReaderIconButton('more-horizontal',
+                    tooltip: 'More',
+                    onTap: _busy ? null : () => _menu(anchor))),
+            const SizedBox(width: 10),
+            ReaderIconButton('panel-right',
+                key: const ValueKey('reader-side-panel'),
+                tooltip: _details ? 'Hide side panel' : 'Show side panel',
+                selected: _details,
+                onTap: () => setState(() => _details = !_details)),
+          ],
+        ]);
+        if (!cramped) return row;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [row, const SizedBox(height: 6), tabs]),
+        );
+      }),
     );
   }
 
