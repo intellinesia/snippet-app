@@ -34,7 +34,9 @@ class _RoomDaemon extends ChecklistDaemon {
   final uploads = <String>[];
   @override
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     uploads.add(name ?? 'unnamed');
     return uploads.length == 1 ? '/tmp/uploads/0a1b.pdf' : '/tmp/uploads/upload-${uploads.length}.pdf';
   }

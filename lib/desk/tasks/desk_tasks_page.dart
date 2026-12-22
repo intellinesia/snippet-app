@@ -721,9 +721,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             const SizedBox(width: 5),
           ],
           if (working) ...[
-            DeskArc(size: 12, color: live),
-            const SizedBox(width: 5),
-            Text(state, style: deskRowSecond(live)),
+            Text(state, style: deskRowSecond(live, strong: true)),
             const SizedBox(width: 8),
           ],
           Expanded(

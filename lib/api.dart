@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -311,8 +313,11 @@ class DaemonClient {
   /// transcribed by the daemon after the message arrives.
   /// Upload [bytes]. With [dir] set, saves into that directory under [name]
   /// (file-explorer upload); otherwise a temp path (chat attachment).
+  /// [onProgress] receives the share handed to the network, 0 to 1.
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     final body = <String, dynamic>{};
     if (name != null && name.isNotEmpty) body['name'] = name;
     if (dir != null && dir.isNotEmpty) body['dir'] = dir;
@@ -321,10 +326,37 @@ class DaemonClient {
         jsonEncode({...body, 'data_base64': base64Encode(bytes)});
     final payload =
         bytes.length > 256 * 1024 ? await Isolate.run(encode) : encode();
-    final r = await _post(_uri('/fs/upload'),
-        headers: _json, body: payload, timeout: _long);
+    final r = onProgress == null
+        ? await _post(_uri('/fs/upload'),
+            headers: _json, body: payload, timeout: _long)
+        : await _postCounted(
+                _uri('/fs/upload'), utf8.encode(payload), onProgress)
+            .timeout(_long);
     if (r.statusCode != 200) throw _err('upload', r);
     return (jsonDecode(r.body) as Map<String, dynamic>)['path'] as String;
+  }
+
+  Future<http.Response> _postCounted(
+      Uri uri, List<int> body, void Function(double sent) onProgress) async {
+    const step = 64 * 1024;
+    Stream<List<int>> chunks() async* {
+      for (var at = 0; at < body.length; at += step) {
+        final end = min(at + step, body.length);
+        yield body.sublist(at, end);
+        // Resumed only once the socket took the chunk.
+        onProgress(end / body.length);
+      }
+    }
+
+    final request = http.StreamedRequest('POST', uri)
+      ..headers.addAll(_json)
+      ..contentLength = body.length;
+    final response = _http.send(request);
+    unawaited(request.sink
+        .addStream(chunks())
+        .whenComplete(request.sink.close)
+        .catchError((Object _) {}));
+    return http.Response.fromStream(await response);
   }
 
   /// POST /sessions. `workspace` decides where a new session works.

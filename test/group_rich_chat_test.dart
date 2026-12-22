@@ -146,7 +146,9 @@ class _RichFakeClient extends DaemonClient {
 
   @override
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     uploads.add((name: name, length: bytes.length));
     return '/tmp/uploads/${name ?? 'file'}';
   }

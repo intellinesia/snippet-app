@@ -340,7 +340,6 @@ extension _RailPages on _SessionRailState {
             ],
           ),
         ),
-        if (live) DeskArc(size: 14, color: Desk.readerIcon),
         for (final (id, name, role) in others) ...[
           const SizedBox(width: 6),
           Tooltip(

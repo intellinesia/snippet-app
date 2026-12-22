@@ -310,6 +310,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       final read = readBytes ?? () => File(localPath!).readAsBytes();
       _setState(() {
         a.uploading = true;
+        a.progress.value = 0;
         a.missing = false;
         a.retry = null;
       });
@@ -366,7 +367,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       if (a.localPath == null) a.bytes = bytes;
       if (a.removed) return;
       // A voice take reuses the upload begun when recording stopped.
-      final path = await _voice.uploadTake(bytes, a.name);
+      final path = await _voice.uploadTake(bytes, a.name,
+          onProgress: (sent) => a.progress.value = sent);
       if (a.removed) return;
       if (!mounted || boundGeneration != _attachmentGeneration) {
         // The composer moved on mid-upload: the file still belongs to the

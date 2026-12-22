@@ -365,13 +365,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final working = t.status == TaskStatus.inProgress;
     final status = (
       'Status',
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        if (working) ...[
-          DeskArc(size: 13, color: Desk.working),
-          const SizedBox(width: 6),
-        ],
-        Flexible(child: text(working ? 'Working' : t.status.label)),
-      ]) as Widget
+      text(working ? 'Working' : t.status.label)
     );
     return [
       if (!all) status,

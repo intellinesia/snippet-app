@@ -18,7 +18,9 @@ class _UploadDaemon extends DaemonClient {
 
   @override
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     final n = name ?? 'unnamed';
     calls.add(n);
     if (failures.contains(n)) throw StateError('upload failed');

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../mochi.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
 /// One agent's character, or up to three of a group's drawn as a cluster.
@@ -59,45 +58,16 @@ class DeskFaces extends StatelessWidget {
   }
 }
 
-/// The working arc: one turn every 1.2 seconds, still with reduced motion.
-class DeskArc extends StatefulWidget {
-  const DeskArc({super.key, required this.size, required this.color});
-  final double size;
+/// A still dot for something at work.
+class DeskWorkingDot extends StatelessWidget {
+  const DeskWorkingDot({super.key, required this.color});
   final Color color;
 
   @override
-  State<DeskArc> createState() => _DeskArcState();
-}
-
-class _DeskArcState extends State<DeskArc> with SingleTickerProviderStateMixin {
-  late final _turn = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (reduceMotion(context)) {
-      _turn
-        ..stop()
-        ..value = 0;
-    } else if (!_turn.isAnimating) {
-      _turn.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-        child: RotationTransition(
-          turns: _turn,
-          child: AppIcon('working', size: widget.size, color: widget.color),
-        ),
-      );
+  Widget build(BuildContext context) => SizedBox.square(
+      dimension: 8,
+      child: DecoratedBox(
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle)));
 }
 
 enum DeskBadge { none, working, needsYou }
@@ -107,7 +77,7 @@ class DeskFaceBadge extends StatelessWidget {
   const DeskFaceBadge({super.key, required this.badge, required this.ground});
   final DeskBadge badge;
 
-  /// The fill behind the face, so the arc sits in a cut-out of it.
+  /// The fill behind the face, so the dot sits in a cut-out of it.
   final Color ground;
 
   @override
@@ -115,14 +85,14 @@ class DeskFaceBadge extends StatelessWidget {
     if (badge == DeskBadge.none) return const SizedBox.shrink();
     final needs = badge == DeskBadge.needsYou;
     return Container(
-      width: 17,
-      height: 17,
+      width: needs ? 17 : 12,
+      height: needs ? 17 : 12,
       alignment: Alignment.center,
       decoration: BoxDecoration(
           color: needs ? Desk.amber : ground, shape: BoxShape.circle),
       child: needs
           ? AppIcon('hand', size: 11, color: Desk.amberInk)
-          : DeskArc(size: 11, color: Desk.badgeIcon),
+          : DeskWorkingDot(color: Desk.badgeIcon),
     );
   }
 }

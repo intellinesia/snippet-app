@@ -57,6 +57,8 @@ abstract final class Desk {
 
   /// Working text and icon, and links.
   static Color get working => _c(0xFFE4E4E8, 0xFF1D1D21);
+  static Color get uploadTrack => _c(0xFF434448, 0xFFD0D0D2);
+  static Color get uploadFill => _c(0xFFF2F2F3, 0xFF1D1D21);
   static Color get linesAdded => _c(0xFFDCDCE0, 0xFF36363C);
   static Color get linesRemoved => _c(0xFFEDAFA3, 0xFFA8382A);
   static Color get readerRing => _c(0xFF2E2F30, 0xFFD0D0D2);

@@ -382,6 +382,7 @@ class PaneTabChip extends StatelessWidget {
                       status: status,
                       icon: chat ? 'chat' : tabIconKind(tab),
                       size: 14,
+                      animate: false,
                     ),
                     SizedBox(width: S.s8),
                     Flexible(

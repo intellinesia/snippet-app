@@ -281,6 +281,17 @@ class _DesktopTileState extends State<_DesktopTile> {
     return n == null ? ext : '$ext, ${ComposerAttachmentTile._bytes(n)}';
   }
 
+  /// Builds with "Uploading, 60 percent" while that is known, else null.
+  Widget _spoken(Widget Function(String? said) build) {
+    final progress = t.progress;
+    if (!t.uploading || progress == null) return build(null);
+    return ValueListenableBuilder<double>(
+        valueListenable: progress,
+        builder: (_, sent, __) => build(sent <= 0
+            ? null
+            : 'Uploading, ${(math.min(sent, .95) * 100).round()} percent'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
@@ -310,8 +321,8 @@ class _DesktopTileState extends State<_DesktopTile> {
                 DeskTip(
                     title: t.name,
                     below: true,
-                    child: DeskPress(
-                        label: '$label, $state',
+                    child: _spoken((said) => DeskPress(
+                        label: '$label, ${said ?? state}',
                         focusNode: preview,
                         onTap: () => t.onOpen?.call(),
                         builder: (context, interaction) =>
@@ -345,22 +356,15 @@ class _DesktopTileState extends State<_DesktopTile> {
                                         opacity: t.uploading ? .4 : 1,
                                         child: DesktopAttachmentContent(
                                             tile: t, onDuration: _setDuration)),
-                                    if (t.uploading)
-                                      Center(
-                                          child: Container(
-                                              width: 30 * s,
-                                              height: 30 * s,
-                                              decoration: const BoxDecoration(
-                                                  color: Color(0xff1d1d21),
-                                                  shape: BoxShape.circle),
-                                              alignment: Alignment.center,
-                                              child: DeskArc(
-                                                  size: 16,
-                                                  color: const Color(
-                                                      0xfffefefe)))),
                                   ])),
-                            ]))),
-                SizedBox(height: 7 * s),
+                            ])))),
+                SizedBox(
+                    height: 7 * s,
+                    width: double.infinity,
+                    child: switch (t.progress) {
+                      final p? when t.uploading => _UploadLine(p),
+                      _ => null,
+                    }),
                 ExcludeSemantics(
                     child: LayoutBuilder(
                         builder: (context, box) => Text(
@@ -457,4 +461,38 @@ String _shortName(
   } finally {
     painter.dispose();
   }
+}
+
+/// How much of an upload has gone, as a 2px line under its preview. Nothing
+/// until the first count, so an unknown amount is never shown.
+class _UploadLine extends StatelessWidget {
+  const _UploadLine(this.progress);
+  final ValueListenable<double> progress;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: progress,
+        builder: (context, sent, _) => sent <= 0
+            ? const SizedBox.shrink()
+            : Align(
+                alignment: const Alignment(0, .2),
+                child: Container(
+                  height: 2,
+                  width: double.infinity,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                      color: Desk.uploadTrack,
+                      borderRadius: BorderRadius.circular(1)),
+                  child: AnimatedFractionallySizedBox(
+                    duration: reduceMotion(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 100),
+                    alignment: Alignment.centerLeft,
+                    // The last step waits for the server to confirm the file.
+                    widthFactor: math.min(sent, .95),
+                    child: ColoredBox(color: Desk.uploadFill),
+                  ),
+                ),
+              ),
+      );
 }

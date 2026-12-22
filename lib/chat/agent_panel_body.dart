@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../clock.dart';
-import '../desk/desk_faces.dart' show DeskArc;
+import '../desk/desk_faces.dart' show DeskWorkingDot;
 import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
 import '../mochi.dart';
@@ -198,7 +198,9 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final since = s.runningSince ?? s.lastActive;
     return _section('Working on', [
       DeskPanelRow(
-        leading: DeskArc(size: 18, color: Desk.readerIcon),
+        leading: SizedBox(
+            width: 18,
+            child: Center(child: DeskWorkingDot(color: Desk.working))),
         label: s.title.isEmpty ? 'Untitled session' : s.title,
         maxLines: null,
         value: since <= 0

@@ -78,7 +78,9 @@ class _UploadDaemon extends DaemonClient {
   bool pauseUploads = false;
 
   @override
-  Future<String> uploadFile(List<int> bytes, {String? name, String? dir}) {
+  Future<String> uploadFile(List<int> bytes, {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) {
     final n = name ?? 'unnamed';
     uploads.add(n);
     if (pauseUploads) {
