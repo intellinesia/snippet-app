@@ -146,11 +146,14 @@ extension _RailPages on _SessionRailState {
                 'checkpoints' => _checkpointsPage(),
                 'usage' => _usagePage(),
                 'wakes' => [
-                    AgentWakePanel(
-                      client: widget.client,
-                      owner: widget.sessionId,
-                      name: _titleOr(widget.sessionId),
-                      onChanged: _load,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: AgentWakePanel(
+                        client: widget.client,
+                        owner: widget.sessionId,
+                        name: _titleOr(widget.sessionId),
+                        onChanged: _load,
+                      ),
                     )
                   ],
                 _ => _overview(),
@@ -215,7 +218,7 @@ extension _RailPages on _SessionRailState {
       _hero(s),
       if (pct != null)
         _padded(
-            top: 5,
+            top: 11,
             DeskPanelMeter(
                 label: 'Context used',
                 value: '${pct.round()}%',
@@ -311,7 +314,7 @@ extension _RailPages on _SessionRailState {
     final model = widget.profileLabel.trim();
     final others = _others(agentId, s);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(kPanelBleed, 16, kPanelBleed, 0),
+      padding: const EdgeInsets.fromLTRB(kPanelBleed, 15, kPanelBleed, 0),
       child: Row(children: [
         AgentMochi(agentId.isEmpty ? 'snippet' : agentId,
             size: 36, tile: false),
@@ -325,6 +328,7 @@ extension _RailPages on _SessionRailState {
                   style: panelText(
                       weight: FontWeight.w600,
                       color: waiting ? AppColors.run : null)),
+              const SizedBox(height: 1),
               Text(
                   [
                     if (when.isNotEmpty) when,

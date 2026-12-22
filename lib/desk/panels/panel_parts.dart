@@ -76,22 +76,26 @@ class DeskPanelHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final (i, t) in tabs.indexed) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    _Tab(t, key: t.key),
-                  ],
-                  if (onAdd != null) ...[
-                    const SizedBox(width: 2),
-                    Builder(
-                      builder: (anchor) => ReaderIconButton('plus',
-                          tooltip: 'Open a page', onTap: () => onAdd!(anchor)),
-                    ),
-                  ],
-                ]),
-              ),
+              child: Row(children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (final (i, t) in tabs.indexed) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        _Tab(t, key: t.key),
+                      ],
+                    ]),
+                  ),
+                ),
+                if (onAdd != null) ...[
+                  const SizedBox(width: 2),
+                  Builder(
+                    builder: (anchor) => ReaderIconButton('plus',
+                        tooltip: 'Open a page', onTap: () => onAdd!(anchor)),
+                  ),
+                ],
+              ]),
             ),
             ...actions,
             if (onClose != null)
@@ -134,7 +138,7 @@ class _TabState extends State<_Tab> {
           widthFactor: 1,
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
+            constraints: BoxConstraints(maxWidth: scaledChrome(context, 140)),
             child: Text(tab.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -256,6 +260,11 @@ class DeskPanelRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = danger ? AppColors.danger : null;
+    // Enlarged text wraps rather than losing the end of a one-line label.
+    final lines =
+        maxLines == 1 && MediaQuery.textScalerOf(context).scale(1) > 1.3
+            ? 3
+            : maxLines;
     final body = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
@@ -272,8 +281,8 @@ class DeskPanelRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
-                    maxLines: maxLines,
-                    overflow: maxLines == null ? null : TextOverflow.ellipsis,
+                    maxLines: lines,
+                    overflow: lines == null ? null : TextOverflow.ellipsis,
                     style: labelStyle ?? panelText(color: ink)),
                 if ((sub ?? '').isNotEmpty) Text(sub!, style: panelNote()),
               ],
@@ -341,6 +350,7 @@ class DeskPanelHero extends StatelessWidget {
     required this.name,
     required this.sub,
     this.gap = 14,
+    this.top = 14,
     this.trailing,
     this.onMore,
     this.onCopy,
@@ -350,6 +360,7 @@ class DeskPanelHero extends StatelessWidget {
   final String name;
   final Widget sub;
   final double gap;
+  final double top;
   final Widget? trailing;
   final void Function(BuildContext anchor)? onMore;
 
@@ -360,7 +371,7 @@ class DeskPanelHero extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
         onLongPress: onCopy,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(kPanelBleed, 16, 2, 3),
+          padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 5),
           child: Row(children: [
             face,
             SizedBox(width: gap),

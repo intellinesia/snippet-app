@@ -1481,6 +1481,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 groupFace: 20,
                 groupSize: const Size(34, 34)),
             gap: 12,
+            top: 13,
             name: title,
             sub: Text(_memberLine(), style: panelNote(size: 13.5)),
             onMore: _busy ? null : _more,

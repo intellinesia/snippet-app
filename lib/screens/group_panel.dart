@@ -118,25 +118,27 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow> {
                         overflow: TextOverflow.ellipsis,
                         style: panelText()),
                   ),
-                  if (widget.role != null && !show) ...[
-                    const SizedBox(width: 10),
-                    Text(widget.role!, style: panelNote(size: 13.5)),
-                  ],
-                  if (remove != null) ...[
-                    const SizedBox(width: 10),
-                    IgnorePointer(
-                      ignoring: !show,
-                      child: Opacity(
-                        opacity: show ? 1 : 0,
-                        alwaysIncludeSemantics: true,
-                        child: ReaderIconButton('x',
-                            size: 28,
-                            iconSize: 14,
-                            tooltip: 'Remove ${widget.name}',
-                            onTap: remove),
+                  const SizedBox(width: 10),
+                  Stack(alignment: Alignment.centerRight, children: [
+                    if (widget.role != null)
+                      Opacity(
+                          opacity: show ? 0 : 1,
+                          child:
+                              Text(widget.role!, style: panelNote(size: 13.5))),
+                    if (remove != null)
+                      IgnorePointer(
+                        ignoring: !show,
+                        child: Opacity(
+                          opacity: show ? 1 : 0,
+                          alwaysIncludeSemantics: true,
+                          child: ReaderIconButton('x',
+                              size: 28,
+                              iconSize: 14,
+                              tooltip: 'Remove ${widget.name}',
+                              onTap: remove),
+                        ),
                       ),
-                    ),
-                  ],
+                  ]),
                 ]),
               ),
             ),
