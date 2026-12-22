@@ -941,11 +941,12 @@ class _PrReaderState extends State<_PrReader> {
                         weight: W.label, color: AppColors.fg1)),
               ),
               const SizedBox(width: 8),
-              Text(state,
-                  style: sans(13.5,
-                      color: state == 'Changes requested'
-                          ? AppColors.danger
-                          : Desk.time)),
+              Flexible(
+                  child: Text(state,
+                      style: sans(13.5,
+                          color: state == 'Changes requested'
+                              ? AppColors.danger
+                              : Desk.time))),
             ]),
       );
 

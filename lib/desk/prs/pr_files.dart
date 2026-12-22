@@ -439,8 +439,11 @@ class _PrDeskDiffState extends _PrFileDiffState {
 
   TextSpan _codeOf(DiffLine line) => _code.putIfAbsent(line, () {
         final text = _shown(line.text);
-        return highlightedCodeSpan(text.isEmpty ? ' ' : text,
-            language: _ext, fontSize: 12.5, height: _lineHeight);
+        // Without this the code takes on Material's wider letter spacing.
+        return TextSpan(style: const TextStyle(letterSpacing: 0), children: [
+          highlightedCodeSpan(text.isEmpty ? ' ' : text,
+              language: _ext, fontSize: 12.5, height: _lineHeight),
+        ]);
       });
 
   Widget _band(DiffGap gap) {
