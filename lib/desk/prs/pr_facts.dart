@@ -5,6 +5,11 @@ enum PrAct { none, ready, merge, resolve, update, reopen, auto }
 
 typedef PrVerdict = ({String title, String detail, bool warn, PrAct act});
 
+const _kReady = 'Ready to merge';
+
+/// Merging is the next step, so Merge is the page's main button, not Review.
+bool prMergeIsNext(PrDetail pr) => prVerdict(pr).title == _kReady;
+
 PrVerdict prVerdict(PrDetail pr) {
   final s = pr.summary;
   PrVerdict say(String title, PrAct act,
@@ -42,9 +47,9 @@ PrVerdict prVerdict(PrDetail pr) {
     'BEHIND' => say('Out of date with ${s.base}', PrAct.update,
         detail: 'Update it so the merge uses the latest ${s.base}.',
         warn: true),
-    'CLEAN' || 'HAS_HOOKS' when !running => say('Ready to merge', PrAct.merge),
+    'CLEAN' || 'HAS_HOOKS' when !running => say(_kReady, PrAct.merge),
     'CLEAN' || 'HAS_HOOKS' || 'UNSTABLE' => say(
-        running ? 'Checks are still running' : 'Ready to merge', PrAct.merge,
+        running ? 'Checks are still running' : _kReady, PrAct.merge,
         detail: running ? 'It can already be merged.' : ''),
     'BLOCKED' when running => say('Checks are still running', PrAct.merge),
     'BLOCKED' when s.reviewDecision != 'APPROVED' =>

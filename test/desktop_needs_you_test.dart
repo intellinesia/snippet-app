@@ -86,8 +86,11 @@ void main() {
     expect(_card('session:s3'), findsNothing);
     expect(DeskSeam.instance.order.value, hasLength(2));
 
-    await tester.tap(_in('session:s2', 'Answer'));
+    await tester.tap(_in('session:s2', 'Open'));
     await settle(tester);
+    // Its page is open, so the card has no button of its own.
+    expect(_in('session:s2', 'Open'), findsNothing);
+    expect(_in('session:s1', 'Approve'), findsOneWidget);
     expect(
         find.byWidgetPredicate((w) => w is SessionScreen && w.sessionId == 's2'),
         findsOneWidget);
