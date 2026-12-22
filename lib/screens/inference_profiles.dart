@@ -5,6 +5,7 @@ import '../desktop_layout.dart';
 import '../models.dart';
 import '../motion_routes.dart';
 import '../platform.dart';
+import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../settings_form.dart';
 import '../mobile_kit.dart' show MkPill, MkPillTone, kAndroidLook;
@@ -546,52 +547,67 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     );
   }
 
-  Widget _deskRow(InferenceProfile p) => SettingsFlatTap(
-        key: ValueKey('profile-row-${p.name}'),
-        onTap: () => _edit(p),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.border))),
-          child: Row(children: [
-            Expanded(
-              flex: 220,
-              child: Text(p.name,
-                  style: sans(14.5,
-                      height: 20 / 14.5,
-                      weight: W.label,
-                      color: AppColors.fg1)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 472,
-              child: Row(children: [
+  Widget _deskRow(InferenceProfile p) {
+    final name = Text(p.name,
+        style: sans(14.5,
+            height: 20 / 14.5, weight: W.label, color: AppColors.fg1));
+    final model =
+        Text(p.model, style: sans(14, height: 20 / 14, color: AppColors.fg3));
+    final status = [
+      if (!p.usable)
+        Text('No key',
+            style: sans(13.5, height: 20 / 13.5, color: AppColors.danger)),
+      if (p.active)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon('check', size: 15, color: AppColors.fg1),
+          const SizedBox(width: 5),
+          Text('Active',
+              style: sans(13.5, height: 20 / 13.5, color: AppColors.fg1)),
+        ]),
+    ];
+    final chevron = AppIcon('chevron-right', size: 14, color: AppColors.fg1);
+    return SettingsFlatTap(
+      key: ValueKey('profile-row-${p.name}'),
+      onTap: () => _edit(p),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border))),
+        // Side by side, large text breaks names and model IDs inside a word.
+        child: desktopTextScale(context) > 1.3
+            ? Row(children: [
                 Expanded(
-                  child: Text(p.model,
-                      style: sans(14, height: 20 / 14, color: AppColors.fg3)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      name,
+                      model,
+                      if (status.isNotEmpty)
+                        Wrap(spacing: 12, children: status),
+                    ],
+                  ),
                 ),
-                if (!p.usable) ...[
-                  const SizedBox(width: 12),
-                  Text('No key',
-                      style: sans(13.5,
-                          height: 20 / 13.5, color: AppColors.danger)),
-                ],
-                if (p.active) ...[
-                  const SizedBox(width: 12),
-                  AppIcon('check', size: 15, color: AppColors.fg1),
-                  const SizedBox(width: 5),
-                  Text('Active',
-                      style:
-                          sans(13.5, height: 20 / 13.5, color: AppColors.fg1)),
-                ],
                 const SizedBox(width: 12),
-                AppIcon('chevron-right', size: 14, color: AppColors.fg1),
+                chevron,
+              ])
+            : Row(children: [
+                Expanded(flex: 220, child: name),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 472,
+                  child: Row(children: [
+                    Expanded(child: model),
+                    for (final s in status) ...[const SizedBox(width: 12), s],
+                    const SizedBox(width: 12),
+                    chevron,
+                  ]),
+                ),
               ]),
-            ),
-          ]),
-        ),
-      );
+      ),
+    );
+  }
 
   Future<bool> _confirmDelete(InferenceProfile p) async {
     final ok = await confirmAction(context,

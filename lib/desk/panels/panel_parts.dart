@@ -368,38 +368,53 @@ class DeskPanelHero extends StatelessWidget {
   final VoidCallback? onCopy;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onLongPress: onCopy,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 5),
-          child: Row(children: [
-            face,
-            SizedBox(width: gap),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: readerStrong(17,
-                              height: 23 / 17, spacing: -0.012 * 17)
-                          .copyWith(fontFeatures: const [])),
-                  const SizedBox(height: 2),
-                  sub,
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            if (onMore != null) ...[
-              const SizedBox(width: 8),
-              Builder(
-                builder: (anchor) => ReaderIconButton('more-horizontal',
-                    tooltip: 'More', onTap: () => onMore!(anchor)),
-              ),
-            ],
-          ]),
+  Widget build(BuildContext context) {
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name,
+            style: readerStrong(17, height: 23 / 17, spacing: -0.012 * 17)
+                .copyWith(fontFeatures: const [])),
+        const SizedBox(height: 2),
+        sub,
+      ],
+    );
+    final ends = [
+      if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      if (onMore != null) ...[
+        const SizedBox(width: 8),
+        Builder(
+          builder: (anchor) => ReaderIconButton('more-horizontal',
+              tooltip: 'More', onTap: () => onMore!(anchor)),
         ),
-      );
+      ],
+    ];
+    // Large text needs the panel's full width, or a long word breaks in two.
+    final stack = desktopTextScale(context) > 1.3;
+    return GestureDetector(
+      onLongPress: onCopy,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 5),
+        child: stack
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [face, const Spacer(), ...ends]),
+                  const SizedBox(height: 8),
+                  words,
+                ],
+              )
+            : Row(children: [
+                face,
+                SizedBox(width: gap),
+                Expanded(child: words),
+                ...ends,
+              ]),
+      ),
+    );
+  }
 }
 
 /// A label, its percent and a 4px bar.
