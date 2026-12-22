@@ -109,12 +109,13 @@ class _PrsListState extends State<PrsList> {
   Widget _body(BuildContext context, PrsModel m) {
     if (m.repos.isEmpty) {
       if (m.loading) return Center(child: DelayedSpinner(size: 18));
-      final failed = m.error;
       return _Note(
         title:
-            failed == null ? 'No pull requests' : "Couldn't load pull requests",
-        body: failed ?? 'Open a session in a GitHub repo to see them here.',
-        action: failed == null ? null : DeskRetry(onTap: m.load),
+            m.failed ? "Couldn't load pull requests" : 'No pull requests',
+        body: m.failed
+            ? prCheckAgain
+            : 'Open a session in a GitHub repo to see them here.',
+        action: m.failed ? DeskRetry(onTap: m.load) : null,
       );
     }
     final shown = [

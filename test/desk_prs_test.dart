@@ -162,6 +162,53 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('a failed load says so once, in plain words, with Retry',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tester.view.physicalSize = const Size(1300, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    try {
+      final client = _Client()..down = true;
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Material(
+          child: Row(children: [
+            SizedBox(
+              width: 340,
+              child: ValueListenableBuilder(
+                valueListenable: DeskSeam.instance.toolList,
+                builder: (context, tool, _) =>
+                    tool?.list(context) ?? const SizedBox(),
+              ),
+            ),
+            Expanded(
+              child: PullRequestsScreen(
+                client: client,
+                session: '',
+                status: const GithubStatus(available: true),
+              ),
+            ),
+          ]),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't load pull requests"), findsOneWidget);
+      expect(find.text(prCheckAgain), findsOneWidget);
+      expect(find.text('No pull requests'), findsNothing);
+      expect(find.textContaining('HTTP'), findsNothing);
+
+      client.down = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('PR 1 in web'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
 
 SessionInfo _session(String id, String folder, int at, {int? pr}) =>
@@ -216,12 +263,16 @@ class _Client extends DaemonClient {
   _Client() : super('https://daemon.invalid', 'test-token');
 
   final broken = <String>{};
+  bool down = false;
 
   @override
-  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [
-        _session('app', '/w/app', 5, pr: 2),
-        _session('web', '/w/web', 9),
-      ];
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
+      down
+          ? throw 'Failed to list sessions (HTTP 404): {}'
+          : [
+              _session('app', '/w/app', 5, pr: 2),
+              _session('web', '/w/web', 9),
+            ];
 
   @override
   Future<GithubStatus?> githubStatus(String session) async =>

@@ -13,6 +13,15 @@ import 'package:snippet/wake_models.dart';
 
 import 'support/wake_fakes.dart';
 
+class _Down extends FakeWakeClient {
+  bool down = true;
+
+  @override
+  Future<WakeBook> wakeBook({String? owner, String? kind}) async => down
+      ? throw 'Failed to list wakes (HTTP 404): {}'
+      : await super.wakeBook(owner: owner, kind: kind);
+}
+
 FakeWakeClient _client() {
   final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
   c.named['digest'] =
@@ -120,6 +129,18 @@ void main() {
       ('Paused', 'paused'),
       ('Finished', 'gone'),
     ]);
+  });
+
+  _desk('a failed load says so once, in plain words, with Retry', (t) async {
+    final c = _Down();
+    await _pump(t, c);
+    expect(find.text("Couldn't load wakes"), findsOneWidget);
+    expect(find.text('Check the connection and try again.'), findsOneWidget);
+    expect(find.textContaining('HTTP'), findsNothing);
+    c.down = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't load wakes"), findsNothing);
   });
 
   _desk('filters and search narrow the list', (t) async {

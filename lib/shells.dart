@@ -75,6 +75,7 @@ class ShellsController extends ChangeNotifier {
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
   Timer? _reconnect;
+  Timer? _answer;
   bool _closed = false;
 
   /// A socket object exists before the WebSocket handshake is ready. Do not
@@ -125,6 +126,7 @@ class ShellsController extends ChangeNotifier {
 
   void _teardown() {
     _ready = false;
+    _answer?.cancel();
     _reconnect?.cancel();
     _reconnect = null;
     _sub?.cancel();
@@ -146,9 +148,20 @@ class ShellsController extends ChangeNotifier {
         onDone: _scheduleReconnect,
         cancelOnError: true,
       );
+      // A machine can take the connection and then say nothing.
+      if (!kMobile) {
+        _answer = Timer(const Duration(seconds: 10), _scheduleReconnect);
+      }
     } catch (_) {
       _scheduleReconnect();
     }
+  }
+
+  /// Tries the machine again now.
+  void retry() {
+    _unreachable = false;
+    notifyListeners();
+    _connect();
   }
 
   void _scheduleReconnect() {
@@ -158,6 +171,7 @@ class ShellsController extends ChangeNotifier {
       _unreachable = true;
       notifyListeners();
     }
+    _answer?.cancel();
     _reconnect?.cancel();
     _reconnect = Timer(const Duration(seconds: 2), _connect);
   }
@@ -180,6 +194,7 @@ class ShellsController extends ChangeNotifier {
         // was the cause of a blank, stuck terminal after daemon restart.
         final first = !kMobile && !_ready;
         _ready = true;
+        _answer?.cancel();
         _unreachable = false;
         final queued = List<Map<String, dynamic>>.from(_pendingFrames);
         final pendingNewIds = <String>{
