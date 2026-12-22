@@ -409,6 +409,9 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
               ));
       return;
     }
+    if (initialArtifactId != null) {
+      SessionDeliverables.show(widget.sessionId, initialArtifactId);
+    }
     presentScreen(context,
         style: PanelStyle.dialog,
         maxWidth: 1120,
@@ -1297,6 +1300,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   /// Below the pair width the panel opens as a floating card under the header
   /// button and closes on a click away.
   Widget _floatingRail(HarnessState? s, BoxConstraints column) {
+    _railFloats = false;
     if (_railVisible(column.maxWidth) ||
         _isLead ||
         widget.readOnly ||
@@ -1306,6 +1310,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     return ValueListenableBuilder<bool>(
       valueListenable: sessionRailFloating,
       builder: (_, open, __) {
+        _railFloats = open;
         if (!open) return const SizedBox.shrink();
         // Drops in from under the header rather than popping into place.
         return TweenAnimationBuilder<double>(
