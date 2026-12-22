@@ -288,6 +288,22 @@ void showDesktopShortcutsDialog(BuildContext context) {
       shortcutRow('⌘/Ctrl + · − · 0', 'Text size: bigger, smaller, actual'),
       shortcutRow('⌘/Ctrl / · F1', 'Show shortcuts'),
       shortcutRow('Enter · ⌘/Ctrl Enter', 'Send message'),
+      Padding(
+        padding: EdgeInsets.only(top: S.of(14), bottom: S.of(4)),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text('Tasks',
+              style: sans(13, weight: W.label, color: AppColors.fg3)),
+        ),
+      ),
+      shortcutRow('J / K · ↓ / ↑', 'Next / previous task'),
+      shortcutRow('Enter', 'Open full view'),
+      shortcutRow('X', 'Select'),
+      shortcutRow('S', 'Change status'),
+      shortcutRow('A', 'Assign'),
+      shortcutRow('C', 'New task'),
+      shortcutRow('/', 'Search tasks'),
+      shortcutRow('Esc', 'Back'),
     ]),
   );
 }
