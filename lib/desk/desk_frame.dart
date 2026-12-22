@@ -162,11 +162,12 @@ class _DeskFrameState extends State<DeskFrame>
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final rail = deskRailWidth(desktopTextScale(context));
+    final textScale = desktopTextScale(context);
+    final rail = deskRailWidth(textScale);
     return ColoredBox(
       color: AppColors.windowChrome,
       child: LayoutBuilder(builder: (context, box) {
-        final narrow = deskNarrow(box.maxWidth);
+        final narrow = deskNarrow(box.maxWidth, textScale: textScale);
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
         final docked = !narrow && !widget.listHidden;
         final left = rail + (docked ? list + kDeskReaderGap : kDeskStripGap);

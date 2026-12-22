@@ -7,7 +7,8 @@ const double kDeskListMinWidth = 312;
 const double kDeskListMaxWidth = 492;
 const double kDeskReaderMinWidth = 520;
 
-/// Under this width the list hides and opens over the reader.
+/// Under this width the list hides and opens over the reader. Large text needs
+/// more; see [deskNarrow].
 const double kDeskNarrow = 924;
 
 /// From this width up the list keeps the width the user gave it.
@@ -54,4 +55,12 @@ double deskListChoice(double window, double shown) {
       .clamp(kDeskListMinWidth, kDeskListMaxWidth);
 }
 
-bool deskNarrow(double window) => window < kDeskNarrow;
+/// Whether the strip, the narrowest list and the narrowest reader do not all
+/// fit side by side.
+bool deskNarrow(double window, {double textScale = 1}) =>
+    window <
+    deskRailWidth(textScale) +
+        kDeskListMinWidth +
+        kDeskReaderGap +
+        kDeskReaderMinWidth +
+        kDeskReaderInset;

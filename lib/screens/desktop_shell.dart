@@ -44,6 +44,7 @@ import '../share_inbound.dart';
 import '../shells.dart';
 import '../store.dart';
 import '../term.dart' show SessionTermView;
+import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../media_views.dart';
 import '../widgets.dart';
@@ -987,13 +988,15 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _toggleSidebar() {
     if (_toolFillsWindow) return;
-    final narrow = deskNarrow(MediaQuery.sizeOf(context).width);
+    final narrow = _narrow;
     setState(
         () => narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
   }
 
-  bool get _listShown =>
-      deskNarrow(MediaQuery.sizeOf(context).width) ? _listOver : !_listHidden;
+  bool get _narrow => deskNarrow(MediaQuery.sizeOf(context).width,
+      textScale: desktopTextScale(context));
+
+  bool get _listShown => _narrow ? _listOver : !_listHidden;
 
   /// Brings up the inbox list, from a tool's page too.
   void _showInbox() {

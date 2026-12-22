@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/desk_frame.dart';
 import 'package:snippet/desk/desk_layout.dart';
 import 'package:snippet/screens/desktop_shell.dart';
 import 'package:snippet/theme.dart';
@@ -64,6 +65,36 @@ void main() {
           reason: '$w');
       last = list;
     }
+  });
+
+  testWidgets('a docked list always leaves the reader its width',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final (scale, narrowest) in [(1.0, 924.0), (2.0, 968.0)]) {
+      for (var w = 880.0; w <= 1440; w += 4) {
+        tester.view.physicalSize = Size(w, 700);
+        await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: DeskFrame(
+              nav: (_, shape) => Text(shape.docked ? 'docked' : 'hidden'),
+              reader: const SizedBox.expand(),
+              onCloseList: () {},
+            ),
+          ),
+        ));
+        final docked = w >= narrowest;
+        expect(find.text(docked ? 'docked' : 'hidden'), findsOneWidget,
+            reason: '$w at $scale');
+        expect(tester.getSize(find.byKey(const ValueKey('shell-panes'))).width,
+            greaterThanOrEqualTo(kDeskReaderMinWidth),
+            reason: '$w at $scale');
+      }
+    }
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('a dragged width comes back the same in that window', () {
