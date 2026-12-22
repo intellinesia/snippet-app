@@ -8,6 +8,7 @@ import 'package:snippet/desk/desk_list.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_rows.dart';
+import 'package:snippet/desk/desk_strip_name.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/theme.dart';
 
@@ -183,10 +184,16 @@ void main() {
     );
     double tall(String key) => t.getSize(find.byKey(ValueKey(key))).height;
     await _pump(t, rail, deskRailWidth(1), 1, height: 900);
+    double nameWidth() => t
+        .renderObject<RenderBox>(find.byType(DeskStripName).first)
+        .constraints
+        .maxWidth;
+    expect(nameWidth(), 60);
     final (group, agent) =
         (tall('desk-face-group:g'), tall('desk-face-agent:a'));
     await _pump(t, rail, deskRailWidth(2), 2, height: 900);
     expect(t.takeException(), isNull);
+    expect(nameWidth(), 120);
     expect(tall('desk-face-group:g'), greaterThan(group));
     expect(tall('desk-face-agent:a'), greaterThan(agent));
     Rect tool(int i) => t.getRect(find.byKey(ValueKey('desk-tool-$i')));

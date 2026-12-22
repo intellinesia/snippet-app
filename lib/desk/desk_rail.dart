@@ -190,7 +190,9 @@ class _RailItem extends StatelessWidget {
               ]),
               const SizedBox(height: 2),
               Padding(
-                padding: const EdgeInsets.fromLTRB(2, 0, 2, 1),
+                padding: MediaQuery.textScalerOf(context).scale(1) >= 2
+                    ? const EdgeInsets.only(bottom: 1)
+                    : const EdgeInsets.fromLTRB(2, 0, 2, 1),
                 child: DeskStripName(face.name,
                     style: face.selected
                         ? name.copyWith(fontWeight: FontWeight.w600)
