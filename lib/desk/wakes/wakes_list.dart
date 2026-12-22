@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../clock.dart';
 import '../../desk_tokens.dart';
 import '../../mochi.dart' show AgentMochi;
+import '../../text_size.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
@@ -28,7 +29,9 @@ class WakeFace extends StatelessWidget {
               dimension: size,
               child: Center(
                   child: AppIcon('chat',
-                      size: size * 20 / 24, color: Desk.listTitle)));
+                      // An icon grows with the text by itself.
+                      size: size * 20 / 24 / desktopTextScale(context),
+                      color: Desk.listTitle)));
 }
 
 /// The Wakes list: search, New wake, filters, then a section for each day.
@@ -212,7 +215,9 @@ class _WakesListState extends State<WakesList> {
         spoken: [title, owner, if (failed) 'Failed', left, time]
             .where((s) => s.isNotEmpty)
             .join(', '),
-        face: SizedBox(width: 24, child: Center(child: WakeFace(e, size: 24))),
+        face: SizedBox(
+            width: deskRowFace(context),
+            child: Center(child: WakeFace(e, size: deskRowFace(context)))),
         second: (context, color, lit) {
           final style = deskRowSecond(failed ? AppColors.danger : color);
           final said = Row(children: [

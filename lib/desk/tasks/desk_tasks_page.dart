@@ -743,12 +743,15 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       onOpen: () => _checked.isEmpty ? _select(t) : _toggleCheck(t),
       onMenu: (point) => unawaited(_rowMenu(t, point)),
       face: SizedBox(
-        width: 24,
+        width: deskRowFace(context),
         child: Center(
           child: owner.isEmpty
               ? AppIcon('task', size: 18, color: Desk.secondText)
               : DeskFaces(
-                  ids: [owner], size: 24, groupFace: 0, groupSize: Size.zero),
+                  ids: [owner],
+                  size: deskRowFace(context),
+                  groupFace: 0,
+                  groupSize: Size.zero),
         ),
       ),
       second: (context, color, _) {

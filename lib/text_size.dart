@@ -54,6 +54,9 @@ double desktopTextScale(BuildContext context) {
 double scaledChrome(BuildContext context, double size) =>
     size * desktopTextScale(context);
 
+/// Text large enough that a desktop row needs more lines, not just more room.
+bool largeDesktopText(BuildContext context) => desktopTextScale(context) > 1.3;
+
 /// Applies [TextSize] over the system scaler on desktop; phones keep theirs.
 class TextSizeScope extends StatelessWidget {
   const TextSizeScope({super.key, required this.child});

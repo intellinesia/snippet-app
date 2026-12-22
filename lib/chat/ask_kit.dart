@@ -4,6 +4,7 @@ import '../app_icons.dart';
 import '../approval_code.dart' show calmShellSpan;
 import '../components.dart' show Spinner;
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 
 /// Desktop Quiet asks share one locked treatment: tonal surfaces, one 6px
@@ -34,8 +35,8 @@ class NeedsYouHeader extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 18,
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 18),
         child: Row(children: [
           Container(
             width: 6,
@@ -141,7 +142,7 @@ class AskButton extends StatelessWidget {
             onTap: enabled ? onTap : null,
             borderRadius: radius,
             child: SizedBox(
-              height: kMobile ? 36 : 28,
+              height: kMobile ? 36 : scaledChrome(context, 28),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: hPad),
                 child: Row(
@@ -484,8 +485,8 @@ class AskChoiceRow extends StatelessWidget {
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (keyHint != null && keyHint!.isNotEmpty)
                   Container(
-                    width: 18,
-                    height: 18,
+                    width: scaledChrome(context, 18),
+                    height: scaledChrome(context, 18),
                     margin: const EdgeInsets.only(top: 1),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -502,9 +503,9 @@ class AskChoiceRow extends StatelessWidget {
                   )
                 else
                   Container(
-                    width: 15,
-                    height: 15,
-                    margin: const EdgeInsets.only(top: 2),
+                    width: scaledChrome(context, 15),
+                    height: scaledChrome(context, 15),
+                    margin: EdgeInsets.only(top: scaledChrome(context, 2)),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: selected ? AppColors.fg1 : AppColors.bg,
@@ -514,8 +515,8 @@ class AskChoiceRow extends StatelessWidget {
                     child: selected
                         ? Center(
                             child: Container(
-                              width: 5,
-                              height: 5,
+                              width: scaledChrome(context, 5),
+                              height: scaledChrome(context, 5),
                               decoration: BoxDecoration(
                                 color: AppColors.bg,
                                 shape: BoxShape.circle,
@@ -613,7 +614,7 @@ class AskChoicePill extends StatelessWidget {
           onTap: enabled ? onTap : null,
           borderRadius: radius,
           child: Container(
-            height: 28,
+            height: scaledChrome(context, 28),
             padding: EdgeInsets.symmetric(horizontal: selected ? 10 : 14),
             alignment: Alignment.center,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
