@@ -682,7 +682,7 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (head, sub) = none
-        ? ('No sessions', 'Start one from a folder on your Mac.')
+        ? ('No sessions', 'Start one from a folder on your computer.')
         : switch (filter) {
             SessionsFilter.working => (
                 'Nothing working',

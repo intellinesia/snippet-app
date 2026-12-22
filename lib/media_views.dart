@@ -1484,7 +1484,7 @@ class _ImageViewerState extends State<_ImageViewer>
                   size: size,
                   child: const EmptyState(
                       title: 'Couldn\u2019t load this image',
-                      body: 'It may have moved, or your Mac is out of reach.',
+                      body: 'It may have moved, or your computer is out of reach.',
                       mood: EmptyMood.error,
                       character: '36')),
             ),

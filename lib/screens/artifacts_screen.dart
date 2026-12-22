@@ -544,7 +544,7 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
       return EmptyState(
           icon: 'alert-circle',
           title: "Couldn't load artifacts",
-          body: 'Check that your Mac is on, then try again.',
+          body: 'Check that your computer is on, then try again.',
           action: StateButton('Retry', onTap: _load));
     }
     if (_all == null) return const Center(child: DelayedSpinner(size: 22));

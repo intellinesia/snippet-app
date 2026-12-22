@@ -582,7 +582,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
         child: EmptyState(
           icon: 'alert-circle',
           title: "Couldn't load sessions",
-          body: 'Check that your Mac is on, then try again.',
+          body: 'Check that your computer is on, then try again.',
           action: StateButton('Retry', onTap: widget.onRefresh ?? () {}),
         ),
       );

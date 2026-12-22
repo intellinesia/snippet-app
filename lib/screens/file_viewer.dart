@@ -594,7 +594,7 @@ class _FileViewerState extends State<FileViewer> {
                         errorBuilder: (ctx, e, st) => const EmptyState(
                             title: 'Couldn\u2019t load this image',
                             body:
-                                'It may have moved, or your Mac is out of reach.',
+                                'It may have moved, or your computer is out of reach.',
                             mood: EmptyMood.error,
                             character: '36'),
                       ),
