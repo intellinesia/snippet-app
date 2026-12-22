@@ -32,7 +32,10 @@ import 'artifact_grid.dart';
 import 'artifact_placeholder.dart';
 import '../media_views.dart' show MediaKind, mediaKindOf;
 import 'package:flutter_svg/flutter_svg.dart';
-import 'file_preview_parts.dart' show PdfPreview;
+import 'file_preview_parts.dart' show PdfPreview, PreviewNotice;
+import 'artifacts_home.dart' show ArtifactMenuButton;
+import '../desk/artifacts/artifact_document.dart';
+import '../desk/reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
 import 'file_viewer.dart';
 import 'mobile_chrome.dart';
 import '../mobile_kit.dart' show MkIconButton, kAndroidLook;
@@ -1049,6 +1052,18 @@ class _InlineWebPageState extends State<_InlineWebPage> {
   }
 }
 
+/// What the Artifacts page puts in the reader's header around the viewer's own
+/// buttons.
+class ArtifactPane {
+  const ArtifactPane(
+      {required this.leading, required this.source, required this.actions});
+  final List<Widget> leading;
+
+  /// "Document from Sashy".
+  final String source;
+  final List<Widget> actions;
+}
+
 class ArtifactViewer extends StatefulWidget {
   const ArtifactViewer({
     super.key,
@@ -1057,7 +1072,7 @@ class ArtifactViewer extends StatefulWidget {
     required this.id,
     this.version,
     this.onClose,
-    this.headerActions = const [],
+    this.pane,
   });
 
   final DaemonClient client;
@@ -1066,8 +1081,8 @@ class ArtifactViewer extends StatefulWidget {
   final int? version;
   final VoidCallback? onClose;
 
-  /// Extra header buttons before Close, e.g. the list page's expand toggle.
-  final List<Widget> headerActions;
+  /// Desktop: set when the viewer is the reader of the Artifacts page.
+  final ArtifactPane? pane;
 
   @override
   State<ArtifactViewer> createState() => _ArtifactViewerState();
@@ -1082,6 +1097,12 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
   String? _textFor;
   Timer? _poll;
   int _loadSeq = 0;
+
+  /// The daemon answered, so a missing artifact really is gone.
+  bool _loaded = false;
+
+  /// Bumped to load a picture again.
+  int _tries = 0;
 
   @override
   void initState() {
@@ -1110,6 +1131,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       final follow = latest || _n == null || _n == before;
       setState(() {
         _artifact = found;
+        _loaded = true;
         _error = found == null ? 'This artifact is no longer available.' : null;
         if (follow) _n = after;
         _textFor = null;
@@ -1169,10 +1191,12 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
 
   Future<void> _pickVersion(BuildContext anchor) async {
     final a = _artifact;
-    if (a == null || a.versions.length < 2) return;
+    if (a == null || (a.versions.length < 2 && widget.pane == null)) return;
     final picked = await showAppMenu<int>(
       context,
       anchor: anchor,
+      below: widget.pane != null,
+      alignEnd: widget.pane != null,
       minWidth: 200,
       items: [
         appMenuHeading<int>('Versions'),
@@ -1209,7 +1233,14 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       context,
       anchor: anchor,
       minWidth: 220,
+      below: widget.pane != null,
+      alignEnd: widget.pane != null,
       items: [
+        if (widget.pane != null && _hasSource)
+          appMenuRow<String>(
+              value: 'source',
+              icon: _source ? 'eye' : 'code',
+              label: _source ? 'Show preview' : 'Show source'),
         appMenuRow<String>(
             value: 'browser', icon: 'globe', label: 'Open in browser'),
         appMenuRow<String>(
@@ -1222,6 +1253,8 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     );
     if (!mounted) return;
     switch (picked) {
+      case 'source':
+        setState(() => _source = !_source);
       case 'copy':
         final v = _version;
         Clipboard.setData(ClipboardData(
@@ -1325,6 +1358,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
   Widget _header() {
     if (kMobile) return _mobileHeader();
     final a = _artifact;
+    if (widget.pane case final pane?) return _paneHeader(pane);
     if (PreviewCanvasScope.of(context) != null) {
       return PreviewBarSlot(PreviewBar(
         icon: _artifactKindIcon(a?.kind ?? ''),
@@ -1343,7 +1377,6 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
             builder: (anchor) => PreviewTool('more-horizontal',
                 tooltip: 'More', onTap: () => _more(anchor)),
           ),
-          ...widget.headerActions,
         ],
       ));
     }
@@ -1400,11 +1433,33 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
               tooltip: 'More',
               onTap: () => _more(anchor)),
         ),
-        ...widget.headerActions,
         if (widget.onClose != null)
           IconBtn('x',
               size: 28, iconSize: 13, tooltip: 'Close', onTap: widget.onClose),
       ]),
+    );
+  }
+
+  Widget _paneHeader(ArtifactPane pane) {
+    final v = _version;
+    return ReaderHeader(
+      leading: pane.leading,
+      detail: pane.source,
+      actions: [
+        if (v != null) ...[
+          Builder(
+            builder: (anchor) => ArtifactMenuButton('Version ${v.n}',
+                spoken: 'Version ${v.n}, choose a version',
+                onTap: () => _pickVersion(anchor)),
+          ),
+          ReaderIconButton('download', tooltip: 'Download', onTap: _download),
+          Builder(
+            builder: (anchor) => ReaderIconButton('more-horizontal',
+                tooltip: 'More', onTap: () => _more(anchor)),
+          ),
+        ],
+        ...pane.actions,
+      ],
     );
   }
 
@@ -1443,6 +1498,22 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       ),
     );
   }
+
+  /// Desktop reader: why there is nothing to see, and what to do instead.
+  Widget _cannotShow(String title, {VoidCallback? retry}) => PreviewNotice(
+        icon: _artifactKindIcon(_artifact?.kind ?? ''),
+        title: title,
+        line: 'Download it to open it in another app.',
+        actions: [
+          ('Download', _download, true),
+          if (retry != null) ('Try again', retry, false),
+        ],
+      );
+
+  /// Pictures and video keep 24 clear of the reader's edges.
+  Widget _framed(Widget child) => widget.pane == null
+      ? child
+      : Padding(padding: const EdgeInsets.all(24), child: child);
 
   Widget _centered(String text, {Widget? action}) => Center(
         child: Padding(
@@ -1503,7 +1574,12 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       FutureBuilder<String>(
         future: _textOf(v),
         builder: (context, snap) {
-          if (snap.hasError) return _centered('${snap.error}');
+          if (snap.hasError) {
+            return widget.pane == null
+                ? _centered('${snap.error}')
+                : _cannotShow("This document can't be shown",
+                    retry: () => setState(() => _text = null));
+          }
           if (!snap.hasData) {
             return Center(child: Spinner(size: 16, color: AppColors.fg3));
           }
@@ -1561,11 +1637,14 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
           return AudioPreview(
               key: ValueKey(v.url),
               url: uri.toString(),
-              name: name.split('/').last);
+              name: name.split('/').last,
+              onDownload: _download);
         }
-        return VideoPreview(key: ValueKey(v.url), url: uri.toString());
+        return _framed(VideoPreview(
+            key: ValueKey(v.url), url: uri.toString(), onDownload: _download));
       case MediaKind.video:
-        return VideoPreview(key: ValueKey(v.url), url: uri.toString());
+        return _framed(VideoPreview(
+            key: ValueKey(v.url), url: uri.toString(), onDownload: _download));
       case MediaKind.code || MediaKind.text:
         return _sourceView(v);
       case MediaKind.archive || MediaKind.other:
@@ -1575,12 +1654,17 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
   }
 
   Widget _svg(Uri uri) => InteractiveViewer(
+        key: ValueKey('svg-$_tries'),
         maxScale: 8,
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Center(
             child: SvgPicture.network(uri.toString(),
                 fit: BoxFit.contain,
+                errorBuilder: widget.pane == null
+                    ? null
+                    : (_, __, ___) => _cannotShow("This picture can't be shown",
+                        retry: () => setState(() => _tries++)),
                 placeholderBuilder: (_) =>
                     Spinner(size: 16, color: AppColors.fg3)),
           ),
@@ -1598,15 +1682,25 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
 
   Widget _image(ArtifactVersion v) => InteractiveViewer(
         maxScale: 6,
-        child: Center(
+        child: _framed(Center(
             child: ArtifactImage(
+                key: ValueKey('image-$_tries'),
                 client: widget.client,
                 url: v.url,
                 fit: BoxFit.contain,
-                fullSize: true)),
+                fallback: widget.pane == null
+                    ? null
+                    : _cannotShow("This picture can't be shown", retry: () {
+                        widget.client.artifactImage(v.url).evict();
+                        setState(() => _tries++);
+                      }),
+                fullSize: true))),
       );
 
   Widget _markdown(ArtifactVersion v) => _textBody(v, (text) {
+        if (widget.pane != null) {
+          return ArtifactDocument(text: unicodeBulletsToMarkdown(text));
+        }
         final body = SelectionArea(
           child: MarkdownBody(
               data: unicodeBulletsToMarkdown(text),
@@ -1644,7 +1738,19 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
           _subBar(),
           Expanded(
             child: _error != null
-                ? _centered(_error!)
+                ? widget.pane == null
+                    ? _centered(_error!)
+                    : PreviewNotice(
+                        icon: 'alert-triangle',
+                        title: _loaded
+                            ? 'This artifact is no longer available'
+                            : "Couldn't load this artifact",
+                        line: _loaded
+                            ? null
+                            : 'Check the connection and try again.',
+                        actions: [
+                            if (!_loaded) ('Try again', _load, true)
+                          ])
                 : a == null || v == null
                     ? Center(child: Spinner(size: 16, color: AppColors.fg3))
                     : _source && _hasSource
