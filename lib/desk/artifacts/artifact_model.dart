@@ -120,7 +120,7 @@ List<ArtifactLine> artifactFirstLines(String source, {int max = 6}) {
   final block = <String>[];
   var fenced = false;
   void flush() {
-    final plain = plainPreview(block.join('\n')).trim();
+    final plain = plainPreview(block.join(' ')).trim();
     block.clear();
     if (plain.isNotEmpty) out.add((text: plain, heading: false));
   }
