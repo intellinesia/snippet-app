@@ -23,7 +23,7 @@ enum DeskTaskFilter {
 /// The sections of the desktop Tasks list, in order.
 enum DeskTaskSection {
   needsYou('Needs you'),
-  working('Working now'),
+  working('Working'),
   todo('To do'),
   done('Done'),
   cancelled('Cancelled');

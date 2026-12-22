@@ -597,8 +597,11 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                   ignoring: !renaming,
                   child: ExcludeSemantics(excluding: !renaming, child: head),
                 ),
-                const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: buttons),
+                // The open chat has the real buttons on its page.
+                if (!widget.selected) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: buttons),
+                ],
                 if (_failed != null)
                   Semantics(
                     liveRegion: true,

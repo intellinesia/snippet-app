@@ -75,7 +75,7 @@ void main() {
     }, {
       'Needs you': ['ask'],
       'Pinned': ['pinnedAndBusy'],
-      'Working now': ['busy'],
+      'Working': ['busy'],
       'Earlier today': ['today'],
       'Yesterday': ['yesterday'],
       'Monday': ['monday'],
@@ -164,11 +164,23 @@ void main() {
     expect({
       for (final i in needs) i.key: i.ask!.act
     }, {
-      'session:s': DeskAct.answer,
+      'session:s': DeskAct.open,
       'group:g': DeskAct.answer,
       'agent:acra': DeskAct.review,
       'agent:old': DeskAct.answer,
     });
+  });
+
+  test('an ask is only called a question when it is one', () {
+    String reason(Map<String, dynamic>? attention) => deskSessionAsk(
+        _s('s', attention: attention, status: 'waiting_for_input')).reason;
+    expect(reason({'type': 'approval', 'text': 'Run: ls', 'command': 'ls'}),
+        'Wants to run a command');
+    expect(reason({'type': 'approval', 'text': 'Edit a.dart'}),
+        'Needs your approval');
+    expect(reason({'type': 'question', 'text': 'Which?'}),
+        'Asked you a question');
+    expect(reason(null), 'Waiting for you');
   });
 
   test('only a described approval can be decided in place', () {

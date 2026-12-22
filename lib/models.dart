@@ -6,6 +6,7 @@ import 'envelope.dart';
 import 'markdown_preview.dart';
 import 'tool_surface.dart';
 import 'clock.dart';
+import 'platform.dart' show kMobile;
 
 /// A saved daemon connection (one `snippet serve` instance).
 class Instance {
@@ -2233,9 +2234,12 @@ enum TaskStatus {
   failed('failed', 'Failed'),
   cancelled('cancelled', 'Cancelled');
 
-  const TaskStatus(this.wire, this.label);
+  const TaskStatus(this.wire, this._label);
   final String wire;
-  final String label;
+  final String _label;
+
+  /// Desktop calls all work under way Working.
+  String get label => !kMobile && this == inProgress ? 'Working' : _label;
 
   bool get isTerminal => this == done || this == failed || this == cancelled;
 
@@ -2331,8 +2335,9 @@ enum ChecklistStatus {
   done('Done'),
   unknown('Status unavailable');
 
-  const ChecklistStatus(this.label);
-  final String label;
+  const ChecklistStatus(this._label);
+  final String _label;
+  String get label => !kMobile && this == inProgress ? 'Working' : _label;
 
   static ChecklistStatus parse(Object? value) => switch (value) {
         'pending' => pending,
