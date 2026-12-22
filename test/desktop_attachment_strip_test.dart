@@ -9,6 +9,7 @@ import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/keyboard_moves.dart';
 import 'package:snippet/theme.dart';
 import 'support/wake_fakes.dart';
 
@@ -94,9 +95,6 @@ void main() {
     testWidgets('a scrolling row keeps the whole focus ring at ${scale}x',
         (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-      final strategy = FocusManager.instance.highlightStrategy;
-      FocusManager.instance.highlightStrategy =
-          FocusHighlightStrategy.alwaysTraditional;
       try {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = const Size(700, 1000);
@@ -127,6 +125,7 @@ void main() {
         for (final name in ['0.zip', '7.zip']) {
           final press = find.byWidgetPredicate(
               (w) => w is DeskPress && (w.label ?? '').startsWith('$name,'));
+          movingByKeyboard.value = true;
           t.widget<DeskPress>(press).focusNode!.requestFocus();
           await t.pump();
           await Scrollable.ensureVisible(t.element(press), alignment: .5);
@@ -155,7 +154,6 @@ void main() {
           }
         }
       } finally {
-        FocusManager.instance.highlightStrategy = strategy;
         debugDefaultTargetPlatformOverride = null;
       }
     });

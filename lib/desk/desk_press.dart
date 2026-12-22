@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../keyboard_moves.dart';
 import '../theme.dart';
 
 /// Hover and selection fade.
@@ -52,9 +53,8 @@ class DeskPress extends StatefulWidget {
   State<DeskPress> createState() => _DeskPressState();
 }
 
-class _DeskPressState extends State<DeskPress> {
+class _DeskPressState extends State<DeskPress> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   void _menuFromKeys() {
     final box = context.findRenderObject() as RenderBox?;
@@ -70,8 +70,10 @@ class _DeskPressState extends State<DeskPress> {
       mouseCursor:
           widget.enabled ? SystemMouseCursors.click : MouseCursor.defer,
       onShowHoverHighlight: (v) => setState(() => _hover = v),
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
-      onFocusChange: widget.onFocus,
+      onFocusChange: (v) {
+        focusChanged(v);
+        widget.onFocus?.call(v);
+      },
       shortcuts: widget.onMenu == null
           ? null
           : const {
@@ -100,7 +102,7 @@ class _DeskPressState extends State<DeskPress> {
         child: ExcludeSemantics(
           excluding: widget.label != null,
           child: widget.builder(
-              context, DeskPressState(hover: _hover, focus: _focus)),
+              context, DeskPressState(hover: _hover, focus: keyFocus)),
         ),
       ),
     );

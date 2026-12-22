@@ -17,6 +17,7 @@ import 'shell_panel.dart' show openSessionInTab;
 import 'package:flutter/gestures.dart'
     show kTouchSlop, kMiddleMouseButton, PointerDeviceKind;
 import 'gesture_physics.dart';
+import 'keyboard_moves.dart';
 import 'api.dart';
 import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
@@ -1564,9 +1565,8 @@ class HoverSurface extends StatefulWidget {
 /// The target in a new tab instead of the active one.
 bool middleClickOpen = false;
 
-class _HoverSurfaceState extends State<HoverSurface> {
+class _HoverSurfaceState extends State<HoverSurface> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1580,12 +1580,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (v) => setState(
-        () => _focus =
-            v &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional,
-      ),
+      onFocusChange: focusChanged,
       child: Stack(
         fit: StackFit.passthrough,
         clipBehavior: Clip.none,
@@ -1640,7 +1635,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
               ),
             ),
           ),
-          if (_focus)
+          if (keyFocus)
             Positioned(
               left: -4,
               top: -4,
@@ -1650,7 +1645,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(widget.radius + 2),
-                    border: Border.all(color: AppColors.fg1, width: 2),
+                    border: Border.all(color: Desk.focusRing, width: 2),
                   ),
                 ),
               ),
@@ -1768,9 +1763,8 @@ class _DesktopIconBtn extends StatefulWidget {
   State<_DesktopIconBtn> createState() => _DesktopIconBtnState();
 }
 
-class _DesktopIconBtnState extends State<_DesktopIconBtn> {
+class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
   bool _down = false;
 
   @override
@@ -1778,7 +1772,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
     final enabled = widget.onTap != null;
     final fill = _down
         ? AppColors.surface3
-        : widget.active || ((_hover || _focus) && enabled)
+        : widget.active || ((_hover || keyFocus) && enabled)
         ? AppColors.surface2
         : Colors.transparent;
     final lit = widget.active || (_hover && enabled);
@@ -1791,7 +1785,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
         ),
       },
       onShowHoverHighlight: (v) => setState(() => _hover = v),
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
+      onFocusChange: focusChanged,
       child: Semantics(
         button: true,
         enabled: enabled,
