@@ -96,7 +96,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
               onTap: t == null ? null : () => _moreMenu(anchor, t)),
         ),
         if (_toggleFull case final toggle?)
-          ReaderIconButton(_isFull ? 'minimize' : 'expand',
+          ReaderIconButton(_isFull ? 'minimize-2' : 'maximize-2',
               key: const ValueKey('task-full'),
               tooltip: _isFull ? 'Show the list' : 'Open full view',
               onTap: toggle),

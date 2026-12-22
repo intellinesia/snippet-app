@@ -253,9 +253,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return (a.workSessionId ?? '').isEmpty ? 'waiting' : 'in the session';
   }
 
+  Future<void> _loadDeskExtras(TaskItem task) async {
+    try {
+      final agents = await widget.client.coordinationAgents();
+      if (!mounted) return;
+      setState(() => _loadedNames = {
+            for (final a in agents)
+              if (a.displayName.trim().isNotEmpty) a.id: a.displayName.trim(),
+          });
+    } catch (_) {}
+    if (task.sessionId.isEmpty) return;
+    try {
+      final artifacts = await widget.client.artifacts(task.sessionId);
+      if (mounted) setState(() => _artifacts = artifacts);
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     try {
       final task = await _taskUpdates.read();
+      if (!kMobile) unawaited(_loadDeskExtras(task));
       final roster = await widget.client.taskAgents(widget.taskId);
       final links = await widget.client.taskLinks(widget.taskId);
       Map<String, String> titles = const {};
@@ -269,22 +286,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           routed = all.where((s) => s.id == task.sessionId).firstOrNull;
         }
       } catch (_) {}
-      var artifacts = const <ArtifactInfo>[];
-      var names = const <String, String>{};
-      if (!kMobile) {
-        try {
-          names = {
-            for (final a in await widget.client.coordinationAgents())
-              if (a.displayName.trim().isNotEmpty) a.id: a.displayName.trim(),
-          };
-          if (task.sessionId.isNotEmpty) {
-            artifacts = await widget.client.artifacts(task.sessionId);
-          }
-        } catch (_) {}
-      }
       if (!mounted) return;
-      _loadedNames = names;
-      _artifacts = artifacts;
       this.titles = titles;
       // The room is keyed by the task's own thread id, which the daemon derives
       // from the task — so a client never invents one, and reconnecting lands in
@@ -798,8 +800,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final t = task;
-    if (!kMobile)
+    if (!kMobile) {
       return Material(color: AppColors.surface1, child: _deskPage(t));
+    }
     return Scaffold(
       backgroundColor: AppColors.paneBg,
       body: SafeArea(

@@ -12,7 +12,6 @@ import '../../platform.dart';
 import '../../screens/tasks/create_task_form.dart';
 import '../../screens/tasks/task_common.dart';
 import '../../screens/tasks/task_detail_screen.dart';
-import '../../screens/tasks/task_phone.dart' show taskOwnerAgent;
 import '../../screens/tasks/task_view.dart';
 import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
@@ -615,7 +614,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   }
 
   Widget _row(TaskItem t) {
-    final owner = taskOwnerAgent(t, _sessions, _agentNames);
+    final owner = deskTaskOwner(t, _sessions, _agentNames);
     final section = DeskTaskSection.of(t.status);
     final needs = section == DeskTaskSection.needsYou;
     final working = section == DeskTaskSection.working;
@@ -632,7 +631,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       selected: selected,
       strong: needs || working,
       checked: _checked.isEmpty ? null : _checked.contains(t.id),
-      spoken: [t.title, state, if (working) repo, owner?.name ?? '', age]
+      spoken: [t.title, state, if (working) repo, owner.isEmpty ? '' : _agent(owner), age]
           .where((s) => s.isNotEmpty)
           .join(', '),
       buttons: const [],
@@ -641,10 +640,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       face: SizedBox(
         width: 24,
         child: Center(
-          child: owner?.id == null
+          child: owner.isEmpty
               ? AppIcon('task', size: 18, color: Desk.secondText)
               : DeskFaces(
-                  ids: [owner!.id!],
+                  ids: [owner],
                   size: 24,
                   groupFace: 0,
                   groupSize: Size.zero),
@@ -715,8 +714,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Widget _reader() {
     if (_creating) return _newTask();
     final id = _selected;
-    if (id == null)
+    if (id == null) {
       return const Column(children: [ReaderHeader(title: 'Tasks')]);
+    }
     final list = _ordered;
     final at = list.indexWhere((t) => t.id == id);
     return TaskDetailScreen(

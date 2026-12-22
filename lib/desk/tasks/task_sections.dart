@@ -1,4 +1,5 @@
 import '../../models.dart';
+import '../../screens/tasks/task_phone.dart' show taskOwnerAgent;
 import '../../screens/tasks/task_view.dart';
 
 /// The filters above the desktop Tasks list.
@@ -65,3 +66,9 @@ List<DeskTaskGroup> deskTaskGroups(Iterable<TaskItem> tasks, TaskSort sort) {
       if (by[s] case final list?) (section: s, tasks: list),
   ];
 }
+
+/// The agent on the task's session, else the agent that filed it, else ''.
+String deskTaskOwner(TaskItem t, Map<String, SessionInfo> sessions,
+        Map<String, String> names) =>
+    taskOwnerAgent(t, sessions, names)?.id ??
+    (t.createdByKind == 'agent' ? t.createdById : '');
