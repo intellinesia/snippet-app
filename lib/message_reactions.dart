@@ -1420,6 +1420,19 @@ class _ReactionTuckState extends State<ReactionTuck> {
   }
 }
 
+// Give each detector its own space without moving the author-line artwork.
+Widget _reactionTarget(Widget ink) => kMobile
+    ? ink
+    : ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        child: Align(
+          alignment: Alignment.topRight,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: ink,
+        ),
+      );
+
 /// The pill itself: page-coloured ring, s3 fill, emoji 13 and an 11/400
 /// count. Your own reaction gives the pill no colour, only the people
 /// sheet says whose is whose.
@@ -1447,26 +1460,28 @@ class ReactionPill extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          height: h,
-          padding: EdgeInsets.symmetric(
-              horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
-          decoration: BoxDecoration(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.circular(h / 2),
-            border: Border.all(color: AppColors.pageBg, width: 2),
+        child: _reactionTarget(
+          Container(
+            height: h,
+            padding: EdgeInsets.symmetric(
+                horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
+            decoration: BoxDecoration(
+              color: AppColors.surface3,
+              borderRadius: BorderRadius.circular(h / 2),
+              border: Border.all(color: AppColors.pageBg, width: 2),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final g in shown)
+                Text(messageReactionEmoji(g.name),
+                    style: emojiTextStyle(kMobile ? 14 : 12)),
+              if (total > 1) ...[
+                const SizedBox(width: 3),
+                Text('$total',
+                    style:
+                        sans(10, height: 1, color: AppColors.fg2, tabular: true)),
+              ],
+            ]),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final g in shown)
-              Text(messageReactionEmoji(g.name),
-                  style: emojiTextStyle(kMobile ? 14 : 12)),
-            if (total > 1) ...[
-              const SizedBox(width: 3),
-              Text('$total',
-                  style:
-                      sans(10, height: 1, color: AppColors.fg2, tabular: true)),
-            ],
-          ]),
         ),
       ),
     );
@@ -1502,17 +1517,20 @@ class _TuckAdd extends StatelessWidget {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: onTap,
-            child: Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.pageBg, width: 2),
-              ),
-              child: Center(
-                child: Icon(Icons.add_reaction_outlined,
-                    size: 11, color: AppColors.fg2),
+            behavior: HitTestBehavior.opaque,
+            child: _reactionTarget(
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: AppColors.surface2,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.pageBg, width: 2),
+                ),
+                child: Center(
+                  child: Icon(Icons.add_reaction_outlined,
+                      size: 11, color: AppColors.fg2),
+                ),
               ),
             ),
           ),

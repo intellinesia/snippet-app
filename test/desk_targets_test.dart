@@ -6,6 +6,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/desk/resize_band.dart';
+import 'package:snippet/message_reactions.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 import 'package:snippet/theme.dart';
@@ -39,6 +40,40 @@ void main() {
           reason: '$size');
       expect(t.getSize(find.byType(IconBtn)).width, greaterThanOrEqualTo(size));
     }
+  });
+
+  desktop('hovered reaction and Add have separate desktop targets', (t) async {
+    const groups = [
+      ReactionGroup(name: 'check', count: 1, mine: true, actors: ['human:me']),
+      ReactionGroup(
+          name: 'eyes', count: 2, mine: false, actors: ['agent:rook']),
+    ];
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    for (final mine in [false, true]) {
+      await _pump(
+          t,
+          ReactionTuck(
+            mine: mine,
+            reactions: mine ? groups : groups.take(1).toList(),
+            onReact: (_) {},
+            child: const SizedBox(width: 360, height: 80),
+          ));
+      final add = find.byIcon(Icons.add_reaction_outlined);
+      final pill = find.byType(ReactionPill);
+      expect(hitReach(t, tapBox(t, add)), Size.zero);
+      await mouse.moveTo(t.getCenter(pill));
+      await t.pumpAndSettle();
+      final a = tapBox(t, add);
+      final p = tapBox(t, pill);
+      expect(hitReach(t, a), _big);
+      expect(hitReach(t, p), _big);
+      expect(a.localToGlobal(a.size.topRight(Offset.zero)).dx,
+          lessThan(p.localToGlobal(Offset.zero).dx));
+      await mouse.moveTo(Offset.zero);
+      await t.pumpAndSettle();
+    }
+    await mouse.removePointer();
   });
 
   desktop('a quote', (t) async {
