@@ -133,8 +133,8 @@ class _WakesListState extends State<WakesList> {
     if (m.book == null) {
       return m.error == null
           ? const Center(child: DelayedSpinner(size: 18))
-          : _note(
-              "Couldn't load wakes", '${m.error}', DeskRetry(onTap: m.refresh));
+          : _note("Couldn't load wakes", 'Check the connection and try again.',
+              DeskRetry(onTap: m.refresh));
     }
     final sections = m.sections;
     if (sections.isEmpty) {

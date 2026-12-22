@@ -69,6 +69,8 @@ bool prMatches(PrSummary p, String query) {
       p.head.toLowerCase().contains(q);
 }
 
+const prCheckAgain = 'Check the connection and try again.';
+
 /// A repo's section: loaded through one session, failing on its own.
 class PrRepo {
   PrRepo({required this.key, required this.session, this.status, this.error});
@@ -118,7 +120,7 @@ class PrsModel extends ChangeNotifier {
 
   List<PrRepo> repos = const [];
   bool loading = true;
-  String? error;
+  bool failed = false;
   String filter = 'open';
   String query = '';
   PrRef? selected;
@@ -181,7 +183,7 @@ class PrsModel extends ChangeNotifier {
   Future<void> load() async {
     final gen = ++_gen;
     loading = true;
-    error = null;
+    failed = false;
     final from = origin;
     final known = originStatus;
     // The repo it was opened from needs no lookup, so it shows first.
@@ -196,10 +198,10 @@ class PrsModel extends ChangeNotifier {
     List<SessionInfo> sessions;
     try {
       sessions = await client.sessions(limit: 60);
-    } catch (e) {
+    } catch (_) {
       if (gen != _gen || _disposed) return;
       loading = false;
-      if (repos.isEmpty) error = '$e';
+      failed = repos.isEmpty;
       _changed();
       return;
     }
@@ -275,9 +277,9 @@ class PrsModel extends ChangeNotifier {
         ..next = page.next
         ..error = null;
       if (wanted == 'open') repo.open = repo.prs!.length;
-    } catch (e) {
+    } catch (_) {
       if (_disposed || wanted != filter) return;
-      repo.error = '$e';
+      repo.error = "Couldn't load pull requests. $prCheckAgain";
     }
     _selectFirst();
     _changed();

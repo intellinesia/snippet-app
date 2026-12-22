@@ -561,9 +561,9 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
   Widget _nothing() {
     final shells = widget.shells;
     if (shells.unreachable) {
-      return const _Said("Can't reach this machine",
-          'Your terminals keep running. Trying again.',
-          top: 24);
+      return _Said("Couldn't reach this machine",
+          'Check that it is on and connected.',
+          top: 24, action: _Button('Retry', onTap: shells.retry));
     }
     if (!shells.ready) return const Center(child: DelayedSpinner(size: 18));
     if (_terms.isNotEmpty) {

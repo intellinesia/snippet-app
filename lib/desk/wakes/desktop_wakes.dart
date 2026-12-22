@@ -208,12 +208,12 @@ class _DesktopWakesState extends State<DesktopWakes> {
         final e = _model.selected;
         if (e == null) {
           if (_model.book == null) {
-            return _model.error == null
-                ? const Column(children: [
-                    ReaderHeader(title: 'Wakes'),
-                    Expanded(child: Center(child: DelayedSpinner(size: 18))),
-                  ])
-                : _message("Couldn't load wakes", '${_model.error}');
+            return Column(children: [
+              const ReaderHeader(title: 'Wakes'),
+              // The list beside it says what went wrong.
+              if (_model.error == null)
+                const Expanded(child: Center(child: DelayedSpinner(size: 18))),
+            ]);
           }
           return _model.entries.isEmpty
               ? _message(

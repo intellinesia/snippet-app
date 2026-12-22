@@ -183,6 +183,31 @@ void main() {
     return c;
   }
 
+  desktop('a machine that never answers says so, and Retry asks again',
+      (t) async {
+    final c = ShellsController()..setClient(client);
+    addTearDown(c.dispose);
+    await t.pumpWidget(MaterialApp(
+        home: Material(
+            child: DeskTerminalsPage(
+                client: client, shells: c, sessions: () => const []))));
+    final failed = find.text("Couldn't reach this machine");
+    await t.pump(const Duration(seconds: 9));
+    expect(failed, findsNothing);
+    await t.pump(const Duration(seconds: 2));
+    expect(failed, findsOneWidget);
+
+    final before = sockets.length;
+    await t.tap(find.text('Retry'));
+    await t.pump();
+    expect(sockets, hasLength(before + 1));
+    expect(failed, findsNothing);
+    at('/shells').say({'op': 'list', 'shells': const []});
+    await t.pump();
+    await t.pump(const Duration(seconds: 20));
+    expect(find.text('No terminals open'), findsOneWidget);
+  });
+
   DeskTermSession session(ClearScrollTerminal term) => (
         id: 's1',
         title: 'Fix the outage',
