@@ -359,8 +359,15 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         return;
       }
       // The row can go while the list loads.
-      if (anchor != null && !anchor.mounted) anchor = context;
+      if (anchor == null || !anchor.mounted) {
+        return _assignMenu(t, context, point);
+      }
     }
+    return _assignMenu(t, anchor ?? context, point);
+  }
+
+  Future<void> _assignMenu(
+      TaskItem t, BuildContext anchor, Offset? point) async {
     final picked = await showAppMenu<String>(context,
         anchor: anchor,
         point: point,
