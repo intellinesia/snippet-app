@@ -714,6 +714,7 @@ class DeskVoiceCard extends StatelessWidget {
     required this.onStop,
     required this.onSend,
     this.onMore,
+    this.onSeek,
   });
 
   final bool recording;
@@ -728,70 +729,74 @@ class DeskVoiceCard extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback? onMore;
 
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
-        decoration: _cardDecoration(hairline: false),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(label, style: sans(12, color: AppColors.fg2)),
-            ),
-            Row(children: [
-              if (recording)
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(
-                    color: AppColors.fg1,
-                    shape: BoxShape.circle,
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: DeskIconButton(playing ? 'pause' : 'play',
-                      tooltip: playing ? 'Pause' : 'Play', onTap: onPlay),
-                ),
-              Text(time,
-                  style: mono(13,
-                      weight: FontWeight.w500,
-                      height: 18 / 13,
-                      color: AppColors.fg1)),
-              const SizedBox(width: 12),
-              Expanded(child: SizedBox(height: 28, child: wave)),
-              const SizedBox(width: 10),
-              if (onMore != null)
-                DeskButton(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  onTap: onMore,
-                  child:
-                      Text('Add more', style: sans(12.5, color: AppColors.fg3)),
-                ),
-              DeskButton(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                onTap: onDiscard,
-                child: Text('Cancel', style: sans(12.5, color: AppColors.fg3)),
-              ),
-              const SizedBox(width: 10),
-              if (recording) ...[
-                DeskActionButton(
-                    icon: 'stop', tooltip: 'Stop recording', onTap: onStop),
-                const SizedBox(width: 10),
-              ],
-              DeskActionButton(
-                  icon: 'arrow-up',
-                  tooltip: 'Send',
-                  busy: sending,
-                  onTap: sending ? null : onSend),
-            ]),
-          ],
+  final ValueChanged<double>? onSeek;
+
+  Widget _track() {
+    final bar = Center(child: SizedBox(height: 32, child: wave));
+    final seek = onSeek;
+    if (recording || seek == null) return bar;
+    return LayoutBuilder(builder: (_, box) {
+      void jump(Offset at) => seek((at.dx / box.maxWidth).clamp(0.0, 1.0));
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: const ValueKey('voice-seek'),
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => jump(d.localPosition),
+          onHorizontalDragUpdate: (d) => jump(d.localPosition),
+          child: bar,
         ),
       );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget action(String text, VoidCallback? tap, {Color? fill, bool primary = false}) =>
+        DeskButton(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          fill: fill,
+          hoverFill: primary ? AppColors.accent.withValues(alpha: .88) : null,
+          onTap: sending ? null : tap,
+          child: Text(text, style: sans(13, weight: W.label,
+              color: primary ? AppColors.accentFg : AppColors.fg2)),
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: _cardDecoration(hairline: false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: sans(12, color: AppColors.fg2)),
+          SizedBox(height: 56, child: Row(children: [
+            if (!recording) ...[
+              DeskIconButton(playing ? 'pause' : 'play',
+                  tooltip: playing ? 'Pause' : 'Play', onTap: onPlay),
+              const SizedBox(width: 8),
+            ],
+            Expanded(child: _track()),
+            const SizedBox(width: 12),
+            Text(time, maxLines: 1, softWrap: false,
+                style: mono(13, weight: FontWeight.w500, height: 18 / 13,
+                    color: AppColors.fg1)),
+          ])),
+          const SizedBox(height: 8),
+          Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
+            if (!recording && onMore != null)
+              action('Add more', onMore, fill: Desk.secondaryFill),
+            action('Cancel', onDiscard),
+            if (recording)
+              action('Stop', onStop, fill: Desk.secondaryFill)
+            else
+              action(sending ? 'Sending…' : 'Send', onSend,
+                  fill: AppColors.accent, primary: true),
+          ]),
+        ],
+      ),
+    );
+  }
 }
 
 /// Frame for the cards pinned above the composer (approval, question).

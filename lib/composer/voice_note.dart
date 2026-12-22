@@ -559,6 +559,7 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
             onStop: stop,
             onSend: onSend,
             onMore: more,
+            onSeek: reviewing ? (f) => unawaited(controller.seek(f)) : null,
           );
         }
         return ComposerVoicePill(
