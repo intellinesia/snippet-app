@@ -61,7 +61,7 @@ void main() {
 }
 
 void filterTests() {
-  test('filter narrows by agent and workspace together', () {
+  test('filter narrows by status, agent and workspace together', () {
     final a = TaskItem.fromJson({'id': 'a', 'status': 'todo', 'created_by_id': 'snippet'});
     final b = TaskItem.fromJson({'id': 'b', 'status': 'done', 'created_by_id': 'snippet'});
     final c = TaskItem.fromJson({'id': 'c', 'status': 'todo', 'created_by_id': 'mc'});
@@ -70,6 +70,8 @@ void filterTests() {
     String owner(TaskItem t) => t.createdById;
     const f = TaskFilter(workspace: 'site', agent: 'snippet');
     expect([for (final t in [a, b, c]) if (f.matches(t, owner, ws)) t.id], ['b']);
+    const h = TaskFilter(statuses: {TaskStatus.todo}, agent: 'snippet');
+    expect([for (final t in [a, b, c]) if (h.matches(t, owner, ws)) t.id], ['a']);
     const g = TaskFilter(workspace: 'site');
     expect([for (final t in [a, b, c]) if (g.matches(t, owner, ws)) t.id], ['b', 'c']);
     expect(openTaskCount([a, b, c]), 2);

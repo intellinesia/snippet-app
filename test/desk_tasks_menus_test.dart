@@ -18,7 +18,7 @@ class _Fake extends DaemonClient {
   Future<List<TaskItem>> recentTasks(
           {required String status, required int limit}) async =>
       [
-        if (status == 'todo' || status == 'done')
+        if (const {'todo', 'done', 'failed'}.contains(status))
           TaskItem.fromJson({
             'id': status,
             'title': 'A $status task',
@@ -124,6 +124,21 @@ void main() {
     await t.tapAt(const Offset(1200, 850));
     await _settle(t);
     expect(find.text('Clear filters'), findsNothing);
+    await _close(t);
+  });
+
+  testWidgets('the filter menu can show only what is stuck', (t) async {
+    await _open(t, _Fake());
+    await t.tap(find.byWidgetPredicate(
+        (w) => w is DeskPress && w.label == 'Filter and sort'));
+    await _settle(t);
+    await t.tap(find.text('Failed').last);
+    await _settle(t);
+    expect(find.text('A failed task'), findsWidgets);
+    expect(find.text('A done task'), findsNothing);
+    await t.tap(find.text('Clear filters'));
+    await _settle(t);
+    expect(find.text('A done task'), findsWidgets);
     await _close(t);
   });
 
