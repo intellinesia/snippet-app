@@ -14,6 +14,7 @@ import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
 import '../desk/desk_seam.dart';
+import '../desk/composer_bounds.dart';
 import '../desk/prs/pr_facts.dart';
 import '../desk/prs/prs_list.dart';
 import '../desk/prs/prs_model.dart';

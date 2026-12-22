@@ -20,6 +20,8 @@ class NotificationStack extends StatelessWidget {
     required this.onClearAll,
     required this.onShowAll,
     required this.cardBuilder,
+    required this.order,
+    required this.toasts,
   });
 
   /// Newest first.
@@ -27,15 +29,25 @@ class NotificationStack extends StatelessWidget {
   final VoidCallback onClearAll;
   final VoidCallback onShowAll;
   final StackCardBuilder cardBuilder;
+  final int Function(Map<String, dynamic>) order;
+  final Iterable<({int order, Widget card})> toasts;
 
   static const maxVisible = 3;
   static const gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
+    if (items.isEmpty && toasts.isEmpty) return const SizedBox.shrink();
     final shown = items.take(maxVisible).toList();
     final hasNeeds = shown.any(needsYou);
+    final cards = <({int order, Widget card})>[
+      ...toasts,
+      for (final p in shown)
+        (
+          order: order(p),
+          card: BannerArrival(key: ObjectKey(p), child: cardBuilder(p))
+        ),
+    ]..sort((a, b) => a.order.compareTo(b.order));
     return Material(
       type: MaterialType.transparency,
       child: Semantics(
@@ -46,10 +58,6 @@ class NotificationStack extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, p) in shown.indexed) ...[
-              if (i > 0) SizedBox(height: kMobile ? gap : 6),
-              BannerArrival(key: ObjectKey(p), child: cardBuilder(p)),
-            ],
             if (items.length > maxVisible && !kMobile) ...[
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -64,6 +72,10 @@ class NotificationStack extends StatelessWidget {
                 const Spacer(),
                 _FooterAction('Dismiss all', onClearAll),
               ]),
+            ],
+            for (final (i, entry) in cards.indexed) ...[
+              if (i > 0) const SizedBox(height: 6),
+              entry.card,
             ],
           ],
         ),

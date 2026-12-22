@@ -173,8 +173,9 @@ class _DeskFrameState extends State<DeskFrame>
         final docked = !narrow && !widget.listHidden;
         final left = rail + (docked ? list + kDeskReaderGap : kDeskStripGap);
         _report((
+          // A floating list obscures part of the reader while open.
           reader: Rect.fromLTRB(
-              left,
+              narrow && widget.listOver ? rail + list : left,
               kDeskReaderInset,
               box.maxWidth - kDeskReaderInset,
               box.maxHeight - kDeskReaderInset),

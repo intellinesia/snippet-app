@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'platform.dart';
+import 'desk/composer_bounds.dart';
 import 'tap_detector.dart';
 import 'theme.dart';
 import 'toast_avoid.dart';
@@ -26,8 +27,14 @@ class _ToastData {
 }
 
 final _toasts = ValueNotifier<List<_ToastData>>(const []);
+int _arrival = 0;
+int nextTransientId() => ++_arrival;
+Listenable get desktopToastChanges => _toasts;
+Iterable<({int order, Widget card})> get desktopToasts => _toasts.value.map(
+  (item) => (order: item.id, card: _ToastCard(key: ValueKey(item.id), data: item)),
+);
 OverlayEntry? _host;
-int _nextId = 0;
+
 
 /// Show a transient message. Plain 3 s, with an action 6 s, error 8 s; an
 /// identical message within 2 s collapses into one; a third evicts the oldest.
@@ -45,13 +52,14 @@ void toast(BuildContext context, String message,
   }
   final hold = Duration(seconds: danger ? 8 : (actionLabel != null ? 6 : 3));
   final data =
-      _ToastData(_nextId++, message, danger, actionLabel, onAction, hold);
+      _ToastData(nextTransientId(), message, danger, actionLabel, onAction, hold);
   var next = [data, ...live];
   if (next.length > 2) {
     next.last.dismiss.value = true;
     next = next.sublist(0, 2);
   }
   _toasts.value = next;
+  if (!kMobile && context.getInheritedWidgetOfExactType<ComposerScope>() != null) return;
   if (_host == null) {
     _host = OverlayEntry(builder: (_) => const _ToastHost());
     overlay.insert(_host!);
