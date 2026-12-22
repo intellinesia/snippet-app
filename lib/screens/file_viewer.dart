@@ -643,8 +643,9 @@ class _FileViewerState extends State<FileViewer> {
             Expanded(
                 child: EmptyState(
                     icon: 'alert-triangle',
-                    title: 'Failed to load',
-                    body: _error!))
+                    title: "Couldn't load this file",
+                    body: 'Check the connection and try again.',
+                    action: Btn('Try again', onTap: _load)))
           else if (f!.binary && kMobile)
             Expanded(
                 child: PreviewNotice(
