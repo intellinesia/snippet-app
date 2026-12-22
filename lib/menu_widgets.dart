@@ -456,6 +456,10 @@ Future<T?> showAppMenu<T>(
 
   /// Phone sheet only: a header naming the choice ("Owner", "Priority").
   String? title,
+
+  /// Desktop only: takes a pick without closing the menu and returns the rows
+  /// to show next, for menus where people make several choices.
+  List<PopupMenuEntry<T>> Function(T value)? onStay,
 }) {
   if (kMobile) {
     return showModalBottomSheet<T>(
@@ -551,6 +555,7 @@ Future<T?> showAppMenu<T>(
     () => showAppPopoverMenu<T>(
       context,
       items: items,
+      onStay: onStay,
       minWidth: effMin,
       maxWidth: effMax,
       anchor: AppPopoverAnchor(
