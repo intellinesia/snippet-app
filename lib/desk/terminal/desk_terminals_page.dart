@@ -9,7 +9,6 @@ import '../../api.dart';
 import '../../app_activity.dart';
 import '../../desk_tokens.dart';
 import '../../motion.dart' show TabEnter;
-import '../../platform.dart';
 import '../../screens/session.dart' show TerminalHost;
 import '../../shells.dart';
 import '../../term.dart';
@@ -370,9 +369,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(height: kMacOS ? kMacTitlebar : 0),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
                   child: Row(children: [
                     Expanded(
                       child: DeskSearchField(

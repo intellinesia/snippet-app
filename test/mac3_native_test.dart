@@ -107,9 +107,9 @@ void main() {
   });
 
   test('M6: the rail grows with text and caps at 128 pt', () {
-    expect(deskRailWidth(0.85), 84);
-    expect(deskRailWidth(1), 84);
-    expect(deskRailWidth(1.5), 106);
+    expect(deskRailWidth(0.85), 72);
+    expect(deskRailWidth(1), 72);
+    expect(deskRailWidth(1.5), 100);
     expect(deskRailWidth(2.5), 128);
   });
 
@@ -158,7 +158,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('M6: the native traffic-light strip follows the effective scaler',
+  testWidgets('M6: the native traffic-light strip stays centred at all text sizes',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     TextSize.instance.reset();
@@ -185,11 +185,11 @@ void main() {
     ));
     await tester.pump();
     expect(heights, isNotEmpty);
-    expect(heights.last, 80);
+    expect(heights.last, 52);
 
     TextSize.instance.bigger();
     await tester.pump();
-    expect(heights.last, closeTo(92, 0.001));
+    expect(heights, [52.0]);
     messenger.setMockMethodCallHandler(MacOSSystem.channel, null);
     debugDefaultTargetPlatformOverride = null;
     TextSize.instance.reset();

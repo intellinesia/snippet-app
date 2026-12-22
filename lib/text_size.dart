@@ -68,7 +68,7 @@ class TextSizeScope extends StatelessWidget {
         // Always wrapped, so a size change never remounts the app below.
         final mq = MediaQuery.of(context);
         final effective = mq.textScaler.scale(1) * scale;
-        if (kMacOS) MacOSSystem.syncTitlebarHeight(40 * effective);
+        if (kMacOS) MacOSSystem.syncTitlebarHeight(52);
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(effective)),
           child: child!,

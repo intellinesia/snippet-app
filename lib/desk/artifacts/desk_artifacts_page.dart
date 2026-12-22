@@ -10,7 +10,6 @@ import '../../canvas/artifact_link_card.dart' show openArtifactCard;
 import '../../canvas/canvas_nav.dart';
 import '../../desk_tokens.dart';
 import '../../motion.dart' show TabEnter;
-import '../../platform.dart';
 import '../../screens/agent_view_mode.dart' show activeShellPlace;
 import '../../screens/artifact_viewer.dart';
 import '../../screens/artifacts_home.dart';
@@ -347,9 +346,8 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(height: kMacOS ? kMacTitlebar : 0),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
                       child: Row(children: [
                         Expanded(child: _searchField()),
                         const SizedBox(width: 4),

@@ -33,7 +33,7 @@ class MacOSSystem {
     }
   }
 
-  /// Keeps the native traffic-light container centred in Flutter's scaled
+  /// Keeps the native traffic-light container centred in Flutter's
   /// title strip. Off macOS (or in the audit harness) this is a no-op.
   static Future<void> setTitlebarHeight(double height) async {
     if (!kMacOS) return;

@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../../desk_tokens.dart';
 import '../../desktop_layout.dart' show SettingsBreadcrumbController;
 import '../../motion.dart' show Swap;
-import '../../platform.dart';
 import '../../screens/settings_overlay.dart' show SettingsHost;
 import '../../screens/settings_pages.dart';
 import '../../screens/settings_panel.dart' show SettingsPage;
@@ -164,9 +163,8 @@ class DeskSettingsList extends StatelessWidget {
             key: const Key('settings-list'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: kMacOS ? kMacTitlebar : 0),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+                padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
                 child: DeskSearchField(
                   fieldKey: const Key('settings-search'),
                   hint: 'Search settings',
