@@ -107,7 +107,7 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
       // With nothing typed, Escape is left to the screen around the list.
       child: CallbackShortcuts(bindings: {
         if (widget.text.isNotEmpty)
-          const SingleActivator(LogicalKeyboardKey.escape): _clear,
+          const SingleActivator(LogicalKeyboardKey.escape): close ?? _clear,
       }, child: field),
     );
   }
