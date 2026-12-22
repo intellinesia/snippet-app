@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../desk/panels/panel_parts.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
+import '../keyboard_moves.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -81,19 +82,19 @@ class GroupPanelMemberRow extends StatefulWidget {
   State<GroupPanelMemberRow> createState() => _GroupPanelMemberRowState();
 }
 
-class _GroupPanelMemberRowState extends State<GroupPanelMemberRow> {
+class _GroupPanelMemberRowState extends State<GroupPanelMemberRow>
+    with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
   bool _revealed = false;
 
   @override
   Widget build(BuildContext context) {
     final remove = widget.onRemove;
-    final show = remove != null && (_hover || _focus || _revealed);
+    final show = remove != null && (_hover || keyFocus || _revealed);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (v) => setState(() => _focus = v),
+      onFocusChange: focusChanged,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
@@ -103,7 +104,7 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow> {
           onLongPress:
               remove == null ? null : () => setState(() => _revealed = true),
           child: DeskPanelFill(
-            hover: _hover || _focus,
+            hover: _hover || keyFocus,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
