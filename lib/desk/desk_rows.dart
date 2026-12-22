@@ -50,6 +50,54 @@ String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       deskItemAge(i),
     ].where((s) => s.isNotEmpty).join(', ');
 
+bool _largeText(BuildContext context) => desktopTextScale(context) > 1.3;
+
+/// A row's second line: what it says, then [facts] at the end. Large text gives
+/// the facts a line of their own.
+class DeskSecondLine extends StatelessWidget {
+  const DeskSecondLine({super.key, required this.said, required this.facts});
+  final Widget said;
+  final List<Widget> facts;
+
+  @override
+  Widget build(BuildContext context) {
+    if (facts.isEmpty) return said;
+    if (_largeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        said,
+        Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: facts),
+      ]);
+    }
+    return Row(children: [
+      Expanded(child: said),
+      for (final (i, fact) in facts.indexed) ...[
+        SizedBox(width: i == 0 ? 16 : 7),
+        fact,
+      ],
+    ]);
+  }
+}
+
+/// A status in a second line. Large text wraps it instead of cutting it.
+class DeskSecondStatus extends StatelessWidget {
+  const DeskSecondStatus(this.text, {super.key, required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = _largeText(context);
+    return Text(text,
+        maxLines: large ? null : 1,
+        softWrap: large,
+        overflow: large ? TextOverflow.visible : TextOverflow.ellipsis,
+        style: style);
+  }
+}
+
 /// A section's name, then a line to the row's edge.
 class DeskSectionLabel extends StatelessWidget {
   const DeskSectionLabel(this.label, {super.key});
@@ -341,24 +389,7 @@ class _DeskListRowState extends State<DeskListRow> {
         ]),
       if (!lit && age.isNotEmpty) Text(age, style: style),
     ];
-    if (facts.isEmpty) return said;
-    // Large text gives the facts a line of their own.
-    if (desktopTextScale(context) > 1.3) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        said,
-        Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: facts),
-      ]);
-    }
-    return Row(children: [
-      Expanded(child: said),
-      for (final (i, fact) in facts.indexed) ...[
-        SizedBox(width: i == 0 ? 16 : 7),
-        fact,
-      ],
-    ]);
+    return DeskSecondLine(said: said, facts: facts);
   }
 }
 

@@ -195,20 +195,13 @@ class _PrsListState extends State<PrsList> {
         ),
         second: (context, color, lit) {
           final style = deskRowSecond(color);
-          return Row(children: [
+          final said = Row(children: [
             Text('#${pr.number}', style: style),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text(state,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style),
-            ),
-            if (!lit && age.isNotEmpty) ...[
-              const SizedBox(width: 16),
-              Text(age, style: style),
-            ],
+            Expanded(child: DeskSecondStatus(state, style: style)),
+          ]);
+          return DeskSecondLine(said: said, facts: [
+            if (!lit && age.isNotEmpty) Text(age, style: style),
           ]);
         },
         buttons: [

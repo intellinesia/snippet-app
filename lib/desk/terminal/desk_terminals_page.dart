@@ -455,20 +455,13 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
         ),
         second: (context, color, lit) {
           final style = deskRowSecond(color);
-          return Row(children: [
+          final said = Row(children: [
             Text(t.state, style: style),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text(folder,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style),
-            ),
-            if (!lit && age.isNotEmpty) ...[
-              const SizedBox(width: 16),
-              Text(age, style: style),
-            ],
+            Expanded(child: DeskSecondStatus(folder, style: style)),
+          ]);
+          return DeskSecondLine(said: said, facts: [
+            if (!lit && age.isNotEmpty) Text(age, style: style),
           ]);
         },
         buttons: [

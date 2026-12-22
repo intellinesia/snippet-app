@@ -216,22 +216,15 @@ class _WakesListState extends State<WakesList> {
         face: SizedBox(width: 24, child: Center(child: WakeFace(e, size: 24))),
         second: (context, color, lit) {
           final style = deskRowSecond(failed ? AppColors.danger : color);
-          return Row(children: [
+          final said = Row(children: [
             if (failed) ...[
               AppIcon('alert-triangle', size: 13, color: AppColors.danger),
               const SizedBox(width: 5),
             ],
-            Expanded(
-              child: Text(left,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style),
-            ),
-            if (time.isNotEmpty) ...[
-              const SizedBox(width: 16),
-              Text(time, style: deskRowSecond(color)),
-            ],
+            Expanded(child: DeskSecondStatus(left, style: style)),
+          ]);
+          return DeskSecondLine(said: said, facts: [
+            if (time.isNotEmpty) Text(time, style: deskRowSecond(color)),
           ]);
         },
         buttons: const [],

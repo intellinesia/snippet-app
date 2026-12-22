@@ -714,11 +714,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       ),
       second: (context, color, _) {
         final live = selected ? Desk.onSelected : Desk.working;
-        Widget line(String text, Color ink) => Text(text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: deskRowSecond(ink));
-        return Row(children: [
+        Widget line(String text, Color ink) =>
+            DeskSecondStatus(text, style: deskRowSecond(ink));
+        final said = Row(children: [
           if (needs) ...[
             AppIcon('hand', size: 13, color: Desk.needsLabel),
             const SizedBox(width: 5),
@@ -734,10 +732,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                 ? line(repo, color)
                 : line(state, needs ? Desk.needsLabel : color),
           ),
-          if (age.isNotEmpty) ...[
-            const SizedBox(width: 16),
-            Text(age, style: deskRowSecond(color)),
-          ],
+        ]);
+        return DeskSecondLine(said: said, facts: [
+          if (age.isNotEmpty) Text(age, style: deskRowSecond(color)),
         ]);
       },
     );

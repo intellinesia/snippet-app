@@ -417,18 +417,12 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
           child: AppIcon(artifactType(c).icon, size: 20, color: Desk.listText),
         ),
       ),
-      second: (context, color, _) => Row(children: [
-        Expanded(
-          child: Text(source,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: deskRowSecond(color)),
-        ),
-        if (age.isNotEmpty) ...[
-          const SizedBox(width: 16),
-          Text(age, style: deskRowSecond(color)),
+      second: (context, color, _) => DeskSecondLine(
+        said: DeskSecondStatus(source, style: deskRowSecond(color)),
+        facts: [
+          if (age.isNotEmpty) Text(age, style: deskRowSecond(color)),
         ],
-      ]),
+      ),
     );
   }
 
