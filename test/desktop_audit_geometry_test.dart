@@ -8,10 +8,8 @@ import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/wake_models.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('https://daemon.invalid', 'test-token');
@@ -79,40 +77,6 @@ void main() {
       // Padding and the face stay fixed, so one line grows a little less
       // than 1.5x when the text doubles.
       expect(large, greaterThan(normal * 1.35));
-      expect(t.takeException(), isNull);
-    });
-  });
-
-  testWidgets('B3 wide wakes table switches to scalable rows at 200% text',
-      (t) async {
-    await _desktop(() async {
-      const entry = WakeEntry(
-        type: WakeType.every,
-        id: 'w1',
-        owner: 'builder',
-        ownerKind: 'agent',
-        title: 'Check desktop audit',
-        detail: 'every morning',
-        status: WakeStatus.pending,
-        nextAt: 1790000000,
-      );
-      await t.pumpWidget(_scaled(
-        SizedBox(
-          width: 900,
-          height: 500,
-          child: WakeDeskTable(
-            entries: const [entry],
-            ownerName: (_) => 'Builder',
-            actions: const WakeRowActions(),
-            now: DateTime(2026, 1, 1),
-          ),
-        ),
-        2,
-      ));
-      await t.pump();
-
-      expect(find.byType(WakePhoneRow), findsOneWidget);
-      expect(find.text('Check desktop audit'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   });

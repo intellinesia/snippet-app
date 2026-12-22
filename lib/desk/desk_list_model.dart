@@ -290,6 +290,11 @@ String deskDayLabel(int at, DateTime now) {
   if (days <= 0) return 'Earlier today';
   if (days == 1) return 'Yesterday';
   if (days < 7) return _weekdays[t.weekday - 1];
+  return deskDate(t, now);
+}
+
+/// "31 October", with the year when it is not this one.
+String deskDate(DateTime t, DateTime now) {
   final date = '${t.day} ${_months[t.month - 1]}';
   return t.year == now.year ? date : '$date ${t.year}';
 }

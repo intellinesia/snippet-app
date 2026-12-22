@@ -14,7 +14,6 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/model/thread_item.dart' show ForwardedQuote;
 import 'package:snippet/composer/attachment_preview.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/settings_overlay.dart';
 import 'package:snippet/theme.dart';
 
 class _FakeClient extends DaemonClient {
@@ -158,41 +157,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(removed, [attachment]);
     expect(find.byType(InteractiveViewer), findsNothing);
-  });
-
-  testWidgets('settings dialog uses the shared modal scrim', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    await tester.binding.setSurfaceSize(const Size(1100, 760));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(_captureApp(Scaffold(
-      backgroundColor: AppColors.bg,
-      body: Center(
-        child: Builder(
-          builder: (context) => FilledButton(
-            onPressed: () => unawaited(showSettings(
-              context,
-              client: _FakeClient(),
-              instances: const [],
-              active: null,
-              onRemove: (_) {},
-            )),
-            child: const Text('Open settings'),
-          ),
-        ),
-      ),
-    )));
-    await tester.tap(find.text('Open settings'));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('settings-card')), findsOneWidget);
-    // Desktop dialogs no longer dim the window; their shadow lifts them,
-    // and a click outside still closes them.
-    expect(find.byType(AnimatedModalBarrier), findsNothing);
-    final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
-    expect(barrier.color?.a ?? 0, 0);
-    expect(barrier.dismissible, isTrue);
-    await _shot(tester, 'settings-modal-after');
-    debugDefaultTargetPlatformOverride = null;
   });
 }

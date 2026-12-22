@@ -1796,7 +1796,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             ? _machinesSummary()
             : 'Machines this app connects to, and how sessions behave.',
         SettingsPage.appearance => widget.v5Desktop
-            ? 'Look of the app on this device. Does not change other machines.'
+            ? ''
             : 'Theme palette, UI typeface and code font saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
@@ -1970,7 +1970,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: health == true ? AppColors.ok : AppColors.fg3,
-                    border: Border.all(color: AppColors.bg, width: 2),
+                    border: Border.all(color: AppColors.surface1, width: 2),
                   ),
                 ),
               ),
@@ -2033,20 +2033,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       );
     }
     return Padding(
-      padding: EdgeInsets.only(bottom: Grouped.sectionGap),
+      padding: const EdgeInsets.only(top: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SettingsSectionLabel('Active machine'),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.bg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: inner,
-          ),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14), child: inner),
         ],
       ),
     );
@@ -2543,12 +2536,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           chromeless: widget.chromeless,
           targetId: widget.targetId,
           onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
-        ),
-      SettingsPage.wakes => WakesScreen(
-          key: _wakesKey,
-          client: widget.client,
-          embedded: true,
-          chromeless: widget.chromeless,
         ),
       _ => const SizedBox.shrink(),
     };

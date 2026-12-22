@@ -74,7 +74,9 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
         padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
             color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
-        foregroundDecoration: deskFocusRing(_focus.hasFocus, 10),
+        // Never null: that would rebuild the field and drop what is typed.
+        foregroundDecoration:
+            deskFocusRing(_focus.hasFocus, 10) ?? const BoxDecoration(),
         child: Row(children: [
           AppIcon('search', size: 16, color: Desk.railText),
           const SizedBox(width: 9),
@@ -82,14 +84,13 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
         ]),
       ),
       // With nothing typed, Escape is left to the screen around the list.
-      child: widget.text.isEmpty
-          ? field
-          : CallbackShortcuts(bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                _text.clear();
-                widget.onChanged('');
-              },
-            }, child: field),
+      child: CallbackShortcuts(bindings: {
+        if (widget.text.isNotEmpty)
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            _text.clear();
+            widget.onChanged('');
+          },
+      }, child: field),
     );
   }
 }

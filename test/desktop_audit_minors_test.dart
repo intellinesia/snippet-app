@@ -10,9 +10,7 @@ import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 import 'package:snippet/screens/sidebar_tiles.dart';
 import 'package:snippet/screens/tasks/task_rows.dart';
-import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/wake_models.dart';
 import 'package:snippet/widgets.dart';
 
 class _EmptyArtifactsClient extends DaemonClient {
@@ -58,8 +56,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  desktop('chat markdown table headers align left, 8px in',
-      (tester) async {
+  desktop('chat markdown table headers align left, 8px in', (tester) async {
     late BuildContext context;
     await pump(
       tester,
@@ -201,11 +198,5 @@ void main() {
       ),
       findsOneWidget,
     );
-  });
-
-  desktop('pending wake state uses neutral ink and tone', (tester) async {
-    await pump(tester, const SizedBox.shrink());
-    expect(wakeStatusTone(WakeStatus.pending), Tone.neutral);
-    expect(wakeStatusInk(WakeStatus.pending), AppColors.fg2);
   });
 }

@@ -82,9 +82,11 @@ class DeskSettings extends ChangeNotifier {
   void open(SettingsPage to) {
     // Wakes are a screen of their own.
     if (to == SettingsPage.wakes) return onWakes();
+    final inList = _rows.values.any((n) => n.hasFocus);
     breadcrumb.clear();
     page = _last = to;
     query = '';
+    if (inList) focusPage();
     notifyListeners();
     DeskSeam.instance.closeListOver?.call();
   }
@@ -151,6 +153,8 @@ class DeskSettingsList extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
             model.step(1),
         const SingleActivator(LogicalKeyboardKey.arrowUp): () => model.step(-1),
+        const SingleActivator(LogicalKeyboardKey.home): () => model.step(-99),
+        const SingleActivator(LogicalKeyboardKey.end): () => model.step(99),
       },
       child: ListenableBuilder(
         listenable: model,

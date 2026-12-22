@@ -796,6 +796,7 @@ class ThemeManager extends ChangeNotifier {
 
   ResolvedTheme _resolved = ResolvedTheme.fromPreset(_quiet);
   bool _system = true;
+
   /// True until the user picks a palette: dark or light follows the device.
   /// Phones only: desktop never follows the device.
   bool get followsSystem => kMobile && _system;
@@ -1023,11 +1024,9 @@ class ThemeManager extends ChangeNotifier {
     if (cached != null && !_retiredThemes.contains(cached.id)) {
       light = cached.effectivePreset.bg.computeLuminance() > 0.18;
     } else if (allPresets.any((t) => t.name == name)) {
-      light = allPresets
-              .firstWhere((t) => t.name == name)
-              .bg
-              .computeLuminance() >
-          0.18;
+      light =
+          allPresets.firstWhere((t) => t.name == name).bg.computeLuminance() >
+              0.18;
     } else {
       light = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
           Brightness.light;
@@ -1043,15 +1042,13 @@ class ThemeManager extends ChangeNotifier {
       preset,
       accentName: null,
       uiFont: uiFont,
-      codeFont: allMonoFonts.any((f) => f.family == mono)
-          ? mono!
-          : defaultMonoFont,
+      codeFont:
+          allMonoFonts.any((f) => f.family == mono) ? mono! : defaultMonoFont,
     );
     // Later launches keep a cached theme whole (scale, weights, radii).
     _system = false;
-    _resolved = migrated && saved != null && saved.id == preset.name
-        ? saved
-        : next;
+    _resolved =
+        migrated && saved != null && saved.id == preset.name ? saved : next;
     _activeId = _resolved.id;
     syncMacWindowAppearance();
     notifyListeners();
@@ -1209,15 +1206,10 @@ class AppColors {
   /// Between rows of a tonal card: the page showing through, not an outline.
   static Color get cardGap => kMobile ? currentTheme.border : panelBg;
 
-  /// Behind the desktop Settings dialog: deep enough that the dialog reads
-  /// as the only thing on screen.
   /// Desktop dialogs sit on the page with no dimming; their own shadow
   /// lifts them. Phones keep a scrim under sheets.
   static const Color _noScrim = Color(0x00000000);
 
-  static Color get settingsScrim => !kMobile
-      ? _noScrim
-      : (_light ? const Color(0x4D000000) : const Color(0xA6000000));
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1256,31 +1248,6 @@ class AppColors {
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 
-  /// The Settings dialog's page list: a step darker than its content, so
-  /// the two columns part by tone rather than by a rule.
-  static Color get dialogRail => _light
-      ? Color.lerp(panelBg, const Color(0xFF000000), 0.035)!
-      : Color.lerp(panelBg, const Color(0xFF000000), 0.4)!;
-
-  /// The Settings dialog's edge: a thin, quiet line that is still there, so
-  /// the window keeps a defined edge over the dimmed app.
-  static Color get dialogEdge =>
-      _light ? const Color(0x14000000) : const Color(0x17FFFFFF);
-
-  /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
-  static List<BoxShadow> get dialogShadow => [
-        BoxShadow(
-          color: const Color(0xFF000000).withValues(alpha: _light ? 0.16 : 0.5),
-          blurRadius: 60,
-          offset: const Offset(0, 24),
-        ),
-        BoxShadow(
-          color: const Color(0xFF000000).withValues(alpha: _light ? 0.08 : 0.3),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ];
-
   /// Lift for a desktop sheet or dialog over the scrim; with the light 20
   /// percent scrim the shadow, not the wash, separates the sheet.
   static List<BoxShadow> get sheetShadow => [
@@ -1294,11 +1261,10 @@ class AppColors {
   /// Behind every centred desktop dialog, Settings included.
   static Color get modalScrim => !kMobile
       ? _noScrim
-      : _light &&
-          ThemeManager.instance.resolved.translucency.modalScrim == 0.38
-      ? _deskLightScrim
-      : const Color(0xFF000000).withValues(
-          alpha: ThemeManager.instance.resolved.translucency.modalScrim);
+      : _light && ThemeManager.instance.resolved.translucency.modalScrim == 0.38
+          ? _deskLightScrim
+          : const Color(0xFF000000).withValues(
+              alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
   static bool get _quietDeskOn =>
       !kMobile &&
@@ -1332,8 +1298,7 @@ class AppColors {
   static Color get panelFill => panelBg;
 
   /// The inset desktop panel; phones keep the page background.
-  static Color get panelBg =>
-      kMobile ? currentTheme.bg : currentTheme.surface1;
+  static Color get panelBg => kMobile ? currentTheme.bg : currentTheme.surface1;
   static Color get panelOutline => currentTheme.border;
   static Color get sidebarPanel => currentTheme.surface1;
   static Color get paneBg =>
@@ -1383,8 +1348,8 @@ class AppColors {
   static Color get attentionTint => quietDesk
       ? Desk.needsCard
       : currentTheme.bg.computeLuminance() > 0.18
-      ? const Color(0xFFE8E4D9)
-      : const Color(0xFF342F24);
+          ? const Color(0xFFE8E4D9)
+          : const Color(0xFF342F24);
   static Color get runBg => currentTheme.runBg;
   static Color get danger => currentTheme.danger;
   static Color get dangerBg => currentTheme.dangerBg;
@@ -1748,9 +1713,8 @@ TextStyle sans(double size,
       // Proportional digits have different widths, so a ticking timer or a
       // counter shimmers and reflows as it updates. Inter ships `tnum`,
       // so this is a real substitution.
-      fontFeatures: tabular || !kMobile
-          ? const [FontFeature.tabularFigures()]
-          : null,
+      fontFeatures:
+          tabular || !kMobile ? const [FontFeature.tabularFigures()] : null,
     );
 
 TextStyle display(double size,
@@ -1762,8 +1726,7 @@ TextStyle display(double size,
       height: height ?? 1.15,
       letterSpacing: _tracking(size),
       color: color ?? AppColors.fg1,
-      fontFeatures:
-          kMobile ? null : const [FontFeature.tabularFigures()],
+      fontFeatures: kMobile ? null : const [FontFeature.tabularFigures()],
     );
 
 /// Numbers, ids, commands and other data: the chosen monospace face.
@@ -1861,9 +1824,8 @@ class TS {
       height: s.height.current,
       letterSpacing: s.tracking.current * scale,
       color: color ?? defaultColor,
-      fontFeatures: tabular || !kMobile
-          ? const [FontFeature.tabularFigures()]
-          : null,
+      fontFeatures:
+          tabular || !kMobile ? const [FontFeature.tabularFigures()] : null,
     );
   }
 

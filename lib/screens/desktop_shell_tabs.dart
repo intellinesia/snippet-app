@@ -628,6 +628,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     return purpose == ShellPanelPurpose.sessions ||
         purpose == ShellPanelPurpose.agents ||
         purpose == ShellPanelPurpose.artifacts ||
+        purpose == ShellPanelPurpose.wakes ||
         purpose == ShellPanelPurpose.pullRequests;
   }
 
@@ -743,6 +744,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         r.request?.purpose != ShellPanelPurpose.canvas &&
         r.request?.purpose != ShellPanelPurpose.artifacts &&
         r.request?.purpose != ShellPanelPurpose.sessions &&
+        r.request?.purpose != ShellPanelPurpose.wakes &&
         // Pull requests are a place of their own: a main tab, never a panel.
         r.request?.purpose != ShellPanelPurpose.pullRequests;
     if (inner) {
@@ -1037,8 +1039,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       id: 'wakes',
       client: client,
       title: 'Wakes',
-      builder: (_, close) =>
-          WakesScreen(client: client, embedded: true, tab: true),
+      builder: (_, close) => DesktopWakes(client: client),
     )));
   }
 

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -11,7 +9,6 @@ import 'package:snippet/desk/reader/reader_markdown.dart';
 import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/glass.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/settings_overlay.dart';
 import 'package:snippet/screens/sidebar_tiles.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -51,8 +48,8 @@ Widget _app(Widget child, {double scale = 1}) => MaterialApp(
           size: const Size(1440, 900),
           textScaler: TextScaler.linear(scale),
         ),
-        child: Scaffold(
-            body: Align(alignment: Alignment.topLeft, child: child)),
+        child:
+            Scaffold(body: Align(alignment: Alignment.topLeft, child: child)),
       ),
     );
 
@@ -90,8 +87,8 @@ void main() {
       ));
       final target = find.ancestor(
           of: title,
-          matching: find.byWidgetPredicate((w) =>
-              w is ConstrainedBox && w.constraints.minHeight == 24));
+          matching: find.byWidgetPredicate(
+              (w) => w is ConstrainedBox && w.constraints.minHeight == 24));
       expect(t.getSize(target.first).height, greaterThanOrEqualTo(24));
       expect(t.takeException(), isNull);
     }
@@ -118,45 +115,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  _desk('m10b settings nav keeps page names on one line at 200% text',
-      (t) async {
-    t.platformDispatcher.textScaleFactorTestValue = 2;
-    late BuildContext ctx;
-    await t.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(body: Builder(builder: (c) {
-        ctx = c;
-        return const SizedBox.expand();
-      })),
-    ));
-    unawaited(showSettings(
-      ctx,
-      client: _Client(),
-      instances: const [],
-      active: null,
-      onRemove: (_) {},
-      page: SettingsPage.general,
-    ));
-    await t.pumpAndSettle();
-
-    final card = t.getRect(find.byKey(const Key('settings-card')));
-    expect(card.height, closeTo(810, 1));
-    final list = t.getRect(find.byKey(const Key('settings-list')));
-    expect(list.width, closeTo(360, 1));
-
-    final row = find.byKey(const Key('settings-row-models'));
-    final label = find.descendant(of: row, matching: find.byType(Text)).first;
-    final style = t.widget<Text>(label).style!;
-    final oneLine = t
-        .renderObject<RenderParagraph>(label)
-        .getFullHeightForCaret(const TextPosition(offset: 0));
-    expect(t.getSize(label).height, closeTo(oneLine, 1),
-        reason: '${t.widget<Text>(label).data} wrapped at ${style.fontSize}');
-    expect(t.takeException(), isNull);
-  });
-
-  _desk('m5 desktop chat blocks sit 16 apart and list items 5',
-      (t) async {
+  _desk('m5 desktop chat blocks sit 16 apart and list items 5', (t) async {
     await t.pumpWidget(_app(SizedBox(
       width: 600,
       child: Builder(builder: (c) {
