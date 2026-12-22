@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/theme.dart';
@@ -42,4 +43,27 @@ void main() {
       expect(find.text('Stop'), findsOneWidget);
     });
   }
+
+  // Opened sessions stay mounted behind the current page.
+  testWidgets('Escape and Space never reach a run, shown or hidden',
+      (tester) async {
+    var stops = 0;
+    Widget strip() => LedgerLiveScope(
+        agentId: 'snippet',
+        onStop: () => stops++,
+        child: LedgerStrip(rows: const [], steps: [step]));
+    await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: Column(children: [strip(), Offstage(child: strip())]))));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(stops, 0);
+    expect(find.text('Steps so far'), findsNothing);
+    expect(find.text('Esc'), findsNothing);
+    expect(find.text('Space'), findsNothing);
+    await tester.tap(find.text('Stop'));
+    expect(stops, 1);
+  });
 }
