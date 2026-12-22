@@ -26,6 +26,7 @@ import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
 import '../desk/settings/desk_settings.dart';
 import '../desk/wakes/desktop_wakes.dart';
+import '../desk/terminal/desk_terminals_page.dart';
 import '../device_events.dart';
 import '../mochi.dart' show sessionAgents;
 import '../models.dart';

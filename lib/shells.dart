@@ -5,13 +5,26 @@ import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
+import 'platform.dart';
 import 'term.dart' show ClearScrollTerminal;
 import 'package:xterm/xterm.dart';
 
 /// One daemon-wide shell.
 class GlobalShell {
   GlobalShell(this.id, {required this.title})
-      : terminal = ClearScrollTerminal();
+      : terminal = ClearScrollTerminal() {
+    // OSC 7: the shell says which folder it is in.
+    terminal.onPrivateOSC = (code, args) {
+      if (code != '7') return;
+      final path = Uri.tryParse(args.join(';'))?.path ?? '';
+      if (path.isEmpty) return;
+      try {
+        folder = Uri.decodeComponent(path);
+      } catch (_) {
+        folder = path;
+      }
+    };
+  }
   final String id;
 
   /// Mutable so the user can rename it from its tab.
@@ -21,7 +34,28 @@ class GlobalShell {
   int rows = 24;
   bool alive = false;
   bool live = false;
+
+  /// Ran and exited; `!alive && !ended` is still starting or not attached.
+  bool ended = false;
+
+  /// Empty until the shell reports it.
+  String folder = '';
+
+  /// Last output or input, null when it happened before this window looked.
+  DateTime? activeAt;
+  DateTime? _openedAt;
+
+  /// Opening resizes the pty, and the prompt it redraws is not activity.
+  void _touch() {
+    final now = DateTime.now();
+    final opened = _openedAt;
+    if (opened != null && now.difference(opened).inSeconds < 2) return;
+    activeAt = now;
+  }
 }
+
+/// Desktop names a shell the way the session dock does.
+String _shellTitle(String id) => kMobile ? 'shell $id' : 'Shell $id';
 
 /// Daemon-WIDE interactive shells, independent of any session.
 ///
@@ -47,6 +81,13 @@ class ShellsController extends ChangeNotifier {
   /// throw away `new` during that gap: it is exactly what left a freshly-created
   /// shell as an empty tab after a daemon restart.
   bool _ready = false;
+
+  /// The daemon has said which shells exist.
+  bool get ready => _ready;
+
+  /// The last try to reach the daemon ended without an answer.
+  bool get unreachable => _unreachable;
+  bool _unreachable = false;
   final List<Map<String, dynamic>> _pendingFrames = [];
 
   /// The focused shell id, so a pane strip can show the selection.
@@ -112,6 +153,11 @@ class ShellsController extends ChangeNotifier {
 
   void _scheduleReconnect() {
     if (_closed) return;
+    if (!kMobile && !_unreachable) {
+      _ready = false;
+      _unreachable = true;
+      notifyListeners();
+    }
     _reconnect?.cancel();
     _reconnect = Timer(const Duration(seconds: 2), _connect);
   }
@@ -132,7 +178,9 @@ class ShellsController extends ChangeNotifier {
         // A list is the server's handshake. Retain optimistic `new` ids while
         // applying it: clearing one between the hello and its acknowledgement
         // was the cause of a blank, stuck terminal after daemon restart.
+        final first = !kMobile && !_ready;
         _ready = true;
+        _unreachable = false;
         final queued = List<Map<String, dynamic>>.from(_pendingFrames);
         final pendingNewIds = <String>{
           for (final frame in queued)
@@ -151,8 +199,13 @@ class ShellsController extends ChangeNotifier {
           if (id.isEmpty) continue;
           live.add(id);
           if (byId(id) == null) {
-            _shells.add(GlobalShell(id, title: 'shell $id'));
+            _shells.add(GlobalShell(id, title: _shellTitle(id)));
             changed = true;
+          }
+          if (!kMobile && raw['alive'] is bool) {
+            byId(id)!
+              ..alive = raw['alive'] as bool
+              ..ended = raw['alive'] == false;
           }
         }
         // Drop anything the daemon no longer has.
@@ -164,7 +217,7 @@ class ShellsController extends ChangeNotifier {
         for (final frame in queued) {
           _send(frame);
         }
-        if (changed || queued.isNotEmpty) notifyListeners();
+        if (first || changed || queued.isNotEmpty) notifyListeners();
         return;
 
       case 'out':
@@ -180,12 +233,19 @@ class ShellsController extends ChangeNotifier {
         // whose id we sent): adopt it rather than dropping its output.
         var s = byId(id);
         if (s == null) {
-          s = GlobalShell(id, title: 'shell $id');
+          s = GlobalShell(id, title: _shellTitle(id));
           _shells.add(s);
           _sort();
         }
+        final wasAlive = s.alive;
         s.alive = j['alive'] == true;
+        if (s.alive) {
+          s.ended = false;
+        } else if (wasAlive || s.live) {
+          s.ended = true;
+        }
         if (bytes.isNotEmpty) {
+          s._touch();
           s.terminal.write(utf8.decode(bytes, allowMalformed: true));
           s.live = true;
         }
@@ -244,7 +304,8 @@ class ShellsController extends ChangeNotifier {
   /// notifying synchronously here would race that insertion and duplicate it.
   GlobalShell create({String? title}) {
     final id = _nextId();
-    final s = GlobalShell(id, title: title ?? 'shell $id');
+    final s = GlobalShell(id, title: title ?? _shellTitle(id))
+      ..activeAt = DateTime.now();
     _shells.add(s);
     _sort();
     _focusId = id;
@@ -266,7 +327,9 @@ class ShellsController extends ChangeNotifier {
   void focus(String id) {
     final s = byId(id);
     if (s == null) return;
+    s._openedAt = DateTime.now();
     focusId = id;
+    if (_leaveStopped(s)) return;
     // Re-open so the daemon resizes/attaches this pane if it was never opened.
     _send({
       'wire': 'term',
@@ -276,6 +339,10 @@ class ShellsController extends ChangeNotifier {
       'rows': s.rows,
     });
   }
+
+  /// The daemon starts a new shell on `open`, `resize` or `in` for an exited
+  /// one, so looking at a stopped terminal must send nothing.
+  bool _leaveStopped(GlobalShell s) => !kMobile && s.ended;
 
   void rename(String id, String title) {
     final s = byId(id);
@@ -288,7 +355,8 @@ class ShellsController extends ChangeNotifier {
 
   void write(String id, Uint8List bytes) {
     final s = byId(id);
-    if (s == null) return;
+    if (s == null || _leaveStopped(s)) return;
+    s.activeAt = DateTime.now();
     _send({
       'wire': 'term',
       'op': 'in',
@@ -304,6 +372,7 @@ class ShellsController extends ChangeNotifier {
     if (s == null) return;
     s.cols = cols;
     s.rows = rows;
+    if (_leaveStopped(s)) return;
     _send({
       'wire': 'term',
       'op': 'resize',
