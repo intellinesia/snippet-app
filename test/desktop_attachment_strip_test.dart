@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/composer/attachment_tile.dart';
@@ -7,6 +8,7 @@ import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/desk/desk_press.dart';
+import 'package:snippet/desk_tokens.dart';
 import 'package:snippet/theme.dart';
 import 'support/wake_fakes.dart';
 
@@ -84,6 +86,76 @@ void main() {
         expect(focus.hasFocus, true);
         expect(t.takeException(), isNull);
       } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('a scrolling row keeps the whole focus ring at ${scale}x',
+        (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final strategy = FocusManager.instance.highlightStrategy;
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      try {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(700, 1000);
+        addTearDown(t.view.reset);
+        final root = GlobalKey();
+        await t.pumpWidget(RepaintBoundary(
+            key: root,
+            child: MaterialApp(
+                theme: buildAppTheme(),
+                home: MediaQuery(
+                    data: MediaQueryData(
+                        size: const Size(700, 1000),
+                        textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                        body: Padding(
+                            padding: const EdgeInsets.all(40),
+                            child: ComposerAttachmentBar(tiles: [
+                              for (var i = 0; i < 8; i++)
+                                ComposerAttachmentTile(
+                                    name: '$i.zip',
+                                    isAudio: false,
+                                    isImage: false,
+                                    uploading: false,
+                                    onOpen: () {},
+                                    onRemove: () {})
+                            ])))))));
+        await t.pumpAndSettle();
+        for (final name in ['0.zip', '7.zip']) {
+          final press = find.byWidgetPredicate(
+              (w) => w is DeskPress && (w.label ?? '').startsWith('$name,'));
+          t.widget<DeskPress>(press).focusNode!.requestFocus();
+          await t.pump();
+          await Scrollable.ensureVisible(t.element(press), alignment: .5);
+          await t.pumpAndSettle();
+          final box = t.getRect(press);
+          final pixels = (await t.runAsync(() async {
+            final boundary = root.currentContext!.findRenderObject()
+                as RenderRepaintBoundary;
+            final image = await boundary.toImage();
+            final data = await image.toByteData();
+            image.dispose();
+            return data!;
+          }))!;
+          Color at(Offset o) {
+            final i = (o.dy.floor() * 700 + o.dx.floor()) * 4;
+            return Color.fromARGB(255, pixels.getUint8(i),
+                pixels.getUint8(i + 1), pixels.getUint8(i + 2));
+          }
+
+          for (final side in [
+            Offset(box.left - 3, box.center.dy),
+            Offset(box.right + 2, box.center.dy),
+            Offset(box.center.dx, box.top - 3),
+          ]) {
+            expect(at(side), Desk.focusRing, reason: '$name at $side');
+          }
+        }
+      } finally {
+        FocusManager.instance.highlightStrategy = strategy;
         debugDefaultTargetPlatformOverride = null;
       }
     });

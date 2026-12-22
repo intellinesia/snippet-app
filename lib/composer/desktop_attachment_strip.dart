@@ -12,6 +12,15 @@ class AttachmentField extends InheritedWidget {
 final _targets = Expando<_DesktopTileState>();
 void focusFailedAttachment(Object file) => _targets[file]?.reveal(retry: true);
 
+/// Clips the scrolling row just past the 4px a focus ring reaches outside it.
+class _RingClip extends CustomClipper<Rect> {
+  const _RingClip();
+  @override
+  Rect getClip(Size size) => (Offset.zero & size).inflate(4);
+  @override
+  bool shouldReclip(_RingClip old) => false;
+}
+
 class _AttachmentStrip extends StatefulWidget {
   const _AttachmentStrip({required this.tiles});
   final List<Widget> tiles;
@@ -148,29 +157,32 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
         child: FocusTraversalGroup(
             policy: WidgetOrderTraversalPolicy(),
             child: Stack(clipBehavior: Clip.none, children: [
-              ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context)
-                      .copyWith(scrollbars: false),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    controller: scroll,
-                    primary: false,
-                    clipBehavior: Clip.hardEdge,
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final (i, t) in widget.tiles.indexed) ...[
-                            if (i > 0) SizedBox(width: 12 * scale),
-                            if (t is ComposerAttachmentTile)
-                              SizedBox(
-                                  key: ObjectKey(t.attachmentId ?? t.key ?? t),
-                                  width: width(t),
-                                  child: t)
-                            else
-                              t,
-                          ]
-                        ]),
-                  )),
+              ClipRect(
+                  clipper: const _RingClip(),
+                  child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context)
+                          .copyWith(scrollbars: false),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        controller: scroll,
+                        primary: false,
+                        clipBehavior: Clip.none,
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final (i, t) in widget.tiles.indexed) ...[
+                                if (i > 0) SizedBox(width: 12 * scale),
+                                if (t is ComposerAttachmentTile)
+                                  SizedBox(
+                                      key: ObjectKey(
+                                          t.attachmentId ?? t.key ?? t),
+                                      width: width(t),
+                                      child: t)
+                                else
+                                  t,
+                              ]
+                            ]),
+                      ))),
               if (left) edge(false),
               if (right) edge(true),
             ])));
