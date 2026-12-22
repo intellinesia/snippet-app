@@ -1101,7 +1101,8 @@ class _DesktopShellState extends State<DesktopShell>
             {String shortcut = '',
             List<String> keywords = const [],
             PaletteKind kind = PaletteKind.command,
-            String subtitle = ''}) =>
+            String subtitle = '',
+            bool risky = false}) =>
         PaletteItem(
             id: '${kind.name}:$id',
             kind: kind,
@@ -1110,14 +1111,19 @@ class _DesktopShellState extends State<DesktopShell>
             subtitle: subtitle,
             shortcut: shortcut,
             keywords: keywords,
+            risky: risky,
             run: run);
 
     PaletteItem act(String id, String icon, String title,
             {String? extra,
             String shortcut = '',
-            List<String> keywords = const []}) =>
+            List<String> keywords = const [],
+            bool risky = false}) =>
         cmd(id, icon, title, () => _dispatchSessionAction(id, extra),
-            kind: PaletteKind.session, shortcut: shortcut, keywords: keywords);
+            kind: PaletteKind.session,
+            shortcut: shortcut,
+            keywords: keywords,
+            risky: risky);
 
     final manual = state?.approvalMode == 'manual';
     final github = tab != null && (_githubReady[tab.key] ?? false);
@@ -1130,10 +1136,10 @@ class _DesktopShellState extends State<DesktopShell>
       if (inSession && running)
         cmd('stop', 'stop', 'Stop the run',
             () => _macSessionControls[tab.key]?.stop(),
-            kind: PaletteKind.session, shortcut: '⌘ .'),
+            kind: PaletteKind.session, shortcut: '⌘ .', risky: true),
       if (inSession && !mc) ...[
         act('compact', 'wrap', 'Compact history',
-            keywords: const ['summarise', 'context']),
+            keywords: const ['summarise', 'context'], risky: true),
         if (github)
           act('pull_requests', 'git-branch', 'Pull requests',
               keywords: const ['pr', 'github', 'review', 'merge']),
@@ -1141,9 +1147,11 @@ class _DesktopShellState extends State<DesktopShell>
             keywords: const ['deliverables', 'shared']),
         manual
             ? act('approval', 'check-circle', 'Approval: Yolo',
-                extra: 'auto', keywords: const ['yolo', 'auto', 'mode'])
+                extra: 'auto',
+                keywords: const ['yolo', 'auto', 'mode'],
+                risky: true)
             : act('approval', 'shield', 'Approval: ask before changes',
-                extra: 'ask', keywords: const ['manual', 'mode']),
+                extra: 'ask', keywords: const ['manual', 'mode'], risky: true),
         act('file_changes', 'file-diff', 'File changes',
             shortcut: '⌘ ⇧ G',
             keywords: const ['diff', 'git', 'modified', 'commit', 'stage']),
@@ -1161,7 +1169,7 @@ class _DesktopShellState extends State<DesktopShell>
           'autonomous',
           'wake'
         ]),
-        act('compact', 'wrap', 'Compact history'),
+        act('compact', 'wrap', 'Compact history', risky: true),
         act('memory', 'brain', 'Lead memory'),
       ],
       // This chat: the agent's own pages, as Capy's "This thread" does.
