@@ -7,6 +7,7 @@ import '../desktop_layout.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
@@ -129,24 +130,30 @@ class _UsageMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = percent.clamp(0, 100).toDouble();
     final fill = _meterFill(p);
+    final style = sans(kMobile ? 13 : 12, color: AppColors.fg3);
+    final name = Text(label, style: style);
+    final used = Text('${p.round()}%',
+        textAlign: TextAlign.right,
+        style: style
+            .copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+    final bar = ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(
+            value: p / 100,
+            minHeight: kMobile ? 6 : 4,
+            backgroundColor: AppColors.surface3,
+            color: fill));
+    if (largeDesktopText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: name), const SizedBox(width: 8), used]),
+        const SizedBox(height: 4),
+        bar,
+      ]);
+    }
     return Row(children: [
-      SizedBox(
-          width: 56,
-          child: Text(label, style: sans(kMobile ? 13 : 12, color: AppColors.fg3))),
-      Expanded(
-          child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                  value: p / 100,
-                  minHeight: kMobile ? 6 : 4,
-                  backgroundColor: AppColors.surface3,
-                  color: fill))),
-      SizedBox(
-          width: 48,
-          child: Text('${p.round()}%',
-              textAlign: TextAlign.right,
-              style: sans(kMobile ? 13 : 12, color: AppColors.fg3).copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()]))),
+      SizedBox(width: 56, child: name),
+      Expanded(child: bar),
+      SizedBox(width: 48, child: used),
     ]);
   }
 }

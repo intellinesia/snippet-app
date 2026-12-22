@@ -61,7 +61,7 @@ class DeskNavLayout extends StatelessWidget {
                   color: shape.docked
                       ? Colors.transparent
                       : AppColors.windowChrome,
-                  child: list),
+                  child: _inOrder(2, list)),
             ),
           ),
         ),
@@ -76,10 +76,20 @@ class DeskNavLayout extends StatelessWidget {
             decoration: BoxDecoration(
                 color: Desk.stripFill,
                 border: Border(right: BorderSide(color: Desk.stripEdge))),
-            child: rail),
+            child: _inOrder(1, rail)),
       ),
     ]);
   }
+
+  /// The whole strip comes before the list; by position alone they interleave.
+  static Widget _inOrder(double at, Widget column) => FocusTraversalOrder(
+        order: NumericFocusOrder(at),
+        child: Semantics(
+          sortKey: OrdinalSortKey(at),
+          container: true,
+          child: FocusTraversalGroup(child: column),
+        ),
+      );
 }
 
 /// The desktop window: rail and list on the ground, the reader raised beside
@@ -231,6 +241,7 @@ class _DeskFrameState extends State<DeskFrame>
                                 ? Desk.readerShadow
                                 : const []),
                         child: FocusTraversalGroup(
+                          policy: OrderedTraversalPolicy(),
                           child: widget.nav(
                               context,
                               DeskShape(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
@@ -52,8 +54,6 @@ String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       deskItemAge(i),
     ].where((s) => s.isNotEmpty).join(', ');
 
-bool _largeText(BuildContext context) => desktopTextScale(context) > 1.3;
-
 /// A row's second line: what it says, then [facts] at the end. Large text gives
 /// the facts a line of their own.
 class DeskSecondLine extends StatelessWidget {
@@ -64,7 +64,7 @@ class DeskSecondLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (facts.isEmpty) return said;
-    if (_largeText(context)) {
+    if (largeDesktopText(context)) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         said,
         Wrap(
@@ -91,7 +91,7 @@ class DeskSecondStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final large = _largeText(context);
+    final large = largeDesktopText(context);
     return Text(text,
         maxLines: large ? null : 1,
         softWrap: large,
@@ -161,18 +161,33 @@ class DeskRaised extends StatelessWidget {
       );
 }
 
-Widget _face(DeskItem item) => SizedBox(
-      width: 24,
-      child: Center(
-        child: DeskFaces(
-          ids: item.faces,
-          size: 24,
-          group: item.group != null,
-          groupFace: 14,
-          groupSize: const Size(24, 23),
-        ),
+/// A row's face: 24, or as tall as the title's line once that is taller.
+double deskRowFace(BuildContext context) =>
+    math.max(24, scaledChrome(context, 20));
+
+/// Beside large text a face sits level with the title, not the whole row.
+Widget _levelWithTitle(BuildContext context, Widget face) =>
+    largeDesktopText(context)
+        ? SizedBox(
+            height: scaledChrome(context, 20),
+            child: Center(widthFactor: 1, child: face))
+        : face;
+
+Widget _face(BuildContext context, DeskItem item) {
+  final size = deskRowFace(context);
+  return SizedBox(
+    width: size,
+    child: Center(
+      child: DeskFaces(
+        ids: item.faces,
+        size: size,
+        group: item.group != null,
+        groupFace: size * 14 / 24,
+        groupSize: Size(size, size * 23 / 24),
       ),
-    );
+    ),
+  );
+}
 
 /// A session, chat or group: two lines, with Reply, Open and Pin under the
 /// pointer.
@@ -331,12 +346,17 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                       10, 7, lit ? 16 + 34.0 * buttons.length : 10, 7),
-                  child: Row(children: [
+                  child: Row(
+                      crossAxisAlignment: largeDesktopText(context)
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.center,
+                      children: [
                     if (picking) ...[
-                      _Check(widget.checked!),
+                      _levelWithTitle(context, _Check(widget.checked!)),
                       const SizedBox(width: 10),
                     ],
-                    widget.face ?? _face(item),
+                    _levelWithTitle(
+                        context, widget.face ?? _face(context, item)),
                     const SizedBox(width: 11),
                     Expanded(
                         child: Padding(
@@ -586,7 +606,9 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IgnorePointer(
             child: Padding(
-                padding: const EdgeInsets.only(top: 7), child: _face(item)),
+                padding:
+                    EdgeInsets.only(top: largeDesktopText(context) ? 0 : 7),
+                child: _levelWithTitle(context, _face(context, item))),
           ),
           const SizedBox(width: 11),
           Expanded(
