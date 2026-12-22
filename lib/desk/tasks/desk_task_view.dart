@@ -25,7 +25,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   Widget _deskPage(TaskItem? t) => ReaderBox.wrap(LayoutBuilder(
         builder: (context, box) => Column(children: [
-          _deskHeader(t, narrow: box.maxWidth < 480),
+          _deskHeader(t,
+              narrow: box.maxWidth < 480 * desktopTextScale(context)),
           Expanded(
             child: t != null
                 ? _kit.dropTarget(_deskBody(t))

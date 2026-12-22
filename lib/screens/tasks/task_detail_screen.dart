@@ -31,6 +31,7 @@ import '../../swr.dart';
 import '../../coordination/coordination_thread_state.dart';
 import '../../models.dart';
 import '../../platform.dart';
+import '../../text_size.dart' show desktopTextScale;
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../mochi.dart';
