@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../app_activity.dart';
 import '../../desk_tokens.dart';
+import '../../keyboard_moves.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../desk_rail.dart' show deskFocusRing;
 import '../desk_seam.dart';
 import 'reader_markdown.dart' show readerStrong;
 
@@ -245,9 +247,9 @@ class ReaderPressable extends StatefulWidget {
   State<ReaderPressable> createState() => _ReaderPressableState();
 }
 
-class _ReaderPressableState extends State<ReaderPressable> {
+class _ReaderPressableState extends State<ReaderPressable>
+    with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +260,7 @@ class _ReaderPressableState extends State<ReaderPressable> {
       enabled: on,
       mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
       onShowHoverHighlight: (v) => setState(() => _hover = v),
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
+      onFocusChange: focusChanged,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
           widget.onTap?.call();
@@ -275,11 +277,9 @@ class _ReaderPressableState extends State<ReaderPressable> {
           decoration: BoxDecoration(
               color: on && _hover ? widget.hoverFill ?? base : base,
               borderRadius: shape),
-          foregroundDecoration: _focus
-              ? BoxDecoration(
-                  borderRadius: shape,
-                  border: Border.all(color: Desk.focusRing, width: 2))
-              : null,
+          foregroundDecoration: deskFocusRing(keyFocus, widget.radius,
+              // Too faint on the bright main fill.
+              outside: on && widget.fill == AppColors.accent),
           child: widget.child,
         ),
       ),

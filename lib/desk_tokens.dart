@@ -43,7 +43,7 @@ abstract final class Desk {
   /// Text on any selected fill.
   static Color get onSelected => _c(0xFFFEFEFE, 0xFF171718);
   static Color get hoverFill => _c(0xFF232325, 0xFFE2E2E4);
-  static Color get focusRing => _c(0xFFD8D9DD, 0xFF1D1D21);
+  static Color get focusRing => _c(0xFF9A9BA0, 0xFF707076);
   static Color get badgeIcon => _c(0xFFE1E2E4, 0xFF1D1D21);
   static Color get searchFill => _c(0xFF222324, 0xFFDFE0E1);
   static Color get sectionLine => _c(0xFF313234, 0xFFD7D8DA);

@@ -901,7 +901,9 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       _settings = next;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _settings == next) next.focusPage();
+      if (!mounted || _settings != next) return;
+      movingByKeyboard.value = false;
+      next.focusPage();
     });
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../diff_counts.dart';
+import '../keyboard_moves.dart';
 import '../settled_sessions.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -252,9 +253,8 @@ class DeskListRow extends StatefulWidget {
   State<DeskListRow> createState() => _DeskListRowState();
 }
 
-class _DeskListRowState extends State<DeskListRow> {
+class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +274,7 @@ class _DeskListRowState extends State<DeskListRow> {
                 : DeskRowButton('pin-off', 'Unpin', pin),
         ];
     final lit =
-        (_hover || _focus) && !picking && !renaming && buttons.isNotEmpty;
+        (_hover || keyFocus) && !picking && !renaming && buttons.isNotEmpty;
     final strong = selected ||
         (widget.strong ?? (item.unread || item.working || item.ask != null));
     final ink = selected
@@ -307,9 +307,7 @@ class _DeskListRowState extends State<DeskListRow> {
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onFocusChange: (v) => setState(() => _focus = v &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional),
+        onFocusChange: focusChanged,
         child: Stack(children: [
           if (!renaming)
             Positioned.fill(
@@ -675,7 +673,8 @@ class DeskCardButton extends StatelessWidget {
                         ? Desk.amber
                         : Desk.denyFill,
                 borderRadius: BorderRadius.circular(9)),
-            foregroundDecoration: deskFocusRing(state.focus, 9),
+            foregroundDecoration:
+                deskFocusRing(state.focus, 9, outside: primary),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,

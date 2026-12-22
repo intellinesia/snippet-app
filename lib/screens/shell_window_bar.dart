@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../chat/agent_cluster.dart';
+import '../keyboard_moves.dart';
 import '../mochi.dart';
 
 import '../platform.dart';
@@ -84,9 +85,9 @@ class TopWorkspaceTabChip extends StatefulWidget {
   State<TopWorkspaceTabChip> createState() => _TopWorkspaceTabChipState();
 }
 
-class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
+class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
+    with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   String get _label {
     final t = widget.tab;
@@ -169,7 +170,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
         : _label;
 
     final chip = FocusableActionDetector(
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
+      onFocusChange: focusChanged,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
           widget.onTap();
@@ -197,13 +198,13 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                 decoration: BoxDecoration(
                   color: active
                       ? PaneRow.tabPlate
-                      : (_hover || _focus)
+                      : (_hover || keyFocus)
                           ? AppColors.hoverPlate
                           : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                   // The active tab is a plate alone, with no outline; a ring
                   // shows only for keyboard focus.
-                  border: _focus
+                  border: keyFocus
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),
