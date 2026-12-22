@@ -136,6 +136,7 @@ String artifactIcon(String kind) => switch (kind) {
       'pdf' => 'pdf',
       'code' => 'file-code',
       'collection' => 'layers',
+      'canvas' when !kMobile => 'grid',
       _ => 'file',
     };
 

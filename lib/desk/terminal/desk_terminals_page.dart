@@ -407,8 +407,7 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
 
   Widget _rows(bool none) {
     final sections = _sections;
-    // With no terminal at all the reader says so.
-    if (none) return const SizedBox();
+    if (none) return _empty() ?? const SizedBox();
     if (sections.isEmpty) {
       return _query.trim().isNotEmpty
           ? const _Said('Nothing matches', 'Try a name or a folder.')
@@ -558,20 +557,29 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     );
   }
 
-  Widget _nothing() {
+  /// Why there are no terminals to show, or null while that is not known.
+  Widget? _empty({double top = 212}) {
     final shells = widget.shells;
     if (shells.unreachable) {
       return _Said("Couldn't reach this machine",
           'Check that it is on and connected.',
-          top: 24, action: _Button('Retry', onTap: shells.retry));
+          top: top, action: _Button('Retry', onTap: shells.retry));
     }
-    if (!shells.ready) return const Center(child: DelayedSpinner(size: 18));
-    if (_terms.isNotEmpty) {
-      return const _Said('No terminal selected', 'Pick one from the list.',
-          top: 24);
-    }
+    if (!shells.ready) return null;
     return _Said('No terminals open', 'They keep running until you close them.',
-        top: 24, action: _Button('New terminal', onTap: _create));
+        top: top, action: _Button('New terminal', onTap: _create));
+  }
+
+  Widget _nothing() {
+    if (_terms.isNotEmpty) {
+      return const Center(
+          child: _Said('No terminal selected', 'Pick one from the list.',
+              top: 24));
+    }
+    return switch (_empty(top: 24)) {
+      final said? => DeskUnlisted(child: Center(child: said)),
+      null => const Center(child: DelayedSpinner(size: 18)),
+    };
   }
 }
 
@@ -610,7 +618,8 @@ class _Said extends StatelessWidget {
   final double top;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
         heightFactor: 1,
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(26, top, 20, 24),

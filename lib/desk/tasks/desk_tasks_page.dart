@@ -665,6 +665,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             label: 'Clear', selected: false, onTap: () => _set(_checked.clear)),
       ]);
 
+  Widget _none() => _feed.tasks.isEmpty
+      ? _note('No tasks yet', 'File a task and Lead routes it to a session.')
+      : _note('No tasks match', 'Try another search or filter.');
+
   Widget _rows() {
     if (_feed.error != null) {
       return _note("Couldn't load tasks", 'Check the connection and try again.',
@@ -675,12 +679,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           alignment: Alignment.topCenter, child: ListSkeleton(rows: 8));
     }
     final groups = _groups;
-    if (groups.isEmpty) {
-      return _feed.tasks.isEmpty
-          ? _note(
-              'No tasks yet', 'File a task and Lead routes it to a session.')
-          : _note('No tasks match', 'Try another search or filter.');
-    }
+    if (groups.isEmpty) return _none();
     final children = <Widget>[];
     for (final (:section, :tasks) in groups) {
       final folded = section.folds &&
@@ -815,7 +814,11 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     if (_creating) return _newTask();
     final id = _selected;
     if (id == null) {
-      return const Column(children: [ReaderHeader(title: 'Tasks')]);
+      return Column(children: [
+        const ReaderHeader(title: 'Tasks'),
+        if (_feed.error != null || (!_feed.loading && _groups.isEmpty))
+          Expanded(child: DeskUnlisted(child: _rows())),
+      ]);
     }
     final list = _ordered;
     final at = list.indexWhere((t) => t.id == id);

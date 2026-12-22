@@ -231,6 +231,9 @@ void main() {
       );
 
   desktop('opening with none starts none, and New starts one', (t) async {
+    DeskSeam.instance.stage.value =
+        (reader: Rect.zero, listShown: true, toolOpen: true);
+    addTearDown(() => DeskSeam.instance.stage.value = null);
     await open(t);
     expect(find.text('No terminals open'), findsOneWidget);
     expect(at('/shells').sent, isEmpty);
