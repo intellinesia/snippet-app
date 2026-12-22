@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../desk/desk_faces.dart' show DeskArc;
+import '../desk/panels/panel_parts.dart';
+import '../desk/reader/reader_markdown.dart' show readerStrong;
+import '../desk_tokens.dart';
 import '../models.dart';
-import '../settings_form.dart';
 import '../tool_activity.dart';
 import 'file_changes.dart' show sessionChangeSteps;
 import 'desk_memory.dart' show DeskMemoryView;
@@ -12,18 +14,10 @@ import 'file_tree_sidebar_panel.dart' show FileTreeSidebarPanel;
 import 'git_diff_sidebar_panel.dart' show GitDiffSidebarPanel;
 import 'lanes.dart' show openLaneView;
 import '../mochi.dart' show AgentMochi;
-import '../platform.dart';
 import '../theme.dart';
-import '../wake_models.dart';
 import '../widgets.dart';
-import '../panel.dart' show presentScreen, PanelStyle;
-import '../shell_panel.dart' show ShellPanelPurpose;
-import '../chat/mc_panel_sections.dart' show mcNeeds, McNeedsYou;
-import 'agent_records.dart' show AgentInboxView, AgentBoardView;
-import '../tap_detector.dart';
-import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry, PanePill;
+import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry;
 import 'agent_wake_panel.dart' show AgentWakePanel;
-import '../clock.dart';
 
 part 'session_rail_pages.dart';
 
@@ -44,12 +38,10 @@ const double kSessionRailMinOuter = 300;
 const double kSessionRailMinColumn = kSessionRailMinChat + kSessionRailMinOuter;
 
 const String kSessionRailFractionPref = 'session_rail_fraction';
-const double kSessionRailDefaultFraction = 0.4;
 
-/// The docked panel's share of the session column, so the chat and panel
-/// both scale when the sidebar or window resizes.
-final ValueNotifier<double> sessionRailFraction =
-    ValueNotifier<double>(kSessionRailDefaultFraction);
+/// The docked panel's share of the session column once the user has dragged
+/// it; until then the panel is [kSessionRailWidth] wide.
+final ValueNotifier<double?> sessionRailFraction = ValueNotifier<double?>(null);
 
 /// Docked panel width (gutters included) for a session column; the panel
 /// and the strip above both use this so their dividers meet.
@@ -62,7 +54,12 @@ final Listenable sessionRailGeometry =
 
 double sessionRailOuterWidth(double column) {
   final max = column - kSessionRailMinChat;
-  final w = sessionRailWide.value ? max : column * sessionRailFraction.value;
+  final fraction = sessionRailFraction.value;
+  final w = sessionRailWide.value
+      ? max
+      : fraction == null
+          ? kSessionRailWidth
+          : column * fraction;
   return (max < kSessionRailMinOuter
           ? kSessionRailMinOuter
           : w.clamp(kSessionRailMinOuter, max))
@@ -71,7 +68,12 @@ double sessionRailOuterWidth(double column) {
 
 Future<void> saveSessionRailFraction() async {
   final p = await SharedPreferences.getInstance();
-  await p.setDouble(kSessionRailFractionPref, sessionRailFraction.value);
+  final fraction = sessionRailFraction.value;
+  if (fraction == null) {
+    await p.remove(kSessionRailFractionPref);
+  } else {
+    await p.setDouble(kSessionRailFractionPref, fraction);
+  }
 }
 
 // Closed by default; the chat header (XO-03) opens it.
@@ -92,8 +94,7 @@ Future<void> loadSessionRailPref() async {
   // Every launch starts closed; opening the rail is an explicit, bounded
   // on-demand action rather than restored persistent chrome.
   sessionRailCollapsed.value = true;
-  sessionRailFraction.value =
-      p.getDouble(kSessionRailFractionPref) ?? kSessionRailDefaultFraction;
+  sessionRailFraction.value = p.getDouble(kSessionRailFractionPref);
 }
 
 Future<void> setSessionRailCollapsed(bool v) async {
@@ -102,7 +103,7 @@ Future<void> setSessionRailCollapsed(bool v) async {
   await p.setBool(kSessionRailCollapsedPref, v);
 }
 
-/// The session panel: what the session is doing, with its actions at the top.
+/// The desktop session panel: what the session is doing and its pages.
 /// Reads live state the session already holds and fetches the few counts it
 /// does not.
 class SessionRail extends StatefulWidget {
@@ -226,52 +227,6 @@ class SessionRail extends StatefulWidget {
   State<SessionRail> createState() => _SessionRailState();
 }
 
-/// "Delete session" that asks in place: the row turns into the question.
-class _DeleteInPlace extends StatefulWidget {
-  const _DeleteInPlace({required this.onDelete});
-  final VoidCallback onDelete;
-
-  @override
-  State<_DeleteInPlace> createState() => _DeleteInPlaceState();
-}
-
-class _DeleteInPlaceState extends State<_DeleteInPlace> {
-  bool _asking = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizeEase(
-      child: !_asking
-          ? _RailRow(
-              icon: 'trash',
-              label: 'Delete session',
-              danger: true,
-              onTap: () => setState(() => _asking = true))
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 2, 4),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Delete this session?',
-                    style: sans(13, weight: W.title, color: AppColors.fg1)),
-                const SizedBox(height: 2),
-                Text('Removes the conversation. Files on disk stay.',
-                    style: sans(11.5, color: AppColors.fg3)),
-                const SizedBox(height: 10),
-                Row(children: [
-                  const Spacer(),
-                  Btn('Cancel',
-                      small: true,
-                      variant: BtnVariant.surface,
-                      onTap: () => setState(() => _asking = false)),
-                  const SizedBox(width: 6),
-                  Btn('Delete',
-                      small: true, variant: BtnVariant.danger, onTap: widget.onDelete),
-                ]),
-              ]),
-            ),
-    );
-  }
-}
-
 class _SessionRailState extends State<SessionRail> {
   bool _resizing = false;
 
@@ -298,7 +253,9 @@ class _SessionRailState extends State<SessionRail> {
           if (l.startsWith('+') && !l.startsWith('+++')) a++;
           if (l.startsWith('-') && !l.startsWith('---')) r++;
         }
-        if (!mounted || widget.sessionId != sessionId || !identical(_git, git)) {
+        if (!mounted ||
+            widget.sessionId != sessionId ||
+            !identical(_git, git)) {
           return;
         }
         setState(() => _lineCounts[key] = (a, r));
@@ -306,21 +263,12 @@ class _SessionRailState extends State<SessionRail> {
     }
   }
 
-  WakeSchedule? _wake;
-  bool _wakeKnown = false;
-  bool? _autonomous;
   List<TaskItem> _tasks = const [];
-  // Lead only: every open task and session, for "Needs you".
-  List<TaskItem> _allTasks = const [];
-  List<SessionInfo> _sessions = const [];
   List<ArtifactInfo> _artifacts = const [];
   int _gen = 0;
   int _liveGen = 0;
   bool _loading = true;
   bool _loadFailed = false;
-
-  /// Height the docked panel was handed, so a quiet Overview can centre in it.
-  double _bodyH = 0;
 
   /// Desktop drill-in page (lanes, jobs, checkpoints, wakes, usage); null is the root.
   String? _page;
@@ -329,31 +277,14 @@ class _SessionRailState extends State<SessionRail> {
   final List<String> _openTabs = [];
   int _laneFilter = 0;
   List<Map<String, dynamic>> _procs = const [];
-  List<WakeSchedule> _wakes = const [];
-  final _wakeBrief = TextEditingController();
-  final _wakeSched = TextEditingController();
-  bool _wakeSaving = false;
-  String? _wakeError;
 
   void _set(VoidCallback f) {
     if (mounted) setState(f);
   }
 
-  /// The strip action whose section is open under the strip, if any.
-  String? _openAction;
-
   /// Checkpoint whose Rewind was tapped once and now asks to confirm.
   String? _armedRewind;
 
-  void _closeAction() => setState(() {
-        _openAction = null;
-        _armedRewind = null;
-      });
-
-  void _toggleAction(String key) => setState(() {
-        _openAction = _openAction == key ? null : key;
-        _armedRewind = null;
-      });
   @override
   void initState() {
     super.initState();
@@ -366,14 +297,12 @@ class _SessionRailState extends State<SessionRail> {
   @override
   void dispose() {
     sessionRailPageRequest.removeListener(_onPageRequest);
-    _wakeBrief.dispose();
-    _wakeSched.dispose();
     super.dispose();
   }
 
   void _onPageRequest() {
     final p = sessionRailPageRequest.value;
-    if (p == null || kMobile || widget.isLead) return;
+    if (p == null) return;
     sessionRailPageRequest.value = null;
     _go(p == 'overview' ? null : p);
   }
@@ -384,15 +313,8 @@ class _SessionRailState extends State<SessionRail> {
     if (old.sessionId != widget.sessionId) {
       _lineCounts.clear();
       _git = null;
-      _wake = null;
-      _wakeKnown = false;
       _procs = const [];
-      _wakes = const [];
       _artifacts = const [];
-      _wakeBrief.clear();
-      _wakeSched.clear();
-      _wakeError = null;
-      _wakeSaving = false;
       _load();
     } else if (old.state?.status != widget.state?.status) {
       // A turn changes only the worktree and processes; the rest is per session.
@@ -409,7 +331,6 @@ class _SessionRailState extends State<SessionRail> {
   }
 
   Future<void> _loadLive() async {
-    if (widget.isLead) return;
     final gen = ++_liveGen;
     final c = widget.client;
     final id = widget.sessionId;
@@ -437,46 +358,26 @@ class _SessionRailState extends State<SessionRail> {
     }
     final c = widget.client;
     final id = widget.sessionId;
-    final mc = widget.isLead;
     final r = await Future.wait<Object?>([
-      mc ? Future.value(null) : _try(c.gitStatus(id)),
-      _try(c.wake(id)),
+      _try(c.gitStatus(id)),
       _try(c.tasks(status: 'in_progress')),
-      _try(c.leadAutonomy()),
-      mc ? Future.value(null) : _try(c.bgList(id)),
-      mc ? Future.value(null) : _try(c.wakes()),
-      mc ? _try(c.tasks(limit: 300)) : Future.value(null),
-      mc ? _try(c.sessions()) : Future.value(null),
-      mc ? Future.value(null) : _try(c.artifacts(id)),
+      _try(c.bgList(id)),
+      _try(c.artifacts(id)),
     ]);
     if (!mounted || gen != _gen) return;
-    final auto = r[3] as Map<String, dynamic>?;
-    final allNull = !mc && r[0] == null && r[2] == null && r[4] == null;
     setState(() {
       _loading = false;
-      _loadFailed = allNull && widget.state == null;
+      _loadFailed =
+          widget.state == null && r[0] == null && r[1] == null && r[2] == null;
       final nextGit = r[0] as GitStatus?;
       if (nextGit != null && !identical(nextGit, _git)) _lineCounts.clear();
       _git = nextGit;
       _countLines();
-      _wakeKnown = true;
-      _wake = r[1] as WakeSchedule?;
-      _tasks = r[2] as List<TaskItem>? ?? const [];
-      _allTasks = r[6] as List<TaskItem>? ?? _allTasks;
-      _sessions = r[7] as List<SessionInfo>? ?? _sessions;
-      _artifacts = r[8] as List<ArtifactInfo>? ?? _artifacts;
-      _autonomous = auto == null ? null : auto['on'] == true;
-      _procs = r[4] as List<Map<String, dynamic>>? ?? _procs;
-      final wl = r[5] as WakeList?;
-      if (wl != null) {
-        _wakes = [
-          for (final w in wl.wakes)
-            if (w.owner == id) w
-        ];
-      }
+      _tasks = r[1] as List<TaskItem>? ?? const [];
+      _procs = r[2] as List<Map<String, dynamic>>? ?? _procs;
+      _artifacts = r[3] as List<ArtifactInfo>? ?? _artifacts;
     });
   }
-
 
   Future<void> _stopLane(String lane) async {
     try {
@@ -486,71 +387,27 @@ class _SessionRailState extends State<SessionRail> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.floating) return _card(640);
+    if (widget.floating) return _floatingCard();
     return ListenableBuilder(
       listenable: Listenable.merge([sessionRailCollapsed, sessionRailGeometry]),
       builder: (_, __) {
         final collapsed = sessionRailCollapsed.value;
-        // Hidden: the chat header carries the actions and the show toggle.
         // The panel's width eases out to nothing while it fades and slides.
         final column = widget.columnWidth;
-        final outer =
-            kMobile || column == null ? null : sessionRailOuterWidth(column);
-        final open = kMobile
-            ? LayoutBuilder(
-                builder: (_, box) => Container(
-                  width: outer,
-                  padding: EdgeInsets.fromLTRB(
-                      24, 10, kSessionRailEdgeInset, S.s12),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: _card(box.maxHeight - 10 - S.s12),
-                  ),
-                ),
-              )
-            // Desktop: the panel's own pane row, then its page, flat on the
-            // inset panel, whose own edge is the one seam.
-            : Container(
-                width: outer,
-                // A half-step raised surface, so the rail reads as its own
-                // column beside the chat without a second card.
-                decoration: BoxDecoration(
-                    color: Color.lerp(
-                        AppColors.panelBg, AppColors.surface1, 0.55),
-                    border: Border(
-                        left: BorderSide(
-                            color: AppColors.paneSeam,
-                            width: AppColors.hairline))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _railTabs(),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (_, box) {
-                          // Diffs, Files and Memory carry their own row insets.
-                          final list = _page == 'changes' ||
-                              _page == 'files' ||
-                              _page == 'memory';
-                          final pad = list
-                              ? const EdgeInsets.fromLTRB(0, 4, 0, 0)
-                              : const EdgeInsets.fromLTRB(16, 14, 16, 0);
-                          return Padding(
-                            padding: pad,
-                            child: Align(
-                              alignment: Alignment.topCenter,
-                              child: _card(box.maxHeight - pad.top,
-                                  width: outer == null
-                                      ? null
-                                      : outer - 1 - pad.horizontal),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              );
+        final outer = column == null ? null : sessionRailOuterWidth(column);
+        final open = Container(
+          width: outer,
+          decoration: BoxDecoration(
+              color: AppColors.surface1,
+              border: Border(left: BorderSide(color: AppColors.border))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _railTabs(() => setSessionRailCollapsed(true)),
+              Expanded(child: _pageBody()),
+            ],
+          ),
+        );
         final body = outer == null
             ? open
             : Stack(children: [
@@ -569,7 +426,7 @@ class _SessionRailState extends State<SessionRail> {
                     },
                     onDragging: (v) => setState(() => _resizing = v),
                     onReset: () {
-                      sessionRailFraction.value = kSessionRailDefaultFraction;
+                      sessionRailFraction.value = null;
                       saveSessionRailFraction();
                     },
                   ),
@@ -578,9 +435,7 @@ class _SessionRailState extends State<SessionRail> {
         return ClipRect(
           child: AnimatedSize(
             // Near-instant while dragging; a zero duration relayouts mid-layout.
-            duration: _resizing
-                ? const Duration(milliseconds: 1)
-                : Motion.open,
+            duration: _resizing ? const Duration(milliseconds: 1) : Motion.open,
             curve: Motion.enter,
             alignment: Alignment.centerLeft,
             child: AnimatedSlide(
@@ -601,596 +456,31 @@ class _SessionRailState extends State<SessionRail> {
     );
   }
 
-  Widget _card(double maxHeight, {double? width}) {
-    // Docked on desktop the rail is flat on the inset panel; only the floating
-    // overlay keeps a card.
-    final flat = !kMobile && !widget.floating;
-    _bodyH = maxHeight;
-    return Container(
-      // Phones keep the old width; docked desktop follows the column.
-      width: kMobile ? 288 : (width ?? kSessionRailWidth),
-      decoration: flat
-          ? null
-          : BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(16)),
-              border: Border.all(
-                  color:
-                      widget.floating ? AppColors.lineStrong : AppColors.line),
-              boxShadow: widget.floating ? overlayShadow : null,
-            ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(flat ? 0 : R.of(16)),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 6),
-            // Pages slide in from the side they lead to; root comes back from the left.
-            child: AnimatedSwitcher(
-              duration: Motion.fast,
-              reverseDuration: Motion.quick,
-              switchInCurve: Motion.enter,
-              switchOutCurve: Motion.reverse,
-              layoutBuilder: (cur, prev) => Stack(
-                  alignment: Alignment.topCenter,
-                  children: [...prev, if (cur != null) cur]),
-              transitionBuilder: (child, anim) {
-                final isRoot = child.key == const ValueKey('rail-root');
-                final dx = isRoot ? -0.03 : 0.03;
-                return FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween(begin: Offset(dx, 0), end: Offset.zero)
-                        .animate(anim),
-                    child: child,
-                  ),
-                );
-              },
-              child: Column(
-                key: ValueKey(_page == null || kMobile || widget.isLead
-                    ? 'rail-root'
-                    : 'rail-$_page'),
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _railBody(),
-              ),
-            ),
-          ),
+  Widget _floatingCard() => Container(
+        width: kSessionRailWidth,
+        constraints: const BoxConstraints(maxHeight: 640),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: AppColors.surface1,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+          boxShadow: overlayShadow,
         ),
-      ),
-    );
-  }
-
-  List<Widget> _railBody() {
-    if (kMobile || widget.isLead) return _groups();
-    if (_page != null) return _subPage();
-    return _overviewRoot();
-  }
-
-  List<Widget> _groups() {
-    final mc = widget.isLead;
-    final s = widget.state;
-    final out = <Widget>[_header()];
-    var first = true;
-    void add(String label, List<Widget> rows,
-        {String? meta, String? link, VoidCallback? onLabel, bool open = true}) {
-      if (rows.isEmpty) return;
-      out.add(_RailGroup(
-          key: ValueKey('rail-$label'),
-          label: label,
-          meta: meta,
-          link: link,
-          onLabel: onLabel,
-          initiallyOpen: open,
-          divider: !first || !mc,
-          children: rows));
-      first = false;
-    }
-
-    if (mc) {
-      final needs = mcNeeds(widget.client, _allTasks, _sessions);
-      if (needs.isNotEmpty) {
-        out.add(McNeedsYou(key: const ValueKey('rail-needs'), needs: needs));
-        first = false;
-      }
-      final n = _tasks.length;
-      add('In flight', _flightRows(), meta: n == 0 ? null : '$n');
-      add('Next', _wakeRows());
-      add('Go to', _goToRows());
-      add('Autonomy', _autonomyRows(), open: false);
-      final ctx = _contextPct(s);
-      add('Model', _modelRows(s),
-          open: false,
-          meta: ctx == null
-              ? widget.profileLabel
-              : '${widget.profileLabel} · ${ctx.round()}%');
-      return out;
-    }
-    final lanes = [...?s?.lanes];
-    final running = lanes.where((l) => l.running).length;
-    add('Lanes', _laneRows(lanes),
-        meta: running == 0 ? null : '$running running',
-        link: 'All',
-        onLabel: widget.onLanes);
-    final files = fileChanges(sessionChangeSteps(s?.events ?? const []));
-    add('Changes', _changeRows(files),
-        meta: files.isEmpty
-            ? null
-            : '${files.length} file${files.length == 1 ? '' : 's'}',
-        link: 'Review',
-        onLabel: widget.onChanges);
-    add('Usage', _usageRows(s), open: false);
-    add('Next without you', _nextRows(), open: false);
-    return out;
-  }
-
-  /// The common session actions one click away; the rest behind More.
-  Widget _actionStrip() {
-    final w = widget;
-    VoidCallback? inline(String key, bool has, VoidCallback? fallback) =>
-        has ? () => _toggleAction(key) : fallback;
-    final cells = <(String, String, VoidCallback?, String)>[
-      if (w.onHandOff != null || w.handOffPanel != null)
-        (
-          'users',
-          'Hand off',
-          inline('handoff', w.handOffPanel != null, w.onHandOff),
-          'handoff'
-        ),
-      if (w.onFork != null || w.onForkNow != null)
-        (
-          'git-branch',
-          'Fork',
-          inline('fork', w.onForkNow != null, w.onFork),
-          'fork'
-        ),
-      if (w.onCheckpoints != null || w.onRewindNow != null)
-        (
-          'history',
-          'Rewind',
-          inline('rewind', w.onRewindNow != null, w.onCheckpoints),
-          'rewind'
-        ),
-      if (w.onCompact != null || w.onCompactNow != null)
-        (
-          'minimize',
-          'Compact',
-          inline('compact', w.onCompactNow != null, w.onCompact),
-          'compact'
-        ),
-    ];
-    final more = <(String, String, VoidCallback?)>[
-      if (w.onMemory != null) ('brain', 'Memory', w.onMemory),
-      if (w.onDeliverables != null)
-        ('folder', 'Shared files', w.onDeliverables),
-      if (w.onProcesses != null) ('activity', 'Processes', w.onProcesses),
-      if (w.onAllWakes != null) ('repeat', 'All wakes', w.onAllWakes),
-      if (w.onPullRequests != null)
-        ('pull-request', 'Pull requests', w.onPullRequests),
-    ];
-    if (cells.isEmpty && more.isEmpty && w.onDelete == null) {
-      return const SizedBox.shrink();
-    }
-    Widget cell(String icon, String label, void Function(BuildContext) tap,
-            {bool on = false}) =>
-        Expanded(
-          child: Builder(
-            builder: (ctx) => Material(
-              color: on ? AppColors.surface3 : AppColors.surface2,
-              borderRadius: kMobile ? null : BorderRadius.circular(R.of(8)),
-              clipBehavior: kMobile ? Clip.none : Clip.antiAlias,
-              child: InkWell(
-                onTap: () => tap(ctx),
-                hoverColor: AppColors.surface3,
-                child: SizedBox(
-                  height: 56,
-                  child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AppIcon(icon,
-                            size: 15,
-                            color: on ? AppColors.fg1 : AppColors.fg3),
-                        const SizedBox(height: 5),
-                        Text(label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(11,
-                                color: on ? AppColors.fg1 : AppColors.fg3)),
-                      ]),
-                ),
-              ),
-            ),
-          ),
-        );
-    final row = <Widget>[];
-    for (final c in cells) {
-      if (row.isNotEmpty) row.add(SizedBox(width: kMobile ? 2 : 6));
-      row.add(cell(c.$1, c.$2, (_) => c.$3?.call(), on: _openAction == c.$4));
-    }
-    // Desktop has room for the extras as a second row; delete lives in the
-    // sidebar and tab menus there.
-    final row2 = <Widget>[];
-    if (!kMobile) {
-      // Desktop lists these as rows under the strip.
-    } else if (more.isNotEmpty || w.onDelete != null) {
-      if (row.isNotEmpty) row.add(const SizedBox(width: 2));
-      row.add(cell('more-horizontal', 'More', (ctx) => _openMore(ctx, more)));
-    }
-    if (row.isEmpty && row2.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? 12 : 0, 8, kMobile ? 12 : 0, 0),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(kMobile ? R.of(12) : 0),
-          child: Column(children: [
-            if (row.isNotEmpty) Row(children: row),
-            if (row.isNotEmpty && row2.isNotEmpty) const SizedBox(height: 2),
-            if (row2.isNotEmpty) Row(children: row2),
-          ]),
-        ),
-      ),
-      AnimatedSize(
-        duration: Motion.fast,
-        curve: Motion.enter,
-        alignment: Alignment.topCenter,
-        child: _actionSection(),
-      ),
-    ]);
-  }
-
-  /// The open strip action, written where it happens: under the strip.
-  Widget _actionSection() {
-    final k = _openAction;
-    if (k == null) return const SizedBox(width: double.infinity);
-    final w = widget;
-    final (String title, String sub, Widget body) = switch (k) {
-      'handoff' => (
-          'Hand off to',
-          'They take this session after the current turn.',
-          w.handOffPanel?.call(_closeAction) ?? const SizedBox.shrink(),
-        ),
-      'fork' => (
-          'Fork this conversation',
-          'Copies everything so far into a new session. This one stays as '
-              'it is, and files on disk are shared.',
-          Row(children: [
-            const Spacer(),
-            Btn('Cancel',
-                small: true, variant: BtnVariant.surface, onTap: _closeAction),
-            const SizedBox(width: 6),
-            Btn('Fork', small: true, onTap: () {
-              _closeAction();
-              w.onForkNow?.call();
-            }),
-          ]),
-        ),
-      'rewind' => (
-          'Rewind to a checkpoint',
-          'Files return to that point; later changes are discarded.',
-          _rewindBody(),
-        ),
-      _ => (
-          'Compact history',
-          'Older history becomes a summary. Recent messages stay. '
-              'This cannot be undone.',
-          Row(children: [
-            const Spacer(),
-            Btn('Cancel',
-                small: true, variant: BtnVariant.surface, onTap: _closeAction),
-            const SizedBox(width: 6),
-            Btn('Compact', small: true, onTap: () {
-              _closeAction();
-              w.onCompactNow?.call();
-            }),
-          ]),
-        ),
-    };
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): _closeAction,
-      },
-      child: Focus(
-        autofocus: true,
-        child: Container(
-          key: ValueKey('rail-action-$k'),
-          margin: EdgeInsets.fromLTRB(
-              kMobile ? 12 : 0, kMobile ? 2 : 6, kMobile ? 12 : 0, 0),
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.of(kMobile ? 12 : 8)),
-          ),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(
-                child: Text(title,
-                    style: sans(13, weight: W.title, color: AppColors.fg1)),
-              ),
-              IconBtn('x',
-                  size: 24,
-                  iconSize: 12,
-                  tooltip: 'Close',
-                  onTap: _closeAction),
-            ]),
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Text(sub,
-                  style: sans(11.5, height: 1.45, color: AppColors.fg3)),
-            ),
-            const SizedBox(height: 10),
-            Padding(padding: const EdgeInsets.only(right: 4), child: body),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  /// The latest checkpoints; Rewind asks once more in place before it acts.
-  Widget _rewindBody() {
-    final all = widget.state?.checkpoints ?? const <Checkpoint>[];
-    final recent = all.reversed.take(4).toList();
-    final more = widget.onCheckpoints;
-    if (recent.isEmpty) {
-      return Text('No checkpoints yet.',
-          style: sans(12.5, color: AppColors.fg3));
-    }
-    String when(Checkpoint c) {
-      final t = DateTime.tryParse(c.createdAt);
-      if (t == null) return '';
-      final r = relativeTime(t.millisecondsSinceEpoch ~/ 1000);
-      return r == 'now' ? 'just now' : '$r ago';
-    }
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Column(children: [
-          for (var i = 0; i < recent.length; i++) ...[
-            if (i > 0) const SizedBox(height: 2),
-            Builder(builder: (_) {
-              final c = recent[i];
-              final armed = _armedRewind == c.id;
-              return Container(
-                color: AppColors.surface3,
-                padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(c.label.isEmpty ? c.id : c.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(12.5, color: AppColors.fg2)),
-                          if (when(c).isNotEmpty)
-                            Text(when(c),
-                                style: sans(11,
-                                    color: AppColors.fg3, tabular: true)),
-                        ]),
-                  ),
-                  const SizedBox(width: 6),
-                  Btn(armed ? 'Restore' : 'Rewind',
-                      small: true,
-                      variant: armed ? BtnVariant.primary : BtnVariant.surface,
-                      onTap: () {
-                    if (!armed) {
-                      setState(() => _armedRewind = c.id);
-                      return;
-                    }
-                    _closeAction();
-                    widget.onRewindNow?.call(c);
-                  }),
-                ]),
-              );
-            }),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _railTabs(() => sessionRailFloating.value = false),
+            Flexible(child: _pageBody()),
           ],
-        ]),
-      ),
-      if (more != null) ...[
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: InkWell(
-            onTap: () {
-              _closeAction();
-              more();
-            },
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Text('All checkpoints \u203a',
-                  style: sans(12, color: AppColors.fg3)),
-            ),
-          ),
         ),
-      ],
-    ]);
-  }
-
-  void _openMore(
-      BuildContext anchor, List<(String, String, VoidCallback?)> items) {
-    void run(VoidCallback? f) {
-      Navigator.of(anchor, rootNavigator: true).pop();
-      f?.call();
-    }
-
-    showAnchoredPanel<void>(anchor,
-        width: 236,
-        maxHeight: 360,
-        alignRight: true,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final i in items)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child:
-                    _RailRow(icon: i.$1, label: i.$2, onTap: () => run(i.$3)),
-              ),
-            if (widget.onDelete != null || widget.onDeleteNow != null) ...[
-              if (items.isNotEmpty) const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: widget.onDeleteNow == null
-                    ? _RailRow(
-                        icon: 'trash',
-                        label: 'Delete session',
-                        danger: true,
-                        onTap: () => run(widget.onDelete))
-                    : _DeleteInPlace(onDelete: () => run(widget.onDeleteNow)),
-              ),
-            ],
-          ]),
-        ));
-  }
-
-  /// A single pending question, with its options when it has them.
-  Widget _needsYouCard() {
-    final qs = widget.state?.pendingQuestion?['questions'];
-    if (qs is! List || qs.isEmpty || qs.first is! Map) {
-      return const SizedBox.shrink();
-    }
-    final q = qs.first as Map;
-    final text = '${q['text'] ?? ''}'.trim();
-    if (text.isEmpty) return const SizedBox.shrink();
-    final ak = q['answer_kind'] is Map ? q['answer_kind'] as Map : const {};
-    final kind = '${ak['kind'] ?? 'free_text'}';
-    String label(Object? v) => '${v ?? ''}'.trim();
-    final options = qs.length > 1
-        ? <String>[]
-        : switch (kind) {
-            'yes_no' => ['Yes', 'No'],
-            'confirm' => [
-                label(ak['confirm_label']).isEmpty
-                    ? 'Confirm'
-                    : label(ak['confirm_label']),
-                label(ak['cancel_label']).isEmpty
-                    ? 'Cancel'
-                    : label(ak['cancel_label']),
-              ],
-            'single_choice' => [
-                for (final c
-                    in (ak['choices'] as List? ?? const []).whereType<Map>())
-                  if (label(c['label']).isNotEmpty) label(c['label'])
-              ],
-            _ => <String>[],
-          };
-    return Container(
-      margin: EdgeInsets.fromLTRB(kMobile ? 12 : 0, 10, kMobile ? 12 : 0, 0),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: AppColors.run.withValues(alpha: 0.11),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          _Dot(AppColors.run),
-          const SizedBox(width: 6),
-          Text('Needs you', style: sans(11.5, color: AppColors.run)),
-        ]),
-        const SizedBox(height: 6),
-        Text(text,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: sans(13.5, color: AppColors.fg1)),
-        if (options.isNotEmpty && widget.onAnswer != null) ...[
-          const SizedBox(height: 10),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final o in options)
-              InkWell(
-                onTap: () => widget.onAnswer!('$text\n→ $o'),
-                borderRadius: BorderRadius.circular(9),
-                child: Container(
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                      color: AppColors.surface3,
-                      borderRadius: BorderRadius.circular(9)),
-                  child: Text(o, style: sans(12, color: AppColors.fg1)),
-                ),
-              ),
-          ]),
-        ],
-      ]),
-    );
-  }
+      );
 
   double? _contextPct(HarnessState? s) => s != null &&
           s.contextWindow > 0 &&
           s.lastPromptTokens > 0
       ? (s.lastPromptTokens / s.contextWindow * 100).clamp(0, 100).toDouble()
       : null;
-
-  String _nextWakeText(WakeSchedule w) {
-    if (!w.enabled) return 'Paused';
-    if (w.queued) return 'Queued';
-    if (w.nextRunAt <= 0) return w.scheduleText;
-    final d = DateTime.fromMillisecondsSinceEpoch(w.nextRunAt * 1000);
-    final n = DateTime.now();
-    final hm = wallClock(d);
-    return d.year == n.year && d.month == n.month && d.day == n.day
-        ? hm
-        : '${d.day}/${d.month} $hm';
-  }
-
-  Widget _header() {
-    final mc = widget.isLead;
-    final t = _tasks.where((t) => t.sessionId == widget.sessionId).firstOrNull;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(
-        height: kMobile ? null : 40,
-        padding: kMobile
-            ? const EdgeInsets.fromLTRB(14, 8, 8, 8)
-            : const EdgeInsets.fromLTRB(4, 0, 0, 0),
-        decoration: kMobile
-            ? BoxDecoration(
-                border: Border(bottom: BorderSide(color: AppColors.line)))
-            : null,
-        child: Row(children: [
-          Expanded(
-            child: Text(mc ? 'Lead' : 'Session',
-                style: sans(13,
-                    weight: kMobile ? W.label : W.strong,
-                    color: AppColors.fg1)),
-          ),
-          if (mc && widget.headerActions != null) widget.headerActions!,
-          if (!mc && widget.onShell != null)
-            IconBtn('terminal',
-                size: 30,
-                iconSize: 15,
-                tooltip: 'Terminal',
-                onTap: widget.onShell),
-          if (widget.floating)
-            IconBtn('x',
-                size: 30,
-                iconSize: 15,
-                tooltip: 'Close',
-                onTap: () => sessionRailFloating.value = false),
-        ]),
-      ),
-      if (mc) _needsYouCard(),
-      if (!mc) _actionStrip(),
-      if (widget.headerChips != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-          child:
-              Align(alignment: Alignment.centerLeft, child: widget.headerChips),
-        ),
-      if (t != null && widget.onOpenTask != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-          child: _RailRow(
-            icon: 'task',
-            label: t.title,
-            value: t.status.label,
-            chevron: true,
-            onTap: () => widget.onOpenTask!(t.id),
-          ),
-        ),
-    ]);
-  }
 
   /// The lane's agent when it runs as another one, else its provider.
   Widget _laneMark(LaneInfo l) {
@@ -1203,608 +493,9 @@ class _SessionRailState extends State<SessionRail> {
     if (provider != null) return ProviderLogo(provider, size: 16);
     return AgentMochi(widget.ownAgent ?? 'snippet', size: 18);
   }
-
-  List<Widget> _laneRows(List<LaneInfo> lanes) {
-    lanes.sort((a, b) => (b.running ? 1 : 0) - (a.running ? 1 : 0));
-    return [
-      for (final l in lanes.take(4))
-        InkWell(
-          onTap: () => openLaneView(context, l,
-              client: widget.client,
-              sessionId: widget.sessionId,
-              liveLanes: () => widget.state?.lanes ?? [l]),
-          borderRadius: BorderRadius.circular(R.md),
-          hoverColor: AppColors.surface2,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Row(children: [
-              SizedBox.square(
-                  dimension: 20, child: Center(child: _laneMark(l))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.title.isEmpty ? l.id : l.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13, color: AppColors.fg2)),
-                    Row(children: [
-                      _Dot(l.running
-                          ? AppColors.accent
-                          : l.status == 'failed'
-                              ? AppColors.danger
-                              : AppColors.ok),
-                      const SizedBox(width: 6),
-                      Expanded(
-                          child: Text(
-                              l.running
-                                  ? ((l.activity ?? '').trim().isEmpty
-                                      ? 'Running'
-                                      : 'Running · ${l.activity!.trim()}')
-                                  : l.status == 'failed'
-                                      ? 'Failed'
-                                      : 'Completed',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(11.5, color: AppColors.fg3))),
-                    ]),
-                  ],
-                ),
-              ),
-              if (l.running) _OutlineButton('Stop', () => _stopLane(l.id)),
-            ]),
-          ),
-        ),
-      if (lanes.length > 4)
-        _MoreRow('${lanes.length - 4} more', widget.onLanes),
-    ];
-  }
-
-  /// Paths inside the workspace read relative to it.
-  String _relPath(String path) {
-    var ws = (widget.state?.workspace ?? '').trim();
-    if (ws.isEmpty) return path;
-    if (!ws.endsWith('/')) ws = '$ws/';
-    return path.startsWith(ws) ? path.substring(ws.length) : path;
-  }
-
-  List<Widget> _changeRows(List<FileChange> files) => [
-        for (final f in files.take(5))
-          InkWell(
-            onTap: widget.onChanges,
-            borderRadius: BorderRadius.circular(R.md),
-            hoverColor: AppColors.surface2,
-            child: SizedBox(
-              height: 26,
-              child: Row(children: [
-                Expanded(child: _PathText(_relPath(f.path))),
-                if (f.added > 0)
-                  Text('+${f.added}', style: mono(11, color: AppColors.ok)),
-                SizedBox(
-                  width: 30,
-                  child: Text('−${f.removed}',
-                      textAlign: TextAlign.right,
-                      style: mono(11, color: AppColors.danger)),
-                ),
-              ]),
-            ),
-          ),
-        if (files.length > 5)
-          _MoreRow('${files.length - 5} more', widget.onChanges),
-      ];
-
-  // Context and limits, moved here from under the composer.
-  List<Widget> _usageRows(HarnessState? s) {
-    if (s == null) return const [];
-    final rows = <Widget>[];
-    if (s.contextWindow > 0 && s.lastPromptTokens > 0) {
-      final pct = (s.lastPromptTokens / s.contextWindow * 100).clamp(0, 100);
-      rows.add(_UsageRow('Context', '${pct.round()}%', pct / 100,
-          detail: 'of ${fmtSi(s.contextWindow)}'));
-    }
-    if (s.totalTokens > 0) {
-      rows.add(_UsageRow('Tokens', fmtSi(s.totalTokens), null));
-    }
-    final r = s.rateSecondary;
-    if (r != null && r.isReported && !r.isExpired) {
-      final win = limitWindowLabel(r);
-      final pct = r.usedPercent.clamp(0, 100);
-      rows.add(_UsageRow(win == '7d' ? 'This week' : 'Limit ($win)',
-          '${pct.round()}%', pct / 100,
-          warn: pct >= 70));
-    }
-    return rows;
-  }
-
-  List<Widget> _nextRows() {
-    final wake = _wake;
-    return [
-      if (_autonomous != null && widget.onAutonomy != null)
-        _RailRow(
-            icon: 'activity',
-            label: 'Automated wakes',
-            value: _autonomous! ? 'On' : 'Off',
-            onTap: widget.onAutonomy),
-      _RailRow(
-        icon: 'scheduled',
-        label: 'Wakes',
-        value: !_wakeKnown
-            ? null
-            : wake == null
-                ? 'None'
-                : wake.enabled
-                    ? wake.scheduleText
-                    : 'Paused',
-        onTap: widget.onWakes,
-      ),
-    ];
-  }
-
-  // Lead panel.
-  List<Widget> _flightRows() => [
-        for (final t in _tasks.take(6))
-          InkWell(
-            onTap: widget.onOpenTask == null
-                ? null
-                : () => widget.onOpenTask!(t.id),
-            borderRadius: BorderRadius.circular(R.md),
-            hoverColor: AppColors.surface2,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Row(children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(t.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: AppColors.fg2)),
-                      Text(
-                          [
-                            t.status.label,
-                            if ((t.currentStep ?? '').isNotEmpty)
-                              t.currentStep!,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(11.5, color: AppColors.fg3)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _Dot(AppColors.accent),
-              ]),
-            ),
-          ),
-      ];
-
-  void _openMcRecords(String title, ShellPanelPurpose purpose, Widget view) =>
-      presentScreen<void>(context,
-          style: PanelStyle.drawer,
-          purpose: purpose,
-          originClient: widget.client,
-          title: title,
-          builder: (_, __) => view);
-
-  List<Widget> _goToRows() {
-    const id = 'lead', name = 'Lead';
-    return [
-      _RailRow(
-          icon: 'inbox',
-          label: 'Inbox',
-          chevron: true,
-          onTap: () => _openMcRecords(
-              'Inbox',
-              ShellPanelPurpose.inbox,
-              AgentInboxView(
-                  client: widget.client, agentId: id, agentName: name))),
-      _RailRow(
-          icon: 'kanban',
-          label: 'Board',
-          chevron: true,
-          onTap: () => _openMcRecords(
-              'Board',
-              ShellPanelPurpose.generic,
-              AgentBoardView(
-                  client: widget.client, agentId: id, agentName: name))),
-      _RailRow(
-          icon: 'book', label: 'Memory', chevron: true, onTap: widget.onMemory),
-    ];
-  }
-
-  List<Widget> _autonomyRows() => [
-        _RailRow(
-          icon: 'repeat',
-          label: 'Cold resume',
-          value: switch (widget.resumeMode) {
-            'lean' => 'Lean',
-            'full' => 'Full',
-            _ => 'Ask',
-          },
-          onTap: widget.onCycleResume,
-        ),
-      ];
-
-  List<Widget> _wakeRows() {
-    final wake = _wake;
-    return [
-      _RailRow(
-        icon: 'scheduled',
-        label: wake?.scheduleText.isNotEmpty == true
-            ? wake!.scheduleText
-            : 'Next wake',
-        value: !_wakeKnown
-            ? null
-            : wake == null
-                ? 'None'
-                : _nextWakeText(wake),
-        onTap: widget.onWakes,
-      ),
-      if (_autonomous != null)
-        _RailRow(
-            icon: 'activity',
-            label: 'Automated wakes',
-            value: _autonomous! ? 'On' : 'Off',
-            onTap: widget.onAutonomy),
-    ];
-  }
-
-  List<Widget> _modelRows(HarnessState? s) {
-    final rows = <Widget>[
-      InkWell(
-        onTap: widget.onModel,
-        borderRadius: BorderRadius.circular(R.md),
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(R.md)),
-          child: Row(children: [
-            Expanded(
-              child: Text(widget.profileLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(13, color: AppColors.fg1)),
-            ),
-            AppIcon('chevron-down', size: 12, color: AppColors.fg3),
-          ]),
-        ),
-      ),
-      const SizedBox(height: 4),
-    ];
-    if (s != null && s.contextWindow > 0 && s.lastPromptTokens > 0) {
-      final pct = (s.lastPromptTokens / s.contextWindow * 100).clamp(0, 100);
-      rows.add(_UsageRow('Context', '${pct.round()}%', pct / 100));
-    }
-    return rows;
-  }
 }
 
-/// Section open/closed state, shared by every panel and kept across launches.
-final Map<String, bool> _railOpen = {};
-const String _railOpenPref = 'session_rail_open_';
-
-class _RailGroup extends StatefulWidget {
-  const _RailGroup({
-    super.key,
-    required this.label,
-    required this.children,
-    this.meta,
-    this.link,
-    this.onLabel,
-    this.divider = true,
-    this.initiallyOpen = true,
-  });
-  final String label;
-  final String? meta;
-  final String? link;
-  final VoidCallback? onLabel;
-  final bool divider;
-  final bool initiallyOpen;
-  final List<Widget> children;
-
-  @override
-  State<_RailGroup> createState() => _RailGroupState();
-}
-
-class _RailGroupState extends State<_RailGroup> {
-  bool get _open => _railOpen[widget.label] ?? widget.initiallyOpen;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_railOpen.containsKey(widget.label)) {
-      SharedPreferences.getInstance().then((p) {
-        final v = p.getBool('$_railOpenPref${widget.label}');
-        if (v == null || !mounted) return;
-        setState(() => _railOpen[widget.label] = v);
-      });
-    }
-  }
-
-  Future<void> _toggle() async {
-    final v = !_open;
-    setState(() => _railOpen[widget.label] = v);
-    final p = await SharedPreferences.getInstance();
-    await p.setBool('$_railOpenPref${widget.label}', v);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final w = widget;
-    final open = _open;
-    final head = InkWell(
-      onTap: _toggle,
-      borderRadius: BorderRadius.circular(R.sm),
-      child: SizedBox(
-        height: 24,
-        child: Row(children: [
-          DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
-          const SizedBox(width: 6),
-          Text(w.label, style: sans(12, weight: W.label, color: AppColors.fg3)),
-          if (w.meta != null) ...[
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(w.meta!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg3, tabular: true)),
-            ),
-          ] else
-            const Spacer(),
-          if (w.link != null && w.onLabel != null)
-            InkWell(
-              onTap: w.onLabel,
-              borderRadius: BorderRadius.circular(R.sm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(w.link!, style: sans(11.5, color: AppColors.fg3)),
-                  AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-                ]),
-              ),
-            ),
-        ]),
-      ),
-    );
-    return Container(
-      // Sections are set apart by space; the rail keeps one hairline.
-      padding: EdgeInsets.fromLTRB(10, w.divider ? 14 : 8, 14, open ? 6 : 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          head,
-          Reveal(
-            show: open,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4, top: 4),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: w.children),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot(this.color);
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle));
-}
-
-class _OutlineButton extends StatelessWidget {
-  const _OutlineButton(this.label, this.onTap);
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: Container(
-          height: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(R.sm),
-            border: Border.all(color: AppColors.lineStrong),
-          ),
-          child: Text(label, style: sans(12, color: AppColors.fg2)),
-        ),
-      );
-}
-
-/// Directory dimmed, file name bright, one line.
-class _PathText extends StatelessWidget {
-  const _PathText(this.path);
-  final String path;
-
-  @override
-  Widget build(BuildContext context) {
-    final i = path.lastIndexOf('/');
-    return Text.rich(
-      TextSpan(children: [
-        if (i >= 0)
-          TextSpan(
-              text: path.substring(0, i + 1),
-              style: mono(12, color: AppColors.fg3)),
-        TextSpan(
-            text: i >= 0 ? path.substring(i + 1) : path,
-            style: mono(12, color: AppColors.fg2)),
-      ]),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
-}
-
-class _UsageRow extends StatelessWidget {
-  const _UsageRow(this.label, this.value, this.fraction,
-      {this.detail, this.warn = false});
-  final String label;
-  final String value;
-  final double? fraction;
-  final String? detail;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(
-          height: 28,
-          child: Row(children: [
-            Text(label, style: sans(13, color: AppColors.fg2)),
-            const Spacer(),
-            Text(value, style: mono(12, color: AppColors.fg3, tabular: true)),
-          ]),
-        ),
-        if (fraction != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                height: 4,
-                child: Stack(children: [
-                  Positioned.fill(child: ColoredBox(color: AppColors.surface3)),
-                  FractionallySizedBox(
-                    widthFactor: fraction!.clamp(0.0, 1.0),
-                    child:
-                        ColoredBox(color: warn ? AppColors.run : AppColors.fg3),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-      ]);
-}
-
-class _MoreRow extends StatelessWidget {
-  const _MoreRow(this.label, this.onTap);
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: SizedBox(
-          height: 24,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(label, style: sans(12, color: AppColors.fg3)),
-          ),
-        ),
-      );
-}
-
-/// A flat-pane row card: 8 px on surface2, hover surface3.
-class _RailCard extends StatefulWidget {
-  const _RailCard({required this.child, this.onTap});
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  State<_RailCard> createState() => _RailCardState();
-}
-
-class _RailCardState extends State<_RailCard> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor:
-            widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            curve: Motion.enter,
-            // The destination card: 48 pt, a tone above the pane, hairline.
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: _hover && widget.onTap != null
-                  ? AppColors.surface2
-                  : AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(9)),
-              border: Border.all(color: AppColors.paneLine, width: AppColors.hairline),
-            ),
-            child: widget.child,
-          ),
-        ),
-      );
-}
-
-class _RailRow extends StatelessWidget {
-  const _RailRow({
-    required this.icon,
-    required this.label,
-    this.value,
-    this.chevron = false,
-    this.danger = false,
-    this.onTap,
-  });
-  final String icon;
-  final String label;
-  final String? value;
-  final bool chevron;
-  final bool danger;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(R.md),
-      hoverColor: AppColors.surface2,
-      child: SizedBox(
-        height: 30,
-        child: Row(children: [
-          AppIcon(icon,
-              size: 14, color: danger ? AppColors.danger : AppColors.fg3),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    sans(13, color: danger ? AppColors.danger : AppColors.fg2)),
-          ),
-          if (value != null) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              flex: 0,
-              child: Text(value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg3, tabular: true)),
-            ),
-          ],
-          if (chevron) ...[
-            const SizedBox(width: 6),
-            AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-          ],
-        ]),
-      ),
-    );
-  }
-}
-
-/// Drag strip on the docked panel's divider; double-click restores 40%.
+/// Drag strip on the docked panel's divider; double-click restores its width.
 class _RailResizeHandle extends StatefulWidget {
   const _RailResizeHandle(
       {required this.onDrag, required this.onDragging, required this.onReset});

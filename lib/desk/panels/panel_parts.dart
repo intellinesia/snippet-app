@@ -492,3 +492,34 @@ class DeskPanelFilter extends StatelessWidget {
   Widget build(BuildContext context) =>
       _Tab(DeskPanelTab(label: label, selected: selected, onTap: onTap));
 }
+
+/// The plus over a minus that stands for diffs, drawn to the icon set's line.
+class DeskDiffGlyph extends StatelessWidget {
+  const DeskDiffGlyph({super.key});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      size: Size.square(scaledChrome(context, 18)),
+      painter: _DiffGlyph(Desk.readerIcon));
+}
+
+class _DiffGlyph extends CustomPainter {
+  const _DiffGlyph(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 18);
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawLine(const Offset(9, 3), const Offset(9, 10), line)
+      ..drawLine(const Offset(5.5, 6.5), const Offset(12.5, 6.5), line)
+      ..drawLine(const Offset(5.5, 14), const Offset(12.5, 14), line);
+  }
+
+  @override
+  bool shouldRepaint(_DiffGlyph old) => old.color != color;
+}
