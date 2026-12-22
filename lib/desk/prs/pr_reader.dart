@@ -356,8 +356,9 @@ class _PrReaderState extends State<_PrReader> {
     }
   }
 
-  Future<void> _review() async {
+  Future<void> _review(BuildContext anchor) async {
     final submitted = await submitPrReviewFlow(context,
+        anchor: anchor,
         client: widget.client,
         session: widget.session,
         number: widget.number,
@@ -555,10 +556,13 @@ class _PrReaderState extends State<_PrReader> {
           if (pr != null) ...[
             if (_open) ...[
               const SizedBox(width: 10),
-              _PrButton(pending == 0 ? 'Review' : 'Finish review ($pending)',
-                  key: const ValueKey('pr-review'),
-                  primary: true,
-                  onTap: _busy ? null : _review),
+              Builder(
+                builder: (anchor) => _PrButton(
+                    pending == 0 ? 'Review' : 'Finish review ($pending)',
+                    key: const ValueKey('pr-review'),
+                    primary: true,
+                    onTap: _busy ? null : () => _review(anchor)),
+              ),
             ],
             const SizedBox(width: 10),
             Builder(

@@ -1993,12 +1993,22 @@ Future<bool> submitPrReviewFlow(
   required int number,
   required List<PendingComment> pending,
   required bool isAuthor,
+  BuildContext? anchor,
 }) async {
-  final result = await showAppSheet<(String, String)>(context,
-      title: 'Finish your review',
-      maxWidth: 520,
-      maxHeight: 700,
-      child: _ReviewSheet(pendingCount: pending.length, isAuthor: isAuthor));
+  final sheet = _ReviewSheet(pendingCount: pending.length, isAuthor: isAuthor);
+  final result = !kMobile && anchor != null
+      ? await showAnchoredPanel<(String, String)>(anchor,
+          alignRight: true, width: 520, maxHeight: 700,
+          child: Padding(
+            padding: EdgeInsets.all(S.s8),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Finish your review', style: TS.rowTitle(AppColors.fg1)),
+              SizedBox(height: S.s12),
+              sheet,
+            ]),
+          ))
+      : await showAppSheet<(String, String)>(context,
+          title: 'Finish your review', maxWidth: 520, maxHeight: 700, child: sheet);
   if (result == null || !context.mounted) return false;
   try {
     await client.submitPrReview(session, number,
