@@ -46,6 +46,7 @@ class DeskList extends StatefulWidget {
     required this.onOpen,
     required this.onOpenNew,
     required this.onReply,
+    this.onPin,
     required this.onMenu,
     required this.onDecide,
     required this.onRetry,
@@ -73,6 +74,7 @@ class DeskList extends StatefulWidget {
   final ValueChanged<DeskItem> onOpen;
   final ValueChanged<DeskItem> onOpenNew;
   final ValueChanged<DeskItem> onReply;
+  final ValueChanged<DeskItem>? onPin;
   final void Function(DeskItem item, Offset point) onMenu;
   final Future<bool> Function(DeskItem item, bool approve) onDecide;
   final VoidCallback onRetry;
@@ -371,6 +373,7 @@ class _DeskListState extends State<DeskList> {
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
       onReply: () => widget.onReply(item),
+      onPin: widget.onPin == null ? null : () => widget.onPin!(item),
       onMenu: (p) => widget.onMenu(item, p),
     );
   }

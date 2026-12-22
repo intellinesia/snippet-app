@@ -319,10 +319,6 @@ List<DeskSection> deskSections(Iterable<DeskItem> items, DateTime now) {
                     : rest)
         .add(i);
   }
-  pinned.sort((a, b) {
-    final t = b.pinnedAt!.compareTo(a.pinnedAt!);
-    return t != 0 ? t : newest(a, b);
-  });
   final days = <String, List<DeskItem>>{};
   for (final i in rest..sort(newest)) {
     (days[deskDayLabel(i.at, now)] ??= []).add(i);
@@ -330,7 +326,7 @@ List<DeskSection> deskSections(Iterable<DeskItem> items, DateTime now) {
   return [
     if (needs.isNotEmpty)
       DeskSection('Needs you', needs..sort(newest), needsYou: true),
-    if (pinned.isNotEmpty) DeskSection('Pinned', pinned),
+    if (pinned.isNotEmpty) DeskSection('Pinned', pinned..sort(newest)),
     if (working.isNotEmpty) DeskSection('Working now', working..sort(newest)),
     for (final d in days.entries) DeskSection(d.key, d.value),
   ];
