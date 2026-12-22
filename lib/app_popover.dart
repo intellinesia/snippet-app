@@ -272,13 +272,14 @@ Future<T?> showAppPopoverMenu<T>(
   required AppPopoverAnchor anchor,
   double minWidth = 280,
   double maxWidth = 360,
+  List<PopupMenuEntry<T>> Function(T value)? onStay,
 }) {
   return showAnchoredPopover<T>(
     context,
     anchor: anchor,
     minWidth: minWidth,
     maxWidth: maxWidth,
-    child: _PopoverMenu<T>(items: items),
+    child: _PopoverMenu<T>(items: items, onStay: onStay),
   );
 }
 
@@ -332,8 +333,11 @@ String _searchText(PopupMenuItem e) =>
     e is AppMenuItem ? e.searchText.toLowerCase() : '';
 
 class _PopoverMenu<T> extends StatefulWidget {
-  const _PopoverMenu({required this.items});
+  const _PopoverMenu({required this.items, this.onStay});
   final List<PopupMenuEntry<T>> items;
+
+  /// Takes a pick without closing the menu and returns the rows to show next.
+  final List<PopupMenuEntry<T>> Function(T value)? onStay;
 
   @override
   State<_PopoverMenu<T>> createState() => _PopoverMenuState<T>();
@@ -342,18 +346,20 @@ class _PopoverMenu<T> extends StatefulWidget {
 class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   static const _searchFrom = 8;
 
+  late List<PopupMenuEntry<T>> _items = widget.items;
+
   late final FocusNode _focus = FocusNode(onKeyEvent: _onKey);
   final _search = TextEditingController();
   final _keys = <int, GlobalKey>{};
   int _active = -1;
 
-  bool get _hasSearch => widget.items.where(_selectable).length >= _searchFrom;
+  bool get _hasSearch => _items.where(_selectable).length >= _searchFrom;
 
   List<PopupMenuEntry<T>> get _shown {
     final q = _search.text.trim().toLowerCase();
-    if (q.isEmpty) return widget.items;
+    if (q.isEmpty) return _items;
     return [
-      for (final e in widget.items)
+      for (final e in _items)
         if (e is PopupMenuItem<T> && e.enabled && _searchText(e).contains(q)) e,
     ];
   }
@@ -402,7 +408,13 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   void _pick(int i) {
     final e = _shown[i] as PopupMenuItem<T>;
     e.onTap?.call();
-    Navigator.pop(context, e.value);
+    final stay = widget.onStay, value = e.value;
+    if (stay != null && value != null) {
+      final next = stay(value);
+      setState(() => _items = next);
+      return;
+    }
+    Navigator.pop(context, value);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -436,7 +448,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    if (widget.items.any(
+    if (_items.any(
       (e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider,
     )) {
       // Custom entries (reaction strip) draw their own surface.
@@ -444,13 +456,13 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         type: MaterialType.transparency,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [for (final e in widget.items) e],
+          children: [for (final e in _items) e],
         ),
       );
     }
     PopupMenuItem<T>? leadingHeading;
-    if (!kMobile && _hasSearch && widget.items.isNotEmpty) {
-      final first = widget.items.first;
+    if (!kMobile && _hasSearch && _items.isNotEmpty) {
+      final first = _items.first;
       if (first is PopupMenuItem<T> &&
           !first.enabled &&
           (first.child is AppMenuHeading || first.child is Text)) {
