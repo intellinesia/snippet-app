@@ -375,7 +375,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
         (
           'Owner',
           Row(mainAxisSize: MainAxisSize.min, children: [
-            AgentMochi(owner, size: 20, tile: false),
+            AgentMochi(owner,
+                size: scaledChrome(context, 20), tile: false),
             const SizedBox(width: 8),
             Flexible(child: text(_agentName(owner))),
           ])
