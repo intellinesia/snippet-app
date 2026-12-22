@@ -604,7 +604,10 @@ class _FileViewerState extends State<FileViewer> {
               ),
             )
           else if (_isVideo && !kWindows)
-            Expanded(child: VideoPreview(url: widget.client.fileUrl(widget.path)))
+            Expanded(
+                child: VideoPreview(
+                    url: widget.client.fileUrl(widget.path),
+                    onDownload: _download))
           else if (_isVideo)
             Expanded(
               child: EmptyState(
@@ -621,6 +624,7 @@ class _FileViewerState extends State<FileViewer> {
               child: AudioPreview(
                 url: widget.client.fileUrl(widget.path),
                 name: widget.name,
+                onDownload: _download,
               ),
             )
           else if (_loading && kMobile)
@@ -639,8 +643,9 @@ class _FileViewerState extends State<FileViewer> {
             Expanded(
                 child: EmptyState(
                     icon: 'alert-triangle',
-                    title: 'Failed to load',
-                    body: _error!))
+                    title: "Couldn't load this file",
+                    body: 'Check the connection and try again.',
+                    action: Btn('Try again', onTap: _load)))
           else if (f!.binary && kMobile)
             Expanded(
                 child: PreviewNotice(
@@ -764,9 +769,19 @@ class _FileViewerState extends State<FileViewer> {
 /// /fs/download URL, which serves a video content-type and Range requests — so
 /// playback streams and seeks instead of downloading the whole file first.
 /// A video at [url] with player controls; shared with the artifact viewer.
+Widget _cannotPlay(String title, VoidCallback? onDownload) => PreviewNotice(
+      icon: 'alert-triangle',
+      title: title,
+      line: 'Download it to play it in another app.',
+      actions: [if (onDownload != null) ('Download', onDownload, true)],
+    );
+
 class VideoPreview extends StatefulWidget {
   final String url;
-  const VideoPreview({super.key, required this.url});
+
+  /// Desktop: offered when the video cannot play here.
+  final VoidCallback? onDownload;
+  const VideoPreview({super.key, required this.url, this.onDownload});
   @override
   State<VideoPreview> createState() => VideoPreviewState();
 }
@@ -857,6 +872,10 @@ class VideoPreviewState extends State<VideoPreview> {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     if (_error != null) {
+      if (!kMobile) {
+        return _cannotPlay(
+            "This video can't play here", widget.onDownload);
+      }
       return EmptyState(
           icon: 'alert-triangle', title: "Can't play video", body: _error!);
     }
@@ -879,7 +898,11 @@ class VideoPreviewState extends State<VideoPreview> {
 class AudioPreview extends StatefulWidget {
   final String url;
   final String name;
-  const AudioPreview({super.key, required this.url, required this.name});
+
+  /// Desktop: offered when the recording cannot play here.
+  final VoidCallback? onDownload;
+  const AudioPreview(
+      {super.key, required this.url, required this.name, this.onDownload});
   @override
   State<AudioPreview> createState() => AudioPreviewState();
 }
@@ -957,6 +980,10 @@ class AudioPreviewState extends State<AudioPreview> {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     if (_error != null) {
+      if (!kMobile) {
+        return _cannotPlay(
+            "This recording can't play here", widget.onDownload);
+      }
       return EmptyState(
           icon: 'alert-triangle', title: "Can't play audio", body: _error!);
     }
@@ -1269,14 +1296,14 @@ class _GutterMarks extends LeafRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _MarksRender(notifier, marks, AppColors.ok, AppColors.run);
+      _MarksRender(notifier, marks, AppColors.ok, AppColors.busy);
 
   @override
   void updateRenderObject(BuildContext context, _MarksRender r) => r
     ..notifier = notifier
     ..marks = marks
     ..ok = AppColors.ok
-    ..run = AppColors.run;
+    ..run = AppColors.busy;
 }
 
 class _MarksRender extends RenderBox {

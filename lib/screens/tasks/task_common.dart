@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../task_reason.dart';
 import '../../api.dart';
+import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../models.dart';
 import '../../panel.dart';
 import '../../platform.dart';
@@ -98,11 +99,11 @@ Color statusColor(TaskStatus status) => !kMobile
       }
     : switch (status) {
         TaskStatus.todo => AppColors.fg3,
-        TaskStatus.inProgress => AppColors.run,
+        TaskStatus.inProgress => AppColors.busy,
         TaskStatus.inReview => AppColors.accent,
-        TaskStatus.blocked => AppColors.run,
+        TaskStatus.blocked => AppColors.busy,
         TaskStatus.done => AppColors.ok,
-        TaskStatus.failed => AppColors.run,
+        TaskStatus.failed => AppColors.fault,
         TaskStatus.cancelled => AppColors.fg3,
       };
 
@@ -153,10 +154,6 @@ class TaskEmptyNote extends StatelessWidget {
       mood: mood ?? (title.startsWith('Select') ? EmptyMood.resting : null));
 }
 
-/// Set by the desktop shell so a task opened from anywhere lands in its own
-/// tab beside the session, rather than a panel over it.
-void Function(DaemonClient client, String taskId)? openTaskInTab;
-
 /// Set by the desktop shell: focus its top-level Tasks tab, creating it if
 /// absent, so Tasks never nests inside a conversation's panel.
 VoidCallback? openTasksInTab;
@@ -165,8 +162,8 @@ VoidCallback? openTasksInTab;
 Future<void> openTaskDetail(
     BuildContext context, DaemonClient client, String taskId) {
   if (taskId.startsWith('pending-')) return Future.value();
-  if (!kMobile && openTaskInTab != null) {
-    openTaskInTab!(client, taskId);
+  if (!kMobile && openTasksInTab != null) {
+    showDeskTask(client, taskId);
     return Future.value();
   }
   if (kMobile) return openTaskPhoneDetail(context, client, taskId);

@@ -1,0 +1,597 @@
+import 'package:flutter/material.dart';
+
+import '../../desk_tokens.dart';
+import '../../text_size.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
+import '../desk_press.dart';
+import '../desk_rail.dart' show deskFocusRing;
+import '../reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
+import '../reader/reader_markdown.dart' show readerStrong;
+
+/// Text starts this far inside the panel.
+const double kPanelSide = 20;
+
+/// A row's hover fill reaches this far past its text, so rows sit in a column
+/// padded by [kPanelRowSide] and everything else by [kPanelSide].
+const double kPanelBleed = 10;
+const double kPanelRowSide = kPanelSide - kPanelBleed;
+
+/// Panel text. Geist's tabular figures also widen the hyphen, which spaces out
+/// names like swe-2.1, so they stay off.
+TextStyle panelInk(double size, double line,
+        {Color? color, FontWeight? weight}) =>
+    sans(size,
+            height: line / size,
+            weight: weight,
+            spacing: -0.006 * size,
+            color: color ?? AppColors.fg1)
+        .copyWith(fontFeatures: const []);
+
+TextStyle panelText({Color? color, FontWeight? weight}) =>
+    panelInk(14.5, 20, color: color, weight: weight);
+
+TextStyle panelNote({double size = 13, Color? color, FontWeight? weight}) =>
+    panelInk(size, 18, color: color ?? AppColors.fg3, weight: weight);
+
+/// One open page of a side panel.
+class DeskPanelTab {
+  const DeskPanelTab({
+    this.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.onClose,
+  });
+
+  final Key? key;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final VoidCallback? onClose;
+}
+
+/// The band over a side panel: its open pages, a plus for another one, and
+/// close at the right end.
+class DeskPanelHeader extends StatelessWidget {
+  const DeskPanelHeader({
+    super.key,
+    required this.tabs,
+    this.onAdd,
+    this.onClose,
+    this.actions = const [],
+  });
+
+  final List<DeskPanelTab> tabs;
+
+  /// Opens the menu of further pages, anchored to the plus.
+  final void Function(BuildContext anchor)? onAdd;
+  final VoidCallback? onClose;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: ReaderHeader.height),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(children: [
+            Expanded(
+              child: Row(children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (final (i, t) in tabs.indexed) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        _Tab(t, key: t.key),
+                      ],
+                    ]),
+                  ),
+                ),
+                if (onAdd != null) ...[
+                  const SizedBox(width: 2),
+                  Builder(
+                    builder: (anchor) => ReaderIconButton('plus',
+                        tooltip: 'Open a page', onTap: () => onAdd!(anchor)),
+                  ),
+                ],
+              ]),
+            ),
+            ...actions,
+            if (onClose != null)
+              ReaderIconButton('x', tooltip: 'Hide side panel', onTap: onClose),
+          ]),
+        ),
+      );
+}
+
+class _Tab extends StatefulWidget {
+  const _Tab(this.tab, {super.key});
+  final DeskPanelTab tab;
+
+  @override
+  State<_Tab> createState() => _TabState();
+}
+
+class _TabState extends State<_Tab> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = widget.tab;
+    final on = tab.selected;
+    final pill = DeskPress(
+      label: tab.label,
+      selected: on,
+      onTap: tab.onTap ?? () {},
+      onMiddle: tab.onClose,
+      builder: (context, state) => AnimatedContainer(
+        duration: deskFade(context),
+        constraints: const BoxConstraints(minHeight: 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+            color: _fill(on, state.hover),
+            borderRadius: BorderRadius.circular(9)),
+        foregroundDecoration: deskFocusRing(state.focus, 9),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: scaledChrome(context, 140)),
+            child: Text(tab.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: panelNote(
+                    size: 13.5,
+                    weight: W.label,
+                    color: on ? Desk.onSelected : null)),
+          ),
+        ),
+      ),
+    );
+    if (tab.onClose == null) return pill;
+    // Close lies over the label's end, so a tab is no wider than its name.
+    final show = _hover || _focus;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (v) => setState(() => _focus = v),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Stack(alignment: Alignment.centerRight, children: [
+          pill,
+          IgnorePointer(
+            ignoring: !show,
+            child: Opacity(
+              opacity: show ? 1 : 0,
+              alwaysIncludeSemantics: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: _fill(on, true),
+                    borderRadius: BorderRadius.circular(9)),
+                child: ReaderIconButton('x',
+                    size: 28,
+                    iconSize: 12,
+                    tooltip: 'Close ${tab.label}',
+                    onTap: tab.onClose),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  static Color _fill(bool on, bool hover) => on
+      ? Desk.tabSelected
+      : hover
+          ? Desk.yourFill
+          : AppColors.surface1;
+}
+
+/// A section's label: 18 above, 2 below.
+class DeskPanelLabel extends StatelessWidget {
+  const DeskPanelLabel(this.text, {super.key, this.top = 18, this.trailing});
+
+  final String text;
+  final double top;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Semantics(
+        header: true, child: Text(text, style: panelNote(weight: W.label)));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 2),
+      child: trailing == null
+          ? label
+          : Row(children: [Expanded(child: label), trailing!]),
+    );
+  }
+}
+
+/// One row of a side panel. No box: only hover and focus draw a fill.
+class DeskPanelRow extends StatelessWidget {
+  const DeskPanelRow({
+    super.key,
+    required this.label,
+    this.icon,
+    this.leading,
+    this.gap = 12,
+    this.sub,
+    this.value,
+    this.trailing,
+    this.chevron = false,
+    this.danger = false,
+    this.minHeight = 44,
+    this.maxLines = 1,
+    this.labelStyle,
+    this.spoken,
+    this.toggled,
+    this.onTap,
+  });
+
+  final String label;
+  final String? icon;
+
+  /// Replaces the icon: a face, an arc or a radio.
+  final Widget? leading;
+  final double gap;
+  final String? sub;
+  final String? value;
+  final Widget? trailing;
+  final bool chevron;
+  final bool danger;
+  final double minHeight;
+
+  /// Null shows the label in full.
+  final int? maxLines;
+  final TextStyle? labelStyle;
+
+  /// Spoken in place of the row's own text.
+  final String? spoken;
+
+  /// Set on a row that is itself a switch.
+  final bool? toggled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = danger ? AppColors.danger : null;
+    // Enlarged text wraps rather than losing the end of a one-line label.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final lines = maxLines == 1 && large ? 3 : maxLines;
+    final value = (this.value ?? '').isEmpty
+        ? null
+        : Text(this.value!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: panelNote(size: 13.5));
+    final body = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+            horizontal: kPanelBleed, vertical: minHeight < 40 ? 4 : 7),
+        child: Row(children: [
+          if (leading != null || icon != null) ...[
+            leading ?? AppIcon(icon!, size: 18, color: ink ?? Desk.readerIcon),
+            SizedBox(width: gap),
+          ],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    maxLines: lines,
+                    overflow: lines == null ? null : TextOverflow.ellipsis,
+                    style: labelStyle ?? panelText(color: ink)),
+                if ((sub ?? '').isNotEmpty) Text(sub!, style: panelNote()),
+                if (value != null && large) value,
+              ],
+            ),
+          ),
+          if (value != null && !large) ...[
+            const SizedBox(width: 10),
+            ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140), child: value),
+          ],
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+          if (chevron) ...[
+            const SizedBox(width: 7),
+            AppIcon('chevron-right', size: 14, color: Desk.readerIcon),
+          ],
+        ]),
+      ),
+    );
+    if (onTap == null) return body;
+    return Semantics(
+      toggled: toggled,
+      child: DeskPress(
+        label: spoken,
+        onTap: onTap!,
+        builder: (context, state) =>
+            DeskPanelFill(hover: state.hover, focus: state.focus, child: body),
+      ),
+    );
+  }
+}
+
+/// The hover fill and focus ring behind a row.
+class DeskPanelFill extends StatelessWidget {
+  const DeskPanelFill(
+      {super.key,
+      required this.hover,
+      this.focus = false,
+      required this.child});
+
+  final bool hover;
+  final bool focus;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: deskFade(context),
+        decoration: BoxDecoration(
+            color: hover ? Desk.yourFill : AppColors.surface1,
+            borderRadius: BorderRadius.circular(10)),
+        foregroundDecoration: deskFocusRing(focus, 10),
+        child: child,
+      );
+}
+
+/// Who or what the panel is about: a face, a name, one line under it, More.
+class DeskPanelHero extends StatelessWidget {
+  const DeskPanelHero({
+    super.key,
+    required this.face,
+    required this.name,
+    required this.sub,
+    this.gap = 14,
+    this.top = 14,
+    this.trailing,
+    this.onMore,
+    this.onCopy,
+  });
+
+  final Widget face;
+  final String name;
+  final Widget sub;
+  final double gap;
+  final double top;
+  final Widget? trailing;
+  final void Function(BuildContext anchor)? onMore;
+
+  /// A long press copies the id, for scripts and the CLI.
+  final VoidCallback? onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name,
+            style: readerStrong(17, height: 23 / 17, spacing: -0.012 * 17)
+                .copyWith(fontFeatures: const [])),
+        const SizedBox(height: 2),
+        sub,
+      ],
+    );
+    final ends = [
+      if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      if (onMore != null) ...[
+        const SizedBox(width: 8),
+        Builder(
+          builder: (anchor) => ReaderIconButton('more-horizontal',
+              tooltip: 'More', onTap: () => onMore!(anchor)),
+        ),
+      ],
+    ];
+    // Large text needs the panel's full width, or a long word breaks in two.
+    final stack = desktopTextScale(context) > 1.3;
+    return GestureDetector(
+      onLongPress: onCopy,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 5),
+        child: stack
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [face, const Spacer(), ...ends]),
+                  const SizedBox(height: 8),
+                  words,
+                ],
+              )
+            : Row(children: [
+                face,
+                SizedBox(width: gap),
+                Expanded(child: words),
+                ...ends,
+              ]),
+      ),
+    );
+  }
+}
+
+/// A label, its percent and a 4px bar.
+class DeskPanelMeter extends StatelessWidget {
+  const DeskPanelMeter(
+      {super.key,
+      required this.label,
+      required this.value,
+      required this.fraction});
+
+  final String label;
+  final String value;
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(child: Text(label, style: panelNote())),
+              const SizedBox(width: 8),
+              Text(value, style: panelNote(color: AppColors.fg1)),
+            ]),
+            const SizedBox(height: 3),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: ColoredBox(
+                color: Desk.secondaryFill,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  heightFactor: 1,
+                  child: FractionallySizedBox(
+                    widthFactor: fraction.clamp(0.0, 1.0),
+                    child: Container(
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: Desk.readerIcon,
+                          borderRadius: BorderRadius.circular(2)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// The look of a switch, 36 x 22. The row around it is the target.
+class DeskPanelSwitch extends StatelessWidget {
+  const DeskPanelSwitch({super.key, required this.value});
+  final bool value;
+
+  @override
+  Widget build(BuildContext context) {
+    final knob = scaledChrome(context, 14);
+    return AnimatedContainer(
+      duration: deskFade(context),
+      width: scaledChrome(context, 36),
+      height: scaledChrome(context, 22),
+      padding: EdgeInsets.all(scaledChrome(context, 4) - 1),
+      alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: value ? AppColors.accent : Desk.secondaryFill,
+        borderRadius: BorderRadius.circular(scaledChrome(context, 11)),
+        border:
+            Border.all(color: value ? AppColors.accent : Desk.switchOutline),
+      ),
+      child: Container(
+        width: knob,
+        height: knob,
+        decoration: BoxDecoration(
+            color: value ? AppColors.accentFg : Desk.readerIcon,
+            shape: BoxShape.circle),
+      ),
+    );
+  }
+}
+
+/// A search field, 36 high.
+class DeskPanelSearch extends StatelessWidget {
+  const DeskPanelSearch({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.only(left: 11, right: 4),
+        decoration: BoxDecoration(
+            color: Desk.yourFill, borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          AppIcon('search', size: 16, color: Desk.readerIcon),
+          const SizedBox(width: 9),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              cursorColor: AppColors.accent,
+              style: panelInk(14, 20),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: panelInk(14, 20, color: AppColors.fg3),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (_, __) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : ReaderIconButton('x',
+                    size: 28, iconSize: 12, tooltip: 'Clear search', onTap: () {
+                    controller.clear();
+                    onChanged('');
+                  }),
+          ),
+        ]),
+      );
+}
+
+/// A 30 high filter in a panel's filter row.
+class DeskPanelFilter extends StatelessWidget {
+  const DeskPanelFilter({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Tab(DeskPanelTab(label: label, selected: selected, onTap: onTap));
+}
+
+/// The plus over a minus that stands for diffs, drawn to the icon set's line.
+class DeskDiffGlyph extends StatelessWidget {
+  const DeskDiffGlyph({super.key});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      size: Size.square(scaledChrome(context, 18)),
+      painter: _DiffGlyph(Desk.readerIcon));
+}
+
+class _DiffGlyph extends CustomPainter {
+  const _DiffGlyph(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 18);
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawLine(const Offset(9, 3), const Offset(9, 10), line)
+      ..drawLine(const Offset(5.5, 6.5), const Offset(12.5, 6.5), line)
+      ..drawLine(const Offset(5.5, 14), const Offset(12.5, 14), line);
+  }
+
+  @override
+  bool shouldRepaint(_DiffGlyph old) => old.color != color;
+}

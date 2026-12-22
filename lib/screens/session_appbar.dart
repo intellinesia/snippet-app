@@ -1061,10 +1061,9 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         s?.events ?? const <Map<String, dynamic>>[], fileChanges(changeSteps));
     final me = _me;
     final agentId = me?.displayAgentId ?? 'snippet';
-    final agentName =
-        (_meAgentName ?? '').trim().isEmpty
-            ? agentIdTitle(agentId)
-            : _meAgentName!.trim();
+    final agentName = (_meAgentName ?? '').trim().isEmpty
+        ? agentIdTitle(agentId)
+        : _meAgentName!.trim();
     final changedCount = fileChanges(changeSteps).length + shell.length;
     return _SessionActionsPanel(
       session: s,
@@ -1194,7 +1193,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     final hasPanel =
         !widget.readOnly && _inboxAgentId(widget.sessionId) == null;
     Widget withHeader(Widget body) {
-      final header = widget.chatHeader;
+      final header =
+          widget.chatHeader ?? (_ownsReaderHeader ? _readerHeader() : null);
       if (header == null) return body;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1202,22 +1202,94 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       );
     }
 
-    if (kMobile || (!paired && !hasPanel)) {
-      return Expanded(child: withHeader(child));
+    if (kMobile) return Expanded(child: withHeader(child));
+    if (!paired && !hasPanel) {
+      return Expanded(child: ReaderBox.wrap(withHeader(child)));
     }
     // The transcript keeps a 20px gutter inside the pane.
     // Chat centres in the space left of the panel; the panel itself hugs the edge under its toggle.
     return Expanded(
-        child: withHeader(Row(
+        child: ReaderBox.wrap(withHeader(Row(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
           Flexible(
               child: ConstrainedBox(
-                  constraints:
-                      BoxConstraints(maxWidth: kChatMeasure + 40),
+                  constraints: BoxConstraints(maxWidth: kChatMeasure + 2 * 24),
                   child: child)),
-        ])));
+        ]))));
+  }
+
+  bool get _ownsReaderHeader => !kMobile && widget.embedded && !widget.readOnly;
+
+  bool get _isProjectSession =>
+      !_isLead && _inboxAgentId(widget.sessionId) == null;
+
+  /// The report to open on: only once finished, and only in the main reader.
+  ({String text, DateTime? at})? get _finishedReport {
+    final s = _state;
+    if (!_ownsReaderHeader || !_isProjectSession || s == null) return null;
+    const open = {'running', 'waiting_for_input', 'failed', 'error'};
+    if (open.contains(s.status)) return null;
+    return sessionReport(s.events);
+  }
+
+  Widget _readerHeader() {
+    if (_isLead && _search.open) {
+      return ReaderHeader(
+          child: ReaderSearchBar(search: _search, partial: _transcriptStart > 0));
+    }
+    final s = _state;
+    final report = _finishedReport;
+    final onReport = report != null && !_transcriptOpen;
+    void show(bool transcript) {
+      _stickToBottom = true;
+      _setState(() => _transcriptOpen = transcript);
+    }
+
+    final needs = s?.status == 'waiting_for_input' && _pendingDecision == null;
+    return SessionReaderHeader(
+      itemKey: _isProjectSession ? deskKey : null,
+      title: onReport ? null : _title,
+      detail: s?.status == 'running' ? 'Working' : null,
+      status: needs ? const ReaderNeedsYou() : null,
+      onOpenSession: onReport ? () => show(true) : null,
+      onOpenReport: report != null && !onReport ? () => show(false) : null,
+      extra: [
+        if (_isLead) ...[
+          ReaderIconButton('search',
+              key: const ValueKey('reader-search'),
+              tooltip: 'Search this chat',
+              onTap: _search.show),
+          // In the shell, Lead's options live in the side panel.
+          if (widget.deskActions == null) _mcHeaderActions(s),
+        ],
+      ],
+    );
+  }
+
+  Widget _reportView(({String text, DateTime? at}) report) {
+    final finished = _me?.finishedAt ?? 0;
+    return SessionReportView(
+      client: widget.client,
+      agentId: _sessionAgentId ?? 'snippet',
+      agentName: (_meAgentName ?? '').trim().isEmpty
+          ? 'Snippet'
+          : _meAgentName!.trim(),
+      title: _title.trim().isEmpty ? 'Session' : _title.trim(),
+      report: report.text,
+      finishedAt: report.at ?? sinceOf(finished),
+      session: _me,
+      onPullRequest: _github == null
+          ? null
+          : (pr) => widget.onShowPullRequests != null
+              ? _openPullRequests()
+              : openPullRequest(context,
+                  client: widget.client,
+                  session: widget.sessionId,
+                  status: _github!,
+                  number: pr.number),
+    );
   }
 
   Widget _passThrough(Widget w) => w;
@@ -1483,29 +1555,6 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   // No header row on desktop; the window bar carries status and actions.
   double get _deskHeaderHeight => 8;
 
-  /// With the session panel open, its header holds the actions; the chat
-  /// header carries them only when the panel is hidden or does not fit, and
-  /// then a panel button shows it (docked, or floating when it cannot dock).
-  Widget _deskHeaderBar(HarnessState? s, bool running, {bool rail = false}) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([sessionRailCollapsed, sessionRailFloating]),
-      builder: (_, __) {
-        final docked = rail && !sessionRailCollapsed.value;
-        final floating = !rail && !_isLead && sessionRailFloating.value;
-        return _deskHeaderBarWith(s, running, actions: !docked && !floating);
-      },
-    );
-  }
-
-  Widget _deskHeaderBarWith(HarnessState? s, bool running,
-      {required bool actions}) {
-    // Status sits beside the title in the tab, never bare on the strip.
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      // Sessions keep their tools in the pane row and the "/" menu.
-      if (actions && _isLead) _mcHeaderActions(s),
-    ]);
-  }
-
   Widget _workspaceChips(HarnessState? s) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1764,7 +1813,7 @@ class _DockTabState extends State<_DockTab> {
           child: Center(
             child: Container(
               height: PaneRow.pill,
-              padding: const EdgeInsets.only(left: 8, right: 4),
+              padding: const EdgeInsets.only(left: 8),
               decoration: BoxDecoration(
                 color: on
                     ? PaneRow.plate
@@ -1782,13 +1831,13 @@ class _DockTabState extends State<_DockTab> {
                 ),
                 const SizedBox(width: 6),
                 Text(widget.title, style: sans(PaneRow.label, color: fg)),
-                const SizedBox(width: 6),
                 TapDetector(
                   onTap: widget.onClose,
                   behavior: HitTestBehavior.opaque,
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
+                  child: Container(
+                    width: 28,
+                    height: double.infinity,
+                    padding: const EdgeInsets.only(left: 4),
                     child: Center(
                       child: AppIcon('x', size: 11, color: AppColors.fg3),
                     ),

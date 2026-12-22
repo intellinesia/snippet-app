@@ -4,14 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
+import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
 import 'package:snippet/notification_sync.dart';
-import 'package:snippet/screens/shell_frame.dart';
 import 'package:snippet/session_quick_send.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/top_zone.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 
 void testWidgets(String name, Future<void> Function(WidgetTester) body) =>
@@ -101,11 +100,9 @@ Future<void> _pumpCard(WidgetTester t, Map<String, dynamic> payload,
 
 void main() {
   setUp(() {
-    TopZone.reset();
     foregroundNotifications.drain();
   });
   tearDown(() {
-    TopZone.reset();
     foregroundNotifications.drain();
   });
 
@@ -138,8 +135,8 @@ void main() {
     final top = t.getRect(open);
     final pill = t.getRect(pills.at(0));
     expect(top.width, 360);
-    expect(top.left, 1440 - 24 - 360);
-    expect(top.top, kShellTabStripHeight + TopZone.gap);
+    expect(top.left, 16);
+    expect(t.getRect(find.text('Clear')).bottom, lessThanOrEqualTo(900 - 16));
     expect(pill.height, 40);
     expect(pill.top, closeTo(top.bottom + 6, .01));
 
@@ -168,20 +165,41 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('NT-01 desktop anchor follows a lower registered top bar',
+  testWidgets('an ask pops up only while the inbox list is out of sight',
       (t) async {
-    TopZone.register('attention', kShellTabStripHeight + 32);
-    foregroundNotifications.add({
-      'kind': 'done',
-      'title': 'PR merged',
-      'body': 'snippet-mobile - Sashy',
-      'session': 's',
-      'url': 'u',
-    });
+    const reader = Rect.fromLTRB(500, 8, 1432, 892);
+    final stage = DeskSeam.instance.stage;
+    addTearDown(() => stage.value = null);
+    foregroundNotifications.drain();
+    void ask() => foregroundNotifications.add({
+          'kind': 'waiting',
+          'title': 'Ask',
+          'session': 'b',
+          'url': 'u',
+          'attention': {'type': 'approval', 'text': 'Approve'},
+        });
+    stage.value = (reader: reader, listShown: true, toolOpen: false);
     await _pumpHost(t);
+    ask();
     await t.pumpAndSettle();
-    expect(t.getRect(find.byType(NotificationBanner)).top,
-        kShellTabStripHeight + 32 + TopZone.gap);
+    expect(find.text('Ask'), findsNothing);
+
+    for (final hidden in <DeskStage>[
+      (reader: reader, listShown: false, toolOpen: false),
+      (reader: reader, listShown: true, toolOpen: true),
+    ]) {
+      stage.value = hidden;
+      ask();
+      await t.pumpAndSettle();
+      final card = t.getRect(find.byType(NotificationMessageCard));
+      expect(card.left, reader.left + 16);
+      expect(card.top, greaterThan(reader.top + 56));
+      expect(card.bottom, lessThan(reader.bottom));
+
+      stage.value = (reader: reader, listShown: true, toolOpen: false);
+      await t.pumpAndSettle();
+      expect(find.text('Ask'), findsNothing);
+    }
     await t.pumpWidget(const SizedBox());
   });
 

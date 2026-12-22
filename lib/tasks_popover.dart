@@ -49,7 +49,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
   ];
 
   Color _dot(TaskStatus s) => switch (s) {
-        TaskStatus.inProgress => AppColors.run,
+        TaskStatus.inProgress => AppColors.busy,
         TaskStatus.inReview => AppColors.accent,
         TaskStatus.blocked || TaskStatus.failed => AppColors.danger,
         _ => AppColors.fg3,

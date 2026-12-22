@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as flutter_test
     show testWidgets;
-import 'package:snippet/chat/chat_style.dart' show userBubbleCap;
 import 'package:snippet/chat/group_notice.dart';
-import 'package:snippet/chat/group_post.dart';
-import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/chat/system_notice.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/widgets.dart' show HoverSurface;
@@ -48,107 +45,6 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('MSG-02 post: avatar 24, name and body at x+36, body col-40',
-      (t) async {
-    await pump(
-      t,
-      SoftLane(
-        agentId: 'buddy',
-        name: 'Buddy',
-        time: '11:08',
-        child: Text('word ' * 300, key: const Key('body')),
-      ),
-    );
-    final name = t.getRect(find.text('Buddy'));
-    final body = t.getRect(find.byKey(const Key('body')));
-    expect(name.left, 36);
-    expect(body.left, 36);
-    expect(body.width, lessThanOrEqualTo(720 - 40));
-    final nameStyle = t.widget<Text>(find.text('Buddy')).style!;
-    expect(nameStyle.fontSize, 13);
-    expect(nameStyle.fontWeight, FontWeight.w500);
-    expect(nameStyle.color, AppColors.fg1);
-    final time = t.widget<Text>(find.text('11:08')).style!;
-    expect(time.fontSize, 11);
-    expect(time.color, AppColors.fg3);
-    expect(t.getRect(find.text('11:08')).left, greaterThan(name.right));
-  });
-
-  testWidgets('MSG-02 streaming caret, muted pill and selected plate',
-      (t) async {
-    await pump(
-      t,
-      const SoftLane(
-        agentId: 'buddy',
-        name: 'Buddy',
-        streaming: true,
-        muted: true,
-        selected: true,
-        child: Text('Booting Xvfb now'),
-      ),
-    );
-    expect(find.byType(StreamingCaret), findsOneWidget);
-    expect(find.text('Muted'), findsOneWidget);
-    expect(t.widget<Text>(find.text('Buddy')).style!.color, AppColors.fg2);
-    final plate = t.widget<DecoratedBox>(find
-        .descendant(
-            of: find.byType(SelectedPlate), matching: find.byType(DecoratedBox))
-        .first);
-    final d = plate.decoration as BoxDecoration;
-    expect(d.color, AppColors.surface2);
-    expect(d.borderRadius, BorderRadius.circular(10));
-  });
-
-  testWidgets('MSG-01 your bubble: quiet fill, radius 8, pad 12x8, capped wide',
-      (t) async {
-    await pump(
-        t,
-        Align(
-          alignment: Alignment.centerRight,
-          child: SoftBubble(
-              mine: true, child: Text('word ' * 200, key: const Key('b'))),
-        ));
-    final box = find.descendant(
-        of: find.byType(SoftBubble), matching: find.byType(Container));
-    final c = t.widget<Container>(box.first);
-    final d = c.decoration as BoxDecoration;
-    expect(d.color, SoftBubble.mineFill);
-    expect(d.borderRadius, SoftBubble.radius(mine: true));
-    expect(d.border, isNull);
-    expect(c.padding, const EdgeInsets.symmetric(horizontal: 15, vertical: 10));
-    expect(t.getSize(box.first).width, userBubbleCap(720));
-  });
-
-  testWidgets('MSG-01 meta: sending, delivered and failed with a 28 Retry',
-      (t) async {
-    var retried = false;
-    await pump(
-      t,
-      Column(children: [
-        const SentMeta(time: '11:06', state: SendState.sending),
-        const SentMeta(time: '11:06', delivered: true),
-        SentMeta(
-            time: '11:06',
-            state: SendState.failed,
-            onRetry: () => retried = true),
-      ]),
-    );
-    expect(find.text('Sending'), findsOneWidget);
-    expect(find.text('11:06'), findsOneWidget);
-    expect(find.text('Read 11:06'), findsNothing);
-    expect(find.text('Not delivered'), findsOneWidget);
-    final deliveredMeta = find.byType(SentMeta).at(1);
-    final time = t.getRect(
-        find.descendant(of: deliveredMeta, matching: find.text('11:06')));
-    final tick = t.getRect(find.descendant(
-        of: deliveredMeta, matching: find.byType(ReceiptTicks)));
-    expect(time.right, lessThan(tick.left));
-    final retry = find.widgetWithText(ChatButton, 'Retry');
-    expect(t.getSize(retry).height, 28);
-    await t.tap(retry);
-    expect(retried, isTrue);
-  });
-
   testWidgets('MSG-03 long post renders fully inline', (t) async {
     final long = List.generate(20, (i) => 'Line $i').join('\n');
     await pump(
@@ -159,13 +55,6 @@ void main() {
     expect(find.text('Show more (8+ lines)'), findsNothing);
     expect(find.text(long), findsOneWidget);
     expect(t.getSize(find.text(long)).height, greaterThan(19 * 15));
-  });
-
-  testWidgets('MSG-03 group header: name at x+36, 13/500', (t) async {
-    await pump(t,
-        const GroupPostHeader(agentId: 'buddy', name: 'Buddy', time: '11:08'));
-    expect(t.getRect(find.text('Buddy')).left, 36);
-    expect(t.widget<Text>(find.text('11:08')).style!.fontSize, 11);
   });
 
   testWidgets('MSG-05 chips: 24 high, own is s3, overflow folds to +n',

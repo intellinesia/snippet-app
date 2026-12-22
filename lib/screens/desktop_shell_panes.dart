@@ -29,21 +29,18 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       {required bool primary, required bool visible}) {
     if (t.isReadout) {
       final origin = t.readoutOrigin;
-      return _withChatHeader(
-          t,
-          Container(
-            key: ValueKey('body-${t.key}'),
-            color: kMobile ? AppColors.pageBg : Colors.transparent,
-            child: _rightTabBody(
-              t.readout!,
-              origin == null ? null : _macSessionStatuses[origin]?.state,
-              origin == null ? null : _macSessionControls[origin],
-              deskTrailing: null,
-              onDeskInfo: t.readout!.isAgent ? _showAgentInfo : null,
-              // The XO-03 header carries the agent; no pinned head inside.
-              onAgentAction: null,
-            ),
-          ));
+      return Container(
+        key: ValueKey('body-${t.key}'),
+        color: kMobile ? AppColors.pageBg : Colors.transparent,
+        child: _rightTabBody(
+          t.readout!,
+          origin == null ? null : _macSessionStatuses[origin]?.state,
+          origin == null ? null : _macSessionControls[origin],
+          deskTrailing: null,
+          onDeskInfo: t.readout!.isAgent ? _showAgentInfo : null,
+          onAgentAction: null,
+        ),
+      );
     }
     if (t.isDraft) {
       return NewSessionDraft(
@@ -72,14 +69,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         session: t.prSession!,
         status: t.github!,
         onClose: () => _closePaneTab(t),
-      );
-    }
-    if (t.isTask) {
-      return TaskDetailScreen(
-        key: ValueKey('body-${t.key}'),
-        client: t.client,
-        taskId: t.taskId!,
-        pane: true,
       );
     }
     if (t.isBoard) {
@@ -139,7 +128,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onClose: primary ? () => _closeTabByKey(t.key) : null,
       );
     }
-    // The header rides inside the session so the docked panel spans full height.
     final info = _sessions?.where((x) => x.id == t.sessionId).firstOrNull;
     // The line under the composer: machine, project and branch.
     return DeskComposerMeta(
@@ -147,280 +135,103 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         project: lastPathSegment(info?.folder ?? t.workspacePath),
         branch: (info?.branch ?? '').trim(),
         online: _sessionsError == null,
-        child: LayoutBuilder(
-            builder: (context, box) => SessionScreen(
-                  chatHeader: kMobile ? null : _chatHeaderFor(t, box.maxWidth),
-                  onTogglePanel: null,
-                  onDeskInfo: t.isLead ? _showAgentInfo : null,
-                  deskActions: primary
-                      ? () => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: _headerTools(t))
-                      : null,
-                  key: ValueKey('body-${t.key}'),
-                  client: t.client,
-                  sessionId: t.sessionId!,
-                  title: t.title,
-                  profile: t.profile,
-                  embedded: true,
-                  inboundShare: primary ? t.inboundShare : null,
-                  onShareConsumed: !primary || t.inboundShare == null
-                      ? null
-                      : () => _setState(() => t.inboundShare = null),
-                  acceptDrops: primary,
-                  live: visible,
-                  mobileActive: !kMobile ||
-                      (_appForeground &&
-                          !_mobileChatsOpen &&
-                          _mobileHome.isSessionsHome),
-                  onTitle: (title) => _onSessionTitle(t.sessionId!, title),
-                  onDeleted:
-                      primary ? () => _onSessionDeleted(t.sessionId!) : null,
-                  onMenu: kMobile ? _showMobileChats : null,
-                  mobileTopBar: kMobile && t.isLead
-                      ? (openActions) =>
-                          _mobileMissionBar(onActions: openActions)
-                      : null,
-                  onOpenFileTab: (path, name) =>
-                      _openFileTab(t.client, t.instanceUrl, path, name),
-                  onOpenToolBatch: null,
-                  onOpenSession: _openSessionView,
-                  onMacStatus: (state, running) =>
-                      _setMacSessionStatus(t.key, state, running),
-                  onMacControls: !kMobile
-                      ? (stop, performAction) =>
-                          _setMacSessionControls(t.key, stop, performAction)
-                      : null,
-                  onGithubReady:
-                      !kMobile ? (ok) => _setGithubReady(t.key, ok) : null,
-                  onShowPullRequests: !kMobile ? _openPrsTab : null,
-                  onTerminalHost: !kMobile
-                      ? (host, open) => _setTerminalHost(t.key, host, open)
-                      : null,
-                  onOpenRightPanel: null,
-                  onOpenWorkspace: !kMobile ? _openActiveWorkspace : null,
-                  onOpenDiffTab: !kMobile
-                      ? (f) =>
-                          _openDiffTab(t.client, t.instanceUrl, t.sessionId!, f)
-                      : null,
-                )));
-  }
-
-  /// Desktop chat tabs (Lead, session, agent, group) sit under the XO-03
-  /// header bar; everything else is returned untouched.
-  Widget _withChatHeader(_ShellTab t, Widget body) {
-    if (kMobile) return body;
-    return LayoutBuilder(builder: (context, box) {
-      final header = _chatHeaderFor(t, box.maxWidth);
-      if (header == null) return body;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [header, Expanded(child: body)],
-      );
-    });
-  }
-
-  /// Whether a left-pane tab draws its own pane row (and so lists the tabs).
-  bool _ownsPaneRow(_ShellTab t) {
-    if (kMobile) return false;
-    final readout = t.readout;
-    if ((readout?.agent ?? (t.isLead ? _mcAgent : null)) != null) return true;
-    final request = readout?.request;
-    if (request != null) {
-      return request.id.startsWith('group:') && request.sidePanel != null;
-    }
-    return t.isSessionChat && readout == null;
-  }
-
-  /// The pane's other tabs as pills, for a chat's own pane row.
-  List<Widget> _paneTabsFor(_ShellTab t) {
-    final left = _tabsIn(_Pane.left);
-    if (!left.contains(t)) return const [];
-    VoidCallback? dismiss(_ShellTab x) => x.isTerminal
-        ? () => _hideTabView(_Pane.left, x)
-        : (_canCloseTab(x) ? () => _closePaneTab(x) : null);
-    return [
-      for (final x in left)
-        if (x.key != t.key)
-          PanePill(
-              key: ValueKey('pane-pill-${x.key}'),
-              icon: tabIconKind(x),
-              label: x.title.trim().isEmpty ? '(untitled)' : x.title.trim(),
-              active: false,
-              onTap: () => _activateIn(_Pane.left, x),
-              onClose: dismiss(x)),
-      for (final r in _rightTabs)
-        if (r.pane == _Pane.left)
-          PanePill(
-              key: ValueKey('pane-pill-${r.key}'),
-              icon: r.icon,
-              label: r.label,
-              active: false,
-              onTap: () => _setState(() => _activeKey[_Pane.left] = r.key),
-              onClose: () => _closeRightTab(r.key)),
-    ];
-  }
-
-  /// One strip (M1): a chat alone in an unsplit pane draws no pane row; the
-  /// window strip carries its + and panel toggle. The row returns when the
-  /// pane holds another tab, the agent shows its desk work, or the view splits.
-  bool _chatRowShown(_ShellTab t) {
-    final agent = t.readout?.agent ?? (t.isLead ? _mcAgent : null);
-    if (agent != null &&
-        agent.id != 'lead' &&
-        agentWorkView.value.contains(agent.id)) {
-      return true;
-    }
-    return _paneTabsFor(t).isNotEmpty || _tabsIn(_Pane.right).isNotEmpty;
-  }
-
-  Widget? _chatHeaderFor(_ShellTab t, double width) {
-    if (t == _activeTab && _chatWidth.value != width) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _chatWidth.value = width;
-      });
-    }
-    final readout = t.readout;
-    final agent = readout?.agent ?? (t.isLead ? _mcAgent : null);
-    if (agent != null) {
-      final name = agent.humanName;
-      final sessions = [
-        for (final s in _sessions ?? const <SessionInfo>[])
-          if (s.displayAgentId == agent.id) s
-      ];
-      return ListenableBuilder(
-        listenable: agentWorkView,
-        builder: (_, __) {
-          if (!_chatRowShown(t)) return const SizedBox.shrink();
-          final inDesk =
-              agent.id != 'lead' && agentWorkView.value.contains(agent.id);
-          return ChatHeaderBar(
-            active: !inDesk,
-            onTitleTap: inDesk ? () => setAgentWorkView(agent.id, false) : null,
-            tabs: [
-              if (inDesk)
-                PanePill(
-                  key: ValueKey('pane-pill-desk-${agent.id}'),
-                  icon: 'layers',
-                  label: 'Desk work',
-                  active: true,
-                  onTap: () {},
-                  onClose: () => setAgentWorkView(agent.id, false),
-                ),
-              ..._paneTabsFor(t),
-            ],
-            agentIds: [agent.id],
-            title: name,
-            // State, model and sessions live in the panel's Overview; the row
-            // keeps only quiet controls at its right end.
-            // Lead has no Chat/Desk views and its sessions are this chat, so
-            // its "+" would offer only the panel toggle; the rail does the same.
-            leading: [
-              if (agent.id != 'lead')
-                Builder(
-                  builder: (ctx) => IconBtn('plus',
-                      key: const ValueKey('chat-header-add'),
-                      size: 28,
-                      iconSize: _chatHeaderIconSize,
-                      tooltip: 'Open a tab',
-                      onTap: () =>
-                          _showAgentAddMenu(ctx, agent.id, sessions)),
-                ),
-            ],
-            actions: [
-              // Open, the panel's own row carries the hide button.
-              if (_panelHidden) _panelButton('sidebar', 'panel'),
-            ],
+        child: LayoutBuilder(builder: (context, box) {
+          _noteChatWidth(t, box.maxWidth);
+          return SessionScreen(
+            onTogglePanel: null,
+            onDeskInfo: t.isLead ? _showAgentInfo : null,
+            deskActions: primary
+                ? () => Row(
+                    mainAxisSize: MainAxisSize.min, children: _headerTools(t))
+                : null,
+            key: ValueKey('body-${t.key}'),
+            client: t.client,
+            sessionId: t.sessionId!,
+            title: t.title,
+            profile: t.profile,
+            embedded: true,
+            inboundShare: primary ? t.inboundShare : null,
+            onShareConsumed: !primary || t.inboundShare == null
+                ? null
+                : () => _setState(() => t.inboundShare = null),
+            acceptDrops: primary,
+            live: visible,
+            mobileActive: !kMobile ||
+                (_appForeground &&
+                    !_mobileChatsOpen &&
+                    _mobileHome.isSessionsHome),
+            onTitle: (title) => _onSessionTitle(t.sessionId!, title),
+            onDeleted: primary ? () => _onSessionDeleted(t.sessionId!) : null,
+            onMenu: kMobile ? _showMobileChats : null,
+            mobileTopBar: kMobile && t.isLead
+                ? (openActions) => _mobileMissionBar(onActions: openActions)
+                : null,
+            onOpenFileTab: (path, name) =>
+                _openFileTab(t.client, t.instanceUrl, path, name),
+            onOpenToolBatch: null,
+            onOpenSession: _openSessionView,
+            onMacStatus: (state, running) =>
+                _setMacSessionStatus(t.key, state, running),
+            onMacControls: !kMobile
+                ? (stop, performAction) =>
+                    _setMacSessionControls(t.key, stop, performAction)
+                : null,
+            onGithubReady: !kMobile ? (ok) => _setGithubReady(t.key, ok) : null,
+            onShowPullRequests: !kMobile ? _openPrsTab : null,
+            onTerminalHost: !kMobile
+                ? (host, open) => _setTerminalHost(t.key, host, open)
+                : null,
+            onOpenRightPanel: null,
+            onOpenWorkspace: !kMobile ? _openActiveWorkspace : null,
+            onOpenDiffTab: !kMobile
+                ? (f) => _openDiffTab(t.client, t.instanceUrl, t.sessionId!, f)
+                : null,
           );
-        },
-      );
-    }
-    final request = readout?.request;
-    if (request != null) {
-      if (!request.id.startsWith('group:') || request.sidePanel == null) {
-        return null;
-      }
-      if (!_chatRowShown(t)) return null;
-      final ids = request.iconAgentIds ?? const <String>[];
-      return ChatHeaderBar(
-        tabs: _paneTabsFor(t),
-        agentIds: ids,
-        title: (request.title ?? '').trim().isEmpty ? 'Group' : request.title!,
-        // A group has no workspace and one panel, so no "+" menu.
-        // Open, the panel's own row carries the hide button.
-        actions: [if (_panelHidden) _panelButton('sidebar', 'panel')],
-      );
-    }
-    if (!t.isSessionChat || readout != null) return null;
-    if (!_chatRowShown(t)) return null;
-    final s = _sessions?.where((x) => x.id == t.sessionId).firstOrNull;
-    final mac = _macSessionStatuses[t.key];
-    final running = mac?.running ?? s?.running ?? false;
-    final needs = mac?.state?.pendingQuestion != null ||
-        (s != null && sessionNeedsYou(s));
-    final owner = s?.displayAgentId;
-    return ChatHeaderBar(
-      tabs: _paneTabsFor(t),
-      agentIds: [owner ?? 'snippet'],
-      title: t.title.trim().isEmpty ? 'Session' : t.title.trim(),
-      // Keep the row quiet: state lives in the panel; only a
-      // request for the user surfaces here.
-      subtitle: needs ? 'Needs you' : '',
-      live: running && !needs,
-      leading: [
-        Builder(
-          builder: (ctx) => IconBtn('plus',
-              size: 28,
-              iconSize: _chatHeaderIconSize,
-              tooltip: 'Open a tab',
-              onTap: () => _showPaneAddMenu(ctx)),
-        ),
-      ],
-      actions: [_sessionPanelButton(width)],
-    );
+        }));
   }
 
-  double get _chatHeaderIconSize => kMobile ? 12 : PaneRow.icon;
+  /// Whether the session panel docks or floats depends on the chat's width.
+  void _noteChatWidth(_ShellTab t, double width) {
+    if (t != _activeTab || _chatWidth == width) return;
+    _chatWidth = width;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPanelFlag());
+  }
 
-  /// The agent, Lead or group panel: opened only from the chat header.
-  Widget _panelButton(String icon, String what) => IconBtn(icon,
-      size: 28,
-      iconSize: _chatHeaderIconSize,
-      active: !_panelHidden,
-      tooltip: _panelHidden ? 'Show $what' : 'Hide $what',
-      onTap: _togglePanel);
+  bool get _sessionPanelDocks => _chatWidth >= kSessionRailMinColumn;
 
-  /// The session panel: docked when the pane is wide enough, else floating.
-  Widget _sessionPanelButton(double width) => ListenableBuilder(
-        listenable:
-            Listenable.merge([sessionRailCollapsed, sessionRailFloating]),
-        builder: (_, __) {
-          final docked = width >= kSessionRailMinColumn;
-          final on =
-              docked ? !sessionRailCollapsed.value : sessionRailFloating.value;
-          // Docked open, the panel's own row carries the toggle.
-          if (docked && on) return const SizedBox.shrink();
-          return IconBtn('sidebar',
-              size: 28,
-              iconSize: _chatHeaderIconSize,
-              active: on,
-              tooltip: on ? 'Hide session panel' : 'Show session panel',
-              onTap: () {
-            if (docked) {
-              setSessionRailCollapsed(on);
-            } else {
-              sessionRailFloating.value = !on;
-            }
-          });
-        },
-      );
+  /// The one side panel button in the reader header, whatever is open.
+  void _toggleSidePanel() {
+    final tab = _activeTab;
+    if (tab == null) return;
+    if (_dockedInfo) {
+      _togglePanel();
+    } else if (tab.isSessionChat) {
+      if (_sessionPanelDocks) {
+        setSessionRailCollapsed(!sessionRailCollapsed.value);
+      } else {
+        sessionRailFloating.value = !sessionRailFloating.value;
+      }
+    }
+    _syncPanelFlag();
+  }
+
+  void _syncPanelFlag() {
+    if (!mounted || kMobile) return;
+    final tab = _activeTab;
+    DeskSeam.instance.sidePanelOpen.value = tab != null &&
+        (_dockedInfo
+            ? !_panelHidden
+            : tab.isSessionChat &&
+                (_sessionPanelDocks
+                    ? !sessionRailCollapsed.value
+                    : sessionRailFloating.value));
+  }
 
   bool _isAuxiliary(_ShellTab t) =>
       t.isTerminal ||
       t.isFile ||
       t.isDiff ||
       (kMobile && t.isBoard) ||
-      t.isTask ||
       // Desktop: session views opened from + live in the session's inner strip.
       (!kMobile &&
           (t.isReadout || t.isWorkspace || t.isPrs) &&
@@ -579,46 +390,159 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     if (i >= 0) _closeTab(i, force: force);
   }
 
-  Widget _bodyRow({required bool topInset}) => _splitView(topInset: topInset);
-
   String? _relToWorkspace(String path, String workspace) {
     final root = workspace.replaceAll(RegExp(r'/+$'), '');
     if (root.isEmpty || !path.startsWith('$root/')) return null;
     return path.substring(root.length + 1);
   }
 
-  Widget _splitView({required bool topInset}) => ShellSplitView(
-        key: const ValueKey('shell-split'),
-        sidebarHidden: _sidebarHidden,
-        sidebarWidth: _sidebarWidth,
-        onSidebarResize: _resizeSidebar,
-        onSidebarResizeEnd: _saveSidebarWidth,
-        onSidebarReset: _resetSidebarWidth,
-        sidebar: ShellPanelScope(
-          open: _openShellPanel,
-          client: _client,
-          sessionId: _activeTab?.sessionId,
-          child: KeyedSubtree(
-              key: _panelScopeKey,
-              child: Swap(
-                stateKey: _effectiveSection,
-                fill: true,
-                child: _sidebar(topInset: topInset),
-              )),
+  /// The open tab, or Settings over it. The tab stays built, so leaving
+  /// Settings returns to it as it was.
+  Widget _reader() {
+    final settings = _settings;
+    final c = _client;
+    final open = settings != null && c != null;
+    return Stack(fit: StackFit.expand, children: [
+      Offstage(
+        offstage: open,
+        child: TickerMode(
+          enabled: !open,
+          child: ExcludeFocus(excluding: open, child: _splitView()),
         ),
-        sidebarTop: _sidebarTop(),
-        mainHeader: kMobile ? _macWindowBar() : _tabStripBand(),
-        tabOwnsStrip: _ownsPaneRow,
-        leftStripAfter: _sessionStripAdd(),
-        leftStripTrailing: _sessionStripTools(),
-        sidebarHeader: _effectiveSection == ShellSection.sessions ||
-                _effectiveSection == ShellSection.tasks
-            ? null
-            : ShellSectionTabs(
-                section: _effectiveSection,
-                onSelect: (s) => _setState(() => _section = s),
-                hidden: _hiddenSections,
+      ),
+      if (settings != null && c != null)
+        DeskSettingsPage(
+          key: ValueKey((settings, _active?.url)),
+          model: settings,
+          host: SettingsHost(
+            client: c,
+            instances: _instances,
+            active: _active,
+            onRemove: _removeInstance,
+            onRename: _renameInstance,
+            onSelect: _selectInstance,
+            onAdd: _onInstanceAdded,
+            page: settings.first,
+            targetId: settings.targetId,
+            onPage: settings.open,
+          ),
+        ),
+    ]);
+  }
+
+  Widget _deskFrame() => Focus(
+        focusNode: _settingsKeys,
+        onKeyEvent: (node, e) =>
+            _settings?.onKey(node, e) ?? KeyEventResult.ignored,
+        child: _deskPanes(),
+      );
+
+  Widget _deskPanes() => ValueListenableBuilder(
+      valueListenable: DeskSeam.instance.fullWidth,
+      builder: (context, _, __) => DeskFrame(
+            key: const ValueKey('desk-frame'),
+            listHidden: _listHidden || _toolFillsWindow,
+            listOver: _listOver && !_toolFillsWindow,
+            toolOpen: _railPlace.isNotEmpty,
+            listChoice: _listWidth,
+            onCloseList: _closeListOver,
+            onListWidth: (w) => _setState(() => _listWidth = w),
+            onListWidthEnd: _saveListWidth,
+            onListWidthReset: () {
+              _setState(() => _listWidth = null);
+              _saveListWidth();
+            },
+            nav: (context, shape) => ShellPanelScope(
+              open: _openShellPanel,
+              client: _client,
+              sessionId: _activeTab?.sessionId,
+              child: KeyedSubtree(
+                  key: _panelScopeKey, child: _sidebar(desk: _navHost(shape))),
+            ),
+            reader: _reader(),
+          ));
+
+  DeskNavHost _navHost(DeskShape shape) => DeskNavHost(
+        shape: shape,
+        place: _railPlace,
+        onSearch: _openCommandPalette,
+        onNew: _showNewMenu,
+        onTasks: _openTasksTab,
+        onPullRequests: _openPullRequestsTile,
+        onArtifacts: _openArtifactsPage,
+        onWakes: _openWakesTile,
+        onTerminal: _openTerminalTool,
+        onSettings: _openShellSettings,
+        onShowList: _toolFillsWindow ? null : _toggleSidebar,
+        onInbox: _showInbox,
+        onPicked: _closeListOver,
+        inNewTab: _inNewTab,
+        list: switch (_settings) {
+          final s? => (_) => DeskSettingsList(key: ObjectKey(s), model: s),
+          _ => null,
+        },
+      );
+
+  /// The rail tool whose page is open.
+  String get _railPlace {
+    if (_settings != null) return 'settings';
+    final t = _activeTab;
+    return t == null ? '' : _toolOf(t);
+  }
+
+  /// The rail tool a tab shows, or ''.
+  String _toolOf(_ShellTab t) {
+    if (t.isBoard) return 'tasks';
+    if (t.isPrs) return 'prs';
+    if (t.readout?.request?.id == kTerminalPageId) return 'terminal';
+    return switch (t.readout?.request?.purpose) {
+      ShellPanelPurpose.artifacts => 'artifacts',
+      ShellPanelPurpose.wakes => 'wakes',
+      _ => '',
+    };
+  }
+
+  void _openArtifactsPage() =>
+      openArtifactsList(_panelScopeKey.currentContext ?? context);
+
+  /// Rail Terminal: its page, in a tab of its own so no session gives way.
+  void _openTerminalTool(BuildContext _) {
+    final client = _client;
+    final url = _active?.url;
+    if (client == null || url == null) return;
+    final tab = _ShellTab.readoutTab(
+        client: client,
+        instanceUrl: url,
+        tab: _RightTab.request(ShellPanelRequest(
+          purpose: ShellPanelPurpose.generic,
+          id: kTerminalPageId,
+          client: client,
+          title: 'Terminal',
+          builder: (_, __) => DeskTerminalsPage(
+            client: client,
+            shells: _shells,
+            sessions: _terminalSessions,
+          ),
+        )));
+    final existing = _tabs.indexWhere((t) => t.key == tab.key);
+    _inNewTab(() => _openMainTab(existing >= 0 ? null : tab, existing));
+  }
+
+  List<DeskTermSession> _terminalSessions() => [
+        for (final t in _tabs)
+          if (t.sessionId case final id?)
+            if (_termHosts[t.key] case final host?)
+              (
+                id: id,
+                title: t.title,
+                host: host,
+                mounted: _Pane.values.any((p) => _tabsIn(p).contains(t)),
               ),
+      ];
+
+  Widget _splitView() => ShellSplitView(
+        key: const ValueKey('shell-split'),
+        strip: _readerStrip,
         paneWidth: _paneWidth,
         leftCollapsed: _leftCollapsed,
         rightCollapsed: _rightCollapsed,
@@ -655,7 +579,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             (_activeTab!.sessionId != null || _activeAgent != null),
         onPaneResize: (delta) => _setState(() {
           final max = MediaQuery.sizeOf(context).width * 0.72;
-          _paneWidth = (_paneWidth - delta).clamp(kPaneMinWidth, max);
+          _paneWidth = (_paneWidth - delta).clamp(kSessionRailMinOuter, max);
         }),
         onExpandPane: (p) => _setState(() {
           if (p == _Pane.left) {
@@ -683,39 +607,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             ? 0
             : sessionRailOuterWidth(width),
       );
-
-  Future<void> _refreshUsage() async {
-    if (kMobile) return;
-    final c = _client;
-    if (c == null) {
-      if (_usageItems.isNotEmpty) _setState(() => _usageItems = const []);
-      return;
-    }
-    try {
-      final summary = await c.getUsage();
-      if (!mounted || !identical(c, _client)) return;
-      final byProvider = <String, ShellUsageItem>{};
-      for (final provider in summary.providers) {
-        final live = provider.rateLimits.where((r) => !r.isExpired).toList();
-        if (live.isEmpty) continue;
-        live.sort((a, b) => b.usedPercent.compareTo(a.usedPercent));
-        final window = live.first;
-        final label = usageProviderTitle(provider.provider);
-        final item = ShellUsageItem(
-          label: label,
-          usedPercent: window.usedPercent,
-          resetsAt: window.resetsAt <= 0
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(window.resetsAt * 1000),
-        );
-        final prior = byProvider[label];
-        if (prior == null || item.usedPercent > prior.usedPercent) {
-          byProvider[label] = item;
-        }
-      }
-      _setState(() => _usageItems = byProvider.values.toList());
-    } catch (_) {}
-  }
 
   _ShellTab? _innerTabHost(_ShellTab t) {
     if (!_isAuxiliary(t) || t.groupSessionKey == null) return null;
@@ -761,8 +652,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     final tabReadouts = [
       for (final r in _rightTabs)
         if (r.pane == _Pane.right &&
-            (r.originTabKey == tab.key ||
-                (kMobile && r.originTabKey == null)))
+            (r.originTabKey == tab.key || (kMobile && r.originTabKey == null)))
           r
     ];
     if (agent != null) {
@@ -820,7 +710,13 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _newGlobalShell() {
     final root = _activeTab;
     if (root == null) return;
+    _leaveSettings();
     final s = _shells.create();
+    // Creating it may already have mirrored it into a hidden tab.
+    if (_tabs.any((t) => t.termSessionKey == null && t.termId == s.id)) {
+      _focusGlobalShell(s.id);
+      return;
+    }
     _setState(() {
       _tabs.add(_ShellTab.terminal(
         client: root.client,
@@ -838,6 +734,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   }
 
   void _focusGlobalShell(String id) {
+    _leaveSettings();
     _shells.focus(id);
     for (final t in _tabs) {
       if (t.isTerminal && t.termSessionKey == null && t.termId == id) {
@@ -894,6 +791,8 @@ extension _DesktopShellPanesExt on _DesktopShellState {
             pane: owner.pane,
             groupSessionKey: owner.key,
           ));
+          // A shell found running waits behind the rail's Terminal tool.
+          _hiddenTabs.add(_tabs.last.key);
           seen.add(s.id);
           changed = true;
         }
@@ -924,235 +823,6 @@ extension _DesktopShellPanesExt on _DesktopShellState {
 
   Widget _emptyPaneHint() => const EmptyPaneHint();
 
-  _ShellTab? get _chatTab {
-    final t = _activeTab;
-    return !kMobile && t != null && t.isSessionChat ? t : null;
-  }
-
-  Widget? _sessionStripAdd() {
-    if (_chatTab == null) return null;
-    return Builder(
-      builder: (ctx) => StripSquareButton(
-          icon: 'plus',
-          tooltip: 'Add to this pane',
-          onTap: () => _showPaneAddMenu(ctx)),
-    );
-  }
-
-  /// The panel toggle at the end of the pane row. With the panel docked the
-  /// row's right end becomes the panel's own strip, the panel's width wide.
-  Widget Function(double)? _sessionStripTools() {
-    // The docked panel now has its own pane row with + and the toggle.
-    if (_chatTab == null || !kMobile) return null;
-    return (width) => ListenableBuilder(
-          listenable: Listenable.merge(
-              [sessionRailCollapsed, sessionRailFloating, sessionRailFraction]),
-          builder: (_, __) {
-            final docked = width >= kSessionRailMinColumn;
-            final on = docked
-                ? !sessionRailCollapsed.value
-                : sessionRailFloating.value;
-            final toggle = IconBtn('sidebar',
-                size: 28,
-                iconSize: 12,
-                active: on,
-                tooltip: on ? 'Hide panel' : 'Show panel', onTap: () {
-              if (docked) {
-                setSessionRailCollapsed(on);
-              } else {
-                sessionRailFloating.value = !on;
-              }
-            });
-            // Closed, the panel opens from the chat header (XO-03).
-            if (!(docked && on)) return const SizedBox.shrink();
-            return Container(
-              width: sessionRailOuterWidth(width),
-              // Full strip height so the divider meets the panel's below.
-              height: double.infinity,
-              decoration: BoxDecoration(
-                  border: Border(left: BorderSide(color: AppColors.paneSeam, width: AppColors.hairline))),
-              padding: EdgeInsets.only(left: S.s6, right: S.s6),
-              child: Row(children: [
-                Builder(
-                  builder: (ctx) => StripSquareButton(
-                      icon: 'plus',
-                      tooltip: 'More inspector views',
-                      onTap: () => _showPanelAddMenu(ctx)),
-                ),
-                const Spacer(),
-                toggle,
-              ]),
-            );
-          },
-        );
-  }
-
-  /// The session panel's "+": only views that open inside the panel.
-  void _showPanelAddMenu(BuildContext ctx) {
-    final t = _chatTab;
-    if (t == null) return;
-    final s = _macSessionStatuses[t.key]?.state;
-    final cps = s?.checkpoints.length ?? 0;
-    final lanes = s?.lanes.where((l) => l.running).length ?? 0;
-    String? count(int n) => n > 0 ? '$n' : null;
-    void page(String p) => sessionRailPageRequest.value = p;
-    showPaneAddMenu(
-      ctx,
-      title: t.title,
-      views: [
-        PaneAddEntry(
-            icon: 'folder',
-            label: 'Files and changes',
-            onTap: () => page('changes')),
-        PaneAddEntry(
-            icon: 'history',
-            label: 'Checkpoints',
-            meta: count(cps),
-            onTap: () => page('checkpoints')),
-        PaneAddEntry(
-            icon: 'book-marked', label: 'Memory', onTap: () => page('memory')),
-        PaneAddEntry(
-            icon: 'git-branch',
-            label: 'Lanes',
-            meta: lanes > 0 ? '$lanes running' : null,
-            onTap: () => page('lanes')),
-      ],
-    );
-  }
-
-  void _showPaneAddMenu(BuildContext ctx) {
-    final t = _chatTab;
-    if (t == null) return;
-    final s = _macSessionStatuses[t.key]?.state;
-    final changed =
-        fileChanges(sessionChangeSteps(s?.events ?? const [])).length;
-    final cps = s?.checkpoints.length ?? 0;
-    final lanes = s?.lanes.where((l) => l.running).length ?? 0;
-    String? count(int n) => n > 0 ? '$n' : null;
-    void act(String a) => _dispatchSessionAction(a);
-    // Views open as tabs in the session panel, not as drawers.
-    void page(String p) {
-      sessionRailPageRequest.value = p;
-      if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
-    }
-
-    showPaneAddMenu(
-      ctx,
-      title: t.title,
-      views: [
-        PaneAddEntry(
-            icon: 'list', label: 'Overview', onTap: () => page('overview')),
-        PaneAddEntry(
-            icon: 'file-diff',
-            label: 'Diffs',
-            meta: count(changed),
-            onTap: () => page('changes')),
-        PaneAddEntry(
-            icon: 'folder', label: 'Files', onTap: () => page('files')),
-        PaneAddEntry(
-            icon: 'history',
-            label: 'Checkpoints',
-            meta: count(cps),
-            onTap: () => page('checkpoints')),
-        PaneAddEntry(
-            icon: 'image',
-            label: 'Shared files',
-            onTap: () => act('artifacts')),
-        PaneAddEntry(
-            icon: 'book-marked', label: 'Memory', onTap: () => page('memory')),
-      ],
-      crew: [
-        PaneAddEntry(
-            icon: 'git-branch',
-            label: 'Lanes',
-            meta: lanes > 0 ? '$lanes running' : null,
-            onTap: () => page('lanes')),
-        PaneAddEntry(
-            icon: 'pull-request',
-            label: 'Pull requests',
-            onTap: () => act('pull_requests')),
-      ],
-      terminals: [
-        PaneAddEntry(
-            icon: 'terminal', label: 'Shell', onTap: () => act('shell')),
-        PaneAddEntry(
-            icon: 'plus', label: 'New terminal', onTap: () => act('shell_new')),
-      ],
-    );
-  }
-
-  /// An agent pane's "+": its views and the agent's sessions. No terminal:
-  /// an agent chat has no workspace to run one in.
-  void _showAgentAddMenu(
-      BuildContext ctx, String? agentId, List<SessionInfo> sessions) {
-    final work = agentId != null && agentWorkView.value.contains(agentId);
-    final recent = [...sessions]
-      ..sort((a, b) => b.lastActive.compareTo(a.lastActive));
-    showPaneAddMenu(
-      ctx,
-      title: 'Open a tab',
-      views: [
-        if (agentId != null && agentId != 'lead') ...[
-          PaneAddEntry(
-              icon: 'chat',
-              label: 'Chat',
-              checked: !work,
-              onTap: () => setAgentWorkView(agentId, false)),
-          PaneAddEntry(
-              icon: 'layers',
-              label: 'Desk work',
-              checked: work,
-              onTap: () => setAgentWorkView(agentId, true)),
-        ],
-        PaneAddEntry(
-            icon: agentId == null ? 'users' : 'info',
-            label: agentId == null ? 'Members' : 'Agent info',
-            checked: !_panelHidden,
-            onTap: _togglePanel),
-      ],
-      crew: [
-        for (final s in recent.take(6))
-          PaneAddEntry(
-              icon: 'chat-thread',
-              label: s.title.trim().isEmpty ? '(untitled)' : s.title.trim(),
-              onTap: () => _openSessionView(s.id, s.title, s.profile)),
-      ],
-    );
-  }
-
-  /// Agent tabs: the Chat | Work switch and the panel toggle, in the window bar.
-  Widget _agentBarTools(_ShellTab t) {
-    final tabAgent = t.readout!.agent!;
-    final a = _coordinationAgents.where((a) => a.id == tabAgent.id).firstOrNull ??
-        tabAgent;
-    final presence = t.client.presence;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      // Only a wait on the user shows here; the stop button and transcript
-      // show working.
-      ListenableBuilder(
-        listenable: presence,
-        builder: (_, __) {
-          final p = presence.presenceForAgentId(a.id);
-          final pending = a.externalAttention;
-          final waiting = pending != null
-              ? pending.isNotEmpty
-              : p != null && PresenceStore.chatWord(p) == 'waiting on you';
-          final status = waiting ? 'needs_you' : null;
-          if (status == null) return const SizedBox.shrink();
-          return Padding(
-            padding: EdgeInsets.only(right: S.s8),
-            child: SessionStatusPill(
-              status: status,
-              startedAt: p != null && p.since > 0
-                  ? DateTime.fromMillisecondsSinceEpoch(p.since * 1000)
-                  : null,
-            ),
-          );
-        },
-      ),
-    ]);
-  }
-
   Widget _rightTabBody(
     _RightTab t,
     HarnessState? s,
@@ -1174,36 +844,18 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onAgentAction: onAgentAction,
       );
 
-  Widget _mainPane({VoidCallback? onMenu}) => MainPaneView(
-        client: _client,
-        tabs: _tabs,
-        activeIndex: _activeIndex,
-        pageController: _pageController,
-        onPageChanged: (i) {
-          _setState(() => _activeIndex = i);
-          _persistTabs();
-          _scrollStripToActive();
-          _refreshMacGit();
-        },
-        tabBodyBuilder: (t, primary, visible) =>
-            _tabBody(t, primary: primary, visible: visible),
-        welcomeView: _welcome(),
-        recentPlaceholder: _recentPlaceholder(),
-        tabStrip: _tabStrip(onMenu),
-        onMenu: onMenu,
-      );
-
-  /// Settings is an overlay (spec S0): every entry (gear, shortcut, palette)
-  /// lands on the same dialog. Opening again while it is up closes it.
+  /// Every entry (rail, shortcut, palette, menu) lands on the same Settings.
+  /// Opening again without naming a page closes it.
   void _openShellSettings(
       [SettingsPage? page, String? backLabel, String? targetId]) {
+    if (!kMobile) return _openDeskSettings(page, backLabel, targetId);
     if (_settingsOpen) {
       closeSettingsOverlay();
       return;
     }
     final c = _client;
     if (c == null) return;
-    _closeDrawer();
+    _closeListOver();
     _settingsOpen = true;
     showSettings(
       context,
@@ -1221,32 +873,35 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     ).whenComplete(() => _settingsOpen = false);
   }
 
-  Widget _tabStrip(VoidCallback? onMenu) => CardTabStrip(
-        controller: _stripController,
-        tabs: _tabs,
-        activeIndex: _activeIndex,
-        onMenu: onMenu,
-        subtitleForTab: _tabSubtitle,
-        canCloseTab: _canCloseTab,
-        onActivateTab: _activateTab,
-        onTabMenu: _tabMenu,
-        onCloseTab: _closeTab,
-        onNewTab: _newSessionFlow,
-        isFileActive: _activeTab?.isFile == true,
-        onDownloadFile: _downloadActiveFile,
-        onEditFile: _editActiveFile,
-        chipKeyFor: (key) => _chipKeys.putIfAbsent(key, () => GlobalKey()),
-      );
-
-  String _tabSubtitle(_ShellTab t) {
-    if (t.isFile) {
-      final path = t.filePath ?? '';
-      final slash = path.lastIndexOf('/');
-      final parent = slash > 0 ? path.substring(0, slash) : '';
-      return lastPathSegment(parent, ifEmpty: 'file');
+  void _openDeskSettings(
+      SettingsPage? page, String? backLabel, String? targetId) {
+    if (_client == null) return;
+    if (page == SettingsPage.wakes) return _openWakesTile();
+    final open = _settings;
+    if (open != null && page == null) return _leaveSettings();
+    if (open != null && targetId == null) {
+      open.open(page!);
+      return;
     }
-    if (t.isLead) return 'orchestration';
-    return _macRepositoryLabel();
+    if (open != null) _leaveSettings();
+    final next = DeskSettings(
+      page: page,
+      backLabel: backLabel,
+      targetId: targetId,
+      onClose: _leaveSettings,
+      onWakes: _openWakesTile,
+      onSearchAll: (q) {
+        _leaveSettings();
+        _openCommandPalette(query: q);
+      },
+    );
+    _setState(() {
+      _listOver = false;
+      _settings = next;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _settings == next) next.focusPage();
+    });
   }
 
   Widget _recentPlaceholder() => ShellRecentPlaceholder(
@@ -1327,320 +982,5 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     _ensurePinnedLead();
     _connectEventsWatch();
     _syncPage();
-  }
-
-  Widget _sidebarTop() {
-    if (!kMobile) {
-      return ShellTitleRow(
-        onToggleSidebar: _toggleSidebar,
-        canNavigateBack: _canNavigateBack,
-        canNavigateForward: _canNavigateForward,
-        onNavigateBack: _navigateBack,
-        onNavigateForward: _navigateForward,
-        reserveWindowControls: kMacOS,
-      );
-    }
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      SizedBox(
-        // Centred at 26, level with the traffic lights and the pane bar.
-        height: kMobile ? 44 : 52,
-        child: Row(children: [
-          if (kMacOS) const SizedBox(width: 80) else SizedBox(width: S.of(14)),
-          const Spacer(),
-          _TbBtn(
-              icon: 'sidebar',
-              tooltip: kMacOS ? 'Hide sidebar (⌘B)' : 'Hide sidebar (Ctrl+B)',
-              onTap: _toggleSidebar),
-          // 9 + half the 28 px button's spare 12 = 15, the row content edge.
-          const SizedBox(width: 9),
-        ]),
-      ),
-      Padding(
-        // Right 9 puts the 16 px icons on the 16 px content edge.
-        padding: const EdgeInsets.fromLTRB(16, 0, 9, 6),
-        child: SidebarBrand(trailing: [
-          _TbBtn(
-              icon: 'search',
-              tooltip: kMacOS ? 'Search (⌘K)' : 'Search (Ctrl+K)',
-              onTap: _openCommandPalette),
-          Builder(
-            builder: (ctx) => _TbBtn(
-                icon: 'edit',
-                tooltip: 'New session',
-                onTap: () => _showNewMenu(ctx)),
-          ),
-        ]),
-      ),
-    ]);
-  }
-
-  Widget _sidebarFooter() {
-    final needsYou = [
-      for (final s in _sessions ?? const <SessionInfo>[])
-        if (sessionNeedsYou(s)) s
-    ].isNotEmpty;
-    return ShellFooterFrame(child: _sidebarFooterRow(needsYou));
-  }
-
-  Widget _sidebarFooterRow(bool needsYou) {
-    final down = _client != null && _sessionsError != null;
-    final need = _mcAttentionCount;
-    return Padding(
-      padding: const EdgeInsets.only(left: 6, right: 6),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (need > 0)
-          Tooltip(
-            message: 'What needs you',
-            child: Builder(
-              builder: (anchor) => InkWell(
-              key: const ValueKey('footer-needs-you'),
-              onTap: () => _showNeedsYou(anchor),
-              borderRadius: BorderRadius.circular(R.of(6)),
-              child: Container(
-                height: 26,
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                        color: AppColors.run, shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 5),
-                  Text('$need',
-                      style: sans(11.5, color: AppColors.fg2, tabular: true)),
-                ]),
-              ),
-            ),
-            ),
-          ),
-        // The host only shows when it needs action; settings sits at the left.
-        if (down)
-          _FooterBtn(
-              icon: 'server',
-              dot: AppColors.danger,
-              tooltip: 'Agent offline, retry',
-              onTap: _loadSessions),
-      ]),
-    );
-  }
-
-  /// Desktop centre band: the tab strip, with the title-row cluster over its
-  /// left edge while the sidebar is hidden.
-  Widget _tabStripBand() => ShellTabStripFrame(
-        leading: _sidebarHidden
-            ? ShellCollapsedNavCluster(
-                onToggleSidebar: _toggleSidebar,
-                canNavigateBack: _canNavigateBack,
-                canNavigateForward: _canNavigateForward,
-                onNavigateBack: _navigateBack,
-                onNavigateForward: _navigateForward,
-                reserveWindowControls: kMacOS,
-              )
-            : const SizedBox(width: 8),
-        tabs: _mainTabsRow(),
-        trailing: _windowBarTools(),
-      );
-
-  List<Widget> _windowBarTools() => [
-        ListenableBuilder(
-            listenable: sessionBarTools,
-            builder: (_, __) =>
-                sessionBarTools.of(_activeTab?.sessionId) ??
-                const SizedBox.shrink()),
-        if (_activeTab?.readout?.agent != null) _agentBarTools(_activeTab!),
-        if (_activeTab != null && _ownsPaneRow(_activeTab!))
-          _loneChatTools(_activeTab!),
-      ];
-
-  /// A lone chat's pane-row controls, on the window strip's trailing edge.
-  Widget _loneChatTools(_ShellTab t) => ListenableBuilder(
-        listenable: agentWorkView,
-        builder: (_, __) {
-          if (_chatRowShown(t)) return const SizedBox.shrink();
-          final agent = t.readout?.agent ?? (t.isLead ? _mcAgent : null);
-          final List<Widget> tools;
-          if (agent != null) {
-            final sessions = [
-              for (final s in _sessions ?? const <SessionInfo>[])
-                if (s.displayAgentId == agent.id) s
-            ];
-            tools = [
-              if (agent.id != 'lead')
-                Builder(
-                  builder: (ctx) => IconBtn('plus',
-                      key: const ValueKey('chat-header-add'),
-                      size: 28,
-                      iconSize: _chatHeaderIconSize,
-                      tooltip: 'Open a tab',
-                      onTap: () =>
-                          _showAgentAddMenu(ctx, agent.id, sessions)),
-                ),
-              if (_panelHidden) _panelButton('sidebar', 'panel'),
-            ];
-          } else if (t.readout?.request != null) {
-            tools = [if (_panelHidden) _panelButton('sidebar', 'panel')];
-          } else {
-            tools = [
-              Builder(
-                builder: (ctx) => IconBtn('plus',
-                    size: 28,
-                    iconSize: _chatHeaderIconSize,
-                    tooltip: 'Open a tab',
-                    onTap: () => _showPaneAddMenu(ctx)),
-              ),
-              ValueListenableBuilder<double>(
-                  valueListenable: _chatWidth,
-                  builder: (_, w, __) => _sessionPanelButton(w)),
-            ];
-          }
-          return Row(
-            key: const ValueKey('window-strip-chat-tools'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < tools.length; i++) ...[
-                if (i > 0) const SizedBox(width: 2),
-                tools[i],
-              ],
-            ],
-          );
-        },
-      );
-
-  Widget _macWindowBar() => MacWindowBar(
-        sidebarHidden: _sidebarHidden,
-        onToggleSidebar: _toggleSidebar,
-        canNavigateBack: _canNavigateBack,
-        canNavigateForward: _canNavigateForward,
-        onNavigateBack: _navigateBack,
-        onNavigateForward: _navigateForward,
-        tabsRow: _mainTabsRow(),
-        tools: _windowBarTools(),
-        reserveWindowControls: kMacOS,
-      );
-}
-
-/// Compact 28 px title-row icon button.
-class _TbBtn extends StatefulWidget {
-  const _TbBtn(
-      {required this.icon, required this.tooltip, required this.onTap});
-  final String icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  @override
-  State<_TbBtn> createState() => _TbBtnState();
-}
-
-class _TbBtnState extends State<_TbBtn> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        onEnter: enabled ? (_) => setState(() => _hover = true) : null,
-        onExit: enabled ? (_) => setState(() => _hover = false) : null,
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color:
-                  _hover && enabled ? AppColors.surface2 : Colors.transparent,
-              borderRadius: BorderRadius.circular(R.of(6)),
-            ),
-            child: Center(
-              child: AppIcon(widget.icon,
-                  size: 14,
-                  color: !enabled
-                      ? AppColors.fg3
-                      : _hover
-                          ? AppColors.fg1
-                          : AppColors.fg2),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Compact footer icon button: 28 x 26 target, 15 px glyph.
-class _FooterBtn extends StatefulWidget {
-  const _FooterBtn({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.dot,
-  });
-  final String icon;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  /// A small status dot over the glyph's corner.
-  final Color? dot;
-
-  @override
-  State<_FooterBtn> createState() => _FooterBtnState();
-}
-
-class _FooterBtnState extends State<_FooterBtn> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        onEnter: enabled ? (_) => setState(() => _hover = true) : null,
-        onExit: enabled ? (_) => setState(() => _hover = false) : null,
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: Container(
-            width: 28,
-            height: 26,
-            decoration: BoxDecoration(
-              color:
-                  _hover && enabled ? AppColors.surface2 : Colors.transparent,
-              borderRadius: BorderRadius.circular(R.of(6)),
-            ),
-            child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Stack(clipBehavior: Clip.none, children: [
-                    AppIcon(widget.icon,
-                        size: 15,
-                        color: !enabled
-                            ? AppColors.fg3
-                            : _hover
-                                ? AppColors.fg1
-                                : AppColors.fg3),
-                    if (widget.dot != null)
-                      Positioned(
-                        right: -2,
-                        bottom: -1,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                              color: widget.dot, shape: BoxShape.circle),
-                        ),
-                      ),
-                  ]),
-                ]),
-          ),
-        ),
-      ),
-    );
   }
 }

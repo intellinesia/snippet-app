@@ -1,6 +1,7 @@
 import 'app_icons.dart';
 import 'quiet_icons.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 export 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -20,6 +21,9 @@ import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
 import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
+import 'desk/reader/reader_markdown.dart';
+import 'desk_tokens.dart';
+import 'message_reactions.dart' show MessageSelectionArea;
 import 'chat/inline_refs.dart'
     show refBuilders, refInlineSyntaxes, withRefResolver;
 import 'media_views.dart';
@@ -746,7 +750,7 @@ class _StatusDotState extends State<StatusDot>
       widget.color ??
       switch (widget.status) {
         'online' => AppColors.ok,
-        'running' => AppColors.run,
+        'running' => AppColors.busy,
         'offline' => AppColors.danger,
         _ => AppColors.fg3,
       };
@@ -1023,12 +1027,13 @@ class PillBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    final inactive = !kMobile && onTap == null;
     return Opacity(
-      opacity: onTap == null ? 0.45 : 1,
+      opacity: kMobile && onTap == null ? 0.45 : 1,
       child: Pressable(
         enabled: onTap != null,
         child: Material(
-          color: AppColors.accentFill,
+          color: inactive ? AppColors.surface3 : AppColors.accentFill,
           borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md),
           child: InkWell(
             onTap: onTap == null
@@ -1050,7 +1055,7 @@ class PillBtn extends StatelessWidget {
                     AppIcon(
                       icon!,
                       size: kMobile ? 18 : 16,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                     SizedBox(width: S.s8),
                   ],
@@ -1059,7 +1064,7 @@ class PillBtn extends StatelessWidget {
                     style: sans(
                       kMobile ? 14 : 13,
                       weight: W.label,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                   ),
                 ],
@@ -1675,14 +1680,14 @@ class IconBtn extends StatelessWidget {
     // A touch target may not be smaller than a fingertip just because the ink
     // is small: on a phone the layout box grows to [M.minTarget] while the glyph
     // keeps its size, so a 22px clear button is still comfortably tappable. On
-    // desktop the pointer is precise, so `size` is taken at its word.
+    // desktop keep at least 28px even for small icons.
     final rawBox = kMobile
         ? (onTap != null && size < M.minTarget ? M.minTarget : size)
-        : (size > 28 ? 28.0 : size);
+        : math.max(28.0, size);
     if (!kMobile) {
       final box = scaledChrome(context, rawBox);
       final rawInk =
-          rawBox < iconSize + 10 ? rawBox : (iconSize + 10).clamp(24.0, 30.0);
+          math.min(math.min(size, 28.0), (iconSize + 10).clamp(24.0, 30.0));
       final btn = _DesktopIconBtn(
         name: name,
         onTap: onTap,
@@ -1950,9 +1955,8 @@ class AttachmentPill extends StatelessWidget {
   }
 }
 
-/// A compact, readable transcript attached to the audio pill. It is collapsed by
-/// default so the conversation stays compact, but can be expanded without hiding
-/// The original audio attachment.
+/// The transcript under a voice note: plain text on desktop, a card that opens
+/// on the phone.
 class AudioTranscriptCard extends StatefulWidget {
   final List<AudioTranscriptItem> items;
   const AudioTranscriptCard({super.key, required this.items});
@@ -1967,17 +1971,6 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
   String _lineFor(AudioTranscriptItem item) => item.unavailable
       ? 'Could not transcribe this audio: ${item.text}'
       : item.text;
-
-  String get _preview {
-    final first = widget.items.isEmpty ? '' : _lineFor(widget.items.first);
-    return first.replaceAll(RegExp(r'\s+'), ' ').trim();
-  }
-
-  bool get _canExpand {
-    if (widget.items.length > 1) return true;
-    if (widget.items.isEmpty) return false;
-    return _lineFor(widget.items.first).contains('\n') || _preview.length > 110;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2094,70 +2087,18 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(top: S.s4),
-      child: InkWell(
-        onTap: _canExpand ? () => setState(() => _expanded = !_expanded) : null,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 48 : 0),
-          child: AnimatedSize(
-            duration: Motion.base,
-            curve: Motion.enter,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!_expanded)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _preview.isEmpty ? 'Transcript' : _preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: kMobile
-                              ? sans(
-                                  13,
-                                  height: 18 / 12.5,
-                                  color: AppColors.fg2,
-                                )
-                              : sans(12, height: 1.4, color: AppColors.fg2),
-                        ),
-                      ),
-                      if (_canExpand) ...[
-                        SizedBox(width: S.s8),
-                        AppIcon('chevron-down', size: 13, color: AppColors.fg3),
-                      ],
-                    ],
-                  )
-                else ...[
-                  for (var i = 0; i < widget.items.length; i++) ...[
-                    if (i > 0) SizedBox(height: S.s6),
-                    Text(
-                      _lineFor(widget.items[i]),
-                      style: sans(
-                        kMobile ? 13 : 12,
-                        height: kMobile ? 19 / 13 : 1.4,
-                        color: widget.items[i].unavailable
-                            ? AppColors.fg3
-                            : AppColors.fg2,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: S.s4),
-                  Row(
-                    children: [
-                      const Spacer(),
-                      AppIcon('chevron-up', size: 13, color: AppColors.fg3),
-                    ],
-                  ),
-                ],
-              ],
+    return MessageSelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, item) in widget.items.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Text(
+              _lineFor(item),
+              style: readerBody(color: item.unavailable ? Desk.time : null),
             ),
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }
@@ -3597,7 +3538,7 @@ class ProviderLogo extends StatelessWidget {
     switch (status) {
       'modified' => (
         letter: 'M',
-        color: kMobile ? AppColors.fg2 : AppColors.run,
+        color: AppColors.fg2,
       ),
       'added' => (letter: 'A', color: AppColors.ok),
       'untracked' => (letter: 'U', color: AppColors.fg3),

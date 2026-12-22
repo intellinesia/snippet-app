@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
 import '../mochi.dart';
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-// The dark sidebar keeps labels near B6; a selected title goes to fg1.
 Color sidebarTitleInk() {
-  if (!kMobile && currentTheme.name == 'quiet') {
-    return const Color(0xFFC2C2C8);
-  }
-  if (!kMobile && currentTheme.name == 'quiet-light') return PaneRow.labelOn;
-  return AppColors.fg2;
+  return AppColors.quietDesk ? Desk.listText : AppColors.fg2;
 }
 
 /// Selected sidebar row: an s3 plate (hover is s2) at [kSidebarRowRadius],

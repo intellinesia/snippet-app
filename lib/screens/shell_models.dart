@@ -5,6 +5,7 @@ import '../github_models.dart';
 import '../store.dart';
 import '../shell_panel.dart';
 import '../models.dart';
+import '../platform.dart';
 import '../share_inbound.dart';
 import '../tool_sheet.dart';
 import 'lead.dart';
@@ -14,11 +15,17 @@ import 'lead.dart';
 /// what moves it.
 enum ShellPane { left, right }
 
+/// The panel id of the rail's Terminal page.
+const kTerminalPageId = 'terminals';
+
 bool shouldRestoreShellTab(OpenTabDescriptor tab, {required bool mobile}) =>
     !tab.isTerminal && (mobile || !tab.board);
 
 /// Which top-level place the phone home is showing. The floating action bar
 /// switches this; desktop keeps its sidebar rail instead, so this is phone-only.
+/// Where the shell starts: the phone's one home, or the desktop list.
+MobileHome homeFirstTab() => kMobile ? MobileHome.home : MobileHome.chats;
+
 enum MobileHome {
   home('Home', 'home'),
   chats('Sessions', 'sessions'),
@@ -77,9 +84,6 @@ class ShellTab {
   final bool isBoard;
   final String? prSession;
   final GithubStatus? github;
-
-  /// Set only for a task tab: the task whose detail it shows.
-  String? taskId;
 
   bool isDraft = false;
   String? draftFolder;
@@ -225,25 +229,6 @@ class ShellTab {
         prSession = null,
         github = null;
 
-  ShellTab.task({
-    required this.client,
-    required this.instanceUrl,
-    required String this.taskId,
-    required this.title,
-    this.pane = ShellPane.left,
-    this.groupSessionKey,
-  })  : sessionId = null,
-        filePath = null,
-        profile = null,
-        diffPath = null,
-        diffStaged = false,
-        diffUntracked = false,
-        termId = null,
-        termSessionKey = null,
-        isBoard = false,
-        prSession = null,
-        github = null;
-
   ShellTab.prs({
     required this.client,
     required this.instanceUrl,
@@ -263,7 +248,6 @@ class ShellTab {
         termSessionKey = null,
         isBoard = false;
 
-  bool get isTask => taskId != null;
   bool get isPrs => prSession != null;
   bool get isFile => filePath != null;
   bool get isDiff => diffPath != null;
@@ -277,7 +261,6 @@ class ShellTab {
   bool get isLead =>
       !isDraft &&
       !isReadout &&
-      !isTask &&
       !isBoard &&
       !isPrs &&
       !isFile &&
@@ -287,8 +270,6 @@ class ShellTab {
       isLeadTab(sessionId: sessionId, title: title);
   String get key => isReadout
       ? '$instanceUrl|readout|${readout!.key}'
-      : isTask
-          ? '$instanceUrl|task|$taskId'
           : isDraft
               ? '$instanceUrl|new'
               : isPrs
@@ -318,8 +299,6 @@ List<String>? tabGroupAgentIds(ShellTab t) {
 /// tab (top bar, desktop strip, split header, tab menu) cannot drift.
 String tabIconKind(ShellTab t) => t.isReadout
     ? t.readout!.icon
-    : t.isTask
-        ? 'task'
         : t.isDraft
             ? 'chat-thread'
             : t.isPrs
@@ -451,6 +430,7 @@ class RightTab {
               'model' => 'cpu',
               _ => 'layers',
             },
+          _ when request!.id == kTerminalPageId => 'terminal',
           _ => 'layers',
         }
       : tools != null

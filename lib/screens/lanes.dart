@@ -515,7 +515,7 @@ class _RetryPillState extends State<_RetryPill> {
 
   @override
   Widget build(BuildContext context) => Opacity(
-        opacity: _busy ? 0.5 : 1,
+        opacity: kMobile && _busy ? 0.5 : 1,
         child: Semantics(
           button: true,
           child: TapDetector(
@@ -526,12 +526,12 @@ class _RetryPillState extends State<_RetryPill> {
               padding: EdgeInsets.symmetric(horizontal: kMobile ? 18 : 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                  color: AppColors.accent,
+                  color: !kMobile && _busy ? AppColors.surface3 : AppColors.accent,
                   borderRadius: BorderRadius.circular(kMobile ? 22 : R.sm)),
               child: Text('Retry',
                   style: sans(kMobile ? 15 : 12,
                       weight: kMobile ? FontWeight.w600 : FontWeight.w500,
-                      color: AppColors.accentFg)),
+                      color: !kMobile && _busy ? AppColors.fg2 : AppColors.accentFg)),
             ),
           ),
         ),

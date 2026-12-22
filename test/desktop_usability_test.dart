@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
+import 'package:snippet/desk/desk_frame.dart';
+import 'package:snippet/desk/desk_nav.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/file_tree_sidebar_panel.dart';
 import 'package:snippet/screens/git_diff_sidebar_panel.dart';
@@ -88,8 +89,76 @@ class _FakeDaemonClient extends DaemonClient {
       {'ok': true};
 }
 
+void _none() {}
+
+final _desk = DeskNavHost(
+  shape: const DeskShape(
+      railWidth: 96, listWidth: 400, listShown: 1, docked: true),
+  place: '',
+  onSearch: _none,
+  onNew: (_) {},
+  onTasks: _none,
+  onPullRequests: _none,
+  onArtifacts: _none,
+  onWakes: _none,
+  onTerminal: (_) {},
+  onSettings: _none,
+  onInbox: _none,
+  onPicked: _none,
+  inNewTab: (open) => open(),
+);
+
 void main() {
   group('ShellShortcutsHandler', () {
+    for (final mac in [true, false]) {
+      testWidgets('history keys respect editing focus, mac: $mac', (t) async {
+        debugDefaultTargetPlatformOverride =
+            mac ? TargetPlatform.macOS : TargetPlatform.linux;
+        final visits = <String>[];
+        final handler = ShellShortcutsHandler(
+          onCloseActiveTab: () {},
+          onNewSession: () {},
+          onActivateRelativeTab: (_) {},
+          onActivateTab: (_) {},
+          onOpenActiveFiles: () {},
+          onOpenMacGit: () {},
+          onToggleSidebar: () {},
+          onToggleRightPanel: () {},
+          onOpenCommandPalette: () {},
+          onFocusComposer: () {},
+          onStopRunningTask: () {},
+          onShowShortcuts: () {},
+          onBack: () => visits.add('back'),
+          onForward: () => visits.add('forward'),
+        );
+
+        final keys = HardwareKeyboard.instance;
+        keys.addHandler(handler.handleKeyEvent);
+        Future<void> navigate(bool cmd) async {
+          final mod =
+              cmd ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.altLeft;
+          await t.sendKeyDownEvent(mod);
+          await t.sendKeyEvent(cmd
+              ? LogicalKeyboardKey.bracketLeft
+              : LogicalKeyboardKey.arrowLeft);
+          await t.sendKeyEvent(cmd
+              ? LogicalKeyboardKey.bracketRight
+              : LogicalKeyboardKey.arrowRight);
+          await t.sendKeyUpEvent(mod);
+        }
+
+        await navigate(mac);
+        await navigate(!mac);
+        await t.pumpWidget(const MaterialApp(
+            home: Scaffold(body: TextField(autofocus: true))));
+        await t.pump();
+        await navigate(mac);
+        keys.removeHandler(handler.handleKeyEvent);
+        debugDefaultTargetPlatformOverride = null;
+        expect(visits, ['back', 'forward']);
+      });
+    }
+
     test('handles tab navigation, lifecycle, and toggles', () {
       bool showedShortcuts = false;
 
@@ -228,6 +297,43 @@ void main() {
   });
 
   group('GitDiffSidebarPanel revalidation', () {
+    for (final (width, clean) in const [
+      (300.0, false),
+      (336.0, false),
+      (336.0, true),
+    ]) {
+      testWidgets('fits $width at 200%, clean: $clean', (t) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        try {
+          final fake = _FakeDaemonClient();
+          if (clean) fake.gitFiles.clear();
+          await t.pumpWidget(MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: Scaffold(
+                body: SizedBox(
+                  width: width,
+                  child: GitDiffSidebarPanel(
+                    client: fake,
+                    workspacePath: '/workspace',
+                    sessionId: 'sess-1',
+                    showHeader: false,
+                  ),
+                ),
+              ),
+            ),
+          ));
+          await t.pump(const Duration(milliseconds: 500));
+          await t.pump(const Duration(milliseconds: 500));
+          expect(t.takeException(), isNull);
+          if (!clean) expect(find.textContaining('Commit 1'), findsOneWidget);
+          await t.pumpWidget(const SizedBox());
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      });
+    }
+
     testWidgets('background refresh updates git status silently',
         (tester) async {
       final fake = _FakeDaemonClient();
@@ -266,9 +372,7 @@ void main() {
   });
 
   group('Sidebar session list recency ordering', () {
-    testWidgets(
-        'sessions are grouped under their project, newest group first',
-        (tester) async {
+    testWidgets('sessions are one list, newest first', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
         tester.view.physicalSize = const Size(1200, 900);
@@ -311,10 +415,11 @@ void main() {
         await tester.pumpWidget(MaterialApp(
           home: Scaffold(
             body: SizedBox(
-              width: 300,
+              width: 496,
               height: 900,
               child: Sidebar(
                 client: client,
+                desk: _desk,
                 active: null,
                 instances: const [],
                 health: const {},
@@ -331,7 +436,6 @@ void main() {
                 onSessionDeleted: (_) {},
                 onRefreshHealth: () {},
                 onOpenLead: () {},
-                topInset: false,
                 mobileHome: MobileHome.chats,
                 onMobileHome: (_) {},
                 agent: null,
@@ -353,10 +457,8 @@ void main() {
         expect(posD, lessThan(posC));
         expect(posC, lessThan(posB));
         expect(posB, lessThan(posA));
-        // Each row's folder field; no project group headers.
-        expect(find.text('repo-alpha'), findsNWidgets(2));
-        expect(find.text('repo-beta'), findsOneWidget);
-        expect(find.text('repo-gamma'), findsOneWidget);
+        // No project group headers.
+        expect(find.text('repo-alpha'), findsNothing);
         expect(find.text('/workspace/repo-alpha'), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
@@ -372,10 +474,11 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            width: 300,
+            width: 496,
             height: 900,
             child: Sidebar(
               client: client,
+              desk: _desk,
               active: null,
               instances: const [],
               health: const {},
@@ -399,7 +502,6 @@ void main() {
               onSessionDeleted: (_) {},
               onRefreshHealth: () {},
               onOpenLead: () {},
-              topInset: false,
               mobileHome: MobileHome.chats,
               onMobileHome: (_) {},
               agent: null,

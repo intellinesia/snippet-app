@@ -1,0 +1,63 @@
+import 'package:flutter/widgets.dart';
+
+/// Where the reader stands and what is beside it.
+typedef DeskStage = ({Rect reader, bool listShown, bool toolOpen});
+
+/// What the desktop list and the reader tell each other, so neither imports the
+/// other. Item keys are `session:<id>`, `agent:<id>` or `group:<id>`.
+class DeskSeam {
+  DeskSeam._();
+  static final DeskSeam instance = DeskSeam._();
+
+  /// Keys of the list as shown, top to bottom. The list writes it.
+  final ValueNotifier<List<String>> order = ValueNotifier(const []);
+
+  /// A rail tool's own list, shown in place of the inbox while [place] is the
+  /// open tool ('tasks', 'prs', 'wakes', 'terminal'). The tool's page sets it.
+  final ValueNotifier<({String place, WidgetBuilder list})?> toolList =
+      ValueNotifier(null);
+
+  /// The tool whose page wants the list hidden (full task, files), if any.
+  final ValueNotifier<String?> fullWidth = ValueNotifier(null);
+
+  /// Opens a list item in the current tab. The shell sets it.
+  void Function(String key)? open;
+
+  /// Puts away a list that is open over the reader; a docked list stays. A
+  /// tool's own list calls it when a row is picked. The shell sets it.
+  VoidCallback? closeListOver;
+
+  /// The right side panel. The shell sets the callback and keeps the flag.
+  VoidCallback? toggleSidePanel;
+  final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);
+
+  /// Null while no desktop window is up. The frame writes it.
+  final ValueNotifier<DeskStage?> stage = ValueNotifier(null);
+
+  /// The inbox list is on screen, so its Needs you cards are too.
+  bool get inboxShown =>
+      stage.value != null && stage.value!.listShown && !stage.value!.toolOpen;
+
+  /// Reply asks a reader to focus its composer. A composer takes the request
+  /// whose key is its own with [takeComposerFocus], on build and on change.
+  final ValueNotifier<String?> composerFocus = ValueNotifier(null);
+
+  void requestComposerFocus(String key) {
+    composerFocus.value = null;
+    composerFocus.value = key;
+  }
+
+  bool takeComposerFocus(String key) {
+    if (composerFocus.value != key) return false;
+    composerFocus.value = null;
+    return true;
+  }
+
+  /// The item [delta] steps from [key] in the visible list, if any.
+  String? neighbour(String key, int delta) {
+    final keys = order.value;
+    final i = keys.indexOf(key);
+    final j = i + delta;
+    return i < 0 || j < 0 || j >= keys.length ? null : keys[j];
+  }
+}

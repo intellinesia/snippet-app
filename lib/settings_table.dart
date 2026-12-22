@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'desktop_layout.dart' show SettingsChromeScope;
+import 'settings_form.dart' show SettingsFlatTap;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -62,11 +64,14 @@ class SettingsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget line() => Container(height: 1, color: AppColors.cardGap);
+    final flat = SettingsChromeScope.flat(context);
+    Widget line() => Container(
+        height: 1, color: flat ? AppColors.border : AppColors.cardGap);
     final header = Container(
-      height: 34,
-      color: Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5),
-      padding: const EdgeInsets.only(left: 16),
+      constraints: const BoxConstraints(minHeight: 34),
+      color:
+          flat ? null : Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5),
+      padding: EdgeInsets.only(left: flat ? 0 : 16),
       child: Row(children: [
         for (var i = 0; i < columns.length; i++)
           Expanded(
@@ -76,7 +81,8 @@ class SettingsTable extends StatelessWidget {
               child: Text(columns[i].label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: sans(12, weight: W.label, color: AppColors.fg3)),
+                  style: sans(flat ? 13 : 12,
+                      weight: W.label, color: AppColors.fg3)),
             ),
           ),
         const SizedBox(width: _trail + 8),
@@ -92,6 +98,7 @@ class SettingsTable extends StatelessWidget {
             borderRadius: radius,
           ),
           child: ClipRRect(
+            clipBehavior: flat ? Clip.none : Clip.antiAlias,
             borderRadius: radius,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,7 +119,9 @@ class SettingsTable extends StatelessWidget {
                   ),
                 for (var i = 0; i < rows.length; i++) ...[
                   if (i > 0) line(),
-                  wrap == null ? _row(rows[i]) : wrap!(i, _row(rows[i])),
+                  wrap == null
+                      ? _row(rows[i], flat)
+                      : wrap!(i, _row(rows[i], flat)),
                 ],
               ],
             ),
@@ -120,19 +129,21 @@ class SettingsTable extends StatelessWidget {
         ),
         if (footnote != null && footnote!.isNotEmpty)
           Padding(
-            padding: EdgeInsets.only(top: S.s12, bottom: S.s16, left: 2),
+            padding:
+                EdgeInsets.only(top: S.s12, bottom: S.s16, left: flat ? 0 : 2),
             child: Text(footnote!,
-                style: sans(12.5, weight: W.body, color: AppColors.fg3)),
+                style: sans(flat ? 13 : 12.5,
+                    weight: W.body, color: AppColors.fg3)),
           ),
       ],
     );
   }
 
-  Widget _row(SettingsTableRowData r) {
+  Widget _row(SettingsTableRowData r, bool flat) {
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
+      constraints: BoxConstraints(minHeight: flat ? 52 : 48),
       child: Padding(
-        padding: const EdgeInsets.only(left: 16, right: 8),
+        padding: EdgeInsets.only(left: flat ? 0 : 16, right: flat ? 0 : 8),
         child: Row(children: [
           for (var i = 0; i < columns.length; i++)
             Expanded(
@@ -179,6 +190,9 @@ class SettingsTable extends StatelessWidget {
       ),
     );
     if (r.onTap == null) return KeyedSubtree(key: r.key, child: content);
+    if (flat) {
+      return SettingsFlatTap(key: r.key, onTap: r.onTap!, child: content);
+    }
     return _HoverRow(key: r.key, onTap: r.onTap!, child: content);
   }
 }
@@ -218,14 +232,17 @@ class SettingsTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 20,
+        constraints: const BoxConstraints(minHeight: 20),
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.accent.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Text(label,
-            style: sans(11.5, weight: W.label, color: AppColors.accent)),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(label,
+              style: sans(11.5, weight: W.label, color: AppColors.accent)),
+        ),
       );
 }

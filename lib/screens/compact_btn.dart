@@ -16,12 +16,13 @@ class CompactBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = primary ? AppColors.accentFill : AppColors.surface3;
-    final fg = primary ? AppColors.accentFg : AppColors.fg2;
+    final inactive = !kMobile && (disabled || onTap == null);
+    final bg = !inactive && primary ? AppColors.accentFill : AppColors.surface3;
+    final fg = inactive ? AppColors.fg3 : primary ? AppColors.accentFg : AppColors.fg2;
     final ink = kMobile ? 30.0 : 28.0;
     final enabled = !disabled && onTap != null;
     return Opacity(
-      opacity: disabled ? 0.45 : 1,
+      opacity: kMobile && disabled ? 0.45 : 1,
       child: InkResponse(
         onTap: enabled ? onTap : null,
         radius: 24,

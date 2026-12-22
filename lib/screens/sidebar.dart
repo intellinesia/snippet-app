@@ -12,12 +12,15 @@ import 'package:flutter/services.dart';
 import '../agent_directory.dart';
 import '../api.dart';
 import '../crew_status.dart';
+import '../desk/desk_frame.dart' show DeskNavLayout;
+import '../desk/desk_list.dart';
+import '../desk/desk_list_model.dart';
+import '../desk/desk_nav.dart';
+import '../desk/desk_rail.dart';
+import '../desk/desk_seam.dart';
 import '../drafts.dart';
 import '../models.dart';
 import '../pins.dart';
-import '../recent_sessions.dart';
-import '../settled_sessions.dart';
-import 'sidebar_mode.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -26,122 +29,22 @@ import 'lead.dart';
 import 'settings_overlay.dart' show showSettings;
 import 'shell_models.dart';
 import 'shell_nav.dart';
-import 'session_list_row.dart';
-import 'session_status_mark.dart';
-import 'sidebar_mobile.dart';
-import 'sidebar_tiles.dart';
-import '../pull_refresh.dart';
-import '../motion.dart';
 import '../page_stack.dart';
-import '../mochi.dart';
-import 'agent_view_mode.dart' show activeShellPlace;
-import 'all_agents_view.dart';
-import '../panel.dart' show presentScreen;
-import '../shell_panel.dart' show ShellPanelPurpose;
+import 'agent_view_mode.dart' show activeShellPlace, openAgentTab, openGroupTab;
 import '../swr.dart';
-import '../quiet.dart' show QuietOfflineBanner, QuietPlace;
+import '../quiet.dart' show QuietOfflineBanner;
 import 'mobile_home/quiet_home.dart';
 import 'agent_attention_navigation.dart';
 import 'open_threads_screen.dart';
 import '../motion_routes.dart' show AppPageRoute;
 import 'mobile_home/quiet_lists.dart';
 import 'tasks/tasks_panel.dart' show TasksPanel;
-import 'phone_hero.dart';
 import '../session_quick_send.dart';
 import 'artifacts_screen.dart' show ArtifactsScreen, openArtifactsList;
-import 'sessions_inbox.dart' show openSessionsInbox;
-import 'sessions_inbox.dart' as inbox show SessionsFilter;
 import 'mobile_home/everyone_switcher.dart' show showEveryoneSwitcher;
-import 'pull_requests.dart' show openPullRequest;
 import '../clock.dart';
 export 'sidebar_mobile.dart';
 export 'sidebar_tiles.dart' show SidebarBrand;
-
-enum _AgentListStateFilter { all, needsYou, working, idle }
-
-extension on _AgentListStateFilter {
-  String get label => switch (this) {
-        _AgentListStateFilter.all => 'All',
-        _AgentListStateFilter.needsYou => 'Needs you',
-        _AgentListStateFilter.working => 'Working',
-        _AgentListStateFilter.idle => 'Idle',
-      };
-}
-
-class _FilteredAgentsSidebarPanel extends AgentsSidebarPanel {
-  const _FilteredAgentsSidebarPanel({
-    super.key,
-    required super.client,
-    required this.stateFilter,
-    super.onOpenAgent,
-    super.onOpenLead,
-    super.lead,
-    super.searchQuery,
-    super.onSearchChanged,
-    super.bottomPadding,
-    super.groupsKey,
-    super.heroBuilder,
-    super.sessions,
-    super.onOpenSession,
-    super.embedded,
-    super.onAgentCountChanged,
-  });
-
-  final _AgentListStateFilter stateFilter;
-
-  @override
-  AgentsSidebarPanelState createState() => _FilteredAgentsSidebarPanelState();
-}
-
-class _FilteredAgentsSidebarPanelState extends AgentsSidebarPanelState {
-  @override
-  Widget build(BuildContext context) {
-    final filter = (widget as _FilteredAgentsSidebarPanel).stateFilter;
-    if (filter == _AgentListStateFilter.all) return super.build(context);
-    return ListenableBuilder(
-      listenable: widget.client.presence,
-      builder: (context, _) {
-        final unfiltered = agents;
-        final sessions = [
-          for (final s in widget.sessions ?? const <SessionInfo>[])
-            if (!s.settled) s,
-        ];
-        final crew = {
-          for (final e in deriveCrew(unfiltered, sessions,
-              presence: widget.client.presence))
-            e.agent.id: e,
-        };
-        bool needsYou(CoordinationAgent a) =>
-            crew[a.id]?.state == CrewState.needsYou || a.needsYouCount > 0;
-        bool working(CoordinationAgent a) {
-          return crew[a.id]?.state == CrewState.working ||
-              a.tasksIn({'in_progress'}) > 0;
-        }
-
-        bool matches(CoordinationAgent a) => switch (filter) {
-              _AgentListStateFilter.all => true,
-              _AgentListStateFilter.needsYou => needsYou(a),
-              _AgentListStateFilter.working => working(a),
-              _AgentListStateFilter.idle => !needsYou(a) && !working(a),
-            };
-        agents = [
-          for (final a in unfiltered)
-            if (matches(a)) a
-        ];
-        try {
-          return super.build(context);
-        } finally {
-          agents = unfiltered;
-        }
-      },
-    );
-  }
-}
-
-class _SidebarExpandIntent extends Intent {
-  const _SidebarExpandIntent(this.expand);
-  final bool expand;
-}
 
 class Sidebar extends StatefulWidget {
   final List<Instance> instances;
@@ -157,15 +60,12 @@ class Sidebar extends StatefulWidget {
   final void Function(Instance) onSelectInstance;
   final VoidCallback onOpenLead;
   final ValueChanged<CoordinationAgent>? onOpenAgent;
-  final VoidCallback? onOpenPalette;
-  final VoidCallback? onOpenTasks;
-  final VoidCallback? onOpenPullRequests;
-  final VoidCallback? onOpenArtifacts;
-  final VoidCallback? onOpenWakes;
+
+  /// Desktop: the rail and list's place in the window and their tools.
+  final DeskNavHost? desk;
 
   /// Runs after any destination-level sidebar navigation in the narrow drawer.
   final VoidCallback? onAfterPick;
-  final Widget? desktopFooter;
   final void Function(String id, String title, String? profile) onOpenSession;
   final VoidCallback onAddInstance;
   final void Function(Instance, String) onRenameInstance;
@@ -173,7 +73,6 @@ class Sidebar extends StatefulWidget {
   final void Function(String id) onSessionDeleted;
   final Map<String, bool> health;
   final VoidCallback onRefreshHealth;
-  final bool topInset;
   final void Function(String action)? onSessionAction;
 
   /// Phone home destination + its setter. Owned by the shell so that back can
@@ -208,13 +107,8 @@ class Sidebar extends StatefulWidget {
     required this.onSelectInstance,
     required this.onOpenLead,
     this.onOpenAgent,
-    this.onOpenPalette,
-    this.onOpenTasks,
-    this.onOpenPullRequests,
-    this.onOpenArtifacts,
-    this.onOpenWakes,
+    this.desk,
     this.onAfterPick,
-    this.desktopFooter,
     required this.onOpenSession,
     required this.onAddInstance,
     required this.onRenameInstance,
@@ -222,7 +116,6 @@ class Sidebar extends StatefulWidget {
     required this.onSessionDeleted,
     required this.health,
     required this.onRefreshHealth,
-    required this.topInset,
     this.onSessionAction,
     required this.mobileHome,
     this.mobileTopBar,
@@ -239,61 +132,36 @@ class Sidebar extends StatefulWidget {
 }
 
 class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
-  DateTime? _chatsShownAt;
   // The session list now lives in the shell (passed via widget.sessions); the
   // sidebar is presentational, so opening the drawer doesn't refetch.
-  final String _filterQuery = '';
-  String _agentFilterQuery = '';
 
   final GlobalKey<AgentsSidebarPanelState> _agentsPanelKey =
       GlobalKey<AgentsSidebarPanelState>();
 
-  /// The Agents tab with no agent open mirrors the Chats list; its panel needs
-  /// its own key or it collides with the Chats page's in the PageView.
-  final GlobalKey<AgentsSidebarPanelState> _agentsMirrorKey =
-      GlobalKey<AgentsSidebarPanelState>();
   bool _selecting = false;
 
-  // The desktop title bar's one "new" button reaches the mounted sidebar here.
+  /// The mounted desktop sidebar, for openers elsewhere in the window.
   static SidebarState? _desktop;
 
-  /// New session, or the new agent/group menu when the sidebar shows agents.
-  static void openNew(BuildContext anchor, VoidCallback fallback) {
+  /// Opens `session:`, `agent:` or `group:` items in the current tab.
+  static void openItem(String key) {
     final st = _desktop;
-    if (st == null || !st.mounted || !sidebarAgentsFirst.value) {
-      fallback();
-      return;
-    }
-    st._agentsPanelKey.currentState?.openCreateMenu(anchor, above: false);
+    if (st != null && st.mounted) st._openItem(key);
   }
 
-  /// The agent rail's "All sessions" link switches the sidebar to its list.
-  static void showAllSessions() {
+  /// Brings the list up on [filter].
+  static void showFilter(DeskFilter filter) {
     final st = _desktop;
-    if (st != null && st.mounted) st._selectPlace(QuietPlace.sessions);
+    if (st == null || !st.mounted) return;
+    st._setDeskFilter(filter);
+    st.widget.desk?.onInbox();
   }
 
-  /// Opens the desktop Sessions page, optionally on one filter.
-  static void openSessionsPage({inbox.SessionsFilter? filter}) {
-    final st = _desktop;
-    if (st != null && st.mounted) st._openSessionsPage(filter: filter);
-  }
+  static void showAllSessions() => showFilter(DeskFilter.sessions);
 
   final Set<String> _selected = {};
 
-  /// Phone search: a filter field at the top of each tab.
-
   double get _scrollBottomPad => _selecting ? 24.0 : 0.0;
-
-  /// Desktop search in section headers.
-  final TextEditingController _desktopAgentsSearchCtl = TextEditingController();
-  final FocusNode _desktopAgentsSearchFocus = FocusNode();
-  bool _agentSearchOpen = false;
-  _AgentListStateFilter _agentStateFilter = _AgentListStateFilter.all;
-  bool _agentsCollapsed = false;
-  bool _recentCollapsed = false;
-  int? _collapsedAgentsCount;
-  int? _agentsCount;
 
   late MobileHome _currentHome = widget.mobileHome;
   MobileHome? _prevHome;
@@ -406,21 +274,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return true;
   }
 
-  Widget _phoneHero(List<SessionInfo> sessions,
-      {bool idleCast = true, bool wholeTeam = false}) {
-    final c = widget.client;
-    return PhoneHero(
-      sessions: sessions,
-      agents: _heroAgents,
-      onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-      onDecide: c == null ? null : _decideHero,
-      onReviewPr: c == null ? null : _reviewSessionPr,
-      onMergePr: c == null ? null : _mergeSessionPr,
-      idleCast: idleCast,
-      wholeTeam: wholeTeam,
-    );
-  }
-
   @override
   void initState() {
     super.initState();
@@ -431,7 +284,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     _mountedHomes.add(_slot(_currentHome));
     _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
-    if (!kMobile) sidebarAgentsFirst.addListener(_onAgentsList);
   }
 
   @override
@@ -485,16 +337,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   int? _sessionPinnedAt(SessionInfo s) =>
       Pins.instance.pinnedAt(Pins.session, s.id, host: _pinHost);
 
-  List<SessionInfo> _pinnedSessions(List<SessionInfo> sessions) {
-    final pinned = [
-      for (final s in sessions)
-        if (_isPinnedSession(s)) s,
-    ];
-    pinned.sort((a, b) =>
-        (_sessionPinnedAt(b) ?? 0).compareTo(_sessionPinnedAt(a) ?? 0));
-    return pinned;
-  }
-
   /// Whether a chat you are not looking at has unsent text waiting.
   bool _hasDraft(SessionInfo s) {
     final c = widget.client;
@@ -506,7 +348,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     if (identical(_desktop, this)) _desktop = null;
-    sidebarAgentsFirst.removeListener(_onAgentsList);
     Drafts.instance.removeListener(_onDrafts);
     Pins.instance.removeListener(_onDrafts);
     _heroAgentFeed?.dispose();
@@ -514,8 +355,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     _homeAnimC?.dispose();
     _renameCtl.dispose();
     _renameFocus.dispose();
-    _desktopAgentsSearchCtl.dispose();
-    _desktopAgentsSearchFocus.dispose();
     super.dispose();
   }
 
@@ -526,6 +365,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// first time the phone list nears its end, and sit under the newest.
   List<SessionInfo>? _older;
   bool _loadingOlder = false;
+  bool _olderFailed = false;
 
   bool get _mayHaveOlder =>
       _older == null && (widget.sessions?.length ?? 0) >= 60;
@@ -538,10 +378,22 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       final all = await c.sessions();
       if (mounted && identical(c, widget.client)) setState(() => _older = all);
     } catch (_) {
+      _olderFailed = true;
       // A failed page leaves the list as it was; the next scroll tries again.
     } finally {
       if (mounted) setState(() => _loadingOlder = false);
     }
+  }
+
+  /// The shell only refreshes the newest, so a change to an older session
+  /// fetches them again.
+  Future<void> _refreshOlder() async {
+    final c = widget.client;
+    if (kMobile || c == null || _older == null) return;
+    try {
+      final all = await c.sessions();
+      if (mounted && identical(c, widget.client)) setState(() => _older = all);
+    } catch (_) {}
   }
 
   /// The shell's newest rows win; older rows fill in what it doesn't hold.
@@ -570,10 +422,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     final hasClient = widget.client != null;
+    final desk = widget.desk;
+    if (!kMobile && desk != null) return _deskNav(desk);
     return Container(
       color: !kMobile ? Colors.transparent : AppColors.bg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (widget.topInset && kMacOS) SizedBox(height: kMacTitlebar + 6),
         if (kMobile) ...[
           // The bar is a SIBLING of the content, not an overlay: the content
           // gets the remaining height, so nothing hides behind the bar and no
@@ -585,17 +438,267 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             ]),
           ),
         ],
-        if (!kMobile) ...[
-          if (hasClient && (_sessions?.isNotEmpty ?? false) && _selecting)
-            Padding(
-              padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s8, S.s4),
-              child: _selectionBar(mobile: false),
-            ),
-          // Sectioned, collapsible sidebar — the reference's left column.
-          Expanded(child: _sectionedSidebar()),
-        ],
       ]),
     );
+  }
+
+  Widget _deskNav(DeskNavHost desk) {
+    final client = widget.client;
+    if (client == null) {
+      return DeskNavLayout(
+        shape: desk.shape,
+        rail: DeskRail(faces: const [], tools: desk.tools),
+        list: _toolList(desk) ?? _deskList(desk),
+      );
+    }
+    return AgentsSidebarPanel(
+      key: _agentsPanelKey,
+      client: client,
+      sessions: widget.sessions,
+      deskBuilder: (context, panel) => ListenableBuilder(
+        listenable: Listenable.merge([
+          client.presence,
+          openAgentTab,
+          openGroupTab,
+          activeShellPlace,
+          DeskSeam.instance.toolList,
+        ]),
+        builder: (context, _) => DeskNavLayout(
+          shape: desk.shape,
+          rail: DeskRail(
+            faces: _railFaces(client, panel),
+            tools: desk.tools,
+            onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
+          ),
+          list: _toolList(desk) ?? _deskList(desk, panel),
+        ),
+      ),
+    );
+  }
+
+  Widget? _toolList(DeskNavHost desk) {
+    if (desk.list case final list?) return Builder(builder: list);
+    final tool = DeskSeam.instance.toolList.value;
+    return tool == null || tool.place != desk.place
+        ? null
+        : Builder(builder: tool.list);
+  }
+
+  DeskFilter _deskFilter = DeskFilter.all;
+  DeskSessionsOnly _deskOnly = DeskSessionsOnly.every;
+
+  /// The rail face the list is narrowed to.
+  String? _deskFace;
+
+  void _setDeskFilter(DeskFilter filter,
+          [DeskSessionsOnly only = DeskSessionsOnly.every]) =>
+      setState(() {
+        _deskFilter = filter;
+        _deskOnly = only;
+        if (filter == DeskFilter.all) _deskFace = null;
+      });
+
+  String? get _openKey {
+    if (openGroupTab.value case final id?) return 'group:$id';
+    if (openAgentTab.value case final id?) return 'agent:$id';
+    final id = widget.selectedSessionId;
+    return id == null ? null : 'session:$id';
+  }
+
+  /// No face is lit while a tool's page is open.
+  String? get _litFace =>
+      (widget.desk?.place ?? '').isNotEmpty ? null : _deskFace ?? _openKey;
+
+  List<DeskItem> _deskItems(AgentsSidebarPanelState? panel) {
+    final lead = panel?.leadAgent;
+    return deskItems(
+      sessions: _withOlder(_sessions ?? const <SessionInfo>[]),
+      agents: [
+        if (lead != null) lead.withLastMessage(panel!.leadLast),
+        ...?panel?.agents,
+      ],
+      groups: panel?.groups ?? const <GroupSummary>[],
+      pinnedAt: (item) =>
+          item is SessionInfo ? _sessionPinnedAt(item) : panel?.pinnedAt(item),
+    );
+  }
+
+  Widget _deskList(DeskNavHost desk, [AgentsSidebarPanelState? panel]) {
+    final sessions = widget.sessions;
+    final renaming = sessions == null || _renamingId == null
+        ? null
+        : _withOlder(sessions).where((s) => s.id == _renamingId).firstOrNull;
+    // The Sessions count is of all of them, so the rest load without a scroll.
+    if (_mayHaveOlder && !_olderFailed) scheduleMicrotask(_loadOlder);
+    return DeskList(
+      items: _deskItems(panel),
+      selectedKey: _openKey,
+      filter: _deskFilter,
+      only: _deskOnly,
+      face: _deskFace,
+      onFilter: _setDeskFilter,
+      onSearch: desk.onSearch,
+      onNew: desk.onNew,
+      onNewSession: widget.onNewSession,
+      onOpen: _openDeskItem,
+      onOpenNew: (i) => desk.inNewTab(() => _openDeskItem(i)),
+      onReply: (i) {
+        _openItem(i.key);
+        DeskSeam.instance.requestComposerFocus(i.key);
+      },
+      onMenu: _deskItemMenu,
+      onDecide: _decideAsk,
+      onRetry: () {
+        widget.onRefreshSessions();
+        panel?.refresh();
+      },
+      offline: widget.sessionsError != null && sessions != null,
+      loading: widget.client != null && sessions == null,
+      error: sessions == null ? widget.sessionsError : null,
+      picking: _selecting
+          ? DeskPicking(
+              ids: _selected,
+              onToggle: _toggleSelected,
+              onDone: _exitSelect,
+              bar: _selectionBar(mobile: false))
+          : null,
+      renamingId: renaming?.id,
+      renameField:
+          renaming == null ? null : _inlineRenameField(renaming, compact: true),
+      draftIds: {
+        for (final s in sessions ?? const <SessionInfo>[])
+          if (_hasDraft(s)) s.id
+      },
+      onNearEnd: () {
+        if (_mayHaveOlder) _loadOlder();
+      },
+    );
+  }
+
+  /// Opens a list entry. A chat's card goes to the very message that asks.
+  void _openDeskItem(DeskItem item) {
+    final client = widget.client;
+    final (agent, ask) = item.attention.firstOrNull ?? (null, null);
+    if (client == null || agent == null || ask == null) {
+      _openItem(item.key);
+      return;
+    }
+    void open(SessionInfo s) => widget.onOpenSession(s.id, s.title, s.profile);
+    void fallback() => _openItem(item.key);
+    final sessions = widget.sessions ?? const <SessionInfo>[];
+    unawaited(item.group == null && item.attention.length > 1
+        ? openAgentAttentionList(context, client, agent,
+            sessions: sessions, onSession: open, onFallback: fallback)
+        : openAgentAttention(context, client, agent, ask,
+            sessions: sessions, onSession: open, onFallback: fallback));
+  }
+
+  void _deskItemMenu(DeskItem item, Offset point) {
+    final panel = _agentsPanelKey.currentState;
+    if (item.session case final s?) {
+      _sessionActions(s, position: point);
+    } else if (item.group case final g?) {
+      panel?.groupMenu(g, point);
+    } else if (item.agent case final a? when !a.isLead) {
+      panel?.agentMenu(a, point);
+    }
+  }
+
+  Future<bool> _decideAsk(DeskItem item, bool approve) async {
+    final client = widget.client;
+    final s = item.session;
+    if (client == null || s == null) return false;
+    final ok = await quickSend(
+      client: client,
+      session: s.id,
+      action: approve ? const QuickApprove() : const QuickDeny(),
+    );
+    if (ok && mounted) widget.onRefreshSessions();
+    return ok;
+  }
+
+  /// Groups first, then Lead, then agents: pinned on top, then by name, so a
+  /// face never moves under the pointer.
+  List<DeskRailFace> _railFaces(
+      DaemonClient client, AgentsSidebarPanelState panel) {
+    final lead = panel.leadAgent;
+    final agents = [...panel.agents]..sort((a, b) => deskFaceOrder(
+        panel.pinnedAt(a), a.humanName, panel.pinnedAt(b), b.humanName));
+    final groups = panel.groups
+      ..sort((a, b) => deskFaceOrder(
+          panel.pinnedAt(a), a.title, panel.pinnedAt(b), b.title));
+    final crew = {
+      for (final e in deriveCrew([
+        if (lead != null) lead,
+        ...agents
+      ], [
+        for (final s in widget.sessions ?? const <SessionInfo>[])
+          if (!s.settled) s
+      ], presence: client.presence, includeAgentNeedsYou: true))
+        e.agent.id: e,
+    };
+    final everyone = [if (lead != null) lead, ...agents];
+    return [
+      for (final g in groups)
+        DeskRailFace(
+          id: 'group:${g.id}',
+          name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
+          faces: g.faceIds,
+          group: true,
+          badge: deskGroupBadge(g, everyone),
+          selected: _litFace == 'group:${g.id}',
+          onTap: () => _pickFace('group:${g.id}', () => panel.openGroup(g)),
+          onMiddle: () => widget.desk?.inNewTab(() => panel.openGroup(g)),
+          onMenu: (p) => panel.groupMenu(g, p),
+        ),
+      for (final a in everyone)
+        DeskRailFace(
+          id: 'agent:${a.id}',
+          name: a.isLead ? 'Lead' : a.humanName,
+          faces: [a.id],
+          badge: deskCrewBadge(crew[a.id]),
+          selected: _litFace == 'agent:${a.id}',
+          onTap: () => _pickFace('agent:${a.id}', () => _openFace(a)),
+          onMiddle: () => widget.desk?.inNewTab(() => _openFace(a)),
+          onMenu: a.isLead ? null : (p) => panel.agentMenu(a, p),
+        ),
+    ];
+  }
+
+  void _openItem(String key) {
+    final cut = key.indexOf(':');
+    if (cut < 0) return;
+    final id = key.substring(cut + 1);
+    final panel = _agentsPanelKey.currentState;
+    switch (key.substring(0, cut)) {
+      case 'session':
+        final s = _withOlder(widget.sessions ?? const <SessionInfo>[])
+            .where((s) => s.id == id)
+            .firstOrNull;
+        widget.onOpenSession(id, s?.title ?? '', s?.profile);
+      case 'agent' when id == 'lead':
+        widget.onOpenLead();
+      case 'agent':
+        final a = panel?.agents.where((a) => a.id == id).firstOrNull;
+        if (a != null) widget.onOpenAgent?.call(a);
+      case 'group':
+        final g = panel?.groups.where((g) => g.id == id).firstOrNull;
+        if (g != null) panel!.openGroup(g);
+    }
+  }
+
+  void _openFace(CoordinationAgent a) =>
+      a.isLead ? widget.onOpenLead() : widget.onOpenAgent?.call(a);
+
+  /// A face opens its chat and narrows the list to it. Again, it lets go.
+  void _pickFace(String id, VoidCallback open) {
+    if (_deskFace == id && _litFace == id && _openKey == id) {
+      _setDeskFilter(DeskFilter.all);
+      return;
+    }
+    _setDeskFilter(DeskFilter.all);
+    setState(() => _deskFace = id);
+    open();
   }
 
   /// Full-surface placeholder for a phone destination with no machine.
@@ -659,8 +762,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   // new one starts, so two titles or two composers never show at once, and
   // the new page arrives from the side of the picked tab and settles.
   static const _axisOut = Interval(0.0, 0.3, curve: Easing.standardAccelerate);
-  static const _axisIn =
-      Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
+  static const _axisIn = Interval(0.3, 1.0, curve: Easing.emphasizedDecelerate);
   static const _axisShift = 20.0;
 
   Widget _homeLayer(
@@ -947,68 +1049,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     }
   }
 
-  void _onAgentsList() {
-    if (mounted) setState(() {});
-  }
-
-  Widget _agentList(DaemonClient client,
-          {SessionInfo? lead,
-          VoidCallback? onOpenLead,
-          bool mirror = false,
-          bool embedded = false}) =>
-      _FilteredAgentsSidebarPanel(
-        embedded: embedded,
-        key: mirror ? _agentsMirrorKey : _agentsPanelKey,
-        client: client,
-        stateFilter: _agentStateFilter,
-        lead: lead,
-        onOpenLead: onOpenLead,
-        searchQuery: _agentFilterQuery,
-        bottomPadding: _scrollBottomPad,
-        groupsKey: mirror ? 'groups-mirror' : null,
-        heroBuilder: kMobile
-            ? (count, needs, working) => _phoneHero(
-                widget.sessions ?? const <SessionInfo>[],
-                idleCast: false,
-                wholeTeam: true)
-            : null,
-        sessions: widget.sessions,
-        onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-        onSearchChanged: (v) => setState(() => _agentFilterQuery = v),
-        onAgentCountChanged: (count) {
-          final next = count == 0 ? null : count;
-          if (mounted && _agentsCount != next) {
-            setState(() => _agentsCount = next);
-          }
-        },
-        onOpenAgent: (a) =>
-            kMobile ? widget.onAgent(a) : widget.onOpenAgent?.call(a),
-      );
-
-  Widget _emptySessions({bool searching = false}) => Padding(
-        padding: EdgeInsets.only(top: kMobile ? 72 : S.s32),
-        child: EmptyState(
-          icon: searching ? 'search' : 'chat',
-          title: searching ? 'No matching sessions' : 'No sessions yet',
-          body: searching
-              ? 'Nothing matches "${_filterQuery.trim()}". Try a title, project or branch.'
-              : 'Start one and it shows up here with its project, status and changes.',
-          // On phone the bottom bar's pill is the one new-session action.
-          action: searching || widget.client == null || kMobile
-              ? null
-              : Btn('New session',
-                  icon: 'plus', small: !kMobile, onTap: widget.onNewSession),
-        ),
-      );
-
-  bool _matchesQuery(SessionInfo s) {
-    final q = _filterQuery.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    return s.title.toLowerCase().contains(q) ||
-        s.projectFolder.toLowerCase().contains(q) ||
-        (s.branch?.toLowerCase().contains(q) ?? false);
-  }
-
   Future<void> _setSettled(SessionInfo s, bool settle) async {
     final c = widget.client;
     if (c == null) return;
@@ -1021,710 +1061,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       if (!mounted) return;
       toast(context, settle ? 'Settled' : 'Awake');
       widget.onRefreshSessions();
+      unawaited(_refreshOlder());
     } catch (e) {
       if (mounted) {
         toast(context, "Couldn't ${settle ? 'settle' : 'wake'}: $e",
             danger: true);
       }
     }
-  }
-
-  List<SessionInfo> _sortSessionsByRecency(Iterable<SessionInfo> sessions) {
-    final sorted = sessions.toList();
-    sorted.sort((a, b) => b.lastActive.compareTo(a.lastActive));
-    return sorted;
-  }
-
-  /// Rows under their project's header, with cross-project Needs you first on
-  /// phone when not filtering.
-  List<Widget> _groupedRows(List<SessionInfo> sorted,
-      {required bool attentionFirst}) {
-    if (sorted.isEmpty) return const [];
-    final pin = attentionFirst && _filterQuery.trim().isEmpty;
-    final out = <Widget>[];
-    _chatsShownAt ??= DateTime.now();
-    var n = 0;
-
-    final pinnedRows = _pinnedSessions(sorted);
-    final pinnedIds = {for (final s in pinnedRows) s.id};
-    if (pinnedRows.isNotEmpty) {
-      out.add(SessionGroupHeader(
-        'Pinned',
-        count: pinnedRows.length,
-      ));
-      for (var i = 0; i < pinnedRows.length; i++) {
-        out.add(Appear(
-          key: ValueKey('chat-${pinnedRows[i].id}'),
-          index: n++,
-          since: _chatsShownAt,
-          child: _listRow(
-            pinnedRows[i],
-            above: i > 0 ? pinnedRows[i - 1] : null,
-            below: i + 1 < pinnedRows.length ? pinnedRows[i + 1] : null,
-            divider: kMobile && i + 1 < pinnedRows.length,
-            showProject: true,
-          ),
-        ));
-      }
-    }
-    final unpinned = [
-      for (final s in sorted)
-        if (!pinnedIds.contains(s.id)) s,
-    ];
-
-    if (!kMobile) {
-      // Desktop: one flat newest-first list; no state or project groups.
-      for (var i = 0; i < unpinned.length; i++) {
-        out.add(Appear(
-          key: ValueKey('chat-${unpinned[i].id}'),
-          index: n++,
-          since: _chatsShownAt,
-          child: _listRow(unpinned[i],
-              above: i > 0 ? unpinned[i - 1] : null,
-              below: i + 1 < unpinned.length ? unpinned[i + 1] : null),
-        ));
-      }
-      return out;
-    }
-
-    final List<SessionInfo> groupedSource;
-    if (pin) {
-      final needsYouRows = [
-        for (final s in unpinned)
-          if (sessionNeedsYou(s)) s,
-      ];
-      final cameBackRows = [
-        for (final s in unpinned)
-          if (sessionCameBack(s)) s,
-      ];
-      final runningRows = kMobile
-          ? const <SessionInfo>[]
-          : [
-              for (final s in unpinned)
-                if (!sessionNeedsYou(s) &&
-                    !sessionCameBack(s) &&
-                    sessionBusy(s))
-                  s,
-            ];
-      final runningIds = {for (final s in runningRows) s.id};
-      groupedSource = [
-        for (final s in unpinned)
-          if (!sessionNeedsYou(s) &&
-              !sessionCameBack(s) &&
-              !runningIds.contains(s.id))
-            s,
-      ];
-      void group(String label, List<SessionInfo> rows,
-          {bool needsYou = false}) {
-        if (rows.isEmpty) return;
-        out.add(
-            SessionGroupHeader(label, count: rows.length, needsYou: needsYou));
-        for (var i = 0; i < rows.length; i++) {
-          out.add(Appear(
-            key: ValueKey('chat-${rows[i].id}'),
-            index: n++,
-            since: _chatsShownAt,
-            child: _listRow(
-              rows[i],
-              above: i > 0 ? rows[i - 1] : null,
-              below: i + 1 < rows.length ? rows[i + 1] : null,
-              divider: kMobile && i + 1 < rows.length,
-              showProject: true,
-            ),
-          ));
-        }
-      }
-
-      group('Needs you', needsYouRows, needsYou: true);
-      group('Running', runningRows);
-      group('Completed', cameBackRows);
-    } else {
-      groupedSource = unpinned;
-    }
-
-    if (groupedSource.isEmpty) return out;
-    final byFolder = <String, List<SessionInfo>>{};
-    for (final s in groupedSource) {
-      byFolder.putIfAbsent(projectKey(s), () => []).add(s);
-    }
-    int rank(SessionInfo s) => !pin
-        ? 0
-        : s.status == 'waiting_for_input'
-            ? 0
-            : sessionBusy(s)
-                ? 1
-                : 2;
-    final keys = byFolder.keys.toList();
-    final labelCount = <String, int>{};
-    for (final k in keys) {
-      final l = projectLabel(byFolder[k]!.first);
-      labelCount[l] = (labelCount[l] ?? 0) + 1;
-    }
-    for (final k in keys) {
-      final rows = [
-        for (var r = 0; r <= 2; r++)
-          ...byFolder[k]!.where((s) => rank(s) == r || (!pin && r == 0)),
-      ];
-      final first = rows.first;
-      var label = projectLabel(first);
-      if ((labelCount[label] ?? 0) > 1) label = _projectPath(first);
-      final needsYou = rows.any(sessionNeedsYou);
-      out.add(SessionGroupHeader(
-        label,
-        count: rows.length,
-        needsYou: needsYou,
-      ));
-      for (var i = 0; i < rows.length; i++) {
-        out.add(Appear(
-          key: ValueKey('chat-${rows[i].id}'),
-          index: n++,
-          since: _chatsShownAt,
-          child: _listRow(rows[i],
-              above: i > 0 ? rows[i - 1] : null,
-              below: i + 1 < rows.length ? rows[i + 1] : null,
-              divider: kMobile && i + 1 < rows.length),
-        ));
-      }
-    }
-    return out;
-  }
-
-  String _projectPath(SessionInfo s) {
-    final f = s.projectFolder.trim();
-    if (f.isEmpty) return 'No project';
-    final home = RegExp(r'^(/home/[^/]+|/Users/[^/]+)(?=/|$)').firstMatch(f);
-    final rest = home == null ? f : f.substring(home.end);
-    final parts = rest.split('/').where((e) => e.isNotEmpty).toList();
-    if (parts.isEmpty) return home == null ? '/' : '~';
-    final tail = parts.length > 3 ? parts.sublist(parts.length - 3) : parts;
-    final lead = parts.length > 3
-        ? '…/'
-        : home != null
-            ? '~/'
-            : f.startsWith('/')
-                ? '/'
-                : '';
-    return '$lead${tail.join('/')}';
-  }
-
-  String? _providerOf(SessionInfo s) {
-    final profile = s.profile ?? '';
-    final p = profile.isEmpty ? null : _profileProviders[profile];
-    return p != null && providerLogoAsset(p) != null ? p : null;
-  }
-
-  Widget _agentBadge(SessionInfo s) {
-    final agent = s.displayAgentId?.trim() ?? '';
-    if (agent.isNotEmpty) {
-      // The moving character is the working signal; rows carry no plan text.
-      final state = sessionNeedsYou(s)
-          ? AgentCharacterState.needs
-          : sessionBusy(s)
-              ? AgentCharacterState.working
-              : AgentCharacterState.idle;
-      if (!kMobile) {
-        // Desktop: the same 28 px rounded square as agent rows.
-        return ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: AgentMochi(agent, size: 28, state: state));
-      }
-      return AgentMochi(agent, size: 20.0, state: state);
-    }
-    final profile = s.profile ?? '';
-    final provider = profile.isEmpty ? null : _profileProviders[profile];
-    if (provider != null && providerLogoAsset(provider) != null) {
-      return ProviderLogo(provider, size: kMobile ? 16.0 : 14.0);
-    }
-    return Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.fg3,
-      ),
-    );
-  }
-
-  Widget _listRow(SessionInfo s,
-      {bool divider = false,
-      bool showProject = false,
-      bool face = false,
-      SessionInfo? above,
-      SessionInfo? below}) {
-    final renaming = _renamingId == s.id;
-    final checked = _selected.contains(s.id);
-    return SessionListRow(
-      session: s,
-      selected: !kMobile && s.id == widget.selectedSessionId,
-      selecting: _selecting,
-      checked: checked,
-      joinAbove: checked && above != null && _selected.contains(above.id),
-      joinBelow: checked && below != null && _selected.contains(below.id),
-      draft: !renaming && _hasDraft(s),
-      pinned: _isPinnedSession(s),
-      divider: divider && !(below != null && _selected.contains(below.id)),
-      showProject: showProject,
-      renameField: renaming ? _inlineRenameField(s, compact: !kMobile) : null,
-      // Desktop shows a quiet status mark here, not the agent's face.
-      leading: kMobile || !face
-          ? _agentBadge(s)
-          : SessionStatusMark(sessionMarkOf(s)),
-      faceOnDesktop: face,
-      faceWidth: kMobile ? 28 : 17,
-      // The sidebar strip is one line per session; the page has the rest.
-      metaOnDesktop: !face,
-      provider: kMobile ? null : _providerOf(s),
-      machine: null,
-      onTogglePin: kMobile || isDedicatedLeadSession(s.id)
-          ? null
-          : () => Pins.instance.toggle(Pins.session, s.id, host: _pinHost),
-      onMore: kMobile || isDedicatedLeadSession(s.id)
-          ? null
-          : (p) => _sessionActions(s, position: p),
-      onDecide: kMobile || widget.client == null
-          ? null
-          : (ok) => quickSend(
-              client: widget.client!,
-              session: s.id,
-              action: ok ? const QuickApprove() : const QuickDeny()),
-      onReviewPr: s.pr?.state == 'open' && widget.client != null
-          ? () => _reviewSessionPr(s)
-          : null,
-      onMergePr: s.pr?.state == 'open' && widget.client != null
-          ? () => _mergeSessionPr(s)
-          : null,
-      onTap: renaming
-          ? null
-          : () => _selecting
-              ? _toggleSelected(s.id)
-              : widget.onOpenSession(s.id, s.title, s.profile),
-      onLongPress: renaming || !kMobile
-          ? null
-          : () => _selecting ? _toggleSelected(s.id) : _sessionActions(s),
-      onSecondaryTapDown: renaming || kMobile || _selecting
-          ? null
-          : (d) => _sessionActions(s, position: d.globalPosition),
-    );
-  }
-
-  /// The quiet search field: a palette opener when one is wired, else an
-  /// inline filter for both lists.
-  /// Desktop sidebar: one scroll holding the agents (Lead first,
-  /// then groups) and the recency-ordered sessions. Workspace is metadata on
-  /// each row, never a grouping or sort key.
-  // Home here means the default agents list; desktop has no Home page.
-  QuietPlace _place = QuietPlace.home;
-
-  void _selectPlace(QuietPlace p) {
-    setState(() => _place = p);
-    switch (p) {
-      case QuietPlace.tasks:
-        widget.onOpenTasks?.call();
-      case QuietPlace.agents:
-        final c = widget.client;
-        if (c != null) {
-          presentScreen<void>(
-            context,
-            purpose: ShellPanelPurpose.agents,
-            panelId: 'all-agents',
-            originClient: c,
-            title: 'All agents and groups',
-            maxWidth: 720,
-            builder: (_, close) => AllAgentsView(
-              client: c,
-              sessions: widget.sessions ?? const <SessionInfo>[],
-              lead: (widget.sessions ?? const <SessionInfo>[])
-                  .where((s) => isDedicatedLeadSession(s.id))
-                  .firstOrNull,
-              onOpenLead: widget.onOpenLead,
-              onOpenAgent: (a) => widget.onOpenAgent?.call(a),
-              onOpenSession: (s) =>
-                  widget.onOpenSession(s.id, s.title, s.profile),
-            ),
-          );
-        }
-      case QuietPlace.home:
-      case QuietPlace.sessions:
-      case QuietPlace.artifacts:
-        break;
-    }
-  }
-
-  /// Desktop Sessions is a page (the cross-agent inbox), not a sidebar mode.
-  void _openSessionsPage({inbox.SessionsFilter? filter}) {
-    final c = widget.client;
-    if (c == null) return;
-    widget.onAfterPick?.call();
-    openSessionsInbox(context,
-        client: c,
-        initial: widget.sessions ?? const <SessionInfo>[],
-        onOpen: (s) => widget.onOpenSession(s.id, s.title, s.profile),
-        onNewSession: widget.onNewSession,
-        filter: filter);
-  }
-
-  /// The places and Settings, as a row of small icons along the foot of
-  /// the sidebar, so the list of agents and sessions starts at the top.
-  Widget _desktopNav() => ValueListenableBuilder<String>(
-        valueListenable: activeShellPlace,
-        builder: (_, place, __) {
-          Widget icon(String name, String label, bool on, VoidCallback? tap,
-                  {String? tip}) =>
-              IconBtn(name,
-                  key: ValueKey(label == 'Settings'
-                      ? 'sidebar-settings'
-                      : 'sidebar-nav-${label.toLowerCase()}'),
-                  size: 28,
-                  iconSize: 15,
-                  active: on,
-                  tooltip: tip ?? label,
-                  onTap: tap);
-          void nav(VoidCallback open) {
-            widget.onAfterPick?.call();
-            open();
-          }
-
-          return Row(mainAxisSize: MainAxisSize.min, children: [
-            icon('sessions', 'Sessions', place == 'sessions',
-                () => _openSessionsPage()),
-            const SizedBox(width: 2),
-            icon('list-checks', 'Tasks', place == 'tasks',
-                () => nav(() => _selectPlace(QuietPlace.tasks))),
-            const SizedBox(width: 2),
-            icon('artifacts', 'Artifacts', place == 'artifacts',
-                () => nav(() => openArtifactsList(context))),
-          ]);
-        },
-      );
-
-  /// Settings holds the footer's left end on its own.
-  Widget _settingsIcon() => IconBtn('settings',
-      key: const ValueKey('sidebar-settings'),
-      size: 28,
-      iconSize: 15,
-      tooltip: kMacOS ? 'Settings  Cmd ,' : 'Settings  Ctrl ,',
-      onTap: widget.onOpenSettings);
-
-  void _toggleAgentSearch() {
-    setState(() {
-      _agentSearchOpen = !_agentSearchOpen;
-      if (_agentSearchOpen) {
-        final text = _agentFilterQuery;
-        _desktopAgentsSearchCtl.value = TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        );
-      } else {
-        _desktopAgentsSearchCtl.clear();
-        _agentFilterQuery = '';
-      }
-    });
-    if (_agentSearchOpen) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _desktopAgentsSearchFocus.requestFocus();
-      });
-    }
-  }
-
-  Future<void> _openAgentStateFilter(BuildContext anchor) async {
-    final picked = await showAppMenu<_AgentListStateFilter>(
-      context,
-      anchor: anchor,
-      below: true,
-      alignEnd: true,
-      minWidth: 160,
-      maxWidth: 200,
-      items: [
-        for (final filter in _AgentListStateFilter.values)
-          appMenuItem(
-            value: filter,
-            label: filter.label,
-            selected: filter == _agentStateFilter,
-          ),
-      ],
-    );
-    if (picked != null && mounted) {
-      setState(() => _agentStateFilter = picked);
-    }
-  }
-
-  Widget _agentInlineSearch() => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(R.of(8)),
-          ),
-          child: Row(children: [
-            AppIcon('search', size: 13, color: AppColors.fg3),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _desktopAgentsSearchCtl,
-                focusNode: _desktopAgentsSearchFocus,
-                onChanged: (v) => setState(() => _agentFilterQuery = v),
-                style: sans(12, color: AppColors.fg1),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: 'Search agents',
-                  hintStyle: sans(12, color: AppColors.fg3),
-                ),
-              ),
-            ),
-            if (_desktopAgentsSearchCtl.text.isNotEmpty)
-              IconBtn('x', size: 24, iconSize: 10, tooltip: 'Clear', onTap: () {
-                _desktopAgentsSearchCtl.clear();
-                setState(() => _agentFilterQuery = '');
-              }),
-          ]),
-        ),
-      );
-
-  void _toggleAgentsCollapsed() {
-    if (!_agentsCollapsed) {
-      _collapsedAgentsCount = _agentsCount ??
-          _agentsPanelKey.currentState?.agents.length ??
-          widget.client
-              ?.cachedCoordinationAgents()
-              ?.where((a) => !a.isLead)
-              .length;
-    }
-    setState(() => _agentsCollapsed = !_agentsCollapsed);
-  }
-
-  /// Resume-work strip under Agents; older or overflow rows live in View all.
-  List<Widget> _recentStrip(List<SessionInfo> all) {
-    final recent = recentSidebarSessions(all);
-    if (recent.isEmpty) return const <Widget>[];
-    return [
-      SidebarSectionHeader(
-        'Sessions',
-        key: const ValueKey('sidebar-recent-sessions'),
-        collapsed: _recentCollapsed,
-        count: recent.length,
-        onToggle: () => setState(() => _recentCollapsed = !_recentCollapsed),
-        link: 'View all',
-        onLink: _openSessionsPage,
-        actions: [
-          SidebarSectionAction(
-            icon: 'plus',
-            tooltip: 'Start a session',
-            onTap: (_) => widget.onNewSession(),
-          ),
-        ],
-      ),
-      Reveal(
-        show: !_recentCollapsed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < recent.length; i++)
-                _listRow(recent[i],
-                    face: true,
-                    above: i > 0 ? recent[i - 1] : null,
-                    below: i + 1 < recent.length ? recent[i + 1] : null),
-            ],
-          ),
-        ),
-      ),
-    ];
-  }
-
-  Widget _agentsHeader() {
-    final panelCount = _agentsPanelKey.currentState?.agents.length;
-    final cachedCount = widget.client
-        ?.cachedCoordinationAgents()
-        ?.where((a) => !a.isLead)
-        .length;
-    final loadedCount = _agentsCount ?? panelCount ?? cachedCount;
-    final visibleCount = loadedCount == 0 ? null : loadedCount;
-    return SidebarSectionHeader(
-      'Agents',
-      collapsed: _agentsCollapsed,
-      count: _agentsCollapsed
-          ? (_collapsedAgentsCount ?? visibleCount)
-          : visibleCount,
-      onToggle: _toggleAgentsCollapsed,
-      // Plus and more; search and filter live under more.
-      moreTooltip: 'Search and filter',
-      moreBuilder: (ctx) async {
-        final pick = await showAppMenu<String>(context,
-            anchor: ctx, below: true, alignEnd: true, items: [
-          appMenuItem(value: 'search', icon: 'search', label: 'Search agents'),
-          appMenuItem(
-              value: 'filter',
-              icon: 'sliders-horizontal',
-              label: 'Filter agents'),
-        ]);
-        if (!mounted || !ctx.mounted) return;
-        if (pick == 'search') _toggleAgentSearch();
-        if (pick == 'filter') _openAgentStateFilter(ctx);
-      },
-      actions: [
-        SidebarSectionAction(
-          icon: 'plus',
-          tooltip: 'New agent or group',
-          onTap: (ctx) =>
-              _agentsPanelKey.currentState?.openCreateMenu(ctx, above: false),
-        ),
-      ],
-    );
-  }
-
-  String? _focusedRowId(String prefix) {
-    final ctx = FocusManager.instance.primaryFocus?.context;
-    if (ctx == null) return null;
-    String? hit;
-    void inspect(BuildContext c) {
-      final key = c.widget.key;
-      if (key is ValueKey<String> && key.value.startsWith(prefix)) {
-        hit = key.value.substring(prefix.length);
-      }
-    }
-
-    inspect(ctx);
-    ctx.visitAncestorElements((element) {
-      inspect(element);
-      return hit == null;
-    });
-    return hit;
-  }
-
-  void _setFocusedExpansion(bool expand) {
-    final panel = _agentsPanelKey.currentState;
-    if (panel == null) return;
-    final agent = _focusedRowId('agent-card-');
-    if (agent != null) {
-      panel.setAgentRowExpanded(agent, expand);
-      return;
-    }
-    final group = _focusedRowId('group-row-');
-    if (group != null) panel.setGroupRowExpanded(group, expand);
-  }
-
-  Widget _withSidebarKeyboard(Widget child) => Actions(
-        actions: {
-          _SidebarExpandIntent:
-              CallbackAction<_SidebarExpandIntent>(onInvoke: (intent) {
-            _setFocusedExpansion(intent.expand);
-            return null;
-          }),
-        },
-        child: Shortcuts(
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.arrowUp):
-                DirectionalFocusIntent(TraversalDirection.up),
-            SingleActivator(LogicalKeyboardKey.arrowDown):
-                DirectionalFocusIntent(TraversalDirection.down),
-            SingleActivator(LogicalKeyboardKey.arrowRight):
-                _SidebarExpandIntent(true),
-            SingleActivator(LogicalKeyboardKey.arrowLeft):
-                _SidebarExpandIntent(false),
-            SingleActivator(LogicalKeyboardKey.enter, meta: true):
-                ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.enter, control: true):
-                ActivateIntent(),
-          },
-          child: FocusTraversalGroup(child: child),
-        ),
-      );
-
-  Widget _sectionedSidebar() {
-    final hasClient = widget.client != null;
-    final all = _sessions ?? const <SessionInfo>[];
-    final split = splitSettled(_sortSessionsByRecency(all.where((s) =>
-        !isDedicatedLeadSession(s.id) &&
-        !isInboxSessionRow(s) &&
-        _matchesQuery(s))));
-    final list = split.main;
-    final mc = all.where((s) => isDedicatedLeadSession(s.id)).firstOrNull;
-    _chatsShownAt ??= DateTime.now();
-    final rows = _groupedRows(list, attentionFirst: true);
-    final searching = _filterQuery.trim().isNotEmpty;
-    final showSessions = !hasClient || _place == QuietPlace.sessions;
-    final body = showSessions
-        ? PullToRefresh(
-            onRefresh: () async => widget.onRefreshSessions(),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              children: [
-                // Desktop selects from a row's right-click menu instead.
-                SidebarSectionHeader(
-                  'Sessions',
-                  moreTooltip: 'Session options',
-                  moreBuilder: hasClient && kMobile ? _sessionsMenu : null,
-                ),
-                if (!hasClient)
-                  const SidebarEmpty('Add a machine to begin.')
-                else if (list.isEmpty)
-                  _emptySessions(searching: searching)
-                else
-                  ...rows,
-              ],
-            ),
-          )
-        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // New agents and sessions come from the top + menu.
-            _agentsHeader(),
-            Reveal(show: _agentSearchOpen, child: _agentInlineSearch()),
-            Expanded(
-              child: PullToRefresh(
-                onRefresh: () async => widget.onRefreshSessions(),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                  children: [
-                    Reveal(
-                      show: !_agentsCollapsed,
-                      child: _agentList(widget.client!,
-                          lead: mc,
-                          onOpenLead: widget.onOpenLead,
-                          embedded: true),
-                    ),
-                    ..._recentStrip(all),
-                  ],
-                ),
-              ),
-            ),
-          ]);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      // No brand row: search is Cmd K and a new session is Cmd N or the
-      // + in the tab strip, so the list starts right under the title row.
-      Expanded(
-        child: SidebarHoverScope(
-          child: _withSidebarKeyboard(body),
-        ),
-      ),
-      // Footer: the places and Settings as small icons, then any shell
-      // tools at the right.
-      Container(
-        height: 44,
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-        child: Row(children: [
-          if (hasClient) _settingsIcon(),
-          if (widget.desktopFooter != null) widget.desktopFooter!,
-          const Spacer(),
-          if (hasClient) _desktopNav(),
-        ]),
-      ),
-    ]);
-  }
-
-  Future<void> _sessionsMenu(BuildContext anchor) async {
-    final pick = await showAppMenu<String>(
-      context,
-      anchor: anchor,
-      items: [
-        appMenuItem(value: 'select', icon: 'check', label: 'Select sessions'),
-      ],
-    );
-    if (pick == 'select' && mounted) _enterSelect();
   }
 
   // Long-press / right-click a session → pin, rename, settle or delete.
@@ -1739,6 +1082,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         context,
         point: point,
         items: [
+          appMenuItem(value: 'tab', icon: 'layers', label: 'Open in new tab'),
+          appMenuItem(value: 'copy', icon: 'copy', label: 'Copy title'),
+          const PopupMenuDivider(height: 9),
           appMenuItem(
               value: 'pin',
               icon: pinned ? 'pin-off' : 'pin',
@@ -1754,7 +1100,14 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
               value: 'delete', icon: 'trash', label: 'Delete', danger: true),
         ],
       );
-      if (selected == 'pin') {
+      if (!mounted) return;
+      if (selected == 'tab') {
+        widget.desk
+            ?.inNewTab(() => widget.onOpenSession(s.id, s.title, s.profile));
+      } else if (selected == 'copy') {
+        await Clipboard.setData(ClipboardData(text: s.title.trim()));
+        if (mounted) toast(context, 'Title copied');
+      } else if (selected == 'pin') {
         await Pins.instance.toggle(Pins.session, s.id, host: _pinHost);
       } else if (selected == 'select') {
         _enterSelect(seed: s.id);
@@ -1827,18 +1180,18 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     });
   }
 
-  /// Rows the current filter is showing — the exact set "Select all" acts on.
-  ///
-  /// Mirrors [_sessionList]'s predicate deliberately: selecting rows the user
-  /// cannot see (a filtered-out chat) would let a bulk delete remove something
-  /// that was never on screen.
-  List<SessionInfo> get _visibleSessions => [
-        for (final s in _sessions ?? const <SessionInfo>[])
-          if (!isDedicatedLeadSession(s.id) &&
-              !isInboxSessionRow(s) &&
-              _matchesQuery(s))
-            s,
-      ];
+  /// Rows on screen, the exact set "Select all" acts on: a bulk delete must
+  /// never remove a session the user cannot see.
+  List<SessionInfo> get _visibleSessions => kMobile
+      ? [
+          for (final s in _sessions ?? const <SessionInfo>[])
+            if (!isDedicatedLeadSession(s.id) && !isInboxSessionRow(s)) s,
+        ]
+      : [
+          for (final i in deskFiltered(_deskItems(_agentsPanelKey.currentState),
+              filter: DeskFilter.sessions, only: _deskOnly, face: _deskFace))
+            i.session!,
+        ];
 
   bool get _allVisibleSelected {
     final ids = _visibleSessions.map((s) => s.id).toList();
@@ -1983,6 +1336,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     try {
       await c.renameSession(s.id, title);
       widget.onRefreshSessions();
+      unawaited(_refreshOlder());
     } catch (e) {
       if (mounted) toast(context, '$e', danger: true);
     }
@@ -1990,7 +1344,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   Future<void> _confirmDeleteSelected() async {
     final ids = _selected.toList();
-    final sessions = (widget.sessions ?? const <SessionInfo>[])
+    final sessions = _withOlder(widget.sessions ?? const <SessionInfo>[])
         .where((s) => ids.contains(s.id))
         .toList();
     if (sessions.isEmpty) return;
@@ -2034,51 +1388,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           danger: true);
     }
     widget.onRefreshSessions();
-  }
-
-  Future<void> _reviewSessionPr(SessionInfo s) async {
-    final c = widget.client;
-    final pr = s.pr;
-    if (c == null || pr == null) return;
-    final status = await c.githubStatus(s.id);
-    if (!mounted) return;
-    if (status == null || !status.available) {
-      toast(
-        context,
-        status?.reason.isNotEmpty == true
-            ? status!.reason
-            : 'GitHub PRs are unavailable',
-        danger: true,
-      );
-      return;
-    }
-    await openPullRequest(
-      context,
-      client: c,
-      session: s.id,
-      status: status,
-      number: pr.number,
-    );
-  }
-
-  Future<void> _mergeSessionPr(SessionInfo s) async {
-    final c = widget.client;
-    final pr = s.pr;
-    if (c == null || pr == null) return;
-    final ok = await confirmAction(
-      context,
-      title: 'Merge PR #${pr.number}?',
-      body: pr.title,
-      confirmLabel: 'Merge',
-    );
-    if (!ok || !mounted) return;
-    try {
-      await c.mergePr(s.id, pr.number);
-      if (!mounted) return;
-      toast(context, 'Merged #${pr.number}');
-      widget.onRefreshSessions();
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
+    unawaited(_refreshOlder());
   }
 }

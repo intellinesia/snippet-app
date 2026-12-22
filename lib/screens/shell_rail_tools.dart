@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../menu_widgets.dart';
 import '../theme.dart';
-import 'shell_components.dart';
 import 'shell_models.dart';
 import 'shell_rail.dart' show RailIcon;
 

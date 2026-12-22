@@ -1,4 +1,6 @@
+import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_prefs.dart';
+import '../desk_tokens.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -739,10 +741,10 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         (
           'This device',
-          'Theme and accent',
+          kMobile ? 'Theme and accent' : 'Theme and fonts',
           'sliders',
           SettingsPage.appearance,
-          'Theme, accent and fonts'
+          kMobile ? 'Theme, accent and fonts' : 'Light or dark, and fonts'
         ),
       ];
 
@@ -1207,7 +1209,8 @@ class SettingsPanelState extends State<SettingsPanel> {
             ),
           SettingsPill('Cancel', onTap: _addMachineBusy ? null : back),
           SizedBox(width: S.s8),
-          SettingsPill('Connect', busy: _addMachineBusy,
+          SettingsPill('Connect',
+              busy: _addMachineBusy,
               onTap: canConnect ? _submitAddMachine : null),
         ]),
       ],
@@ -1776,7 +1779,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   String _pageTitle(SettingsPage page) => switch (page) {
         SettingsPage.general => widget.v5Desktop ? 'Machines' : 'General',
         SettingsPage.appearance =>
-          widget.v5Desktop ? 'Theme and accent' : 'Appearance',
+          widget.v5Desktop ? 'Theme and fonts' : 'Appearance',
         SettingsPage.models => 'Profiles',
         SettingsPage.routing => 'Routing',
         SettingsPage.memory => 'Memory',
@@ -1793,7 +1796,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             ? _machinesSummary()
             : 'Machines this app connects to, and how sessions behave.',
         SettingsPage.appearance => widget.v5Desktop
-            ? 'Look of the app on this device. Does not change other machines.'
+            ? ''
             : 'Theme palette, UI typeface and code font saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
@@ -1869,7 +1872,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -1890,7 +1894,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             child: Text(label,
                 style: sans(12, weight: FontWeight.w500, color: AppColors.fg2)),
@@ -1966,7 +1971,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: health == true ? AppColors.ok : AppColors.fg3,
-                    border: Border.all(color: AppColors.bg, width: 2),
+                    border: Border.all(color: AppColors.surface1, width: 2),
                   ),
                 ),
               ),
@@ -2029,20 +2034,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       );
     }
     return Padding(
-      padding: EdgeInsets.only(bottom: Grouped.sectionGap),
+      padding: const EdgeInsets.only(top: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SettingsSectionLabel('Active machine'),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.bg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: inner,
-          ),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14), child: inner),
         ],
       ),
     );
@@ -2463,7 +2461,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -2538,12 +2537,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           chromeless: widget.chromeless,
           targetId: widget.targetId,
           onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
-        ),
-      SettingsPage.wakes => WakesScreen(
-          key: _wakesKey,
-          client: widget.client,
-          embedded: true,
-          chromeless: widget.chromeless,
         ),
       _ => const SizedBox.shrink(),
     };
@@ -2850,83 +2843,31 @@ class AppearanceScreen extends StatelessWidget {
           );
         }
 
-        // Four looks: Light, the device's own, Dark, and Black (Quiet dark
-        // taken down to near black). Selection reads in words as well.
-        ThemePreset preset(String name) => allPresets
-            .firstWhere((p) => p.name == name, orElse: () => allPresets.first);
-        final isQuiet = tm.current.name == 'quiet';
-        final looks = <(
-          String,
-          ThemePreset,
-          ThemePreset?,
-          bool,
-          Future<void> Function()
-        )>[
-          (
-            'Light',
-            preset('quiet-light'),
-            null,
-            !tm.followsSystem && tm.current.name == 'quiet-light',
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet-light');
-            }
-          ),
-          (
-            'System',
-            preset('quiet-light'),
-            preset('quiet'),
-            tm.followsSystem,
-            () async {
-              await tm.setBlack(false);
-              await tm.useSystem();
-            }
-          ),
-          (
-            'Dark',
-            preset('quiet'),
-            null,
-            !tm.followsSystem && isQuiet && !tm.black,
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet');
-            }
-          ),
-          (
-            'Black',
-            quietBlackPreset,
-            null,
-            !tm.followsSystem && isQuiet && tm.black,
-            () async {
-              await tm.applyTheme('quiet');
-              await tm.setBlack(true);
-            }
-          ),
+        final looks = <(String, ThemePreset, String)>[
+          ('Light', deskLightPreset, 'quiet-light'),
+          ('Dark', deskDarkPreset, 'quiet'),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SettingsSectionLabel('Theme'),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < looks.length; i++) ...[
-                  if (i > 0) SizedBox(width: S.s12),
+                  if (i > 0) const SizedBox(width: 20),
                   Expanded(
                     child: _ThemeTile(
                       key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
                       preset: looks[i].$2,
-                      split: looks[i].$3,
                       label: looks[i].$1,
-                      selected: looks[i].$4,
-                      onTap: () =>
-                          unawaited(_runThemeUpdate(context, looks[i].$5)),
+                      selected: tm.current.name == looks[i].$3,
+                      onTap: () => unawaited(_runThemeUpdate(
+                          context, () => tm.applyTheme(looks[i].$3))),
                     ),
                   ),
                 ],
               ],
             ),
-            SizedBox(height: S.s20),
             ListenableBuilder(
               listenable: DeskPrefs.instance,
               builder: (context, _) {
@@ -2962,7 +2903,7 @@ class AppearanceScreen extends StatelessWidget {
               },
             ),
             SettingsGroup(
-              header: 'Typography',
+              header: 'Type',
               children: [
                 SettingsRow(
                   label: 'Interface font',
@@ -2990,6 +2931,7 @@ class AppearanceScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SettingsFootnote('Saved on this device only.'),
           ],
         );
       },
@@ -2997,111 +2939,119 @@ class AppearanceScreen extends StatelessWidget {
   }
 }
 
-/// Flat theme tile: the palette's own ground and ink, name, and a worded
-/// selected state so selection never rests on colour alone.
+/// A small picture of the desktop in [preset], its name, and a worded chosen
+/// state so the choice never rests on colour alone.
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({
     super.key,
-    this.split,
     required this.preset,
     required this.label,
     required this.selected,
     required this.onTap,
   });
   final ThemePreset preset;
-
-  /// A second palette shown on the right half (System: light and dark).
-  final ThemePreset? split;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  Widget _sample(ThemePreset p, BorderRadius r) => Container(
-        height: 44,
-        padding: EdgeInsets.symmetric(horizontal: S.s12),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(color: p.bg, borderRadius: r),
-        child: Text('Aa', style: sans(14, weight: W.label, color: p.fg1)),
+  Widget _bar(double w, double h, Color color, double r) => SizedBox(
+        width: w,
+        height: h,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(r)),
+        ),
       );
 
-  @override
-  Widget build(BuildContext context) {
-    final r = R.of(6);
-    final other = split;
-    final sample = other == null
-        ? Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: preset.border),
-            ),
-            child: _sample(preset, BorderRadius.circular(r - 1)),
-          )
-        : Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: AppColors.paneLine),
-            ),
-            child: Row(children: [
-              Expanded(
-                  child: _sample(preset,
-                      BorderRadius.horizontal(left: Radius.circular(r - 1)))),
-              Expanded(
-                  child: _sample(other,
-                      BorderRadius.horizontal(right: Radius.circular(r - 1)))),
-            ]),
-          );
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label theme',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            padding: EdgeInsets.all(S.s8),
-            decoration: BoxDecoration(
-              // Desktop tiles use the settings card plate; selection is the brighter edge.
-              color: kMobile
-                  ? (selected ? AppColors.surface2 : AppColors.surface1)
-                  : Grouped.card,
-              borderRadius: BorderRadius.circular(R.of(8)),
-              border: Border.all(
-                  color: selected
-                      ? (kMobile ? AppColors.border2 : AppColors.fg3)
-                      : (kMobile ? AppColors.border : Grouped.cardBorder)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sample,
-                SizedBox(height: S.s8),
-                SizedBox(
-                  height: 20,
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              weight: selected ? W.label : null,
-                              color: AppColors.fg1)),
-                    ),
-                    if (selected) ...[
-                      AppIcon('check', size: 12, color: AppColors.fg2),
-                      SizedBox(width: S.s4),
-                      Text('Selected', style: sans(11, color: AppColors.fg2)),
-                    ],
-                  ]),
+  Widget _picture() {
+    final lit = preset.name == 'quiet-light';
+    final mark = Desk.previewMark(lit);
+    return ExcludeSemantics(
+      child: Container(
+        height: 148,
+        decoration: BoxDecoration(
+          color: preset.bg,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+                color: selected ? Desk.working : Desk.switchOutline,
+                spreadRadius: selected ? 2 : 1),
+          ],
+        ),
+        child: Stack(children: [
+          for (final top in const [14.0, 42.0])
+            Positioned(left: 12, top: top, child: _bar(20, 20, mark, 10)),
+          Positioned(
+              left: 44, top: 14, child: _bar(74, 22, Desk.previewRow(lit), 6)),
+          Positioned(left: 44, top: 46, child: _bar(60, 6, mark, 3)),
+          Positioned(
+            left: 130,
+            right: 6,
+            top: 6,
+            bottom: 6,
+            child: Container(
+              clipBehavior: Clip.hardEdge,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              decoration: BoxDecoration(
+                  color: preset.surface1,
+                  borderRadius: BorderRadius.circular(8)),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Aa',
+                        textScaler: TextScaler.noScaling,
+                        style: sans(22, color: preset.fg1)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    _bar(120, 6, mark, 3),
+                    const SizedBox(height: 8),
+                    _bar(84, 6, mark, 3),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => ReaderPressable(
+        label: '$label theme',
+        selected: selected,
+        radius: 12,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _picture(),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
+              child: Row(children: [
+                Expanded(
+                  child: Text(label,
+                      style: sans(14.5,
+                          height: 22 / 14.5,
+                          weight: W.label,
+                          color: AppColors.fg1)),
+                ),
+                if (selected) ...[
+                  AppIcon('check', size: 15, color: AppColors.fg3),
+                  const SizedBox(width: 4),
+                  Text('Selected',
+                      style: sans(13.5,
+                          height: 20 / 13.5,
+                          weight: W.label,
+                          color: AppColors.fg3)),
+                ],
+              ]),
+            ),
+          ],
+        ),
+      );
 }
 
 Future<void> _runThemeUpdate(
@@ -3960,7 +3910,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                               'The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
-                        Btn('Connect', busy: _busy,
+                        Btn('Connect',
+                            busy: _busy,
                             small: true,
                             disabled: !canConnect,
                             onTap: canConnect ? _connect : null),

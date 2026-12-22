@@ -9,6 +9,7 @@ import 'motion_routes.dart';
 import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
+import 'desk/desk_seam.dart';
 import 'macos_notch.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
@@ -19,10 +20,8 @@ import 'notification_text.dart';
 import 'notification_stack.dart';
 import 'notification_banner.dart';
 import 'notification_card.dart';
-import 'top_zone.dart';
 import 'vault_approval_sheet.dart';
 import 'screens/phone_tool_bar.dart' show PhoneBar;
-import 'screens/shell_frame.dart' show kShellTabStripHeight;
 import 'session_quick_send.dart' show resolveInstanceForPayload;
 import 'markdown_preview.dart';
 
@@ -53,10 +52,10 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   bool get _held => _pointer || _cardHold || _background;
 
-  /// Desktop floats begin below the centre-column tab strip. If a registered
-  /// top bar (for example an attention bar) reaches lower, it wins.
-  static double get _desktopAnchorTop =>
-      math.max(kShellTabStripHeight, TopZone.lowestBar.value) + TopZone.gap;
+  /// Desktop floats sit at the bottom left of the reader, above its composer.
+  static const _deskEdge = 16.0;
+  static const _deskComposer = 78.0;
+  static const _deskHeader = 56.0;
 
   /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
   /// folds into the attention bar and does not return as a banner.
@@ -217,6 +216,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     callTracker.state.addListener(_callChanged);
     visibleNotificationSession.addListener(_visibilityChanged);
+    if (!kMobile) DeskSeam.instance.stage.addListener(_visibilityChanged);
     _revokedSubscription = foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
@@ -258,6 +258,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     WidgetsBinding.instance.removeObserver(this);
     callTracker.state.removeListener(_callChanged);
     visibleNotificationSession.removeListener(_visibilityChanged);
+    DeskSeam.instance.stage.removeListener(_visibilityChanged);
     _subscription?.cancel();
     _revokedSubscription?.cancel();
     for (final t in _timers.values) {
@@ -459,15 +460,23 @@ class _NotificationPopoversState extends State<NotificationPopovers>
               );
     return Stack(children: [
       widget.child,
-      ValueListenableBuilder<double>(
-        valueListenable: TopZone.lowestBar,
-        builder: (context, _, __) {
-          final width = math.min(360.0, MediaQuery.sizeOf(context).width - 32);
+      ValueListenableBuilder<DeskStage?>(
+        valueListenable: DeskSeam.instance.stage,
+        builder: (context, stage, _) {
+          final window = MediaQuery.sizeOf(context);
+          final reader = stage?.reader ?? Offset.zero & window;
+          final foot =
+              _deskEdge + (stage?.toolOpen ?? true ? 0 : _deskComposer);
           return Positioned(
-            top: _desktopAnchorTop,
-            right: 24,
-            width: width,
-            child: SafeArea(child: desktopStack),
+            left: reader.left + _deskEdge,
+            bottom: window.height - reader.bottom + foot,
+            width: math.min(360.0, reader.width - 2 * _deskEdge),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: math.max(
+                      0, reader.height - _deskHeader - _deskEdge - foot)),
+              child: SingleChildScrollView(reverse: true, child: desktopStack),
+            ),
           );
         },
       ),

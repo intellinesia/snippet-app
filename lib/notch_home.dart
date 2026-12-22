@@ -6,12 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'crew_status.dart';
+import 'desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import 'models.dart';
 import 'notifications.dart' show onNotifTap;
 import 'presence.dart' show PresenceStore;
 import 'plain_text.dart';
 import 'platform.dart';
-import 'screens/tasks/task_common.dart' show openTaskInTab;
 import 'session_quick_send.dart';
 
 /// Feeds the resident notch pill and its hover overview. The native side
@@ -157,7 +157,7 @@ class NotchHome {
         if (target.payload != null) {
           onNotifTap?.call(target.payload!);
         } else if (target.taskId != null) {
-          openTaskInTab?.call(client, target.taskId!);
+          showDeskTask(client, target.taskId!);
         } else {
           onNotifTap?.call({
             'kind': 'waiting',

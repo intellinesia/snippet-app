@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/resize_band.dart';
 import '../shell_panel.dart';
 import '../media_views.dart';
 import '../models.dart';
@@ -105,15 +106,15 @@ class EmptyPaneHint extends StatelessWidget {
       EmptyState(title: 'No tabs here', body: message, character: '07');
 }
 
-/// The single shared draggable divider between the two panes.
+/// The right pane with the divider that resizes it on its left.
 class PaneResizeHandle extends StatefulWidget {
-  final bool joinBaseline;
   final void Function(double deltaDx) onResize;
+  final Widget child;
 
   const PaneResizeHandle({
     super.key,
-    this.joinBaseline = false,
     required this.onResize,
+    required this.child,
   });
 
   @override
@@ -124,45 +125,42 @@ class _PaneResizeHandleState extends State<PaneResizeHandle> {
   bool _hover = false;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: kPaneSplitHandleWidth,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          // On a fill like the sidebar's border; bare, the wallpaper shows through.
-          if (kMobile)
-            Positioned.fill(child: ColoredBox(color: AppColors.windowBg)),
-          Positioned.fill(
-            child: ColoredBox(
-              color: _hover
-                  ? kPaneSeamHoverColor
-                  : kMobile
-                      ? AppColors.line.withValues(alpha: 0.65)
-                      : AppColors.fg1.withValues(alpha: 0.07),
-            ),
-          ),
-          // Expanded invisible hit target for effortless grab & hover
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: -4,
-            right: -4,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.resizeColumn,
-              onEnter: (_) => setState(() => _hover = true),
-              onExit: (_) => setState(() => _hover = false),
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragUpdate: (d) => widget.onResize(d.delta.dx),
+  Widget build(BuildContext context) => Stack(children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: kPaneSplitHandleWidth,
+              child: ColoredBox(
+                // On a fill, or the wallpaper shows through on a phone.
+                color: kMobile ? AppColors.windowBg : Colors.transparent,
+                child: ColoredBox(
+                  color: _hover
+                      ? kPaneSeamHoverColor
+                      : kMobile
+                          ? AppColors.line.withValues(alpha: 0.65)
+                          : AppColors.fg1.withValues(alpha: 0.07),
+                ),
               ),
             ),
+            widget.child,
+          ],
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: kMobile ? kPaneSplitHandleWidth : null,
+          child: ResizeBand(
+            edge: Alignment.centerLeft,
+            clearTop: 44,
+            line: false,
+            onHover: (v) => setState(() => _hover = v),
+            onDrag: widget.onResize,
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ]);
 }
 
 /// Drag feedback ghost for a session readout chip.

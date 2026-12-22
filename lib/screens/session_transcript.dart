@@ -21,9 +21,23 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     });
 
     final out = <Widget>[];
+    var named = false;
     for (final item in view.items) {
       if (item is AgentEventItem) {
-        out.add(_agentEventRow(item.event, item.order));
+        out.add(_deskIndent(_agentEventRow(item.event, item.order)));
+        continue;
+      }
+      if (!kMobile) {
+        if (item is UserTurnItem || item is AmbientTurnItem) named = false;
+        final reply = item is AgentReplyItem && !item.quiet;
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+              padding: EdgeInsets.symmetric(vertical: transcriptGap / 2),
+              child: _deskRow(item, events,
+                  named: named, last: identical(item, view.items.last))),
+        ));
+        if (reply) named = true;
         continue;
       }
       out.add(KeyedSubtree(
@@ -33,6 +47,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             child: _transcriptRow(item, events)),
       ));
     }
+
+    _replyNamed = named;
 
     if (kMobile && isDedicatedLeadSession(widget.sessionId)) {
       final delegations = [
@@ -48,6 +64,130 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       }
     }
     return out;
+  }
+
+  /// Work between messages lines up with their text, not with the faces.
+  Widget _deskIndent(Widget row) => kMobile
+      ? row
+      : Padding(padding: const EdgeInsets.only(left: kReaderIndent), child: row);
+
+  /// Desktop: your turns and the agent's answers read as chat messages. The
+  /// first answer of a turn carries the face; later ones only continue it.
+  Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
+      {required bool named, required bool last}) {
+    switch (item) {
+      case UserTurnItem(:final text, :final attachments):
+        if (_skipNextUserEnter.remove(_normEchoText(text))) {
+          _shownRows.add(ValueKey(item.key));
+        }
+        return _deskPost(
+          item.key,
+          text: text,
+          mine: true,
+          named: false,
+          last: last,
+          at: eventTime(events[item.index]),
+          attachments: attachments,
+        );
+      case AgentReplyItem(:final text, quiet: false):
+        return _deskPost(
+          item.key,
+          text: text,
+          mine: false,
+          named: named,
+          last: last,
+          at: eventTime(events[item.index]),
+        );
+      case DayItem day:
+        return ChatDayDivider(chatDayLabel(day.when));
+      default:
+        return _deskIndent(_transcriptRow(item, events));
+    }
+  }
+
+  Widget _deskPost(
+    String key, {
+    required String text,
+    required bool mine,
+    required bool named,
+    required bool last,
+    DateTime? at,
+    Object? attachments,
+  }) {
+    final found = _isLead && _search.open && _search.current == key;
+    return Padding(
+      key: _isLead ? _postKeys.putIfAbsent(key, GlobalKey.new) : null,
+      padding:
+          EdgeInsets.only(top: named ? 3 : 8, bottom: last ? 0 : (named ? 3 : 8)),
+      child: MessageBubbleInteractive(
+        text: text,
+        mine: mine,
+        builder: (_, __, bubbleKey) => _deskMessage(
+          key: bubbleKey,
+          text: text,
+          mine: mine,
+          named: named,
+          time: at == null ? null : wallClock(at),
+          attachments: attachments,
+          found: found,
+        ),
+      ),
+    );
+  }
+
+  Widget _deskMessage({
+    Key? key,
+    required String text,
+    required bool mine,
+    bool named = false,
+    String? time,
+    String? note,
+    Object? attachments,
+    bool found = false,
+  }) {
+    final body = ChatMessageWithAttachments(
+      client: widget.client,
+      body: text,
+      mine: mine,
+      attachments: attachments,
+    );
+    if (named && !found) {
+      return Padding(
+          key: key,
+          padding: const EdgeInsets.only(left: kReaderIndent),
+          child: body);
+    }
+    final agent = (_meAgentName ?? '').trim();
+    return ReaderPost(
+      key: key,
+      agentId: mine
+          ? null
+          : _isLead
+              ? 'lead'
+              : _sessionAgentId ?? 'snippet',
+      name: mine
+          ? 'You'
+          : _isLead
+              ? 'Lead'
+              : agent.isEmpty
+                  ? 'Snippet'
+                  : agent,
+      time: time,
+      note: note,
+      found: found,
+      child: body,
+    );
+  }
+
+  void _showPost(String key) {
+    int target() => _view.items.indexWhere((i) => i.key == key);
+    unawaited(revealRow(
+      _scroll,
+      count: () => _view.items.length,
+      target: target,
+      rowContext: (i) => _postKeys[_view.items[i].key]?.currentContext,
+      current: () => mounted,
+    ));
   }
 
   Widget _transcriptRow(

@@ -1,13 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/reader/reader_header.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../text_size.dart';
-import 'slash_menu.dart';
 import '../app_activity.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
@@ -295,65 +297,6 @@ class DeskKbd extends StatelessWidget {
       );
 }
 
-/// The key hints that show beside the send button while typing.
-class DeskHint extends StatelessWidget {
-  const DeskHint(this.parts, {super.key});
-
-  /// Alternating key and label: `[('↵', 'queue'), ('⌘↵', 'interrupt')]`.
-  final List<(String, String)> parts;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < parts.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            DeskKbd(parts[i].$1),
-            const SizedBox(width: 6),
-            Text(parts[i].$2, style: sans(11.5, color: AppColors.fg3)),
-          ],
-        ]),
-      );
-}
-
-// ChatComposer builds this leaf before the card, so only the leaf is rebuilt.
-Widget _desktopComposerField(Widget child) {
-  if (child is CallbackShortcuts) {
-    return CallbackShortcuts(
-      key: child.key,
-      bindings: child.bindings,
-      child: _desktopComposerField(child.child),
-    );
-  }
-  if (child is SlashKeys) {
-    return SlashKeys(
-      key: child.key,
-      controller: child.controller,
-      child: _desktopComposerField(child.child),
-    );
-  }
-  if (child is! TextField || child.maxLines != 4) return child;
-  return TextField(
-    key: child.key,
-    controller: child.controller,
-    focusNode: child.focusNode,
-    contentInsertionConfiguration: child.contentInsertionConfiguration,
-    minLines: child.minLines,
-    maxLines: 8,
-    cursorWidth: child.cursorWidth,
-    cursorColor: child.cursorColor,
-    onChanged: child.onChanged,
-    onSubmitted: child.onSubmitted,
-    style: child.style,
-    decoration: child.decoration,
-    keyboardType: child.keyboardType,
-    textInputAction: child.textInputAction,
-    strutStyle: child.strutStyle,
-    textAlignVertical: child.textAlignVertical,
-    enabled: child.enabled,
-  );
-}
-
 /// Session metadata rendered under the desktop composer when a host supplies it.
 class DeskComposerMeta extends InheritedWidget {
   const DeskComposerMeta({
@@ -386,54 +329,75 @@ class DeskComposerMeta extends InheritedWidget {
       online != old.online;
 }
 
-/// The composer card: attachments and quiet status sit outside it; inside are
-/// The text, then a toolbar with attach, model and chips left, mic/action right.
+/// Send, or Stop while a turn runs and nothing is typed.
+class DeskSendButton extends StatelessWidget {
+  const DeskSendButton({
+    super.key,
+    required this.onTap,
+    this.stop = false,
+    this.busy = false,
+  });
+
+  final VoidCallback? onTap;
+  final bool stop;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => ReaderPressable(
+        tooltip: busy
+            ? 'Sending'
+            : stop
+                ? 'Stop'
+                : 'Send',
+        onTap: busy ? null : onTap,
+        radius: 10,
+        fill: AppColors.accent,
+        hoverFill: AppColors.accent.withValues(alpha: 0.88),
+        child: SizedBox.square(
+          dimension: scaledChrome(context, 36),
+          child: Stack(children: [
+            const Positioned.fill(child: ReaderPrimaryEdge()),
+            Center(
+              child: busy
+                  ? Spinner(size: 15, color: AppColors.accentFg)
+                  : AppIcon(stop ? 'stop' : 'arrow-up',
+                      size: stop ? 15 : 18, color: AppColors.accentFg),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// The desktop composer: one box with attach, the text, mic and send.
+/// Attached files and any [notes] sit above it.
 class DeskComposerCard extends StatelessWidget {
   const DeskComposerCard({
     super.key,
     required this.field,
     required this.action,
-    this.banner,
-    this.attachments,
     this.attach,
-    this.model,
-    this.cold,
-    this.hint,
     this.mic,
-    this.recipient,
-    this.usage,
-    this.focus,
+    this.attachments,
+    this.notes = const [],
     this.highlight = false,
-    this.attentionExclude,
   });
 
   final Widget field;
   final Widget action;
-  final Widget? banner;
-  final Widget? attachments;
   final Widget? attach;
-  final Widget? model;
-
-  /// Context usage, at the right of the line under the card.
-  final Widget? usage;
-
-  /// Cold-cache chip, after the model chip.
-  final Widget? cold;
-  final Widget? hint;
   final Widget? mic;
+  final Widget? attachments;
 
-  /// Recipient label or chip immediately left of the send/stop button.
-  final Widget? recipient;
-  final FocusNode? focus;
+  /// Things to know before sending: a full context, a cold cache, who gets it.
+  final List<Widget> notes;
+
+  /// Files are being dragged over the chat.
   final bool highlight;
 
-  /// The session on screen, left out of the attention bar.
-  final String? attentionExclude;
-
   static TextStyle get fieldStyle =>
-      sans(14, height: 20 / 14, color: AppColors.fg1);
+      sans(15, height: 22 / 15, color: AppColors.fg1);
 
-  static Color get hintColor => AppColors.fg3.withValues(alpha: 0.5);
+  static Color get hintColor => Desk.time;
 
   static InputDecoration decoration(String hint) => InputDecoration(
         isCollapsed: true,
@@ -441,140 +405,64 @@ class DeskComposerCard extends StatelessWidget {
         border: InputBorder.none,
         hintText: hint,
         hintMaxLines: 1,
-        // The placeholder sits far back, near the card's edge tone.
         hintStyle: fieldStyle.copyWith(
             color: hintColor, overflow: TextOverflow.ellipsis),
       );
 
   @override
   Widget build(BuildContext context) {
-    final meta = DeskComposerMeta.maybeOf(context);
-    // The details strip inside the box: where the work runs on the left,
-    // and the model, any chips and context usage on the right.
-    final where = meta == null || !meta.hasParts
-        ? ''
-        : (meta.branch.trim().isNotEmpty
-            ? meta.branch.trim()
-            : [meta.machine.trim(), meta.project.trim()]
-                .where((p) => p.isNotEmpty)
-                .join(' \u00b7 '));
-    final right = <Widget>[
-      if (model != null) model!,
-      if (cold != null) cold!,
-      if (hint != null) hint!,
-      if (recipient != null) recipient!,
-      if (usage != null) usage!,
-    ];
-    final hasStrip = where.isNotEmpty || right.isNotEmpty;
-    Widget strip() => Container(
-          key: const ValueKey('desk-composer-strip'),
-          constraints: BoxConstraints(minHeight: scaledChrome(context, 30)),
-          padding: const EdgeInsets.fromLTRB(12, 1, 8, 1),
-          color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
-          child: Row(children: [
-            Expanded(
-              child: Row(children: [
-                if (where.isNotEmpty) ...[
-                  AppIcon(
-                      meta!.branch.trim().isNotEmpty ? 'git-branch' : 'laptop',
-                      size: 12,
-                      color: AppColors.fg3),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(where,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            sans(12, height: 16 / 12, color: AppColors.fg3)),
-                  ),
-                  if (meta.online) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                          shape: BoxShape.circle, color: AppColors.ok),
-                    ),
-                  ],
-                ],
-              ]),
-            ),
-            for (var k = 0; k < right.length; k++) ...[
-              const SizedBox(width: 6),
-              right[k],
-            ],
-          ]),
-        );
-    Widget card(bool focused) => Container(
-          // Flat: one thin edge, no shadow; a step brighter while typing.
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(R.of(12)),
-            border: Border.all(
-                color: focused || highlight
-                    ? AppColors.lineStrong
-                    : AppColors.panelOutline,
-                width: AppColors.hairline),
+    final line = scaledChrome(context, 36);
+    final pad = math.max(
+        0.0, (line - MediaQuery.textScalerOf(context).scale(15) * 22 / 15) / 2);
+    // Buttons stay beside the last line as the text grows.
+    Widget slot(Widget w) => SizedBox(height: line, child: Center(child: w));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (attachments != null) ...[attachments!, const SizedBox(height: 8)],
+        if (notes.isNotEmpty) ...[
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: notes,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          const SizedBox(height: 8),
+        ],
+        Container(
+          key: const ValueKey('desk-composer'),
+          constraints:
+              BoxConstraints(maxHeight: ReaderBox.heightOf(context) * 0.4),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Desk.light ? AppColors.surface1 : AppColors.surface2,
+            borderRadius: BorderRadius.circular(15),
+            boxShadow: [
+              ...Desk.composerShadow,
+              BoxShadow(
+                  color: highlight ? Desk.focusRing : AppColors.border2,
+                  spreadRadius: 1),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (banner != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 2, 0, 8),
-                        child: Align(
-                            alignment: Alignment.centerLeft, child: banner),
-                      ),
-                    // One row: attach, the text, then mic and send.
-                    Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (attach != null) ...[
-                            attach!,
-                            const SizedBox(width: 6),
-                          ],
-                          Expanded(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 4),
-                              child: _desktopComposerField(field),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          if (mic != null) ...[mic!, const SizedBox(width: 4)],
-                          action,
-                        ]),
-                  ],
+              if (attach != null) ...[slot(attach!), const SizedBox(width: 4)],
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: pad),
+                  child: field,
                 ),
               ),
-              if (hasStrip) strip(),
+              const SizedBox(width: 8),
+              if (mic != null) ...[slot(mic!), const SizedBox(width: 4)],
+              slot(action),
             ],
           ),
-        );
-    Widget body(bool focused) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (attachments != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: attachments!,
-              ),
-            card(focused),
-          ],
-        );
-    if (focus == null) return body(false);
-    return ListenableBuilder(
-      listenable: focus!,
-      builder: (_, __) => body(focus!.hasFocus),
+        ),
+      ],
     );
   }
 }
@@ -639,49 +527,56 @@ class DeskRecipientChip extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: scaledChrome(context, 26),
-        padding: const EdgeInsets.fromLTRB(5, 0, 5, 0),
-        decoration: BoxDecoration(
-          color: Raised.fill,
-          borderRadius: BorderRadius.circular(R.of(6)),
-          border: Raised.border(),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          TapDetector(
-            onTap: onTap,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                leading,
-                const SizedBox(width: 5),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(11,
-                          weight: FontWeight.w500,
-                          height: 15 / 11,
-                          color: AppColors.fg2)),
-                ),
-              ]),
+  Widget build(BuildContext context) => SizedBox(
+        height: scaledChrome(context, 28),
+        child: Stack(children: [
+          // The chip is drawn 26 high inside its taller target.
+          Positioned.fill(
+            top: 1,
+            bottom: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Raised.fill,
+                borderRadius: BorderRadius.circular(R.of(6)),
+                border: Raised.border(),
+              ),
             ),
           ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: scaledChrome(context, 24),
-            height: scaledChrome(context, 24),
-            child: TapDetector(
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Container(
+                height: double.infinity,
+                padding: const EdgeInsets.fromLTRB(6, 0, 2, 0),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  leading,
+                  const SizedBox(width: 5),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(11,
+                            weight: FontWeight.w500,
+                            height: 15 / 11,
+                            color: AppColors.fg2)),
+                  ),
+                ]),
+              ),
+            ),
+            TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onClear,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
+              child: SizedBox(
+                width: scaledChrome(context, 28),
+                height: double.infinity,
                 child:
                     Center(child: AppIcon('x', size: 11, color: AppColors.fg3)),
               ),
             ),
-          ),
+            const SizedBox(width: 4),
+          ]),
         ]),
       );
 }
@@ -730,7 +625,6 @@ class DeskQueueCard extends StatelessWidget {
     if (entries.isEmpty) return const SizedBox.shrink();
     final n = entries.length;
     Widget link(String label, VoidCallback onTap, Color ink) => DeskButton(
-          height: 22,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           onTap: onTap,
           child: Text(label, style: sans(11.5, height: 15 / 11.5, color: ink)),
@@ -744,8 +638,8 @@ class DeskQueueCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (n > 1)
-            SizedBox(
-              height: 24,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 28),
               child: Row(children: [
                 Expanded(
                   child: Text('$n queued, sent in order when this turn ends',
@@ -772,8 +666,8 @@ class DeskQueueCard extends StatelessWidget {
     );
   }
 
-  Widget _row(DeskQueueEntry e, {required bool single}) => SizedBox(
-        height: 26,
+  Widget _row(DeskQueueEntry e, {required bool single}) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 28),
         child: Row(children: [
           AppIcon('clock', size: 12, color: AppColors.fg3),
           const SizedBox(width: 8),
@@ -794,14 +688,10 @@ class DeskQueueCard extends StatelessWidget {
           ],
           if (e.extra != null) ...[const SizedBox(width: 6), e.extra!],
           DeskIconButton('arrow-up',
-              size: 24, tooltip: 'Send now', onTap: e.onSendNow, iconSize: 12),
+              tooltip: 'Send now', onTap: e.onSendNow, iconSize: 12),
           DeskIconButton('edit',
-              size: 24,
-              tooltip: 'Edit queued message',
-              onTap: e.onEdit,
-              iconSize: 12),
+              tooltip: 'Edit queued message', onTap: e.onEdit, iconSize: 12),
           DeskIconButton('x',
-              size: 24,
               tooltip: 'Remove queued message',
               onTap: e.onRemove,
               iconSize: 12),
@@ -932,8 +822,8 @@ class DeskPinCard extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: SizedBox(
-                  height: 20,
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 20),
                   child: Row(children: [
                     AppIcon(icon, size: 14, color: AppColors.fg2),
                     const SizedBox(width: 8),
@@ -1143,8 +1033,8 @@ class DeskOption extends StatelessWidget {
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
-                width: 20,
-                height: 20,
+                width: scaledChrome(context, 20),
+                height: scaledChrome(context, 20),
                 margin: const EdgeInsets.only(top: 1),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -1274,8 +1164,8 @@ class _DeskComposerRunningLineState extends State<DeskComposerRunningLine> {
         'Running${_deskRunningElapsed(widget.startedAt)}${step.isEmpty ? '' : ' · $step'}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
-      child: SizedBox(
-        height: 22,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 22),
         child: Row(children: [
           SizedBox(
             width: 14,
@@ -1293,9 +1183,8 @@ class _DeskComposerRunningLineState extends State<DeskComposerRunningLine> {
           if (widget.queued > 0) ...[
             const SizedBox(width: 8),
             Container(
-              height: 22,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              alignment: Alignment.center,
+              constraints: const BoxConstraints(minHeight: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: AppColors.surface2,
                 borderRadius: BorderRadius.circular(R.of(6)),

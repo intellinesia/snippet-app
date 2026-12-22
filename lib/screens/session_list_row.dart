@@ -124,9 +124,9 @@ String sessionPrLabel(SessionPr pr) {
 }
 
 Color sessionPrColor(SessionPr pr) => switch (pr.checks) {
-      'failing' => AppColors.run,
+      'failing' => AppColors.fault,
       'passing' => AppColors.ok,
-      'pending' => AppColors.run,
+      'pending' => AppColors.busy,
       _ => AppColors.fg3,
     };
 
@@ -598,7 +598,8 @@ class SessionListRow extends StatelessWidget {
                                 SizedBox(width: S.s4),
                               if (diff.removed > 0)
                                 Text('\u2212${compactCount(diff.removed)}',
-                                    maxLines: 1, style: TS.meta(AppColors.run)),
+                                    maxLines: 1,
+                                    style: TS.meta(AppColors.lineGone)),
                             ],
                           ],
                         ]),

@@ -5,10 +5,10 @@ import '../desktop_layout.dart';
 import '../models.dart';
 import '../motion_routes.dart';
 import '../platform.dart';
+import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../settings_form.dart';
 import '../mobile_kit.dart' show MkPill, MkPillTone, kAndroidLook;
-import '../settings_table.dart';
 import '../settings_target.dart';
 import '../widgets.dart';
 import 'inference_profile_editor.dart';
@@ -519,31 +519,10 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           );
         }
         final listBody = <Widget>[
-          SettingsTable(
-            columns: const [
-              SettingsColumnSpec('Profile', flex: 3),
-              SettingsColumnSpec('Backend', flex: 3),
-              SettingsColumnSpec('Model', flex: 4),
-            ],
-            empty: 'No inference profiles yet',
-            footnote:
-                'New chats use the active profile. Lanes and background work follow Routing.',
-            rows: [
-              for (final p in profiles)
-                SettingsTableRowData(
-                  leading: ProviderLogo(p.provider, size: 16),
-                  cells: [p.name, p.provider, p.model],
-                  tag: !p.usable
-                      ? const WarnChip()
-                      : (p.active ? const Tag('Active', tone: Tone.ok, dot: true) : null),
-                  onTap: () => _edit(p),
-                ),
-            ],
-            wrap: (i, row) => _mark(profiles[i], row),
-          ),
-          SizedBox(height: S.s8),
-          const SettingsSectionLabel('Behaviour'),
-          SettingsGroup(children: [
+          if (profiles.isEmpty)
+            const SettingsRow(label: 'No inference profiles yet'),
+          for (final p in profiles) _mark(p, _deskRow(p)),
+          SettingsGroup(header: 'Behaviour', children: [
             SettingsRow(
               label: "Keep a task's model",
               sub: 'Chats stay on the model a task used.',
@@ -553,7 +532,8 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           ]),
         ];
         final add = HeaderAction('Add profile', onTap: () => _edit(null));
-        const desc = 'Models and credentials for chats and background work.';
+        const desc =
+            'New chats use the active profile. Lanes and background work follow Routing.';
         if (widget.chromeless) {
           return SettingsChromelessPage(
               description: desc, action: add, children: listBody);
@@ -564,6 +544,68 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           ...listBody,
         ]);
       },
+    );
+  }
+
+  Widget _deskRow(InferenceProfile p) {
+    final name = Text(p.name,
+        style: sans(14.5,
+            height: 20 / 14.5, weight: W.label, color: AppColors.fg1));
+    final model =
+        Text(p.model, style: sans(14, height: 20 / 14, color: AppColors.fg3));
+    final status = [
+      if (!p.usable)
+        Text('No key',
+            style: sans(13.5, height: 20 / 13.5, color: AppColors.danger)),
+      if (p.active)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon('check', size: 15, color: AppColors.fg1),
+          const SizedBox(width: 5),
+          Text('Active',
+              style: sans(13.5, height: 20 / 13.5, color: AppColors.fg1)),
+        ]),
+    ];
+    final chevron = AppIcon('chevron-right', size: 14, color: AppColors.fg1);
+    return SettingsFlatTap(
+      key: ValueKey('profile-row-${p.name}'),
+      onTap: () => _edit(p),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border))),
+        // Side by side, large text breaks names and model IDs inside a word.
+        child: desktopTextScale(context) > 1.3
+            ? Row(children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      name,
+                      model,
+                      if (status.isNotEmpty)
+                        Wrap(spacing: 12, children: status),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                chevron,
+              ])
+            : Row(children: [
+                Expanded(flex: 220, child: name),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 472,
+                  child: Row(children: [
+                    Expanded(child: model),
+                    for (final s in status) ...[const SizedBox(width: 12), s],
+                    const SizedBox(width: 12),
+                    chevron,
+                  ]),
+                ),
+              ]),
+      ),
     );
   }
 

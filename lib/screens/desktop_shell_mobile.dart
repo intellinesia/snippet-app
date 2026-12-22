@@ -8,8 +8,7 @@ extension _DesktopShellMobileExt on _DesktopShellState {
     if (_mobileRouteHistory.isNotEmpty && _mobileRouteHistory.last == route) {
       return;
     }
-    final isTopLevel =
-        !route.inSession && route.agent == null;
+    final isTopLevel = !route.inSession && route.agent == null;
     if (isTopLevel) {
       final existingIndex = _mobileRouteHistory.lastIndexOf(route);
       if (existingIndex >= 0) {
@@ -51,7 +50,6 @@ extension _DesktopShellMobileExt on _DesktopShellState {
       });
     }
   }
-
 
   void _startOnChats() {
     if (!kMobile || _active == null) return;
@@ -139,15 +137,19 @@ extension _DesktopShellMobileExt on _DesktopShellState {
 
   Widget _mobileShell() {
     final tab = _activeTab;
-    final visible = _appForeground && !_mobileChatsOpen &&
+    final visible = _appForeground &&
+        !_mobileChatsOpen &&
         _mobileHome.isSessionsHome &&
-        tab != null && !tab.isBoard && !tab.isTask && !tab.isFile && !tab.isDiff && !tab.isTerminal;
+        tab != null &&
+        !tab.isBoard &&
+        !tab.isFile &&
+        !tab.isDiff &&
+        !tab.isTerminal;
     reportVisibleNotificationSession(
         visible ? tab.instanceUrl : null, visible ? tab.sessionId : null);
     return MobileShell(
       activeTabBody: tab != null ? _tabBody(tab, primary: true) : null,
       sidebar: _sidebar(
-        topInset: false,
         onAfterPick: () {
           if (_tabs.isNotEmpty) {
             _setState(() {
@@ -233,6 +235,5 @@ class _MobileRoute {
           sessionTabIndex == other.sessionTabIndex;
 
   @override
-  int get hashCode =>
-      Object.hash(home, agent?.id, inSession, sessionTabIndex);
+  int get hashCode => Object.hash(home, agent?.id, inSession, sessionTabIndex);
 }

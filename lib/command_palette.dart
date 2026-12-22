@@ -510,6 +510,7 @@ class _PaletteState extends State<_Palette> {
 
   Widget _desktopSearch(bool busy) {
     Widget chip(String prefix, String label) => TapDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () {
             _ctrl.value = TextEditingValue(
               text: '$prefix ',
@@ -520,7 +521,7 @@ class _PaletteState extends State<_Palette> {
             cursor: SystemMouseCursors.click,
             child: Container(
               height: 20,
-              margin: const EdgeInsets.only(left: 4),
+              margin: const EdgeInsets.fromLTRB(4, 4, 0, 4),
               padding: const EdgeInsets.symmetric(horizontal: 7),
               alignment: Alignment.center,
               decoration: BoxDecoration(

@@ -67,7 +67,7 @@ class RunSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Spinner(size: size, color: color ?? AppColors.run));
+      Center(child: Spinner(size: size, color: color ?? AppColors.busy));
 }
 
 /// The fold line of a finished run of tool calls: "Worked for 38s", flush
@@ -1144,12 +1144,12 @@ class _LaneControlButtonState extends State<LaneControlButton> {
     final label = running ? 'Stop' : 'Retry';
     if (widget.quiet) {
       return Opacity(
-        opacity: _busy ? 0.5 : 1.0,
+        opacity: kMobile && _busy ? 0.5 : 1.0,
         child: InkWell(
           borderRadius: BorderRadius.circular(R.sm),
           onTap: _busy ? null : _onTap,
           child: Container(
-            height: kMobile ? 36.0 : 26.0,
+            height: kMobile ? 36.0 : 28.0,
             padding: EdgeInsets.symmetric(horizontal: S.s8),
             alignment: Alignment.center,
             child: Text(label,
@@ -1158,13 +1158,13 @@ class _LaneControlButtonState extends State<LaneControlButton> {
         ),
       );
     }
-    final fg = AppColors.fg1;
-    final bg = AppColors.surface2;
+    final fg = !kMobile && _busy ? AppColors.fg2 : AppColors.fg1;
+    final bg = !kMobile && _busy ? AppColors.surface3 : AppColors.surface2;
     final border = AppColors.line;
     final height = kMobile ? 36.0 : 28.0;
     final radius = BorderRadius.circular(kMobile ? 6 : R.sm);
     return Opacity(
-      opacity: _busy ? 0.5 : 1.0,
+      opacity: kMobile && _busy ? 0.5 : 1.0,
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(

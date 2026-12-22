@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/diff_counts.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/sessions_inbox.dart';
+import 'package:snippet/desk/desk_list_model.dart';
+import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/theme.dart';
 
 SessionInfo _session(int added, int removed) => SessionInfo.fromJson({
@@ -49,8 +50,11 @@ void main() {
               width: width,
               child: Column(children: [
                 for (final (a, r) in counts)
-                  SessionInboxRow(
-                      session: _session(a, r), agentName: 'Duke', onTap: () {}),
+                  DeskListRow(
+                      item: deskItems(sessions: [_session(a, r)]).single,
+                      onOpen: () {},
+                      onOpenNew: () {},
+                      onReply: () {}),
               ]),
             ),
           ),

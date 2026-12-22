@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'drafts.dart';
 import 'pins.dart';
-import 'screens/sidebar_mode.dart' show loadSidebarAgentsFirst;
 import 'ambient/ambient_edge_glow.dart';
 import 'notifications.dart';
 import 'notification_popovers.dart';
@@ -67,9 +66,6 @@ void main() async {
   } catch (_) {}
   await Drafts.instance.init();
   await Pins.instance.load();
-  try {
-    await loadSidebarAgentsFirst();
-  } catch (_) {}
   await ResponseCache.instance.init();
   if (kCanNotify) {
     try {
@@ -135,7 +131,7 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
 
   @override
   void didChangePlatformBrightness() {
-    ThemeManager.instance.syncSystem();
+    if (kMobile) ThemeManager.instance.syncSystem();
   }
 
   @override
@@ -173,6 +169,8 @@ class _SnippetAppState extends State<SnippetApp> with WidgetsBindingObserver {
       scrollBehavior:
           const MaterialScrollBehavior().copyWith(scrollbars: false),
       theme: buildAppTheme(),
+      themeAnimationDuration:
+          kMobile ? kThemeAnimationDuration : Duration.zero,
       // Deliberately NOT wrapped in WithForegroundTask. That widget is a
       // `WillPopScope`, and `Navigator.maybePop` consults WillPopScope callbacks
       // BEFORE a route's `PopScope` popDisposition. While the watcher service was

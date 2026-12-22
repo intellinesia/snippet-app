@@ -272,7 +272,11 @@ class _LiveStreamRow extends StatelessWidget {
   /// Phone: the dock above the composer already shows the working mascot.
   final bool dockActive;
 
+  /// Desktop draws the streamed answer as a chat message.
+  final Widget Function(String text)? message;
+
   const _LiveStreamRow({
+    this.message,
     super.key,
     required this.frame,
     required this.running,
@@ -285,6 +289,10 @@ class _LiveStreamRow extends StatelessWidget {
     this.dockActive = false,
   });
 
+  Widget _indent(Widget row) => kMobile
+      ? row
+      : Padding(padding: const EdgeInsets.only(left: kReaderIndent), child: row);
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<_LiveFrame>(
@@ -295,31 +303,32 @@ class _LiveStreamRow extends StatelessWidget {
           children.add(Padding(
             key: const ValueKey('live-text'),
             padding: EdgeInsets.only(bottom: S.s8),
-            child: Bubble(
-              mine: false,
-              text: value.text.trim(),
-              selectable: false,
-            ),
+            child: message?.call(value.text.trim()) ??
+                Bubble(
+                  mine: false,
+                  text: value.text.trim(),
+                  selectable: false,
+                ),
           ));
         }
         if (compacting) {
           children.addAll([
             SizedBox(height: S.of(10)),
-            _CompactingStatus(
+            _indent(_CompactingStatus(
               startedAt: startedAt,
               detail: compactionDetail,
               agentId: agentId,
-            ),
+            )),
           ]);
         } else if (running && !dockActive) {
           children.addAll([
             SizedBox(height: S.of(10)),
-            _ChurningStatus(
+            _indent(_ChurningStatus(
               startedAt: startedAt,
               thinking: hasVisibleAction ? '' : value.thinking,
               agentId: agentId,
               steps: steps,
-            ),
+            )),
           ]);
         }
         return Column(

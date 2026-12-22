@@ -1,0 +1,362 @@
+part of '../../screens/pull_request_detail.dart';
+
+/// A 32px labelled button in the reader.
+class _PrButton extends StatelessWidget {
+  const _PrButton(this.label,
+      {super.key, required this.onTap, this.primary = false, this.icon});
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+
+  /// On its own when [label] is only spoken.
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = onTap == null
+        ? AppColors.fg2
+        : primary
+            ? AppColors.accentFg
+            : AppColors.fg1;
+    final fill = onTap == null
+        ? AppColors.surface3
+        : primary
+            ? AppColors.accent
+            : Desk.secondaryFill;
+    return ReaderPressable(
+      label: label,
+      onTap: onTap,
+      radius: 9,
+      fill: fill,
+      hoverFill: fill.withValues(alpha: 0.86),
+      child: Stack(children: [
+        if (primary && onTap != null)
+          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: icon == null ? 12 : 8, vertical: 6),
+            child: icon == null
+                ? Text(label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: sans(13.5,
+                        height: 20 / 13.5, weight: W.label, color: ink))
+                : SizedBox(
+                    height: 20, child: AppIcon(icon!, size: 16, color: ink)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Where the pull request stands, its checks, and the one thing to do next.
+class _PrStateCard extends PrMergeBox {
+  const _PrStateCard({
+    super.key,
+    required super.client,
+    required super.session,
+    required super.pr,
+    required super.status,
+    required super.onDone,
+  });
+
+  @override
+  State<PrMergeBox> createState() => _PrStateCardState();
+}
+
+class _PrStateCardState extends _PrMergeBoxState {
+  bool _checksOpen = false;
+
+  void _state(String action, String done) => _run(
+      () => widget.client.prState(widget.session, _s.number, action), done);
+
+  void _confirm() => setState(() {
+        _prefill();
+        _confirming = true;
+      });
+
+  List<Widget> _actions(PrVerdict v) {
+    VoidCallback? on(VoidCallback f) => _busy ? null : f;
+    switch (v.act) {
+      case PrAct.none:
+        return const [];
+      case PrAct.ready:
+        return [
+          _PrButton('Mark ready for review',
+              onTap: on(() => _state('ready', 'Marked ready for review'))),
+        ];
+      case PrAct.reopen:
+        return [
+          _PrButton('Reopen',
+              onTap: on(() => _state('reopen', 'Reopened #${_s.number}'))),
+        ];
+      case PrAct.auto:
+        return [
+          _PrButton('Disable auto-merge',
+              onTap: on(() => _run(
+                  () => widget.client
+                      .mergePr(widget.session, _s.number, disableAuto: true),
+                  'Auto-merge disabled'))),
+        ];
+      case PrAct.resolve:
+        return [
+          _PrButton('Resolve on GitHub',
+              onTap: on(() => launchUrl(Uri.parse('${_s.url}/conflicts'),
+                  mode: LaunchMode.externalApplication))),
+        ];
+      case PrAct.update || PrAct.merge:
+        final auto = !_ready && widget.status.autoMerge;
+        final can = _ready || widget.status.isAdmin || auto;
+        return [
+          if (v.act == PrAct.update)
+            Builder(
+                builder: (anchor) => _PrButton('Update branch',
+                    onTap: on(() => _update(anchor)))),
+          if (can && !_confirming)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(
+                child: _PrButton(
+                    auto && !widget.status.isAdmin
+                        ? 'Enable auto-merge'
+                        : switch (_method) {
+                            'squash' => 'Squash and merge',
+                            'rebase' => 'Rebase and merge',
+                            _ => 'Merge',
+                          },
+                    primary: _ready,
+                    onTap: on(_confirm)),
+              ),
+              if (widget.status.mergeMethods.length > 1) ...[
+                const SizedBox(width: 2),
+                Builder(
+                    builder: (anchor) => _PrButton('Merge method',
+                        icon: 'chevron-down',
+                        primary: _ready,
+                        onTap: on(() => _pickMethod(anchor)))),
+              ],
+            ]),
+        ];
+    }
+  }
+
+  Widget _row(String icon, String label, String detail,
+          {bool warn = false, VoidCallback? onTap, Widget? trailing}) =>
+      ReaderPressable(
+        onTap: onTap,
+        radius: 8,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Row(children: [
+            AppIcon(icon,
+                size: 17, color: warn ? AppColors.danger : Desk.readerIcon),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: label,
+                      style: sans(14.5,
+                          height: 20 / 14.5,
+                          weight: W.label,
+                          color: AppColors.fg1)),
+                  if (detail.isNotEmpty) ...[
+                    const WidgetSpan(child: SizedBox(width: 10)),
+                    TextSpan(
+                        text: detail,
+                        style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+                  ],
+                ]),
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 6), trailing],
+          ]),
+        ),
+      );
+
+  List<Widget> _rows() {
+    final checks = _s.checks;
+    final failed = checks.where((c) => c.state == ChecksState.failing).toList();
+    final passed = checks.where((c) => c.state == ChecksState.passing).length;
+    final names = failed.isEmpty
+        ? checks.length == 1
+            ? ', ${checks.single.name}'
+            : ''
+        : ', ${failed.map((c) => c.name).join(', ')}';
+    return [
+      if (_s.state == 'OPEN')
+        switch (widget.pr.mergeable) {
+          'MERGEABLE' => _row('check', 'No conflicts', 'with ${_s.base}'),
+          'CONFLICTING' =>
+            _row('alert-triangle', 'Conflicts', 'with ${_s.base}', warn: true),
+          _ => _row('clock', 'Checking for conflicts', 'with ${_s.base}'),
+        },
+      if (checks.isNotEmpty)
+        _row(
+          switch (rollup(checks)) {
+            ChecksState.failing => 'alert-triangle',
+            ChecksState.pending => 'clock',
+            _ => 'check',
+          },
+          switch (rollup(checks)) {
+            ChecksState.failing => 'Checks failed',
+            ChecksState.pending => 'Checks running',
+            _ => 'Checks passed',
+          },
+          failed.isEmpty
+              ? '$passed of ${checks.length}$names'
+              : '${failed.length} of ${checks.length}$names',
+          warn: failed.isNotEmpty,
+          onTap: checks.length == 1
+              ? _openCheck(checks.single)
+              : () => setState(() => _checksOpen = !_checksOpen),
+          trailing: checks.length == 1
+              ? null
+              : AppIcon(_checksOpen ? 'chevron-up' : 'chevron-down',
+                  size: 14, color: Desk.time),
+        ),
+      if (_checksOpen && checks.length > 1)
+        for (final c in checks)
+          Padding(
+              padding: const EdgeInsets.only(left: 27),
+              child: _prCheckRow(c, _row)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = prVerdict(widget.pr);
+    final actions = _actions(v);
+    final large = MediaQuery.textScalerOf(context).scale(100) > 150;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (v.warn) ...[
+            AppIcon('alert-triangle', size: 17, color: AppColors.danger),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+              child: Semantics(
+                  header: true,
+                  child:
+                      Text(v.title, style: readerStrong(15, height: 21 / 15)))),
+        ]),
+        if (v.detail.isNotEmpty)
+          Text(v.detail,
+              style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+        const SizedBox(height: 4),
+        ..._rows(),
+      ],
+    );
+    return Container(
+      key: const ValueKey('pr-state-card'),
+      padding: const EdgeInsets.fromLTRB(17, 13, 15, 13),
+      decoration: BoxDecoration(
+        color: Desk.yourFill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Desk.yourEdge),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LayoutBuilder(builder: (context, box) {
+          if (actions.isEmpty) return body;
+          final buttons = Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: actions);
+          return large || box.maxWidth < 440
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [body, const SizedBox(height: 8), buttons])
+              : Row(children: [
+                  Expanded(child: body),
+                  const SizedBox(width: 16),
+                  ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
+                      child: buttons),
+                ]);
+        }),
+        if (_confirming && v.act != PrAct.none) _form(),
+      ]),
+    );
+  }
+
+  Widget _form() {
+    final blocked = !_ready;
+    final auto = blocked && widget.status.autoMerge && !_admin;
+    final n = widget.pr.commits.length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_method == 'rebase')
+          Text(
+              'The $n ${n == 1 ? 'commit' : 'commits'} from ${_s.head} will be '
+              'rebased onto ${_s.base}.',
+              style: sans(13.5, height: 20 / 13.5, color: Desk.time))
+        else ...[
+          _field(_subject, 'Commit message'),
+          const SizedBox(height: 8),
+          _field(_body, 'Extended description', lines: 4),
+        ],
+        const SizedBox(height: 8),
+        _check(_deleteBranch, 'Delete ${_s.head} after merging',
+            (v) => setState(() => _deleteBranch = v)),
+        if (blocked && widget.status.isAdmin)
+          _check(
+              _admin,
+              'Merge without waiting for requirements to be met '
+              '(bypass branch protections)',
+              (v) => setState(() => _admin = v)),
+        const SizedBox(height: 12),
+        Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _PrButton('Cancel',
+                  onTap:
+                      _busy ? null : () => setState(() => _confirming = false)),
+              if (auto)
+                _PrButton('Enable auto-merge',
+                    primary: true, onTap: _busy ? null : _enableAuto)
+              else
+                _PrButton('Confirm ${_short(_method)}',
+                    primary: true,
+                    onTap: _busy || (blocked && !_admin) ? null : _merge),
+            ]),
+      ]),
+    );
+  }
+}
+
+VoidCallback? _openCheck(PrCheck c) => c.url.isEmpty
+    ? null
+    : () => launchUrl(Uri.parse(c.url), mode: LaunchMode.externalApplication);
+
+Widget _prCheckRow(
+        PrCheck c,
+        Widget Function(String icon, String label, String detail,
+                {bool warn, VoidCallback? onTap, Widget? trailing})
+            row) =>
+    row(
+      switch (c.state) {
+        ChecksState.failing => 'alert-triangle',
+        ChecksState.pending => 'clock',
+        _ => 'check',
+      },
+      c.name,
+      [
+        switch (c.state) {
+          ChecksState.failing => 'Failed',
+          ChecksState.pending => 'Running',
+          _ => 'Passed',
+        },
+        if (c.workflow.isNotEmpty) c.workflow,
+      ].join(', '),
+      warn: c.state == ChecksState.failing,
+      onTap: _openCheck(c),
+    );

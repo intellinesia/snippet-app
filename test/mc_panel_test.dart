@@ -61,7 +61,7 @@ Future<void> _pump(WidgetTester t, _Client c) async {
           onBoard: () {},
           onMemory: () {},
           onTasks: () {},
-          settings: [AgentSettingRow('activity', 'Automated wakes', '', () {})],
+          settings: [AgentSettingRow('activity', 'Automated wakes', () {})],
         ),
       ),
     ),
@@ -70,20 +70,18 @@ Future<void> _pump(WidgetTester t, _Client c) async {
 }
 
 void main() {
-  testWidgets('sections run Needs you, Now, Go to, then the context meter',
-      (t) async {
+  testWidgets('sections run Needs you, Now, Open, then Set up', (t) async {
     final c = _Client(
         taskList: [_task('a', 'in_review'), _task('b', 'todo')],
         sessions: [_ask()]);
     await _pump(t, c);
     double y(String s) => t.getTopLeft(find.text(s)).dy;
     expect(c.askedAgent, isNull);
-    expect(find.text('Oldest first'), findsOneWidget);
     expect(find.text('Task a'), findsOneWidget);
     expect(find.text('GeckoView goal'), findsOneWidget);
     expect(y('Needs you'), lessThan(y('Now')));
-    expect(y('Now'), lessThan(y('Go to')));
-    expect(y('Go to'), lessThan(y('Settings')));
+    expect(y('Now'), lessThan(y('Open')));
+    expect(y('Open'), lessThan(y('Set up')));
     expect(find.text('2 open'), findsOneWidget);
   });
 
@@ -91,6 +89,6 @@ void main() {
     await _pump(t, _Client(taskList: [_task('b', 'todo')]));
     expect(find.text('Needs you'), findsNothing);
     expect(find.text('Now'), findsOneWidget);
-    expect(find.text('Go to'), findsOneWidget);
+    expect(find.text('Open'), findsOneWidget);
   });
 }

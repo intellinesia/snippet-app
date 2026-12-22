@@ -31,7 +31,7 @@ enum ShellTone { chat, ticket, artifact, review, agent, neutral }
 
 Color toneColor(ShellTone tone) => switch (tone) {
       ShellTone.chat => AppColors.fg3,
-      ShellTone.ticket => AppColors.run,
+      ShellTone.ticket => AppColors.busy,
       ShellTone.review => AppColors.ok,
       ShellTone.artifact => AppColors.fg3,
       ShellTone.agent => AppColors.fg2,
@@ -65,7 +65,7 @@ bool sessionBusy(SessionInfo s) => s.isWorking;
 Color sessionStateColor(String? status) {
   switch (status) {
     case 'running':
-      return AppColors.run; // amber — busy
+      return AppColors.busy; // amber — busy
     case 'waiting_for_input':
       return AppColors.fg1; // brightest — needs you
     default:
@@ -535,7 +535,7 @@ bool paneTabBelongsInGroup({
 /// Secondary pane width. Width-driven rather than a flex ratio: a fixed flex
 /// ratio cannot be dragged, and a terminal needs a column count while a readout
 /// should not stretch to 45% of a 4K window.
-const double kPaneDefaultWidth = 320;
+const double kPaneDefaultWidth = 336;
 
 /// Smallest usable pane width. Below this a terminal loses its columns and a
 /// readout starts wrapping every label.

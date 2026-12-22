@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
+/// Desktop graphite shell tokens, on top of the palette in [AppColors].
+/// Widgets take colours from here or from the palette, never a literal.
+abstract final class Desk {
+  static bool get light => currentTheme.bg.computeLuminance() > 0.18;
+  static Color _c(int dark, int lit) => Color(light ? lit : dark);
+
+  static Color get listText => _c(0xFFF2F2F3, 0xFF1C1D1E);
+
+  /// Rail, search and filter text.
+  static Color get railText => _c(0xFFB8B9BB, 0xFF555658);
+
+  /// Title of a row that is working or needs the user.
+  static Color get listTitleStrong => _c(0xFFF2F2F3, 0xFF171718);
+
+  /// Any other row's title.
+  static Color get listTitle => _c(0xFFDCDDDF, 0xFF2C2D2F);
+
+  /// The agent strip on the window's left.
+  static Color get stripFill => _c(0xFF0D0E0F, 0xFFDFE0E2);
+  static Color get stripEdge => _c(0xFF2E2F31, 0xFFCBCCCF);
+
+  /// Line between the groups and the agents.
+  static Color get stripLine => _c(0xFF2E2F31, 0xFFC9CACD);
+  static Color get stripName => _c(0xFFA3A4A7, 0xFF56575A);
+  static Color get stripNameWorking => _c(0xFFF2F2F3, 0xFF171718);
+  static Color get stripSelected => _c(0xFF37383B, 0xFFFFFFFF);
+  static Color get stripHover => _c(0xFF1F2022, 0xFFD3D4D7);
+  static Color get stripTool => _c(0xFFB8B9BB, 0xFF505153);
+  static Color get tipFill => _c(0xFF37383B, 0xFFFFFFFF);
+  static Color get tipSecond => _c(0xFFD3D4D6, 0xFF505153);
+  static Color get tipEdge => _c(0xFF4A4B4F, 0xFFD0D0D2);
+
+  /// List second line and section label.
+  static Color get secondText => _c(0xFFABACAF, 0xFF5E5F61);
+
+  /// Selected face or filter fill.
+  static Color get selectedFill => _c(0xFF37383B, 0xFFD6D7D9);
+
+  /// Text on any selected fill.
+  static Color get onSelected => _c(0xFFFEFEFE, 0xFF171718);
+  static Color get hoverFill => _c(0xFF232325, 0xFFE2E2E4);
+  static Color get focusRing => _c(0xFFD8D9DD, 0xFF1D1D21);
+  static Color get badgeIcon => _c(0xFFE1E2E4, 0xFF1D1D21);
+  static Color get searchFill => _c(0xFF222324, 0xFFDFE0E1);
+  static Color get sectionLine => _c(0xFF313234, 0xFFD7D8DA);
+
+  /// Selected row and hover button fill.
+  static Color get rowSelected => _c(0xFF434448, 0xFFFFFFFF);
+
+  /// Selected row top highlight.
+  static Color get rowSelectedEdge => _c(0xFF54565A, 0xFFFFFFFF);
+  static Color get rowSelectedSecond => _c(0xFFD3D4D6, 0xFF505153);
+
+  /// Working text and icon, and links.
+  static Color get working => _c(0xFFE4E4E8, 0xFF1D1D21);
+  static Color get linesAdded => _c(0xFFDCDCE0, 0xFF36363C);
+  static Color get linesRemoved => _c(0xFFEDAFA3, 0xFFA8382A);
+  static Color get readerRing => _c(0xFF2E2F30, 0xFFD0D0D2);
+
+  /// Reader header text beside the title.
+  static Color get readerHeaderText => _c(0xFFB0B1B3, 0xFF626264);
+
+  /// Times and placeholders.
+  static Color get time => _c(0xFFADAEB0, 0xFF666668);
+  static Color get readerIcon => _c(0xFFC3C4C6, 0xFF474849);
+  static Color get messageBody => _c(0xFFE3E4E5, 0xFF242526);
+  static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);
+  static Color get yourEdge => _c(0xFF3C3D3F, 0xFFE9E9EA);
+  static Color get factsLine => _c(0xFF353638, 0xFFE6E7E7);
+  static Color get linkUnderline => _c(0xFF717377, 0xFFB8BABE);
+
+  /// Primary button top highlight.
+  static Color get primaryEdge => _c(0xFFFFFFFF, 0xFF44444B);
+
+  /// Secondary button fill.
+  static Color get secondaryFill => _c(0xFF37383B, 0xFFE9E9EB);
+
+  /// Selected tab in a side panel or the reader.
+  static Color get tabSelected => _c(0xFF37383B, 0xFFE2E2E4);
+
+  /// Marks and the picked row in a small picture of either theme.
+  static Color previewMark(bool lit) => Color(lit ? 0xFFCFD0D3 : 0xFF4A4B4F);
+  static Color previewRow(bool lit) => Color(lit ? 0xFFFFFFFF : 0xFF434448);
+  static Color get switchOutline => _c(0xFF77797D, 0xFF85878B);
+
+  /// Amber means something needs the user. Use it nowhere else.
+  static Color get amber => _c(0xFFFFC55C, 0xFFFFC55C);
+  static Color get amberInk => _c(0xFF2A1B00, 0xFF2A1B00);
+  static Color get needsCard => _c(0xFF3A2B14, 0xFFFFF0CF);
+  static Color get needsEdge => _c(0xFF574322, 0xFFFFF9EA);
+  static Color get needsLabel => _c(0xFFFFD283, 0xFF754700);
+  static Color get denyFill => _c(0xFF5E4A28, 0xFFF0DBAC);
+  static Color get denyText => _c(0xFFFEFEFE, 0xFF171718);
+
+  static List<BoxShadow> get rowSelectedShadow => [
+        BoxShadow(
+          color: light ? const Color(0x2E000000) : const Color(0xFF2E2F30),
+          offset: const Offset(0, 1),
+          blurRadius: light ? 3 : 2,
+        ),
+      ];
+
+  static List<BoxShadow> get readerShadow => [
+        BoxShadow(
+          color: light ? const Color(0x21000000) : const Color(0x73000000),
+          offset: const Offset(0, 10),
+          blurRadius: 28,
+        ),
+      ];
+
+  static List<BoxShadow> get composerShadow => const [
+        BoxShadow(
+            color: Color(0x0F000000), offset: Offset(0, 1), blurRadius: 2),
+        BoxShadow(
+            color: Color(0x14000000), offset: Offset(0, 8), blurRadius: 22),
+      ];
+}

@@ -11,9 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/choices.dart';
-import 'package:snippet/chat/group_post.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble;
-import 'package:snippet/chat/run_head.dart' show kSoftIndent;
+import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_card.dart';
@@ -325,7 +324,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('desktop agent body and choices align with the header at x+36',
+    testWidgets('desktop agent body and choices align with the name at x+46',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       tester.view.physicalSize = const Size(1280, 800);
@@ -354,12 +353,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
       }
 
-      final head = tester.getTopLeft(find.byType(GroupPostHeader)).dx;
+      final head = tester.getTopLeft(find.byType(ReaderPost)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      // The agent's words sit in a bubble that starts at x+36, padded 15.
-      expect(body - head, kSoftIndent + 15);
-      expect(choices - head, kSoftIndent);
+      expect(body - head, kReaderIndent);
+      expect(choices - head, kReaderIndent);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -551,7 +549,7 @@ void main() {
     const draft = 'Check the build';
     await tester.enterText(editor, draft);
     await tester.pump();
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byType(DeskSendButton));
     await settle();
 
     expect(client.thread, hasLength(1)); // The daemon committed the first send.
@@ -559,7 +557,7 @@ void main() {
     final key = client.groupPosts.single.idempotencyKey;
     expect(key, isNotNull);
 
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byType(DeskSendButton));
     await settle();
     expect(client.groupPosts, hasLength(2));
     expect(client.groupPosts.last.idempotencyKey, key);
@@ -568,7 +566,7 @@ void main() {
     // Sending the same words again after a successful receipt is a new send.
     await tester.enterText(editor, draft);
     await tester.pump();
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byType(DeskSendButton));
     await settle();
     expect(client.groupPosts, hasLength(3));
     expect(client.groupPosts.last.idempotencyKey, isNot(key));
@@ -627,7 +625,7 @@ void main() {
       expect(find.byType(ComposerAttachmentTile), findsOneWidget);
       expect(find.text('notes.txt'), findsOneWidget);
 
-      await tester.tap(find.byType(DeskActionButton));
+      await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -693,7 +691,7 @@ void main() {
           }
 
           final input = find.byType(TextField);
-          final send = find.byType(DeskActionButton);
+          final send = find.byType(DeskSendButton);
           await frames();
           await tester.enterText(input, 'first draft');
           await tester.tap(find.byTooltip('Attach'));
@@ -874,7 +872,7 @@ void main() {
       }
       expect(find.byType(ComposerAttachmentTile), findsOneWidget);
 
-      await tester.tap(find.byType(DeskActionButton));
+      await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }

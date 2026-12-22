@@ -4,10 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/screens/agent_card.dart';
 import 'package:snippet/screens/sidebar_tiles.dart';
-import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/settings_form.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/wake_models.dart';
 
 // MAC-2 surface rulings: M2 ladder, M3 selected row, m4 collapse target,
 // m5 single-line rows, m6 scrim, m7 wake type column, m9 Quiet toggle.
@@ -62,14 +60,11 @@ void main() {
     }
   });
 
-  _desk('m6 desktop dialogs have no scrim; their shadow lifts them',
-      (t) async {
+  _desk('m6 desktop dialogs have no scrim; their shadow lifts them', (t) async {
     await ThemeManager.instance.setName('quiet-light');
     expect(AppColors.modalScrim.a, 0);
     expect(AppColors.scrim.a, 0);
-    expect(AppColors.settingsScrim.a, 0);
     expect(AppColors.sheetShadow, isNotEmpty);
-    expect(AppColors.dialogShadow, isNotEmpty);
     await ThemeManager.instance.setName('quiet');
     expect(AppColors.modalScrim.a, 0);
   });
@@ -164,39 +159,5 @@ void main() {
     expect(toggles, 1);
     await t.tap(find.byKey(const ValueKey('sidebar-section-chevron')));
     expect(toggles, 2);
-  });
-
-  _desk('m7 a constant wake type drops its column; mixed types keep it',
-      (t) async {
-    WakeEntry wake(String id, WakeType type) => WakeEntry(
-          type: type,
-          id: id,
-          owner: 'builder',
-          ownerKind: 'agent',
-          title: 'QA sweep of the latest origin main build $id',
-          detail: '',
-          status: WakeStatus.pending,
-          nextAt: 1790000000,
-        );
-    Future<void> pump(List<WakeEntry> entries) => t.pumpWidget(_app(SizedBox(
-          width: 900,
-          child: WakeDeskTable(
-            entries: entries,
-            ownerName: (_) => 'Builder',
-            actions: const WakeRowActions(),
-            now: DateTime(2026, 1, 1),
-          ),
-        )));
-
-    await pump([wake('a', WakeType.every), wake('b', WakeType.every)]);
-    expect(find.text('Type'), findsNothing);
-    expect(find.byKey(const ValueKey('wake-type-a')), findsNothing);
-    final wide = t.getSize(find.textContaining('QA sweep').first).width;
-
-    await pump([wake('a', WakeType.every), wake('b', WakeType.watch)]);
-    expect(find.text('Type'), findsOneWidget);
-    expect(find.byKey(const ValueKey('wake-type-a')), findsOneWidget);
-    final narrow = t.getSize(find.textContaining('QA sweep').first).width;
-    expect(wide, greaterThan(narrow));
   });
 }

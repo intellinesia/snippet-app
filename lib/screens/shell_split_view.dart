@@ -4,40 +4,30 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 
+import '../desk_tokens.dart';
 import '../memory_budget.dart' show scheduleMemoryRelief;
-import '../platform.dart';
 import '../theme.dart';
 import 'shell_models.dart';
-import 'shell_nav.dart' show kPaneMinWidth, kPaneSplitHandleWidth;
+import 'shell_nav.dart' show kPaneSplitHandleWidth;
 import 'shell_pane_view.dart';
-import 'shell_rail.dart' show kSidebarWidth;
 import '../motion.dart';
-import '../widgets.dart' show Reveal;
 import 'session_rail.dart'
-    show sessionRailCollapsed, sessionRailGeometry;
+    show
+        kSessionRailMinChat,
+        kSessionRailMinColumn,
+        kSessionRailMinOuter,
+        sessionRailCollapsed,
+        sessionRailGeometry;
 
 /// How long a desktop tab can sit unseen before it lets go of its body.
 const Duration kTabIdleUnload = Duration(minutes: 10);
 
-/// The two-pane desktop body row with drag-and-drop between split panes.
+/// Inside the reader: the tab strip over the chat and its side pane, with
+/// drag-and-drop between the two.
 class ShellSplitView extends StatefulWidget {
   const ShellSplitView({
     super.key,
-    required this.sidebar,
-    this.sidebarHidden = false,
-    this.sidebarWidth = kSidebarWidth,
-    this.onSidebarResize,
-    this.onSidebarResizeEnd,
-    this.onSidebarReset,
-    this.sidebarHeader,
-    this.sidebarTop,
-    this.mainHeader,
-    this.sidebarFooter,
-    this.tabOwnsStrip,
-    this.statusBar,
-    this.leftTakeover,
-    this.leftStripAfter,
-    this.leftStripTrailing,
+    this.strip,
     required this.paneWidth,
     required this.leftCollapsed,
     required this.rightCollapsed,
@@ -67,33 +57,9 @@ class ShellSplitView extends StatefulWidget {
     this.hostInset,
   });
 
-  final Widget sidebar;
-  final bool sidebarHidden;
-  final double sidebarWidth;
-  final ValueChanged<double>? onSidebarResize;
-  final VoidCallback? onSidebarResizeEnd;
-  final VoidCallback? onSidebarReset;
-  final Widget? sidebarHeader;
-  final Widget? sidebarTop;
-  final Widget? mainHeader;
-
-  /// Pinned below the sidebar body (the 30 pt footer band).
-  final Widget? sidebarFooter;
-
-  /// A left-pane tab whose own header row lists the pane's tabs; with it
-  /// shown the separate strip stays hidden.
-  final bool Function(ShellTab tab)? tabOwnsStrip;
-
-  /// Full-width band under the sidebar and centre columns (desktop only).
-  final Widget? statusBar;
-
-  /// Shown over the left pane's body (its tabs stay alive underneath).
-  final Widget? leftTakeover;
-
-  /// A session's pane row: the "+" after the chips and the tools at the right.
-  /// Setting the trailing tools keeps the strip up even for the chat alone.
-  final Widget? leftStripAfter;
-  final Widget Function(double width)? leftStripTrailing;
+  /// The window tabs, over both panes, given the drag callbacks.
+  final Widget Function(
+      VoidCallback onDragStarted, void Function(DraggableDetails) onDragEnd)? strip;
   final double paneWidth;
   final bool leftCollapsed;
   final bool rightCollapsed;
@@ -246,6 +212,14 @@ class _ShellSplitViewState extends State<ShellSplitView>
   ShellPane? _dragOverPane;
   bool _dragActive = false;
 
+  void _endDrag(DraggableDetails _) {
+    if (!_dragActive && _dragOverPane == null) return;
+    setState(() {
+      _dragActive = false;
+      _dragOverPane = null;
+    });
+  }
+
   ShellPane? _dragOriginOf(Object? data) {
     if (data is ShellTab) return data.pane;
     if (data is RightTab) return data.pane;
@@ -363,13 +337,6 @@ class _ShellSplitViewState extends State<ShellSplitView>
       ]);
     }
 
-    if (p == ShellPane.left && widget.leftTakeover != null) {
-      content = Stack(children: [
-        Offstage(child: content),
-        Positioned.fill(child: widget.leftTakeover!),
-      ]);
-    }
-
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => widget.onFocusPane?.call(p),
@@ -380,18 +347,11 @@ class _ShellSplitViewState extends State<ShellSplitView>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // A lone chat has no inner strip (C3): its header carries + and
-            // The session panel toggle.
-            if (list.length + readouts.length > 1 &&
-                !(p == ShellPane.left &&
-                    shownTab != null &&
-                    (widget.tabOwnsStrip?.call(shownTab) ?? false)) &&
-                (p == ShellPane.right
-                    ? list.isNotEmpty || readouts.any((r) => r != _filesTab)
-                    : true))
+            // The left pane's tabs are in the window strip.
+            if (p == ShellPane.right &&
+                list.length + readouts.length > 1 &&
+                (list.isNotEmpty || readouts.any((r) => r != _filesTab)))
               PaneStrip(
-                afterTabs: p == ShellPane.left ? widget.leftStripAfter : null,
-                trailing: p == ShellPane.left ? widget.leftStripTrailing : null,
                 pane: p,
                 tabs: list,
                 readouts: readouts,
@@ -403,14 +363,7 @@ class _ShellSplitViewState extends State<ShellSplitView>
                 onActivateReadout: (r) => widget.onActivateReadout(p, r),
                 onCloseReadout: widget.onCloseReadout,
                 onDragStarted: () => setState(() => _dragActive = true),
-                onDragEnd: (_) {
-                  if (_dragActive || _dragOverPane != null) {
-                    setState(() {
-                      _dragActive = false;
-                      _dragOverPane = null;
-                    });
-                  }
-                },
+                onDragEnd: _endDrag,
               ),
             Expanded(child: content),
           ],
@@ -431,232 +384,57 @@ class _ShellSplitViewState extends State<ShellSplitView>
                         widget.readouts
                             .any((r) => r.pane == ShellPane.right)))));
     final showLeft = !(widget.leftCollapsed && widget.leftTabs.isNotEmpty);
-    final centreWidth = MediaQuery.sizeOf(context).width -
-        (widget.sidebarHidden ? 0 : widget.sidebarWidth);
-    // Both panes need their minimum width; the fixed right pane must not eat the left.
-    final maxPaneWidth = math.max(kPaneMinWidth,
-        centreWidth - kPaneMinWidth - kPaneSplitHandleWidth);
-
-    final body = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Reveal(
-          show: !widget.sidebarHidden,
-          axis: Axis.horizontal,
-          fade: false,
-          child: SizedBox(
-              width: widget.sidebarWidth,
-              child: Stack(children: [
-                DecoratedBox(
-                  key: const ValueKey('shell-sidebar-column'),
-                  // One hairline on the right edge separates it from the pane.
-                  decoration: BoxDecoration(
-                    color: AppColors.windowChrome,
-                    border: kMobile
-                        ? null
-                        : Border(
-                            right: BorderSide(
-                                color: AppColors.paneSeam,
-                                width: AppColors.hairline)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.sidebarTop != null) widget.sidebarTop!,
-                      if (widget.sidebarHeader != null) widget.sidebarHeader!,
-                      // The footer tools share the sidebar's icon row,
-                      // pinned to its right end.
-                      Expanded(
-                        child: widget.sidebarFooter == null
-                            ? widget.sidebar
-                            : Stack(children: [
-                                Positioned.fill(child: widget.sidebar),
-                                Positioned(
-                                  right: 0,
-                                  bottom: 0,
-                                  height: 44,
-                                  child: widget.sidebarFooter!,
-                                ),
-                              ]),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: 6,
-                  child: _SidebarResizeHandle(
-                    key: const ValueKey('sidebar-resize-handle'),
-                    onResize: widget.onSidebarResize,
-                    onResizeEnd: widget.onSidebarResizeEnd,
-                    onReset: widget.onSidebarReset,
-                  ),
-                ),
-              ]),
-          ),
-        ),
-        Expanded(
-          // The centre column is the reading surface: strip and panes on bg.
-          // The title bar and panes share the reading surface, so the
-          // window reads as one native toolbar over its content.
-          child: ColoredBox(
-              color: kMobile ? Colors.transparent : AppColors.panelFill,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.mainHeader != null) widget.mainHeader!,
-                    Expanded(
-                      child: _panel(
-                          Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (showLeft)
-                                  Expanded(
-                                    child: _dropOn(
-                                      ShellPane.left,
-                                      _paneView(ShellPane.left,
-                                          roundRight: !showRight),
-                                    ),
-                                  )
-                                else
-                                  Expanded(
-                                    child: CollapsedPaneStub(
-                                      pane: ShellPane.left,
-                                      onExpand: () =>
-                                          widget.onExpandPane(ShellPane.left),
-                                    ),
-                                  ),
-                                _rightReveal(
-                                    showRight,
-                                    () => Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              PaneResizeHandle(
-                                                joinBaseline: showLeft,
-                                                onResize: widget.onPaneResize,
-                                              ),
-                                              SizedBox(
-                                                width: widget.paneWidth.clamp(
-                                                    kPaneMinWidth,
-                                                    maxPaneWidth),
-                                                child: _dropOn(
-                                                  ShellPane.right,
-                                                  _paneView(ShellPane.right,
-                                                      roundRight: true),
-                                                ),
-                                              ),
-                                            ])),
-                              ])),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (widget.strip != null)
+        widget.strip!(() => setState(() => _dragActive = true), _endDrag),
+      Expanded(
+        child: LayoutBuilder(builder: (context, box) {
+          final floating = box.maxWidth < kSessionRailMinColumn;
+          final maxPane = math.max(
+              kSessionRailMinOuter,
+              floating
+                  ? box.maxWidth - 48
+                  : box.maxWidth - kSessionRailMinChat - kPaneSplitHandleWidth);
+          final right = _rightReveal(
+              showRight,
+              () => PaneResizeHandle(
+                    onResize: widget.onPaneResize,
+                    child: SizedBox(
+                      width: widget.paneWidth
+                          .clamp(kSessionRailMinOuter, maxPane)
+                          .toDouble(),
+                      child: _dropOn(ShellPane.right,
+                          _paneView(ShellPane.right, roundRight: true)),
                     ),
-                  ])),
-        ),
-      ]);
-    if (kMobile || widget.statusBar == null) return Expanded(child: body);
-    return Expanded(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: body),
-        widget.statusBar!,
-      ]),
-    );
-  }
-
-  /// Desktop panes sit in one inset panel on the chrome: an even 8px gutter
-  /// on the open sides and every corner rounded, so the reading surface
-  /// never runs into the window edge.
-  Widget _panel(Widget child) {
-    if (kMobile) return child;
-    // Flush, as a native window: the panes run to the window edge under a
-    // hairline from the title bar, with no inset card or rounded outline.
-    return DecoratedBox(
-      key: const ValueKey('shell-panes'),
-      decoration: BoxDecoration(
-        color: AppColors.panelFill,
-        border: Border(
-            top: BorderSide(
-                color: AppColors.paneSeam, width: AppColors.hairline)),
+                  ));
+          final left = showLeft
+              ? _dropOn(ShellPane.left,
+                  _paneView(ShellPane.left, roundRight: !showRight))
+              : CollapsedPaneStub(
+                  pane: ShellPane.left,
+                  onExpand: () => widget.onExpandPane(ShellPane.left));
+          // One tree for both, so the chat keeps its state across widths.
+          return Stack(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: left),
+              if (!floating) right,
+            ]),
+            if (floating)
+              Positioned(
+                top: 0,
+                right: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  key: const ValueKey('shell-floating-panel'),
+                  decoration: BoxDecoration(
+                      color: AppColors.panelFill,
+                      boxShadow: showRight ? Desk.readerShadow : const []),
+                  child: right,
+                ),
+              ),
+          ]);
+        }),
       ),
-      child: child,
-    );
-  }
-
-  // ignore: unused_element
-  Widget _insetPanel(Widget child) {
-    const gutter = 8.0;
-    final radius = BorderRadius.all(Radius.circular(R.of(10)));
-    // The outline paints over the panes: a page with its own opaque fill
-    // would otherwise hide it.
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          widget.sidebarHidden ? gutter : 0, 0, gutter, gutter),
-      child: DecoratedBox(
-        key: const ValueKey('shell-panes'),
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          border:
-              Border.all(color: AppColors.paneLine, width: AppColors.hairline),
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-              color: AppColors.panelFill, borderRadius: radius),
-          child: ClipRRect(borderRadius: radius, child: child),
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarResizeHandle extends StatefulWidget {
-  const _SidebarResizeHandle({
-    super.key,
-    this.onResize,
-    this.onResizeEnd,
-    this.onReset,
-  });
-
-  final ValueChanged<double>? onResize;
-  final VoidCallback? onResizeEnd;
-  final VoidCallback? onReset;
-
-  @override
-  State<_SidebarResizeHandle> createState() => _SidebarResizeHandleState();
-}
-
-class _SidebarResizeHandleState extends State<_SidebarResizeHandle> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final divider = Align(
-      alignment: Alignment.centerRight,
-      child: SizedBox(
-        width: 1,
-        height: double.infinity,
-        child: ColoredBox(
-          color: _hover ? AppColors.border2 : Colors.transparent,
-        ),
-      ),
-    );
-    if (widget.onResize == null && widget.onReset == null) {
-      return IgnorePointer(child: divider);
-    }
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onHorizontalDragUpdate: widget.onResize == null
-            ? null
-            : (d) => widget.onResize!(d.delta.dx),
-        onHorizontalDragEnd:
-            widget.onResizeEnd == null ? null : (_) => widget.onResizeEnd!(),
-        onHorizontalDragCancel: widget.onResizeEnd,
-        onDoubleTap: widget.onReset,
-        child: divider,
-      ),
-    );
+    ]);
   }
 }

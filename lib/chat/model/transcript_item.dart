@@ -115,7 +115,7 @@ class UserTurnItem extends TranscriptItem {
   final Object? attachments;
 }
 
-/// Phone: the day a conversation is on, above its first message that day.
+/// The day a conversation is on, above its first message that day.
 class DayItem extends TranscriptItem {
   const DayItem(super.key, super.index, this.when);
   final DateTime when;

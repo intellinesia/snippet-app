@@ -1,19 +1,43 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../composer/desktop_composer.dart'
+    show DeskComposerCard, DeskSendButton;
+import '../desk/desk_layout.dart' show kDeskListWidth;
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
+import '../desk/desk_seam.dart';
+import '../desk/prs/pr_facts.dart';
+import '../desk/prs/prs_list.dart';
+import '../desk/prs/prs_model.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_markdown.dart';
+import '../desk/reader/reader_post.dart' show kReaderGap, kReaderIndent;
+import '../desk/reader/session_report.dart' show ReaderFact, ReaderFacts;
+import '../desk/resize_band.dart';
+import '../desk_prefs.dart' show ChatMeasure;
+import '../desk_tokens.dart';
+import '../drafts.dart';
 import '../github_models.dart';
 import '../highlight.dart';
 import '../platform.dart';
 import '../settings_form.dart' show Grouped, GroupedTiles;
+import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';
-import 'pane_add_menu.dart';
 import '../tap_detector.dart';
-import 'tasks/task_common.dart' show TaskEmptyNote;
 
+part '../desk/prs/pr_files.dart';
+part '../desk/prs/pr_reader.dart';
+part '../desk/prs/pr_state_card.dart';
 part 'pull_request_desktop.dart';
 
 // ---------------------------------------------------------------------------
@@ -24,11 +48,6 @@ String prAgo(String iso) {
   final t = DateTime.tryParse(iso);
   if (t == null) return '';
   return relativeTime(t.millisecondsSinceEpoch ~/ 1000);
-}
-
-List<PrSummary> appendPrs(List<PrSummary>? have, List<PrSummary> page) {
-  final seen = {for (final p in have ?? const <PrSummary>[]) p.number};
-  return [...?have, ...page.where((p) => seen.add(p.number))];
 }
 
 // Unbuilt files only have an estimated offset, so the first jump lands near and
@@ -88,6 +107,7 @@ Widget prPill(String text, Color tone) => Container(
     );
 
 Widget prAvatar(String login, {double size = 22}) {
+  if (!kMobile) return _PrFace(login, size: size);
   const tints = [0xFF7C8CF8, 0xFF5BC0A0, 0xFFE0A050, 0xFFD27AA8, 0xFF62A8E0, 0xFFB59A6A];
   final tint = Color(tints[login.codeUnits.fold<int>(0, (a, b) => a + b) % tints.length]);
   return Container(
@@ -219,15 +239,19 @@ MarkdownStyleSheet _compactMarkdown(BuildContext context) {
 /// A comment body: markdown, with ```suggestion blocks shown as the change
 /// they propose and `<details>` sections collapsed until tapped.
 class PrCommentBody extends StatelessWidget {
-  const PrCommentBody(this.body, {super.key});
+  const PrCommentBody(this.body, {super.key, this.reader = false});
   final String body;
+
+  /// Set as reading text in the desktop reader, like a chat message.
+  final bool reader;
 
   @override
   Widget build(BuildContext context) {
     final children = <Widget>[];
     for (final seg in _segments(body)) {
       if (seg.summary != null) {
-        children.add(_Collapsible(summary: seg.summary!, body: seg.text));
+        children.add(_Collapsible(
+            summary: seg.summary!, body: seg.text, reader: reader));
       } else {
         children.addAll(_markdown(context, _cleanBody(seg.text)));
       }
@@ -236,7 +260,7 @@ class PrCommentBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: S.s8),
+          if (i > 0) SizedBox(height: reader ? 16 : S.s8),
           children[i],
         ],
       ],
@@ -255,6 +279,18 @@ class PrCommentBody extends StatelessWidget {
         out.add(_suggestion(code.trimRight()));
       }
       if (part.trim().isNotEmpty) {
+        final gaps = reader ? ReaderGaps() : null;
+        if (gaps != null) {
+          out.add(MarkdownBody(
+            data: part.trim(),
+            styleSheet: readerMarkdown(markdownStyle(context)),
+            builders: {'pre': gaps.pre},
+            paddingBuilders: gaps.paddings,
+            bulletBuilder: readerBullet,
+            onTapLink: (_, href, __) => openMarkdownLink(href, context),
+          ));
+          continue;
+        }
         out.add(MarkdownBody(
           data: part.trim(),
           styleSheet: _compactMarkdown(context),
@@ -287,9 +323,11 @@ class PrCommentBody extends StatelessWidget {
 }
 
 class _Collapsible extends StatefulWidget {
-  const _Collapsible({required this.summary, required this.body});
+  const _Collapsible(
+      {required this.summary, required this.body, this.reader = false});
   final String summary;
   final String body;
+  final bool reader;
 
   @override
   State<_Collapsible> createState() => _CollapsibleState();
@@ -322,7 +360,7 @@ class _CollapsibleState extends State<_Collapsible> {
         show: _open,
         child: Padding(
           padding: EdgeInsets.fromLTRB(S.of(19), S.s6, 0, S.s4),
-          child: PrCommentBody(widget.body),
+          child: PrCommentBody(widget.body, reader: widget.reader),
         ),
       ),
     ]);
@@ -424,6 +462,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(R.sm),
         child: Container(
+          constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
           padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.of(5)),
           decoration: BoxDecoration(
             color: selected
@@ -582,11 +621,12 @@ class _CommentSheetState extends State<_CommentSheet> {
             FilledButton(
               onPressed: ready ? () => Navigator.of(context).pop(_text.text.trim()) : null,
               style: FilledButton.styleFrom(
+                disabledBackgroundColor: kMobile ? null : AppColors.surface3,
                 backgroundColor: AppColors.accentFill,
                 foregroundColor: AppColors.accentFg,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
               ),
-              child: Text(widget.action, style: TS.label(AppColors.accentFg)),
+              child: Text(widget.action, style: TS.label(!kMobile && !ready ? AppColors.fg2 : AppColors.accentFg)),
             ),
           ]),
         ),
@@ -990,7 +1030,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final review = switch (s.reviewDecision) {
       'APPROVED' => ('check-circle', AppColors.ok, 'Approved', approved.isEmpty ? '' : 'by ${approved.join(', ')}'),
       'CHANGES_REQUESTED' => ('alert-circle', AppColors.danger, 'Changes requested', changes.isEmpty ? '' : 'by ${changes.join(', ')}'),
-      'REVIEW_REQUIRED' => ('eye', AppColors.run, 'Review required', s.reviewers.isEmpty ? '' : 'Requested from ${s.reviewers.join(', ')}'),
+      'REVIEW_REQUIRED' => ('eye', AppColors.busy, 'Review required', s.reviewers.isEmpty ? '' : 'Requested from ${s.reviewers.join(', ')}'),
       _ => ('eye', AppColors.fg3, reviewers.isEmpty ? 'No reviews yet' : '${reviewers.length} review${reviewers.length == 1 ? '' : 's'}', ''),
     };
     final checks = s.checks;
@@ -998,16 +1038,16 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final pending = checks.where((c) => c.state == ChecksState.pending).length;
     final check = switch (rollup(checks)) {
       ChecksState.failing => ('x-circle', AppColors.danger, '$failing failing check${failing == 1 ? '' : 's'}'),
-      ChecksState.pending => ('clock', AppColors.run, '$pending check${pending == 1 ? '' : 's'} running'),
+      ChecksState.pending => ('clock', AppColors.busy, '$pending check${pending == 1 ? '' : 's'} running'),
       ChecksState.passing => ('check-circle', AppColors.ok, 'All checks have passed'),
       ChecksState.none => ('check-circle', AppColors.fg3, 'No checks'),
     };
     final merge = switch (pr.mergeState) {
       'CLEAN' || 'HAS_HOOKS' => ('check-circle', AppColors.ok, 'Ready to merge', 'No conflicts with ${s.base}'),
       'DIRTY' => ('alert-triangle', AppColors.danger, 'This branch has conflicts', 'Resolve them before merging'),
-      'BEHIND' => ('alert-triangle', AppColors.run, 'Branch is out of date', 'Update it with ${s.base}'),
+      'BEHIND' => ('alert-triangle', AppColors.busy, 'Branch is out of date', 'Update it with ${s.base}'),
       'BLOCKED' => ('x-circle', AppColors.danger, 'Merging is blocked', 'Required reviews or checks are missing'),
-      'UNSTABLE' => ('alert-triangle', AppColors.run, 'Some checks failed', 'It can still be merged'),
+      'UNSTABLE' => ('alert-triangle', AppColors.busy, 'Some checks failed', 'It can still be merged'),
       'DRAFT' => ('git-branch', AppColors.fg3, 'Draft', 'Mark it ready before merging'),
       _ => ('clock', AppColors.fg3, 'Checking mergeability', ''),
     };
@@ -1048,7 +1088,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                         size: 13,
                         color: switch (c.state) {
                           ChecksState.failing => AppColors.danger,
-                          ChecksState.pending => AppColors.run,
+                          ChecksState.pending => AppColors.busy,
                           _ => AppColors.ok,
                         }),
                     SizedBox(width: S.s8),
@@ -1854,7 +1894,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     }
     final children = <Widget>[];
     if (pr.mergeState == 'BEHIND') {
-      children.add(_notice('alert-triangle', AppColors.run, 'This branch is out of date with ${_s.base}',
+      children.add(_notice('alert-triangle', AppColors.busy, 'This branch is out of date with ${_s.base}',
           'Update it so the merge uses the latest ${_s.base}.',
           actions: [Builder(builder: (anchor) => _secondary('Update branch', () => _update(anchor)))]));
       children.add(SizedBox(height: S.of(14)));
@@ -1883,22 +1923,24 @@ class _PrMergeBoxState extends State<PrMergeBox> {
             onPressed: _busy ? null : _enableAuto,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md)),
             ),
-            child: Text('Enable auto-merge', style: sans(14, weight: W.label, color: AppColors.accentFg)),
+            child: Text('Enable auto-merge', style: sans(14, weight: W.label, color: !kMobile && _busy ? AppColors.fg2 : AppColors.accentFg)),
           )
         else
           FilledButton(
             onPressed: _busy || (blocked && !_admin) ? null : _merge,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md)),
             ),
-            child: Text('Confirm ${_short(_method)}', style: sans(14, weight: W.label, color: AppColors.accentFg)),
+            child: Text('Confirm ${_short(_method)}', style: sans(14, weight: W.label, color: !kMobile && (_busy || (blocked && !_admin)) ? AppColors.fg2 : AppColors.accentFg)),
           ),
         SizedBox(height: S.s6),
         TextButton(
@@ -1954,12 +1996,22 @@ Future<bool> submitPrReviewFlow(
   required int number,
   required List<PendingComment> pending,
   required bool isAuthor,
+  BuildContext? anchor,
 }) async {
-  final result = await showAppSheet<(String, String)>(context,
-      title: 'Finish your review',
-      maxWidth: 520,
-      maxHeight: 700,
-      child: _ReviewSheet(pendingCount: pending.length, isAuthor: isAuthor));
+  final sheet = _ReviewSheet(pendingCount: pending.length, isAuthor: isAuthor);
+  final result = !kMobile && anchor != null
+      ? await showAnchoredPanel<(String, String)>(anchor,
+          alignRight: true, width: 520, maxHeight: 700,
+          child: Padding(
+            padding: EdgeInsets.all(S.s8),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Finish your review', style: TS.rowTitle(AppColors.fg1)),
+              SizedBox(height: S.s12),
+              sheet,
+            ]),
+          ))
+      : await showAppSheet<(String, String)>(context,
+          title: 'Finish your review', maxWidth: 520, maxHeight: 700, child: sheet);
   if (result == null || !context.mounted) return false;
   try {
     await client.submitPrReview(session, number,
@@ -2056,11 +2108,12 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             onPressed: _canSubmit ? () => Navigator.of(context).pop((_event, _body.text.trim())) : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(46),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
             ),
-            child: Text('Submit review', style: TS.label(AppColors.accentFg)),
+            child: Text('Submit review', style: TS.label(!kMobile && !_canSubmit ? AppColors.fg2 : AppColors.accentFg)),
           ),
         ],
     );
@@ -2776,12 +2829,13 @@ class _PrFileDiffState extends State<PrFileDiff>
             onPressed: ready ? _addToReview : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 32),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
             ),
             child: Text(widget.pending.isEmpty ? 'Start a review' : 'Add to review',
-                style: sans(13, weight: W.label, color: AppColors.accentFg)),
+                style: sans(13, weight: W.label, color: !kMobile && !ready ? AppColors.fg2 : AppColors.accentFg)),
           ),
         ]),
       ),
@@ -3032,11 +3086,12 @@ class _PrThreadBoxState extends State<PrThreadBox>
                             onPressed: _busy || _reply.text.trim().isEmpty ? null : _sendReply,
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 32),
+                              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
                               backgroundColor: AppColors.accentFill,
                               foregroundColor: AppColors.accentFg,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
                             ),
-                            child: Text('Reply', style: sans(13, weight: W.label, color: AppColors.accentFg)),
+                            child: Text('Reply', style: sans(13, weight: W.label, color: !kMobile && (_busy || _reply.text.trim().isEmpty) ? AppColors.fg2 : AppColors.accentFg)),
                           ),
                         ]),
                       ),

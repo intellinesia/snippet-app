@@ -1,0 +1,126 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/desk_faces.dart';
+import 'package:snippet/desk/desk_layout.dart';
+import 'package:snippet/desk/desk_list_model.dart';
+import 'package:snippet/desk/desk_rail.dart';
+import 'package:snippet/desk/desk_rows.dart';
+import 'package:snippet/desk/desk_strip_name.dart';
+import 'package:snippet/theme.dart';
+
+void main() {
+  test('a strip name keeps the whole words that fit, then an ellipsis', () {
+    String cut(String name, int room) =>
+        deskStripName(name, (text) => text.length <= room);
+    expect(cut('Shop Shop', 9), 'Shop Shop');
+    expect(cut('Harness Improvements', 11), 'Harness…');
+    expect(cut('Search the web now', 12), 'Search the…');
+    expect(cut('Infrastructure', 6), 'Infra…');
+    expect(cut('  Lead ', 4), 'Lead');
+  });
+
+  testWidgets('hover and keyboard focus show the full name and state',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final spoken = t.ensureSemantics();
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      // As in the app, which turns Flutter's own tooltips off.
+      builder: (_, child) => TooltipVisibility(visible: false, child: child!),
+      home: Material(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: kDeskRailWidth,
+            child: DeskRail(faces: [
+              DeskRailFace(
+                  id: 'agent:a',
+                  name: 'Harness Improvements',
+                  faces: const ['a'],
+                  badge: DeskBadge.working,
+                  onTap: () {}),
+            ], tools: const []),
+          ),
+        ),
+      ),
+    ));
+    final face = find.byKey(const ValueKey('desk-face-agent:a'));
+    final tip = find.byKey(const ValueKey('desk-tip'));
+    expect(find.text('Harness Improvements'), findsNothing);
+    expect(
+        find.bySemanticsLabel('Harness Improvements, working'), findsOneWidget);
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(face));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(tip, findsNothing);
+    await t.pump(const Duration(milliseconds: 150));
+    expect(find.descendant(of: tip, matching: find.text('Working')),
+        findsOneWidget);
+    expect(find.text('Harness Improvements'), findsOneWidget);
+    expect(t.getRect(tip).left, greaterThanOrEqualTo(t.getRect(face).right));
+
+    await mouse.moveTo(const Offset(700, 500));
+    await t.pump();
+    expect(tip, findsNothing);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump(const Duration(milliseconds: 450));
+    expect(tip, findsOneWidget);
+
+    await mouse.removePointer();
+    spoken.dispose();
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a cut list title shows in full under the row, or over the last',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    const title = 'Fix the false group outage failover profile check today';
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      builder: (_, child) => TooltipVisibility(visible: false, child: child!),
+      home: Material(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final id in ['top', 'end'])
+              SizedBox(
+                key: ValueKey(id),
+                width: 286,
+                height: 54,
+                child: DeskListRow(
+                    item: DeskItem(key: 'agent:$id', title: title),
+                    onOpen: () {},
+                    onOpenNew: () {},
+                    onReply: () {}),
+              ),
+          ],
+        ),
+      ),
+    ));
+    final tip = find.byKey(const ValueKey('desk-tip'));
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    for (final id in ['top', 'end']) {
+      final row = t.getRect(find.byKey(ValueKey(id)));
+      await mouse.moveTo(row.centerLeft + const Offset(60, 0));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 750));
+      expect(
+          find.descendant(of: tip, matching: find.text(title)), findsOneWidget);
+      final box = t.getRect(tip);
+      expect(box.overlaps(row), isFalse);
+      expect(box.bottom, lessThanOrEqualTo(600));
+    }
+    await mouse.removePointer();
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+}

@@ -148,13 +148,11 @@ Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
 }
 
 /// Mounts the desktop shell at 1440x900 against [daemon] and opens the agent
-/// tab for [agentId] from the agent rail.
+/// tab for [agentId] from the rail.
 Future<void> openAgentTab(
     WidgetTester tester, FakeDaemon daemon, String agentId) async {
   await mountShell(tester, daemon);
-  await tester.tap(find.byKey(const ValueKey('sidebar-mode-agents')));
-  await settle(tester);
-  await tester.tap(find.byKey(ValueKey('agent-card-$agentId')));
+  await tester.tap(find.byKey(ValueKey('desk-face-agent:$agentId')));
   await settle(tester);
 }
 

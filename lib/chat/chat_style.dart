@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../desk/reader/reader_markdown.dart';
 import '../glass.dart';
 import '../mochi.dart';
 import '../platform.dart';
@@ -11,25 +12,40 @@ import '../widgets.dart';
 import 'agent_cluster.dart';
 import '../tap_detector.dart';
 
-/// GitHub markdown for chat; desktop tables leave a block gap after them so a
-/// table sits as far from the next paragraph as a code block does.
+/// GitHub markdown for chat; desktop tables and quotes keep a block gap above.
 md.ExtensionSet get chatMarkdownExtensions =>
     kMobile ? md.ExtensionSet.gitHubFlavored : _deskChatExtensions;
 
 final _deskChatExtensions = md.ExtensionSet([
+  const _SpacedQuoteSyntax(),
   for (final s in md.ExtensionSet.gitHubFlavored.blockSyntaxes)
     s is md.TableSyntax ? const _SpacedTableSyntax() : s,
 ], md.ExtensionSet.gitHubFlavored.inlineSyntaxes);
+
+// The markdown package has no padding outside a table or a quote's bar, so
+// each empty block here adds one 5px gap.
+md.Node _spacedBlock(md.Node block) => md.Element('section',
+    [md.Element('section', []), md.Element('section', []), block]);
 
 class _SpacedTableSyntax extends md.TableSyntax {
   const _SpacedTableSyntax();
 
   @override
   md.Node? parse(md.BlockParser parser) {
+    final first = identical(parser.current, parser.lines.first);
     final table = super.parse(parser);
-    if (table == null) return null;
-    // Flex tables skip tablePadding; an empty trailing block adds one gap.
-    return md.Element('section', [table, md.Element('section', [])]);
+    return table == null || first ? table : _spacedBlock(table);
+  }
+}
+
+class _SpacedQuoteSyntax extends md.BlockquoteSyntax {
+  const _SpacedQuoteSyntax();
+
+  @override
+  md.Node parse(md.BlockParser parser) {
+    final first = identical(parser.current, parser.lines.first);
+    final quote = super.parse(parser);
+    return first ? quote : _spacedBlock(quote);
   }
 }
 
@@ -129,26 +145,20 @@ class ChatColors {
   static double get maxShare => _tokens.maxShare.current;
 }
 
-TextStyle chatText({required bool mine, BuildContext? context}) =>
-    // Desktop reads a touch larger and airier, like a long-form reader.
-    sans(kMobile ? ChatColors.fontSize : 14.5,
-        height: kMobile ? 1.3 : 23 / 14.5,
+TextStyle chatText({required bool mine, BuildContext? context}) => !kMobile
+    ? readerBody()
+    : sans(ChatColors.fontSize,
+        height: 1.3,
         color: mine
-            // Keep even the user's bubble ink well below white.
-            ? (kMobile
-                ? (context != null
-                    ? ChatColors.sentTextIn(context)
-                    : ChatColors.sentText)
-                : _deskBubbleInk)
-            : (kMobile ? AppColors.fg1 : _deskBubbleInk));
-
-/// Desktop: one ink for every bubble, yours and the agent's, a step below
-/// white so long reads stay calm.
-Color get _deskBubbleInk => Color.lerp(AppColors.fg2, AppColors.fg1, 0.5)!;
+            ? (context != null
+                ? ChatColors.sentTextIn(context)
+                : ChatColors.sentText)
+            : AppColors.fg1);
 
 /// Markdown inside a bubble: the base sheet recoloured for the bubble fill.
 MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
     {required bool mine}) {
+  if (!kMobile) return readerMarkdown(agentMarkdownStyle(context));
   final base = mine ? markdownStyle(context) : agentMarkdownStyle(context);
   final prose = chatText(mine: mine, context: context);
   final soft = prose.copyWith(color: prose.color!.withValues(alpha: 0.72));
@@ -161,56 +171,35 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
         color: linkColor,
         decoration: TextDecoration.underline,
         decorationColor: linkColor.withValues(alpha: 0.5)),
-    listIndent: kMobile ? 18 : base.listIndent,
-    listBulletPadding: EdgeInsets.only(right: kMobile ? 6 : S.s6),
+    listIndent: 18,
+    listBulletPadding: const EdgeInsets.only(right: 6),
     listBullet: soft,
-    blockquote: kMobile
-        ? soft.copyWith(color: AppColors.fg2)
-        : soft.copyWith(fontStyle: FontStyle.italic),
-    blockquotePadding: kMobile
-        ? const EdgeInsets.fromLTRB(10, 2, 0, 2)
-        : base.blockquotePadding,
+    blockquote: soft.copyWith(color: AppColors.fg2),
+    blockquotePadding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
     blockquoteDecoration: BoxDecoration(
-      border: Border(
-          left: BorderSide(
-              color: kMobile ? AppColors.fg3 : AppColors.lineStrong, width: 2)),
+      border: Border(left: BorderSide(color: AppColors.fg3, width: 2)),
     ),
-    code: base.code?.copyWith(
-        fontSize: kMobile ? 12 : null,
-        backgroundColor: kMobile ? AppColors.surface3 : null),
-    // Desktop: the package puts blockSpacing between list items too, so it
-    // stays small and paragraphs get their own breathing room from pPadding.
-    // Paragraph to paragraph is 4 + 4 + 4 = 12, a list sits 8 from the text
-    // around it, and items in a list are 4 apart.
-    blockSpacing: kMobile ? base.blockSpacing : 4,
-    pPadding: kMobile ? base.pPadding : const EdgeInsets.symmetric(vertical: 4),
+    code: base.code
+        ?.copyWith(fontSize: 12, backgroundColor: AppColors.surface3),
     // RC-14 phone tables: full-width hairline rows, tonal header plate, 40 h rows.
-    tableHead:
-        sans(kMobile ? 13.5 : 12.5, weight: W.label, color: AppColors.fg2),
-    tableBody: sans(kMobile ? 13.5 : 13, color: AppColors.fg1),
+    tableHead: sans(13.5, weight: W.label, color: AppColors.fg2),
+    tableBody: sans(13.5, color: AppColors.fg1),
     tableBorder: TableBorder(
-        borderRadius: kMobile ? BorderRadius.circular(6) : BorderRadius.zero,
+        borderRadius: BorderRadius.circular(6),
         horizontalInside: BorderSide(color: AppColors.border, width: 1),
         bottom: BorderSide(color: AppColors.border, width: 1)),
-    tableCellsPadding: EdgeInsets.symmetric(
-        horizontal: kMobile ? 10 : 8, vertical: kMobile ? 11 : 8),
-    tableHeadCellsPadding: EdgeInsets.symmetric(
-        horizontal: kMobile ? 10 : 8, vertical: kMobile ? 11 : 8),
-    tableHeadCellsDecoration:
-        BoxDecoration(color: kMobile ? AppColors.surface2 : null),
+    tableCellsPadding:
+        const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+    tableHeadCellsPadding:
+        const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+    tableHeadCellsDecoration: BoxDecoration(color: AppColors.surface2),
     tableCellsDecoration: const BoxDecoration(),
-    tableColumnWidth: kMobile ? const FlexColumnWidth() : base.tableColumnWidth,
+    tableColumnWidth: const FlexColumnWidth(),
     codeblockDecoration: BoxDecoration(
         color: AppColors.surface1, borderRadius: BorderRadius.circular(10)),
-    h1: prose.copyWith(
-        fontSize: kMobile ? 19 : ChatColors.fontSize + 3,
-        fontWeight: kMobile ? FontWeight.w500 : weightFor(W.strong)),
-    h2: prose.copyWith(
-        fontSize: kMobile ? 16 : ChatColors.fontSize + 2,
-        fontWeight: kMobile ? FontWeight.w500 : weightFor(W.strong)),
-    h3: prose.copyWith(
-        fontSize: kMobile ? 16 : ChatColors.fontSize + 1,
-        fontWeight: kMobile ? FontWeight.w500 : weightFor(W.strong)),
+    h1: prose.copyWith(fontSize: 19, fontWeight: FontWeight.w500),
+    h2: prose.copyWith(fontSize: 16, fontWeight: FontWeight.w500),
+    h3: prose.copyWith(fontSize: 16, fontWeight: FontWeight.w500),
   );
 }
 

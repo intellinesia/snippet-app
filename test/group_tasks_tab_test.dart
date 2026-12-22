@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_info.dart';
+import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
+import 'package:snippet/screens/sidebar.dart' show SidebarState;
 import 'package:snippet/screens/tasks/task_board.dart';
 import 'package:snippet/screens/tasks/task_common.dart';
 import 'package:snippet/screens/tasks/tasks_panel.dart';
@@ -36,10 +39,10 @@ Finder get _infoTasksRow => find.descendant(
     of: find.byType(GroupInfoPanel), matching: find.text('Tasks'));
 
 Future<void> _openGroupInfo(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('group-row-g1')));
+  await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
   await settle(tester, 8);
   expect(find.byType(GroupThreadScreen), findsOneWidget);
-  await tester.tap(find.byTooltip('Show panel'));
+  DeskSeam.instance.toggleSidePanel!();
   await settle(tester);
   expect(find.byType(GroupInfoPanel), findsOneWidget);
 }
@@ -68,8 +71,12 @@ void main() {
       await tester.tap(_infoTasksRow);
       await settle(tester);
       _expectShellBoard();
-      // The group conversation keeps its tab in the strip.
-      expect(find.text('App Redesign'), findsWidgets);
+      // The mouse's back button returns to the group conversation.
+      final back = await tester.startGesture(const Offset(700, 400),
+          kind: PointerDeviceKind.mouse, buttons: kBackMouseButton);
+      await back.up();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       // Let the board's in-flight loads land before teardown.
       await settle(tester);
@@ -85,7 +92,7 @@ void main() {
         await tester.runAsync(() => FakeDaemon.start(extra: _extra));
     try {
       await mountShell(tester, daemon!);
-      await tester.tap(find.byTooltip('Tasks').first);
+      await tester.tap(find.byKey(const ValueKey('desk-tool-tasks')));
       await settle(tester);
       expect(find.byType(TaskBoard), findsOneWidget);
       await _openGroupInfo(tester);
@@ -96,6 +103,30 @@ void main() {
       expect(tester.takeException(), isNull);
       // Let the board's in-flight loads land before teardown.
       await settle(tester);
+    } finally {
+      await closeShell(tester);
+      await tester.runAsync(() => daemon!.server.close(force: true));
+    }
+  });
+
+  testWidgets('All sessions leaves a full-window page for the inbox list',
+      (tester) async {
+    final daemon =
+        await tester.runAsync(() => FakeDaemon.start(extra: _extra));
+    try {
+      await mountShell(tester, daemon!);
+      await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('desk-tool-artifacts')));
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsNothing);
+      SidebarState.showAllSessions();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('desk-filter-sessions')).hitTestable(),
+          findsOneWidget);
+      // Let the in-flight loads land before teardown.
+      await settle(tester, 12);
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));

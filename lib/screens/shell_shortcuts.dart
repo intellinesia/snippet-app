@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 import 'package:flutter/services.dart';
 
 import '../text_size.dart';
@@ -7,6 +9,7 @@ import '../widgets.dart';
 
 /// Centralized keyboard shortcut handler for the desktop shell.
 class ShellShortcutsHandler {
+  final VoidCallback? onBack, onForward;
   final void Function() onCloseActiveTab;
   final void Function() onNewSession;
   final void Function(int delta) onActivateRelativeTab;
@@ -22,6 +25,8 @@ class ShellShortcutsHandler {
   final void Function() onShowShortcuts;
 
   const ShellShortcutsHandler({
+    this.onBack,
+    this.onForward,
     required this.onCloseActiveTab,
     required this.onNewSession,
     required this.onActivateRelativeTab,
@@ -80,6 +85,28 @@ class ShellShortcutsHandler {
   bool handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     final key = event.logicalKey;
+
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    if (!shiftDown && !ctrlDown && metaDown == mac && altDown != mac) {
+      final back =
+          mac ? LogicalKeyboardKey.bracketLeft : LogicalKeyboardKey.arrowLeft;
+      final forward =
+          mac ? LogicalKeyboardKey.bracketRight : LogicalKeyboardKey.arrowRight;
+      final action = key == back
+          ? onBack
+          : key == forward
+              ? onForward
+              : null;
+      if (action != null) {
+        final focus = FocusManager.instance.primaryFocus?.context;
+        if (focus?.findAncestorWidgetOfExactType<EditableText>() != null ||
+            focus?.findAncestorWidgetOfExactType<TerminalView>() != null) {
+          return false;
+        }
+        action();
+        return true;
+      }
+    }
 
     // 1. Alt + 1..9 (Linux/Windows tab jumping; Option+Arrow is reserved for word navigation)
     if (!cmdOrCtrl && altDown && !shiftDown) {
@@ -158,10 +185,7 @@ class ShellShortcutsHandler {
           key == LogicalKeyboardKey.tab && shiftDown ? -1 : 1);
       return true;
     }
-    if (key == LogicalKeyboardKey.pageUp &&
-        ctrlDown &&
-        !altDown &&
-        !metaDown) {
+    if (key == LogicalKeyboardKey.pageUp && ctrlDown && !altDown && !metaDown) {
       onActivateRelativeTab(-1);
       return true;
     }
@@ -274,10 +298,17 @@ void showDesktopShortcutsDialog(BuildContext context) {
     maxHeight: 620,
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       shortcutRow('⌘/Ctrl N · ⌘/Ctrl T', 'New session'),
-      shortcutRow('⌘/Ctrl B', 'Toggle left sidebar'),
+      shortcutRow('⌘/Ctrl B', 'Show or hide the list'),
+      shortcutRow('↑ / ↓', 'Move through the list'),
       shortcutRow('⌘/Ctrl W', 'Close active tab'),
       shortcutRow('⌘/Ctrl 1–9 · Alt 1–9', 'Switch to tab'),
-      shortcutRow('Ctrl Tab · Alt ← / → · ⌘ ⇧ [ / ]', 'Previous / next tab'),
+      shortcutRow(
+          'Ctrl Tab · Ctrl/⌘ Alt ← / → · ⌘ ⇧ [ / ]', 'Previous / next tab'),
+      shortcutRow(
+          defaultTargetPlatform == TargetPlatform.macOS
+              ? '⌘ [ / ]'
+              : 'Alt ← / →',
+          'Back / forward'),
       shortcutRow('⌘/Ctrl K · ⌘/Ctrl P', 'Command palette'),
       shortcutRow('⌘/Ctrl L', 'Focus message input'),
       shortcutRow('⌘/Ctrl ⇧ E · ⌘/Ctrl ⇧ F', 'File explorer'),
@@ -287,6 +318,22 @@ void showDesktopShortcutsDialog(BuildContext context) {
       shortcutRow('⌘/Ctrl + · − · 0', 'Text size: bigger, smaller, actual'),
       shortcutRow('⌘/Ctrl / · F1', 'Show shortcuts'),
       shortcutRow('Enter · ⌘/Ctrl Enter', 'Send message'),
+      Padding(
+        padding: EdgeInsets.only(top: S.of(14), bottom: S.of(4)),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text('Tasks',
+              style: sans(13, weight: W.label, color: AppColors.fg3)),
+        ),
+      ),
+      shortcutRow('J / K · ↓ / ↑', 'Next / previous task'),
+      shortcutRow('Enter', 'Open full view'),
+      shortcutRow('X', 'Select'),
+      shortcutRow('S', 'Change status'),
+      shortcutRow('A', 'Assign'),
+      shortcutRow('C', 'New task'),
+      shortcutRow('/', 'Search tasks'),
+      shortcutRow('Esc', 'Back'),
     ]),
   );
 }

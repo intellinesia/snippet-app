@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/agents_sidebar_panel.dart';
+import 'package:snippet/screens/agent_view_mode.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/sidebar_mode.dart';
 import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -35,17 +35,26 @@ void main() {
         MaterialApp(theme: buildAppTheme(), home: const DesktopShell()));
     await _pump(tester);
 
-    final before = tester.state(find.byType(ShellSplitView));
-    expect(find.byType(Sidebar), findsOneWidget);
+    Future<void> toggle() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    }
 
-    await tester.tap(find.byTooltip('Hide sidebar (Ctrl+B)'));
+    final list = find.byKey(const ValueKey('desk-list-column')).hitTestable();
+    final rail = find.byKey(const ValueKey('desk-rail-column')).hitTestable();
+    final before = tester.state(find.byType(ShellSplitView));
+    expect(list, findsOneWidget);
+
+    await toggle();
     await _pump(tester);
-    expect(find.byType(Sidebar), findsNothing);
+    expect(list, findsNothing);
+    expect(rail, findsOneWidget);
     expect(tester.state(find.byType(ShellSplitView)), same(before));
 
-    await tester.tap(find.byTooltip('Show sidebar (Ctrl+B)'));
+    await toggle();
     await _pump(tester);
-    expect(find.byType(Sidebar), findsOneWidget);
+    expect(list, findsOneWidget);
     expect(tester.state(find.byType(ShellSplitView)), same(before));
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -55,7 +64,7 @@ void main() {
   });
 
   testWidgets(
-      'desktop uses the agent rail as the sidebar and keeps the footer tools',
+      'the rail holds the tools and opens agents beside the list',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     DaemonClient.wsConnector =
@@ -64,7 +73,6 @@ void main() {
       'instances':
           '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
     });
-    sidebarAgentsFirst.value = false;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1440, 900);
     addTearDown(tester.view.reset);
@@ -73,34 +81,23 @@ void main() {
     await _pump(tester);
 
     final before = tester.state(find.byType(ShellSplitView));
-    expect(find.byTooltip('Back'), findsOneWidget);
-    expect(find.byTooltip('Forward'), findsOneWidget);
-    // The agent list itself is the desktop sidebar; sessions are reached
-    // from Home's View all.
-    final agentsPanel = find.byWidgetPredicate((w) => w is AgentsSidebarPanel);
-    expect(agentsPanel, findsOneWidget);
-    expect(find.text('Automations'), findsNothing);
-
-    // The footer band is pinned in the sidebar column, under the body; the
-    // settings tool lives in the sidebar's own footer row.
-    expect(find.byKey(const ValueKey('shell-sidebar-footer')),
-        findsOneWidget);
-    expect(
-        find.byWidgetPredicate((w) =>
-            w is Tooltip && (w.message ?? '').startsWith('Settings')),
-        findsWidgets);
+    for (final tool in [
+      'tasks', 'prs', 'artifacts', 'wakes', 'terminal', 'settings', //
+    ]) {
+      expect(find.byKey(ValueKey('desk-tool-$tool')).hitTestable(),
+          findsOneWidget, reason: tool);
+    }
     expect(tester.state(find.byType(ShellSplitView)), same(before));
 
     // A row opens the agent beside the chat, not the phone route.
-    tester.widget<AgentsSidebarPanel>(agentsPanel).onOpenAgent!(
+    tester.widget<Sidebar>(find.byType(Sidebar)).onOpenAgent!(
         CoordinationAgent.fromJson(
             {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
     await _pump(tester);
-    expect(find.text('Scout'), findsWidgets);
+    expect(openAgentTab.value, 'scout');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));
-    sidebarAgentsFirst.value = false;
     DaemonClient.wsConnector = null;
     debugDefaultTargetPlatformOverride = null;
   });

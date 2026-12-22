@@ -171,6 +171,70 @@ String agentRowClock(DateTime? at, {DateTime? now}) {
 
 /// One agent on the phone's Agents page, in the Lead card's shape:
 /// who it is, whether it is working, and its task counts.
+String _nicknameLabelFor(CoordinationAgent agent) =>
+    agent.nickname == null ? 'Set nickname' : 'Edit nickname';
+
+Future<void> _promptNickname(
+    BuildContext context, DaemonClient client, CoordinationAgent agent,
+    {Offset? point, VoidCallback? onChanged}) async {
+  final full = agent.fullName.trim().isEmpty ? agent.id : agent.fullName.trim();
+  final next = await promptText(context,
+      title: 'Nickname for $full',
+      initial: agent.nickname ?? '',
+      hint: 'Leave empty to use the name',
+      anchored: true,
+      point: point);
+  if (next == null || next == (agent.nickname ?? '') || !context.mounted) {
+    return;
+  }
+  try {
+    await client.setAgentNickname(agent.id, next.isEmpty ? null : next);
+    onChanged?.call();
+  } catch (e) {
+    if (context.mounted) toast(context, '$e', danger: true);
+  }
+}
+
+/// Desktop right-click on an agent, in a list or on the rail. Its settings
+/// live in the side panel.
+Future<void> showAgentMenu(
+  BuildContext context, {
+  required DaemonClient client,
+  required CoordinationAgent agent,
+  required bool pinned,
+  required VoidCallback onTogglePin,
+  Offset? point,
+  VoidCallback? onDelete,
+  VoidCallback? onChanged,
+}) async {
+  final items = [
+    if (!agent.isLead) ...[
+      appMenuItem(
+          value: 'pin',
+          icon: pinned ? 'pin-off' : 'pin',
+          label: pinned ? 'Unpin' : 'Pin'),
+      appMenuItem(
+          value: 'nickname', icon: 'edit', label: _nicknameLabelFor(agent)),
+    ],
+    if (onDelete != null)
+      appMenuItem(
+          value: 'delete', icon: 'trash', label: 'Delete agent', danger: true),
+  ];
+  if (items.isEmpty) return;
+  final picked = await showAppMenu<String>(
+    context,
+    point: point,
+    anchor: point == null ? context : null,
+    items: items,
+  );
+  if (picked == 'pin') onTogglePin();
+  if (picked == 'delete') onDelete?.call();
+  if (picked == 'nickname' && context.mounted) {
+    await _promptNickname(context, client, agent,
+        point: point, onChanged: onChanged);
+  }
+}
+
 class AgentCard extends StatefulWidget {
   final DaemonClient client;
   final CoordinationAgent agent;
@@ -238,28 +302,11 @@ class _AgentCardState extends State<AgentCard> {
         onChanged: widget.onChanged,
       );
 
-  String get _nicknameLabel =>
-      widget.agent.nickname == null ? 'Set nickname' : 'Edit nickname';
+  String get _nicknameLabel => _nicknameLabelFor(widget.agent);
 
-  Future<void> _editNickname({Offset? point}) async {
-    final agent = widget.agent;
-    final full =
-        agent.fullName.trim().isEmpty ? agent.id : agent.fullName.trim();
-    final next = await promptText(context,
-        title: 'Nickname for $full',
-        initial: agent.nickname ?? '',
-        hint: 'Leave empty to use the name',
-        anchored: true,
-        point: point);
-    if (next == null || next == (agent.nickname ?? '') || !mounted) return;
-    try {
-      await widget.client
-          .setAgentNickname(agent.id, next.isEmpty ? null : next);
-      widget.onChanged?.call();
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
-  }
+  Future<void> _editNickname() =>
+      _promptNickname(context, widget.client, widget.agent,
+          onChanged: widget.onChanged);
 
   Future<void> _openWakes(String name, Offset? point) =>
       showAgentWakeSettings(context,
@@ -333,32 +380,16 @@ class _AgentCardState extends State<AgentCard> {
           ]));
       return;
     }
-    // Desktop keeps the quick actions here; settings live in the side panel.
-    final items = [
-      if (!widget.agent.isLead)
-        appMenuItem(
-            value: 'pin',
-            icon: pinned ? 'pin-off' : 'pin',
-            label: pinned ? 'Unpin' : 'Pin'),
-      if (!widget.agent.isLead)
-        appMenuItem(value: 'nickname', icon: 'edit', label: _nicknameLabel),
-      if (widget.onDelete != null)
-        appMenuItem(
-            value: 'delete',
-            icon: 'trash',
-            label: 'Delete agent',
-            danger: true),
-    ];
-    if (items.isEmpty) return;
-    final picked = await showAppMenu<String>(
+    await showAgentMenu(
       context,
+      client: widget.client,
+      agent: widget.agent,
       point: point,
-      anchor: point == null ? context : null,
-      items: items,
+      pinned: pinned,
+      onTogglePin: _togglePin,
+      onDelete: widget.onDelete,
+      onChanged: widget.onChanged,
     );
-    if (picked == 'pin') _togglePin();
-    if (picked == 'delete') widget.onDelete?.call();
-    if (picked == 'nickname' && mounted) _editNickname(point: point);
   }
 
   List<TaskItem> _tasks = const [];
