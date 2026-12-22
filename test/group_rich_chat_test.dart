@@ -26,6 +26,8 @@ import 'package:snippet/theme.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart' show MarkdownBody;
 
+import 'support/temp_dir.dart';
+
 class _RichFakeClient extends DaemonClient {
   _RichFakeClient(this.thread) : super('https://daemon.invalid', 'test-token');
 
@@ -652,8 +654,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final tmp = Directory.systemTemp.createTempSync('group_attach_test_');
-      addTearDown(() => tmp.deleteSync(recursive: true));
+      final tmp = testTempDir('group_attach_test_');
       final docFile = File('${tmp.path}/notes.txt')
         ..writeAsStringSync('launch notes');
 
@@ -722,8 +723,7 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
 
-          final tmp = Directory.systemTemp.createTempSync('group_failed_send_');
-          addTearDown(() => tmp.deleteSync(recursive: true));
+          final tmp = testTempDir('group_failed_send_');
           final post = Completer<void>();
           final client = _RichFakeClient([])
             ..beforeGroupPost = () => post.future;
@@ -910,8 +910,7 @@ void main() {
         96,
         130,
       ]);
-      final tmp = Directory.systemTemp.createTempSync('group_img_test_');
-      addTearDown(() => tmp.deleteSync(recursive: true));
+      final tmp = testTempDir('group_img_test_');
       final imgFile = File('${tmp.path}/shot.png')..writeAsBytesSync(pngBytes);
 
       final group = GroupSummary.fromJson({
