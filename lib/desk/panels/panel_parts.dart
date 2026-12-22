@@ -17,12 +17,22 @@ const double kPanelSide = 20;
 const double kPanelBleed = 10;
 const double kPanelRowSide = kPanelSide - kPanelBleed;
 
-TextStyle panelText({Color? color, FontWeight? weight}) => sans(14.5,
-    height: 20 / 14.5, weight: weight, color: color ?? AppColors.fg1);
+/// Panel text. Geist's tabular figures also widen the hyphen, which spaces out
+/// names like swe-2.1, so they stay off.
+TextStyle panelInk(double size, double line,
+        {Color? color, FontWeight? weight}) =>
+    sans(size,
+            height: line / size,
+            weight: weight,
+            spacing: -0.006 * size,
+            color: color ?? AppColors.fg1)
+        .copyWith(fontFeatures: const []);
+
+TextStyle panelText({Color? color, FontWeight? weight}) =>
+    panelInk(14.5, 20, color: color, weight: weight);
 
 TextStyle panelNote({double size = 13, Color? color, FontWeight? weight}) =>
-    sans(size,
-        height: 18 / size, weight: weight, color: color ?? AppColors.fg3);
+    panelInk(size, 18, color: color ?? AppColors.fg3, weight: weight);
 
 /// One open page of a side panel.
 class DeskPanelTab {
@@ -91,12 +101,21 @@ class DeskPanelHeader extends StatelessWidget {
       );
 }
 
-class _Tab extends StatelessWidget {
+class _Tab extends StatefulWidget {
   const _Tab(this.tab, {super.key});
   final DeskPanelTab tab;
 
   @override
+  State<_Tab> createState() => _TabState();
+}
+
+class _TabState extends State<_Tab> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
   Widget build(BuildContext context) {
+    final tab = widget.tab;
     final on = tab.selected;
     final pill = DeskPress(
       label: tab.label,
@@ -106,13 +125,9 @@ class _Tab extends StatelessWidget {
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 30),
-        padding: EdgeInsets.only(left: 10, right: tab.onClose == null ? 10 : 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-            color: on
-                ? Desk.tabSelected
-                : state.hover
-                    ? Desk.yourFill
-                    : AppColors.surface1,
+            color: _fill(on, state.hover),
             borderRadius: BorderRadius.circular(9)),
         foregroundDecoration: deskFocusRing(state.focus, 9),
         child: Center(
@@ -123,24 +138,53 @@ class _Tab extends StatelessWidget {
             child: Text(tab.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(13.5,
-                    height: 18 / 13.5,
+                style: panelNote(
+                    size: 13.5,
                     weight: W.label,
-                    color: on ? Desk.onSelected : AppColors.fg3)),
+                    color: on ? Desk.onSelected : null)),
           ),
         ),
       ),
     );
     if (tab.onClose == null) return pill;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      pill,
-      ReaderIconButton('x',
-          size: 28,
-          iconSize: 12,
-          tooltip: 'Close ${tab.label}',
-          onTap: tab.onClose),
-    ]);
+    // Close lies over the label's end, so a tab is no wider than its name.
+    final show = _hover || _focus;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (v) => setState(() => _focus = v),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Stack(alignment: Alignment.centerRight, children: [
+          pill,
+          IgnorePointer(
+            ignoring: !show,
+            child: Opacity(
+              opacity: show ? 1 : 0,
+              alwaysIncludeSemantics: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: _fill(on, true),
+                    borderRadius: BorderRadius.circular(9)),
+                child: ReaderIconButton('x',
+                    size: 28,
+                    iconSize: 12,
+                    tooltip: 'Close ${tab.label}',
+                    onTap: tab.onClose),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
+
+  static Color _fill(bool on, bool hover) => on
+      ? Desk.tabSelected
+      : hover
+          ? Desk.yourFill
+          : AppColors.surface1;
 }
 
 /// A section's label: 18 above, 2 below.
@@ -215,8 +259,8 @@ class DeskPanelRow extends StatelessWidget {
     final body = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
-        padding:
-            const EdgeInsets.symmetric(horizontal: kPanelBleed, vertical: 4),
+        padding: EdgeInsets.symmetric(
+            horizontal: kPanelBleed, vertical: minHeight < 40 ? 4 : 7),
         child: Row(children: [
           if (leading != null || icon != null) ...[
             leading ?? AppIcon(icon!, size: 18, color: ink ?? Desk.readerIcon),
@@ -327,7 +371,9 @@ class DeskPanelHero extends StatelessWidget {
                 children: [
                   Text(name,
                       style: readerStrong(17,
-                          height: 23 / 17, spacing: -0.012 * 17)),
+                              height: 23 / 17, spacing: -0.012 * 17)
+                          .copyWith(fontFeatures: const [])),
+                  const SizedBox(height: 2),
                   sub,
                 ],
               ),
@@ -336,7 +382,7 @@ class DeskPanelHero extends StatelessWidget {
             if (onMore != null) ...[
               const SizedBox(width: 8),
               Builder(
-                builder: (anchor) => ReaderIconButton('ellipsis',
+                builder: (anchor) => ReaderIconButton('more-horizontal',
                     tooltip: 'More', onTap: () => onMore!(anchor)),
               ),
             ],
@@ -452,12 +498,12 @@ class DeskPanelSearch extends StatelessWidget {
               onChanged: onChanged,
               textInputAction: TextInputAction.search,
               cursorColor: AppColors.accent,
-              style: sans(14, height: 20 / 14, color: AppColors.fg1),
+              style: panelInk(14, 20),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: sans(14, height: 20 / 14, color: AppColors.fg3),
+                hintStyle: panelInk(14, 20, color: AppColors.fg3),
               ),
             ),
           ),

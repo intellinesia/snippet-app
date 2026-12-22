@@ -1771,7 +1771,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
     final shell = _DesktopPanelShell(flat: widget.docked, child: nav);
     if (!widget.docked) return shell;
-    return DecoratedBox(
+    return Container(
       decoration: BoxDecoration(
           color: AppColors.surface1,
           border: Border(left: BorderSide(color: AppColors.border))),

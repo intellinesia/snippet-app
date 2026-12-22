@@ -253,7 +253,7 @@ extension _RailPages on _SessionRailState {
         DeskPanelRow(
             minHeight: 32,
             label: toolSentence(step, running: false),
-            labelStyle: panelText().copyWith(fontSize: 14, height: 20 / 14),
+            labelStyle: panelInk(14, 20),
             value: step.startMs == null
                 ? null
                 : relativeTime(step.startMs! ~/ 1000)),
@@ -322,8 +322,9 @@ extension _RailPages on _SessionRailState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(word,
-                  style: readerStrong(14.5, height: 20 / 14.5)
-                      .copyWith(color: waiting ? AppColors.run : null)),
+                  style: panelText(
+                      weight: FontWeight.w600,
+                      color: waiting ? AppColors.run : null)),
               Text(
                   [
                     if (when.isNotEmpty) when,

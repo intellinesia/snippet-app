@@ -85,14 +85,10 @@ ShellPanelRequest agentPanelRequest(
           _pageTitle(action),
           headed: action == 'memory' || action == 'tasks',
           switch (action) {
-            'inbox' => Padding(
-                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
-                child:
-                    agentRecordsBody(client, agentId, agentName, board: false)),
-            'board' => Padding(
-                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
-                child:
-                    agentRecordsBody(client, agentId, agentName, board: true)),
+            'inbox' =>
+              agentRecordsBody(client, agentId, agentName, board: false),
+            'board' =>
+              agentRecordsBody(client, agentId, agentName, board: true),
             'memory' => MemoryScreen(
                 client: client,
                 embedded: true,
@@ -498,7 +494,7 @@ class AgentSidePanel extends StatelessWidget {
       ],
     );
     if (kMobile) return body;
-    return DecoratedBox(
+    return Container(
       decoration: BoxDecoration(
           color: AppColors.surface1,
           border: Border(left: BorderSide(color: AppColors.border))),

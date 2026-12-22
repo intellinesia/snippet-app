@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../desk/desk_faces.dart' show DeskArc;
 import '../desk/panels/panel_parts.dart';
-import '../desk/reader/reader_markdown.dart' show readerStrong;
 import '../desk_tokens.dart';
 import '../models.dart';
 import '../tool_activity.dart';

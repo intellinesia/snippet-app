@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../platform.dart';
 
 import '../api.dart';
-import '../settings_form.dart';
+import '../desk/panels/panel_parts.dart';
+import '../desk/panels/record_entry.dart';
+import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../models.dart';
 import '../task_reason.dart';
 import '../theme.dart';
@@ -12,7 +14,7 @@ import '../widgets.dart';
 import '../swr.dart';
 
 import 'shell_models.dart' show RightTab;
-import 'tasks/task_common.dart' show TaskEmptyNote, taskTitleInk;
+import 'tasks/task_common.dart' show TaskEmptyNote;
 import '../tap_detector.dart';
 import '../clock.dart';
 
@@ -114,10 +116,14 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
         : '${t.day}/${t.month}';
   }
 
-  Widget _label(String text) => Padding(
-        padding: EdgeInsets.fromLTRB(S.s12, S.s16, S.s12, S.s8),
-        child: Text(text, style: sans(12.5, color: AppColors.fg3)),
-      );
+  Widget _label(String text) => !kMobile
+      ? Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+          child: DeskPanelLabel(text))
+      : Padding(
+          padding: EdgeInsets.fromLTRB(S.s12, S.s16, S.s12, S.s8),
+          child: Text(text, style: sans(12.5, color: AppColors.fg3)),
+        );
 
   TaskNote _note(LeadTask t) {
     final titles = {for (final x in _tasks) x.id: x.title};
@@ -131,23 +137,12 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
     );
   }
 
-  (String, Color, Color) _pill(LeadTask t) {
-    if (!kMobile) {
-      final label = switch (t.status) {
-        'in_review' => 'In review',
-        'blocked' => 'Blocked',
-        'done' => 'Done',
-        _ => 'Working',
+  (String, Color, Color) _pill(LeadTask t) => switch (t.status) {
+        'in_review' => ('In review', AppColors.accent, AppColors.accentBg),
+        'blocked' => ('Blocked', AppColors.danger, AppColors.dangerBg),
+        'done' => ('Done', AppColors.ok, AppColors.okBg),
+        _ => ('Working', AppColors.run, AppColors.runBg),
       };
-      return (label, AppColors.fg2, Grouped.plate);
-    }
-    return switch (t.status) {
-      'in_review' => ('In review', AppColors.accent, AppColors.accentBg),
-      'blocked' => ('Blocked', AppColors.danger, AppColors.dangerBg),
-      'done' => ('Done', AppColors.ok, AppColors.okBg),
-      _ => ('Working', AppColors.run, AppColors.runBg),
-    };
-  }
 
   String _when(LeadTask t) {
     if (t.status == 'done' || t.status == 'in_review') return _at(t.updatedAt);
@@ -164,17 +159,29 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
     final review = t.status == 'in_review';
     final (label, fg, bg) = _pill(t);
     final note = _note(t).line;
-    final radius = BorderRadius.circular(R.of(kMobile ? 20 : 9));
+    if (!kMobile) {
+      return Padding(
+        key: ValueKey('board-card-${t.id}'),
+        padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+        child: DeskRecordEntry(
+            kind: label,
+            tag: t.id,
+            time: _when(t),
+            title: t.title.isEmpty ? '(untitled)' : t.title,
+            text: note ?? '',
+            onTap: open),
+      );
+    }
+    final radius = BorderRadius.circular(R.of(20));
     return Padding(
       key: ValueKey('board-card-${t.id}'),
       padding: EdgeInsets.fromLTRB(S.s12, 0, S.s12, S.s8),
       child: Material(
-        color: kMobile ? AppColors.surface2 : Grouped.card,
+        color: AppColors.surface2,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: kMobile
-              ? BorderSide(color: review ? AppColors.border2 : AppColors.border)
-              : BorderSide(color: Grouped.cardBorder),
+          side:
+              BorderSide(color: review ? AppColors.border2 : AppColors.border),
         ),
         child: InkWell(
           borderRadius: radius,
@@ -190,7 +197,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                     padding:
                         EdgeInsets.symmetric(horizontal: S.s6, vertical: S.s2),
                     decoration: BoxDecoration(
-                      color: kMobile ? AppColors.surface3 : Grouped.plate,
+                      color: AppColors.surface3,
                       borderRadius: BorderRadius.circular(R.of(6)),
                     ),
                     child: Text(t.id, style: mono(11, color: AppColors.fg3)),
@@ -214,10 +221,10 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                 Text(t.title.isEmpty ? '(untitled)' : t.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(kMobile ? 15 : 13,
+                    style: sans(15,
                         weight: W.label,
-                        height: kMobile ? 20 / 15 : 18 / 13,
-                        color: kMobile ? AppColors.fg1 : taskTitleInk)),
+                        height: 20 / 15,
+                        color: AppColors.fg1)),
                 SizedBox(height: S.s6),
                 Row(children: [
                   Expanded(
@@ -225,8 +232,8 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                         key: ValueKey('note-${t.id}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                                                  style: sans(12,
-                            color: kMobile && t.status == 'blocked'
+                        style: sans(12,
+                            color: t.status == 'blocked'
                                 ? AppColors.danger
                                 : AppColors.fg3)),
                   ),
@@ -253,25 +260,33 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
   Widget _cardButton(String text,
           {required bool primary, required VoidCallback onTap}) =>
       Material(
-        color: kMobile
-            ? (primary ? AppColors.accentFill : AppColors.surface3)
-            : (primary ? PaneRow.plate : Grouped.card),
-        borderRadius: BorderRadius.circular(kMobile ? R.of(10) : PaneRow.radius),
+        color: primary ? AppColors.accentFill : AppColors.surface3,
+        borderRadius: BorderRadius.circular(R.of(10)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(kMobile ? R.of(10) : PaneRow.radius),
+          borderRadius: BorderRadius.circular(R.of(10)),
           onTap: onTap,
           child: Container(
-            height: kMobile ? 30 : PaneRow.pill,
+            height: 30,
             padding: EdgeInsets.symmetric(horizontal: S.of(11)),
             alignment: Alignment.center,
             child: Text(text,
                 style: sans(12,
                     weight: W.label,
-                    color: kMobile
-                        ? (primary ? AppColors.accentFg : AppColors.fg1)
-                        : PaneRow.labelOn)),
+                    color: primary ? AppColors.accentFg : AppColors.fg1)),
           ),
         ),
+      );
+
+  Widget _deskFilters() => Padding(
+        padding: const EdgeInsets.fromLTRB(kPanelRowSide, 6, kPanelRowSide, 0),
+        child: Wrap(spacing: 2, runSpacing: 2, children: [
+          for (final f in _BoardFilter.values)
+            DeskPanelFilter(
+                key: ValueKey('board-filter-${f.name}'),
+                label: f.label,
+                selected: _filter == f,
+                onTap: () => setState(() => _filter = f)),
+        ]),
       );
 
   Widget _filterBar() => Padding(
@@ -279,11 +294,9 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
         child: Container(
           padding: EdgeInsets.all(S.s4),
           decoration: BoxDecoration(
-            color: kMobile ? AppColors.surface1 : Grouped.card,
-            borderRadius: BorderRadius.circular(R.of(kMobile ? 16 : 8)),
-            border: kMobile
-                ? Border.all(color: AppColors.border)
-                : Border.all(color: Grouped.cardBorder),
+            color: AppColors.surface1,
+            borderRadius: BorderRadius.circular(R.of(16)),
+            border: Border.all(color: AppColors.border),
           ),
           child: Row(children: [
             for (final f in _BoardFilter.values)
@@ -294,23 +307,19 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                   onTap: () => setState(() => _filter = f),
                   child: AnimatedContainer(
                     duration: Motion.quick,
-                    height: kMobile ? 32 : PaneRow.pill,
+                    height: 32,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: _filter == f
-                          ? (kMobile ? AppColors.surface3 : PaneRow.plate)
+                          ? AppColors.surface3
                           : Colors.transparent,
-                      borderRadius:
-                          BorderRadius.circular(R.of(kMobile ? 12 : 6)),
+                      borderRadius: BorderRadius.circular(R.of(12)),
                     ),
                     child: Text(f.label,
-                        style: sans(kMobile ? 13 : 12.5,
+                        style: sans(13,
                             weight: _filter == f ? W.label : W.body,
-                            color: kMobile
-                                ? (_filter == f ? AppColors.fg1 : AppColors.fg3)
-                                : (_filter == f
-                                    ? PaneRow.labelOn
-                                    : PaneRow.labelOff))),
+                            color:
+                                _filter == f ? AppColors.fg1 : AppColors.fg3)),
                   ),
                 ),
               ),
@@ -365,7 +374,37 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
     );
   }
 
+  Widget _deskHeader() {
+    final reading = _readout;
+    return DeskPanelHeader(
+      tabs: [
+        DeskPanelTab(
+            label: 'Task board',
+            selected: reading == null,
+            onTap: widget.onClearReadout),
+        for (final r in widget.readouts)
+          DeskPanelTab(
+              label: r.label,
+              selected: r.key == widget.activeReadout,
+              onTap: () => widget.onSelectReadout?.call(r),
+              onClose: () => widget.onCloseReadout?.call(r)),
+      ],
+      actions: [
+        if (reading != null && widget.onExpandReadout != null)
+          ReaderIconButton('maximize-2',
+              tooltip: 'Open in main view',
+              onTap: () => widget.onExpandReadout!(reading))
+        else if (_activeCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text('$_activeCount active', style: panelNote()),
+          ),
+      ],
+    );
+  }
+
   Widget _headerBar() {
+    if (!kMobile) return _deskHeader();
     if (widget.readouts.isEmpty) {
       return Container(
         height: PaneRow.height,
@@ -376,8 +415,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
               style: sans(12.5, weight: W.label, color: PaneRow.labelOn)),
           const Spacer(),
           if (_activeCount > 0)
-            Text('$_activeCount active',
-                style: sans(12, color: AppColors.fg3)),
+            Text('$_activeCount active', style: sans(12, color: AppColors.fg3)),
         ]),
       );
     }
@@ -456,10 +494,11 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                     child: TaskEmptyNote(
                       title: 'All quiet',
                       mood: EmptyMood.done,
-                      body: 'Work your agents pick up, wakes that ran and what finished today land here.',
+                      body:
+                          'Work your agents pick up, wakes that ran and what finished today land here.',
                     ),
                   ),
-                if (_tasks.isNotEmpty) _filterBar(),
+                if (_tasks.isNotEmpty) kMobile ? _filterBar() : _deskFilters(),
                 if (showReview && review.isNotEmpty) ...[
                   _label('Needs review'),
                   for (final t in review) _taskCard(t),
@@ -481,23 +520,34 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                   ),
                 if (showFlight && _jobs.isNotEmpty) ...[
                   _label('Up next'),
-                  for (final j in _jobs.take(6))
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(S.s12, S.s6, S.s12, S.s6),
-                      child: Row(children: [
-                        SizedBox(
-                          width: 48,
-                          child: Text(_at(j.nextRunAt),
-                              style: mono(11, color: AppColors.fg3)),
-                        ),
-                        Expanded(
-                          child: Text(j.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(13, color: AppColors.fg2)),
-                        ),
-                      ]),
-                    ),
+                  if (!kMobile)
+                    for (final j in _jobs.take(6))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: kPanelRowSide),
+                        child: DeskPanelRow(
+                            icon: 'wakes',
+                            label: j.title,
+                            value: _at(j.nextRunAt)),
+                      )
+                  else
+                    for (final j in _jobs.take(6))
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(S.s12, S.s6, S.s12, S.s6),
+                        child: Row(children: [
+                          SizedBox(
+                            width: 48,
+                            child: Text(_at(j.nextRunAt),
+                                style: mono(11, color: AppColors.fg3)),
+                          ),
+                          Expanded(
+                            child: Text(j.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: sans(13, color: AppColors.fg2)),
+                          ),
+                        ]),
+                      ),
                 ],
                 if (showDone && done.isNotEmpty) ...[
                   _label(_filter == _BoardFilter.done ? 'Done' : 'Done today'),
