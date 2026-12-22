@@ -586,18 +586,16 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   void _openPrsTab(GithubStatus status) {
     final root = _activeTab;
     if (root == null || root.sessionId == null) return;
-    final existing =
-        _tabs.indexWhere((t) => t.isPrs && t.instanceUrl == root.instanceUrl);
-    _openMainTab(
-        existing >= 0
-            ? null
-            : _ShellTab.prs(
-                client: root.client,
-                instanceUrl: root.instanceUrl,
-                session: root.sessionId!,
-                github: status,
-              ),
-        existing);
+    final tab = _ShellTab.prs(
+      client: root.client,
+      instanceUrl: root.instanceUrl,
+      session: root.sessionId!,
+      github: status,
+    );
+    final existing = _tabs.indexWhere((t) => t.key == tab.key);
+    // Same key, so the open page stays and turns to this session's repo.
+    if (existing >= 0) _tabs[existing] = tab..pane = _tabs[existing].pane;
+    _openMainTab(existing >= 0 ? null : tab, existing);
   }
 
   /// Click model A: a sidebar or list click switches to the tab if it is open,
@@ -1015,44 +1013,21 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         existing);
   }
 
-  /// The session the machine-wide tiles borrow when they need one: the open
-  /// chat, else the newest session in the list.
-  String? _tileSessionId() {
-    final t = _activeTab;
-    if (t != null && t.sessionId != null && !t.isLead) {
-      return t.sessionId;
-    }
-    final list = _sessions ?? const <SessionInfo>[];
-    return list.isEmpty ? null : list.first.id;
-  }
-
-  Future<void> _openPullRequestsTile() async {
+  /// From the rail: no session behind it, the page finds the repos itself.
+  void _openPullRequestsTile() {
     final client = _client;
     final url = _active?.url;
-    final session = _tileSessionId();
     if (client == null || url == null) return;
-    if (session == null) {
-      toast(context, 'Open a session to browse its pull requests.');
-      return;
-    }
     final existing = _tabs.indexWhere((t) => t.isPrs && t.instanceUrl == url);
-    if (existing >= 0) {
-      _openMainTab(null, existing);
-      return;
-    }
-    GithubStatus? status;
-    try {
-      status = await client.githubStatus(session);
-    } catch (_) {}
-    if (!mounted) return;
-    if (status == null) {
-      toast(context, 'No GitHub repository found for this session.');
-      return;
-    }
     _openMainTab(
-        _ShellTab.prs(
-            client: client, instanceUrl: url, session: session, github: status),
-        -1);
+        existing >= 0
+            ? null
+            : _ShellTab.prs(
+                client: client,
+                instanceUrl: url,
+                session: '',
+                github: const GithubStatus(available: true)),
+        existing);
   }
 
   void _openWakesTile() {

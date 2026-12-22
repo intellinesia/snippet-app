@@ -1,8 +1,29 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../composer/desktop_composer.dart'
+    show DeskComposerCard, DeskSendButton;
+import '../desk/desk_layout.dart' show kDeskListWidth;
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
+import '../desk/desk_seam.dart';
+import '../desk/prs/pr_facts.dart';
+import '../desk/prs/prs_list.dart';
+import '../desk/prs/prs_model.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_markdown.dart';
+import '../desk/reader/reader_post.dart' show kReaderGap, kReaderIndent;
+import '../desk/reader/session_report.dart' show ReaderFact, ReaderFacts;
+import '../desk_prefs.dart' show ChatMeasure;
+import '../desk_tokens.dart';
+import '../drafts.dart';
 import '../github_models.dart';
 import '../highlight.dart';
 import '../platform.dart';
@@ -10,10 +31,11 @@ import '../settings_form.dart' show Grouped, GroupedTiles;
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';
-import 'pane_add_menu.dart';
 import '../tap_detector.dart';
-import 'tasks/task_common.dart' show TaskEmptyNote;
 
+part '../desk/prs/pr_files.dart';
+part '../desk/prs/pr_reader.dart';
+part '../desk/prs/pr_state_card.dart';
 part 'pull_request_desktop.dart';
 
 // ---------------------------------------------------------------------------
@@ -24,11 +46,6 @@ String prAgo(String iso) {
   final t = DateTime.tryParse(iso);
   if (t == null) return '';
   return relativeTime(t.millisecondsSinceEpoch ~/ 1000);
-}
-
-List<PrSummary> appendPrs(List<PrSummary>? have, List<PrSummary> page) {
-  final seen = {for (final p in have ?? const <PrSummary>[]) p.number};
-  return [...?have, ...page.where((p) => seen.add(p.number))];
 }
 
 // Unbuilt files only have an estimated offset, so the first jump lands near and
@@ -219,15 +236,19 @@ MarkdownStyleSheet _compactMarkdown(BuildContext context) {
 /// A comment body: markdown, with ```suggestion blocks shown as the change
 /// they propose and `<details>` sections collapsed until tapped.
 class PrCommentBody extends StatelessWidget {
-  const PrCommentBody(this.body, {super.key});
+  const PrCommentBody(this.body, {super.key, this.reader = false});
   final String body;
+
+  /// Set as reading text in the desktop reader, like a chat message.
+  final bool reader;
 
   @override
   Widget build(BuildContext context) {
     final children = <Widget>[];
     for (final seg in _segments(body)) {
       if (seg.summary != null) {
-        children.add(_Collapsible(summary: seg.summary!, body: seg.text));
+        children.add(_Collapsible(
+            summary: seg.summary!, body: seg.text, reader: reader));
       } else {
         children.addAll(_markdown(context, _cleanBody(seg.text)));
       }
@@ -236,7 +257,7 @@ class PrCommentBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: S.s8),
+          if (i > 0) SizedBox(height: reader ? 16 : S.s8),
           children[i],
         ],
       ],
@@ -255,6 +276,18 @@ class PrCommentBody extends StatelessWidget {
         out.add(_suggestion(code.trimRight()));
       }
       if (part.trim().isNotEmpty) {
+        final gaps = reader ? ReaderGaps() : null;
+        if (gaps != null) {
+          out.add(MarkdownBody(
+            data: part.trim(),
+            styleSheet: readerMarkdown(markdownStyle(context)),
+            builders: {'pre': gaps.pre},
+            paddingBuilders: gaps.paddings,
+            bulletBuilder: readerBullet,
+            onTapLink: (_, href, __) => openMarkdownLink(href, context),
+          ));
+          continue;
+        }
         out.add(MarkdownBody(
           data: part.trim(),
           styleSheet: _compactMarkdown(context),
@@ -287,9 +320,11 @@ class PrCommentBody extends StatelessWidget {
 }
 
 class _Collapsible extends StatefulWidget {
-  const _Collapsible({required this.summary, required this.body});
+  const _Collapsible(
+      {required this.summary, required this.body, this.reader = false});
   final String summary;
   final String body;
+  final bool reader;
 
   @override
   State<_Collapsible> createState() => _CollapsibleState();
@@ -322,7 +357,7 @@ class _CollapsibleState extends State<_Collapsible> {
         show: _open,
         child: Padding(
           padding: EdgeInsets.fromLTRB(S.of(19), S.s6, 0, S.s4),
-          child: PrCommentBody(widget.body),
+          child: PrCommentBody(widget.body, reader: widget.reader),
         ),
       ),
     ]);

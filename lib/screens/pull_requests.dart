@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../github_models.dart';
+import '../desk/prs/prs_model.dart' show appendPrs, prFilters;
 import '../mobile_kit.dart';
 import '../panel.dart';
 import '../platform.dart';
@@ -30,6 +31,7 @@ Future<void> openPullRequests(
         session: session,
         status: status,
         openNumber: number,
+        listInside: true,
         onClose: close),
   );
 }
@@ -72,25 +74,25 @@ class PullRequestsScreen extends StatefulWidget {
     required this.status,
     this.onClose,
     this.openNumber,
+    this.listInside = false,
   });
 
   final DaemonClient client;
+
+  /// Empty on desktop when opened from the rail, with no session behind it.
   final String session;
   final GithubStatus status;
   final VoidCallback? onClose;
   final int? openNumber;
+
+  /// Desktop: the list shows beside the reader, not in the rail's place.
+  final bool listInside;
 
   @override
   State<PullRequestsScreen> createState() => _PullRequestsScreenState();
 }
 
 class _PullRequestsScreenState extends State<PullRequestsScreen> {
-  static const _filters = [
-    ('open', 'Open'),
-    ('review', 'Needs review'),
-    ('mine', 'Mine'),
-    ('closed', 'Closed'),
-  ];
   String _filter = 'open';
   List<PrSummary>? _prs;
   String? _next;
@@ -268,9 +270,10 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
     if (!kMobile) {
       return DesktopPullRequests(
         client: widget.client,
-        session: widget.session,
-        status: widget.status,
+        session: widget.session.isEmpty ? null : widget.session,
+        status: widget.session.isEmpty ? null : widget.status,
         openNumber: widget.openNumber,
+        listInside: widget.listInside,
       );
     }
     final prs = _prs;
@@ -303,7 +306,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
           onBack: widget.onClose ?? () => Navigator.maybePop(context),
           onRefresh: _load,
           filters: MkFilterGroup<String>(
-            options: [for (final (k, l) in _filters) MkFilter(k, l)],
+            options: [for (final (k, l) in prFilters) MkFilter(k, l)],
             selected: _filter,
             onSelect: _pick,
           ),

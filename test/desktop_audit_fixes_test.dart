@@ -102,7 +102,7 @@ void main() {
             ));
             await tester.pumpAndSettle();
 
-            await tester.tap(find.text('Files changed 1'));
+            await tester.tap(find.text('Files 1'));
             await tester.pumpAndSettle();
             expect(find.text('alpha', findRichText: true), findsOneWidget);
 
