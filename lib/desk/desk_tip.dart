@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
+import '../keyboard_moves.dart';
 import '../theme.dart';
 
 /// A name in full, and a line under it, beside or [below] its target. It has
@@ -27,17 +28,28 @@ class DeskTip extends StatefulWidget {
   State<DeskTip> createState() => _DeskTipState();
 }
 
-class _DeskTipState extends State<DeskTip> {
+class _DeskTipState extends State<DeskTip> with KeyFocusMark {
   final _portal = OverlayPortalController();
   Timer? _timer;
   bool _hover = false;
-  bool _focus = false;
+  bool _keyed = false;
 
-  void _update({bool? hover, bool? focus}) {
+  @override
+  void initState() {
+    super.initState();
+    movingByKeyboard.addListener(_onKeyed);
+  }
+
+  /// Focus can already be here when the first key says it was a keyboard move.
+  void _onKeyed() {
+    if (keyFocus != _keyed) _update();
+  }
+
+  void _update({bool? hover}) {
     _hover = hover ?? _hover;
-    _focus = focus ?? _focus;
+    _keyed = keyFocus;
     _timer?.cancel();
-    if (_hover || _focus) {
+    if (_hover || _keyed) {
       _timer = Timer(widget.wait, () {
         if (mounted) _portal.show();
       });
@@ -53,6 +65,7 @@ class _DeskTipState extends State<DeskTip> {
 
   @override
   void dispose() {
+    movingByKeyboard.removeListener(_onKeyed);
     _timer?.cancel();
     super.dispose();
   }
@@ -86,10 +99,10 @@ class _DeskTipState extends State<DeskTip> {
             child: Focus(
               canRequestFocus: false,
               skipTraversal: true,
-              onFocusChange: (on) => _update(
-                  focus: on &&
-                      FocusManager.instance.highlightMode ==
-                          FocusHighlightMode.traditional),
+              onFocusChange: (on) {
+                focusChanged(on);
+                _update();
+              },
               child: widget.child,
             ),
           ),

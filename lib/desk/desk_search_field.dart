@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../desk_tokens.dart';
+import '../keyboard_moves.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
@@ -81,7 +82,7 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
       ),
     );
     return ListenableBuilder(
-      listenable: _focus,
+      listenable: Listenable.merge([_focus, movingByKeyboard]),
       builder: (context, field) => Container(
         constraints: BoxConstraints(minHeight: scaledChrome(context, 36)),
         padding: const EdgeInsets.only(left: 11, right: 4),
@@ -89,7 +90,7 @@ class _DeskSearchFieldState extends State<DeskSearchField> {
             color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
         // Never null: that would rebuild the field and drop what is typed.
         foregroundDecoration:
-            deskFocusRing(_focus.hasFocus, 10) ?? const BoxDecoration(),
+            deskFocusRing(_focus.hasFocus && movingByKeyboard.value, 10) ?? const BoxDecoration(),
         child: Row(children: [
           AppIcon('search', size: 16, color: Desk.railText),
           const SizedBox(width: 9),

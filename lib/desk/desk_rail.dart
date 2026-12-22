@@ -207,12 +207,16 @@ class _RailItem extends StatelessWidget {
   }
 }
 
-/// A 2px ring just inside the target's edge.
-BoxDecoration? deskFocusRing(bool on, double radius) => on
-    ? BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Desk.focusRing, width: 2))
-    : null;
+/// A 2px ring just inside the target's edge, or 2px clear of it.
+BoxDecoration? deskFocusRing(bool on, double radius, {bool outside = false}) =>
+    on
+        ? BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+                color: Desk.focusRing,
+                width: 2,
+                strokeAlign: outside ? 3 : BorderSide.strokeAlignInside))
+        : null;
 
 class DeskToolButton extends StatelessWidget {
   const DeskToolButton({

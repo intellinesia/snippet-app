@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../keyboard_moves.dart';
 import '../mochi.dart';
 import '../platform.dart';
 import '../desk_tokens.dart';
@@ -303,15 +304,14 @@ class _SectionBtn extends StatefulWidget {
   State<_SectionBtn> createState() => _SectionBtnState();
 }
 
-class _SectionBtnState extends State<_SectionBtn> {
+class _SectionBtnState extends State<_SectionBtn> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && widget.onTap != null;
     final radius = BorderRadius.circular(R.of(6));
-    final fill = _focus
+    final fill = keyFocus
         ? AppColors.sidebarFocus
         : _hover && enabled
             ? AppColors.hoverPlate
@@ -321,9 +321,7 @@ class _SectionBtnState extends State<_SectionBtn> {
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onFocusChange: (v) => setState(() => _focus = v &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional),
+        onFocusChange: focusChanged,
         child: MouseRegion(
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
@@ -353,7 +351,7 @@ class _SectionBtnState extends State<_SectionBtn> {
                               (enabled ? AppColors.fg3 : AppColors.fgDisabled)),
                     ),
                   ),
-                  if (_focus)
+                  if (keyFocus)
                     Positioned(
                       left: 0,
                       top: 0,
