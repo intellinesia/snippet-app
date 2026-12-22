@@ -57,7 +57,7 @@ class _QuietTasksScreenState extends State<QuietTasksScreen> {
           : EmptyState(
               icon: 'alert-circle',
               title: "Couldn't load tasks",
-              body: 'Check that your Mac is on, then try again.',
+              body: 'Check that your computer is on, then try again.',
               action: StateButton('Retry', onTap: _load)));
     } else {
       final dayStart = DateTime.now()

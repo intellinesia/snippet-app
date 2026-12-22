@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../desk_tokens.dart';
 import '../../github_models.dart';
-import '../../platform.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -70,9 +69,8 @@ class _PrsListState extends State<PrsList> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: kMacOS ? kMacTitlebar : 0),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+              padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
               child: Row(children: [
                 Expanded(
                     child: DeskSearchField(

@@ -8,7 +8,6 @@ import '../../desk_prefs.dart' show ChatMeasure;
 import '../../desk_tokens.dart';
 import '../../models.dart';
 import '../../motion.dart' show TabEnter;
-import '../../platform.dart';
 import '../../screens/tasks/create_task_form.dart';
 import '../../screens/tasks/task_common.dart';
 import '../../screens/tasks/task_detail_screen.dart';
@@ -534,9 +533,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(height: kMacOS ? kMacTitlebar : 0),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
                       child: Row(children: [
                         Expanded(
                           child: DeskSearchField(

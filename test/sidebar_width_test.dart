@@ -72,7 +72,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
-    for (final (scale, narrowest) in [(1.0, 924.0), (2.0, 968.0)]) {
+    for (final (scale, narrowest) in [(1.0, 912.0), (2.0, 968.0)]) {
       for (var w = 880.0; w <= 1440; w += 4) {
         tester.view.physicalSize = Size(w, 700);
         await tester.pumpWidget(MaterialApp(

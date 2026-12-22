@@ -1243,6 +1243,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   }
 
   Future<void> _sendUnlocked() async {
+    if (!_attachments.checkSendable()) return;
     if (_voice.isRecording) {
       await _voice.stop();
     }
@@ -1250,11 +1251,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       final ok = await _voice.confirmTake(_attachVoiceBytes);
       if (!ok) return;
     }
-    if (_attachments.isUploading) {
-      if (!mounted) return;
-      toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!_attachments.checkSendable()) return;
     if (!_attachments.checkSendLimit()) return;
     final body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
@@ -2570,7 +2567,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         (_input.text.trim().isNotEmpty ||
             _attachments.isNotEmpty ||
             _voice.isActive) &&
-        !_sending;
+        !_sending &&
+        !_attachments.isUploading;
     final presence = widget.client.presence;
     return ListenableBuilder(
       listenable: Listenable.merge([presence, _kit.dragging]),
@@ -2638,6 +2636,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         onAttachFrom: (a) =>
             unawaited(_attachments.pickFromSheet(context, anchor: a)),
         sending: _sending,
+        fileCount: _attachments.fileCount,
+        uploading: _attachments.isUploading,
         hasDraft: () =>
             _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
         canSend: canSend,

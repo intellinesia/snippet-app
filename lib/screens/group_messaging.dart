@@ -1101,6 +1101,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   StreamSubscription<dynamic>? _unsentSub;
   // Sent here this session: their bubble gets the text-flight animation.
   final Set<String> _sendInIds = {};
+  // Server event id -> the local id its bubble was first shown under.
+  final Map<String, String> _flightAlias = {};
   final GlobalKey _inputFieldKey = GlobalKey();
 
   /// The post the next send quotes (`in_reply_to`), set from a bubble's Reply.
@@ -1348,8 +1350,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             }));
   }
 
+  // The server's copy takes over the local bubble's row, so nothing re-enters.
   String _rowIdFor(CoordinationEvent e) =>
-      e.eventId.isNotEmpty ? e.eventId : 'seq-${e.sequence}';
+      _flightAlias[e.eventId] ??
+      (_sendInIds.contains('local-${e.idempotencyKey}')
+          ? 'local-${e.idempotencyKey}'
+          : e.eventId.isNotEmpty
+              ? e.eventId
+              : 'seq-${e.sequence}');
 
   void _dropUnsent(String eventId) {
     if (!mounted) return;
@@ -1485,6 +1493,28 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   final _groupPostKeys = RequestKeys();
 
+  String _groupPostKey(
+    String slot, {
+    required String body,
+    List<String>? mentions,
+    String? inReplyTo,
+    String? reaction,
+    bool remove = false,
+    List<MessageAttachment> attachments = const [],
+  }) =>
+      _groupPostKeys.take(
+        slot,
+        jsonEncode([
+          widget.group.id,
+          body,
+          mentions,
+          inReplyTo,
+          reaction,
+          remove,
+          [for (final attachment in attachments) attachment.toSend()],
+        ]),
+      );
+
   Future<CoordinationEvent> _postGroup(
     String slot, {
     required String body,
@@ -1495,17 +1525,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     List<MessageAttachment> attachments = const [],
   }) async {
     final groupId = widget.group.id;
-    final key = _groupPostKeys.take(
+    final key = _groupPostKey(
       slot,
-      jsonEncode([
-        groupId,
-        body,
-        mentions,
-        inReplyTo,
-        reaction,
-        remove,
-        [for (final attachment in attachments) attachment.toSend()],
-      ]),
+      body: body,
+      mentions: mentions,
+      inReplyTo: inReplyTo,
+      reaction: reaction,
+      remove: remove,
+      attachments: attachments,
     );
     // Even a gateway error may have arrived after the daemon committed.
     // Reuse this key until the exact send succeeds or the payload changes.
@@ -1525,16 +1552,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   Future<void> _send() async {
     if (_sending) return;
+    if (!_attachments.checkSendable()) return;
     if (_voice.isRecording) {
       await _voice.stop();
     }
     if (_voice.hasTake && !await _voice.confirmTake(_attachVoiceBytes)) {
       return;
     }
-    if (_attachments.isUploading) {
-      if (mounted) toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!_attachments.checkSendable()) return;
     if (!_attachments.checkSendLimit()) return;
     final typed = _input.text.trim();
     if (typed.isEmpty && _attachments.isEmpty) return;
@@ -1542,35 +1567,87 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final sentAttachments = _attachments.readyDrafts();
     CoordinationEvent? replyTarget;
     int? clearedRevision;
+    String? key;
+    String? localId;
     try {
       final body = _attachments.bodyWith(typed);
       final files = _attachments.outgoing();
       final mentions = extractGroupMentions(_input.text, _mentionIds);
       replyTarget = _replyTo;
+      final replyId = replyTarget?.eventId;
+      key = _groupPostKey(
+        'composer',
+        body: body,
+        mentions: mentions.isEmpty ? null : mentions,
+        inReplyTo: replyId,
+        attachments: files,
+      );
+      localId = 'local-$key';
+      final local = CoordinationEvent.fromJson({
+        'event_id': localId,
+        'thread_id': widget.group.id,
+        'event_type': 'group_message',
+        'actor_kind': 'human',
+        'actor_id': 'human',
+        'payload': {
+          // What the daemon will echo: the body plus its canonical marker.
+          'body': [if (body.isNotEmpty) body, for (final a in files) a.marker]
+              .join('\n\n'),
+          if (files.isNotEmpty)
+            'attachments': [for (final a in files) a.toJson()],
+          if (replyId != null && replyId.isNotEmpty) ...{
+            'reply_to': replyId,
+            'in_reply_to': replyId,
+          },
+        },
+        'idempotency_key': key,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
       SendFlight.arm(_inputFieldKey);
       _input.clear();
       _attachments.clear();
-      setState(() => _replyTo = null);
+      _pending.add(local);
+      _sendInIds.add(localId);
+      _rowsSeeded = true;
+      _bottom.stickToBottom = true;
+      setState(() {
+        _replyTo = null;
+        _mention = null;
+        _events = [..._events, local];
+      });
+      _jumpToBottom(animated: true);
       clearedRevision = _composerRevision;
       await _voice.discard();
       final ev = await _postGroup(
         'composer',
         body: body,
         mentions: mentions.isEmpty ? null : mentions,
-        inReplyTo: replyTarget?.eventId,
+        inReplyTo: replyId,
         attachments: files,
       );
+      if (ev.eventId.isNotEmpty) _flightAlias[ev.eventId] = localId;
       if (!mounted) return;
-      _pending.add(ev);
-      _sendInIds.add(ev.eventId);
-      if (!mounted) return;
-      _rowsSeeded = true;
-      _bottom.stickToBottom = true;
-      setState(() => _mention = null);
+      _pending.removeWhere((p) => p.eventId == localId);
+      // A live refetch may already have brought the server's copy.
+      final echoed = _events.any((p) => p.eventId == ev.eventId);
+      if (!echoed) _pending.add(ev);
+      setState(() => _events = [
+            for (final p in _events)
+              if (p.eventId != localId) p else if (!echoed) ev
+          ]);
       _thread.refresh();
-      _jumpToBottom(animated: true);
     } catch (e) {
+      // The live echo proves delivery even if the response was lost.
+      if (_events.any((p) => p.eventId != localId && p.idempotencyKey == key)) {
+        _groupPostKeys.settle('composer', key: key);
+        return;
+      }
+      _pending.removeWhere((p) => p.eventId == localId);
       if (mounted) {
+        setState(() => _events = [
+              for (final p in _events)
+                if (p.eventId != localId) p
+            ]);
         // The text, attachments and quote belong to the same send. Never
         // restore just the missing fields into a newer, unrelated draft.
         final composerClear = clearedRevision == _composerRevision &&
@@ -1708,7 +1785,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         return ReaderHeader(
           title: _title,
           detail: groupActivityStatus(_group, _agentName) ?? _memberNames(),
-          status: waiting == null ? null : ReaderNeedsYou(since: sinceOf(waiting.since)),
+          status: waiting == null
+              ? null
+              : ReaderNeedsYou(since: sinceOf(waiting.since)),
           actions: [
             ReaderIconButton('search',
                 key: const ValueKey('reader-search'),
@@ -2565,14 +2644,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       (_input.text.trim().isNotEmpty ||
           _attachments.isNotEmpty ||
           _voice.isActive) &&
-      !_sending;
+      !_sending &&
+      !_attachments.isUploading;
 
   // Enter picks the first match while the mention list is open.
   void _enter() {
     final c = _mention != null ? _mentionCandidates : const [];
     if (c.isNotEmpty) {
       _applyMention(c.first.id);
-    } else if (!kMobile && _canSend()) {
+    } else if (!kMobile && (_canSend() || _attachments.isUploading)) {
       unawaited(_send());
     }
   }
@@ -2651,6 +2731,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               onRecordMore: () =>
                   unawaited(_voice.recordMore(_attachVoiceBytes)),
               sending: _sending,
+              fileCount: _attachments.fileCount,
+              uploading: _attachments.isUploading,
               hasDraft: () =>
                   _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
               canSend: _canSend,

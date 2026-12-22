@@ -127,7 +127,7 @@ void main() {
     await tester.pumpWidget(_wrap(1, _screen(const [])));
     await tester.pump();
     expect(find.text('No sessions'), findsOneWidget);
-    expect(find.text('Start one from a folder on your Mac.'), findsOneWidget);
+    expect(find.text('Start one from a folder on your computer.'), findsOneWidget);
     expect(find.byType(MkIndexEmpty), findsOneWidget);
     expect(find.byType(MkExtendedFab), findsOneWidget);
     await tester.pumpWidget(_wrap(1, _screen([_sessions[1]])));

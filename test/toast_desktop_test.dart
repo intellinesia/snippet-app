@@ -43,7 +43,7 @@ void main() {
       expect(find.byType(NotificationMessageCard), findsNothing);
       final reader = tester.getRect(find.byKey(const ValueKey('shell-panes')));
       final toast = tester.getRect(find.byType(NotificationBanner));
-      expect(toast.left, reader.left + 16);
+      expect(toast.right, reader.right - 16);
       expect(toast.top, greaterThan(reader.top + 56));
       expect(toast.bottom, lessThan(reader.bottom));
       foregroundNotifications.drain();

@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
+import '../desk/composer_bounds.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'composer_card.dart';
+import 'attachment_tile.dart';
 import 'voice_note.dart';
 
 /// Desktop transcript column; the composer card uses the same measure.
@@ -39,6 +41,8 @@ class ChatComposer extends StatelessWidget {
     this.onSteer,
     this.running = false,
     this.sending = false,
+    this.fileCount = 0,
+    this.uploading = false,
     this.recipient = '',
     this.onRecordMore,
     this.above = const [],
@@ -85,6 +89,8 @@ class ChatComposer extends StatelessWidget {
   final VoidCallback? onSteer;
   final bool running;
   final bool sending;
+  final int fileCount;
+  final bool uploading;
 
   /// Who a voice note is for, named on the desktop recorder.
   final String recipient;
@@ -122,7 +128,7 @@ class ChatComposer extends StatelessWidget {
       shortcuts ??
       {
         const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (!kMobile && canSend()) onSend();
+          if (!kMobile && (canSend() || uploading)) onSend();
         },
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): onSend,
         const SingleActivator(LogicalKeyboardKey.enter, control: true): onSend,
@@ -205,7 +211,7 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
-  Widget _deskCard(Widget? attachmentBar) {
+  Widget _deskCard() {
     Widget field = TextField(
       controller: input,
       focusNode: focus,
@@ -221,7 +227,6 @@ class ChatComposer extends StatelessWidget {
     final stop = running && onStop != null && !hasDraft();
     return DeskComposerCard(
       highlight: highlight,
-      attachments: attachmentBar,
       field: CallbackShortcuts(bindings: _bindings, child: field),
       attach: deskAttach ??
           ReaderIconButton('plus',
@@ -253,7 +258,7 @@ class ChatComposer extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom;
     // Follows Text width in Settings as it changes.
-    return ListenableBuilder(
+    final composer = ListenableBuilder(
       listenable: DeskPrefs.instance,
       // The system already moves the keyboard inset a frame at a time, so
       // the composer follows it directly; easing it again made the box lag
@@ -292,7 +297,7 @@ class ChatComposer extends StatelessWidget {
                       // Rows over the card (mentions, queue, reply, files)
                       // open and close by growing from the card's top edge.
                       AnimatedSize(
-                        duration: Motion.base,
+                        duration: reduceMotion(context) ? Duration.zero : Motion.base,
                         curve: Motion.enter,
                         alignment: Alignment.bottomCenter,
                         child: Column(
@@ -309,9 +314,11 @@ class ChatComposer extends StatelessWidget {
                                     alignment: Alignment.centerLeft,
                                     child: banner),
                               ),
-                            // Phone attachments sit above the pill; desktop
-                            // attachment rows are chips inside the card.
-                            if (kMobile && attachmentBar != null) attachmentBar,
+                            if (attachmentBar != null)
+                              if (kMobile)
+                                attachmentBar
+                              else
+                                AttachmentField(focus: focus, child: attachmentBar),
                           ],
                         ),
                       ),
@@ -321,6 +328,8 @@ class ChatComposer extends StatelessWidget {
                         child: recording
                             ? VoiceNoteRecorderStrip(
                                 controller: voice,
+                                atLimit: fileCount >= 8,
+                                uploading: uploading,
                                 sending: sending,
                                 recipient: recipient,
                                 onSend: onSend,
@@ -338,7 +347,7 @@ class ChatComposer extends StatelessWidget {
                                           key: cardKey,
                                           child: kMobile
                                               ? _phoneCard()
-                                              : _deskCard(attachmentBar),
+                                              : _deskCard(),
                                         ),
                                       ),
                                     ],
@@ -347,7 +356,7 @@ class ChatComposer extends StatelessWidget {
                                     key: cardKey,
                                     child: kMobile
                                         ? _phoneCard()
-                                        : _deskCard(attachmentBar)),
+                                        : _deskCard()),
                       ),
                     ],
                   );
@@ -358,5 +367,6 @@ class ChatComposer extends StatelessWidget {
         ),
       ),
     );
+    return kMobile ? composer : ComposerRegion(child: composer);
   }
 }

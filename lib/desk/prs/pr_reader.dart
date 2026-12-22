@@ -867,7 +867,7 @@ class _PrReaderState extends State<_PrReader> {
           ),
         ),
       ),
-      if (_open || s.state == 'CLOSED') _composer(),
+      if (_open || s.state == 'CLOSED') ComposerRegion(child: _composer()),
     ]);
   }
 

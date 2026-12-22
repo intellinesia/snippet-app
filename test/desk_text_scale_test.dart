@@ -8,6 +8,7 @@ import 'package:snippet/desk/desk_list.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_rows.dart';
+import 'package:snippet/desk/desk_strip_name.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/theme.dart';
 
@@ -78,7 +79,9 @@ Future<void> _pump(WidgetTester t, Widget child, double width, double scale,
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
     home: MediaQuery(
-      data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+      data: MediaQueryData(
+          size: Size(width, height ?? 900),
+          textScaler: TextScaler.linear(scale)),
       child: Material(
         child: Align(
           alignment: Alignment.topLeft,
@@ -181,17 +184,27 @@ void main() {
     );
     double tall(String key) => t.getSize(find.byKey(ValueKey(key))).height;
     await _pump(t, rail, deskRailWidth(1), 1, height: 900);
+    double nameWidth() => t
+        .renderObject<RenderBox>(find.byType(DeskStripName).first)
+        .constraints
+        .maxWidth;
+    expect(nameWidth(), 60);
     final (group, agent) =
         (tall('desk-face-group:g'), tall('desk-face-agent:a'));
     await _pump(t, rail, deskRailWidth(2), 2, height: 900);
     expect(t.takeException(), isNull);
+    expect(nameWidth(), 120);
     expect(tall('desk-face-group:g'), greaterThan(group));
     expect(tall('desk-face-agent:a'), greaterThan(agent));
-    final tools = [
-      for (var i = 0; i < 3; i++)
-        t.getRect(find.byKey(ValueKey('desk-tool-$i')))
-    ];
-    expect(tools[0].right, lessThanOrEqualTo(tools[1].left));
-    expect(tools[2].right, lessThanOrEqualTo(deskRailWidth(2)));
+    Rect tool(int i) => t.getRect(find.byKey(ValueKey('desk-tool-$i')));
+    for (var i = 0; i < 6; i++) {
+      expect(tool(i).center.dx, tool(0).center.dx);
+      expect(tool(i).shortestSide, greaterThanOrEqualTo(28));
+      if (i > 0) expect(tool(i).top, greaterThanOrEqualTo(tool(i - 1).bottom));
+    }
+    await _pump(t, rail, deskRailWidth(2), 2, height: 500);
+    expect(tool(0).center.dx, tool(5).center.dx);
+    expect(tool(1).top, greaterThanOrEqualTo(tool(0).bottom));
+    expect(tool(5).bottom, lessThan(500));
   });
 }

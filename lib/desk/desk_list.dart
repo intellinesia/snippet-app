@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../desk_tokens.dart';
-import '../platform.dart';
 import '../theme.dart';
 import '../components.dart' show ListSkeleton;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
@@ -184,9 +183,8 @@ class _DeskListState extends State<DeskList> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: kMacOS ? kMacTitlebar : 0),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
             child: Row(children: [
               Expanded(child: DeskSearch(onTap: widget.onSearch)),
               const SizedBox(width: 4),

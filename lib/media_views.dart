@@ -1212,8 +1212,10 @@ class _SmoothWave extends CustomPainter {
       var level = samples[start + i].clamp(0.06, 1.0);
       if (live && i == n - 1) level = 0.06 + (level - 0.06) * eased;
       final half = (size.height * 0.48 * level).clamp(1.5, size.height * 0.48);
-      final played = progress == null || (i / n) <= progress!;
-      paint.color = played ? AppColors.accent : AppColors.fg3;
+      final played = progress != null && (i / n) < progress!;
+      paint.color = live && i == n - 1
+          ? AppColors.accent
+          : AppColors.fg3.withValues(alpha: played ? .88 : .46);
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
   }
@@ -1482,7 +1484,7 @@ class _ImageViewerState extends State<_ImageViewer>
                   size: size,
                   child: const EmptyState(
                       title: 'Couldn\u2019t load this image',
-                      body: 'It may have moved, or your Mac is out of reach.',
+                      body: 'It may have moved, or your computer is out of reach.',
                       mood: EmptyMood.error,
                       character: '36')),
             ),

@@ -125,7 +125,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         isAudio: isAudioAttachmentPath(name))
       ..remotePath = picked.startsWith('/') ? picked : '$ws/$picked'
       ..uploading = false;
-    final current = _attachments.where((x) => x.pastedText == null).length;
+    final current = _incomingFileSlotsUsed;
     if (attachmentSlots(current, 1, _toast) == 0) return;
     _setState(() => _attachments.add(a));
   }
@@ -236,6 +236,14 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
+  int get _fileAttachmentCount =>
+      _attachments.where((a) => a.pastedText == null).length;
+
+  /// A recorder that is recording or reviewing already holds one of the eight
+  /// places, even though its take is not an attachment yet.
+  int get _incomingFileSlotsUsed =>
+      _fileAttachmentCount + (_voice.isActive ? 1 : 0);
+
   // Create attachment chips for the picked items and upload them in order.
   Future<List<_Attachment>> _ingest(
       List<
@@ -248,7 +256,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       {bool voiceNote = false,
       Set<String> voicePaths = const {}}) async {
     if (picked.isEmpty) return const [];
-    final current = _attachments.where((a) => a.pastedText == null).length;
+    final current =
+        voiceNote ? _fileAttachmentCount : _incomingFileSlotsUsed;
     // confirmTake restores the recording on failure instead of discarding it.
     if (voiceNote && current >= maxMessageAttachments) {
       throw StateError('Remove an attachment to add this recording.');
@@ -271,20 +280,90 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     final generation = _attachmentGeneration;
     for (var i = 0; i < entries.length; i++) {
       await _upload(entries[i], accepted[i].readBytes,
-          draftKey: draftKey, generation: generation);
+          draftKey: draftKey, generation: generation, recorderTake: voiceNote);
     }
     return entries;
   }
 
+  bool _missingLocalFile(_Attachment a) {
+    final path = a.localPath;
+    if (path == null) return false;
+    try {
+      return !File(path).existsSync();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Arm Retry for a failure still visible in the composer. Restored drafts
+  /// reread their local path; an in-memory failure reuses its original reader.
+  void _armAttachmentRetry(_Attachment a,
+      [Future<Uint8List> Function()? readBytes]) {
+    final localPath = a.localPath;
+    if (readBytes == null && localPath == null) {
+      a.missing = true;
+      a.retry = null;
+      return;
+    }
+    a.retry = () {
+      if (a.uploading || a.removed) return;
+      final read = readBytes ?? () => File(localPath!).readAsBytes();
+      _setState(() {
+        a.uploading = true;
+        a.missing = false;
+        a.retry = null;
+      });
+      unawaited(_upload(a, read));
+    };
+  }
+
+  bool _sameDraftAttachment(DraftAttachment x, DraftAttachment y) {
+    // A late retry replaces the failed copy of the same picked file, while two
+    // deliberate picks of that file still remain two draft entries.
+    if (x.failed &&
+        x.localPath != null &&
+        y.localPath != null &&
+        x.name == y.name &&
+        x.localPath == y.localPath) {
+      return true;
+    }
+    if (x.remotePath != null &&
+        y.remotePath != null &&
+        x.remotePath == y.remotePath) {
+      return true;
+    }
+    return x.pastedText != null && y.pastedText != null && x.id == y.id;
+  }
+
+  /// An upload finishing after its composer left joins that session's draft.
+  /// A retry replaces its prior failed entry instead of duplicating the file.
+  void _joinDraftAttachment(String draftKey, _Attachment a) {
+    if (!a.savedInDraft) return;
+    final next = a.toDraft();
+    final current = Drafts.instance.of(draftKey) ?? const Draft();
+    final attachments = [...current.attachments];
+    final i = attachments.indexWhere((x) => _sameDraftAttachment(x, next));
+    if (i >= 0) {
+      attachments[i] = next;
+    } else {
+      attachments.add(next);
+    }
+    Drafts.instance.save(
+        draftKey, Draft(text: current.text, attachments: attachments),
+        now: true);
+  }
+
   /// Uploads one chip; a failure keeps the chip with a Retry instead of
-  /// dropping what the user picked.
+  /// dropping what the user picked. A failed recording is the recorder's own
+  /// case: remove its chip and throw so the open take comes back.
   Future<void> _upload(_Attachment a, Future<Uint8List> Function() readBytes,
-      {String? draftKey, int? generation}) async {
+      {String? draftKey, int? generation, bool recorderTake = false}) async {
     final boundDraftKey = draftKey ?? _draftKey;
     final boundGeneration = generation ?? _attachmentGeneration;
     try {
       if (a.removed) return;
       final bytes = await readBytes();
+      if (a.localPath == null) a.bytes = bytes;
       if (a.removed) return;
       // A voice take reuses the upload begun when recording stopped.
       final path = await _voice.uploadTake(bytes, a.name);
@@ -294,33 +373,50 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         // session it was attached in, as part of that session's draft.
         a.remotePath = path;
         a.uploading = false;
-        Drafts.instance.addAttachment(boundDraftKey, a.toDraft());
+        a.failed = false;
+        a.missing = false;
+        a.retry = null;
+        _joinDraftAttachment(boundDraftKey, a);
         return;
       }
       if (!_attachments.contains(a)) return;
       _setState(() {
         a.remotePath = path;
         a.uploading = false;
+        a.failed = false;
+        a.missing = false;
         a.retry = null;
       });
-    } catch (e) {
-      if (a.removed ||
-          !mounted ||
-          boundGeneration != _attachmentGeneration ||
-          !_attachments.contains(a)) {
+    } catch (_) {
+      final inPlace = !a.removed &&
+          mounted &&
+          boundGeneration == _attachmentGeneration &&
+          _attachments.contains(a);
+      if (recorderTake) {
+        if (!inPlace) return;
+        _setState(() {
+          a.removed = true;
+          _attachments.remove(a);
+        });
+        rethrow;
+      }
+      if (!inPlace) {
+        if (!a.removed) {
+          a.uploading = false;
+          a.failed = true;
+          a.missing = _missingLocalFile(a);
+          a.retry = null;
+          _joinDraftAttachment(boundDraftKey, a);
+        }
         return;
       }
       _setState(() {
         a.uploading = false;
-        a.retry = () {
-          _setState(() {
-            a.uploading = true;
-            a.retry = null;
-          });
-          _upload(a, readBytes);
-        };
+        a.failed = true;
+        a.missing = _missingLocalFile(a);
+        a.retry = null;
+        if (!a.missing) _armAttachmentRetry(a, readBytes);
       });
-      _toast('upload failed: ${a.name}');
     }
   }
 

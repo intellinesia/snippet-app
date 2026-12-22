@@ -749,7 +749,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _send() async {
-    if (!kMobile && !_postingNote && _voice.isActive) {
+    if (_postingNote || !_attachments.checkSendable()) return;
+    if (!kMobile && _voice.isActive) {
+      if (_attachments.fileCount >= 8) {
+        toast(context, 'Remove a file to add this recording');
+        return;
+      }
       if (_voice.isRecording) await _voice.stop();
       if (_voice.hasTake &&
           !await _voice.confirmTake((bytes, name) => _attachments
@@ -764,10 +769,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (_postingNote || room == null || (text.isEmpty && _attachments.isEmpty)) {
       return;
     }
-    if (_attachments.isUploading) {
-      toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(text);
     final files = _attachments.outgoing();
     // Keep the draft intact until it is accepted. A second submit must not
@@ -1374,7 +1376,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
               ),
               TapDetector(
-                onTap: _postingNote ? null : _send,
+                onTap: _postingNote || _attachments.isUploading ? null : _send,
                 child: Container(
                   width: 36,
                   height: 36,

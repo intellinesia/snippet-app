@@ -10,10 +10,12 @@ import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
 import 'desk/desk_seam.dart';
+import 'desk/composer_bounds.dart';
 import 'macos_notch.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
 import 'theme.dart';
+import 'toast.dart' show desktopToastChanges, desktopToasts, nextTransientId;
 
 import 'platform.dart';
 import 'notification_text.dart';
@@ -52,9 +54,9 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   bool get _held => _pointer || _cardHold || _background;
 
-  /// Desktop floats sit at the bottom left of the reader, above its composer.
+  final _arrival = Expando<int>();
   static const _deskEdge = 16.0;
-  static const _deskComposer = 78.0;
+  final _composers = ComposerBounds();
   static const _deskHeader = 56.0;
 
   /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
@@ -198,6 +200,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
       if (drop) _forgetIfExpanded(old);
       return drop;
     });
+    _arrival[payload] = nextTransientId();
     _pending.add(payload);
     _forgetHiddenExpanded();
   }
@@ -266,6 +269,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     _contentEntry.remove();
     _contentEntry.dispose();
+    _composers.dispose();
     super.dispose();
   }
 
@@ -444,38 +448,52 @@ class _NotificationPopoversState extends State<NotificationPopovers>
         ),
       ]);
     }
-    final desktopStack = call != null
-        ? banner
-        : items.isEmpty
-            ? const SizedBox.shrink()
-            : MouseRegion(
-                onEnter: (_) => _setHold(pointer: true),
-                onExit: (_) => _setHold(pointer: false),
-                child: NotificationStack(
-                  items: items,
-                  onClearAll: _clearAll,
-                  onShowAll: _showAll,
-                  cardBuilder: (payload) => _card(payload, reducedMotion),
-                ),
-              );
+    final desktopStack = ListenableBuilder(
+      listenable: desktopToastChanges,
+      builder: (context, _) => MouseRegion(
+        onEnter: (_) => _setHold(pointer: true),
+        onExit: (_) => _setHold(pointer: false),
+        child: NotificationStack(
+          items: items,
+          order: (p) => _arrival[p]!,
+          toasts: desktopToasts,
+          onClearAll: _clearAll,
+          onShowAll: _showAll,
+          cardBuilder: (payload) => _card(payload, reducedMotion),
+        ),
+      ),
+    );
     return Stack(children: [
-      widget.child,
-      ValueListenableBuilder<DeskStage?>(
-        valueListenable: DeskSeam.instance.stage,
-        builder: (context, stage, _) {
+      ComposerScope(bounds: _composers, child: widget.child),
+      ListenableBuilder(
+        listenable: Listenable.merge([DeskSeam.instance.stage, _composers]),
+        builder: (context, _) {
+          final stage = DeskSeam.instance.stage.value;
           final window = MediaQuery.sizeOf(context);
           final reader = stage?.reader ?? Offset.zero & window;
-          final foot =
-              _deskEdge + (stage?.toolOpen ?? true ? 0 : _deskComposer);
+          final foot = _deskEdge + _composers.clearance(reader);
+          final available = math.max(0.0, reader.width - 2 * _deskEdge);
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final width = math.min(available, 360.0 * scale.clamp(1.0, 2.0));
+          if (width < 280) return const SizedBox.shrink();
           return Positioned(
-            left: reader.left + _deskEdge,
+            right: window.width - reader.right + _deskEdge,
             bottom: window.height - reader.bottom + foot,
-            width: math.min(360.0, reader.width - 2 * _deskEdge),
+            width: width,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                   maxHeight: math.max(
-                      0, reader.height - _deskHeader - _deskEdge - foot)),
-              child: SingleChildScrollView(reverse: true, child: desktopStack),
+                      0,
+                      math.min(reader.height * .45,
+                          reader.height - _deskHeader - _deskEdge - foot))),
+              child: SingleChildScrollView(
+                key: const ValueKey('desk-transients'),
+                reverse: true,
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [desktopStack, if (call != null) banner]),
+              ),
             ),
           );
         },

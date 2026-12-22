@@ -69,6 +69,7 @@ class DeskRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    final compact = MediaQuery.sizeOf(context).height < 810;
     return Column(children: [
       SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
@@ -76,7 +77,7 @@ class DeskRail extends StatelessWidget {
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 5),
             children: [
               if (onShowList != null)
                 Padding(
@@ -102,24 +103,22 @@ class DeskRail extends StatelessWidget {
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 8),
-        child: Column(children: [
-          for (var i = 0; i < tools.length; i += 3)
-            Row(children: [
-              for (final t in tools.skip(i).take(3))
-                Expanded(
-                  child: DeskToolButton(
-                    key: ValueKey('desk-tool-${t.id}'),
-                    icon: t.icon,
-                    label: t.label,
-                    selected: t.selected,
-                    onTap: t.onTap,
-                  ),
-                ),
-            ]),
-        ]),
-      ),
+      if (tools.isNotEmpty) ...[
+        const _StripLine(),
+        for (final t in tools)
+          SizedBox(
+            width: 36,
+            height: compact ? 32 : 36,
+            child: DeskToolButton(
+              key: ValueKey('desk-tool-${t.id}'),
+              icon: t.icon,
+              label: t.label,
+              selected: t.selected,
+              onTap: t.onTap,
+            ),
+          ),
+        const SizedBox(height: 8),
+      ],
     ]);
   }
 }
@@ -129,7 +128,7 @@ class _StripLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Center(
           child: SizedBox(
               width: 36, height: 1, child: ColoredBox(color: Desk.stripLine)),
@@ -171,7 +170,7 @@ class _RailItem extends StatelessWidget {
               weight: W.label, height: 13 / 11.5, spacing: -0.115, color: ink);
           return AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 58),
+            constraints: const BoxConstraints(minHeight: 54),
             padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(
                 color: fill, borderRadius: BorderRadius.circular(11)),
@@ -180,10 +179,10 @@ class _RailItem extends StatelessWidget {
               Stack(clipBehavior: Clip.none, children: [
                 DeskFaces(
                     ids: face.faces,
-                    size: 34,
+                    size: 30,
                     group: face.group,
-                    groupFace: 21,
-                    groupSize: const Size(44, 34)),
+                    groupFace: 18,
+                    groupSize: const Size(38, 30)),
                 Positioned(
                     right: -6,
                     bottom: -3,
@@ -191,7 +190,9 @@ class _RailItem extends StatelessWidget {
               ]),
               const SizedBox(height: 2),
               Padding(
-                padding: const EdgeInsets.fromLTRB(3, 0, 3, 1),
+                padding: MediaQuery.textScalerOf(context).scale(1) >= 2
+                    ? const EdgeInsets.only(bottom: 1)
+                    : const EdgeInsets.fromLTRB(2, 0, 2, 1),
                 child: DeskStripName(face.name,
                     style: face.selected
                         ? name.copyWith(fontWeight: FontWeight.w600)
@@ -252,7 +253,6 @@ class DeskToolButton extends StatelessWidget {
                   borderRadius: BorderRadius.circular(9),
                 ),
                 foregroundDecoration: deskFocusRing(state.focus, 9),
-                // Three share the strip, so a big icon gives way, not spills.
                 child: Center(
                   widthFactor: 1,
                   heightFactor: 1,

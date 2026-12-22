@@ -504,6 +504,8 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
     required this.controller,
     required this.onSend,
     this.sending = false,
+    this.atLimit = false,
+    this.uploading = false,
     this.onMore,
     this.recipient = '',
   });
@@ -511,6 +513,8 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
   final VoiceNoteController controller;
   final VoidCallback onSend;
   final bool sending;
+  final bool atLimit;
+  final bool uploading;
   final VoidCallback? onMore;
 
   /// Who the note is for, named in the desktop card's label.
@@ -547,7 +551,9 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
             recording: recording,
             sending: sending,
             playing: controller.isPlaying,
-            label: recording
+            atLimit: atLimit,
+            uploading: uploading,
+            label: atLimit ? 'Remove a file to add this recording' : recording
                 ? (recipient.isEmpty
                     ? 'Recording a voice note'
                     : 'Recording a voice note for $recipient')
@@ -559,6 +565,7 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
             onStop: stop,
             onSend: onSend,
             onMore: more,
+            onSeek: reviewing ? (f) => unawaited(controller.seek(f)) : null,
           );
         }
         return ComposerVoicePill(

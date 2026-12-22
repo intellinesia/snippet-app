@@ -1130,7 +1130,16 @@ class _Attachment {
   bool uploading = true;
   bool removed = false;
 
-  /// Set when the upload failed: tapping Retry uploads it again.
+  /// The upload failed. It keeps its place until Retry succeeds or Remove
+  /// gives the place up; [missing] means the local file can no longer retry.
+  bool failed = false;
+  bool missing = false;
+
+  /// Bytes-only attachments (clipboard images and recordings) keep their data
+  /// for previews and in-memory retries; they are not written into drafts.
+  Uint8List? bytes;
+
+  /// Set when the upload failed and the local file is still there.
   VoidCallback? retry;
 
   /// Text pasted into the composer, kept as a card and sent inline.
@@ -1151,7 +1160,8 @@ class _Attachment {
         pastedText = text,
         uploading = false;
 
-  /// Brought back from a saved draft: already uploaded (or pasted), so ready.
+  /// Brought back from a saved draft. A failed file is retried from its local
+  /// path; when that path is gone it can only be removed.
   _Attachment.fromDraft(DraftAttachment d)
       : name = d.name,
         isImage = d.isImage,
@@ -1160,6 +1170,9 @@ class _Attachment {
         localPath = d.localPath,
         remotePath = d.remotePath,
         pastedText = d.pastedText,
+        failed = d.failed,
+        missing = d.failed &&
+            (d.localPath == null || !File(d.localPath!).existsSync()),
         uploading = false;
 
   DraftAttachment toDraft() => DraftAttachment(
@@ -1167,12 +1180,17 @@ class _Attachment {
         isImage: isImage,
         isAudio: isAudio,
         voiceNote: voiceNote,
+        failed: failed,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
       );
 
   bool get ready => remotePath != null || pastedText != null;
+
+  /// Failed clipboard and keyboard images have no path to retry after a
+  /// restart, so only path-backed failures belong in a saved draft.
+  bool get savedInDraft => ready || (failed && localPath != null);
 
   /// The uploaded file as an `attachments` entry; null for pasted text.
   MessageAttachment? get file => pastedText != null || remotePath == null

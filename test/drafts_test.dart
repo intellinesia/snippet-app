@@ -38,5 +38,15 @@ void main() {
     final d = Drafts.instance.of(Drafts.keyFor('https://m1', 's10'))!;
     expect(d.text, 'see this');
     expect(d.attachments.single.remotePath, '/u/2');
+    expect(d.attachments.single.failed, isFalse);
+  });
+
+  test('failed drafts keep their local identity and do not become pastes', () {
+    const a = DraftAttachment(name:'photo.jpg',localPath:'/tmp/a/photo.jpg',failed:true);
+    const b = DraftAttachment(name:'photo.jpg',localPath:'/tmp/b/photo.jpg',failed:true);
+    final restored=DraftAttachment.fromJson(a.toJson());
+    expect(restored.failed,isTrue);
+    expect(restored.id,a.id);
+    expect(restored.id,isNot(b.id));
   });
 }

@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../../clock.dart';
 import '../../desk_tokens.dart';
 import '../../mochi.dart' show AgentMochi;
-import '../../platform.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
@@ -89,9 +88,8 @@ class _WakesListState extends State<WakesList> {
           key: const Key('wakes-list'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(height: kMacOS ? kMacTitlebar : 0),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+              padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
               child: Row(children: [
                 Expanded(
                     child: DeskSearchField(

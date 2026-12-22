@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/desk_faces.dart';
 import 'package:snippet/desk/desk_layout.dart';
+import 'package:snippet/desk/desk_frame.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_rows.dart';
@@ -20,6 +21,56 @@ void main() {
     expect(cut('Search the web now', 12), 'Search the…');
     expect(cut('Infrastructure', 6), 'Infra…');
     expect(cut('  Lead ', 4), 'Lead');
+  });
+
+  testWidgets('rail keeps six vertical tools in reach at the height boundary',
+      (t) async {
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    try {
+      for (final height in [810, 809, 785, 600]) {
+        final mac = height == 600;
+        debugDefaultTargetPlatformOverride =
+            mac ? TargetPlatform.macOS : TargetPlatform.linux;
+        t.view.physicalSize = Size(1440, height.toDouble());
+        await t.pumpWidget(MaterialApp(
+            home: Material(
+                child: DeskNavLayout(
+          shape: const DeskShape(
+              railWidth: 72, listWidth: 412, listShown: 1, docked: true),
+          list: const SizedBox.expand(),
+          rail: DeskRail(faces: [
+            for (var i = 0; i < 10; i++)
+              DeskRailFace(
+                  id: '$i',
+                  name: 'Test',
+                  faces: const ['a'],
+                  group: i == 0,
+                  onTap: () {})
+          ], tools: [
+            for (var i = 0; i < 6; i++)
+              DeskRailTool('$i', 'tasks', 'Tool $i', (_) {})
+          ]),
+        ))));
+        await t.pumpAndSettle();
+        Rect box(String key) => t.getRect(find.byKey(ValueKey(key)));
+        expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 34 : 0));
+        expect(box('desk-face-0').size, const Size(64, 54));
+        for (var i = 0; i < 6; i++) {
+          final r = box('desk-tool-$i');
+          expect(r.size, Size(36, height < 810 ? 32 : 36));
+          expect(r.center.dx, 36);
+          expect(r.bottom, lessThanOrEqualTo(height));
+        }
+        final scroll = t.state<ScrollableState>(find.descendant(
+            of: find.byKey(const ValueKey('desk-rail-faces')),
+            matching: find.byType(Scrollable)));
+        expect(scroll.position.maxScrollExtent,
+            height < 785 ? greaterThan(0) : isZero);
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('hover and keyboard focus show the full name and state',

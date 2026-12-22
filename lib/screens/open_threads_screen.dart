@@ -748,7 +748,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       empty = MkIndexEmpty(
           mood: EmptyMood.error,
           title: "Couldn't load follow-ups",
-          body: 'Check that your Mac is on, then try again.',
+          body: 'Check that your computer is on, then try again.',
           actionLabel: 'Retry',
           onAction: _load);
     } else if (sections.isEmpty) {

@@ -441,7 +441,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         empty = MkIndexEmpty(
             mood: EmptyMood.error,
             title: "Couldn't load agents",
-            body: 'Check that your Mac is on, then try again.',
+            body: 'Check that your computer is on, then try again.',
             actionLabel: 'Retry',
             onAction: w.onRetryAgents);
       } else {

@@ -107,17 +107,14 @@ class _HomeComposerState extends State<HomeComposer> {
   }
 
   Future<void> _send() async {
-    if (_sending) return;
+    if (_sending || !_attachments.checkSendable()) return;
     if (_voice.isRecording) await _voice.stop();
     if (_voice.hasTake) {
       if (!await _voice.confirmTake((bytes, name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake))) {
         return;
       }
     }
-    if (_attachments.isUploading) {
-      if (mounted) toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!mounted || !_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
@@ -200,7 +197,7 @@ class _HomeComposerState extends State<HomeComposer> {
           (_input.text.trim().isNotEmpty ||
               _attachments.isNotEmpty ||
               _voice.isActive) &&
-          !_sending,
+          !_sending && !_attachments.isUploading,
       onSend: () => unawaited(_send()),
     );
   }

@@ -400,7 +400,7 @@ enum MochiRenderer {
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// Height of the top band Flutter paints (kShellTitleRowHeight); the lights
   /// centre in it, level with the "Snippet" label.
-  private var paintedTitleBarHeight: CGFloat = 40
+  private var paintedTitleBarHeight: CGFloat = 52
 
   /// Right edge the zoom button must stay inside; Flutter starts the label at
   /// kShellWindowControlsWidth (80), so this keeps a clear gap on every macOS.

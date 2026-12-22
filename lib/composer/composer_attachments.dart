@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,15 @@ class ComposerAttachment {
   final String? localPath;
   String? remotePath;
   bool uploading;
+  bool failed;
+  bool removed = false;
+
+  /// Bytes kept only for attachments with no file to read again, such as a
+  /// clipboard image. Disk files are reread on Retry so a deleted source is
+  /// detected instead of silently sending stale bytes.
+  Uint8List? bytes;
+  Future<Uint8List> Function()? readBytes;
+  Future<String> Function(Uint8List bytes, String name)? uploadOverride;
 
   /// Text pasted into the composer, kept as a card and sent inline.
   String? pastedText;
@@ -40,16 +50,41 @@ class ComposerAttachment {
     this.localPath,
     this.remotePath,
     this.uploading = true,
+    this.failed = false,
+    this.bytes,
+    this.readBytes,
+    this.uploadOverride,
     this.pastedText,
   });
 
   bool get ready => remotePath != null || pastedText != null;
+
+  /// A failed file whose original source can no longer be read. Failed files
+  /// held only in memory are intentionally not saved, so this state normally
+  /// appears after restoring a draft whose file was deleted.
+  bool get missing {
+    if (!failed || pastedText != null) return false;
+    final path = localPath;
+    if (path == null) return bytes == null && readBytes == null;
+    try {
+      return !File(path).existsSync();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  bool get retryable => failed && !missing;
+
+  /// Failed memory-only attachments cannot survive restart; everything else
+  /// that is either sendable or awaiting Retry belongs in the draft.
+  bool get draftable => ready || (failed && localPath != null);
 
   DraftAttachment toDraft() => DraftAttachment(
         name: name,
         isImage: isImage,
         isAudio: isAudio,
         voiceNote: voiceNote,
+        failed: failed,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
@@ -72,11 +107,66 @@ class ComposerAttachmentController extends ChangeNotifier {
   final List<ComposerAttachment> items = [];
   int _generation = 0;
   bool _disposed = false;
+  bool _backgroundOnly = false;
+  int _reservedFileSlots = 0;
+
+  /// The draft uploads join when their composer is closed mid-flight. The
+  /// thread composer kit owns the key; setting it here keeps upload completion
+  /// independent of the widget lifecycle.
+  String? draftKey;
+
+  /// Slots held by an open voice recording. The recording itself ignores this
+  /// reserve when it is attached, so it can fill the slot it was holding.
+  int get reservedFileSlots => _reservedFileSlots;
+  set reservedFileSlots(int value) {
+    _reservedFileSlots = value.clamp(0, maxMessageAttachments).toInt();
+  }
 
   bool get isEmpty => items.isEmpty;
   bool get isNotEmpty => items.isNotEmpty;
   bool get isUploading => items.any((a) => a.uploading);
   int get fileCount => items.where((a) => a.pastedText == null).length;
+
+  List<ComposerAttachment> get failedItems => [
+        for (final a in items)
+          if (a.failed) a,
+      ];
+
+  ComposerAttachment? get firstFailed =>
+      failedItems.isEmpty ? null : failedItems.first;
+
+  ComposerAttachment? get firstMissing {
+    for (final a in failedItems) {
+      if (a.missing) return a;
+    }
+    return null;
+  }
+
+  /// Validate the attachment state shared by every send path and every
+  /// shortcut. Uploading is checked before a recording is stopped or attached;
+  /// a failure is focused rather than dropping it from the message.
+  bool checkSendable({bool focusFailure = true}) {
+    if (isUploading) {
+      onToast('Please wait for attachments to upload');
+      return false;
+    }
+    final failed = firstFailed;
+    if (failed == null) return true;
+    final missing = firstMissing;
+    final target = missing ?? failed;
+    onToast(missing != null
+        ? 'Remove missing files before sending.'
+        : 'Retry or remove failed uploads before sending.');
+    if (focusFailure) focusFailedAttachment(target);
+    return false;
+  }
+
+  /// Mark uploads as owned by their draft because the composer is going away.
+  /// Completion after this point is appended even if it races disposal.
+  void beginBackgroundUploads(String key) {
+    draftKey = key;
+    _backgroundOnly = true;
+  }
 
   // A late voice upload can join an already full draft after leaving a chat.
   bool checkSendLimit() {
@@ -187,9 +277,11 @@ class ComposerAttachmentController extends ChangeNotifier {
       {required bool voiceNote,
       Future<String> Function(Uint8List bytes, String name)? upload}) async {
     if (_disposed) return;
-    final current = fileCount;
+    // An open recorder holds one slot for ordinary picks. The take itself is
+    // exempt: when it is confirmed it fills the slot it had been holding.
+    final current = fileCount + (voiceNote ? 0 : reservedFileSlots);
     // confirmTake restores the recording on failure instead of discarding it.
-    if (voiceNote && current >= maxMessageAttachments) {
+    if (voiceNote && fileCount >= maxMessageAttachments) {
       throw StateError('Remove an attachment to add this recording.');
     }
     final count = attachmentSlots(current, picked.length, onToast);
@@ -201,36 +293,101 @@ class ComposerAttachmentController extends ChangeNotifier {
               isAudio: isAudioAttachmentPath(p.name),
               voiceNote: voiceNote,
               localPath: p.localPath,
+              readBytes: p.readBytes,
+              uploadOverride: upload,
             ))
         .toList();
     if (entries.isEmpty) return;
     items.addAll(entries);
     notifyListeners();
     final generation = _generation;
-    for (var i = 0; i < entries.length; i++) {
-      if (_disposed || generation != _generation) return;
-      final p = picked[i];
-      final a = entries[i];
+    for (final a in entries) {
+      // Clearing the composer cancels queued uploads. Closing it does not:
+      // this async batch continues and each result joins the chat's draft.
+      if (generation != _generation) return;
       if (!items.contains(a)) continue;
-      try {
-        final bytes = await p.readBytes();
-        if (_disposed || generation != _generation) return;
-        if (!items.contains(a)) continue;
-        final path = upload != null
-            ? await upload(bytes, p.name)
-            : await client.uploadFile(bytes, name: p.name);
-        if (_disposed || generation != _generation) return;
-        a.remotePath = path;
-        a.uploading = false;
-        notifyListeners();
-      } catch (_) {
-        if (_disposed || generation != _generation) return;
-        if (!items.remove(a)) continue;
-        notifyListeners();
-        if (voiceNote) rethrow;
-        onToast('Upload failed: ${p.name}', danger: true);
-      }
+      await _uploadOne(a, generation: generation, voiceNote: voiceNote);
     }
+  }
+
+  bool _activeAttachment(ComposerAttachment a, int generation) =>
+      !_disposed &&
+      !_backgroundOnly &&
+      generation == _generation &&
+      items.contains(a);
+
+  void _saveBackground(ComposerAttachment a, String? key) {
+    if (key == null || !a.draftable) return;
+    Drafts.instance.addAttachment(key, a.toDraft());
+  }
+
+  Future<Uint8List> _readBytes(ComposerAttachment a) {
+    if (a.localPath == null && a.bytes != null) {
+      return Future.value(a.bytes!);
+    }
+    final custom = a.readBytes;
+    if (custom != null) return custom();
+    final path = a.localPath;
+    if (path != null) return File(path).readAsBytes();
+    throw StateError('File not found');
+  }
+
+  /// Upload one entry without moving it. Ordinary failures stay in place for
+  /// Retry; a recorded take is removed and rethrown so the recorder restores
+  /// it, because recordings never become failed file tiles.
+  Future<void> _uploadOne(ComposerAttachment a,
+      {required int generation, required bool voiceNote}) async {
+    final boundDraftKey = draftKey;
+    final String path;
+    try {
+      if (a.removed) return;
+      final bytes = await _readBytes(a);
+      if (a.localPath == null) a.bytes = bytes;
+      if (a.removed) return;
+      final upload = a.uploadOverride;
+      path = upload != null
+          ? await upload(bytes, a.name)
+          : await client.uploadFile(bytes, name: a.name);
+    } catch (_) {
+      if (a.removed) return;
+      a.uploading = false;
+      final active = _activeAttachment(a, generation);
+      if (voiceNote) {
+        if (active) {
+          items.remove(a);
+          a.removed = true;
+          notifyListeners();
+        }
+        rethrow;
+      }
+      a.failed = true;
+      if (!active) {
+        if (_disposed || _backgroundOnly) _saveBackground(a, boundDraftKey);
+        return;
+      }
+      notifyListeners();
+      return;
+    }
+    if (a.removed) return;
+    a.remotePath = path;
+    a.uploading = false;
+    a.failed = false;
+    if (!_activeAttachment(a, generation)) {
+      if (_disposed || _backgroundOnly) _saveBackground(a, boundDraftKey);
+      return;
+    }
+    notifyListeners();
+  }
+
+  /// Retry the same file in its existing position. Disk files are reread so
+  /// deletion turns the tile into the unretryable missing state.
+  void retry(ComposerAttachment a) {
+    if (!items.contains(a) || !a.retryable || a.uploading) return;
+    a.failed = false;
+    a.uploading = true;
+    notifyListeners();
+    unawaited(
+        _uploadOne(a, generation: _generation, voiceNote: a.voiceNote));
   }
 
   void addPasted(String text, String name) {
@@ -244,7 +401,8 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Brings back a saved draft's attachments; they are uploaded already.
+  /// Brings back a saved draft. Finished uploads are ready; failed disk
+  /// files wait for Retry and never resume by themselves.
   void restore(List<DraftAttachment> saved) {
     if (saved.isEmpty) return;
     items.addAll(saved.map((d) => ComposerAttachment(
@@ -254,6 +412,10 @@ class ComposerAttachmentController extends ChangeNotifier {
           voiceNote: d.voiceNote,
           localPath: d.localPath,
           remotePath: d.remotePath,
+          failed: d.failed,
+          readBytes: d.localPath == null
+              ? null
+              : () => File(d.localPath!).readAsBytes(),
           pastedText: d.pastedText,
           uploading: false,
         )));
@@ -262,16 +424,20 @@ class ComposerAttachmentController extends ChangeNotifier {
 
   List<DraftAttachment> readyDrafts() => [
         for (final a in items)
-          if (a.ready) a.toDraft()
+          if (a.draftable) a.toDraft()
       ];
 
   void remove(ComposerAttachment a) {
-    items.remove(a);
+    if (!items.remove(a)) return;
+    a.removed = true;
     notifyListeners();
   }
 
   void clear() {
     _generation++;
+    for (final a in items) {
+      a.removed = true;
+    }
     items.clear();
     notifyListeners();
   }
@@ -303,6 +469,12 @@ class ComposerAttachmentController extends ChangeNotifier {
             isImage: a.isImage,
             isAudio: a.isAudio,
             uploading: a.uploading,
+            missing: a.missing,
+            voiceNote: a.voiceNote,
+            remotePath: a.remotePath,
+            client: client,
+            bytes: a.bytes,
+            attachmentId: a,
             localPath: a.localPath,
             pastedText: a.pastedText,
             imageProvider: a.remotePath == null
@@ -313,6 +485,7 @@ class ComposerAttachmentController extends ChangeNotifier {
                 : PastedAttachmentBody(text: a.pastedText!),
             onOpen: () => preview(context, a, onInsertText: onInsertText),
             onRemove: () => remove(a),
+            onRetry: a.retryable ? () => retry(a) : null,
           ),
       ]);
 

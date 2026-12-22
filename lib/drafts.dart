@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// An attachment that was ready to send: uploaded to the daemon, or pasted
-/// text carried inline.
+/// A finished upload, an inline paste or a local file awaiting Retry.
 class DraftAttachment {
   final String name;
   final bool isImage;
   final bool isAudio;
   final bool voiceNote;
+  final bool failed;
   final String? localPath;
   final String? remotePath;
   final String? pastedText;
@@ -19,6 +19,7 @@ class DraftAttachment {
     this.isImage = false,
     this.isAudio = false,
     this.voiceNote = false,
+    this.failed = false,
     this.localPath,
     this.remotePath,
     this.pastedText,
@@ -29,6 +30,7 @@ class DraftAttachment {
         isImage: j['image'] == true,
         isAudio: j['audio'] == true,
         voiceNote: j['voice_note'] == true,
+        failed: j['failed'] == true,
         localPath: j['local'] as String?,
         remotePath: j['remote'] as String?,
         pastedText: j['pasted'] as String?,
@@ -39,13 +41,16 @@ class DraftAttachment {
         if (isImage) 'image': true,
         if (isAudio) 'audio': true,
         if (voiceNote) 'voice_note': true,
+        if (failed) 'failed': true,
         if (localPath != null) 'local': localPath,
         if (remotePath != null) 'remote': remotePath,
         if (pastedText != null) 'pasted': pastedText,
       };
 
   /// Identity for change detection.
-  String get id => remotePath ?? 'pasted:${pastedText.hashCode}:$name';
+  String get id => failed
+      ? 'failed:$localPath'
+      : remotePath ?? 'pasted:${pastedText.hashCode}:$name';
 }
 
 /// What a composer held but had not sent.

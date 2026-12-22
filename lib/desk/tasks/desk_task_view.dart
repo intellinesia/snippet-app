@@ -675,7 +675,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final to = _noteFor;
     bool has() => _composer.text.trim().isNotEmpty || _attachments.isNotEmpty;
     bool canSend() =>
-        !_postingNote && room != null && (has() || _voice.isActive);
+        !_postingNote &&
+        room != null &&
+        (has() || _voice.isActive) &&
+        !_attachments.isUploading;
     void send() => unawaited(_send());
     return ValueListenableBuilder(
       valueListenable: _kit.dragging,
@@ -703,6 +706,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
               onTap: _postingNote ? null : () => _plusMenu(anchor)),
         ),
         sending: _postingNote,
+        fileCount: _attachments.fileCount,
+        uploading: _attachments.isUploading,
         hasDraft: has,
         canSend: canSend,
         onSend: send,
