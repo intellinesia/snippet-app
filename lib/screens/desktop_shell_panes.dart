@@ -1,7 +1,5 @@
 part of 'desktop_shell.dart';
 
-const _terminalPageId = 'terminals';
-
 extension _DesktopShellPanesExt on _DesktopShellState {
   SessionInfo? _draftSource(String? folder) {
     if (folder == null || folder.isEmpty) return null;
@@ -488,10 +486,14 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   String get _railPlace {
     if (_settings != null) return 'settings';
     final t = _activeTab;
-    if (t == null) return '';
+    return t == null ? '' : _toolOf(t);
+  }
+
+  /// The rail tool a tab shows, or ''.
+  String _toolOf(_ShellTab t) {
     if (t.isBoard) return 'tasks';
     if (t.isPrs) return 'prs';
-    if (t.readout?.request?.id == _terminalPageId) return 'terminal';
+    if (t.readout?.request?.id == kTerminalPageId) return 'terminal';
     return switch (t.readout?.request?.purpose) {
       ShellPanelPurpose.artifacts => 'artifacts',
       ShellPanelPurpose.wakes => 'wakes',
@@ -512,7 +514,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         instanceUrl: url,
         tab: _RightTab.request(ShellPanelRequest(
           purpose: ShellPanelPurpose.generic,
-          id: _terminalPageId,
+          id: kTerminalPageId,
           client: client,
           title: 'Terminal',
           builder: (_, __) => DeskTerminalsPage(

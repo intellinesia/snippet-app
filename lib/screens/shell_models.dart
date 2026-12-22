@@ -15,6 +15,9 @@ import 'lead.dart';
 /// what moves it.
 enum ShellPane { left, right }
 
+/// The panel id of the rail's Terminal page.
+const kTerminalPageId = 'terminals';
+
 bool shouldRestoreShellTab(OpenTabDescriptor tab, {required bool mobile}) =>
     !tab.isTerminal && (mobile || !tab.board);
 
@@ -427,6 +430,7 @@ class RightTab {
               'model' => 'cpu',
               _ => 'layers',
             },
+          _ when request!.id == kTerminalPageId => 'terminal',
           _ => 'layers',
         }
       : tools != null
