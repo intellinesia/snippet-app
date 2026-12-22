@@ -263,8 +263,8 @@ class _LedgerLineState extends State<LedgerLine> {
                   widget.onTap();
                 }
               },
-              child: SizedBox(
-                height: 30,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 30),
                 child: Padding(
                   padding: expanded
                       ? const EdgeInsets.fromLTRB(10, 0, 4, 0)
@@ -451,7 +451,9 @@ class _PhraseTarget extends StatelessWidget {
               decoration: TextDecoration.none,
             ),
           ),
-        ])),
+        ]),
+            // The WidgetSpan around this already scales it.
+            textScaler: kMobile ? null : TextScaler.noScaling),
       ),
     );
   }
@@ -762,7 +764,8 @@ class _LedgerStripState extends State<LedgerStrip> {
         radius: 6,
         onTap: onTap,
         child: Container(
-          height: 24,
+          height: kMobile ? 24 : null,
+          constraints: const BoxConstraints(minHeight: 24),
           padding: const EdgeInsets.symmetric(horizontal: 7),
           decoration: filled
               ? BoxDecoration(
