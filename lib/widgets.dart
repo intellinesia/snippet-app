@@ -1027,12 +1027,13 @@ class PillBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    final inactive = !kMobile && onTap == null;
     return Opacity(
-      opacity: onTap == null ? 0.45 : 1,
+      opacity: kMobile && onTap == null ? 0.45 : 1,
       child: Pressable(
         enabled: onTap != null,
         child: Material(
-          color: AppColors.accentFill,
+          color: inactive ? AppColors.surface3 : AppColors.accentFill,
           borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md),
           child: InkWell(
             onTap: onTap == null
@@ -1054,7 +1055,7 @@ class PillBtn extends StatelessWidget {
                     AppIcon(
                       icon!,
                       size: kMobile ? 18 : 16,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                     SizedBox(width: S.s8),
                   ],
@@ -1063,7 +1064,7 @@ class PillBtn extends StatelessWidget {
                     style: sans(
                       kMobile ? 14 : 13,
                       weight: W.label,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                   ),
                 ],

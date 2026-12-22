@@ -626,25 +626,29 @@ class DeskCardButton extends StatelessWidget {
         enabled: onTap != null,
         onTap: onTap ?? () {},
         builder: (context, state) => Opacity(
-          opacity: onTap == null
-              ? 0.55
-              : state.hover
-                  ? 0.9
-                  : 1,
+          opacity: onTap != null && state.hover ? 0.9 : 1,
           child: Container(
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-                color: primary ? Desk.amber : Desk.denyFill,
+                color: onTap == null
+                    ? AppColors.surface3
+                    : primary
+                        ? Desk.amber
+                        : Desk.denyFill,
                 borderRadius: BorderRadius.circular(9)),
             foregroundDecoration: deskFocusRing(state.focus, 9),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
               child: Text(label,
-                  style:
-                      sans(13.5, color: primary ? Desk.amberInk : Desk.denyText)
-                          .copyWith(fontWeight: FontWeight.w600)),
+                  style: sans(13.5,
+                          color: onTap == null
+                              ? AppColors.fg2
+                              : primary
+                                  ? Desk.amberInk
+                                  : Desk.denyText)
+                      .copyWith(fontWeight: FontWeight.w600)),
             ),
           ),
         ),

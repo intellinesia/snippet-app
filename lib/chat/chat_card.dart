@@ -79,7 +79,7 @@ class ChatCard extends StatelessWidget {
             child: Material(
               type: MaterialType.transparency,
               child: Opacity(
-                opacity: dimmed ? 0.85 : 1,
+                opacity: kMobile && dimmed ? 0.85 : 1,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -323,7 +323,9 @@ class _ChatCardPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = kMobile ? 40.0 : 32.0;
     final enabled = b.onTap != null && !b.busy;
-    final (bg, fg, border) = switch (b.kind) {
+    final (bg, fg, border) = !kMobile && !enabled
+        ? (AppColors.surface3, AppColors.fg2, AppColors.border)
+        : switch (b.kind) {
       ChatCardButtonKind.primary => kMobile
           ? (AppColors.fg1, const Color(0xFF141413), AppColors.fg1)
           : (
@@ -353,7 +355,7 @@ class _ChatCardPill extends StatelessWidget {
           onTap: enabled ? b.onTap : null,
           child: AnimatedOpacity(
             duration: Motion.quick,
-            opacity: enabled ? 1 : 0.45,
+            opacity: !kMobile || enabled ? 1 : 0.45,
             child: Container(
               height: h,
               // A 40 pill in a 48 target (a11y gate).
@@ -693,9 +695,9 @@ class ApprovalDecideButtons extends StatelessWidget {
         label: label,
         excludeSemantics: true,
         child: Opacity(
-          opacity: busy ? 0.5 : 1,
+          opacity: kMobile && busy ? 0.5 : 1,
           child: Material(
-            color: ghost
+            color: !kMobile && busy ? AppColors.surface3 : ghost
                 ? Colors.transparent
                 : primary
                     ? AppColors.fg1
@@ -715,7 +717,7 @@ class ApprovalDecideButtons extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: sans(12.5,
                           weight: FontWeight.w500,
-                          color: ghost
+                          color: !kMobile && busy ? AppColors.fg2 : ghost
                               ? AppColors.fg3
                               : primary
                                   ? AppColors.bg

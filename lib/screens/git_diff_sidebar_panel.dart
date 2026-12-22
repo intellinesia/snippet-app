@@ -438,9 +438,9 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
           bool busy = false,
           VoidCallback? onTap}) =>
       Opacity(
-        opacity: disabled && !busy ? 0.45 : 1,
+        opacity: kMobile && disabled && !busy ? 0.45 : 1,
         child: Material(
-          color: light ? AppColors.fg1 : AppColors.tint2,
+          color: !kMobile && disabled ? AppColors.surface3 : light ? AppColors.fg1 : AppColors.tint2,
           borderRadius: BorderRadius.circular(PaneRow.radius),
           child: InkWell(
             borderRadius: BorderRadius.circular(PaneRow.radius),
@@ -454,7 +454,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                   children: [
                 if (busy) ...[
                   Spinner(
-                      size: 11, color: light ? AppColors.bg : AppColors.fg2),
+                      size: 11, color: !kMobile && disabled ? AppColors.fg2 : light ? AppColors.bg : AppColors.fg2),
                   SizedBox(width: S.s6),
                 ] else if (icon != null) ...[
                   AppIcon(icon, size: 13, color: AppColors.fg2),
@@ -465,7 +465,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                       textAlign: TextAlign.center,
                       style: sans(12.5,
                           weight: light ? FontWeight.w500 : W.body,
-                          color: light ? AppColors.bg : AppColors.fg2)),
+                          color: !kMobile && disabled ? AppColors.fg2 : light ? AppColors.bg : AppColors.fg2)),
                 ),
               ]),
             ),

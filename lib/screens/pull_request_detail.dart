@@ -621,11 +621,12 @@ class _CommentSheetState extends State<_CommentSheet> {
             FilledButton(
               onPressed: ready ? () => Navigator.of(context).pop(_text.text.trim()) : null,
               style: FilledButton.styleFrom(
+                disabledBackgroundColor: kMobile ? null : AppColors.surface3,
                 backgroundColor: AppColors.accentFill,
                 foregroundColor: AppColors.accentFg,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
               ),
-              child: Text(widget.action, style: TS.label(AppColors.accentFg)),
+              child: Text(widget.action, style: TS.label(!kMobile && !ready ? AppColors.fg2 : AppColors.accentFg)),
             ),
           ]),
         ),
@@ -1922,22 +1923,24 @@ class _PrMergeBoxState extends State<PrMergeBox> {
             onPressed: _busy ? null : _enableAuto,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md)),
             ),
-            child: Text('Enable auto-merge', style: sans(14, weight: W.label, color: AppColors.accentFg)),
+            child: Text('Enable auto-merge', style: sans(14, weight: W.label, color: !kMobile && _busy ? AppColors.fg2 : AppColors.accentFg)),
           )
         else
           FilledButton(
             onPressed: _busy || (blocked && !_admin) ? null : _merge,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md)),
             ),
-            child: Text('Confirm ${_short(_method)}', style: sans(14, weight: W.label, color: AppColors.accentFg)),
+            child: Text('Confirm ${_short(_method)}', style: sans(14, weight: W.label, color: !kMobile && (_busy || (blocked && !_admin)) ? AppColors.fg2 : AppColors.accentFg)),
           ),
         SizedBox(height: S.s6),
         TextButton(
@@ -2105,11 +2108,12 @@ class _ReviewSheetState extends State<_ReviewSheet> {
             onPressed: _canSubmit ? () => Navigator.of(context).pop((_event, _body.text.trim())) : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(46),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
             ),
-            child: Text('Submit review', style: TS.label(AppColors.accentFg)),
+            child: Text('Submit review', style: TS.label(!kMobile && !_canSubmit ? AppColors.fg2 : AppColors.accentFg)),
           ),
         ],
     );
@@ -2825,12 +2829,13 @@ class _PrFileDiffState extends State<PrFileDiff>
             onPressed: ready ? _addToReview : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 32),
+              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
               backgroundColor: AppColors.accentFill,
               foregroundColor: AppColors.accentFg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
             ),
             child: Text(widget.pending.isEmpty ? 'Start a review' : 'Add to review',
-                style: sans(13, weight: W.label, color: AppColors.accentFg)),
+                style: sans(13, weight: W.label, color: !kMobile && !ready ? AppColors.fg2 : AppColors.accentFg)),
           ),
         ]),
       ),
@@ -3081,11 +3086,12 @@ class _PrThreadBoxState extends State<PrThreadBox>
                             onPressed: _busy || _reply.text.trim().isEmpty ? null : _sendReply,
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 32),
+                              disabledBackgroundColor: kMobile ? null : AppColors.surface3,
                               backgroundColor: AppColors.accentFill,
                               foregroundColor: AppColors.accentFg,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm)),
                             ),
-                            child: Text('Reply', style: sans(13, weight: W.label, color: AppColors.accentFg)),
+                            child: Text('Reply', style: sans(13, weight: W.label, color: !kMobile && (_busy || _reply.text.trim().isEmpty) ? AppColors.fg2 : AppColors.accentFg)),
                           ),
                         ]),
                       ),

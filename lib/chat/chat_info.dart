@@ -2148,7 +2148,8 @@ class AgentPageButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = kMobile;
-    final fg = primary ? AppColors.accentFg : AppColors.fg1;
+    final inactive = !phone && onTap == null;
+    final fg = inactive ? AppColors.fg2 : primary ? AppColors.accentFg : AppColors.fg1;
     final radius = BorderRadius.circular(R.of(phone ? 12 : 7));
     final glyph = phone ? 16.0 : 13.0;
     final body = Container(
@@ -2179,9 +2180,9 @@ class AgentPageButton extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Opacity(
-        opacity: onTap == null ? 0.5 : 1,
+        opacity: phone && onTap == null ? 0.5 : 1,
         child: Material(
-          color: primary ? AppColors.accentFill : AppColors.surface2,
+          color: inactive ? AppColors.surface3 : primary ? AppColors.accentFill : AppColors.surface2,
           borderRadius: radius,
           child: InkWell(borderRadius: radius, onTap: onTap, child: body),
         ),

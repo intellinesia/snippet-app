@@ -13,36 +13,41 @@ class _PrButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = primary ? AppColors.accentFg : AppColors.fg1;
-    final fill = primary ? AppColors.accent : Desk.secondaryFill;
-    return Opacity(
-      opacity: onTap == null ? 0.5 : 1,
-      child: ReaderPressable(
-        label: label,
-        onTap: onTap,
-        radius: 9,
-        fill: fill,
-        hoverFill: fill.withValues(alpha: 0.86),
-        child: Stack(children: [
-          if (primary)
-            const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                  horizontal: icon == null ? 12 : 8, vertical: 6),
-              child: icon == null
-                  ? Text(label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: sans(13.5,
-                          height: 20 / 13.5, weight: W.label, color: ink))
-                  : SizedBox(
-                      height: 20, child: AppIcon(icon!, size: 16, color: ink)),
-            ),
+    final ink = onTap == null
+        ? AppColors.fg2
+        : primary
+            ? AppColors.accentFg
+            : AppColors.fg1;
+    final fill = onTap == null
+        ? AppColors.surface3
+        : primary
+            ? AppColors.accent
+            : Desk.secondaryFill;
+    return ReaderPressable(
+      label: label,
+      onTap: onTap,
+      radius: 9,
+      fill: fill,
+      hoverFill: fill.withValues(alpha: 0.86),
+      child: Stack(children: [
+        if (primary && onTap != null)
+          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: icon == null ? 12 : 8, vertical: 6),
+            child: icon == null
+                ? Text(label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: sans(13.5,
+                        height: 20 / 13.5, weight: W.label, color: ink))
+                : SizedBox(
+                    height: 20, child: AppIcon(icon!, size: 16, color: ink)),
           ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 }

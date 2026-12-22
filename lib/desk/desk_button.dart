@@ -21,42 +21,47 @@ class DeskButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = primary ? AppColors.accentFg : AppColors.fg1;
-    final fill = primary ? AppColors.accent : Desk.secondaryFill;
-    return Opacity(
-      opacity: onTap == null ? 0.5 : 1,
-      child: ReaderPressable(
-        label: label,
-        onTap: onTap,
-        radius: 9,
-        fill: fill,
-        hoverFill: fill.withValues(alpha: 0.86),
-        child: Stack(children: [
-          if (primary)
-            const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 7)],
-                Flexible(
-                  child: Text(label,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(13.5,
-                          height: 20 / 13.5, weight: W.label, color: ink)),
-                ),
-                if (menu) ...[
-                  const SizedBox(width: 7),
-                  AppIcon('chevron-down', size: 13, color: ink),
-                ],
-              ]),
-            ),
+    final ink = onTap == null
+        ? AppColors.fg2
+        : primary
+            ? AppColors.accentFg
+            : AppColors.fg1;
+    final fill = onTap == null
+        ? AppColors.surface3
+        : primary
+            ? AppColors.accent
+            : Desk.secondaryFill;
+    return ReaderPressable(
+      label: label,
+      onTap: onTap,
+      radius: 9,
+      fill: fill,
+      hoverFill: fill.withValues(alpha: 0.86),
+      child: Stack(children: [
+        if (primary && onTap != null)
+          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 7)],
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13.5,
+                        height: 20 / 13.5, weight: W.label, color: ink)),
+              ),
+              if (menu) ...[
+                const SizedBox(width: 7),
+                AppIcon('chevron-down', size: 13, color: ink),
+              ],
+            ]),
           ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 }
