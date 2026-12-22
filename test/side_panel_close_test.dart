@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/escape_closes.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/artifact_grid.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
@@ -11,6 +12,7 @@ import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_split_view.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
+import 'package:xterm/xterm.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('http://127.0.0.1:1', 'test');
@@ -35,7 +37,7 @@ ShellTab _tab(String id) => ShellTab.session(
     client: _Client(), instanceUrl: '', sessionId: id, title: id);
 
 Widget _split(List<ShellTab> right, void Function(ShellTab) onDismiss,
-        {Widget? body, double pane = 340}) =>
+        {Widget? body, Widget? chat, double pane = 340}) =>
     MaterialApp(
       theme: buildAppTheme(),
       home: Material(
@@ -51,7 +53,7 @@ Widget _split(List<ShellTab> right, void Function(ShellTab) onDismiss,
           statusForTab: (_) => null,
           canCloseTab: (_) => true,
           tabBodyBuilder: (t, _, __) =>
-              t.title == 'chat' ? const SizedBox() : body ?? const SizedBox(),
+              t.title == 'chat' ? chat ?? const SizedBox() : body ?? const SizedBox(),
           readoutBodyBuilder: (_) => const SizedBox(),
           fallbackBuilder: (_) => const SizedBox(),
           onPaneResize: (_) {},
@@ -101,7 +103,13 @@ void main() {
     expect(closed, ['Changes', 'Changes', 'Changes']);
   });
 
-  _desktop('Escape closes the panel only when focus is inside it', (t) async {
+  Future<void> escape(WidgetTester t) async {
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+  }
+
+  _desktop('Escape closes a docked panel only when focus is inside it',
+      (t) async {
     t.view.physicalSize = const Size(1440, 900);
     var closed = 0;
     final inside = FocusNode();
@@ -109,12 +117,63 @@ void main() {
     await t.pumpWidget(_split([_tab('Changes')], (_) => closed++,
         body: Focus(focusNode: inside, child: const SizedBox.expand())));
     await t.pumpAndSettle();
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await escape(t);
     expect(closed, 0);
     inside.requestFocus();
     await t.pump();
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await escape(t);
     expect(closed, 1);
+  });
+
+  _desktop('Escape closes a floating panel from anywhere, inner things first',
+      (t) async {
+    t.view.physicalSize = const Size(780, 900);
+    final closed = <String>[];
+    final chat = FocusNode();
+    addTearDown(chat.dispose);
+    late BuildContext page;
+    await t.pumpWidget(_split(
+        [_tab('Changes'), _tab('Files')], (t) => closed.add(t.title),
+        chat: Builder(builder: (c) {
+          page = c;
+          return TextField(focusNode: chat);
+        })));
+    await t.pumpAndSettle();
+    chat.requestFocus();
+    await t.pump();
+
+    showDialog<void>(context: page, builder: (_) => const Text('Inner'));
+    await t.pumpAndSettle();
+    await escape(t);
+    expect(find.text('Inner'), findsNothing);
+    expect(closed, isEmpty);
+
+    // The shell used this press to close something else.
+    bool take(KeyEvent e) {
+      EscapeCloses.used(e);
+      return true;
+    }
+
+    HardwareKeyboard.instance.addHandler(take);
+    await escape(t);
+    HardwareKeyboard.instance.removeHandler(take);
+    expect(closed, isEmpty);
+
+    await escape(t);
+    expect(closed, ['Changes', 'Files']);
+  });
+
+  _desktop('a terminal in a floating panel keeps Escape', (t) async {
+    t.view.physicalSize = const Size(780, 900);
+    var closed = 0;
+    final typed = <String>[];
+    final terminal = Terminal(onOutput: typed.add);
+    await t.pumpWidget(_split([_tab('Shell')], (_) => closed++,
+        body: TerminalView(terminal, autofocus: true)));
+    await t.pumpAndSettle();
+    await escape(t);
+    expect(typed, ['\x1b']);
+    expect(closed, 0);
   });
 
   _desktop('a chosen artifact shows at every width', (t) async {

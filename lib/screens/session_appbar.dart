@@ -1330,7 +1330,9 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
             Positioned(
               right: kSessionRailEdgeInset,
               top: 8,
-              child: _sessionRail(s, floating: true),
+              child: EscapeCloses(
+                  onClose: () => sessionRailFloating.value = false,
+                  child: _sessionRail(s, floating: true)),
             ),
           ]),
         );

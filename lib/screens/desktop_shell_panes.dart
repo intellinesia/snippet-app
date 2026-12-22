@@ -600,6 +600,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
           }
         },
         onCloseReadout: (r) => _closeRightTab(r.key),
+        onHidePanel: _togglePanel,
         hostFor: kMobile ? null : _innerTabHost,
         hostInset: (host, width) => sessionRailCollapsed.value ||
                 _inboxSession(host.sessionId) ||

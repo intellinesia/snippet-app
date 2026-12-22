@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/escape_closes.dart';
 import '../desk/reader/reader_header.dart';
 import '../platform.dart';
 import '../desk_tokens.dart';
@@ -56,6 +57,7 @@ class ShellSplitView extends StatefulWidget {
     required this.onActivateReadout,
     required this.onDismissTab,
     required this.onCloseReadout,
+    this.onHidePanel,
     this.onFocusPane,
     this.hostFor,
     this.hostInset,
@@ -89,6 +91,9 @@ class ShellSplitView extends StatefulWidget {
   final void Function(ShellPane pane, RightTab readout) onActivateReadout;
   final void Function(ShellPane pane, ShellTab tab) onDismissTab;
   final ValueChanged<RightTab> onCloseReadout;
+
+  /// Hides [rightPanel].
+  final VoidCallback? onHidePanel;
   final ValueChanged<ShellPane>? onFocusPane;
 
   /// Desktop: the session tab kept showing under an inner tab, so its panel stays.
@@ -353,14 +358,7 @@ class _ShellSplitViewState extends State<ShellSplitView>
         ? widget.onDismissTab(p, shownTab)
         : widget.onCloseReadout(shownReadout!);
     if (!kMobile && p == ShellPane.right) {
-      content = CallbackShortcuts(
-        bindings: {
-          // A terminal needs Escape for itself.
-          if (alone && !(shownTab?.isTerminal ?? false))
-            const SingleActivator(LogicalKeyboardKey.escape): dismiss,
-        },
-        child: SidePaneHead(title: head, child: content),
-      );
+      content = SidePaneHead(title: head, child: content);
     }
 
     return Listener(
@@ -402,6 +400,16 @@ class _ShellSplitViewState extends State<ShellSplitView>
     );
   }
 
+  void _closeRight() {
+    if (widget.rightPanel != null) return widget.onHidePanel?.call();
+    for (final t in [...widget.rightTabs]) {
+      if (widget.canCloseTab(t)) widget.onDismissTab(ShellPane.right, t);
+    }
+    for (final r in [...widget.readouts]) {
+      if (r.pane == ShellPane.right) widget.onCloseReadout(r);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -433,8 +441,20 @@ class _ShellSplitViewState extends State<ShellSplitView>
                       width: widget.paneWidth
                           .clamp(kSessionRailMinOuter, maxPane)
                           .toDouble(),
-                      child: _dropOn(ShellPane.right,
-                          _paneView(ShellPane.right, roundRight: true)),
+                      child: CallbackShortcuts(
+                        bindings: {
+                          if (!kMobile)
+                            const SingleActivator(LogicalKeyboardKey.escape):
+                                _closeRight,
+                        },
+                        // Without this the panel reads out as one button.
+                        child: Semantics(
+                          container: true,
+                          explicitChildNodes: true,
+                          child: _dropOn(ShellPane.right,
+                              _paneView(ShellPane.right, roundRight: true)),
+                        ),
+                      ),
                     ),
                   ));
           final left = showLeft
@@ -459,7 +479,10 @@ class _ShellSplitViewState extends State<ShellSplitView>
                   decoration: BoxDecoration(
                       color: AppColors.panelFill,
                       boxShadow: showRight ? Desk.readerShadow : const []),
-                  child: right,
+                  child: EscapeCloses(
+                      active: !kMobile && showRight,
+                      onClose: _closeRight,
+                      child: right),
                 ),
               ),
           ]);

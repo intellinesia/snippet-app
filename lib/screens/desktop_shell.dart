@@ -24,6 +24,7 @@ import '../desk/desk_layout.dart';
 import '../desk/desk_list_model.dart' show DeskFilter;
 import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
+import '../desk/escape_closes.dart';
 import '../desk/settings/desk_settings.dart';
 import '../desk/wakes/desktop_wakes.dart';
 import '../desk/terminal/desk_terminals_page.dart';
@@ -704,11 +705,13 @@ class _DesktopShellState extends State<DesktopShell>
         event.logicalKey == LogicalKeyboardKey.escape &&
         (ModalRoute.of(context)?.isCurrent ?? true)) {
       if (_listOver) {
+        EscapeCloses.used(event);
         _closeListOver();
         return true;
       }
       // With focus inside, a field or the page takes Escape first.
       if (settings != null && !_settingsKeys.hasFocus) {
+        EscapeCloses.used(event);
         settings.escape();
         return true;
       }
