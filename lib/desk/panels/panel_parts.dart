@@ -261,10 +261,14 @@ class DeskPanelRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = danger ? AppColors.danger : null;
     // Enlarged text wraps rather than losing the end of a one-line label.
-    final lines =
-        maxLines == 1 && MediaQuery.textScalerOf(context).scale(1) > 1.3
-            ? 3
-            : maxLines;
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final lines = maxLines == 1 && large ? 3 : maxLines;
+    final value = (this.value ?? '').isEmpty
+        ? null
+        : Text(this.value!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: panelNote(size: 13.5));
     final body = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
@@ -285,18 +289,14 @@ class DeskPanelRow extends StatelessWidget {
                     overflow: lines == null ? null : TextOverflow.ellipsis,
                     style: labelStyle ?? panelText(color: ink)),
                 if ((sub ?? '').isNotEmpty) Text(sub!, style: panelNote()),
+                if (value != null && large) value,
               ],
             ),
           ),
-          if ((value ?? '').isNotEmpty) ...[
+          if (value != null && !large) ...[
             const SizedBox(width: 10),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Text(value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: panelNote(size: 13.5)),
-            ),
+                constraints: const BoxConstraints(maxWidth: 140), child: value),
           ],
           if (trailing != null) ...[const SizedBox(width: 10), trailing!],
           if (chevron) ...[
