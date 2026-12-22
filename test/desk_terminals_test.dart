@@ -12,7 +12,6 @@ import 'package:snippet/screens/session.dart' show TerminalHost, TerminalInfo;
 import 'package:snippet/shells.dart';
 import 'package:snippet/term.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/theme_models.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
