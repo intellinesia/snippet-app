@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
-import '../chat/hit_pad.dart';
 
 /// Daemon-owned pinned composer context. The app deliberately has no local
 /// factory for this model: it exists only when the session wire exposes one.
@@ -78,7 +77,7 @@ class _ComposerPinCardState extends State<ComposerPinCard> {
       {required bool primary, required VoidCallback? onTap}) {
     final fill = primary ? AppColors.fg1 : AppColors.surface3;
     final ink = primary ? AppColors.bg : AppColors.fg1;
-    return HitPad(child: TapDetector(
+    return TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
@@ -93,7 +92,7 @@ class _ComposerPinCardState extends State<ComposerPinCard> {
             maxLines: 1,
             style: sans(12.5, weight: FontWeight.w500, color: ink)),
       ),
-    ));
+    );
   }
 
   @override

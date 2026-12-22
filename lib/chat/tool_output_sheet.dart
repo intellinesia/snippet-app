@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
-import 'hit_pad.dart';
 
 /// TC-24: compact phone tool-output sheet. The active tab owns the scrolling
 /// body; Copy grabs that tab's contents.
@@ -56,7 +55,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
         builder: (context) => Padding(
           padding:
               EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          child: HitPadScope(child: _body(context)),
+          child: _body(context),
         ),
       ),
     );
@@ -75,7 +74,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
                 (2, 'Error'),
               ]) ...[
                 if (i > 0) const SizedBox(width: 6),
-                HitPad(child: TapDetector(
+                TapDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _tab = i),
                   child: Container(
@@ -91,7 +90,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
                             weight: W.label,
                             color: _tab == i ? AppColors.fg1 : AppColors.fg3)),
                   ),
-                )),
+                ),
               ],
             ]),
           ),
@@ -110,7 +109,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          HitPad(child: TapDetector(
+          TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
               Clipboard.setData(ClipboardData(text: _text));
@@ -126,7 +125,7 @@ class _ToolOutputSheetState extends State<ToolOutputSheet> {
               child: Text('Copy',
                   style: sans(12.5, weight: W.label, color: AppColors.fg1)),
             ),
-          )),
+          ),
         ]),
       );
 }

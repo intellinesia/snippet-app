@@ -61,7 +61,6 @@ import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../clock.dart';
-import '../chat/hit_pad.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -1646,7 +1645,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned.fill(child: HitPadScope(child: _body(hideChrome: hideChrome))),
+                      Positioned.fill(child: _body(hideChrome: hideChrome)),
                       if (!hideChrome)
                         Positioned(
                           top: 0,

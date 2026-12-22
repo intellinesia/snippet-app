@@ -67,7 +67,6 @@ import '../chat/unsend_action.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_view_switcher.dart';
 import 'live_desk_ask_card.dart';
-import '../chat/hit_pad.dart';
 
 /// Pick one agent from the directory, as an anchored DROPDOWN.
 ///
@@ -1530,7 +1529,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Positioned.fill(child: HitPadScope(child: _viewBody())),
+                            Positioned.fill(child: _viewBody()),
                             if (!hideChrome)
                               Positioned(
                                 left: 0,

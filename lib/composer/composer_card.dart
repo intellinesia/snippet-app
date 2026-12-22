@@ -8,7 +8,6 @@ import '../widgets.dart';
 import 'composer_pill.dart';
 import 'flip_move.dart';
 import '../mobile_kit.dart' show kAndroidLook;
-import '../chat/hit_pad.dart';
 
 export 'composer_pill.dart';
 export 'composer_queue.dart';
@@ -486,7 +485,7 @@ class ComposerChip extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => HitPad(child: Material(
+  Widget build(BuildContext context) => Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
@@ -547,5 +546,5 @@ class ComposerChip extends StatelessWidget {
             ),
           ),
         ),
-      ));
+      );
 }

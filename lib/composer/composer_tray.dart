@@ -10,7 +10,6 @@ import '../widgets.dart';
 import 'composer_pill.dart';
 import '../mobile_kit.dart' show MkGroupRow;
 import '../platform.dart';
-import '../chat/hit_pad.dart';
 
 /// Open state and current page of the phone composer tray. Also the
 /// [TapRegion] group shared by the tray and the "+" that toggles it.
@@ -189,8 +188,7 @@ class _ComposerTrayState extends State<ComposerTray>
                           0.55)),
               child: SingleChildScrollView(
                 child: AnimatedSize(
-                  duration:
-                      calm ? const Duration(milliseconds: 1) : Motion.base,
+                  duration: calm ? const Duration(milliseconds: 1) : Motion.base,
                   curve: Motion.enter,
                   alignment: Alignment.bottomCenter,
                   child: AnimatedSwitcher(
@@ -360,8 +358,8 @@ class ComposerTrayTile extends StatelessWidget {
             Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    sans(12.5, weight: FontWeight.w500, color: AppColors.fg1)),
+                style: sans(12.5,
+                    weight: FontWeight.w500, color: AppColors.fg1)),
           ]),
         ),
       ),
@@ -492,8 +490,7 @@ class ComposerTrayHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          HitPad(
-              child: Semantics(
+          Semantics(
             button: true,
             label: 'Back',
             child: Material(
@@ -510,7 +507,7 @@ class ComposerTrayHeader extends StatelessWidget {
                 ),
               ),
             ),
-          )),
+          ),
           const SizedBox(width: 4),
           Expanded(
             child: Text(title,

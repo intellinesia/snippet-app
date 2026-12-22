@@ -135,7 +135,6 @@ import 'lead/lead_state.dart'
         WatchEnvelope,
         AssignmentEnvelope;
 import '../app_activity.dart';
-import '../chat/hit_pad.dart';
 
 part 'session_socket.dart';
 part 'session_appbar.dart';
@@ -1562,8 +1561,7 @@ class _SessionScreenState extends State<SessionScreen>
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      HitPadScope(
-          child: ListView.builder(
+      ListView.builder(
         controller: _scroll,
         reverse: true,
         scrollCacheExtent: ScrollCacheExtent.pixels(400),
@@ -1571,7 +1569,7 @@ class _SessionScreenState extends State<SessionScreen>
         itemCount: itemCount,
         findChildIndexCallback: findChildIndexCallback,
         itemBuilder: itemBuilder,
-      ));
+      );
 
   bool _onScroll(ScrollNotification n) {
     // Repaint only on the pinned/unpinned edge — it toggles the floating
