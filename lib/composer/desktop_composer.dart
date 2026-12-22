@@ -377,7 +377,6 @@ class DeskComposerCard extends StatelessWidget {
     required this.action,
     this.attach,
     this.mic,
-    this.attachments,
     this.notes = const [],
     this.highlight = false,
   });
@@ -386,7 +385,6 @@ class DeskComposerCard extends StatelessWidget {
   final Widget action;
   final Widget? attach;
   final Widget? mic;
-  final Widget? attachments;
 
   /// Things to know before sending: a full context, a cold cache, who gets it.
   final List<Widget> notes;
@@ -420,7 +418,6 @@ class DeskComposerCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (attachments != null) ...[attachments!, const SizedBox(height: 8)],
         if (notes.isNotEmpty) ...[
           Wrap(
             alignment: WrapAlignment.end,
@@ -715,9 +712,13 @@ class DeskVoiceCard extends StatelessWidget {
     required this.onSend,
     this.onMore,
     this.onSeek,
+    this.atLimit = false,
+    this.uploading = false,
   });
 
   final bool recording;
+  final bool atLimit;
+  final bool uploading;
   final bool sending;
   final bool playing;
   final String label;
@@ -756,11 +757,11 @@ class DeskVoiceCard extends StatelessWidget {
         DeskButton(
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          fill: fill,
+          fill: tap == null ? AppColors.surface3 : fill,
           hoverFill: primary ? AppColors.accent.withValues(alpha: .88) : null,
           onTap: sending ? null : tap,
           child: Text(text, style: sans(13, weight: W.label,
-              color: primary ? AppColors.accentFg : AppColors.fg2)),
+              color: tap == null ? AppColors.fg3 : primary ? AppColors.accentFg : AppColors.fg2)),
         );
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -785,12 +786,12 @@ class DeskVoiceCard extends StatelessWidget {
           const SizedBox(height: 8),
           Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
             if (!recording && onMore != null)
-              action('Add more', onMore, fill: Desk.secondaryFill),
+              action('Add more', atLimit ? null : onMore, fill: Desk.secondaryFill),
             action('Cancel', onDiscard),
             if (recording)
               action('Stop', onStop, fill: Desk.secondaryFill)
             else
-              action(sending ? 'Sending…' : 'Send', onSend,
+              action(sending ? 'Sending…' : 'Send', atLimit || uploading ? null : onSend,
                   fill: AppColors.accent, primary: true),
           ]),
         ],

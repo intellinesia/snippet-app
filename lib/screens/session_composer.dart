@@ -43,9 +43,35 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   }
 
   Future<void> _sendMessageOnce({bool steer = false}) async {
+    if (_sendingAudio || _voice.isConfirming) return;
+
+    // Attachment guards come before touching the recorder: a rejected send
+    // must never stop, attach or discard the user's open voice take.
+    if (_anyUploading) {
+      _toast('Please wait for attachments to upload');
+      return;
+    }
+    _Attachment? blocked;
+    for (final a in _attachments) {
+      if (a.failed) {
+        blocked = a;
+        break;
+      }
+    }
+    if (blocked != null) {
+      _toast(blocked.missing
+          ? 'Remove missing files before sending.'
+          : 'Retry or remove failed uploads before sending.');
+      focusFailedAttachment(blocked);
+      return;
+    }
+    if (_fileAttachmentCount > maxMessageAttachments) {
+      _toast('Keep up to $maxMessageAttachments attachments before sending.');
+      return;
+    }
+
     // Audio can be sent directly from the composer: stop the live take, upload
     // it through the normal attachment path, then continue with the same send.
-    if (_sendingAudio || _voice.isConfirming) return;
     if (_voice.isActive) {
       _sendingAudio = true;
       Diag.crumb('send audio tapped');
@@ -57,19 +83,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         _sendingAudio = false;
         if (mounted) _setState(() {});
       }
-    }
-    // An upload still in flight would be silently DROPPED (only remotePath'd
-    // attachments ship, then the list is cleared). The send button disables via
-    // canSend, but keyboard submit bypassed it — guard here, the single choke point.
-    if (_anyUploading) return;
-    if (_attachments.any((a) => a.retry != null)) {
-      _toast('Retry or remove failed uploads before sending.');
-      return;
-    }
-    if (_attachments.where((a) => a.pastedText == null).length >
-        maxMessageAttachments) {
-      _toast('Keep up to $maxMessageAttachments attachments before sending.');
-      return;
     }
     final t = _input.text.trim();
     final ready = _attachments.where((a) => a.ready).toList();
@@ -536,12 +549,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (mounted) toast(context, m);
   }
 
-  bool get _canSend =>
-      (_voice.isActive ||
-          _input.text.trim().isNotEmpty ||
-          _attachments.any((a) => a.ready)) &&
-      !_anyUploading &&
-      !_sendingAudio;
+  /// Enter may attempt a send whenever the composer holds something, even
+  /// while Send itself is disabled for an upload: the attempt explains why.
+  bool get _canAttemptSend =>
+      _voice.isActive ||
+      _input.text.trim().isNotEmpty ||
+      _attachments.isNotEmpty;
+
+  bool get _canSend => _canAttemptSend && !_anyUploading && !_sendingAudio;
 
   bool get _dropsOn =>
       widget.acceptDrops || (mounted && TickerMode.valuesOf(context).enabled);
@@ -655,7 +670,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         const SingleActivator(LogicalKeyboardKey.enter): () {
           if (_mentionMatches.isNotEmpty) {
             _applyMention(_mentionMatches[_mentionIndex]);
-          } else if (!kMobile && _canSend) {
+          } else if (!kMobile && _canAttemptSend) {
             _sendMessage();
           }
         },
@@ -677,10 +692,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           SingleActivator(LogicalKeyboardKey.keyV,
               meta: kMacOS, control: !kMacOS): _pasteFromShortcut,
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-          if (_canSend) _sendMessage();
+          if (_canAttemptSend) _sendMessage();
         },
         const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-          if (_canSend) _sendMessage();
+          if (_canAttemptSend) _sendMessage();
         },
       };
 
@@ -1023,6 +1038,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             ],
       running: running,
       sending: _sendingAudio,
+      fileCount: _fileAttachmentCount,
+      uploading: _anyUploading,
       hasDraft: () => _hasDraft,
       canSend: () => _canSend,
       onSend: () => _sendMessage(),
@@ -1260,6 +1277,12 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       isAudio: a.isAudio,
       uploading: a.uploading,
       onRetry: a.retry,
+      missing: a.missing,
+      voiceNote: a.voiceNote,
+      remotePath: a.remotePath,
+      client: widget.client,
+      bytes: a.bytes,
+      attachmentId: a,
       localPath: a.localPath,
       body: body,
       pastedText: pasted,

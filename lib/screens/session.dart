@@ -543,6 +543,25 @@ class _SessionScreenState extends State<SessionScreen>
     });
   }
 
+  @visibleForTesting
+  Future<void> debugIngestFiles(List<File> files, {bool voiceNote = false}) =>
+      _ingest([
+        for (final f in files)
+          (
+            name: f.uri.pathSegments.isEmpty
+                ? f.path.split(Platform.pathSeparator).last
+                : f.uri.pathSegments.last,
+            localPath: f.path,
+            readBytes: f.readAsBytes,
+          )
+      ], voiceNote: voiceNote);
+
+  @visibleForTesting
+  void debugSeedVoiceTake(Uint8List bytes) => _voice.debugSeedTake(bytes);
+
+  @visibleForTesting
+  int get debugFileAttachmentCount => _fileAttachmentCount;
+
   late final VoiceNoteController _voice = VoiceNoteController(
     client: widget.client,
     onToast: (msg, {bool danger = false}) => _toast(msg),
@@ -723,13 +742,13 @@ class _SessionScreenState extends State<SessionScreen>
       Drafts.keyFor(widget.client.baseUrl, widget.sessionId);
   bool _switchingSession = false;
 
-  /// What this composer would lose on leaving: its text and whatever is
-  /// ready to send (uploads still in flight follow on their own).
+  /// What this composer would lose on leaving: its text, ready uploads and
+  /// path-backed failed uploads (uploads still in flight follow on their own).
   Draft _currentDraft() => Draft(
         text: _input.text,
         attachments: [
           for (final a in _attachments)
-            if (a.ready) a.toDraft()
+            if (a.savedInDraft) a.toDraft()
         ],
       );
 
@@ -739,11 +758,13 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   /// Attachments change in many places; after each rebuild, save when the set
-  /// that is ready to send differs from what was last saved.
+  /// that belongs in the draft differs from what was last saved.
   String _savedAttachmentIds = '';
   void _syncDraftAttachments() {
-    final ids =
-        _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');
+    final ids = _attachments
+        .where((a) => a.savedInDraft)
+        .map((a) => a.toDraft().id)
+        .join('|');
     if (ids == _savedAttachmentIds) return;
     _savedAttachmentIds = ids;
     WidgetsBinding.instance.addPostFrameCallback((_) => _saveDraft());
@@ -762,10 +783,16 @@ class _SessionScreenState extends State<SessionScreen>
       _lastInput = draft.text;
     }
     if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      _attachments.addAll(draft.attachments.map(_Attachment.fromDraft));
+      for (final d in draft.attachments) {
+        final a = _Attachment.fromDraft(d);
+        if (a.failed && !a.missing) _armAttachmentRetry(a);
+        _attachments.add(a);
+      }
     }
-    _savedAttachmentIds =
-        _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');
+    _savedAttachmentIds = _attachments
+        .where((a) => a.savedInDraft)
+        .map((a) => a.toDraft().id)
+        .join('|');
   }
 
   void _interceptBigPaste() {

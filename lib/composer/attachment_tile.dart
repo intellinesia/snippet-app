@@ -1,4 +1,14 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
+import '../api.dart' show DaemonClient;
+import '../desk/desk_faces.dart';
+import '../desk/desk_press.dart';
+import '../desk/desk_tip.dart';
+import '../desk/reader/reader_header.dart' show ReaderBox;
+import '../desk_tokens.dart';
+import 'desktop_attachment_content.dart';
 
 import 'package:flutter/material.dart';
 
@@ -7,7 +17,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
-import 'attachment_hover_preview.dart';
+part 'desktop_attachment_strip.dart';
 
 class ComposerAttachmentBar extends StatelessWidget {
   const ComposerAttachmentBar({super.key, required this.tiles});
@@ -17,6 +27,7 @@ class ComposerAttachmentBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (tiles.isEmpty) return const SizedBox.shrink();
+    if (!kMobile) return _AttachmentStrip(tiles: tiles);
     final content = _tiles();
     if (tiles.length == 1) return content;
     return ConstrainedBox(
@@ -27,17 +38,6 @@ class ComposerAttachmentBar extends StatelessWidget {
   }
 
   Widget _tiles() {
-    if (!kMobile) {
-      return LayoutBuilder(builder: (_, box) {
-        final wide = box.maxWidth >= 500;
-        final cols = wide ? 2 : 1;
-        const gap = 8.0;
-        final w = (box.maxWidth - gap * (cols - 1)) / cols;
-        return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (final t in tiles) SizedBox(width: w, child: t),
-        ]);
-      });
-    }
     return Padding(
       padding: EdgeInsets.only(bottom: S.s8),
       child: Column(
@@ -69,8 +69,20 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.pastedText,
     this.imageProvider,
     this.onRetry,
+    this.missing = false,
+    this.voiceNote = false,
+    this.remotePath,
+    this.client,
+    this.bytes,
+    this.attachmentId,
   });
 
+  final bool missing;
+  final bool voiceNote;
+  final String? remotePath;
+  final DaemonClient? client;
+  final Uint8List? bytes;
+  final Object? attachmentId;
   final String name;
   final bool isImage;
   final bool isAudio;
@@ -82,7 +94,7 @@ class ComposerAttachmentTile extends StatelessWidget {
   final String? localPath;
   final Widget? body;
 
-  /// Data for the desktop hover card.
+  /// Preview data from the composer.
   final int? sizeBytes;
   final String? pastedText;
   final ImageProvider? imageProvider;
@@ -150,17 +162,12 @@ class ComposerAttachmentTile extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) => isAudio && body == null
-      ? _voiceRow()
-      : AttachmentHoverPreview(
-          name: name,
-          isImage: isImage,
-          localPath: localPath,
-          sizeBytes: sizeBytes,
-          pastedText: pastedText,
-          imageProvider: imageProvider,
-          child: _tile(context),
-        );
+  Widget build(BuildContext context) {
+    if (!kMobile) return _DesktopTile(tile: this);
+    return isAudio && body == null && !_failed && !missing
+        ? _voiceRow()
+        : _phoneTile(context);
+  }
 
   static String _bytes(int b) => b < 1024
       ? '$b B'
@@ -169,13 +176,15 @@ class ComposerAttachmentTile extends StatelessWidget {
           : '${(b / 1048576).toStringAsFixed(1)} MB';
 
   Widget _phoneTile(BuildContext context) {
-    final meta = _failed
-        ? 'Upload failed'
-        : pastedText != null
-            ? '${pastedText!.length} chars'
-            : (_effectiveSizeBytes != null
-                ? _bytes(_effectiveSizeBytes!)
-                : (isImage ? 'Image' : 'File'));
+    final meta = missing
+        ? 'File not found'
+        : _failed
+            ? 'Upload failed'
+            : pastedText != null
+                ? '${pastedText!.length} chars'
+                : (_effectiveSizeBytes != null
+                    ? _bytes(_effectiveSizeBytes!)
+                    : (isImage ? 'Image' : 'File'));
     final icon = pastedText != null
         ? 'file-text'
         : isImage
@@ -257,9 +266,6 @@ class ComposerAttachmentTile extends StatelessWidget {
     );
   }
 
-  Widget _tile(BuildContext context) =>
-      kMobile ? _phoneTile(context) : _deskTile();
-
   int? get _effectiveSizeBytes {
     if (sizeBytes != null) return sizeBytes;
     if (pastedText != null) return pastedText!.length;
@@ -271,108 +277,6 @@ class ComposerAttachmentTile extends StatelessWidget {
     } catch (_) {
       return null;
     }
-  }
-
-  Widget _deskIcon() {
-    final kind = isAudio
-        ? MediaKind.audio
-        : (isImage ? MediaKind.image : mediaKindOf(name));
-    final icon = isAudio
-        ? 'mic'
-        : pastedText != null
-            ? 'file-text'
-            : switch (kind) {
-                MediaKind.image => 'image',
-                MediaKind.pdf => 'pdf',
-                _ => 'file',
-              };
-    return AppIcon(icon, size: 15, color: AppColors.fg2);
-  }
-
-  Widget _deskTile() {
-    final bytes = _effectiveSizeBytes;
-    final state = uploading
-        ? 'Uploading'
-        : _failed
-            ? 'Upload failed'
-            : pastedText != null
-                ? '${pastedText!.length} chars'
-                : bytes != null
-                    ? _bytes(bytes)
-                    : isImage
-                        ? 'Image'
-                        : 'File';
-    final row = Container(
-      height: 44,
-      padding: const EdgeInsets.only(left: 10, right: 0),
-      decoration: BoxDecoration(
-        color: AppColors.surface3,
-        borderRadius: BorderRadius.circular(R.of(8)),
-      ),
-      child: Row(children: [
-        _deskIcon(),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(isAudio ? 'Voice note' : name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12,
-                      weight: FontWeight.w500,
-                      height: 16 / 12,
-                      color: AppColors.fg1)),
-              Text(state,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(11,
-                      height: 14 / 11,
-                      color: _failed ? AppColors.danger : AppColors.fg2)),
-              if (uploading)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2, right: 8),
-                  child: LinearProgressIndicator(
-                    minHeight: 3,
-                    color: AppColors.fg2,
-                    backgroundColor: AppColors.surface1,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (_failed) _retryBtn(),
-        Semantics(
-          button: true,
-          label: 'Remove $name',
-          child: TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onRemove,
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child:
-                  Center(child: AppIcon('x', size: 12, color: AppColors.fg2)),
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
-      ]),
-    );
-    if (onOpen == null || uploading) return row;
-    return Semantics(
-      button: true,
-      label: 'Preview $name',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: row,
-        ),
-      ),
-    );
   }
 }
 

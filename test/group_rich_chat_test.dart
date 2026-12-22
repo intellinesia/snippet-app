@@ -575,6 +575,75 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    testWidgets('a group send shows before the server answers on $platform',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = platform == TargetPlatform.linux
+          ? const Size(900, 700)
+          : const Size(420, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final group = GroupSummary.fromJson({
+        'id': 'g1',
+        'title': 'Launch',
+        'members': [
+          {'kind': 'agent', 'id': 'argon'},
+          {'kind': 'human', 'id': 'local'},
+        ],
+      });
+      final reply = Completer<void>();
+      final client = _RichFakeClient([])..beforeGroupPost = () => reply.future;
+      Future<void> settle() async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+      }
+
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      await settle();
+      final editor = find.byType(EditableText);
+      Future<void> send(String text) async {
+        await tester.enterText(editor, text);
+        await tester.pump();
+        await tester.tap(find.byType(platform == TargetPlatform.linux
+            ? DeskSendButton
+            : ComposerSendButton));
+        await settle();
+      }
+
+      final sent = find.textContaining('Ship it now', findRichText: true);
+      await send('Ship it now');
+      expect(client.thread, isEmpty);
+      expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+      expect(sent, findsOneWidget);
+
+      reply.complete();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(sent, findsOneWidget);
+      }
+      await settle();
+      expect(client.thread, hasLength(1));
+      expect(sent, findsOneWidget);
+
+      // A refused send takes its bubble back and returns the words.
+      client.beforeGroupPost = () async => throw StateError('refused');
+      await send('Never arrives');
+      expect(
+          tester.widget<EditableText>(editor).controller.text, 'Never arrives');
+      expect(find.text('Never arrives', findRichText: true), findsOneWidget);
+      await tester.enterText(editor, '');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   group('Group composer attachments', () {
     testWidgets('picked file shows tile in group composer and posts attachment',
         (tester) async {
@@ -639,7 +708,11 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    for (final scenario in ['untouched', 'new attachment', 'edited then cleared']) {
+    for (final scenario in [
+      'untouched',
+      'new attachment',
+      'edited then cleared'
+    ]) {
       testWidgets(
         'failed group send handles a composer that is $scenario',
         (tester) async {
@@ -726,8 +799,11 @@ void main() {
               _ => '',
             },
           );
-          expect(find.byType(ComposerAttachmentTile),
-              scenario == 'edited then cleared' ? findsNothing : findsNWidgets(2));
+          expect(
+              find.byType(ComposerAttachmentTile),
+              scenario == 'edited then cleared'
+                  ? findsNothing
+                  : findsNWidgets(2));
           if (scenario != 'edited then cleared') {
             final oldDraft = scenario == 'untouched';
             final prefix = oldDraft ? 'first' : 'next';

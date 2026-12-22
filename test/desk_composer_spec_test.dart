@@ -81,7 +81,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop attachments are dense surface rows inside the card',
+  testWidgets('desktop previews sit above the composer with metadata and a gap',
       (tester) async {
     tester.view.physicalSize = const Size(1100, 700);
     tester.view.devicePixelRatio = 1;
@@ -102,9 +102,11 @@ void main() {
       ),
     ]);
     expect(find.text('notes.txt'), findsOneWidget);
-    expect(find.text('2 KB'), findsOneWidget);
-    expect(
-        tester.getSize(find.byType(ComposerAttachmentTile).first).height, 44);
+    expect(find.text('TXT, 2 KB'), findsOneWidget);
+    final preview = tester.getRect(find.byType(ComposerAttachmentTile));
+    expect(preview.size, const Size(172, 155));
+    expect(tester.getTopLeft(find.byType(DeskComposerCard)).dy,
+        preview.bottom + 12);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -137,8 +139,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('offline desktop composer state reads as words',
-      (tester) async {
+  testWidgets('offline desktop composer state reads as words', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(
