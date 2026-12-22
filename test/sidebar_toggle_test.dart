@@ -81,9 +81,9 @@ void main() {
     await _pump(tester);
 
     Rect box(String key) => tester.getRect(find.byKey(ValueKey(key)));
-    expect(box('desk-search'), const Rect.fromLTWH(88, 8, 346, 36));
-    expect(box('desk-new'), const Rect.fromLTWH(438, 8, 36, 36));
-    expect(box('desk-filter-all').top, 54);
+    expect(box('desk-search'), const Rect.fromLTWH(88, 12, 346, 36));
+    expect(box('desk-new'), const Rect.fromLTWH(438, 12, 36, 36));
+    expect(box('desk-filter-all').top, 58);
     final before = tester.state(find.byType(ShellSplitView));
     for (final tool in [
       'tasks', 'prs', 'artifacts', 'wakes', 'terminal', 'settings', //

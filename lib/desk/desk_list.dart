@@ -8,6 +8,7 @@ import '../components.dart' show ListSkeleton;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../widgets.dart' show AppIcon, Btn;
 import 'desk_faces.dart';
+import 'desk_layout.dart' show kDeskTopInset;
 import 'desk_list_model.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
@@ -46,6 +47,7 @@ class DeskList extends StatefulWidget {
     required this.onOpen,
     required this.onOpenNew,
     required this.onReply,
+    this.onPin,
     required this.onMenu,
     required this.onDecide,
     required this.onRetry,
@@ -73,6 +75,7 @@ class DeskList extends StatefulWidget {
   final ValueChanged<DeskItem> onOpen;
   final ValueChanged<DeskItem> onOpenNew;
   final ValueChanged<DeskItem> onReply;
+  final ValueChanged<DeskItem>? onPin;
   final void Function(DeskItem item, Offset point) onMenu;
   final Future<bool> Function(DeskItem item, bool approve) onDecide;
   final VoidCallback onRetry;
@@ -184,7 +187,7 @@ class _DeskListState extends State<DeskList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+            padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
             child: Row(children: [
               Expanded(child: DeskSearch(onTap: widget.onSearch)),
               const SizedBox(width: 4),
@@ -371,6 +374,7 @@ class _DeskListState extends State<DeskList> {
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
       onReply: () => widget.onReply(item),
+      onPin: widget.onPin == null ? null : () => widget.onPin!(item),
       onMenu: (p) => widget.onMenu(item, p),
     );
   }

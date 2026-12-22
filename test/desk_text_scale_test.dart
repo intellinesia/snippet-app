@@ -31,13 +31,16 @@ SessionInfo _session({String status = 'idle', Map<String, dynamic>? ask}) =>
       if (ask != null) 'attention': ask,
     });
 
-DeskItem _item(SessionInfo? s, {bool group = false, DeskAsk? ask}) => DeskItem(
+DeskItem _item(SessionInfo? s,
+        {bool group = false, DeskAsk? ask, int? pinnedAt}) =>
+    DeskItem(
       key: group ? 'group:g' : 'session:s',
       title: _long,
       preview: 'Acra: On it, Opus is live now and working',
       faces: group ? const ['a', 'b', 'c'] : const ['a'],
       at: DateTime.now().millisecondsSinceEpoch ~/ 1000 - 7200,
       ask: ask,
+      pinnedAt: pinnedAt,
       unread: false,
       agents: const {'a'},
       session: s,
@@ -114,8 +117,11 @@ void main() {
     'section label': const DeskSectionLabel('Working now'),
     'idle session row': _row(_item(_session())),
     'working session row': _row(_item(_session(status: 'running'))),
+    'pinned session row': _row(_item(_session(), pinnedAt: 1)),
     'group row': _row(_item(null, group: true)),
     'needs-you card': _card(_item(_session(), ask: approval)),
+    'pinned needs-you card':
+        _card(_item(_session(), ask: approval, pinnedAt: 1)),
   };
   for (final width in const [kDeskListMinWidth - 26, kDeskListWidth - 26]) {
     for (final MapEntry(key: name, value: piece) in pieces.entries) {

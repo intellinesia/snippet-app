@@ -5,6 +5,7 @@ import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
+import 'desk_layout.dart' show kDeskTopInset;
 import 'desk_press.dart';
 import 'desk_strip_name.dart';
 import 'desk_tip.dart';
@@ -77,7 +78,7 @@ class DeskRail extends StatelessWidget {
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 5),
+            padding: EdgeInsets.fromLTRB(4, kMacOS ? kDeskTopInset : 6, 4, 5),
             children: [
               if (onShowList != null)
                 Padding(

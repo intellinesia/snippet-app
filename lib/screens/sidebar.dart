@@ -546,6 +546,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         _openItem(i.key);
         DeskSeam.instance.requestComposerFocus(i.key);
       },
+      onPin: _toggleDeskPin,
       onMenu: _deskItemMenu,
       onDecide: _decideAsk,
       onRetry: () {
@@ -593,6 +594,17 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             sessions: sessions, onSession: open, onFallback: fallback));
   }
 
+  void _toggleDeskPin(DeskItem item) {
+    final (kind, id) = switch (item) {
+      DeskItem(:final session?) => (Pins.session, session.id),
+      DeskItem(:final group?) => (Pins.group, group.id),
+      DeskItem(:final agent?) => (Pins.agent, agent.id),
+      _ => (null, null),
+    };
+    if (kind == null || id == null) return;
+    unawaited(Pins.instance.toggle(kind, id, host: _pinHost));
+  }
+
   void _deskItemMenu(DeskItem item, Offset point) {
     final panel = _agentsPanelKey.currentState;
     if (item.session case final s?) {
@@ -601,7 +613,21 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       panel?.groupMenu(g, point);
     } else if (item.agent case final a? when !a.isLead) {
       panel?.agentMenu(a, point);
+    } else if (item.agent != null) {
+      unawaited(_leadMenu(item, point));
     }
+  }
+
+  /// Lead can be pinned like any chat, but not edited or deleted.
+  Future<void> _leadMenu(DeskItem item, Offset point) async {
+    final pinned = item.pinnedAt != null;
+    final picked = await showAppMenu<String>(context, point: point, items: [
+      appMenuItem(
+          value: 'pin',
+          icon: pinned ? 'pin-off' : 'pin',
+          label: pinned ? 'Unpin' : 'Pin'),
+    ]);
+    if (picked != null && mounted) _toggleDeskPin(item);
   }
 
   Future<bool> _decideAsk(DeskItem item, bool approve) async {

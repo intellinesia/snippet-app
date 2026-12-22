@@ -40,6 +40,7 @@ String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       if (i.working) 'Working',
       if (i.settled) 'Settled',
       if (i.unread) 'Unread',
+      if (i.pinnedAt != null) 'Pinned',
       if (draft) 'Draft',
       if (i.ask == null)
         i.working
@@ -172,7 +173,8 @@ Widget _face(DeskItem item) => SizedBox(
       ),
     );
 
-/// A session, chat or group: two lines, with Reply and Open under the pointer.
+/// A session, chat or group: two lines, with Reply, Open and Pin under the
+/// pointer.
 class DeskListRow extends StatefulWidget {
   const DeskListRow({
     super.key,
@@ -180,6 +182,7 @@ class DeskListRow extends StatefulWidget {
     required this.onOpen,
     this.onOpenNew,
     this.onReply,
+    this.onPin,
     this.onMenu,
     this.face,
     this.second,
@@ -198,6 +201,9 @@ class DeskListRow extends StatefulWidget {
   final VoidCallback onOpen;
   final VoidCallback? onOpenNew;
   final VoidCallback? onReply;
+
+  /// Pins the row, or unpins it.
+  final VoidCallback? onPin;
   final void Function(Offset point)? onMenu;
 
   /// In place of the item's face, in the same 24 box.
@@ -212,7 +218,7 @@ class DeskListRow extends StatefulWidget {
   /// Bright, bold title; decided from the item when null.
   final bool? strong;
 
-  /// In place of Reply and Open under the pointer.
+  /// In place of Reply, Open and Pin under the pointer.
   final List<DeskRowButton>? buttons;
   final bool selected;
 
@@ -247,6 +253,10 @@ class _DeskListRowState extends State<DeskListRow> {
             DeskRowButton('desk-reply', 'Reply', reply),
           if (widget.onOpenNew case final open?)
             DeskRowButton('open-out', 'Open in new tab', open),
+          if (widget.onPin case final pin?)
+            item.pinnedAt == null
+                ? DeskRowButton('pin', 'Pin', pin)
+                : DeskRowButton('pin-off', 'Unpin', pin),
         ];
     final lit =
         (_hover || _focus) && !picking && !renaming && buttons.isNotEmpty;
@@ -387,6 +397,7 @@ class _DeskListRowState extends State<DeskListRow> {
             Text('−${compactCount(diff.removed)}',
                 style: deskRowSecond(Desk.linesRemoved)),
         ]),
+      if (!lit && item.pinnedAt != null) AppIcon('pin', size: 12, color: color),
       if (!lit && age.isNotEmpty) Text(age, style: style),
     ];
     return DeskSecondLine(said: said, facts: facts);
@@ -545,6 +556,13 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
           const SizedBox(width: 6),
           Expanded(child: Text(ask.reason, style: label)),
           const SizedBox(width: 8),
+          if (item.pinnedAt != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: AppIcon('pin', size: 12, color: Desk.needsLabel),
+            ),
+            const SizedBox(width: 7),
+          ],
           Text(deskItemAge(item), style: label),
         ]),
       ],
