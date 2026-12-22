@@ -31,11 +31,22 @@ import 'task_sections.dart';
 /// A task another screen asked the Tasks page to show.
 typedef DeskTaskRequest = ({String url, String id, bool full});
 
+/// The agents whose tasks another screen asked the Tasks page to list; none
+/// lists them all.
+final ValueNotifier<({String url, Set<String> agentIds})?> deskTaskAgents =
+    ValueNotifier(null);
+
 final ValueNotifier<DeskTaskRequest?> deskTaskRequest = ValueNotifier(null);
 
 /// Shows a task on the Tasks page: in full view, or beside its list.
 void showDeskTask(DaemonClient client, String id, {bool full = true}) {
   deskTaskRequest.value = (url: client.baseUrl, id: id, full: full);
+  openTasksInTab?.call();
+}
+
+/// Lists the tasks [agentIds] are on.
+void showDeskTasksOf(DaemonClient client, Set<String> agentIds) {
+  deskTaskAgents.value = (url: client.baseUrl, agentIds: agentIds);
   openTasksInTab?.call();
 }
 
@@ -70,6 +81,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   DeskTaskFilter _tab = DeskTaskFilter.all;
   TaskFilter _filter = const TaskFilter();
   TaskSort _sort = TaskSort.updated;
+
+  /// Only tasks these agents are on; empty lists every task.
+  Set<String> _people = const {};
+  Set<String> _peopleTasks = const {};
   String? _selected;
   final _checked = <String>{};
   final _unfolded = <DeskTaskSection>{};
@@ -85,6 +100,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     super.initState();
     deskTaskRequest.addListener(_takeRequest);
     _takeRequest(first: true);
+    deskTaskAgents.addListener(_takeAgents);
+    _takeAgents();
     if (!_feed.loading) _settle();
     unawaited(_loadContext());
     _publish();
@@ -99,6 +116,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   @override
   void dispose() {
     deskTaskRequest.removeListener(_takeRequest);
+    deskTaskAgents.removeListener(_takeAgents);
     final tool = _tool;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final seam = DeskSeam.instance;
@@ -164,6 +182,39 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     first ? take() : _set(take);
   }
 
+  void _takeAgents() {
+    final ask = deskTaskAgents.value;
+    if (ask == null || ask.url != widget.client.baseUrl) return;
+    deskTaskAgents.value = null;
+    unawaited(_limitTo(ask.agentIds));
+  }
+
+  Future<void> _limitTo(Set<String> agentIds) async {
+    try {
+      final lists = await Future.wait([
+        for (final a in agentIds) widget.client.tasks(agentId: a, limit: 500),
+      ]);
+      _set(() {
+        _people = agentIds;
+        _peopleTasks = {
+          for (final l in lists)
+            for (final t in l) t.id
+        };
+        _tab = DeskTaskFilter.all;
+        _filter = const TaskFilter();
+        _query = '';
+        _creating = _full = false;
+        _selected = null;
+        _settle();
+      });
+    } catch (_) {
+      if (mounted) {
+        toast(context, "Couldn't load the group's tasks. Try again.",
+            danger: true);
+      }
+    }
+  }
+
   Future<void> _loadContext() async {
     if (_loadingContext) return;
     _loadingContext = true;
@@ -190,7 +241,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         for (final t in _feed.tasks)
           if (_tab.matches(t.status) &&
               taskMatches(t, _query) &&
-              _filter.matches(t, _workspace))
+              _filter.matches(t, _workspace) &&
+              (_people.isEmpty || _peopleTasks.contains(t.id)))
             t
       ], _sort);
 
@@ -347,9 +399,14 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         minWidth: 220,
         maxWidth: 280,
         items: [
-          if (!_filter.isEmpty)
+          if (_filtered)
             appMenuItem<Object>(
                 value: const TaskFilter(), label: 'Clear filters'),
+          if (_people.isNotEmpty)
+            appMenuItem<Object>(
+                value: const <String>{},
+                label: _people.map(_agent).join(', '),
+                selected: true),
           appMenuHeading<Object>('Sort by'),
           for (final s in TaskSort.values)
             appMenuItem<Object>(value: s, label: s.label, selected: s == _sort),
@@ -382,9 +439,16 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       case final TaskSort sort:
         _set(() => _sort = sort);
       case final TaskFilter filter:
-        _set(() => _filter = filter);
+        _set(() {
+          _filter = filter;
+          if (filter.isEmpty) _people = const {};
+        });
+      case Set<String>():
+        _set(() => _people = const {});
     }
   }
+
+  bool get _filtered => !_filter.isEmpty || _people.isNotEmpty;
 
   // Keys -----------------------------------------------------------------
 
@@ -520,14 +584,14 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         child: DeskPress(
           key: _filterKey,
           label: 'Filter and sort',
-          selected: !_filter.isEmpty,
+          selected: _filtered,
           onTap: () => _filterMenu(_filterKey.currentContext!),
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-                color: !_filter.isEmpty
+                color: _filtered
                     ? Desk.selectedFill
                     : state.hover
                         ? Desk.hoverFill
@@ -537,7 +601,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             child: Center(
               child: AppIcon('filter',
                   size: 16,
-                  color: _filter.isEmpty ? Desk.railText : Desk.onSelected),
+                  color: _filtered ? Desk.onSelected : Desk.railText),
             ),
           ),
         ),

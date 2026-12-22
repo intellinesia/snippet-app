@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../desk/tasks/desk_tasks_page.dart' show showDeskTasksOf;
 import '../../models.dart';
 import '../../motion.dart';
 import '../../motion_routes.dart';
@@ -22,12 +23,12 @@ import 'package:flutter/services.dart';
 import '../../tap_detector.dart';
 
 /// Tasks, optionally limited to the tasks [agentIds] are on: a pushed page on
-/// a phone; on desktop the shell's top-level Tasks tab, which lists every task.
+/// a phone; on desktop the shell's top-level Tasks tab.
 Future<void> openTasksPage(BuildContext context, DaemonClient client,
     {Set<String>? agentIds}) {
   final tab = openTasksInTab;
   if (!kMobile && tab != null) {
-    tab();
+    agentIds == null ? tab() : showDeskTasksOf(client, agentIds);
     return Future.value();
   }
   final panel = GlobalKey<TasksPanelState>();
