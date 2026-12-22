@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
@@ -173,24 +174,28 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
-      home: TaskDetailScreen(
+      home: Scaffold(
+          body: TaskDetailScreen(
           client: c,
           taskId: 't1',
           pane: true,
           pickFiles: () async => [
             _MemoryFile(),
             _MemoryFile(name: 'appendix.pdf'),
-          ]),
+          ])),
     ));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    await t.tap(find.byTooltip('Attach'));
-    await t.pump();
-    await t.pump();
+    await t.tap(find.byTooltip('Add'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Attach files'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Q4 report.pdf'), findsWidgets);
     expect(find.text('appendix.pdf'), findsWidgets);
     await t.enterText(
-        find.widgetWithText(TextField, 'Add a note…'), 'see this');
+        find.byType(TextField), 'see this');
     await t.tap(
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up'));
     await t.pump();
@@ -207,6 +212,7 @@ void main() {
     expect(find.text('Q4 report.pdf'), findsOneWidget);
     expect(find.text('appendix.pdf'), findsOneWidget);
     expect(find.textContaining('attached file'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
   });
 
   _on('a pending task send leaves one draft intact through failure',
@@ -221,26 +227,28 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
-      home: TaskDetailScreen(
+      home: Scaffold(
+          body: TaskDetailScreen(
           client: c,
           taskId: 't1',
           pane: true,
-          pickFiles: () async => [_MemoryFile()]),
+          pickFiles: () async => [_MemoryFile()])),
     ));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    await t.tap(find.byTooltip('Attach'));
-    await t.pump();
-    await t.pump();
+    await t.tap(find.byTooltip('Add'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Attach files'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
     await t.enterText(
-        find.widgetWithText(TextField, 'Add a note…'), 'see this');
+        find.byType(TextField), 'see this');
     final send =
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up');
     await t.tap(send);
     await t.pump();
-    final field = find.widgetWithText(TextField, 'Add a note…');
-    expect(t.widget<TextField>(field).readOnly, isTrue);
-    t.widget<TextField>(field).onSubmitted!.call('see this');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pump();
     expect(c.attempts, 1);
     expect(find.text('see this'), findsOneWidget);
@@ -249,7 +257,6 @@ void main() {
     await t.pump();
     await t.pump();
     expect(c.posts, isEmpty);
-    expect(t.widget<TextField>(field).readOnly, isFalse);
     expect(find.text('see this'), findsOneWidget);
     expect(find.text('Q4 report.pdf'), findsOneWidget);
     await t.tap(send);

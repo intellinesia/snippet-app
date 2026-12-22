@@ -84,11 +84,13 @@ class DeskRaised extends StatelessWidget {
       required this.fill,
       this.edge,
       this.shadow = const [],
-      this.focus});
+      this.focus,
+      this.radius = _radius});
   final Color fill;
   final Color? edge;
   final List<BoxShadow> shadow;
   final bool? focus;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
@@ -96,14 +98,14 @@ class DeskRaised extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
             color: edge ?? fill,
-            borderRadius: BorderRadius.circular(_radius),
+            borderRadius: BorderRadius.circular(radius),
             boxShadow: shadow),
-        foregroundDecoration: deskFocusRing(focus ?? false, _radius),
+        foregroundDecoration: deskFocusRing(focus ?? false, radius),
         padding: const EdgeInsets.only(top: 1),
         child: AnimatedContainer(
           duration: deskFade(context),
           decoration: BoxDecoration(
-              color: fill, borderRadius: BorderRadius.circular(_radius)),
+              color: fill, borderRadius: BorderRadius.circular(radius)),
           child: const SizedBox.expand(),
         ),
       );

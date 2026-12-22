@@ -228,40 +228,46 @@ class SessionReportView extends StatelessWidget {
   }
 }
 
-/// Three equal columns between two lines. Large text stacks them.
+/// Three equal columns between two lines, four when there are more facts, on
+/// as many rows as they need. Large text and narrow readers stack them.
 class ReaderFacts extends StatelessWidget {
-  const ReaderFacts(this.facts, {super.key});
+  const ReaderFacts(this.facts,
+      {super.key, this.padding = const EdgeInsets.only(top: 12, bottom: 15)});
   final List<Widget> facts;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final line = BorderSide(color: Desk.factsLine);
-    final stacked = MediaQuery.textScalerOf(context).scale(100) > 150;
+    final scale = MediaQuery.textScalerOf(context).scale(100) / 100;
+    final columns = facts.length > 3 ? 4 : 3;
     return Container(
       key: const ValueKey('session-facts'),
-      padding: const EdgeInsets.only(top: 12, bottom: 15),
+      padding: padding,
       decoration: BoxDecoration(border: Border(top: line, bottom: line)),
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (i, f) in facts.indexed) ...[
-                  if (i > 0) const SizedBox(height: 12),
-                  f,
+      child: LayoutBuilder(builder: (context, box) {
+        final stacked = scale > 1.5 || box.maxWidth < columns * 110;
+        final perRow = stacked ? 1 : columns;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var row = 0; row < facts.length; row += perRow) ...[
+              if (row > 0) const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // A missing fact leaves its column free, so widths never move.
+                  for (var i = row; i < row + perRow; i++) ...[
+                    if (i > row) const SizedBox(width: 28),
+                    Expanded(
+                        child: i < facts.length ? facts[i] : const SizedBox()),
+                  ],
                 ],
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // A missing fact leaves its column free, so widths never move.
-                for (var i = 0; i < 3; i++) ...[
-                  if (i > 0) const SizedBox(width: 28),
-                  Expanded(
-                      child: i < facts.length ? facts[i] : const SizedBox()),
-                ],
-              ],
-            ),
+              ),
+            ],
+          ],
+        );
+      }),
     );
   }
 }

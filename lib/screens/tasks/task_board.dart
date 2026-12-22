@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../api.dart';
-import 'task_list_view.dart';
+import '../../desk/tasks/desk_tasks_page.dart';
 
-/// The desktop Tasks tab: the grouped list with the selected task beside it.
+/// The desktop Tasks tab: the open task, with its list in the shell's column.
 class TaskBoard extends StatelessWidget {
   const TaskBoard({super.key, required this.client});
 
   final DaemonClient client;
 
   @override
-  Widget build(BuildContext context) => TaskListView(client: client);
+  Widget build(BuildContext context) => DeskTasksPage(client: client);
 }
