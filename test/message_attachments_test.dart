@@ -242,7 +242,8 @@ void main() {
           saved.map((a) => a.name));
     });
 
-    test('one failed upload is removed while later uploads continue', () async {
+    test('one failed upload keeps its place while later uploads continue',
+        () async {
       final f = _fixture();
       f.daemon.failures.add('bad.txt');
 
@@ -250,11 +251,12 @@ void main() {
           [_picked('good.txt'), _picked('bad.txt'), _picked('late.txt')]);
 
       expect(f.daemon.calls, ['good.txt', 'bad.txt', 'late.txt']);
-      expect(f.tray.items.map((a) => a.name), ['good.txt', 'late.txt']);
+      expect(f.tray.items.map((a) => a.name),
+          ['good.txt', 'bad.txt', 'late.txt']);
+      expect(f.tray.items.map((a) => a.failed), [false, true, false]);
       expect(f.tray.outgoing().map((a) => a.name), ['good.txt', 'late.txt']);
-      expect(f.toasts, hasLength(1));
-      expect(f.toasts.single.message, 'Upload failed: bad.txt');
-      expect(f.toasts.single.danger, isTrue);
+      expect(f.toasts, isEmpty);
+      expect(f.tray.checkSendable(), isFalse);
     });
 
     test('recorded voice notes and picked files stay mixed in order', () async {
