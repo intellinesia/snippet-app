@@ -10,6 +10,7 @@ import '../../screens/settings_panel.dart' show SettingsPage;
 import '../../theme.dart';
 import '../../widgets.dart' show AppIcon, HeaderAction;
 import '../desk_button.dart';
+import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_press.dart';
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
@@ -164,7 +165,7 @@ class DeskSettingsList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+                padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
                 child: DeskSearchField(
                   fieldKey: const Key('settings-search'),
                   hint: 'Search settings',

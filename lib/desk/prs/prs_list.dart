@@ -9,6 +9,7 @@ import '../../github_models.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
 import '../desk_press.dart';
@@ -70,7 +71,7 @@ class _PrsListState extends State<PrsList> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+              padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
               child: Row(children: [
                 Expanded(
                     child: DeskSearchField(
