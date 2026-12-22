@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../../desk_tokens.dart';
 import '../../text_size.dart';
@@ -78,15 +79,7 @@ class DeskPanelHeader extends StatelessWidget {
             Expanded(
               child: Row(children: [
                 Flexible(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      for (final (i, t) in tabs.indexed) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        _Tab(t, key: t.key),
-                      ],
-                    ]),
-                  ),
+                  child: _TabRow(tabs),
                 ),
                 if (onAdd != null) ...[
                   const SizedBox(width: 2),
@@ -105,8 +98,132 @@ class DeskPanelHeader extends StatelessWidget {
       );
 }
 
+/// The open pages in a row. The selected one is always whole, and an edge with
+/// more behind it fades.
+class _TabRow extends StatefulWidget {
+  const _TabRow(this.tabs);
+  final List<DeskPanelTab> tabs;
+
+  @override
+  State<_TabRow> createState() => _TabRowState();
+}
+
+class _TabRowState extends State<_TabRow> {
+  static const _fade = 24.0;
+  final _scroll = ScrollController();
+  BuildContext? _openTab;
+  double? _width;
+  bool _before = false;
+  bool _after = false;
+
+  static (int, String) _open(List<DeskPanelTab> tabs) {
+    final at = tabs.indexWhere((t) => t.selected);
+    return (at, at < 0 ? '' : tabs[at].label);
+  }
+
+  @override
+  void didUpdateWidget(_TabRow old) {
+    super.didUpdateWidget(old);
+    if (_open(old.tabs) != _open(widget.tabs) ||
+        old.tabs.length != widget.tabs.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _reveal({bool jump = false}) {
+    final open = _openTab;
+    if (!mounted || open == null || !open.mounted || !_scroll.hasClients) {
+      return;
+    }
+    final tab = open.findRenderObject()!;
+    final at = _scroll.position;
+    final view = RenderAbstractViewport.of(tab);
+    // Clear of the fade as well as inside the row.
+    final start = view.getOffsetToReveal(tab, 0).offset - _fade;
+    final end = view.getOffsetToReveal(tab, 1).offset + _fade;
+    var to = at.pixels;
+    if (to < end) to = end;
+    if (to > start) to = start;
+    to = to.clamp(at.minScrollExtent, at.maxScrollExtent);
+    if (to == at.pixels) return;
+    if (jump || reduceMotion(context)) {
+      at.jumpTo(to);
+    } else {
+      at.animateTo(to, duration: Motion.quick, curve: Curves.easeOut);
+    }
+  }
+
+  bool _measured(ScrollMetrics m) {
+    if (m.viewportDimension != _width) {
+      final first = _width == null;
+      _width = m.viewportDimension;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _reveal(jump: first));
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+    final before = m.extentBefore > 0.5, after = m.extentAfter > 0.5;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _measured(n.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => _measured(n.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (box) {
+              final part = box.width <= 0
+                  ? 0.0
+                  : (_fade / box.width).clamp(0.0, 0.5).toDouble();
+              return LinearGradient(colors: [
+                _before ? Colors.transparent : Colors.black,
+                Colors.black,
+                Colors.black,
+                _after ? Colors.transparent : Colors.black,
+              ], stops: [
+                0,
+                part,
+                1 - part,
+                1
+              ]).createShader(box);
+            },
+            child: SingleChildScrollView(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, t) in widget.tabs.indexed) ...[
+                  if (i > 0) const SizedBox(width: 2),
+                  Builder(
+                    key: t.key,
+                    builder: (context) {
+                      if (t.selected) _openTab = context;
+                      return _Tab(t);
+                    },
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Tab extends StatefulWidget {
-  const _Tab(this.tab, {super.key});
+  const _Tab(this.tab);
   final DeskPanelTab tab;
 
   @override
