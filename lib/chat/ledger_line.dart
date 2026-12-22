@@ -5,7 +5,6 @@ import '../platform.dart' show kMobile;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../tool_activity.dart';
@@ -495,13 +494,6 @@ String _clock(Duration d) {
   return '${d.inHours}h ${m % 60}m';
 }
 
-bool _typing() {
-  final ctx = FocusManager.instance.primaryFocus?.context;
-  if (ctx == null) return false;
-  return ctx.widget is EditableText ||
-      ctx.findAncestorWidgetOfExactType<EditableText>() != null;
-}
-
 /// Steps as rows, each with its own track on the run's timeline, then a
 /// one-line tally; a row opens its full step when [rows] are given.
 class LedgerGantt extends StatefulWidget {
@@ -667,7 +659,6 @@ class _LedgerStripState extends State<LedgerStrip> {
   final _portal = OverlayPortalController();
   Timer? _tick;
   bool _pinned = false;
-  bool _keys = false;
 
   @override
   void initState() {
@@ -678,44 +669,9 @@ class _LedgerStripState extends State<LedgerStrip> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final want = LedgerLiveScope.of(context)?.onStop != null;
-    if (want != _keys) {
-      _keys = want;
-      want
-          ? HardwareKeyboard.instance.addHandler(_onKey)
-          : HardwareKeyboard.instance.removeHandler(_onKey);
-    }
-  }
-
-  @override
   void dispose() {
     _tick?.cancel();
-    if (_keys) HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
-  }
-
-  // Space peeks and Esc stops, only while no text field has focus.
-  bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent || _typing() || !mounted) return false;
-    if (e.logicalKey == LogicalKeyboardKey.space) {
-      _togglePeek();
-      return true;
-    }
-    if (e.logicalKey == LogicalKeyboardKey.escape) {
-      if (_portal.isShowing) {
-        _portal.hide();
-        setState(() {});
-        return true;
-      }
-      final stop = LedgerLiveScope.of(context)?.onStop;
-      if (stop != null) {
-        stop();
-        return true;
-      }
-    }
-    return false;
   }
 
   void _togglePeek() {
@@ -747,17 +703,7 @@ class _LedgerStripState extends State<LedgerStrip> {
     return ms < 0 ? Duration.zero : Duration(milliseconds: ms);
   }
 
-  Widget _key(String k) => Container(
-        margin: const EdgeInsets.only(left: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        decoration: BoxDecoration(
-          color: AppColors.fg1.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(k, style: mono(10.5, color: AppColors.fg3)),
-      );
-
-  Widget _btn(String icon, String label, String key, VoidCallback? onTap,
+  Widget _btn(String icon, String label, VoidCallback? onTap,
           {bool filled = false}) =>
       HoverSurface(
         radius: 6,
@@ -775,7 +721,6 @@ class _LedgerStripState extends State<LedgerStrip> {
             AppIcon(icon, size: 13, color: AppColors.fg2),
             const SizedBox(width: 6),
             Text(label, style: sans(12, weight: W.label, color: AppColors.fg2)),
-            _key(key),
           ]),
         ),
       );
@@ -914,13 +859,13 @@ class _LedgerStripState extends State<LedgerStrip> {
             child: TapRegion(
               groupId: _link,
               child:
-                  _btn('eye', 'Peek', 'Space', _togglePeek, filled: peekOpen),
+                  _btn('eye', 'Peek', _togglePeek, filled: peekOpen),
             ),
           ),
         ),
         if (scope?.onStop != null) ...[
           const SizedBox(width: 2),
-          _btn('stop', 'Stop', 'Esc', scope!.onStop),
+          _btn('stop', 'Stop', scope!.onStop),
         ],
       ]),
     );

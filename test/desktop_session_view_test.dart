@@ -298,9 +298,9 @@ void main() {
     expect(find.textContaining('Running tests'), findsOneWidget);
     expect(find.textContaining('flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
-    // Peek with its Space key; Stop only appears when the session can stop.
+    // Peek has no key; Stop only appears when the session can stop.
     expect(find.text('Peek'), findsOneWidget);
-    expect(find.text('Space'), findsOneWidget);
+    expect(find.text('Space'), findsNothing);
     expect(find.text('Stop'), findsNothing);
     expect(find.byType(RunSpinner), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
