@@ -452,7 +452,7 @@ extension _RailPages on _SessionRailState {
       value: l.running || t == null
           ? null
           : relativeTime(t.millisecondsSinceEpoch ~/ 1000),
-      trailing: l.running ? _stop(() => _stopLane(l.id)) : null,
+      trailing: l.running ? _stop(() => _stopLane(l)) : null,
       chevron: !l.running,
       onTap: () => openLaneView(context, l,
           client: widget.client,
@@ -482,11 +482,11 @@ extension _RailPages on _SessionRailState {
                       : st,
           trailing: running
               ? _stop(() async {
-                  try {
-                    await widget.client
-                        .bgKill(widget.sessionId, '${p['id'] ?? ''}');
-                  } catch (_) {}
-                  _loadLive();
+                  final asked = await confirmStopJob(context, widget.client,
+                      session: widget.sessionId,
+                      id: '${p['id'] ?? ''}',
+                      name: _jobTitle(p));
+                  if (asked && mounted) _loadLive();
                 })
               : null,
           onTap: widget.onProcesses);
