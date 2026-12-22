@@ -231,8 +231,10 @@ class SessionReportView extends StatelessWidget {
 /// Three equal columns between two lines, four when there are more facts, on
 /// as many rows as they need. Large text and narrow readers stack them.
 class ReaderFacts extends StatelessWidget {
-  const ReaderFacts(this.facts, {super.key});
+  const ReaderFacts(this.facts,
+      {super.key, this.padding = const EdgeInsets.only(top: 12, bottom: 15)});
   final List<Widget> facts;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -241,7 +243,7 @@ class ReaderFacts extends StatelessWidget {
     final columns = facts.length > 3 ? 4 : 3;
     return Container(
       key: const ValueKey('session-facts'),
-      padding: const EdgeInsets.only(top: 11, bottom: 14),
+      padding: padding,
       decoration: BoxDecoration(border: Border(top: line, bottom: line)),
       child: LayoutBuilder(builder: (context, box) {
         final stacked = scale > 1.5 || box.maxWidth < columns * 110;

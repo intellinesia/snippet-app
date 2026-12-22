@@ -760,8 +760,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final typed = _composer.text;
     final text = typed.trim();
     final room = this.room;
-    if (_postingNote || room == null || (text.isEmpty && _attachments.isEmpty))
+    if (_postingNote || room == null || (text.isEmpty && _attachments.isEmpty)) {
       return;
+    }
     if (_attachments.isUploading) {
       toast(context, 'Please wait for attachments to upload');
       return;

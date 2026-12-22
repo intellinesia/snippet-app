@@ -240,7 +240,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
         ),
         if (!wide) ...[
           const SizedBox(height: 22),
-          ReaderFacts([
+          ReaderFacts(padding: const EdgeInsets.only(top: 11, bottom: 14), [
             for (final (label, value) in _deskFacts(t, all: _isFull))
               // The card already says it is waiting for a review.
               if (label != 'Status' || !review) ReaderFact(label, child: value),
