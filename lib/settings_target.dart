@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'desktop_layout.dart'
+    show SettingsHeaderActions, SettingsIntro, SettingsReadingColumn;
 import 'theme.dart';
 
 /// Marks the deep-link target row: surface3 plate with a 2 pt fg1 left bar.
@@ -30,9 +32,8 @@ void revealSettingsTarget(GlobalKey key) {
   });
 }
 
-/// Page body inside the Settings dialog: the host draws title and close, so
-/// the page keeps 24 pt side padding, left-aligned, with an optional
-/// description row and primary action.
+/// Page body inside desktop Settings: the host draws the title, and [action]
+/// joins it there.
 class SettingsChromelessPage extends StatelessWidget {
   const SettingsChromelessPage({
     super.key,
@@ -45,29 +46,10 @@ class SettingsChromelessPage extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (description.isNotEmpty || action != null) ...[
-            Row(children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: Text(description,
-                        style: sans(13,
-                            weight: W.body,
-                            height: 1.45,
-                            color: AppColors.fg3)),
-                  ),
-                ),
-              ),
-              if (action != null) ...[const SizedBox(width: 8), action!],
-            ]),
-            const SizedBox(height: 20),
-          ],
+  Widget build(BuildContext context) => SettingsHeaderActions(
+        actions: [if (action != null) action!],
+        child: SettingsReadingColumn(children: [
+          if (description.isNotEmpty) SettingsIntro(description),
           ...children,
         ]),
       );

@@ -541,13 +541,7 @@ class VaultScreenState extends State<VaultScreen> {
         ],
       );
     }
-    final addBtn = _adding
-        ? null
-        : Btn('Add secret',
-            small: true,
-            icon: 'plus',
-            variant: BtnVariant.secondary,
-            onTap: _add);
+    final addBtn = _adding ? null : HeaderAction('Add secret', onTap: _add);
     if (widget.chromeless) {
       return SettingsChromelessPage(
         description:

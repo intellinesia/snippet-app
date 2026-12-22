@@ -15,6 +15,8 @@ import '../desk_list_model.dart' show DeskItem;
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
+import '../desk_seam.dart';
+import '../desk_search_field.dart';
 import 'prs_model.dart';
 
 int _seconds(String iso) =>
@@ -72,7 +74,12 @@ class _PrsListState extends State<PrsList> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
               child: Row(children: [
-                Expanded(child: _Search(text: m.query, onChanged: m.search)),
+                Expanded(
+                    child: DeskSearchField(
+                        fieldKey: const ValueKey('prs-search'),
+                        hint: 'Search pull requests',
+                        text: m.query,
+                        onChanged: m.search)),
                 const SizedBox(width: 4),
                 DeskNew(
                     label: 'Refresh',
@@ -212,73 +219,10 @@ class _PrsListState extends State<PrsList> {
                 () => launchUrl(Uri.parse(pr.url),
                     mode: LaunchMode.externalApplication)),
         ],
-        onOpen: () => m.select(ref),
-      ),
-    );
-  }
-}
-
-/// The list's search look, typed into in place: it narrows the rows below.
-class _Search extends StatefulWidget {
-  const _Search({required this.text, required this.onChanged});
-  final String text;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_Search> createState() => _SearchState();
-}
-
-class _SearchState extends State<_Search> {
-  late final _text = TextEditingController(text: widget.text);
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style = sans(14, color: Desk.listText);
-    return ListenableBuilder(
-      listenable: _focus,
-      builder: (context, field) => Container(
-        constraints: BoxConstraints(minHeight: scaledChrome(context, 36)),
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(
-            color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
-        foregroundDecoration: deskFocusRing(_focus.hasFocus, 10),
-        child: Row(children: [
-          AppIcon('search', size: 16, color: Desk.railText),
-          const SizedBox(width: 9),
-          Expanded(child: field!),
-        ]),
-      ),
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            _text.clear();
-            widget.onChanged('');
-            _focus.unfocus();
-          },
+        onOpen: () {
+          m.select(ref);
+          DeskSeam.instance.closeListOver?.call();
         },
-        child: TextField(
-          key: const ValueKey('prs-search'),
-          controller: _text,
-          focusNode: _focus,
-          onChanged: widget.onChanged,
-          style: style,
-          cursorWidth: 1.5,
-          cursorColor: Desk.listText,
-          decoration: InputDecoration(
-            isCollapsed: true,
-            border: InputBorder.none,
-            hintText: 'Search pull requests',
-            hintStyle: style.copyWith(color: Desk.railText),
-          ),
-        ),
       ),
     );
   }

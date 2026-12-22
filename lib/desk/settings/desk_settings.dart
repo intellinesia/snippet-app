@@ -1,0 +1,337 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../desk_tokens.dart';
+import '../../desktop_layout.dart' show SettingsBreadcrumbController;
+import '../../motion.dart' show Swap;
+import '../../platform.dart';
+import '../../screens/settings_overlay.dart' show SettingsHost;
+import '../../screens/settings_pages.dart';
+import '../../screens/settings_panel.dart' show SettingsPage;
+import '../../theme.dart';
+import '../../widgets.dart' show AppIcon, HeaderAction;
+import '../desk_button.dart';
+import '../desk_press.dart';
+import '../desk_rows.dart';
+import '../desk_search_field.dart';
+import '../desk_seam.dart';
+import '../reader/reader_header.dart';
+
+const _icons = {
+  SettingsPage.general: 'machine',
+  SettingsPage.models: 'profiles',
+  SettingsPage.routing: 'routing',
+  SettingsPage.accounts: 'accounts',
+  SettingsPage.usage: 'usage',
+  SettingsPage.memory: 'memory',
+  SettingsPage.wakes: 'wakes',
+  SettingsPage.vault: 'vault',
+  SettingsPage.webSearch: 'web',
+  SettingsPage.voice: 'mic',
+  SettingsPage.appearance: 'palette',
+};
+
+/// Desktop Settings while it is open: what its list and its page share.
+class DeskSettings extends ChangeNotifier {
+  DeskSettings({
+    SettingsPage? page,
+    this.backLabel,
+    this.targetId,
+    required this.onClose,
+    required this.onWakes,
+    this.onSearchAll,
+  })  : page = page ?? _last,
+        first = page ?? _last {
+    _last = this.page;
+  }
+
+  /// A plain reopen lands where the user last was.
+  static SettingsPage _last = SettingsPage.general;
+
+  SettingsPage page;
+
+  /// The page it opened on, which [targetId] belongs to.
+  final SettingsPage first;
+  final String? targetId;
+
+  /// Where a jump from the palette came from.
+  final String? backLabel;
+  final VoidCallback onClose;
+  final VoidCallback onWakes;
+  final ValueChanged<String>? onSearchAll;
+  final breadcrumb = SettingsBreadcrumbController();
+  final searchFocus = FocusNode(debugLabel: 'Search settings');
+  final _rows = {
+    for (final p in _icons.keys) p: FocusNode(debugLabel: 'Settings ${p.name}')
+  };
+  String query = '';
+
+  /// The pages the list shows, top to bottom.
+  List<SettingsPage> get shown => query.trim().isEmpty
+      ? [
+          for (final (_, rows) in kSettingsGroups)
+            for (final r in rows) r.page
+        ]
+      : [for (final h in searchSettingsPages(query)) h.row.page];
+
+  void search(String text) {
+    query = text;
+    notifyListeners();
+  }
+
+  void open(SettingsPage to) {
+    // Wakes are a screen of their own.
+    if (to == SettingsPage.wakes) return onWakes();
+    final inList = _rows.values.any((n) => n.hasFocus);
+    breadcrumb.clear();
+    page = _last = to;
+    query = '';
+    if (inList) focusPage();
+    notifyListeners();
+    DeskSeam.instance.closeListOver?.call();
+  }
+
+  void focusPage() => _rows[page]!.requestFocus();
+
+  void step(int by) {
+    final all = shown;
+    if (all.isEmpty) return;
+    final at = all.indexWhere((p) => _rows[p]!.hasFocus);
+    final next = at < 0 ? (by > 0 ? 0 : all.length - 1) : at + by;
+    _rows[all[next.clamp(0, all.length - 1)]]!.requestFocus();
+  }
+
+  /// Keys nothing inside took: Escape goes back one step, "/" searches.
+  KeyEventResult onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      escape();
+      return KeyEventResult.handled;
+    }
+    final typing = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>() !=
+        null;
+    if (e.logicalKey == LogicalKeyboardKey.slash && !typing) {
+      searchFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void escape() {
+    final crumb = breadcrumb.current;
+    if (query.isNotEmpty) {
+      search('');
+    } else if (crumb != null) {
+      crumb.onBack();
+    } else {
+      onClose();
+    }
+  }
+
+  @override
+  void dispose() {
+    breadcrumb.dispose();
+    searchFocus.dispose();
+    for (final n in _rows.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+}
+
+/// Settings' own list: search, then every page in its group.
+class DeskSettingsList extends StatelessWidget {
+  const DeskSettingsList({super.key, required this.model});
+  final DeskSettings model;
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            model.step(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => model.step(-1),
+        const SingleActivator(LogicalKeyboardKey.home): () => model.step(-99),
+        const SingleActivator(LogicalKeyboardKey.end): () => model.step(99),
+      },
+      child: ListenableBuilder(
+        listenable: model,
+        builder: (context, _) {
+          final shown = model.shown.toSet();
+          return Column(
+            key: const Key('settings-list'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: kMacOS ? kMacTitlebar : 0),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 0),
+                child: DeskSearchField(
+                  fieldKey: const Key('settings-search'),
+                  hint: 'Search settings',
+                  text: model.query,
+                  focusNode: model.searchFocus,
+                  onChanged: model.search,
+                  onSubmitted: () {
+                    if (shown.isEmpty) return;
+                    model.open(shown.first);
+                    model.focusPage();
+                  },
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  key: const Key('settings-list-rows'),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
+                  children: [
+                    if (shown.isEmpty) _nothing(),
+                    for (final (group, rows) in kSettingsGroups)
+                      if (rows.any((r) => shown.contains(r.page))) ...[
+                        DeskSectionLabel(group),
+                        for (final r in rows)
+                          if (shown.contains(r.page))
+                            _row(r.page,
+                                last: r.page ==
+                                    rows
+                                        .lastWhere(
+                                            (r) => shown.contains(r.page))
+                                        .page),
+                      ],
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _nothing() => Padding(
+        key: const Key('settings-no-results'),
+        padding: const EdgeInsets.fromLTRB(10, 200, 10, 0),
+        child: Column(children: [
+          Semantics(
+            liveRegion: true,
+            child: Text('No settings match "${model.query.trim()}"',
+                textAlign: TextAlign.center,
+                style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
+                    .copyWith(fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              if (model.onSearchAll case final all?)
+                DeskButton('Search all of Snippet',
+                    key: const Key('settings-search-all'),
+                    onTap: () => all(model.query.trim())),
+              DeskButton('Browse all settings',
+                  key: const Key('settings-browse-all'),
+                  onTap: () => model.search('')),
+            ],
+          ),
+        ]),
+      );
+
+  Widget _row(SettingsPage page, {required bool last}) {
+    final selected = page == model.page;
+    final ink = selected ? Desk.onSelected : Desk.listText;
+    return Padding(
+      key: ValueKey('settings-row-${page.name}'),
+      padding: EdgeInsets.only(bottom: last ? 0 : 1),
+      child: DeskPress(
+        label: settingsPageLabel(page),
+        selected: selected,
+        focusNode: model._rows[page],
+        onTap: () => model.open(page),
+        builder: (context, state) => Stack(children: [
+          Positioned.fill(
+            child: DeskRaised(
+              fill: selected
+                  ? Desk.rowSelected
+                  : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+              edge: selected ? Desk.rowSelectedEdge : null,
+              shadow: selected ? Desk.rowSelectedShadow : const [],
+              focus: state.focus,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(children: [
+                AppIcon(_icons[page]!, size: 18, color: ink),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(settingsPageLabel(page),
+                      style: deskRowTitle(ink, strong: selected)),
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The open Settings page: its title and main action, then its content.
+class DeskSettingsPage extends StatelessWidget {
+  const DeskSettingsPage({super.key, required this.model, required this.host});
+  final DeskSettings model;
+  final SettingsHost host;
+
+  Widget _header() {
+    final crumb = model.breadcrumb.current;
+    final from = model.backLabel;
+    return ReaderHeader(
+      leading: [
+        if (crumb != null)
+          ReaderIconButton('back',
+              key: const Key('settings-crumb-back'),
+              tooltip: 'Back to ${crumb.parent}',
+              onTap: crumb.onBack)
+        else if (from != null)
+          ReaderIconButton('back',
+              key: const Key('settings-back-line'),
+              tooltip: 'Back to $from',
+              onTap: model.onClose),
+      ],
+      title: crumb?.title ?? settingsPageLabel(model.page),
+      actions: [
+        for (final a in model.breadcrumb.actions)
+          a is HeaderAction
+              ? DeskButton(a.label, key: a.key, primary: true, onTap: a.onTap)
+              : a,
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    return ListenableBuilder(
+      listenable: model,
+      builder: (context, _) => Column(
+        key: const Key('settings-content'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListenableBuilder(
+              listenable: model.breadcrumb, builder: (_, __) => _header()),
+          Expanded(
+            child: Swap(
+              stateKey: model.page,
+              fill: true,
+              child: host.body(model.page,
+                  onOpenPage: model.open, breadcrumb: model.breadcrumb),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

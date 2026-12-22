@@ -134,11 +134,30 @@ class SettingsBreadcrumb {
 class SettingsBreadcrumbController extends ChangeNotifier {
   SettingsBreadcrumb? _current;
   Object? _owner;
+  List<Widget> _actions = const [];
+  Object? _actionsOwner;
   // Pages clear a frame after they unmount, which can land after the dialog
   // that owns this controller has closed.
   bool _disposed = false;
 
   SettingsBreadcrumb? get current => _current;
+
+  /// The page's main actions, shown at the right of the desktop header.
+  List<Widget> get actions => _actions;
+
+  void setActions(Object owner, List<Widget> actions) {
+    if (_disposed || (actions.isEmpty && _actions.isEmpty)) return;
+    _actionsOwner = owner;
+    _actions = actions;
+    notifyListeners();
+  }
+
+  void clearActions(Object owner) {
+    if (_disposed || _actionsOwner != owner) return;
+    _actionsOwner = null;
+    _actions = const [];
+    notifyListeners();
+  }
 
   @override
   void dispose() {
@@ -168,8 +187,8 @@ class SettingsBreadcrumbController extends ChangeNotifier {
   }
 }
 
-/// Set by the Settings dialog and sheet: they draw the page title, back and
-/// close, so page headers and columns inside give that chrome up.
+/// Set by the desktop Settings page and the phone sheet: they draw the page
+/// title and back, so page headers and columns inside give that chrome up.
 class SettingsChromeScope extends InheritedWidget {
   const SettingsChromeScope({
     super.key,
@@ -182,6 +201,9 @@ class SettingsChromeScope extends InheritedWidget {
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsChromeScope>() != null;
 
+  /// Desktop Settings: rows lie on the reader itself, with lines between.
+  static bool flat(BuildContext context) => !kMobile && of(context);
+
   static SettingsBreadcrumbController? breadcrumbOf(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<SettingsChromeScope>()
@@ -190,6 +212,80 @@ class SettingsChromeScope extends InheritedWidget {
   @override
   bool updateShouldNotify(SettingsChromeScope oldWidget) =>
       breadcrumb != oldWidget.breadcrumb;
+}
+
+/// Desktop Settings content: one column of 704, centred in the reader.
+class SettingsReadingColumn extends StatelessWidget {
+  const SettingsReadingColumn({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 704),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children),
+          ),
+        ),
+      );
+}
+
+/// The line under a desktop Settings title that says what the page is for.
+class SettingsIntro extends StatelessWidget {
+  const SettingsIntro(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child:
+            Text(text, style: sans(14, height: 21 / 14, color: AppColors.fg3)),
+      );
+}
+
+/// Puts [actions] in the desktop Settings header while it is shown.
+class SettingsHeaderActions extends StatefulWidget {
+  const SettingsHeaderActions(
+      {super.key, required this.actions, required this.child});
+  final List<Widget> actions;
+  final Widget child;
+
+  @override
+  State<SettingsHeaderActions> createState() => _SettingsHeaderActionsState();
+}
+
+class _SettingsHeaderActionsState extends State<SettingsHeaderActions> {
+  SettingsBreadcrumbController? _ctrl;
+
+  void _sync() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ctrl?.setActions(this, widget.actions);
+      });
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ctrl = SettingsChromeScope.breadcrumbOf(context);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(SettingsHeaderActions old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    final c = _ctrl;
+    WidgetsBinding.instance.addPostFrameCallback((_) => c?.clearActions(this));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Unified desktop nested Settings page: hoists `← Parent / Title` into the
@@ -289,35 +385,41 @@ class _SettingsNestedPageState extends State<SettingsNestedPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            padding: inDialog
-                ? const EdgeInsets.fromLTRB(24, 20, 24, 28)
-                : const EdgeInsets.fromLTRB(32, 24, 32, 32),
-            child: inDialog
-                ? content
-                : Align(
+          child: inDialog
+              ? SettingsReadingColumn(children: [content])
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
+                  child: Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
                       child: content,
                     ),
                   ),
-          ),
+                ),
         ),
         if (hasFooter)
           Container(
-            height: 54,
-            padding: EdgeInsets.symmetric(horizontal: inDialog ? 24 : 32),
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: EdgeInsets.symmetric(
+                horizontal: inDialog ? 24 : 32, vertical: 6),
             decoration: BoxDecoration(
               color: AppColors.surface1,
               border: Border(top: BorderSide(color: AppColors.line)),
             ),
-            child: Row(
-              children: [
-                if (widget.footerLeft != null) widget.footerLeft!,
-                const Spacer(),
-                if (widget.footerRight != null) widget.footerRight!,
-              ],
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxWidth: inDialog ? 704 : double.infinity),
+                child: Row(
+                  children: [
+                    if (widget.footerLeft != null) widget.footerLeft!,
+                    const Spacer(),
+                    if (widget.footerRight != null) widget.footerRight!,
+                  ],
+                ),
+              ),
             ),
           ),
       ],
@@ -490,6 +592,12 @@ class SettingsHeader extends StatelessWidget {
       return null;
     }
     final sub = subtitle ?? '';
+    if (!kMobile) {
+      return SettingsHeaderActions(
+        actions: actions,
+        child: sub.isEmpty ? const SizedBox.shrink() : SettingsIntro(sub),
+      );
+    }
     if (sub.isEmpty && actions.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -599,15 +707,8 @@ class SettingsColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (SettingsChromeScope.of(context) && !kMobile) {
-      // Dialog content pane: 24 side padding, left-aligned (spec D3).
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
+    if (SettingsChromeScope.flat(context)) {
+      return SettingsReadingColumn(children: children);
     }
     // One centred column: 680 on phone, one 720 measure on desktop.
     return SingleChildScrollView(
@@ -618,8 +719,7 @@ class SettingsColumn extends StatelessWidget {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-              maxWidth:
-                  kMobile ? Grouped.contentMaxWidth - 48 : deskMaxWidth),
+              maxWidth: kMobile ? Grouped.contentMaxWidth - 48 : deskMaxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: children,

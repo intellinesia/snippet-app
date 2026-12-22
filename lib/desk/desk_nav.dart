@@ -22,13 +22,17 @@ class DeskNavHost {
     required this.onShowList,
     required this.onPicked,
     required this.inNewTab,
+    this.list,
   });
 
   final DeskShape shape;
 
   /// The page the active tab shows: 'tasks', 'prs', 'artifacts', 'wakes',
-  /// 'terminal' or ''.
+  /// 'terminal', 'settings' or ''.
   final String place;
+
+  /// The list of a page the shell itself puts over the tabs.
+  final WidgetBuilder? list;
   final VoidCallback onSearch;
   final void Function(BuildContext anchor) onNew;
   final VoidCallback onTasks;
@@ -65,7 +69,8 @@ class DeskNavHost {
           onTerminal(anchor);
         }, selected: place == 'terminal'),
         DeskRailTool(
-            'settings', 'filter', 'Settings', (_) => _leave(onSettings)),
+            'settings', 'filter', 'Settings', (_) => _leave(onSettings),
+            selected: place == 'settings'),
       ];
 }
 
