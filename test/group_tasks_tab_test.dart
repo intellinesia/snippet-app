@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,8 +70,12 @@ void main() {
       await tester.tap(_infoTasksRow);
       await settle(tester);
       _expectShellBoard();
-      // The group conversation keeps its tab in the strip.
-      expect(find.text('App Redesign'), findsWidgets);
+      // The mouse's back button returns to the group conversation.
+      final back = await tester.startGesture(const Offset(700, 400),
+          kind: PointerDeviceKind.mouse, buttons: kBackMouseButton);
+      await back.up();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
       // Let the board's in-flight loads land before teardown.
       await settle(tester);
