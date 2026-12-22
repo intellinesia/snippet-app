@@ -37,6 +37,7 @@ class ChatComposer extends StatelessWidget {
     this.onAttachFrom,
     this.attach,
     this.deskAttach,
+    this.deskModel,
     this.onStop,
     this.onSteer,
     this.running = false,
@@ -83,6 +84,9 @@ class ChatComposer extends StatelessWidget {
 
   /// Desktop-specific attach control; [attach] remains the phone slot.
   final Widget? deskAttach;
+
+  /// Desktop: the session's inference profile, beside mic and send.
+  final Widget Function(bool compact)? deskModel;
 
   /// Stop is offered while [running]; [onSteer] is the long-press send.
   final VoidCallback? onStop;
@@ -231,6 +235,7 @@ class ChatComposer extends StatelessWidget {
       attach: deskAttach ??
           ReaderIconButton('plus',
               tooltip: 'Attach', iconSize: 19, onTap: onAttach),
+      model: deskModel,
       notes: deskNotes,
       mic: kCanRecord
           ? ReaderIconButton('mic',

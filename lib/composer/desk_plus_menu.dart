@@ -18,8 +18,6 @@ class DeskComposerPlusButton extends StatelessWidget {
     required this.onFile,
     required this.onVoice,
     required this.onCanvas,
-    this.model,
-    this.onModel,
     this.usage,
     this.onUsage,
   });
@@ -29,9 +27,7 @@ class DeskComposerPlusButton extends StatelessWidget {
   final VoidCallback onVoice;
   final VoidCallback onCanvas;
 
-  /// "Opus 5, High", and how full the context is, for a session of its own.
-  final String? model;
-  final void Function(BuildContext anchor)? onModel;
+  /// How full the context is, for a session of its own.
   final String? usage;
   final VoidCallback? onUsage;
 
@@ -70,14 +66,13 @@ class DeskComposerPlusButton extends StatelessWidget {
       anchor,
       anchor: anchor,
       minWidth: 168,
-      maxWidth: onModel == null && usage == null ? 190 : 300,
+      maxWidth: usage == null ? 190 : 300,
       items: [
         _item('photo', 'image', 'Photo'),
         _item('file', 'file', 'File'),
         if (kCanRecord) _item('voice', 'mic', 'Voice'),
         _item('canvas', 'canvas', 'Canvas'),
-        if (onModel != null || usage != null) const PopupMenuDivider(),
-        if (onModel != null) _item('model', 'cpu', 'Model', model),
+        if (usage != null) const PopupMenuDivider(),
         if (usage != null) _item('usage', 'gauge', 'Context', usage),
       ],
     );
@@ -90,8 +85,6 @@ class DeskComposerPlusButton extends StatelessWidget {
         onVoice();
       case 'canvas':
         onCanvas();
-      case 'model':
-        if (anchor.mounted) onModel?.call(anchor);
       case 'usage':
         onUsage?.call();
     }
