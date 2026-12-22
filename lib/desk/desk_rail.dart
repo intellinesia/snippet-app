@@ -69,7 +69,7 @@ class DeskRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 700;
+    final compact = MediaQuery.sizeOf(context).height < 810;
     return Column(children: [
       SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
@@ -77,7 +77,7 @@ class DeskRail extends StatelessWidget {
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 5),
             children: [
               if (onShowList != null)
                 Padding(
@@ -108,7 +108,7 @@ class DeskRail extends StatelessWidget {
         for (final t in tools)
           SizedBox(
             width: 36,
-            height: compact ? 32 : 38,
+            height: compact ? 32 : 36,
             child: DeskToolButton(
               key: ValueKey('desk-tool-${t.id}'),
               icon: t.icon,
@@ -128,7 +128,7 @@ class _StripLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Center(
           child: SizedBox(
               width: 36, height: 1, child: ColoredBox(color: Desk.stripLine)),
@@ -190,7 +190,7 @@ class _RailItem extends StatelessWidget {
               ]),
               const SizedBox(height: 2),
               Padding(
-                padding: const EdgeInsets.fromLTRB(3, 0, 3, 1),
+                padding: const EdgeInsets.fromLTRB(2, 0, 2, 1),
                 child: DeskStripName(face.name,
                     style: face.selected
                         ? name.copyWith(fontWeight: FontWeight.w600)
