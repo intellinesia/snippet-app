@@ -376,6 +376,7 @@ class DeskComposerCard extends StatelessWidget {
     required this.field,
     required this.action,
     this.attach,
+    this.model,
     this.mic,
     this.notes = const [],
     this.highlight = false,
@@ -384,6 +385,9 @@ class DeskComposerCard extends StatelessWidget {
   final Widget field;
   final Widget action;
   final Widget? attach;
+
+  /// The profile chip; [compact] when the box is too narrow for its name.
+  final Widget Function(bool compact)? model;
   final Widget? mic;
 
   /// Things to know before sending: a full context, a cold cache, who gets it.
@@ -443,20 +447,30 @@ class DeskComposerCard extends StatelessWidget {
                   spreadRadius: 1),
             ],
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (attach != null) ...[slot(attach!), const SizedBox(width: 4)],
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: pad),
-                  child: field,
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (attach != null) ...[
+                  slot(attach!),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: pad),
+                    child: field,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (mic != null) ...[slot(mic!), const SizedBox(width: 4)],
-              slot(action),
-            ],
+                const SizedBox(width: 8),
+                if (model != null) ...[
+                  slot(model!(box.maxWidth <
+                      math.max(440, MediaQuery.textScalerOf(context).scale(320)))),
+                  const SizedBox(width: 4),
+                ],
+                if (mic != null) ...[slot(mic!), const SizedBox(width: 4)],
+                slot(action),
+              ],
+            ),
           ),
         ),
       ],
@@ -471,32 +485,37 @@ class DeskModelChip extends StatelessWidget {
       this.icon,
       required this.label,
       required this.onTap,
-      this.effort});
+      this.effort,
+      this.compact = false});
 
   final String? icon;
   final String label;
   final String? effort;
   final VoidCallback onTap;
 
+  /// Only the provider mark; the name moves to the tooltip.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) => DeskButton(
         onTap: onTap,
-        tooltip: 'Model',
+        tooltip: compact ? 'Inference profile: $label' : 'Inference profile',
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if ((icon ?? '').isNotEmpty) ...[
             // Neutral: colour is status only.
             AppIcon(icon!, size: 12, color: AppColors.fg2),
-            const SizedBox(width: 5),
+            if (!compact) const SizedBox(width: 5),
           ],
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 150),
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(12, height: 16 / 12, color: AppColors.fg3)),
-          ),
-          if ((effort ?? '').trim().isNotEmpty) ...[
+          if (!compact)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+            ),
+          if (!compact && (effort ?? '').trim().isNotEmpty) ...[
             const SizedBox(width: 5),
             Text(effort!,
                 maxLines: 1,
