@@ -76,7 +76,8 @@ class VoiceNoteController extends ChangeNotifier {
   Future<String>? get takeUpload => isReviewing ? _takeUpload : null;
 
   /// Upload [bytes] as [name], reusing the upload begun at stop for this take.
-  Future<String> uploadTake(Uint8List bytes, String name) async {
+  Future<String> uploadTake(Uint8List bytes, String name,
+      {void Function(double sent)? onProgress}) async {
     final early = name == _takeName ? _takeUpload : null;
     if (early != null) {
       try {
@@ -84,7 +85,7 @@ class VoiceNoteController extends ChangeNotifier {
       } catch (_) {}
     }
     return Diag.span('upload ${bytes.length}B',
-        () => client.uploadFile(bytes, name: name));
+        () => client.uploadFile(bytes, name: name, onProgress: onProgress));
   }
 
   @visibleForTesting

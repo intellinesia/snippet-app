@@ -29,6 +29,9 @@ class ComposerAttachment {
   final String? localPath;
   String? remotePath;
   bool uploading;
+
+  /// How much of the upload has gone, 0 to 1.
+  final progress = ValueNotifier<double>(0);
   bool failed;
   bool removed = false;
 
@@ -347,7 +350,8 @@ class ComposerAttachmentController extends ChangeNotifier {
       final upload = a.uploadOverride;
       path = upload != null
           ? await upload(bytes, a.name)
-          : await client.uploadFile(bytes, name: a.name);
+          : await client.uploadFile(bytes,
+              name: a.name, onProgress: (sent) => a.progress.value = sent);
     } catch (_) {
       if (a.removed) return;
       a.uploading = false;
@@ -385,6 +389,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     if (!items.contains(a) || !a.retryable || a.uploading) return;
     a.failed = false;
     a.uploading = true;
+    a.progress.value = 0;
     notifyListeners();
     unawaited(
         _uploadOne(a, generation: _generation, voiceNote: a.voiceNote));
@@ -469,6 +474,7 @@ class ComposerAttachmentController extends ChangeNotifier {
             isImage: a.isImage,
             isAudio: a.isAudio,
             uploading: a.uploading,
+            progress: a.progress,
             missing: a.missing,
             voiceNote: a.voiceNote,
             remotePath: a.remotePath,

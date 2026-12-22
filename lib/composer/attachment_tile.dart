@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import '../api.dart' show DaemonClient;
-import '../desk/desk_faces.dart';
 import '../desk/desk_press.dart';
 import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart' show ReaderBox;
@@ -62,6 +62,7 @@ class ComposerAttachmentTile extends StatelessWidget {
     required this.isAudio,
     required this.uploading,
     required this.onRemove,
+    this.progress,
     this.onOpen,
     this.localPath,
     this.body,
@@ -87,6 +88,9 @@ class ComposerAttachmentTile extends StatelessWidget {
   final bool isImage;
   final bool isAudio;
   final bool uploading;
+
+  /// Upload progress, 0 to 1.
+  final ValueListenable<double>? progress;
   final VoidCallback onRemove;
 
   /// Tapping the tile body, e.g. to preview it.

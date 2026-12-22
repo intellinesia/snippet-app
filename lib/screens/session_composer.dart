@@ -1286,6 +1286,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       isImage: a.isImage,
       isAudio: a.isAudio,
       uploading: a.uploading,
+      progress: a.progress,
       onRetry: a.retry,
       missing: a.missing,
       voiceNote: a.voiceNote,

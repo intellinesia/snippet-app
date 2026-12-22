@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ambient_loop.dart';
+import 'desk_tokens.dart' show Desk;
 import 'platform.dart';
 import 'theme.dart';
 import 'screens/action_list.dart' show ActionGroup, ActionRow;
@@ -633,8 +634,8 @@ class IconTile extends StatelessWidget {
   }
 }
 
-/// The one working indicator: three dots breathing in turn, never a turning
-/// ring. Keeps the square box the old ring took so layouts do not shift.
+/// The one working indicator: three dots breathing in turn on the phone, one
+/// still dot on desktop. Its square box never changes, so layouts do not shift.
 class Spinner extends StatefulWidget {
   const Spinner({super.key, this.size = 16, this.color});
 
@@ -651,6 +652,7 @@ class _SpinnerState extends State<Spinner> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!kMobile) return;
     _c.bind(context);
     if (reduceMotion(context)) {
       _c.stop(at: 0.2);
@@ -670,10 +672,21 @@ class _SpinnerState extends State<Spinner> {
         label: 'Working',
         child: SizedBox.square(
           dimension: widget.size,
-          child: RepaintBoundary(
-            child: CustomPaint(
-                painter: SpinnerDotsPainter(_c, widget.color ?? AppColors.fg3)),
-          ),
+          child: kMobile
+              ? RepaintBoundary(
+                  child: CustomPaint(
+                      painter: SpinnerDotsPainter(
+                          _c, widget.color ?? AppColors.fg3)),
+                )
+              : Center(
+                  child: SizedBox.square(
+                    dimension: 6,
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: widget.color ?? AppColors.fg3,
+                            shape: BoxShape.circle)),
+                  ),
+                ),
         ),
       );
 }
@@ -705,11 +718,16 @@ class SpinnerDotsPainter extends CustomPainter {
   bool shouldRepaint(SpinnerDotsPainter old) => old.color != color;
 }
 
+/// A [Spinner] that waits 300 ms. For a page or list, desktop says "Loading".
 class DelayedSpinner extends StatefulWidget {
-  const DelayedSpinner({super.key, this.size = 20, this.color});
+  const DelayedSpinner(
+      {super.key, this.size = 20, this.color, this.inline = false});
 
   final double size;
   final Color? color;
+
+  /// Inside a row, field or thumbnail, where there is no room for the word.
+  final bool inline;
 
   @override
   State<DelayedSpinner> createState() => _DelayedSpinnerState();
@@ -737,7 +755,13 @@ class _DelayedSpinnerState extends State<DelayedSpinner> {
   Widget build(BuildContext context) => AnimatedOpacity(
         opacity: _visible ? 1 : 0,
         duration: Motion.quick,
-        child: Spinner(size: widget.size, color: widget.color),
+        child: kMobile || widget.inline
+            ? Spinner(size: widget.size, color: widget.color)
+            : Text('Loading',
+                maxLines: 1,
+                softWrap: false,
+                style: sans(13,
+                    height: 18 / 13, color: widget.color ?? Desk.secondText)),
       );
 }
 
@@ -860,7 +884,8 @@ class LoadingBlock extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 block,
-                DelayedSpinner(size: 16, color: AppColors.fg3),
+                DelayedSpinner(
+                    size: 16, color: AppColors.fg3, inline: true),
               ],
             );
           },

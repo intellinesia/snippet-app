@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../ambient_loop.dart';
 import '../chat/agent_cluster.dart';
 import '../api.dart';
 import '../clock.dart';
@@ -1164,64 +1163,6 @@ class _AgentRowShellState extends State<AgentRowShell> {
   @override
   Widget build(BuildContext context) =>
       kMobile ? _legacyRow(context) : _desktopRow(context);
-}
-
-/// A small accent dot breathing at an avatar's corner while its agent works.
-class WorkingRing extends StatefulWidget {
-  const WorkingRing({super.key});
-
-  @override
-  State<WorkingRing> createState() => _WorkingRingState();
-}
-
-class _WorkingRingState extends State<WorkingRing> {
-  final _pulse = AmbientLoop(const Duration(milliseconds: 1100), reverse: true);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _pulse.bind(context);
-    if (reduceMotion(context)) {
-      _pulse.stop(at: 1);
-    } else {
-      _pulse.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: CustomPaint(
-          painter: _PulseDotPainter(_pulse, AppColors.accent, AppColors.bg),
-        ),
-      );
-}
-
-class _PulseDotPainter extends CustomPainter {
-  _PulseDotPainter(this.t, this.color, this.ground) : super(repaint: t);
-
-  final Animation<double> t;
-  final Color color;
-  final Color ground;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = (size.width * 0.14).clamp(2.5, 5.0).toDouble();
-    final c = Offset(size.width - r, size.height - r);
-    // A ground-coloured rim keeps the dot legible on any avatar.
-    canvas.drawCircle(c, r + 1.5, Paint()..color = ground);
-    canvas.drawCircle(
-        c, r, Paint()..color = color.withValues(alpha: 0.45 + 0.55 * t.value));
-  }
-
-  @override
-  bool shouldRepaint(_PulseDotPainter old) =>
-      old.color != color || old.ground != ground;
 }
 
 /// Desktop sidebar row: 60px, radius 14, 2px gap, selected on the row surface.

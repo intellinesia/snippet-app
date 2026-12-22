@@ -1327,7 +1327,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         icon: 'bell',
         onTap: _notifBusy ? null : () => _toggleNotif(!_notif),
         trailing: _notifBusy
-            ? const DelayedSpinner(size: 18)
+            ? const DelayedSpinner(size: 18, inline: true)
             : SettingsSwitch(value: _notif, onChanged: _toggleNotif),
       );
     }
@@ -1360,7 +1360,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         SizedBox(width: S.s8),
         if (_notifBusy)
-          const DelayedSpinner(size: 18)
+          const DelayedSpinner(size: 18, inline: true)
         else
           AppSwitch(on: _notif, onChanged: _toggleNotif),
       ]),
@@ -2195,7 +2195,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
               sub: 'When a chat needs you or finishes',
               onTap: _notifBusy ? null : () => _toggleNotif(!_notif),
               trailing: _notifBusy
-                  ? const DelayedSpinner(size: 18)
+                  ? const DelayedSpinner(size: 18, inline: true)
                   : SettingsSwitch(
                       value: _notif,
                       onChanged: _notifBusy ? null : _toggleNotif),

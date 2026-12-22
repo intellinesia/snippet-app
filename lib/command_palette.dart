@@ -502,7 +502,7 @@ class _PaletteState extends State<_Palette> {
         if (busy)
           Padding(
             padding: EdgeInsets.only(left: S.s8),
-            child: DelayedSpinner(size: 12),
+            child: DelayedSpinner(size: 12, inline: true),
           ),
       ]),
     );
@@ -559,7 +559,7 @@ class _PaletteState extends State<_Palette> {
         if (busy)
           Padding(
             padding: EdgeInsets.only(right: S.s8),
-            child: DelayedSpinner(size: 12),
+            child: DelayedSpinner(size: 12, inline: true),
           ),
         chip('>', 'commands'),
         chip('@', 'agents'),

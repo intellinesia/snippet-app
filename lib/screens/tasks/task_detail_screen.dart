@@ -11,7 +11,6 @@ import '../../chat/message_body.dart' show ChatMessageBody;
 import '../../composer/chat_composer.dart';
 import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
-import '../../desk/desk_faces.dart' show DeskArc;
 import '../../desk/desk_list.dart' show DeskRetry;
 import '../../desk/desk_rows.dart' show DeskCardButton, DeskRaised;
 import '../../desk/reader/reader_header.dart';

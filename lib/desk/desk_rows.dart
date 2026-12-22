@@ -364,9 +364,7 @@ class _DeskListRowState extends State<DeskListRow> {
     final working = widget.selected ? Desk.onSelected : Desk.working;
     final said = Row(children: [
       if (item.working) ...[
-        DeskArc(size: 12, color: working),
-        const SizedBox(width: 5),
-        Text('Working', style: deskRowSecond(working)),
+        Text('Working', style: deskRowSecond(working, strong: true)),
         const SizedBox(width: 8),
         Expanded(child: line(deskRepo(item))),
       ] else

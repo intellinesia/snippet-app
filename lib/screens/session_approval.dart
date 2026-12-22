@@ -1128,6 +1128,9 @@ class _Attachment {
   final String? localPath;
   String? remotePath;
   bool uploading = true;
+
+  /// How much of the upload has gone, 0 to 1.
+  final progress = ValueNotifier<double>(0);
   bool removed = false;
 
   /// The upload failed. It keeps its place until Retry succeeds or Remove

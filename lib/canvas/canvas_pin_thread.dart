@@ -411,7 +411,7 @@ class _CanvasRevThumbState extends State<CanvasRevThumb> {
             return Center(
               child: snap.hasError
                   ? Text('Not available', style: sans(12, color: AppColors.fg3))
-                  : const DelayedSpinner(size: 16),
+                  : const DelayedSpinner(size: 16, inline: true),
             );
           },
         ),
