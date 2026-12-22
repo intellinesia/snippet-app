@@ -7,6 +7,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_info.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
+import 'package:snippet/screens/sidebar.dart' show SidebarState;
 import 'package:snippet/screens/tasks/task_board.dart';
 import 'package:snippet/screens/tasks/task_common.dart';
 import 'package:snippet/screens/tasks/tasks_panel.dart';
@@ -102,6 +103,30 @@ void main() {
       expect(tester.takeException(), isNull);
       // Let the board's in-flight loads land before teardown.
       await settle(tester);
+    } finally {
+      await closeShell(tester);
+      await tester.runAsync(() => daemon!.server.close(force: true));
+    }
+  });
+
+  testWidgets('All sessions leaves a full-window page for the inbox list',
+      (tester) async {
+    final daemon =
+        await tester.runAsync(() => FakeDaemon.start(extra: _extra));
+    try {
+      await mountShell(tester, daemon!);
+      await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('desk-tool-artifacts')));
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsNothing);
+      SidebarState.showAllSessions();
+      await settle(tester);
+      expect(find.byType(GroupThreadScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('desk-filter-sessions')).hitTestable(),
+          findsOneWidget);
+      // Let the in-flight loads land before teardown.
+      await settle(tester, 12);
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));
