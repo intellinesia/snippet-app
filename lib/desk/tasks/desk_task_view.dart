@@ -84,10 +84,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
       actions: [
         if (session)
           narrow
-              ? ReaderIconButton('external-link',
+              ? ReaderIconButton('open-out',
                   tooltip: 'Open session', onTap: () => _openSession(t))
               : ReaderTextButton('Open session',
-                  icon: 'external-link',
+                  icon: 'open-out',
                   primary: true,
                   onTap: () => _openSession(t)),
         Builder(
@@ -268,7 +268,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
         if (brief.trim().isEmpty)
           Text('No brief yet.', style: readerBody(color: Desk.time))
         else
-          ChatMessageBody(client: widget.client, body: brief, mine: false),
+          ChatMessageBody(
+              client: widget.client, body: brief, mine: false, blockGap: 12),
         TaskChecklistSection(t, foldEarlier: true),
         if (_artifacts.isNotEmpty) ...[
           _deskHead('Artifacts'),

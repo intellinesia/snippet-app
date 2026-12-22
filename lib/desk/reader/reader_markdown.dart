@@ -92,7 +92,7 @@ Widget readerBullet(MarkdownBulletParameters b) =>
 /// The markdown package has one gap for list items and blocks alike. This
 /// keeps 5 between items and brings blocks to 16 apart. Use one per build.
 class ReaderGaps {
-  ReaderGaps() {
+  ReaderGaps({this.blocks = _blockGap}) {
     paddings = {
       for (final t in const [
         'p',
@@ -112,6 +112,9 @@ class ReaderGaps {
     };
     pre = _GapPre(this);
   }
+
+  /// The gap between top-level blocks.
+  final double blocks;
 
   late final Map<String, MarkdownPaddingBuilder> paddings;
   late final PreBlockBuilder pre;
@@ -135,7 +138,7 @@ class ReaderGaps {
     // The same builder can parse twice, so the first block is known by its text.
     final me = (e.tag, e.textContent);
     _first ??= me;
-    return _first == me ? 0 : _blockGap - _itemGap;
+    return _first == me ? 0 : blocks - _itemGap;
   }
 }
 

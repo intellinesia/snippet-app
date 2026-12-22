@@ -587,7 +587,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       ReaderHeader(leading: leading, detail: source, actions: [
         if (c.isCanvas)
           ReaderTextButton('Open canvas',
-              icon: 'external-link',
+              icon: 'open-out',
               onTap: () => openArtifactCard(context, widget.client, c)),
         full,
       ]),
