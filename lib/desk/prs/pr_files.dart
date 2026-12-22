@@ -432,7 +432,7 @@ class _PrDeskDiffState extends _PrFileDiffState {
   static double get _lineHeight => 22 / 12.5;
 
   TextStyle _mono(Color color) =>
-      codeMono(12.5, height: _lineHeight, color: color);
+      codeMono(12.5, height: _lineHeight, spacing: 0, color: color);
 
   static String _shown(String text) =>
       text.replaceAll('\t', '    ').replaceAll('\r', '');

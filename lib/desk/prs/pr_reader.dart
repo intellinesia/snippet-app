@@ -717,7 +717,7 @@ class _PrReaderState extends State<_PrReader> {
                 ),
               ),
               const SizedBox(width: 16),
-              Text(short, style: codeMono(12.5, color: Desk.time)),
+              Text(short, style: codeMono(12.5, spacing: 0, color: Desk.time)),
             ]),
           ),
         ),
@@ -797,7 +797,7 @@ class _PrReaderState extends State<_PrReader> {
       Expanded(
         child: SingleChildScrollView(
           key: const ValueKey('pr-conversation'),
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 14),
+          padding: const EdgeInsets.fromLTRB(24, 30, 24, 14),
           child: ChatMeasure(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -872,6 +872,7 @@ class _PrReaderState extends State<_PrReader> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: mono(14.5 * 0.92,
+                  spacing: 0,
                   height: 22 / (14.5 * 0.92),
                   weight: W.label,
                   color: AppColors.fg1)),

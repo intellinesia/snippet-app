@@ -180,7 +180,7 @@ class _PrsListState extends State<PrsList> {
             .where((s) => s.isNotEmpty)
             .join(', '),
         face: SizedBox(
-          width: 24,
+          width: scaledChrome(context, 24),
           child: Center(
             child: AppIcon('pull-request',
                 size: 20, color: selected ? Desk.onSelected : Desk.listTitle),

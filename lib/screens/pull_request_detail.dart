@@ -105,6 +105,7 @@ Widget prPill(String text, Color tone) => Container(
     );
 
 Widget prAvatar(String login, {double size = 22}) {
+  if (!kMobile) return _PrFace(login, size: size);
   const tints = [0xFF7C8CF8, 0xFF5BC0A0, 0xFFE0A050, 0xFFD27AA8, 0xFF62A8E0, 0xFFB59A6A];
   final tint = Color(tints[login.codeUnits.fold<int>(0, (a, b) => a + b) % tints.length]);
   return Container(
