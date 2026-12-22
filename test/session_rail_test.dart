@@ -56,7 +56,7 @@ void main() {
     final client = _Counting();
     await tester.pumpWidget(_rail(client, 'idle'));
     await tester.pump();
-    expect(client.calls.toSet(), {'git', 'bg', 'wake', 'tasks'});
+    expect(client.calls.toSet(), {'git', 'bg', 'tasks'});
     client.calls.clear();
     await tester.pumpWidget(_rail(client, 'running'));
     await tester.pump();

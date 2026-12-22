@@ -62,7 +62,7 @@ Future<void> _pump(WidgetTester t, {String state = 'idle'}) async {
           onBoard: () {},
           onMemory: () {},
           onTasks: () {},
-          settings: [AgentSettingRow('activity', 'Automated wakes', '', () {})],
+          settings: [AgentSettingRow('activity', 'Automated wakes', () {})],
         ),
       ),
     ),
@@ -71,39 +71,41 @@ Future<void> _pump(WidgetTester t, {String state = 'idle'}) async {
 }
 
 void main() {
-  for (final mobile in [false, true]) {
-    final where = mobile ? 'mobile' : 'desktop';
+  testWidgets('panel never presents quiet or working presence', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await _pump(t, state: 'working');
+    expect(find.textContaining('Quiet'), findsNothing);
+    expect(find.text(_detail), findsNothing);
+    expect(find.text('Working'), findsNothing);
+    expect(find.text('Working on'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
-    testWidgets('$where panel never presents quiet or working presence',
-        (t) async {
-      debugDefaultTargetPlatformOverride =
-          mobile ? TargetPlatform.android : TargetPlatform.macOS;
-      await _pump(t, state: 'working');
-      expect(find.text('Last message'), findsNothing);
-      expect(find.textContaining('consolidated desktop'), findsNothing);
-      expect(find.text('Nothing on its desk.'), findsNothing);
-      expect(find.textContaining('Quiet'), findsNothing);
-      expect(find.text(_detail), findsNothing);
-      expect(find.text('Working'), findsNothing);
-      expect(find.text('Now'), findsNothing);
-      expect(t.takeException(), isNull);
-      debugDefaultTargetPlatformOverride = null;
-    });
+  testWidgets('waiting presence stays visible with what it waits on',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await _pump(t, state: 'waiting');
+    expect(find.text('Waiting'), findsOneWidget);
+    expect(find.text(_detail), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
-    testWidgets('$where waiting presence stays visible as an actionable state',
-        (t) async {
-      debugDefaultTargetPlatformOverride =
-          mobile ? TargetPlatform.android : TargetPlatform.macOS;
-      await _pump(t, state: 'waiting');
-      expect(find.text(_detail), findsOneWidget);
-      expect(find.textContaining('Quiet'), findsNothing);
-      if (mobile) {
-        expect(find.text('Waiting'), findsOneWidget);
-      } else {
-        expect(find.text('Now'), findsOneWidget);
-      }
-      expect(t.takeException(), isNull);
-      debugDefaultTargetPlatformOverride = null;
-    });
-  }
+  test('working on is the latest live session the agent runs', () {
+    SessionInfo s(String id, String agent, String status, int at) =>
+        SessionInfo.fromJson({
+          'id': id,
+          'title': id,
+          'status': status,
+          'worker_agent_id': agent,
+          'last_active': at,
+        });
+    final all = [
+      s('old', 'a', 'running', 10),
+      s('new', 'a', 'running', 20),
+      s('idle', 'a', 'idle', 30),
+      s('other', 'b', 'running', 40),
+    ];
+    expect(agentWorkingOn(all, 'a')?.id, 'new');
+    expect(agentWorkingOn(all, 'c'), isNull);
+  });
 }

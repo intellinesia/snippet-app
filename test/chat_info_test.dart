@@ -207,7 +207,7 @@ void main() {
       ),
     )));
     await tester.pumpAndSettle();
-    expect(_groupLeadTooltip(), findsOneWidget);
+    expect(find.text('Leads'), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel('Add member'));
     await tester.pumpAndSettle();
@@ -221,7 +221,7 @@ void main() {
 
     await _shot(tester, 'group_members');
     expect(find.text('Lead'), findsNothing);
-    expect(_groupLeadTooltip(), findsOneWidget);
+    expect(find.text('Leads'), findsOneWidget);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
