@@ -10,6 +10,41 @@ import '../pull_refresh.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 
+/// Asks, then stops a background job. Says so when the stop fails.
+Future<bool> confirmStopJob(BuildContext context, DaemonClient client,
+        {required String session,
+        required String id,
+        required String name,
+        VoidCallback? onStopping}) =>
+    _confirmStop(context, 'job', name, () {
+      onStopping?.call();
+      return client.bgKill(session, id);
+    });
+
+/// Asks, then stops a lane. Says so when the stop fails.
+Future<bool> confirmStopLane(BuildContext context, DaemonClient client,
+        {required String session, required String id, required String name}) =>
+    _confirmStop(context, 'lane', name, () => client.cancelLane(session, id));
+
+Future<bool> _confirmStop(BuildContext context, String kind, String name,
+    Future<void> Function() stop) async {
+  final line = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final ok = await confirmAction(context,
+      title: 'Stop this $kind?',
+      body: line.length > 120 ? '${line.substring(0, 120)}…' : line,
+      confirmLabel: 'Stop',
+      danger: true);
+  if (!ok) return false;
+  try {
+    await stop();
+  } catch (_) {
+    if (context.mounted) {
+      toast(context, "Couldn't stop the $kind. Try again.", danger: true);
+    }
+  }
+  return true;
+}
+
 /// Background processes the agent started (dev servers, tunnels, a browser) via
 /// `bash {background:true}`. Lists them from /bg with a live status, a log tail,
 /// and a stop button. Revalidates when the daemon reports a process change.
@@ -78,13 +113,12 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
 
   final Set<String> _stopping = {};
 
-  Future<void> _kill(String id) async {
-    setState(() => _stopping.add(id));
-    try {
-      await widget.client.bgKill(widget.sessionId, id);
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
+  Future<void> _kill(String id, String name) async {
+    final asked = await confirmStopJob(context, widget.client,
+        session: widget.sessionId, id: id, name: name, onStopping: () {
+      if (mounted) setState(() => _stopping.add(id));
+    });
+    if (!asked || !mounted) return;
     await _load(silent: true);
     if (mounted) setState(() => _stopping.remove(id));
   }
@@ -251,7 +285,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
             _ChipBtn(open ? 'Hide log' : 'Log', () => _toggleLog(id)),
             if (running) ...[
               SizedBox(width: S.s6),
-              _ChipBtn('Stop', () => _kill(id), danger: true),
+              _ChipBtn('Stop', () => _kill(id, cmd), danger: true),
             ],
           ],
         ]),
@@ -266,7 +300,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
             _ChipBtn(open ? 'Hide log' : 'Log', () => _toggleLog(id)),
             if (running) ...[
               SizedBox(width: S.s8),
-              _ChipBtn('Stop', () => _kill(id)),
+              _ChipBtn('Stop', () => _kill(id, cmd)),
             ],
           ],
         ]),
