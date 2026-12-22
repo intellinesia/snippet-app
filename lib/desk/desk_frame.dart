@@ -6,6 +6,7 @@ import '../text_size.dart';
 import '../theme.dart';
 import 'desk_layout.dart';
 import 'desk_seam.dart';
+import 'resize_band.dart';
 
 /// How long the list takes to slide over the reader in a narrow window.
 const Duration kDeskListSlide = Duration(milliseconds: 160);
@@ -245,12 +246,12 @@ class _DeskFrameState extends State<DeskFrame>
             ),
             if (docked)
               Positioned(
-                left: rail + list - 4,
+                left: rail + list - ResizeBand.width / 2,
                 top: 0,
                 bottom: 0,
-                width: 8,
-                child: _ListResizeHandle(
+                child: ResizeBand(
                   key: const ValueKey('sidebar-resize-handle'),
+                  clearTop: 44,
                   onDrag: widget.onListWidth == null
                       ? null
                       : (dx) => widget.onListWidth!(deskListChoice(
@@ -288,45 +289,5 @@ class DeskReaderSurface extends StatelessWidget {
         ),
         child: ClipRRect(
             borderRadius: BorderRadius.circular(radius), child: child),
-      );
-}
-
-class _ListResizeHandle extends StatefulWidget {
-  const _ListResizeHandle({super.key, this.onDrag, this.onEnd, this.onReset});
-
-  /// Pointer travel since the drag began.
-  final ValueChanged<double>? onDrag;
-  final VoidCallback? onEnd;
-  final VoidCallback? onReset;
-
-  @override
-  State<_ListResizeHandle> createState() => _ListResizeHandleState();
-}
-
-class _ListResizeHandleState extends State<_ListResizeHandle> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.resizeColumn,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragUpdate:
-              widget.onDrag == null ? null : (d) => widget.onDrag!(d.delta.dx),
-          onHorizontalDragEnd:
-              widget.onEnd == null ? null : (_) => widget.onEnd!(),
-          onHorizontalDragCancel: widget.onEnd,
-          onDoubleTap: widget.onReset,
-          child: Center(
-            child: SizedBox(
-              width: 2,
-              height: double.infinity,
-              child: ColoredBox(
-                  color: _hover ? AppColors.border2 : Colors.transparent),
-            ),
-          ),
-        ),
       );
 }

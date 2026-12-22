@@ -66,8 +66,8 @@ class ReaderPost extends StatelessWidget {
             ],
           ]),
         ),
-        const SizedBox(height: 4),
-        if (quote != null) ...[quote!, const SizedBox(height: 3)],
+        // The quote's own height holds the gap around its line.
+        quote ?? const SizedBox(height: 4),
         child,
       ],
     );
@@ -127,16 +127,19 @@ class ReaderQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final line = author == null ? text : '$author: $text';
-    final row = Row(mainAxisSize: MainAxisSize.min, children: [
-      AppIcon('reply', size: 14, color: Desk.time),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(line,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-      ),
-    ]);
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 28),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIcon('reply', size: 14, color: Desk.time),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(line,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+        ),
+      ]),
+    );
     return Semantics(
       button: onTap != null,
       label: 'In reply to $line',

@@ -397,21 +397,15 @@ class _ShellSplitViewState extends State<ShellSplitView>
                   : box.maxWidth - kSessionRailMinChat - kPaneSplitHandleWidth);
           final right = _rightReveal(
               showRight,
-              () => Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PaneResizeHandle(
-                          joinBaseline: showLeft,
-                          onResize: widget.onPaneResize),
-                      SizedBox(
-                        width: widget.paneWidth
-                            .clamp(kSessionRailMinOuter, maxPane)
-                            .toDouble(),
-                        child: _dropOn(ShellPane.right,
-                            _paneView(ShellPane.right, roundRight: true)),
-                      ),
-                    ],
+              () => PaneResizeHandle(
+                    onResize: widget.onPaneResize,
+                    child: SizedBox(
+                      width: widget.paneWidth
+                          .clamp(kSessionRailMinOuter, maxPane)
+                          .toDouble(),
+                      child: _dropOn(ShellPane.right,
+                          _paneView(ShellPane.right, roundRight: true)),
+                    ),
                   ));
           final left = showLeft
               ? _dropOn(ShellPane.left,

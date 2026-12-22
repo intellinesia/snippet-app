@@ -1813,7 +1813,7 @@ class _DockTabState extends State<_DockTab> {
           child: Center(
             child: Container(
               height: PaneRow.pill,
-              padding: const EdgeInsets.only(left: 8, right: 4),
+              padding: const EdgeInsets.only(left: 8),
               decoration: BoxDecoration(
                 color: on
                     ? PaneRow.plate
@@ -1831,13 +1831,13 @@ class _DockTabState extends State<_DockTab> {
                 ),
                 const SizedBox(width: 6),
                 Text(widget.title, style: sans(PaneRow.label, color: fg)),
-                const SizedBox(width: 6),
                 TapDetector(
                   onTap: widget.onClose,
                   behavior: HitTestBehavior.opaque,
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
+                  child: Container(
+                    width: 28,
+                    height: double.infinity,
+                    padding: const EdgeInsets.only(left: 4),
                     child: Center(
                       child: AppIcon('x', size: 11, color: AppColors.fg3),
                     ),

@@ -436,41 +436,43 @@ class TasksPanelState extends State<TasksPanel> {
         ),
       );
 
-  Widget _desktopSearch() => Container(
-        height: PaneRow.pill,
-        padding: EdgeInsets.symmetric(horizontal: S.s8),
+  Widget _desktopSearch() => DecoratedBox(
         decoration: BoxDecoration(
           color: Grouped.card,
           borderRadius: BorderRadius.circular(PaneRow.radius),
           border: Border.all(color: Grouped.cardBorder),
         ),
-        child: Row(children: [
-          AppIcon('search', size: 13, color: AppColors.fg3),
-          SizedBox(width: S.s8),
-          Expanded(
-            child: TextField(
-              controller: _search,
-              autofocus: true,
-              onChanged: (v) => setState(() => _query = v),
-              style: sans(13, color: AppColors.fg1),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Search tasks',
-                hintStyle: sans(13, color: AppColors.fg3),
+        child: Container(
+          height: PaneRow.pill,
+          padding: EdgeInsets.only(left: S.s8, right: 4),
+          child: Row(children: [
+            AppIcon('search', size: 13, color: AppColors.fg3),
+            SizedBox(width: S.s8),
+            Expanded(
+              child: TextField(
+                controller: _search,
+                autofocus: true,
+                onChanged: (v) => setState(() => _query = v),
+                style: sans(13, color: AppColors.fg1),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Search tasks',
+                  hintStyle: sans(13, color: AppColors.fg3),
+                ),
               ),
             ),
-          ),
-          if (_query.isNotEmpty)
-            IconBtn('x',
-                size: 20,
-                iconSize: 10,
-                tooltip: 'Clear',
-                onTap: () {
-                  _search.clear();
-                  setState(() => _query = '');
-                }),
-        ]),
+            if (_query.isNotEmpty)
+              IconBtn('x',
+                  size: 20,
+                  iconSize: 10,
+                  tooltip: 'Clear',
+                  onTap: () {
+                    _search.clear();
+                    setState(() => _query = '');
+                  }),
+          ]),
+        ),
       );
 
   Widget _wide() {

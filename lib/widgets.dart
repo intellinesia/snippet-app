@@ -1,6 +1,7 @@
 import 'app_icons.dart';
 import 'quiet_icons.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 export 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -1678,14 +1679,14 @@ class IconBtn extends StatelessWidget {
     // A touch target may not be smaller than a fingertip just because the ink
     // is small: on a phone the layout box grows to [M.minTarget] while the glyph
     // keeps its size, so a 22px clear button is still comfortably tappable. On
-    // desktop the pointer is precise, so `size` is taken at its word.
+    // desktop keep at least 28px even for small icons.
     final rawBox = kMobile
         ? (onTap != null && size < M.minTarget ? M.minTarget : size)
-        : (size > 28 ? 28.0 : size);
+        : math.max(28.0, size);
     if (!kMobile) {
       final box = scaledChrome(context, rawBox);
       final rawInk =
-          rawBox < iconSize + 10 ? rawBox : (iconSize + 10).clamp(24.0, 30.0);
+          math.min(math.min(size, 28.0), (iconSize + 10).clamp(24.0, 30.0));
       final btn = _DesktopIconBtn(
         name: name,
         onTap: onTap,

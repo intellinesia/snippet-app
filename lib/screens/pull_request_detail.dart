@@ -21,6 +21,7 @@ import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_markdown.dart';
 import '../desk/reader/reader_post.dart' show kReaderGap, kReaderIndent;
 import '../desk/reader/session_report.dart' show ReaderFact, ReaderFacts;
+import '../desk/resize_band.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../desk_tokens.dart';
 import '../drafts.dart';
@@ -461,6 +462,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(R.sm),
         child: Container(
+          constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
           padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.of(5)),
           decoration: BoxDecoration(
             color: selected

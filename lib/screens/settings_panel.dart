@@ -1894,7 +1894,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             child: Text(label,
                 style: sans(12, weight: FontWeight.w500, color: AppColors.fg2)),

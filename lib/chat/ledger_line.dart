@@ -764,7 +764,7 @@ class _LedgerStripState extends State<LedgerStrip> {
         onTap: onTap,
         child: Container(
           height: kMobile ? 24 : null,
-          constraints: const BoxConstraints(minHeight: 24),
+          constraints: const BoxConstraints(minHeight: 28),
           padding: const EdgeInsets.symmetric(horizontal: 7),
           decoration: filled
               ? BoxDecoration(
@@ -810,7 +810,8 @@ class _LedgerStripState extends State<LedgerStrip> {
                     _portal.hide();
                     setState(() => _pinned = true);
                   },
-                  child: Padding(
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     child: Row(children: [

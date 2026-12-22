@@ -527,49 +527,56 @@ class DeskRecipientChip extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: scaledChrome(context, 26),
-        padding: const EdgeInsets.fromLTRB(5, 0, 5, 0),
-        decoration: BoxDecoration(
-          color: Raised.fill,
-          borderRadius: BorderRadius.circular(R.of(6)),
-          border: Raised.border(),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          TapDetector(
-            onTap: onTap,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                leading,
-                const SizedBox(width: 5),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(11,
-                          weight: FontWeight.w500,
-                          height: 15 / 11,
-                          color: AppColors.fg2)),
-                ),
-              ]),
+  Widget build(BuildContext context) => SizedBox(
+        height: scaledChrome(context, 28),
+        child: Stack(children: [
+          // The chip is drawn 26 high inside its taller target.
+          Positioned.fill(
+            top: 1,
+            bottom: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Raised.fill,
+                borderRadius: BorderRadius.circular(R.of(6)),
+                border: Raised.border(),
+              ),
             ),
           ),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: scaledChrome(context, 24),
-            height: scaledChrome(context, 24),
-            child: TapDetector(
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Container(
+                height: double.infinity,
+                padding: const EdgeInsets.fromLTRB(6, 0, 2, 0),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  leading,
+                  const SizedBox(width: 5),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(11,
+                            weight: FontWeight.w500,
+                            height: 15 / 11,
+                            color: AppColors.fg2)),
+                  ),
+                ]),
+              ),
+            ),
+            TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onClear,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
+              child: SizedBox(
+                width: scaledChrome(context, 28),
+                height: double.infinity,
                 child:
                     Center(child: AppIcon('x', size: 11, color: AppColors.fg3)),
               ),
             ),
-          ),
+            const SizedBox(width: 4),
+          ]),
         ]),
       );
 }
@@ -618,7 +625,6 @@ class DeskQueueCard extends StatelessWidget {
     if (entries.isEmpty) return const SizedBox.shrink();
     final n = entries.length;
     Widget link(String label, VoidCallback onTap, Color ink) => DeskButton(
-          height: 22,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           onTap: onTap,
           child: Text(label, style: sans(11.5, height: 15 / 11.5, color: ink)),
@@ -633,7 +639,7 @@ class DeskQueueCard extends StatelessWidget {
         children: [
           if (n > 1)
             ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 24),
+              constraints: const BoxConstraints(minHeight: 28),
               child: Row(children: [
                 Expanded(
                   child: Text('$n queued, sent in order when this turn ends',
@@ -661,7 +667,7 @@ class DeskQueueCard extends StatelessWidget {
   }
 
   Widget _row(DeskQueueEntry e, {required bool single}) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 26),
+        constraints: const BoxConstraints(minHeight: 28),
         child: Row(children: [
           AppIcon('clock', size: 12, color: AppColors.fg3),
           const SizedBox(width: 8),
@@ -682,14 +688,10 @@ class DeskQueueCard extends StatelessWidget {
           ],
           if (e.extra != null) ...[const SizedBox(width: 6), e.extra!],
           DeskIconButton('arrow-up',
-              size: 24, tooltip: 'Send now', onTap: e.onSendNow, iconSize: 12),
+              tooltip: 'Send now', onTap: e.onSendNow, iconSize: 12),
           DeskIconButton('edit',
-              size: 24,
-              tooltip: 'Edit queued message',
-              onTap: e.onEdit,
-              iconSize: 12),
+              tooltip: 'Edit queued message', onTap: e.onEdit, iconSize: 12),
           DeskIconButton('x',
-              size: 24,
               tooltip: 'Remove queued message',
               onTap: e.onRemove,
               iconSize: 12),

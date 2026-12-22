@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../desk/desk_faces.dart' show DeskArc;
 import '../desk/panels/panel_parts.dart';
+import '../desk/resize_band.dart';
 import '../desk_tokens.dart';
 import '../models.dart';
 import '../tool_activity.dart';
@@ -415,15 +416,19 @@ class _SessionRailState extends State<SessionRail> {
                   left: 0,
                   top: 0,
                   bottom: 0,
-                  width: 8,
-                  child: _RailResizeHandle(
+                  child: ResizeBand(
+                    edge: Alignment.centerLeft,
                     onDrag: (dx) {
                       final w = (outer - dx).clamp(
                           kSessionRailMinOuter, column! - kSessionRailMinChat);
                       sessionRailWide.value = false;
                       sessionRailFraction.value = w / column;
                     },
-                    onDragging: (v) => setState(() => _resizing = v),
+                    onStart: () => setState(() => _resizing = true),
+                    onEnd: () {
+                      setState(() => _resizing = false);
+                      saveSessionRailFraction();
+                    },
                     onReset: () {
                       sessionRailFraction.value = null;
                       saveSessionRailFraction();
@@ -491,53 +496,5 @@ class _SessionRailState extends State<SessionRail> {
         widget.providers[l.profile] ?? widget.providers[widget.ownProfile];
     if (provider != null) return ProviderLogo(provider, size: 16);
     return AgentMochi(widget.ownAgent ?? 'snippet', size: 18);
-  }
-}
-
-/// Drag strip on the docked panel's divider; double-click restores its width.
-class _RailResizeHandle extends StatefulWidget {
-  const _RailResizeHandle(
-      {required this.onDrag, required this.onDragging, required this.onReset});
-  final ValueChanged<double> onDrag;
-  final ValueChanged<bool> onDragging;
-  final VoidCallback onReset;
-
-  @override
-  State<_RailResizeHandle> createState() => _RailResizeHandleState();
-}
-
-class _RailResizeHandleState extends State<_RailResizeHandle> {
-  bool _hover = false;
-  bool _drag = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: widget.onReset,
-        onHorizontalDragStart: (_) {
-          setState(() => _drag = true);
-          widget.onDragging(true);
-        },
-        onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
-        onHorizontalDragEnd: (_) {
-          setState(() => _drag = false);
-          widget.onDragging(false);
-          saveSessionRailFraction();
-        },
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            width: 2,
-            color: _hover || _drag ? AppColors.border2 : Colors.transparent,
-          ),
-        ),
-      ),
-    );
   }
 }

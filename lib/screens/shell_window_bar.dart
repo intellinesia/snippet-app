@@ -207,7 +207,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),
-                padding: const EdgeInsets.fromLTRB(9, 0, 4, 0),
+                padding: const EdgeInsets.only(left: 9),
                 child: Row(children: [
                   SizedBox(
                       width: scaledChrome(context, kMobile ? 14 : 16),
@@ -254,9 +254,10 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
-                        child: SizedBox(
-                          width: scaledChrome(context, 24),
-                          height: scaledChrome(context, 24),
+                        child: Container(
+                          width: scaledChrome(context, 28),
+                          height: double.infinity,
+                          padding: const EdgeInsets.only(right: 4),
                           child: Center(
                             child: AppIcon('x', size: 10, color: AppColors.fg3),
                           ),
@@ -264,7 +265,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip> {
                       ),
                     )
                   else
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 10),
                 ]),
               ),
             ),
@@ -729,10 +730,12 @@ class _MoreButtonState extends State<_MoreButton> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: TapDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
           width: 40,
           height: 24,
+          margin: const EdgeInsets.symmetric(vertical: 2),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: _hover ? AppColors.surface3 : AppColors.surface2,
@@ -912,6 +915,7 @@ class _OverflowRowState extends State<_OverflowRow> {
   Widget build(BuildContext context) {
     final t = widget.tab;
     final s = widget.status;
+    final removable = widget.canClose && _hover;
     final asks = s == 'waiting_for_input';
     final working = s == 'running';
     final groupIds = tabGroupAgentIds(t);
@@ -931,7 +935,7 @@ class _OverflowRowState extends State<_OverflowRow> {
         onTap: widget.onTap,
         child: Container(
           height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: EdgeInsets.only(left: 8, right: removable ? 0 : 8),
           decoration: BoxDecoration(
             color: _hover ? AppColors.surface2 : Colors.transparent,
             borderRadius: BorderRadius.circular(R.md),
@@ -964,13 +968,14 @@ class _OverflowRowState extends State<_OverflowRow> {
                 decoration:
                     BoxDecoration(color: AppColors.busy, shape: BoxShape.circle),
               ),
-            if (widget.canClose && _hover)
+            if (removable)
               TapDetector(
                 onTap: widget.onClose,
                 behavior: HitTestBehavior.opaque,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: AppIcon('x', size: 12, color: AppColors.fg3),
+                child: SizedBox.square(
+                  dimension: 28,
+                  child: Center(
+                      child: AppIcon('x', size: 12, color: AppColors.fg3)),
                 ),
               ),
           ]),

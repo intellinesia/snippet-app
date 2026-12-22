@@ -279,16 +279,12 @@ class _PrFilesViewState extends State<_PrFilesView> {
               right: 0,
               top: 0,
               bottom: 0,
-              width: 6,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.resizeColumn,
-                child: GestureDetector(
-                  key: const ValueKey('pr-files-resize'),
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragUpdate: (d) => setState(() => _filesWidth =
-                      (_filesWidth + d.delta.dx).clamp(_filesMin, _filesMax)),
-                  onDoubleTap: () => setState(() => _filesWidth = 300),
-                ),
+              child: ResizeBand(
+                key: const ValueKey('pr-files-resize'),
+                edge: Alignment.centerRight,
+                onDrag: (dx) => setState(() => _filesWidth =
+                    (_filesWidth + dx).clamp(_filesMin, _filesMax)),
+                onReset: () => setState(() => _filesWidth = 300),
               ),
             ),
           ]),

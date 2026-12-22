@@ -225,12 +225,12 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                     ? widget.onTap
                     : () => widget.onStatus!(anchor),
                 child: SizedBox(
-                    width: 24,
+                    width: kMobile ? 24 : 28,
                     height: 32,
                     child: Center(child: TaskStatusIcon(t.status))),
               ),
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: kMobile ? 4 : 0),
             Expanded(
               child: Text(t.title,
                   maxLines: 1,

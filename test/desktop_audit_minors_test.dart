@@ -13,6 +13,8 @@ import 'package:snippet/screens/tasks/task_rows.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
+import 'support/hit_targets.dart';
+
 class _EmptyArtifactsClient extends DaemonClient {
   _EmptyArtifactsClient() : super('https://daemon.invalid', 'test');
 
@@ -156,7 +158,7 @@ void main() {
     expect(linkContainer.constraints?.minHeight, 24);
   });
 
-  desktop('tab close and task status controls meet the 24px desktop minimum',
+  desktop('tab close and task status controls meet the 28px desktop minimum',
       (tester) async {
     final client = DaemonClient('https://daemon.invalid', 'test');
     final tab = ShellTab.session(
@@ -182,21 +184,16 @@ void main() {
       ]),
     );
 
-    expect(
-      find.descendant(
-        of: find.byType(TopWorkspaceTabChip),
-        matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.width == 24 && w.height == 24),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(DenseTaskRow),
-        matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.width == 24 && w.height == 32),
-      ),
-      findsOneWidget,
-    );
+    for (final type in [TopWorkspaceTabChip, DenseTaskRow]) {
+      final target = find
+          .descendant(
+              of: find.byType(type),
+              matching: find.byWidgetPredicate(
+                  (w) => w is GestureDetector && w.onTap != null))
+          .last;
+      final size = hitReach(tester, tapBox(tester, target));
+      expect(size.width, greaterThanOrEqualTo(28));
+      expect(size.height, greaterThanOrEqualTo(28));
+    }
   });
 }

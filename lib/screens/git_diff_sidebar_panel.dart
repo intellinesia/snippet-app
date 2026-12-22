@@ -881,6 +881,8 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.accent,
                 minimumSize: const Size(0, 30),
+                visualDensity: kMobile ? null : VisualDensity.standard,
+                tapTargetSize: kMobile ? null : MaterialTapTargetSize.shrinkWrap,
                 padding: EdgeInsets.symmetric(horizontal: S.s8),
               ),
               child:
