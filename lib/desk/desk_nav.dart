@@ -19,7 +19,8 @@ class DeskNavHost {
     required this.onWakes,
     required this.onTerminal,
     required this.onSettings,
-    required this.onShowList,
+    this.onShowList,
+    required this.onInbox,
     required this.onPicked,
     required this.inNewTab,
     this.list,
@@ -41,7 +42,12 @@ class DeskNavHost {
   final VoidCallback onWakes;
   final void Function(BuildContext anchor) onTerminal;
   final VoidCallback onSettings;
-  final VoidCallback onShowList;
+
+  /// Null while the open page fills the window.
+  final VoidCallback? onShowList;
+
+  /// Brings up the inbox list, whatever page is open.
+  final VoidCallback onInbox;
 
   /// A row was opened: a list over the reader closes.
   final VoidCallback onPicked;

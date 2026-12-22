@@ -126,12 +126,17 @@ void main() {
     expect(barrier, findsNothing);
 
     // Every rail tool, Settings included, puts the list away.
-    for (final tool in ['tasks', 'prs', 'artifacts', 'settings']) {
+    for (final tool in ['tasks', 'prs', 'settings', 'artifacts']) {
       await open();
       await tester.tap(find.byKey(ValueKey('desk-tool-$tool')));
       await _pump(tester);
       expect(barrier, findsNothing, reason: tool);
     }
+
+    // The gallery fills the window, so there is no list to bring up.
+    await toggle();
+    expect(barrier, findsNothing);
+    expect(find.byKey(const ValueKey('desk-show-list')), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

@@ -104,7 +104,7 @@ final _desk = DeskNavHost(
   onWakes: _none,
   onTerminal: (_) {},
   onSettings: _none,
-  onShowList: _none,
+  onInbox: _none,
   onPicked: _none,
   inNewTab: (open) => open(),
 );

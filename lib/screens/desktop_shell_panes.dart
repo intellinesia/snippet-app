@@ -439,10 +439,10 @@ extension _DesktopShellPanesExt on _DesktopShellState {
 
   Widget _deskPanes() => ValueListenableBuilder(
       valueListenable: DeskSeam.instance.fullWidth,
-      builder: (context, full, _) => DeskFrame(
+      builder: (context, _, __) => DeskFrame(
             key: const ValueKey('desk-frame'),
-            listHidden: _listHidden || (full != null && full == _railPlace),
-            listOver: _listOver,
+            listHidden: _listHidden || _toolFillsWindow,
+            listOver: _listOver && !_toolFillsWindow,
             toolOpen: _railPlace.isNotEmpty,
             listChoice: _listWidth,
             onCloseList: _closeListOver,
@@ -473,7 +473,8 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onWakes: _openWakesTile,
         onTerminal: _openTerminalTool,
         onSettings: _openShellSettings,
-        onShowList: _toggleSidebar,
+        onShowList: _toolFillsWindow ? null : _toggleSidebar,
+        onInbox: _showInbox,
         onPicked: _closeListOver,
         inNewTab: _inNewTab,
         list: switch (_settings) {

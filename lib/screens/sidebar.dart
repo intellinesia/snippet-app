@@ -154,8 +154,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final st = _desktop;
     if (st == null || !st.mounted) return;
     st._setDeskFilter(filter);
-    final desk = st.widget.desk;
-    if (desk != null && desk.shape.listShown == 0) desk.onShowList();
+    st.widget.desk?.onInbox();
   }
 
   static void showAllSessions() => showFilter(DeskFilter.sessions);

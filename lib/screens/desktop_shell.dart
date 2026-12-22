@@ -979,7 +979,14 @@ class _DesktopShellState extends State<DesktopShell>
 
   Timer? _persistTabsDebounce;
 
+  /// A tool page that fills the window has no list to show.
+  bool get _toolFillsWindow {
+    final full = DeskSeam.instance.fullWidth.value;
+    return !kMobile && full != null && full == _railPlace;
+  }
+
   void _toggleSidebar() {
+    if (_toolFillsWindow) return;
     final narrow = deskNarrow(MediaQuery.sizeOf(context).width);
     setState(
         () => narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
@@ -987,6 +994,21 @@ class _DesktopShellState extends State<DesktopShell>
 
   bool get _listShown =>
       deskNarrow(MediaQuery.sizeOf(context).width) ? _listOver : !_listHidden;
+
+  /// Brings up the inbox list, from a tool's page too.
+  void _showInbox() {
+    _leaveSettings();
+    if (_railPlace.isNotEmpty) {
+      bool chat(_ShellTab t) => _toolOf(t).isEmpty;
+      final key = _tabHistory.reversed
+          .where((k) => _mainTabs.any((t) => t.key == k && chat(t)))
+          .firstOrNull;
+      final back = _mainTabs.where((t) => t.key == key).firstOrNull ??
+          _mainTabs.where(chat).lastOrNull;
+      back == null ? _openLeadTab() : _activateTabAt(back);
+    }
+    if (!_listShown) _toggleSidebar();
+  }
 
   Future<void> _loadListWidth() async {
     final prefs = await SharedPreferences.getInstance();
