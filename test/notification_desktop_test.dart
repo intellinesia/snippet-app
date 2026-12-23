@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
+import 'package:snippet/desk/desk_button.dart';
 import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
+import 'package:snippet/desk/desk_toast.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/notification_banner.dart';
@@ -16,7 +19,6 @@ import 'package:snippet/notification_stack.dart';
 import 'package:snippet/notification_sync.dart';
 import 'package:snippet/session_quick_send.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/widgets.dart' show AppIcon;
 
 void testWidgets(String name, Future<void> Function(WidgetTester) body) =>
     ft.testWidgets(name, (t) async {
@@ -42,11 +44,17 @@ Future<void> _pumpHost(WidgetTester t,
 
 void _seedStack() {
   foregroundNotifications.drain();
+  foregroundNotifications.add({
+    'kind': 'done',
+    'title': 'Finished work',
+    'session': 's0',
+    'url': 'u',
+  });
   for (final i in [1, 2, 3, 4]) {
     foregroundNotifications.add({
-      'kind': 'done',
-      'title': i == 1 ? 'PR #$i merged' : 'Task $i done',
-      'body': 'snippet-mobile - Sashy',
+      'kind': 'error',
+      'title': 'Agent $i | Task $i',
+      'body': "couldn't reach the server",
       'session': 's$i',
       'url': 'u',
     });
@@ -62,16 +70,10 @@ void _seedStack() {
 }
 
 Finder _btn(String label) =>
-    find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first;
+    find.ancestor(of: find.text(label), matching: find.byType(DeskButton));
 
-Finder _badge(Finder within, Color color) => find.descendant(
-    of: within,
-    matching: find.byWidgetPredicate((w) =>
-        w is Container &&
-        w.decoration is BoxDecoration &&
-        (w.decoration as BoxDecoration).color == color &&
-        (w.decoration as BoxDecoration).border != null &&
-        (w.decoration as BoxDecoration).shape == BoxShape.circle));
+Finder _toast(String text) => find.ancestor(
+    of: find.textContaining(text), matching: find.byType(DeskToast));
 
 Future<void> _pumpCard(WidgetTester t, Map<String, dynamic> payload,
     {Future<bool> Function(Map<String, dynamic>, QuickAction)? send}) async {
@@ -120,60 +122,137 @@ void main() {
         'Failed: Deploy');
   });
 
-  testWidgets(
-      'NT-01 desktop slim toasts: width, anchor, cap, quiet footer, auto-open',
+  testWidgets('requests come first, then the newest, three at most',
       (t) async {
     _seedStack();
+    // Newer than the request, and still under it.
+    foregroundNotifications.add({
+      'kind': 'message',
+      'title': 'Sashy',
+      'body': 'Search finds renamed settings',
+      'session': 'm',
+      'url': 'u',
+    });
     await _pumpHost(t);
     await t.pumpAndSettle();
 
-    // The newest actionable needs-you item opens with its actions.
-    final open = find.byType(NotificationMessageCard);
-    expect(open, findsOneWidget);
-    expect(find.text('Approve'), findsOneWidget);
-    expect(find.text('Deny'), findsOneWidget);
-    expect(find.text('Needs you'), findsOneWidget);
-    expect(_badge(open, AppColors.run), findsOneWidget);
-
-    final pills = find.byType(NotificationBanner);
-    expect(pills, findsNWidgets(2));
-    final top = t.getRect(open);
-    final pill = t.getRect(pills.first);
+    final toasts = find.byType(DeskToast);
+    expect(toasts, findsNWidgets(3));
+    final top = t.getRect(toasts.first);
+    expect(find.descendant(of: toasts.first, matching: find.text('Approve')),
+        findsOneWidget);
     expect(top.width, 360);
     expect(top.right, 1440 - 16);
     expect(top.top, ReaderHeader.height + 16);
-    expect(t.getRect(find.text('Clear')).top,
-        greaterThan(t.getRect(pills.last).bottom));
-    expect(pill.height, 40);
-    expect(pill.top, closeTo(top.bottom + 6, .01));
+    expect(t.getRect(toasts.at(1)).top, closeTo(top.bottom + 6, .01));
+    expect(find.descendant(of: toasts.at(1), matching: find.text('Sashy')),
+        findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text("Task 4: couldn't reach the server"), findsOneWidget);
+    expect(find.textContaining('Finished work'), findsNothing,
+        reason: 'finished work only marks the list');
+    expect(find.text('Show all 6'), findsOneWidget);
+    await t.tap(find.text('Clear'));
+    await t.pumpAndSettle();
+    expect(toasts, findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
 
-    final material = t.widget<Material>(find
-        .descendant(of: pills.first, matching: find.byType(Material))
-        .first);
-    expect(material.color, AppColors.surface2);
-    expect((material.shape as RoundedRectangleBorder).borderRadius,
-        BorderRadius.circular(20));
-    expect(
-        find.descendant(
-            of: pills.first,
-            matching: find.byWidgetPredicate((w) =>
-                (w is AppIcon && w.color == AppColors.run) ||
-                (w is Text && w.style?.color == AppColors.run))),
-        findsNothing,
-        reason: 'information toasts are neutral');
-
-    for (final label in ['+2', 'Clear']) {
-      expect(find.text(label), findsOneWidget);
-      final text = t.widget<Text>(find.text(label));
-      expect(text.style?.fontSize, 12);
-      expect(text.style?.color, AppColors.fg3);
+  testWidgets('messages of one chat share a toast with the newest text',
+      (t) async {
+    await _pumpHost(t);
+    for (final body in ['First', 'Second', 'Third']) {
+      foregroundNotifications.add({
+        'kind': 'message',
+        'title': 'Sashy',
+        'body': body,
+        'session': 'm',
+        'url': 'u',
+      });
+      await t.pumpAndSettle();
     }
-    expect(t.takeException(), isNull);
+    expect(find.byType(DeskToast), findsOneWidget);
+    expect(find.text('3 updates'), findsOneWidget);
+    expect(find.text('Third'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('nothing leaves or arrives while the pointer is inside',
+      (t) async {
+    void ask(String session) => foregroundNotifications.add({
+          'kind': 'waiting',
+          'title': session,
+          'session': session,
+          'url': 'u',
+          'notification_id': 'n-$session',
+          'attention': {'type': 'approval', 'text': 'make $session'},
+        });
+    await _pumpHost(t);
+    ask('one');
+    await t.pumpAndSettle();
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(find.text('make one')));
+    addTearDown(mouse.removePointer);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Close'), findsOneWidget);
+    await t.pump(const Duration(seconds: 40));
+    ask('two');
+    await t.pumpAndSettle();
+    expect(find.text('make one'), findsOneWidget);
+    expect(find.text('make two'), findsNothing);
+
+    // Answered in another place: it says so, with nothing left to press.
+    foregroundNotifications.revoke({'n-one'});
+    await t.pumpAndSettle();
+    expect(find.text('Already answered'), findsOneWidget);
+    expect(find.text('make two'), findsNothing);
+    expect(find.text('Approve').hitTestable(), findsNothing);
+
+    await mouse.moveTo(const Offset(200, 700));
+    await t.pumpAndSettle();
+    expect(find.text('make two'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(find.text('Already answered'), findsNothing);
+    expect(find.text('make two'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('F6 goes to the toasts, Esc closes one and goes back',
+      (t) async {
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: NotificationPopovers(
+            child: Scaffold(body: TextField(focusNode: field)))));
+    field.requestFocus();
+    await t.pump();
+    foregroundNotifications.add({
+      'kind': 'waiting',
+      'title': 'Ask',
+      'session': 'b',
+      'url': 'u',
+      'attention': {'type': 'approval', 'text': 'make it'},
+    });
+    await t.pumpAndSettle();
+    expect(field.hasFocus, isTrue, reason: 'a toast never takes the keyboard');
+    await t.sendKeyEvent(LogicalKeyboardKey.f6);
+    await t.pumpAndSettle();
+    expect(field.hasFocus, isFalse);
+    expect(
+        FocusManager.instance.primaryFocus!.context!
+            .findAncestorWidgetOfExactType<DeskToast>(),
+        isNotNull);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(DeskToast), findsNothing);
+    expect(field.hasFocus, isTrue);
     await t.pumpWidget(const SizedBox());
   });
 
   testWidgets(
-      'a mixed stack stays under the header, newest first, at any draft height',
+      'a mixed stack stays under the header at any draft height',
       (t) async {
     t.view.physicalSize = const Size(880, 600);
     t.view.devicePixelRatio = 1;
@@ -208,10 +287,10 @@ void main() {
       height.value = h;
       await t.pumpAndSettle();
       final r = t.getRect(find.byKey(const Key('toastCard-Copied')));
-      expect(r.top, reader.top + ReaderHeader.height + 16);
+      final ask = t.getRect(_toast('Approve merge'));
+      expect(ask.top, reader.top + ReaderHeader.height + 16);
       expect(r.right, reader.right - 16);
-      expect(t.getRect(find.byType(NotificationMessageCard)).top,
-          greaterThan(r.bottom));
+      expect(r.top, greaterThan(ask.bottom));
       final stack = t.getRect(find.byKey(const ValueKey('desk-transients')));
       expect(stack.height, lessThanOrEqualTo(reader.height * .45));
       expect(stack.left, greaterThanOrEqualTo(reader.left + 16));
@@ -250,20 +329,20 @@ void main() {
       ),
     ));
     void add(int i) => foregroundNotifications.add(
-        {'kind': 'done', 'title': 'Task $i', 'session': 's$i', 'url': 'u'});
+        {'kind': 'error', 'title': 'Task $i', 'session': 's$i', 'url': 'u'});
     final pill = find.byType(NotificationPill);
 
     // One short banner ends above the button, so it stays as it is.
     add(1);
     await t.pumpAndSettle();
     expect(pill, findsNothing);
-    expect(find.text('Done: Task 1'), findsOneWidget);
+    expect(find.text('Task 1'), findsOneWidget);
 
     add(2);
     add(3);
     await t.pumpAndSettle();
     expect(find.text('3 notifications'), findsOneWidget);
-    expect(find.text('Done: Task 3'), findsNothing);
+    expect(find.text('Task 3'), findsNothing);
     expect(t.getRect(pill).right, 1440 - 16);
     await t.tap(find.text('Approve page'));
     expect(approved, 1);
@@ -276,7 +355,7 @@ void main() {
     await t.tap(pill);
     await t.pumpAndSettle();
     expect(pill, findsNothing);
-    expect(find.text('Done: Task 3'), findsOneWidget);
+    expect(find.text('Task 3'), findsOneWidget);
     await mouse.moveTo(const Offset(200, 700));
     await t.pumpAndSettle();
     expect(pill, findsOneWidget);
@@ -285,7 +364,7 @@ void main() {
     scroll.jumpTo(600);
     await t.pumpAndSettle();
     expect(pill, findsNothing);
-    expect(find.text('Done: Task 3'), findsOneWidget);
+    expect(find.text('Task 3'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -327,11 +406,12 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-      'NT-01 desktop lifetimes: information 6s, needs-you folds after 30s',
+  testWidgets('an update leaves after 6 s, an ask after 30 s, a failure stays',
       (t) async {
     foregroundNotifications
-        .add({'kind': 'done', 'title': 'Info', 'session': 'a', 'url': 'u'});
+        .add({'kind': 'message', 'title': 'Info', 'session': 'a', 'url': 'u'});
+    foregroundNotifications
+        .add({'kind': 'error', 'title': 'Broken', 'session': 'c', 'url': 'u'});
     foregroundNotifications.add({
       'kind': 'waiting',
       'title': 'Ask',
@@ -341,125 +421,83 @@ void main() {
     });
     await _pumpHost(t);
     await t.pump(const Duration(seconds: 5));
-    expect(find.text('Done: Info'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget);
     await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
-    expect(find.text('Done: Info'), findsNothing);
+    expect(find.text('Info'), findsNothing);
     expect(find.text('Ask'), findsOneWidget);
     await t.pump(const Duration(seconds: 24));
     await t.pumpAndSettle();
     expect(find.text('Ask'), findsNothing);
+    await t.pump(const Duration(minutes: 5));
+    expect(find.text('Broken'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('NT-02 desktop approval card geometry and quick approve',
+  testWidgets('an answer from a toast shows sending, then Retry if it is lost',
       (t) async {
     final sent = <QuickAction>[];
-    final payload = <String, dynamic>{
+    var reply = Completer<bool>();
+    await _pumpCard(t, <String, dynamic>{
       'kind': 'waiting',
       'title': 'Lead',
-      'body': 'Approve merge of canvas-app-final? Checks are green.',
       'session': 's',
       'url': 'u',
-      'attention': {'type': 'approval', 'text': 'Approve merge'},
-    };
-    await _pumpCard(t, payload, send: (_, action) {
+      'attention': {'type': 'approval', 'text': 'make deploy'},
+    }, send: (_, action) {
       sent.add(action);
-      return Completer<bool>().future;
+      return reply.future;
     });
-
-    final card = find.byType(NotificationMessageCard);
-    final material = t.widget<Material>(
-        find.descendant(of: card, matching: find.byType(Material)).first);
-    expect(material.color, AppColors.surface2);
-    expect((material.shape as RoundedRectangleBorder).borderRadius,
-        BorderRadius.circular(12));
-    expect(find.text('Needs you'), findsOneWidget);
-    expect(find.byKey(const ValueKey('reply-field')), findsNothing);
-
-    for (final label in ['Open', 'Approve', 'Deny']) {
-      expect(t.getSize(_btn(label)).height, 26);
-      final text = t.widget<Text>(find.text(label));
-      expect(text.style?.fontSize, 12);
-      expect(text.style?.fontWeight, FontWeight.w500);
-    }
-    Color fill(String label) => t
-        .widget<Material>(find
-            .ancestor(of: find.text(label), matching: find.byType(Material))
-            .first)
-        .color!;
-    expect(fill('Approve'), AppColors.fg1);
-    expect(fill('Deny'), AppColors.surface3);
-    expect(fill('Open'), Colors.transparent);
-    // Approve and Deny lead; Open trails on the right.
-    expect(t.getRect(_btn('Deny')).left,
-        greaterThan(t.getRect(_btn('Approve')).right));
-    expect(
-        t.getRect(_btn('Open')).right, closeTo(t.getRect(card).right - 10, 1));
+    expect(find.text('Needs your approval'), findsOneWidget);
+    expect(t.getSize(_btn('Deny')).height, 32);
+    expect(t.getRect(_btn('Approve')).left, t.getRect(_btn('Deny')).right + 8);
 
     await t.tap(find.text('Approve'));
     await t.pump();
     expect(sent.single, isA<QuickApprove>());
-    expect(t.takeException(), isNull);
+    for (final label in ['Deny', 'Approve']) {
+      expect(t.widget<DeskButton>(_btn(label)).onTap, isNull);
+    }
+    reply.complete(false);
+    await t.pump();
+    expect(find.text("Couldn't send your approval"), findsOneWidget);
+    reply = Completer<bool>();
+    await t.tap(find.text('Retry'));
+    await t.pump();
+    expect(sent, hasLength(2));
+    expect(sent.last, isA<QuickApprove>());
     await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('a toast offers Approve only beside the whole command',
       (t) async {
-    Future<void> pump(String body, String command) =>
-        _pumpCard(t, <String, dynamic>{
-          'kind': 'waiting',
-          'title': 'Lead',
-          'body': body,
-          'session': 's',
-          'url': 'u',
-          'attention': {
-            'type': 'approval',
-            'tool': 'bash',
-            'text': command,
-            'command': command,
-          },
-        });
     final long = 'git push origin ${'feature/' * 60}main --force';
-    for (final (body, command, whole) in [
-      ('Run a command: ls -la', 'ls -la', true),
-      ('Run a command: $long', long, false),
-      ('Publish the branch', 'git push --force', false),
-      ('Run a command: git push…', 'git push…', false),
+    for (final (text, command, whole) in [
+      ('ls -la', 'ls -la', true),
+      ('git push', 'git push --force', true),
+      (long, long, false),
+      ('git push…', 'git push…', false),
+      ('uses vault secret(s) [TOKEN] — gh pr list', 'gh pr list', false),
     ]) {
-      await pump(body, command);
+      await _pumpCard(t, <String, dynamic>{
+        'kind': 'waiting',
+        'title': 'Lead',
+        'body': 'Publish the branch',
+        'session': 's',
+        'url': 'u',
+        'attention': {
+          'type': 'approval',
+          'tool': 'bash',
+          'text': text,
+          'command': command,
+        },
+      });
+      expect(find.text(command), findsOneWidget);
       expect(find.text('Approve'), whole ? findsOneWidget : findsNothing,
-          reason: body);
+          reason: text);
       expect(find.text('Review'), whole ? findsNothing : findsOneWidget,
-          reason: body);
-      expect(find.text('Deny'), findsOneWidget);
+          reason: text);
     }
-    await t.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('NT-02 desktop reply card sends quick reply', (t) async {
-    final sent = <QuickAction>[];
-    await _pumpCard(t, <String, dynamic>{
-      'kind': 'message',
-      'title': 'Sashy',
-      'body': 'Can you look at the notification stack?',
-      'session': 's',
-      'url': 'u',
-    }, send: (_, action) {
-      sent.add(action);
-      return Completer<bool>().future;
-    });
-    expect(find.text('Approve'), findsNothing);
-    expect(find.byKey(const ValueKey('reply-field')), findsOneWidget);
-    expect(find.byTooltip('Send'), findsNothing);
-    await t.enterText(find.byType(TextField), 'yes, checking now');
-    await t.pump();
-    expect(find.byTooltip('Send'), findsOneWidget);
-    expect(t.getSize(find.byTooltip('Send')).height, 26);
-    await t.tap(find.byTooltip('Send'));
-    await t.pump();
-    final reply = sent.single as QuickReply;
-    expect(reply.text, 'yes, checking now');
     await t.pumpWidget(const SizedBox());
   });
 
@@ -485,7 +523,7 @@ void main() {
       return Completer<bool>().future;
     });
     for (final label in ['main', 'release']) {
-      expect(t.getSize(_btn(label)).height, 26);
+      expect(t.getSize(_btn(label)).height, 32);
     }
     await t.tap(find.text('main'));
     await t.pump();

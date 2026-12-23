@@ -118,13 +118,13 @@ void main() {
   testWidgets('desktop stacks foreground notifications', (tester) async {
     _platform(TargetPlatform.linux);
     foregroundNotifications
-        .add({'title': 'First', 'kind': 'done', 'session': 's1'});
+        .add({'title': 'First', 'kind': 'error', 'session': 's1'});
     foregroundNotifications
         .add({'title': 'Ask', 'kind': 'waiting', 'session': 's2'});
     await tester.pumpWidget(const MaterialApp(
         home: NotificationPopovers(child: Scaffold(body: Text('Home')))));
     await tester.pumpAndSettle();
-    expect(find.text('Done: First'), findsOneWidget);
+    expect(find.text('First'), findsOneWidget);
     expect(find.text('Ask'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));

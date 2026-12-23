@@ -1,0 +1,456 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../components.dart' show Spinner;
+import '../desk_tokens.dart';
+import '../keyboard_moves.dart';
+import '../page_action.dart';
+import '../text_size.dart';
+import '../theme.dart';
+import '../widgets.dart' show AppIcon, relativeTime;
+import 'desk_button.dart';
+import 'desk_rail.dart' show deskFocusRing;
+import 'reader/reader_header.dart' show ReaderPressable;
+
+/// Where an answer to an approval has got to.
+enum ApprovalSend { ready, sending, failedApprove, failedDeny, offline }
+
+TextStyle approvalCommandStyle(Color color) =>
+    codeMono(12, height: 18 / 12, color: color);
+
+/// The hand and its words: the same mark in the chat, the list and a toast.
+class NeedsMark extends StatelessWidget {
+  const NeedsMark(this.label, {super.key, this.style});
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIcon('hand', size: 14, color: Desk.needsLabel),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style ??
+                  sans(13,
+                      height: 18 / 13,
+                      weight: W.label,
+                      color: Desk.needsLabel)),
+        ),
+      ]);
+}
+
+/// Swallows the repeats of a held key, so holding Enter never answers.
+class IgnoreHeldKeys extends StatelessWidget {
+  const IgnoreHeldKeys({super.key, required this.child});
+  final Widget child;
+
+  static final _press = {
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.space,
+  };
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: (_, e) =>
+            e is KeyRepeatEvent && _press.contains(e.logicalKey)
+                ? KeyEventResult.handled
+                : KeyEventResult.ignored,
+        child: child,
+      );
+}
+
+/// Deny then Approve, with what is known about the answer on their left.
+class ApprovalFooter extends StatelessWidget {
+  const ApprovalFooter({
+    super.key,
+    this.state = ApprovalSend.ready,
+    required this.onDecide,
+    this.onReview,
+    this.denyToo = false,
+    this.left,
+    this.denyFill,
+    this.icons = false,
+    this.ink,
+  });
+
+  final ApprovalSend state;
+  final ValueChanged<bool> onDecide;
+
+  /// Set when the whole request is not on show: Approve is not offered.
+  final VoidCallback? onReview;
+
+  /// Deny stays beside Review.
+  final bool denyToo;
+  final Widget? left;
+  final Color? denyFill;
+  final bool icons;
+  final Color? ink;
+
+  Widget _said(String? icon, Color? tint, String text) => Semantics(
+        liveRegion: true,
+        child: Row(children: [
+          if (icon != null && icons) ...[
+            AppIcon(icon, size: 14, color: tint),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+              child: Text(text,
+                  style: sans(13,
+                      height: 18 / 13, color: ink ?? AppColors.fg1))),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final off =
+        state == ApprovalSend.sending || state == ApprovalSend.offline;
+    final deny = DeskButton('Deny',
+        fill: denyFill, onTap: off ? null : () => onDecide(false));
+    final review = onReview;
+    final buttons = [
+      if (review == null || denyToo) deny,
+      if (review != null)
+        DeskButton('Review', primary: true, onTap: review)
+      else if (state == ApprovalSend.failedApprove)
+        DeskButton('Retry', primary: true, onTap: () => onDecide(true))
+      else
+        DeskButton('Approve',
+            primary: true,
+            leading: state == ApprovalSend.sending
+                ? Spinner(size: 13, color: AppColors.fg1)
+                : null,
+            onTap: off ? null : () => onDecide(true)),
+    ];
+    final said = switch (state) {
+      ApprovalSend.sending => null,
+      ApprovalSend.failedApprove =>
+        _said('alert-triangle', AppColors.danger, "Couldn't send your approval"),
+      ApprovalSend.failedDeny =>
+        _said('alert-triangle', AppColors.danger, "Couldn't send your denial"),
+      ApprovalSend.offline => _said('refresh', AppColors.fg3,
+          'Reconnecting. Your answer has not been sent.'),
+      ApprovalSend.ready => left,
+    };
+    final group = Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.end,
+        children: buttons);
+    return IgnoreHeldKeys(
+      child: largeDesktopText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (said != null) ...[said, const SizedBox(height: 8)],
+              group,
+            ])
+          : Row(children: [
+              Expanded(child: said ?? const SizedBox.shrink()),
+              const SizedBox(width: 8),
+              group,
+            ]),
+    );
+  }
+}
+
+/// An approval outside its chat: three lines of the command at most, and
+/// Approve only when those are all of it.
+class ApprovalShort extends StatelessWidget {
+  const ApprovalShort({
+    super.key,
+    required this.command,
+    required this.whole,
+    required this.color,
+    required this.gap,
+    required this.footer,
+  });
+
+  final String command;
+  final bool whole;
+  final Color color;
+  final double gap;
+  final Widget Function(bool canApprove) footer;
+
+  static const lines = 3;
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) {
+        final style = approvalCommandStyle(color);
+        final painter = TextPainter(
+          text: TextSpan(text: command, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: lines,
+        )..layout(maxWidth: box.maxWidth);
+        final cut = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (command.isNotEmpty)
+                Text(command,
+                    maxLines: lines,
+                    overflow: TextOverflow.ellipsis,
+                    style: style),
+              SizedBox(height: gap),
+              footer(whole && !cut),
+            ]);
+      });
+}
+
+/// What a chat's approval card says.
+typedef ApprovalWords = ({
+  String title,
+  String reason,
+  String command,
+  List<String> secrets,
+  String? count,
+  int at,
+});
+
+/// The approval in its chat, with every word of it. Without [footer] it is a
+/// request a newer one replaced, which cannot be answered.
+class ApprovalCard extends StatefulWidget {
+  const ApprovalCard(
+      {super.key, required this.words, this.footer, this.focusNode});
+  final ApprovalWords words;
+  final Widget? footer;
+  final FocusNode? focusNode;
+
+  @override
+  State<ApprovalCard> createState() => _ApprovalCardState();
+}
+
+class _ApprovalCardState extends State<ApprovalCard>
+    with KeyFocusMark, KeyFocusRing {
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(
+        const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.words;
+    final small = sans(12, height: 16 / 12, color: AppColors.fg3);
+    final note = sans(13, height: 20 / 13, color: AppColors.fg2);
+    final gone = widget.footer == null;
+    final many = w.secrets.length > 1;
+    return Focus(
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      onFocusChange: focusChanged,
+      child: Semantics(
+        container: true,
+        label: gone ? 'Replaced by a newer request' : 'Needs your approval',
+        child: Container(
+          decoration: BoxDecoration(
+              color: Desk.light ? AppColors.surface1 : AppColors.surface2,
+              borderRadius: BorderRadius.circular(15),
+              // Outside, like the message box it lines up with.
+              boxShadow: [
+                ...Desk.composerShadow,
+                BoxShadow(color: AppColors.border2, spreadRadius: 1),
+              ]),
+          foregroundDecoration: deskFocusRing(keyRing, 15),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: LayoutBuilder(builder: (context, box) {
+            final body = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(w.title,
+                    style: sans(15,
+                        height: 22 / 15,
+                        weight: W.label,
+                        color: AppColors.fg1)),
+                if (w.reason.isNotEmpty && !gone)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Text(w.reason, style: note)),
+                if (w.command.isNotEmpty)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: _Command(w.command)),
+                if (w.secrets.isNotEmpty && !gone)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: AppIcon('key',
+                                  size: 14, color: AppColors.fg2)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                                'Uses your ${many ? 'secrets' : 'secret'} '
+                                '${w.secrets.join(', ')}. '
+                                '${many ? 'Their values are' : 'Its value is'} '
+                                'never shown.',
+                                style: note),
+                          ),
+                        ]),
+                  ),
+              ],
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: gone
+                          ? Text('Replaced by a newer request', style: small)
+                          : NeedsMark('Needs your approval',
+                              style: sans(12,
+                                  height: 16 / 12,
+                                  weight: W.label,
+                                  color: Desk.needsLabel)),
+                    ),
+                  ),
+                  if (w.count != null && !gone) ...[
+                    const SizedBox(width: 12),
+                    Text(w.count!, style: small),
+                  ],
+                  const SizedBox(width: 12),
+                  Text(relativeTime(w.at), style: small),
+                ]),
+                const SizedBox(height: 8),
+                if (box.hasBoundedHeight)
+                  Flexible(child: SingleChildScrollView(child: body))
+                else
+                  body,
+                if (!gone) ...[
+                  const SizedBox(height: 14),
+                  PageAction(child: widget.footer!),
+                ],
+              ],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+/// The whole command. Past eight lines it scrolls, and says so.
+class _Command extends StatefulWidget {
+  const _Command(this.text);
+  final String text;
+
+  @override
+  State<_Command> createState() => _CommandState();
+}
+
+class _CommandState extends State<_Command> {
+  final _scroll = ScrollController();
+
+  static const _visible = 8;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final style = approvalCommandStyle(AppColors.fg1);
+        int count(double width) {
+          final painter = TextPainter(
+            text: TextSpan(text: widget.text, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: math.max(1, width));
+          final n = painter.computeLineMetrics().length;
+          painter.dispose();
+          return n;
+        }
+
+        final text = SelectableText(widget.text, style: style);
+        if (count(box.maxWidth) <= _visible) return text;
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: _visible *
+                        1.5 *
+                        MediaQuery.textScalerOf(context).scale(12)),
+                child: RawScrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  thickness: 4,
+                  radius: const Radius.circular(2),
+                  thumbColor: Desk.switchOutline,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context)
+                        .copyWith(scrollbars: false),
+                    child: SingleChildScrollView(
+                        controller: _scroll,
+                        padding: const EdgeInsets.only(right: 16),
+                        child: text),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  '${count(box.maxWidth - 16)} lines. '
+                  'Scroll to read the rest.',
+                  style: sans(12, height: 16 / 12, color: AppColors.fg2)),
+            ]);
+      });
+}
+
+/// The standing rule on an approval's left: words until it is pointed at.
+class ApprovalAlways extends StatelessWidget {
+  const ApprovalAlways(this.label, {super.key, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Transform.translate(
+          offset: const Offset(-8, 0),
+          child: ReaderPressable(
+            label: label,
+            onTap: onTap,
+            radius: 9,
+            hoverFill: Desk.secondaryFill,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13.5, height: 20 / 13.5, color: AppColors.fg3)),
+            ),
+          ),
+        ),
+      );
+}

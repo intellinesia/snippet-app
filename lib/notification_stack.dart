@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'notification_banner.dart';
-import 'platform.dart';
 import 'theme.dart';
-import 'widgets.dart' show HoverSurface;
+import 'desk/reader/reader_header.dart' show ReaderPressable;
+import 'desk_tokens.dart';
 
 bool needsYou(Map<String, dynamic> p) =>
     '${p['kind'] ?? ''}'.split('.').last == 'waiting';
@@ -11,8 +11,8 @@ bool needsYou(Map<String, dynamic> p) =>
 /// Builds one card; the stack wraps it with spacing and arrival motion.
 typedef StackCardBuilder = Widget Function(Map<String, dynamic> payload);
 
-/// NT-01: plain stacked cards, newest first, at most three, with a footer
-/// when more are waiting. No pill, no ghost cards, no shadow.
+/// The desktop toasts: what needs the user first, then newest, at most three,
+/// with a footer when more are waiting.
 class NotificationStack extends StatelessWidget {
   const NotificationStack({
     super.key,
@@ -22,6 +22,7 @@ class NotificationStack extends StatelessWidget {
     required this.cardBuilder,
     required this.order,
     required this.toasts,
+    this.keyOf = ObjectKey.new,
   });
 
   /// Newest first.
@@ -31,52 +32,51 @@ class NotificationStack extends StatelessWidget {
   final StackCardBuilder cardBuilder;
   final int Function(Map<String, dynamic>) order;
   final Iterable<({int order, Widget card})> toasts;
+  final Key Function(Map<String, dynamic>) keyOf;
 
   static const maxVisible = 3;
-  static const gap = 8.0;
+  static const gap = 6.0;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty && toasts.isEmpty) return const SizedBox.shrink();
-    final shown = items.take(maxVisible).toList();
-    final hasNeeds = shown.any(needsYou);
-    final cards = <({int order, Widget card})>[
-      ...toasts,
-      for (final p in shown)
+    final all = <({int order, bool needs, bool own, Widget Function() card})>[
+      for (final t in toasts)
+        (order: t.order, needs: false, own: true, card: () => t.card),
+      for (final p in items)
         (
           order: order(p),
-          card: BannerArrival(key: ObjectKey(p), child: cardBuilder(p))
+          needs: needsYou(p),
+          own: false,
+          card: () => BannerArrival(key: keyOf(p), child: cardBuilder(p))
         ),
-    ]..sort((a, b) => b.order.compareTo(a.order));
+    ]..sort((a, b) => a.needs != b.needs
+        ? (a.needs ? -1 : 1)
+        : b.order.compareTo(a.order));
+    final shown = all.take(maxVisible).toList();
+    final hidden = items.length - shown.where((c) => !c.own).length;
     return Material(
       type: MaterialType.transparency,
       child: Semantics(
         container: true,
         liveRegion: true,
-        label: hasNeeds ? 'Notifications, needs you' : 'Notifications',
+        label: shown.any((c) => c.needs)
+            ? 'Notifications, needs you'
+            : 'Notifications',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, entry) in cards.indexed) ...[
-              if (i > 0) const SizedBox(height: 6),
-              entry.card,
+            for (final (i, entry) in shown.indexed) ...[
+              if (i > 0) const SizedBox(height: gap),
+              entry.card(),
             ],
-            if (items.length > maxVisible && !kMobile) ...[
-              const SizedBox(height: 4),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                _FooterAction('+${items.length - maxVisible}', onShowAll),
-                Text('\u00b7', style: sans(11.5, color: AppColors.fg3)),
-                _FooterAction('Clear', onClearAll),
-              ]),
-            ] else if (items.length > maxVisible) ...[
-              const SizedBox(height: gap),
+            if (hidden > 0)
               Row(children: [
                 _FooterAction('Show all ${items.length}', onShowAll),
                 const Spacer(),
-                _FooterAction('Dismiss all', onClearAll),
+                _FooterAction('Clear', onClearAll),
               ]),
-            ],
           ],
         ),
       ),
@@ -107,7 +107,7 @@ class NotificationPill extends StatelessWidget {
       onTap: onTap,
       child: DecoratedBox(
         decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16), boxShadow: toastShadow),
+            borderRadius: BorderRadius.circular(16), boxShadow: Desk.toastShadow),
         child: Material(
           color: AppColors.surface2,
           shape: RoundedRectangleBorder(
@@ -150,32 +150,17 @@ class _FooterAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final compact = !kMobile;
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: HoverSurface(
+  Widget build(BuildContext context) => ReaderPressable(
+        label: label,
         onTap: onTap,
         radius: 6,
-        hoverColor: AppColors.surface3,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-              minHeight: compact ? 24 : 48, minWidth: compact ? 24 : 48),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 0),
-            child: Center(
-              widthFactor: 1,
-              child: Text(label,
-                  style: compact
-                      ? sans(11.5, color: AppColors.fg3)
-                      : sans(13, weight: W.label, color: AppColors.fg2)),
-            ),
-          ),
+        hoverFill: AppColors.surface3,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Text(label,
+              style: sans(13,
+                  height: 18 / 13, weight: W.label, color: AppColors.fg2)),
         ),
-      ),
-    );
-  }
+      );
 }

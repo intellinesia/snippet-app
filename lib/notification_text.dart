@@ -127,6 +127,32 @@ String? fullApprovalCommand(List<Map<String, dynamic>> events,
   return same ? text : null;
 }
 
+/// What a list card and a toast show of an approval.
+class ApprovalBrief {
+  const ApprovalBrief(this.command,
+      {this.secret = false, required this.whole});
+  final String command;
+  final bool secret;
+
+  /// [command] says all there is to decide on.
+  final bool whole;
+}
+
+ApprovalBrief? approvalBrief(Object? attention) {
+  final request = approvalOf(attention);
+  if (request == null) return null;
+  final tool = '${(attention as Map)['tool'] ?? ''}';
+  return ApprovalBrief(
+    request.shownCommand,
+    secret: request.secrets.isNotEmpty,
+    // Any other tool needs the chat's card to say what it is.
+    whole: request.whole &&
+        request.secrets.isEmpty &&
+        request.customTool == null &&
+        const {'', 'bash', 'change_files'}.contains(tool),
+  );
+}
+
 /// Whether [shown] holds all of what would run, so it can be approved there.
 bool approvalShownIn(Object? attention, String shown) {
   final request = approvalOf(attention);

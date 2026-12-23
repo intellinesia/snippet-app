@@ -53,6 +53,7 @@ import '../api.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
+import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
 import '../desk/desk_seam.dart';
 import '../desk/reader/reader_focus.dart';
@@ -63,6 +64,7 @@ import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart' show WorkLogScope;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
+import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
 import '../models.dart';
@@ -949,6 +951,20 @@ class _SessionScreenState extends State<SessionScreen>
   Timer? _decisionTimer;
   Timer? _decisionGiveUp;
 
+  /// The approval answer that never arrived: its request and its kind.
+  ({String request, String kind})? _failedApproval;
+
+  /// Whether [decision] answers the approval now on show. One for an earlier
+  /// request has already done its work.
+  bool _answersCurrent(Map<String, dynamic> decision) {
+    final now = pendingApprovalRequest(_state?.events ?? const []);
+    final id = decision['request_id'];
+    return now != null &&
+        (id == null ||
+            now['request_id'] == null ||
+            id == now['request_id']);
+  }
+
   // Force a fresh snapshot when an optimistic message hasn't been echoed in time —
   // the reconnect path then resends whatever the server truly never received.
   void _armAckWatchdog() {
@@ -997,12 +1013,27 @@ class _SessionScreenState extends State<SessionScreen>
       // idempotency key instead of sending an untracked frame.
       outbound['nonce'] ??= _nextNonce();
       outbound['via'] ??= 'app';
-      setState(() => _pendingDecision = outbound);
+      setState(() {
+        _pendingDecision = outbound;
+        _failedApproval = null;
+      });
       _decisionGiveUp?.cancel();
       _decisionGiveUp = Timer(const Duration(seconds: 15), () {
         if (!mounted || _closed || _pendingDecision == null) return;
         if (_state?.status != 'waiting_for_input') return;
+        final lost = _pendingDecision!;
+        final request = pendingApprovalRequest(_state!.events);
         setState(() => _pendingDecision = null);
+        if (!kMobile &&
+            _state!.pendingQuestion == null &&
+            lost['kind'] != 'answer') {
+          // The card says so itself, beside Retry.
+          if (request != null && _answersCurrent(lost)) {
+            setState(() => _failedApproval =
+                (request: approvalKey(request), kind: '${lost['kind']}'));
+          }
+          return;
+        }
         toast(context, "That didn't reach the session. Try again.",
             danger: true);
       });
@@ -1709,6 +1740,16 @@ class _SessionScreenState extends State<SessionScreen>
     super.dispose();
   }
 
+  String? _failedFor(List<Map<String, dynamic>> events) {
+    final failed = _failedApproval;
+    final request = pendingApprovalRequest(events);
+    return failed != null &&
+            request != null &&
+            approvalKey(request) == failed.request
+        ? failed.kind
+        : null;
+  }
+
   bool _pendingApproval(List<Map<String, dynamic>> events) =>
       _pendingApprovalTotal(events) > 0;
 
@@ -1752,6 +1793,11 @@ class _SessionScreenState extends State<SessionScreen>
         : reported;
     final running = status == 'running';
     final waiting = status == 'waiting_for_input';
+    // Desktop keeps the card up, its buttons off, until the answer lands.
+    final answering = !kMobile &&
+        reported == 'waiting_for_input' &&
+        _pendingDecision != null &&
+        _pendingDecision!['kind'] != 'answer';
     final allEvents = s?.events ?? const [];
     final events = allEvents;
     if (_transcriptDirty || _transcriptCache == null) {
@@ -1815,7 +1861,7 @@ class _SessionScreenState extends State<SessionScreen>
                                         // list) so a "needs input" request is always visible — buried at the
                                         // bottom of a scrolled-up transcript it read as "the agent is stuck".
                                         if (!widget.readOnly &&
-                                            waiting &&
+                                            (waiting || answering) &&
                                             s?.pendingQuestion == null &&
                                             _pendingApproval(events))
                                           _centerWide(ConstrainedBox(
@@ -1823,18 +1869,10 @@ class _SessionScreenState extends State<SessionScreen>
                                                 maxHeight: barsCap),
                                             child: Padding(
                                               padding: EdgeInsets.fromLTRB(
-                                                  kMobile
-                                                      ? M.gutter
-                                                      : (widget.embedded
-                                                          ? 0
-                                                          : S.s20),
+                                                  kMobile ? M.gutter : 24,
                                                   S.s6,
-                                                  kMobile
-                                                      ? M.gutter
-                                                      : (widget.embedded
-                                                          ? 0
-                                                          : S.s20),
-                                                  0),
+                                                  kMobile ? M.gutter : 24,
+                                                  kMobile ? 0 : 4),
                                               child: ChatCardAccent(
                                                 color: agentTintFor(
                                                     _sessionAgentId ??
@@ -1847,10 +1885,15 @@ class _SessionScreenState extends State<SessionScreen>
                                                     showApproveAll:
                                                         _pendingApprovalTotal(
                                                                 events) >
-                                                            1),
+                                                            1,
+                                                    failed:
+                                                        _failedFor(events),
+                                                    offline:
+                                                        _connError != null,
+                                                    deskKey: deskKey),
                                               ),
                                             ),
-                                          )),
+                                          ), extra: kMobile ? 0 : 2 * S.s20),
                                         if (!widget.readOnly &&
                                             waiting &&
                                             s?.pendingQuestion != null)

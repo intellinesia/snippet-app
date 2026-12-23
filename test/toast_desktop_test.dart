@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
-import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
 import 'package:snippet/notification_sync.dart';
@@ -33,17 +32,16 @@ void main() {
       foregroundNotifications.drain();
       foregroundNotifications.add({
         'title': 'Lead',
-        'kind': 'idle',
-        'body': 'Finished and standing by after a very long status line',
+        'kind': 'error',
+        'body': 'Stopped after a very long status line about the build',
       });
       await tester.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
           home: const NotificationPopovers(child: DesktopShell())));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(NotificationMessageCard), findsNothing);
       final reader = tester.getRect(find.byKey(const ValueKey('shell-panes')));
-      final toast = tester.getRect(find.byType(NotificationBanner));
+      final toast = tester.getRect(find.byType(NotificationMessageCard));
       expect(toast.right, reader.right - 16);
       expect(toast.top, reader.top + ReaderHeader.height + 16);
       foregroundNotifications.drain();

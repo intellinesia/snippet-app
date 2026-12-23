@@ -59,6 +59,25 @@ class DeskSeam {
     return true;
   }
 
+  String? _approvalKey;
+  DateTime _approvalAt = DateTime(0);
+
+  /// Review asks the opened chat to put the keyboard on its approval card.
+  final ValueNotifier<int> approvalFocus = ValueNotifier(0);
+
+  void requestApprovalFocus(String key) {
+    _approvalKey = key;
+    _approvalAt = DateTime.now();
+    approvalFocus.value++;
+  }
+
+  /// An old request is dropped, so it cannot pull focus from later typing.
+  bool takeApprovalFocus(String key) {
+    if (_approvalKey != key) return false;
+    _approvalKey = null;
+    return DateTime.now().difference(_approvalAt) < const Duration(seconds: 10);
+  }
+
   /// The item [delta] steps from [key] in the visible list, if any.
   String? neighbour(String key, int delta) {
     final keys = order.value;
