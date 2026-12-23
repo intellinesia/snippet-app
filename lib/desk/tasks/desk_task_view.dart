@@ -8,6 +8,14 @@ const double _kSideGap = 64;
 String _capital(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
+bool _doesTheWork(TaskAgent a) => a.role.toLowerCase() == 'implementer';
+
+/// "Moss, Juno, Ada +2": three names, then how many more.
+@visibleForTesting
+String workDoneBy(List<String> names) =>
+    names.take(3).join(', ') +
+    (names.length > 3 ? ' +${names.length - 3}' : '');
+
 /// The desktop task: one page in the reader, or the full view with its side
 /// column.
 extension _DeskTaskView on _TaskDetailScreenState {
@@ -365,6 +373,15 @@ extension _DeskTaskView on _TaskDetailScreenState {
         ? ''
         : relativeTime(started.millisecondsSinceEpoch ~/ 1000);
     Widget text(String s) => Text(s, style: _factStyle);
+    final doing = roster.where(_doesTheWork);
+    final workers = {
+      for (final a in doing.any((a) => a.active)
+          ? doing.where((a) => a.active)
+          : doing)
+        a.agentId
+    };
+    // One person who is both owner and worker is named once.
+    final sameOwner = all && workers.length == 1 && workers.contains(owner);
     final working = t.status == TaskStatus.inProgress;
     final status = (
       'Status',
@@ -374,13 +391,18 @@ extension _DeskTaskView on _TaskDetailScreenState {
       if (!all) status,
       if (owner.isNotEmpty)
         (
-          'Owner',
+          sameOwner ? 'Work done by' : 'Owner',
           Row(mainAxisSize: MainAxisSize.min, children: [
             AgentMochi(owner,
                 size: scaledChrome(context, 20), tile: false),
             const SizedBox(width: 8),
             Flexible(child: text(_agentName(owner))),
           ])
+        ),
+      if (all && workers.isNotEmpty && !sameOwner)
+        (
+          'Work done by',
+          text(workDoneBy([for (final id in workers) _agentName(id)]))
         ),
       if (all) status,
       ('Priority', text(priorityWord(t.priority))),
@@ -511,11 +533,13 @@ extension _DeskTaskView on _TaskDetailScreenState {
             if (sub.isNotEmpty) Text(sub, style: quiet),
           ]),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-            flex: 2,
-            child:
-                Text(_capital(a.role), textAlign: TextAlign.end, style: quiet)),
+        if (!_doesTheWork(a)) ...[
+          const SizedBox(width: 12),
+          Expanded(
+              flex: 2,
+              child: Text(_capital(a.role),
+                  textAlign: TextAlign.end, style: quiet)),
+        ],
       ]),
     );
     if (!pass && turn == null) return row;

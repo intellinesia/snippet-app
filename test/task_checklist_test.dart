@@ -130,7 +130,54 @@ Future<void> showDetail(WidgetTester t, ChecklistDaemon client,
   await t.pump(const Duration(milliseconds: 100));
 }
 
+class _CrewDaemon extends ChecklistDaemon {
+  _CrewDaemon(this.crew);
+  final List<(String, String)> crew;
+  @override
+  Future<List<TaskAgent>> taskAgents(String id) async => [
+        for (final (agent, role) in crew)
+          TaskAgent.fromJson({
+            'task_id': id,
+            'agent_id': agent,
+            'role': role,
+            'status': 'active',
+          }),
+      ];
+}
+
 void main() {
+  testWidgets('a desktop task names who the work is done by', (t) async {
+    for (final (crew, names) in [
+      ([('moss', 'implementer'), ('ada', 'reviewer')], 'Moss'),
+      (
+        [
+          for (final a in ['moss', 'juno', 'ada', 'finn', 'wren'])
+            (a, 'implementer')
+        ],
+        'Moss, Juno, Ada +2'
+      ),
+    ]) {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      SharedPreferences.setMockInitialValues({});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1500, 900);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+          key: UniqueKey(),
+          theme: buildAppTheme(),
+          home: TaskDetailScreen(client: _CrewDaemon(crew), taskId: 't1')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.text('Work done by'), findsOneWidget);
+      expect(find.text(names), findsWidgets);
+      expect(find.text('Implementer'), findsNothing);
+      expect(find.text('Reviewer'),
+          crew.length == 2 ? findsOneWidget : findsNothing);
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   test(
       'summary, malformed and future rows cannot accidentally count as complete',
       () {

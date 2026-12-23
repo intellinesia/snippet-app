@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../clock.dart';
 import '../desk/desk_faces.dart' show DeskWorkingDot;
+import '../desk/desk_list.dart' show DeskRetry;
 import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
 import '../mochi.dart';
@@ -98,6 +99,9 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   WakeSchedule? _wake;
   String? _loadedFor;
 
+  /// What the last load could not get.
+  Set<String> _failed = const {};
+
   bool get _lead => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
 
   @override
@@ -126,18 +130,26 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final id = widget.agentId;
     _loadedFor = id;
     final c = widget.client;
-    final r = await Future.wait<Object?>([
-      c
-          .tasks(agentId: _lead ? null : id, limit: _lead ? 300 : 60)
-          .catchError((_) => <TaskItem>[]),
-      c.sessions().catchError((_) => <SessionInfo>[]),
-      _lead ? c.wake(id).catchError((_) => null) : Future.value(null),
-    ]);
+    final failed = <String>{};
+    // Null when it failed, which is not the same as having none.
+    Future<T?> part<T>(String what, Future<T> load) =>
+        load.then<T?>((v) => v, onError: (_) {
+          failed.add(what);
+          return null;
+        });
+    final (tasks, sessions, wake) = await (
+      part('tasks',
+          c.tasks(agentId: _lead ? null : id, limit: _lead ? 300 : 60)),
+      part('sessions', c.sessions()),
+      part('the next wake', _lead ? c.wake(id) : Future.value(null)),
+    ).wait;
     if (!mounted || _loadedFor != id) return;
     setState(() {
-      _tasks = r[0] as List<TaskItem>;
-      _sessions = r[1] as List<SessionInfo>;
-      _wake = r[2] as WakeSchedule?;
+      _failed = failed;
+      // A failed part keeps what was last loaded.
+      if (tasks != null) _tasks = tasks;
+      if (sessions != null) _sessions = sessions;
+      if (!failed.contains('the next wake')) _wake = wake;
     });
   }
 
@@ -181,6 +193,15 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
 
   List<Widget> _section(String label, List<Widget> rows) =>
       rows.isEmpty ? const [] : [DeskPanelLabel(label), ...rows];
+
+  List<Widget> _notLoaded() => [
+        for (final what in const ['tasks', 'sessions', 'the next wake'])
+          if (_failed.contains(what))
+            DeskPanelRow(
+                label: "Couldn't load $what",
+                maxLines: null,
+                trailing: DeskRetry(onTap: _load)),
+      ];
 
   /// What a waiting or blocked agent is held up by. Any other presence is
   /// already said by the session it is working on.
@@ -246,14 +267,16 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final w = _wake;
     final next = w != null && w.enabled && w.nextRunAt > 0 ? w : null;
     return _section('Now', [
-      DeskPanelRow(
-          icon: 'check',
-          label: 'Tasks today',
-          value: '$flight running, $done done'),
-      DeskPanelRow(
-          icon: 'wakes',
-          label: 'Next wake',
-          value: next == null ? 'Off' : _nextAt(next.nextRunAt)),
+      if (_tasks.isNotEmpty || !_failed.contains('tasks'))
+        DeskPanelRow(
+            icon: 'check',
+            label: 'Tasks today',
+            value: '$flight running, $done done'),
+      if (next != null || !_failed.contains('the next wake'))
+        DeskPanelRow(
+            icon: 'wakes',
+            label: 'Next wake',
+            value: next == null ? 'Off' : _nextAt(next.nextRunAt)),
     ]);
   }
 
@@ -356,6 +379,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
             onCopy: w.onCopyId,
           ),
           if (w.header != null) w.header!,
+          ..._notLoaded(),
           if (_lead) ..._needs(),
           ..._held(),
           ..._workingOn(),

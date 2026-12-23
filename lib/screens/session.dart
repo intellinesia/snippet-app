@@ -51,7 +51,6 @@ import 'session_list_row.dart' show sessionStepLabel;
 import '../approval_code.dart';
 import '../notification_text.dart';
 import '../api.dart';
-import '../clock.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
@@ -611,9 +610,6 @@ class _SessionScreenState extends State<SessionScreen>
           child: Bubble(
               mine: true, text: text, selectable: false, client: widget.client))
       : _deskMessage(text: text, mine: true, note: 'Sending');
-
-  /// The agent already spoke this turn, so a live answer needs no name.
-  bool _replyNamed = false;
 
   final Map<String, GlobalKey> _postKeys = {};
 
@@ -1852,10 +1848,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                     onSend: _sendDecision,
                                                     agentId: _sessionAgentId,
                                                     agentName: _meAgentName,
-                                                    active:
-                                                        widget.acceptDrops &&
-                                                            _live &&
-                                                            !_parked,
                                                     showApproveAll:
                                                         _pendingApprovalTotal(
                                                                 events) >
@@ -2028,8 +2020,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           ? null
                                                                           : (text) => _deskMessage(
                                                                               text: text,
-                                                                              mine: false,
-                                                                              named: _replyNamed),
+                                                                              mine: false),
                                                                       frame:
                                                                           _liveFrame,
                                                                       agentId: _me

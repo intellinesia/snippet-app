@@ -1276,9 +1276,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// Phone page: the prompt first, then Agent, Folder, Model and Workspace
   /// as one group. iPhone draws a large sheet with round cancel and confirm
   /// buttons; Android a full-screen dialog with a filled Start button.
-  /// How much of the picture shows above the message box on a phone.
-  static const double _artTop = 176;
-
   Widget _phoneCard() {
     final a = kAndroidLook;
     final canSend =
@@ -1502,8 +1499,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                   _agentName),
               _agentName,
               () => _pickAgent(c))),
-      row('Folder', pickValue(const SizedBox(), _folderLabel, monoText: true),
-          _folderLabel, _pickFolder,
+      row(
+          'Folder',
+          pickValue(const SizedBox(), _folderLabel, monoText: _folder != null),
+          _folderLabel,
+          _pickFolder,
           key: _folderKey),
       Builder(
           builder: (c) => row('Model', pickValue(const SizedBox(), profileLabel),
@@ -1549,14 +1549,14 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final note = switch (_wt) {
       _Wt.fresh when _isRepo => 'Starts in a new worktree on its own branch.',
       _Wt.existing => 'Continues in the $_worktreeLabel worktree.',
-      _ => 'Starts in this folder.',
+      _ => _folder == null ? null : 'Starts in this folder.',
     };
     final sheetBg = a
         ? AppColors.bg
         : Color.lerp(AppColors.surface1, AppColors.surface2, 0.5)!;
     final list = ListView(
       padding: EdgeInsets.fromLTRB(
-          16, _artTop, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (_startError != null) _startFailure(_startError!),
         prompt,
@@ -1568,29 +1568,16 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         else
           const SizedBox(height: 10),
         group,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Text(note, style: sans(13, color: AppColors.fg3)),
-        ),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Text(note, style: sans(13, color: AppColors.fg3)),
+          ),
       ],
     );
-    // The picture sits behind the top of the empty chat and fades into
-    // the page; the message box floats over its lower edge.
-    final body = Stack(children: [
-      Positioned(
-        top: 0,
-        left: 0,
-        right: 0,
-        height: _artTop + 14,
-        child: IgnorePointer(
-          child: ChatArt(fadeTo: sheetBg, alignment: Alignment.bottomCenter),
-        ),
-      ),
-      list,
-    ]);
     final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [header, Expanded(child: body)]);
+        children: [header, Expanded(child: list)]);
     if (a) {
       return Scaffold(
         backgroundColor: AppColors.bg,

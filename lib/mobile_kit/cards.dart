@@ -234,7 +234,10 @@ class MkUnreadBadge extends StatelessWidget {
         child: Text(
           count > 99 ? '99+' : '$count',
           maxLines: 1,
-          style: mono(11, weight: FontWeight.w600, color: AppColors.accentFg),
+          style: mono(12,
+              height: 16 / 12,
+              weight: FontWeight.w600,
+              color: AppColors.accentFg),
         ),
       );
 }

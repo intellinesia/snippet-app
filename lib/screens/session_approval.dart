@@ -172,9 +172,6 @@ class ApprovalBar extends StatefulWidget {
   final String? agentId;
   final String? agentName;
   final String? stepLabel;
-
-  /// Whether this transcript is the keyboard-active desktop surface.
-  final bool active;
   const ApprovalBar(
       {super.key,
       required this.events,
@@ -182,37 +179,13 @@ class ApprovalBar extends StatefulWidget {
       this.showApproveAll = false,
       this.agentId,
       this.agentName,
-      this.stepLabel,
-      this.active = true});
+      this.stepLabel});
   @override
   State<ApprovalBar> createState() => ApprovalBarState();
 }
 
 class ApprovalBarState extends State<ApprovalBar> {
   bool _sent = false;
-  bool _always = false;
-  String _alwaysKind = 'approve_all';
-
-  @override
-  void initState() {
-    super.initState();
-    if (!kMobile) HardwareKeyboard.instance.addHandler(_onEnter);
-  }
-
-  @override
-  void dispose() {
-    if (!kMobile) HardwareKeyboard.instance.removeHandler(_onEnter);
-    super.dispose();
-  }
-
-  // Enter approves unless a text field has focus (the composer below).
-  bool _onEnter(KeyEvent e) {
-    if (!widget.active || !deskPlainEnter(e) || _sent || deskTypingFocused()) {
-      return false;
-    }
-    _decide({'kind': _always ? _alwaysKind : 'approve'});
-    return true;
-  }
 
   void _decide(Map<String, dynamic> m) {
     if (_sent) return;
@@ -319,7 +292,6 @@ class ApprovalBarState extends State<ApprovalBar> {
       final alwaysLabel = ruleLabel != null
           ? 'Always allow $ruleLabel'
           : (canAlways ? 'Always allow' : null);
-      _alwaysKind = ruleLabel != null ? 'approve_rule' : 'approve_all';
       final agent = (widget.agentName ?? widget.agentId ?? '').trim();
       final meta = [
         if (agent.isNotEmpty) agent,
@@ -366,9 +338,7 @@ class ApprovalBarState extends State<ApprovalBar> {
               onTap: _sent ? null : () => _decide({'kind': 'deny'})),
           AskButton('Approve', busy: _sent,
               variant: AskButtonVariant.primary,
-              shortcut: '↵',
-              onTap: () =>
-                  _decide({'kind': _always ? _alwaysKind : 'approve'})),
+              onTap: () => _decide({'kind': 'approve'})),
         ],
       );
     }

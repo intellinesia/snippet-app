@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'desk/desk_list.dart' show DeskRetry;
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -217,6 +218,7 @@ class _PaletteState extends State<_Palette> {
   final _scroll = ScrollController();
   final Map<PaletteKind, List<PaletteItem>> _loaded = {};
   final Set<PaletteKind> _loading = {};
+  final Set<PaletteKind> _failed = {};
   List<String> _recent = const [];
 
   /// The row the arrows or pointer chose; null leaves the default.
@@ -237,18 +239,44 @@ class _PaletteState extends State<_Palette> {
       });
     });
     _loadRecent();
-    for (final s in widget.sources) {
-      _loading.add(s.kind);
-      s.load().then((items) {
-        if (!mounted) return;
-        setState(() {
-          _loaded[s.kind] = items;
-          _loading.remove(s.kind);
-        });
-      }, onError: (_) {
-        if (mounted) setState(() => _loading.remove(s.kind));
+    widget.sources.forEach(_load);
+  }
+
+  void _load(PaletteSource s) {
+    _loading.add(s.kind);
+    _failed.remove(s.kind);
+    s.load().then((items) {
+      if (!mounted) return;
+      setState(() {
+        _loaded[s.kind] = items;
+        _loading.remove(s.kind);
       });
-    }
+    }, onError: (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading.remove(s.kind);
+        _failed.add(s.kind);
+      });
+    });
+  }
+
+  /// Sources this search would have looked in, had they loaded.
+  Widget _notLoaded() {
+    final (kinds, q) = _parsed;
+    if (kMobile || (q.isEmpty && kinds == null)) return const SizedBox.shrink();
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      for (final s in widget.sources)
+        if (_failed.contains(s.kind) && (kinds?.contains(s.kind) ?? true))
+          Padding(
+            padding: EdgeInsets.fromLTRB(S.s16, 0, S.s16, S.s8),
+            child: Row(children: [
+              Expanded(
+                  child: Text("${s.kind.label} couldn't load",
+                      style: TS.meta())),
+              DeskRetry(onTap: () => setState(() => _load(s))),
+            ]),
+          ),
+    ]);
   }
 
   @override
@@ -502,6 +530,7 @@ class _PaletteState extends State<_Palette> {
                   ],
                 ),
         ),
+        _notLoaded(),
         if (!kMobile) _footer(),
       ]),
     );

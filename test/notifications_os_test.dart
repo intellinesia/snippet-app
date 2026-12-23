@@ -31,7 +31,7 @@ void main() {
       'url': 'https://machine',
       'session': 'session-1',
       'kind': 'waiting',
-      'attention': {'type': 'approval'},
+      'attention': {'type': 'approval', 'text': 'git push'},
     };
     final previous = MessagingStyleInformation(const Person(name: 'Snippet'),
         messages: [Message('prior', DateTime(2024), null)]);
@@ -44,12 +44,43 @@ void main() {
     expect(details.android!.channelId, 'snippet_needs_input');
     expect(details.android!.importance, Importance.high);
     expect(details.android!.groupKey, 'snippet_machine_https://machine');
-    expect(details.android!.actions!.map((a) => a.title), ['Approve', 'Deny']);
+    expect(details.android!.actions!.map((a) => a.title), ['Review', 'Deny']);
     expect(details.macOS!.threadIdentifier, 'session-1');
-    expect(details.macOS!.categoryIdentifier, 'approval');
+    expect(details.macOS!.categoryIdentifier, 'approval_review');
     final style =
         details.android!.styleInformation as MessagingStyleInformation;
     expect(style.messages!.map((m) => m.text), ['prior', 'One two three']);
+  });
+
+  test('a system alert offers Approve only beside the whole short command', () {
+    const long = 'git push --force origin main && rm -rf build/output';
+    for (final (attention, body, whole) in [
+      ({'text': 'git push'}, 'Run a command: git push', true),
+      ({'text': 'git push'}, 'Publish the branch', false),
+      ({'text': 'git push origin…'}, 'Run: git push origin…', false),
+      ({'text': long}, 'Run a command: $long', false),
+      // The alert drops the tilde, so what it shows is not what would run.
+      ({'text': 'rm -rf ~/x'}, 'Run a command: rm -rf ~/x', false),
+      ({'text': '⚠ uses vault secret(s) [KEY] — ls'}, 'Use KEY: ls', false),
+    ]) {
+      final d = sessionNotificationDetails(
+          payload: {
+            'url': 'https://m',
+            'session': 's',
+            'attention': {'type': 'approval', 'tool': 'bash', ...attention},
+          },
+          title: 'Run',
+          body: body,
+          kind: 'waiting');
+      expect(d.android!.actions!.map((a) => a.title),
+          [whole ? 'Approve' : 'Review', 'Deny'],
+          reason: body);
+      for (final darwin in [d.iOS!, d.macOS!]) {
+        expect(darwin.categoryIdentifier,
+            whole ? 'approval' : 'approval_review',
+            reason: body);
+      }
+    }
   });
 
   test('stale standing-by lines and duplicates are dropped from the thread', () {

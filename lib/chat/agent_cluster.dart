@@ -9,7 +9,7 @@ import 'chat_style.dart';
 /// The group mark (G1): the lead face with a member count badge.
 ///
 /// A single id is a plain disc; two or more show the first face and the
-/// count of everyone in the group, you included, in a small s3 badge on phones.
+/// count of everyone in the group, you included, in an s3 badge on phones.
 class AgentCluster extends StatelessWidget {
   const AgentCluster(
       {super.key, required this.ids, required this.size, this.count});
@@ -34,12 +34,12 @@ class AgentCluster extends StatelessWidget {
         child: Stack(clipBehavior: Clip.none, children: [
           Positioned.fill(
               child: bareOnPhone(AgentMochi(ids.first, size: size))),
-          // On desktop a count large enough to read would cover the face.
-          if (kMobile && size >= 20)
+          // On a small face a count large enough to read would cover it.
+          if (kMobile && size >= 40)
             Positioned(
                 right: -size * 0.06,
                 bottom: -size * 0.06,
-                child: _CountBadge(count: n, size: size)),
+                child: _CountBadge(count: n)),
         ]),
       ),
     );
@@ -47,32 +47,29 @@ class AgentCluster extends StatelessWidget {
 }
 
 class _CountBadge extends StatelessWidget {
-  const _CountBadge({required this.count, required this.size});
+  const _CountBadge({required this.count});
 
   final int count;
-  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final d = (size * 0.42).clamp(12.0, 20.0);
     return Container(
-      width: d,
-      height: d,
+      constraints: const BoxConstraints(minWidth: 20),
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: AppColors.surface3,
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.bg, width: 2),
       ),
       alignment: Alignment.center,
-      // Large text shrinks to the fixed disc rather than spilling out of it.
-      child: Padding(
-        padding: const EdgeInsets.all(1),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('$count',
-              maxLines: 1,
-              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)),
-        ),
+      // Large text shrinks to the fixed badge rather than spilling out of it.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('$count',
+            maxLines: 1,
+            style:
+                sans(12, height: 1, weight: W.label, color: AppColors.fg1)),
       ),
     );
   }

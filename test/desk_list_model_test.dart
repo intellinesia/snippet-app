@@ -197,10 +197,12 @@ void main() {
     expect(reason(null), 'Waiting for you');
   });
 
-  test('only a described approval can be decided in place', () {
+  test('no approval is decided from the list', () {
     DeskAct act(Map<String, dynamic>? attention, {String status = 'idle'}) =>
         deskSessionAsk(_s('s', attention: attention, status: status)).act;
-    expect(act({'type': 'approval', 'text': 'Run: ls'}), DeskAct.decide);
+    expect(
+        act({'type': 'approval', 'text': 'Run: ls', 'command': 'ls'}),
+        DeskAct.review);
     expect(act({'type': 'approval'}), DeskAct.review);
     expect(act({'type': 'question', 'text': 'Which?'}), DeskAct.answer);
     expect(act(null, status: 'in_review'), DeskAct.review);

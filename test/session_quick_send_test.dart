@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,6 +68,61 @@ void main() {
     final frame = jsonDecode(ch.sent.single as String) as Map;
     expect(frame['kind'], 'approve');
     expect(frame['via'], 'desk');
+  });
+
+  test('a decision only reaches the request it was made for', () async {
+    HttpOverrides.global = null;
+    Object? now;
+    final service = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => service.close(force: true));
+    service.listen((request) {
+      request.response
+        ..write(jsonEncode([
+          {'id': 's', if (now != null) 'attention': now}
+        ]))
+        ..close();
+    });
+    final url = 'http://127.0.0.1:${service.port}';
+    SharedPreferences.setMockInitialValues({
+      'instances': '[{"name":"A","url":"$url","token":"t"}]',
+    });
+    addTearDown(() => DaemonClient.wsConnector = null);
+    Future<(bool, _Channel)> send(QuickAction action) async {
+      final ch = _Channel();
+      DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+        Timer(const Duration(milliseconds: 10),
+            () => ch.incoming.add('{"wire":"snapshot"}'));
+        return ch;
+      };
+      final ok = await quickSendForPayload({
+        'url': url,
+        'session': 's',
+        'attention': {'type': 'approval', 'id': '4:old'},
+      }, action);
+      return (ok, ch);
+    }
+
+    for (final (attention, sent) in [
+      ({'type': 'approval', 'id': '4:old'}, true),
+      ({'type': 'approval'}, true),
+      ({'type': 'approval', 'id': '9:new'}, false),
+      ({'type': 'question', 'id': '9:new'}, false),
+      (null, false),
+    ]) {
+      now = attention;
+      for (final action in const [QuickApprove(), QuickDeny()]) {
+        final (ok, ch) = await send(action);
+        expect(ok, sent, reason: '$attention');
+        expect(ch.sent, hasLength(sent ? 1 : 0), reason: '$attention');
+        if (sent) {
+          expect(jsonDecode(ch.sent.single as String)['request_id'], '4:old');
+        }
+      }
+    }
+    // A reply belongs to the session, not to the request.
+    final (ok, ch) = await send(const QuickReply('hi'));
+    expect(ok, isTrue);
+    expect(jsonDecode(ch.sent.single as String), isNot(contains('request_id')));
   });
 }
 

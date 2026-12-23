@@ -27,6 +27,10 @@ const _directKind = 'direct_message';
 const _summaryId = 2147483600;
 const _actionApprove = 'approve';
 const _actionDeny = 'deny';
+const _actionReview = 'review';
+
+/// About what one collapsed line of a system alert shows before it is cut.
+const _alertLine = 40;
 const _actionReply = 'reply';
 const _actionAnswerPrefix = 'answer:';
 const _actionCallTrack = 'call_track';
@@ -373,11 +377,18 @@ NotificationDetails sessionNotificationDetails(
   final type = attn is Map ? attn['type'] : null;
   final waiting = kind == 'waiting';
   final actions = <AndroidNotificationAction>[];
+  final collapsed = plainNotificationText(body);
+  final approvable =
+      collapsed.length <= _alertLine && approvalShownIn(attn, collapsed);
   if (waiting && type == 'approval') {
-    actions.addAll(const [
-      AndroidNotificationAction(_actionApprove, 'Approve',
-          cancelNotification: false),
-      AndroidNotificationAction(_actionDeny, 'Deny', cancelNotification: false)
+    actions.addAll([
+      approvable
+          ? const AndroidNotificationAction(_actionApprove, 'Approve',
+              cancelNotification: false)
+          : const AndroidNotificationAction(_actionReview, 'Review',
+              showsUserInterface: true),
+      const AndroidNotificationAction(_actionDeny, 'Deny',
+          cancelNotification: false)
     ]);
   } else if (waiting && attn is Map && attn['more'] is int) {
     // Several questions need the chat: one answer can't cover them.
@@ -414,7 +425,7 @@ NotificationDetails sessionNotificationDetails(
           ? _messagesChannel
           : _alertChannel;
   final category = waiting && type == 'approval'
-      ? 'approval'
+      ? (approvable ? 'approval' : 'approval_review')
       : waiting && type == 'question'
           ? 'question'
           : 'message';
@@ -628,6 +639,11 @@ void Function(Map<String, dynamic> payload)? onNotifTap;
 final _darwinCategories = <DarwinNotificationCategory>[
   DarwinNotificationCategory('approval', actions: [
     DarwinNotificationAction.plain(_actionApprove, 'Approve'),
+    DarwinNotificationAction.plain(_actionDeny, 'Deny')
+  ]),
+  DarwinNotificationCategory('approval_review', actions: [
+    DarwinNotificationAction.plain(_actionReview, 'Review',
+        options: {DarwinNotificationActionOption.foreground}),
     DarwinNotificationAction.plain(_actionDeny, 'Deny')
   ]),
   DarwinNotificationCategory('question', actions: [

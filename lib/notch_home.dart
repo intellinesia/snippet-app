@@ -131,16 +131,11 @@ class NotchHome {
     final target = _targets['${args['id']}'];
     if (client == null || target == null) return;
     switch ('${args['action']}') {
-      case 'approve':
-        await quickSend(
-            client: client,
-            session: target.session,
-            action: const QuickApprove(via: 'notification'));
-        _push();
       case 'deny':
         await quickSend(
             client: client,
             session: target.session,
+            requestId: target.requestId,
             action: const QuickDeny(via: 'notification'));
         _push();
       case final a when a.startsWith('choice:'):
@@ -176,8 +171,10 @@ class NotchTarget {
     this.payload,
     this.question = '',
     this.more = 0,
+    this.requestId,
   });
   final String session;
+  final String? requestId;
   final String question;
   final int more;
   final String? taskId;
@@ -218,8 +215,9 @@ class NotchNote {
 List<Map<String, dynamic>> _askActions(Map? attn) {
   final type = attn?['type'];
   if (type == 'approval') {
+    // The notch shows one line of the request, so it cannot be approved there.
     return [
-      {'label': 'Approve', 'action': 'approve', 'primary': true},
+      {'label': 'Review', 'action': 'open', 'primary': true},
       {'label': 'Deny', 'action': 'deny', 'primary': false},
     ];
   }
@@ -245,6 +243,7 @@ NotchTarget _askTarget(String session, Map? attn) => NotchTarget(
       session: session,
       question: '${attn?['text'] ?? ''}'.trim(),
       more: attn?['more'] is int ? attn!['more'] as int : 0,
+      requestId: approvalRequestId(attn),
     );
 
 String _ago(int unix, DateTime now) {
@@ -416,7 +415,8 @@ Map<String, dynamic> buildModel({
             session: live.id,
             payload: n.payload,
             question: '${noteAttn?['text'] ?? ''}'.trim(),
-            more: noteAttn?['more'] is int ? noteAttn!['more'] as int : 0);
+            more: noteAttn?['more'] is int ? noteAttn!['more'] as int : 0,
+            requestId: approvalRequestId(noteAttn));
     items.add({
       'id': id,
       'section': 'Recent',

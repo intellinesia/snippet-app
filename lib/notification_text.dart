@@ -59,6 +59,10 @@ class ApprovalSummary {
     return text;
   }
 
+  /// Whether [command] is all of what would run. The service ends a request it
+  /// had to shorten with an ellipsis.
+  bool get whole => command.isNotEmpty && !command.endsWith('…');
+
   String headline(String tool) {
     final String base;
     if (customTool != null) {
@@ -118,6 +122,16 @@ String? fullApprovalCommand(List<Map<String, dynamic>> events,
   final prefix = flat.trim().split(RegExp(r'\s+')).join(' ');
   final head = prefix.length > 40 ? prefix.substring(0, 40) : prefix;
   return summary.contains(head) ? text : null;
+}
+
+/// Whether [shown] holds all of what would run, so it can be approved there.
+bool approvalShownIn(Object? attention, String shown) {
+  final request = approvalOf(attention);
+  String flat(String text) => text.split(RegExp(r'\s+')).join(' ');
+  return request != null &&
+      request.whole &&
+      request.secrets.isEmpty &&
+      flat(shown).contains(flat(request.shownCommand));
 }
 
 /// One line for a collapsed notification, the notch and the toast.

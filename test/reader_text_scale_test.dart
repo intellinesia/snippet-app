@@ -41,12 +41,11 @@ Map<String, Widget Function()> _surfaces() => {
           mine: false,
           speakerId: 'acra',
           name: 'Acra',
-          time: '1:01 am',
           quote: ReaderQuote(text: 'Can you also get me the apk'),
           child: Text('On it')),
       'your message': () => const ReaderBubble(
           mine: true,
-          name: 'You', time: '1:17 am', note: 'Sending', child: Text('Go')),
+          name: 'You', note: 'Sending', child: Text('Go')),
       'report': () => SizedBox(
             height: 600,
             child: SessionReportView(

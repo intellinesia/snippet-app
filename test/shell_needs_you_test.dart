@@ -28,6 +28,20 @@ void main() {
     expect(count, 3);
   });
 
+  test('a session an agent runs counts only for an approval', () {
+    SessionInfo run(String id, {String? ask}) => SessionInfo.fromJson({
+          'id': id,
+          'title': id,
+          'agent_id': 'a',
+          'managed_by': 'agent',
+          'status': 'waiting_for_input',
+          if (ask != null) 'attention': {'type': ask},
+        });
+    expect(shellNeedsYouCount([run('s1')], const []), 0);
+    expect(shellNeedsYouCount([run('s1', ask: 'question')], const []), 0);
+    expect(shellNeedsYouCount([run('s1', ask: 'approval')], const []), 1);
+  });
+
   test('typography baseline resolves Inter UI and Geist Mono data/code', () {
     ThemeManager.instance.resetForTest();
     expect(ThemeManager.defaultFont, 'Inter');

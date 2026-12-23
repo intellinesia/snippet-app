@@ -5,6 +5,7 @@ import '../chat/ask_kit.dart';
 import '../desk_attention.dart';
 import '../models.dart';
 import '../notification_text.dart';
+import '../platform.dart';
 import '../theme.dart';
 import 'agent_questions_card.dart';
 import 'agent_thread_cards.dart';
@@ -260,7 +261,9 @@ class LiveDeskAskCard extends StatelessWidget {
     final attention = session.attention ?? const <String, dynamic>{};
     final type = '${attention['type'] ?? ''}'.trim().toLowerCase();
     final fingerprint = _fingerprint(attention);
-    if (type == 'approval' && approvalOf(attention) != null) {
+    final request = type == 'approval' ? approvalOf(attention) : null;
+    // A shortened request opens the desk, which has all of it.
+    if (request != null && (kMobile || request.whole)) {
       final approval = _approval(attention);
       final event = _event({
         'body': '${attention['text'] ?? ''}',

@@ -170,6 +170,23 @@ String ledgerLiveLabel(ToolStep s) {
   };
 }
 
+/// How a finished run ended: its icon, and words for anything but success.
+({String icon, String? note}) ledgerOutcome(List<ToolStep> steps) {
+  final stopped = steps.any(stepStopped);
+  final failed = steps.where((s) => stepFailed(s) && !stepStopped(s)).length;
+  if (stopped || failed > 0) {
+    return (
+      icon: stopped ? 'stop' : 'x',
+      note: [if (failed > 0) '$failed failed', if (stopped) 'stopped']
+          .join(', '),
+    );
+  }
+  // A step without a result has not been seen to work.
+  final unproven =
+      steps.any((s) => s.running) || steps.every((s) => s.skipped);
+  return (icon: unproven ? 'minus' : 'check', note: null);
+}
+
 /// Finished run: a sentence of phrases; hover previews, click opens in place.
 class LedgerLine extends StatefulWidget {
   const LedgerLine({
@@ -239,6 +256,7 @@ class _LedgerLineState extends State<LedgerLine> {
       // at x+32, mono duration at the right and expansion behind one hairline.
       final lifted = _phrase != null && !widget.open;
       final expanded = widget.open || lifted;
+      final outcome = ledgerOutcome(widget.steps);
       // Steps read as quiet text flush with the column; a plate only when open.
       return Container(
         decoration: BoxDecoration(
@@ -274,7 +292,8 @@ class _LedgerLineState extends State<LedgerLine> {
                       width: 14,
                       height: 14,
                       child: Center(
-                        child: AppIcon('check', size: 13, color: AppColors.fg3),
+                        child: AppIcon(outcome.icon,
+                            size: 13, color: AppColors.fg3),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -286,6 +305,10 @@ class _LedgerLineState extends State<LedgerLine> {
                         style: base,
                       ),
                     ),
+                    if (outcome.note != null) ...[
+                      const SizedBox(width: 10),
+                      Text(outcome.note!, style: base),
+                    ],
                     if (took != null) ...[
                       const SizedBox(width: 10),
                       Text(formatWorkDuration(took),
@@ -313,7 +336,10 @@ class _LedgerLineState extends State<LedgerLine> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
                     child: LedgerGantt(
-                        steps: widget.steps, rows: widget.rows, total: took),
+                        steps: widget.steps,
+                        rows: widget.rows,
+                        total: took,
+                        live: false),
                   ),
                 ],
               ),
@@ -329,6 +355,7 @@ class _LedgerLineState extends State<LedgerLine> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
                           child: LedgerGantt(
+                            live: false,
                             steps: [
                               for (final k in shown.indices) widget.steps[k]
                             ],
@@ -498,7 +525,12 @@ String _clock(Duration d) {
 /// Steps as rows, each with its own track on the run's timeline, then a
 /// one-line tally; a row opens its full step when [rows] are given.
 class LedgerGantt extends StatefulWidget {
-  const LedgerGantt({super.key, required this.steps, this.rows, this.total});
+  const LedgerGantt(
+      {super.key,
+      required this.steps,
+      this.rows,
+      this.total,
+      this.live = true});
 
   final List<ToolStep> steps;
 
@@ -507,6 +539,9 @@ class LedgerGantt extends StatefulWidget {
 
   /// Total shown in the tally; measured from the steps when null.
   final Duration? total;
+
+  /// Whether a step without a result is still running, and so still timed.
+  final bool live;
 
   @override
   State<LedgerGantt> createState() => _LedgerGanttState();
@@ -526,11 +561,11 @@ class _LedgerGanttState extends State<LedgerGantt> {
     final t0 = starts.isEmpty ? null : starts.reduce((a, b) => a < b ? a : b);
     var t1 = t0 ?? 0;
     for (final s in steps) {
-      final e = s.running ? now : (s.endMs ?? s.startMs);
+      final e = s.running && widget.live ? now : (s.endMs ?? s.startMs);
       if (e != null && e > t1) t1 = e;
     }
     String took(ToolStep s) {
-      if (s.startMs == null) return '';
+      if (s.startMs == null || (s.running && !widget.live)) return '';
       final ms = (s.running ? now : (s.endMs ?? s.startMs!)) - s.startMs!;
       return ms < 10000
           ? '${(ms / 1000).toStringAsFixed(1)}s'

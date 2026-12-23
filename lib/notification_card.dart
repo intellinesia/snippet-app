@@ -496,15 +496,22 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     ]);
 
     final style = sans(12.5, height: 18 / 12.5, color: AppColors.fg1);
-    final more = LayoutBuilder(builder: (context, constraints) {
+    bool exceeds(BuildContext context, double width) {
       final painter = TextPainter(
         text: TextSpan(text: body, style: style),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: maxLines,
-      )..layout(maxWidth: constraints.maxWidth);
+      )..layout(maxWidth: width);
       final over = painter.didExceedMaxLines;
       painter.dispose();
+      return over;
+    }
+
+    final showsRequest = approvalShownIn(attention, body);
+
+    final more = LayoutBuilder(builder: (context, constraints) {
+      final over = exceeds(context, constraints.maxWidth);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -621,17 +628,20 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
       ]),
     );
 
-    final lead = <Widget>[
+    List<Widget> lead({required bool review}) => [
       if (action == CardAction.approval) ...[
-        button(
-            'Approve',
-            busy
-                ? null
-                : () => _send(const QuickApprove(via: 'notification'),
-                    'Approving...', 'Approved',
-                    pressed: 'approve'),
-            primary: true,
-            busy: busy && _pressed == 'approve'),
+        if (review)
+          button('Review', busy ? null : widget.onOpen, primary: true)
+        else
+          button(
+              'Approve',
+              busy
+                  ? null
+                  : () => _send(const QuickApprove(via: 'notification'),
+                      'Approving...', 'Approved',
+                      pressed: 'approve'),
+              primary: true,
+              busy: busy && _pressed == 'approve'),
         button(
             'Deny',
             busy
@@ -663,12 +673,20 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
           });
         }, primary: true),
     ];
-    final actions =
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: lead)),
-      const SizedBox(width: 6),
-      button('Open', widget.onOpen, quiet: true),
-    ]);
+    final actions = LayoutBuilder(builder: (context, constraints) {
+      // Approve only beside the whole request.
+      final review = action == CardAction.approval &&
+          !(showsRequest && !exceeds(context, constraints.maxWidth));
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child: Wrap(
+                spacing: 6, runSpacing: 6, children: lead(review: review))),
+        if (!review) ...[
+          const SizedBox(width: 6),
+          button('Open', widget.onOpen, quiet: true),
+        ],
+      ]);
+    });
 
     return Semantics(
       container: true,

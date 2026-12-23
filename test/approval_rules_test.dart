@@ -256,7 +256,7 @@ void main() {
           body: DeskApprovalCard(
             event: e,
             approval: e.payload['approval'] as Map,
-            client: DaemonClient('http://127.0.0.1:9090', 'tok'),
+            client: _NoSessions('http://127.0.0.1:9090', 'tok'),
             agentId: 'snippet',
           ),
         ),
@@ -280,6 +280,7 @@ void main() {
       final sent = _sentKinds(ch).single;
       expect(sent['kind'], 'approve_rule');
       expect(sent['via'], 'desk');
+      expect(sent['request_id'], '3:2026-11-16');
       expect(find.textContaining('Approved'), findsOneWidget);
       expect(find.text('Approve'), findsNothing);
     });
@@ -332,4 +333,10 @@ class _Sink implements WebSocketSink {
   Future close([int? closeCode, String? closeReason]) async {}
   @override
   Future get done => Future.value();
+}
+
+class _NoSessions extends DaemonClient {
+  _NoSessions(super.baseUrl, super.token);
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
 }

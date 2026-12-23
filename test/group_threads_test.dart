@@ -1007,6 +1007,9 @@ class _GroupClient extends DaemonClient {
   final _deviceEvents = DeviceEventHub.local();
 
   @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
+
+  @override
   DeviceEventHub get deviceEvents => _deviceEvents;
 
   @override

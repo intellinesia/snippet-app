@@ -1666,9 +1666,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  /// The day marker; desktop posts carry their own time.
+  /// The day marker.
   static Widget _stampLine(DateTime at) => kMobile
-      ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
+      ? ChatSystemLine(_dayLabel(at))
       : ChatDayDivider(chatDayLabel(at));
 
   static String _dayLabel(DateTime t) {
@@ -1808,7 +1808,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final showStamp = kMobile ? isStamp : item.dayBreak;
             final origin = _hasTaskOrigin(ev);
             final first = item.first || isStamp || origin;
             final last = item.last ||
@@ -1827,7 +1826,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               byId: byId,
               reactions: reactionsByTarget[ev.eventId] ?? const [],
               tail: last,
-              showStamp: showStamp,
+              showStamp: item.dayBreak,
               showOrigin: origin,
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,
@@ -2038,7 +2037,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required DateTime? at,
     required bool showStamp,
     required bool showOrigin,
-    required bool tail,
     required List<ReactionGroup> reactions,
     required Widget? quote,
   }) {
@@ -2094,7 +2092,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     child: bubble,
                   ),
-              time: at == null || !tail ? null : _clockLabel(at),
               note: mine && _unechoed.any((p) => p.eventId == e.eventId)
                   ? 'Sending'
                   : !showOrigin
@@ -2162,7 +2159,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           at: at,
           showStamp: showStamp,
           showOrigin: showOrigin,
-          tail: tail,
           reactions: reactions,
           quote: replyToId == null || replyToId == prevId
               // A reply right under the message it answers needs no quote.
