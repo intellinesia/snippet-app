@@ -10,6 +10,7 @@ import '../api.dart' show DaemonClient;
 import '../media_views.dart' show SentAttachmentMedia, parseSentAttachments;
 import '../platform.dart';
 import '../transcript_card.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../chat/chat_card.dart';
@@ -1325,7 +1326,8 @@ class _LaneCardButton extends StatelessWidget {
     final radius = BorderRadius.circular(R.of(10));
     return Material(
       color: AppColors.surface3,
-      borderRadius: radius,
+      shape: RoundedRectangleBorder(
+          borderRadius: radius, side: Desk.buttonEdge),
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,

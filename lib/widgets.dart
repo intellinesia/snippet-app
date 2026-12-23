@@ -899,12 +899,15 @@ class Btn extends StatelessWidget {
               AppColors.fg1,
               kMobile ? AppColors.border : Desk.switchOutline,
             ),
-            // Ladder, not a line: the fill is the separation.
-            BtnVariant.surface => (AppColors.surface3, AppColors.fg2, null),
+            BtnVariant.surface => (
+              AppColors.surface3,
+              AppColors.fg2,
+              kMobile ? null : Desk.switchOutline,
+            ),
             BtnVariant.outline => (
               Colors.transparent,
               AppColors.fg1,
-              AppColors.border,
+              kMobile ? AppColors.border : Desk.switchOutline,
             ),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg2, null),
             // Fill alone, like the other quiet buttons; no red outline.
@@ -974,10 +977,16 @@ class Btn extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             border:
-                bd != null && !(kMobile && variant == BtnVariant.secondary)
+                bd != null && kMobile && variant != BtnVariant.secondary
                 ? Border.all(color: bd)
                 : null,
           ),
+          foregroundDecoration: bd == null || kMobile
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(color: bd),
+                ),
           child: child,
         ),
       ),
@@ -2986,7 +2995,9 @@ class StateButton extends StatelessWidget {
             borderRadius: r,
             side: phone
                 ? BorderSide.none
-                : BorderSide(color: AppColors.line, width: 1),
+                : onTap == null
+                ? BorderSide(color: AppColors.line, width: 1)
+                : Desk.buttonEdge,
           ),
           child: InkWell(
             borderRadius: r,

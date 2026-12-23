@@ -141,7 +141,9 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
                     color: Desk.secondaryFill,
                     shape: BoxShape.circle,
                     border: Border.all(
-                        color: state.lit ? Desk.focusRing : AppColors.border)),
+                        color: state.lit
+                            ? Desk.focusRing
+                            : Desk.switchOutline)),
                 child: Center(
                     child: AppIcon(forward ? 'chevron-right' : 'chevron-left',
                         size: 16, color: Desk.listText)))),
@@ -393,9 +395,10 @@ class _DesktopTileState extends State<_DesktopTile> {
                           decoration: BoxDecoration(
                               color: Desk.secondaryFill,
                               borderRadius: BorderRadius.circular(8 * s),
-                              border: interaction.lit
-                                  ? Border.all(color: Desk.focusRing)
-                                  : null),
+                              border: Border.all(
+                                  color: interaction.lit
+                                      ? Desk.focusRing
+                                      : Desk.switchOutline)),
                           child: Align(
                               widthFactor: 1,
                               child: Text('Retry',

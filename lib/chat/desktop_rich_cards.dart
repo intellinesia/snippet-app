@@ -59,7 +59,12 @@ class DesktopRichButton extends StatelessWidget {
       label: label,
       child: Material(
         color: fill,
-        borderRadius: BorderRadius.circular(radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: !inactive && variant == DesktopRichButtonVariant.secondary
+              ? Desk.buttonEdge
+              : BorderSide.none,
+        ),
         child: InkWell(
           onTap: inactive ? null : onTap,
           borderRadius: BorderRadius.circular(radius),

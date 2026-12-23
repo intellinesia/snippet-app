@@ -158,6 +158,7 @@ class ReaderTextButton extends StatelessWidget {
       onTap: onTap,
       radius: 9,
       fill: fill,
+      outlined: !primary,
       hoverFill: primary
           ? AppColors.accent.withValues(alpha: 0.88)
           : AppColors.surface3,
@@ -230,6 +231,7 @@ class ReaderPressable extends StatefulWidget {
     this.fill,
     this.hoverFill,
     this.selected,
+    this.outlined = false,
   });
 
   final Widget child;
@@ -242,6 +244,9 @@ class ReaderPressable extends StatefulWidget {
   final Color? fill;
   final Color? hoverFill;
   final bool? selected;
+
+  /// A grey button, which shows its edge while it can be pressed.
+  final bool outlined;
 
   @override
   State<ReaderPressable> createState() => _ReaderPressableState();
@@ -280,12 +285,7 @@ class _ReaderPressableState extends State<ReaderPressable>
           foregroundDecoration: deskFocusRing(keyRing, widget.radius,
                   // Too faint on the bright main fill.
                   outside: on && widget.fill == AppColors.accent) ??
-              // The grey fill alone is too close to the page to read as a button.
-              (on && widget.fill == Desk.secondaryFill
-                  ? BoxDecoration(
-                      borderRadius: shape,
-                      border: Border.all(color: Desk.switchOutline))
-                  : null),
+              Desk.buttonOutline(widget.radius, on && widget.outlined),
           child: widget.child,
         ),
       ),

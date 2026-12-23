@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'chat/ask_kit.dart';
 import 'platform.dart';
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'toast.dart';
 import 'widgets.dart';
@@ -241,7 +242,9 @@ class _PanelButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           side: primary
               ? BorderSide.none
-              : BorderSide(color: AppColors.line, width: 1),
+              : kMobile || onTap == null
+                  ? BorderSide(color: AppColors.line, width: 1)
+                  : Desk.buttonEdge,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),

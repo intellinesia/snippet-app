@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 
 /// A small text button: 30px of ink on a phone with a 44px hit area around it,
@@ -41,6 +42,8 @@ class CompactBtn extends StatelessWidget {
                 color: bg,
                 borderRadius: BorderRadius.circular(R.sm),
               ),
+              foregroundDecoration:
+                  Desk.buttonOutline(R.sm, !inactive && !primary),
               child: Text(label,
                   style: sans(kMobile ? 13 : 12,
                       weight: W.label, color: fg)),

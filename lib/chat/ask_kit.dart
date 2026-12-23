@@ -118,6 +118,7 @@ class AskButton extends StatelessWidget {
       onTap: enabled ? onTap : null,
       radius: 9,
       fill: fill,
+      outlined: variant == AskButtonVariant.secondary,
       hoverFill: fill == null
           ? AppColors.surface3
           : fill.withValues(alpha: primary ? 0.88 : 0.86),

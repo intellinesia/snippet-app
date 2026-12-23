@@ -2183,7 +2183,9 @@ class AgentPageButton extends StatelessWidget {
         opacity: phone && onTap == null ? 0.5 : 1,
         child: Material(
           color: inactive ? AppColors.surface3 : primary ? AppColors.accentFill : AppColors.surface2,
-          borderRadius: radius,
+          shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: inactive || primary ? BorderSide.none : Desk.buttonEdge),
           child: InkWell(borderRadius: radius, onTap: onTap, child: body),
         ),
       ),

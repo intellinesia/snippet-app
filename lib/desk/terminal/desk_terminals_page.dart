@@ -595,6 +595,7 @@ class _Button extends StatelessWidget {
         onTap: onTap,
         radius: 9,
         fill: Desk.secondaryFill,
+        outlined: true,
         hoverFill: Desk.secondaryFill.withValues(alpha: 0.86),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),
