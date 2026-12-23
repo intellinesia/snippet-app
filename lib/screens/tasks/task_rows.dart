@@ -7,6 +7,7 @@ import '../../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../platform.dart';
+import '../../tap_detector.dart';
 import '../../theme.dart';
 import 'task_common.dart';
 
@@ -205,7 +206,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         onSecondaryTapUp: (d) => _menu(d.globalPosition, id),
@@ -219,10 +220,10 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                   BorderRadius.circular(kMobile ? R.md : PaneRow.radius)),
           child: Row(children: [
             Builder(
-              builder: (anchor) => GestureDetector(
+              builder: (anchor) => TapDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onStatus == null
-                    ? widget.onTap
+                    ? null
                     : () => widget.onStatus!(anchor),
                 child: SizedBox(
                     width: kMobile ? 24 : 28,

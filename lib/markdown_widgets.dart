@@ -6,6 +6,7 @@ import 'highlight.dart';
 import 'chat/desktop_rich_cards.dart';
 import 'chat/fold_card.dart';
 import 'chat/open_cards.dart';
+import 'keyboard_moves.dart';
 import 'screens/artifact_viewer.dart' show MermaidDiagram, canRenderMermaid;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
@@ -880,8 +881,9 @@ class _HoverToolsState extends State<_HoverTools> {
             Positioned(
               top: 4,
               right: 4,
-              child: AnimatedOpacity(
-                opacity: _hover ? 1 : 0,
+              child: KeyFocusWithin(
+                builder: (_, focused) => AnimatedOpacity(
+                opacity: _hover || focused ? 1 : 0,
                 duration: Motion.quick,
                 child: IgnorePointer(
                   ignoring: !_hover,
@@ -899,7 +901,7 @@ class _HoverToolsState extends State<_HoverTools> {
                     }),
                   ]),
                 ),
-              ),
+              )),
             ),
           ]),
         ),

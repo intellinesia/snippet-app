@@ -256,7 +256,7 @@ class ReaderPressable extends StatefulWidget {
 }
 
 class _ReaderPressableState extends State<ReaderPressable>
-    with KeyFocusMark {
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
 
   @override
@@ -285,7 +285,7 @@ class _ReaderPressableState extends State<ReaderPressable>
           decoration: BoxDecoration(
               color: on && _hover ? widget.hoverFill ?? base : base,
               borderRadius: shape),
-          foregroundDecoration: deskFocusRing(keyFocus, widget.radius,
+          foregroundDecoration: deskFocusRing(keyRing, widget.radius,
               // Too faint on the bright main fill.
               outside: on && widget.fill == AppColors.accent),
           child: widget.child,

@@ -1,4 +1,5 @@
 import 'desk/desk_tip.dart';
+import 'keyboard_moves.dart';
 import 'motion_routes.dart' show BackSwipeYield;
 import 'dart:math' as math;
 
@@ -278,7 +279,7 @@ class QuotedReplyLine extends StatelessWidget {
     if (onTap == null || (deleted && !kMobile)) return row;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: HitArea(child: row),
@@ -1376,10 +1377,11 @@ class _ReactionTuckState extends State<ReactionTuck> {
     );
     final add = kMobile
         ? null
-        : IgnorePointer(
+        : KeyFocusWithin(
+            builder: (_, focused) => IgnorePointer(
             ignoring: !_hover,
             child: AnimatedOpacity(
-              opacity: _hover ? 1 : 0,
+              opacity: _hover || focused ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               child: Builder(
                 builder: (anchor) => _TuckAdd(
@@ -1389,7 +1391,7 @@ class _ReactionTuckState extends State<ReactionTuck> {
                 ),
               ),
             ),
-          );
+          ));
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1458,7 +1460,7 @@ class ReactionPill extends StatelessWidget {
       label: '${shown.map((g) => messageReactionEmoji(g.name)).join(' ')}'
           '${total > 1 ? ' $total' : ''}',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: _reactionTarget(
@@ -1516,7 +1518,7 @@ class _TuckAdd extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TapDetector(
             onTap: onTap,
             behavior: HitTestBehavior.opaque,
             child: _reactionTarget(

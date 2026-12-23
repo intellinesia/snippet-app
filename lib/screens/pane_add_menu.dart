@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../desk/desk_tip.dart';
+import '../keyboard_moves.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -259,14 +260,15 @@ class _PanePillState extends State<PanePill> {
                   ),
                   if (widget.onClose != null) ...[
                     const SizedBox(width: 2),
-                    Opacity(
-                      opacity: widget.active || _hover ? 1 : 0,
+                    KeyFocusWithin(
+                      builder: (_, focused) => Opacity(
+                      opacity: widget.active || _hover || focused ? 1 : 0,
                       child: IconBtn('x',
                           size: 20,
                           iconSize: 11,
                           tooltip: 'Close tab',
                           onTap: widget.onClose),
-                    ),
+                    )),
                   ],
                 ]),
               ),

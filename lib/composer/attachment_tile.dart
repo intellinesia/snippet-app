@@ -219,7 +219,7 @@ class ComposerAttachmentTile extends StatelessWidget {
           child: Semantics(
             button: onOpen != null,
             label: 'Preview $name',
-            child: GestureDetector(
+            child: TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: uploading ? null : onOpen,
               child: Column(
