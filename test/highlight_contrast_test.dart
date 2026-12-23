@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/api.dart';
+import 'package:snippet/github_models.dart';
 import 'package:snippet/highlight.dart';
+import 'package:snippet/screens/pull_request_detail.dart';
 import 'package:snippet/theme.dart';
 
 double _ratio(Color a, Color b) {
@@ -11,18 +15,77 @@ double _ratio(Color a, Color b) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final id in ['quiet', 'quiet-light']) {
-    test('$id code colours clear 4.5:1 on the code surfaces', () async {
-      SharedPreferences.setMockInitialValues({});
-      await ThemeManager.instance.setName(id);
-      addTearDown(() => ThemeManager.instance.setName('quiet'));
-      for (final e in resolveHighlightTheme().entries) {
-        final c = e.value.color;
-        if (c == null) continue;
-        for (final bg in [AppColors.surface1, AppColors.surface2]) {
-          expect(_ratio(c, bg), greaterThanOrEqualTo(4.5), reason: e.key);
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+    for (final id in ['quiet', 'quiet-light']) {
+      test('$id code colours clear 4.5:1 on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        SharedPreferences.setMockInitialValues({});
+        await ThemeManager.instance.setName(id);
+        addTearDown(() async {
+          await ThemeManager.instance.setName('quiet');
+          debugDefaultTargetPlatformOverride = null;
+        });
+        final surfaces = {
+          'surface1': AppColors.surface1,
+          'surface2': AppColors.surface2,
+          'added': Color.alphaBlend(AppColors.diffAddBg, AppColors.canvas),
+          'removed': Color.alphaBlend(AppColors.diffDelBg, AppColors.canvas),
+        };
+        for (final e in resolveHighlightTheme().entries) {
+          final c = e.value.color;
+          if (c == null) continue;
+          for (final bg in surfaces.entries) {
+            expect(_ratio(c, bg.value), greaterThanOrEqualTo(4.5),
+                reason: '${e.key} on ${bg.key}');
+          }
         }
-      }
-    });
+      });
+    }
   }
+
+  testWidgets('a phone diff takes its colours again when the theme changes',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => ThemeManager.instance.setName('quiet'));
+    Future<Color?> shown(String id) async {
+      await t.runAsync(() => ThemeManager.instance.setName(id));
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        themeAnimationDuration: Duration.zero,
+        home: Scaffold(
+          body: CustomScrollView(slivers: [
+            PrFileDiff(
+              file: const PrFile(
+                  path: 'a.txt', additions: 1, deletions: 0, changeType: 'M'),
+              lines: const [DiffLine(DiffKind.add, 'hello there', newLine: 1)],
+              threads: const [],
+              pending: const [],
+              viewed: false,
+              onViewed: null,
+              canComment: false,
+              client: DaemonClient('https://daemon.invalid', 't'),
+              session: 's',
+              number: 1,
+              onPendingChanged: () {},
+              onThreadsChanged: () async {},
+            ),
+          ]),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 400));
+      final text = t.widget<RichText>(
+          find.textContaining('hello there', findRichText: true).first);
+      Color? color;
+      text.text.visitChildren((span) {
+        if (span is TextSpan && (span.text ?? '').contains('hello')) {
+          color = span.style?.color;
+        }
+        return true;
+      });
+      expect(color, AppColors.fg1);
+      return color;
+    }
+
+    expect(await shown('quiet'), isNot(await shown('quiet-light')));
+  });
 }
