@@ -96,43 +96,41 @@ void main() {
       }
 
       expect(find.text('Pinned'), findsNothing);
+      for (final title in ['App Redesign', 'Snippet', 'Lead']) {
+        expect(_row(title), findsNothing, reason: 'All is sessions only');
+      }
       expect(_y(tester, 'Fix upload retry'),
-          lessThan(_y(tester, 'App Redesign')));
-
-      await press('App Redesign', 'Pin');
+          lessThan(_y(tester, 'Tidy the settings page')));
+      await press('Tidy the settings page', 'Pin');
       expect(find.text('Pinned'), findsOneWidget);
-      expect(_y(tester, 'App Redesign'),
+      expect(_y(tester, 'Tidy the settings page'),
           lessThan(_y(tester, 'Fix upload retry')));
 
-      await press('Tidy the settings page', 'Pin');
-      await press('Snippet', 'Pin');
-      await press('Lead', 'Pin');
-      expect(_y(tester, 'Tidy the settings page'),
-          lessThan(_y(tester, 'App Redesign')),
-          reason: 'the most recently active pin comes first');
-      for (final title in ['Snippet', 'Lead']) {
-        expect(_y(tester, title), lessThan(_y(tester, 'Fix upload retry')));
+      Future<void> filter(String name) async {
+        await tester.tap(find.byKey(ValueKey('desk-filter-$name')));
+        await tester.pump(const Duration(milliseconds: 300));
       }
 
-      await tester.tap(find.byKey(const ValueKey('desk-filter-chats')));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Pinned'), findsOneWidget);
+      await filter('chats');
+      expect(find.text('Pinned'), findsNothing);
       expect(_row('Tidy the settings page'), findsNothing);
-      expect(_row('App Redesign'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('desk-filter-all')));
-      await tester.pump(const Duration(milliseconds: 300));
+      expect(_y(tester, 'Lead'), lessThan(_y(tester, 'App Redesign')));
+      await press('App Redesign', 'Pin');
+      await press('Snippet', 'Pin');
+      expect(find.text('Pinned'), findsOneWidget);
+      expect(_y(tester, 'Snippet'), lessThan(_y(tester, 'App Redesign')),
+          reason: 'the most recently active pin comes first');
+      expect(_y(tester, 'App Redesign'), lessThan(_y(tester, 'Lead')));
+      await press('App Redesign', 'Unpin');
+      await press('Snippet', 'Unpin');
+      expect(find.text('Pinned'), findsNothing);
+      expect(_y(tester, 'Lead'), lessThan(_y(tester, 'App Redesign')));
 
-      for (final title in [
-        'Tidy the settings page',
-        'Snippet',
-        'Lead',
-        'App Redesign'
-      ]) {
-        await press(title, 'Unpin');
-      }
+      await filter('all');
+      await press('Tidy the settings page', 'Unpin');
       expect(find.text('Pinned'), findsNothing);
       expect(_y(tester, 'Fix upload retry'),
-          lessThan(_y(tester, 'App Redesign')));
+          lessThan(_y(tester, 'Tidy the settings page')));
       expect(tester.takeException(), isNull);
       // Let in-flight loads land before teardown.
       await settle(tester);

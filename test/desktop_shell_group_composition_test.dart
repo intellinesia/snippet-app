@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/chat/chat_info.dart';
+import 'package:snippet/desk/desk_faces.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
@@ -61,6 +62,28 @@ Future<void> _collapseSidebar(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets("opening a group clears its face's unread count", (tester) async {
+    var read = false;
+    final daemon = await tester.runAsync(() => FakeDaemon.start(extra: (path) {
+          final body = _groupsExtra(path);
+          if (path == '/groups/g1/events') read = true;
+          return path != '/groups'
+              ? body
+              : [
+                  {...(body as List).first as Map, 'unread': read ? 0 : 2}
+                ];
+        }));
+    try {
+      await mountShell(tester, daemon!);
+      expect(find.widgetWithText(DeskUnreadBadge, '2'), findsOneWidget);
+      await _openGroup(tester);
+      expect(find.byType(DeskUnreadBadge), findsNothing);
+    } finally {
+      await closeShell(tester);
+      await tester.runAsync(() => daemon!.server.close(force: true));
+    }
+  });
+
   testWidgets('reopening a group from different tabs focuses the same tab',
       (tester) async {
     final daemon =
