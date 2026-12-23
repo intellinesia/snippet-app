@@ -402,9 +402,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// so the lights sit level with it.
   private var paintedTitleBarHeight: CGFloat = 60
 
-  /// Right edge the zoom button must stay inside; Flutter starts the label at
-  /// kShellWindowControlsWidth (80), so this keeps a clear gap on every macOS.
-  private let trafficLightReserve: CGFloat = 68
+  /// Right edge the zoom button must stay inside: the 72pt face strip less the
+  /// same gap as `trafficLightInset`.
+  private let trafficLightReserve: CGFloat = 63
 
   private var statusItem: NSStatusItem?
   private var ambientMenuItem: NSMenuItem?
@@ -905,9 +905,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     centreTrafficLights()
   }
 
-  /// Left edge of the close button: the Flutter sidebar keeps its content on
-  /// a 16pt edge, nudged in to clear the larger window corner.
-  private let trafficLightInset: CGFloat = 12
+  /// Left edge of the close button.
+  private let trafficLightInset: CGFloat = 9
 
   private func centreTrafficLights() {
     guard !styleMask.contains(.fullScreen),

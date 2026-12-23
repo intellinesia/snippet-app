@@ -309,7 +309,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
     return ReaderPressable(
       label: 'Open ${a.title}',
       radius: 10,
-      hoverFill: AppColors.surface2,
       onTap: () => openArtifact(context,
           client: widget.client,
           session: t.sessionId,

@@ -106,7 +106,7 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow>
           child: DeskPanelFill(
             hover: _hover || keyFocus,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints: const BoxConstraints(minHeight: 32),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                     horizontal: kPanelBleed, vertical: 4),
@@ -133,7 +133,7 @@ class _GroupPanelMemberRowState extends State<GroupPanelMemberRow>
                           opacity: show ? 1 : 0,
                           alwaysIncludeSemantics: true,
                           child: ReaderIconButton('x',
-                              size: 28,
+                              size: 24,
                               iconSize: 14,
                               tooltip: 'Remove ${widget.name}',
                               onTap: remove),

@@ -30,7 +30,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     try {
-      for (final height in [810, 809, 785, 600]) {
+      for (final height in [814, 813, 789, 600]) {
         final mac = height == 600;
         debugDefaultTargetPlatformOverride =
             mac ? TargetPlatform.macOS : TargetPlatform.linux;
@@ -57,10 +57,11 @@ void main() {
         await t.pumpAndSettle();
         Rect box(String key) => t.getRect(find.byKey(ValueKey(key)));
         expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 34 : 0));
-        expect(box('desk-face-0').size, const Size(64, 54));
+        expect(box('desk-face-0').size, const Size(64, 58));
+        expect(box('desk-face-1').size, const Size(64, 54));
         for (var i = 0; i < 6; i++) {
           final r = box('desk-tool-$i');
-          expect(r.size, Size(36, height < 810 ? 32 : 36));
+          expect(r.size, Size(36, height < 814 ? 32 : 36));
           expect(r.center.dx, 36);
           expect(r.bottom, lessThanOrEqualTo(height));
         }
@@ -68,7 +69,7 @@ void main() {
             of: find.byKey(const ValueKey('desk-rail-faces')),
             matching: find.byType(Scrollable)));
         expect(scroll.position.maxScrollExtent,
-            height < 785 ? greaterThan(0) : isZero);
+            height < 789 ? greaterThan(0) : isZero);
       }
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -129,6 +130,48 @@ void main() {
     spoken.dispose();
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a group cell keeps its height as its unread count changes',
+      (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1440, 900);
+    addTearDown(t.view.reset);
+    for (final scale in [1.0, 2.0]) {
+      final heights = <double>{};
+      for (final unread in [0, 4, 12, 140]) {
+        await t.pumpWidget(MaterialApp(
+            home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Material(
+              child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 72,
+              height: 900,
+              child: DeskRail(faces: [
+                DeskRailFace(
+                    id: 'g',
+                    name: 'Redesign',
+                    faces: const ['a', 'b'],
+                    group: true,
+                    unread: unread,
+                    onTap: () {})
+              ], tools: const []),
+            ),
+          )),
+        )));
+        await t.pumpAndSettle();
+        final cell = find.byKey(const ValueKey('desk-face-g'));
+        heights.add(t.getSize(cell).height);
+        if (unread > 0) {
+          expect(
+              t.getRect(find.byType(DeskUnreadBadge)).top,
+              greaterThanOrEqualTo(t.getRect(find.byType(DeskFaces)).bottom));
+        }
+      }
+      expect(heights, hasLength(1), reason: 'at $scale: $heights');
+    }
   });
 
   testWidgets('a face carries its unread count beside its ask', (t) async {

@@ -1482,7 +1482,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 groupFace: 20,
                 groupSize: const Size(34, 34)),
             gap: 12,
-            top: 13,
             name: title,
             sub: Text(_memberLine(), style: panelNote(size: 13.5)),
             onMore: _busy ? null : _more,
@@ -1497,7 +1496,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 onTap: _openGroupTasks),
           DeskPanelRow(
               label: 'Open threads',
-              icon: 'check',
+              icon: 'message-text',
               chevron: true,
               onTap: _openThreads),
           const DeskPanelLabel('Members'),
@@ -1508,7 +1507,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
           DeskPanelRow(
               label: 'Add member',
               icon: 'plus',
-              chevron: true,
               onTap: _busy ? null : _pickAdd),
           const DeskPanelLabel('Notifications'),
           ValueListenableBuilder<Set<String>>(
@@ -1560,17 +1558,18 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       showPaneAddMenu(anchor, title: _group.title, views: [
         if (widget.onOpenTasks != null)
           PaneAddEntry(icon: 'tasks', label: 'Tasks', onTap: _openGroupTasks),
-        PaneAddEntry(icon: 'check', label: 'Open threads', onTap: _openThreads),
+        PaneAddEntry(
+            icon: 'message-text', label: 'Open threads', onTap: _openThreads),
         PaneAddEntry(icon: 'plus', label: 'Add member', onTap: _pickAdd),
       ]);
 
   Widget _memberRow(GroupMember m) => GroupPanelMemberRow(
         key: ValueKey('member-${m.id}'),
         avatar: m.isAgent
-            ? AgentMochi(m.id, size: 28, tile: false)
+            ? AgentMochi(m.id, size: 24, tile: false)
             : Container(
-                width: 28,
-                height: 28,
+                width: 24,
+                height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                     color: Desk.secondaryFill, shape: BoxShape.circle),

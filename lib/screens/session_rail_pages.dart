@@ -223,7 +223,7 @@ extension _RailPages on _SessionRailState {
                 label: 'Context used',
                 value: '${pct.round()}%',
                 fraction: pct / 100)),
-      const DeskPanelLabel('Open', top: 17),
+      const DeskPanelLabel('Open'),
       DeskPanelRow(
           leading: const DeskDiffGlyph(),
           label: 'Diffs',
@@ -254,7 +254,6 @@ extension _RailPages on _SessionRailState {
       if (steps.isNotEmpty) const DeskPanelLabel('Last steps'),
       for (final step in steps)
         DeskPanelRow(
-            minHeight: 32,
             label: toolSentence(step, running: false),
             labelStyle: panelInk(14, 20),
             value: step.startMs == null
@@ -364,7 +363,6 @@ extension _RailPages on _SessionRailState {
   Widget _changeRow(String path, (int, int)? counts, VoidCallback onTap) {
     final (added, removed) = counts ?? (0, 0);
     return DeskPanelRow(
-      minHeight: 32,
       label: lastPathSegment(path, ifEmpty: path),
       labelStyle: mono(12.5, color: AppColors.fg1),
       spoken: '$path, $added added, $removed removed',
@@ -577,7 +575,7 @@ extension _RailPages on _SessionRailState {
     final pct = _contextPct(s);
     final r = s?.rateSecondary;
     Widget count(String label, int n) =>
-        DeskPanelRow(minHeight: 32, label: label, value: fmtSi(n));
+        DeskPanelRow(label: label, value: fmtSi(n));
     return [
       const DeskPanelLabel('Effective model', top: 10),
       _effectiveModel(),
@@ -641,9 +639,8 @@ extension _RailPages on _SessionRailState {
                     chevron: true,
                     onTap: w.onModel),
                 DeskPanelRow(
-                    minHeight: 32, label: 'Profile', value: w.profileLabel),
+                    label: 'Profile', value: w.profileLabel),
                 DeskPanelRow(
-                    minHeight: 32,
                     label: 'Provider',
                     value: provider.isEmpty ? 'Unknown' : provider),
               ]);
