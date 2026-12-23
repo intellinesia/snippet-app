@@ -2373,7 +2373,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         stamp: stamp,
         topGap: topGap,
         first: run.first || stamp != null,
-        last: run.last,
         reactions: reactions,
         choices: choices,
         chosen: chosen,
@@ -2566,7 +2565,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required (String, String)? stamp,
     required double topGap,
     required bool first,
-    required bool last,
     required List<ReactionGroup> reactions,
     required List<String> choices,
     required String? chosen,
@@ -2574,7 +2572,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required String body,
     required Widget? quote,
   }) {
-    final at = _eventTime(e);
     final content = card ??
         ChatMessageWithAttachments(
           client: widget.client,
@@ -2616,9 +2613,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 decorate: (bubble) =>
                     _withTapback(bubble, e, reactions, mine: mine),
                 name: mine ? 'You' : _agentFullName(e.actorId),
-                time: at == null || !(mine ? last : first)
-                    ? null
-                    : _dayTimeStamp(at).$2,
                 note: mine && e.eventId.startsWith('local-') ? 'Sending' : null,
                 quote: quote,
                 found: _search.open && _search.current == e.eventId,

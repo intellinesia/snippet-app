@@ -2038,7 +2038,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required DateTime? at,
     required bool showStamp,
     required bool showOrigin,
-    required bool tail,
     required List<ReactionGroup> reactions,
     required Widget? quote,
   }) {
@@ -2094,7 +2093,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     child: bubble,
                   ),
-              time: at == null || !tail ? null : _clockLabel(at),
               note: mine && _unechoed.any((p) => p.eventId == e.eventId)
                   ? 'Sending'
                   : !showOrigin
@@ -2162,7 +2160,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           at: at,
           showStamp: showStamp,
           showOrigin: showOrigin,
-          tail: tail,
           reactions: reactions,
           quote: replyToId == null || replyToId == prevId
               // A reply right under the message it answers needs no quote.

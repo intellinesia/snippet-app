@@ -21,7 +21,6 @@ class ReaderBubble extends StatelessWidget {
     required this.mine,
     required this.child,
     this.speakerId,
-    this.time,
     this.note,
     this.quote,
     this.footer,
@@ -36,9 +35,8 @@ class ReaderBubble extends StatelessWidget {
 
   /// Shows this agent's face and [name] above the bubble.
   final String? speakerId;
-  final String? time;
 
-  /// After the time: "Sending", or where the message came from.
+  /// Beside the bubble: "Sending", or where the message came from.
   final String? note;
   final Widget? quote;
 
@@ -52,7 +50,7 @@ class ReaderBubble extends StatelessWidget {
   final bool found;
   final Widget child;
 
-  /// Wraps the bubble with its time, so what hangs under it leaves the time
+  /// Wraps the bubble with its note, so what hangs under it leaves the note
   /// level with the bubble.
   final Widget Function(Widget line)? decorate;
 
@@ -61,7 +59,7 @@ class ReaderBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final speaker = speakerId;
-    final about = [time, note].whereType<String>().join(', ');
+    final about = note ?? '';
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final bubble = boxed
         ? DecoratedBox(
