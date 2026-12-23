@@ -13,6 +13,8 @@ import '../chat/chat_info.dart'
         dockedPromptText;
 import '../models.dart';
 import '../plain_error.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/panels/panel_parts.dart' show DeskPanelRow;
 import '../platform.dart';
 import '../inline_flow.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, kAndroidLook;
@@ -253,6 +255,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   bool _loading = true;
   String? _error;
 
+  /// Parts of the page the last load could not get.
+  Set<String> _failed = const {};
+
   bool _editing = false;
   bool _saving = false;
   bool _enabled = true;
@@ -295,6 +300,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
 
   Future<void> _load() async {
     final c = widget.client;
+    final failed = <String>{};
+    List<T> missing<T>(String what, List<T> last) {
+      failed.add(what);
+      return last;
+    }
+
     try {
       final book = await c.wakeBook(owner: widget.owner);
       final now = wakeClock().millisecondsSinceEpoch ~/ 1000;
@@ -305,18 +316,23 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           .toList();
       final runs = await c
           .wakeRuns(owner: widget.owner, limit: 20)
-          .catchError((_) => <WakeRun>[]);
+          .catchError((_) => missing('recent runs', _runs));
       final groups = await c
           .groups()
           .then((all) => [
                 for (final g in all)
                   if (g.members.any((m) => m.id == widget.owner)) g
               ])
-          .catchError((_) => <GroupSummary>[]);
+          .catchError((_) => missing('groups', _groups));
       final lists = await Future.wait<Object?>([
         Future<Object?>.value(list.limits),
-        c.tasks().then<Object?>((t) => t).catchError((_) => const <TaskItem>[]),
-        c.agentWatches(widget.owner).catchError((_) => const <AgentWatch>[]),
+        c
+            .tasks()
+            .then<Object?>((t) => t)
+            .catchError((_) => missing('tasks', _tasks)),
+        c
+            .agentWatches(widget.owner)
+            .catchError((_) => missing('watches', _watches)),
       ]);
       if (!mounted) return;
       setState(() {
@@ -324,6 +340,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         _entries = entries;
         _wake = _pick(mine, _name);
         _name = _wake?.name;
+        _failed = failed;
         _groups = groups;
         _runs = runs;
         _wakeLimits = lists[0] as WakeLimits? ?? _wakeLimits;
@@ -728,6 +745,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             padding: EdgeInsets.only(bottom: S.s8),
             child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           ),
+        if (!kMobile)
+          for (final what in _failed)
+            DeskPanelRow(
+                label: "Couldn't load $what",
+                maxLines: null,
+                trailing: DeskRetry(onTap: _load)),
         _wakeSection(),
         if (!_editing && _wakeAttentionEntries.isNotEmpty) ...[
           _panelDivider(),

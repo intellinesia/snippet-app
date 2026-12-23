@@ -99,4 +99,46 @@ void main() {
     await mouse.removePointer();
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('a source that fails to load says so and can be retried',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1300, 900);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    var down = true;
+    await t.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (c) => TextButton(
+                onPressed: () => showCommandPalette(c, items: [
+                      files
+                    ], sources: [
+                      PaletteSource(
+                          PaletteKind.file,
+                          () async => down
+                              ? throw Exception('offline')
+                              : [
+                                  PaletteItem(
+                                      id: 'f',
+                                      kind: PaletteKind.file,
+                                      icon: 'file',
+                                      title: 'export.dart',
+                                      run: () {})
+                                ]),
+                    ]),
+                child: const Text('open')))));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'export');
+    await t.pumpAndSettle();
+    expect(find.text("Files couldn't load"), findsOneWidget);
+
+    down = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.text("Files couldn't load"), findsNothing);
+    expect(find.text('export.dart'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

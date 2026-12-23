@@ -26,6 +26,13 @@ class _LeadClient extends _Client {
       ];
 }
 
+class _FlakyClient extends _Client {
+  bool down = true;
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
+      down ? throw Exception('offline') : const [];
+}
+
 const _prose = 'Hi boss, the consolidated desktop pass is provisional.';
 const _detail = 'Reviewing the settings dialog spec';
 
@@ -127,6 +134,33 @@ void main() {
     modelsRevision.value++;
     await t.pumpAndSettle();
     expect(find.text('picked'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('sessions that fail to load say so and can be retried',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final client = _FlakyClient();
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: AgentPanelBody(
+              client: client,
+              agentId: 'acra',
+              name: 'Acra',
+              sub: 'Builder',
+              settings: const []),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't load sessions"), findsOneWidget);
+    expect(find.text("Couldn't load tasks"), findsNothing);
+
+    client.down = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't load sessions"), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
