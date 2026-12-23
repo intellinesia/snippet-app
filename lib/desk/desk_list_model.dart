@@ -156,11 +156,7 @@ List<DeskItem> deskItems({
       at: s.lastActive,
       ask: asks ? deskSessionAsk(s) : null,
       pinnedAt: pinnedAt?.call(s),
-      agents: {
-        for (final id in [s.agentId, s.ownerAgentId, s.workerAgentId])
-          if (id != null && id.isNotEmpty) id,
-        s.displayAgentId ?? 'snippet',
-      },
+      agents: deskSessionAgents(s),
       session: s,
     ));
   }
@@ -225,6 +221,13 @@ List<DeskItem> deskItems({
   }
   return out;
 }
+
+/// The agents whose face shows [s].
+Set<String> deskSessionAgents(SessionInfo s) => {
+      for (final id in [s.agentId, s.ownerAgentId, s.workerAgentId])
+        if (id != null && id.isNotEmpty) id,
+      s.displayAgentId ?? 'snippet',
+    };
 
 /// Whether All shows [s]; the count in an agent's header follows it.
 bool deskListed(SessionInfo s) =>

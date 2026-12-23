@@ -208,7 +208,7 @@ class _DeskListState extends State<DeskList> {
   Widget _filters() {
     final needs = widget.items.where((i) => i.ask != null).length;
     final sessions =
-        widget.items.where((i) => i.isSession && !i.settled).length;
+        deskFiltered(widget.items, filter: DeskFilter.sessions).length;
     final only = widget.only;
     Widget chip(DeskFilter f, String label,
             {int? count, void Function(Offset)? onMenu}) =>

@@ -200,7 +200,7 @@ class _RailItem extends StatelessWidget {
                     right: face.badge == DeskBadge.working ? -2 : -6,
                     bottom: face.badge == DeskBadge.working ? -1 : -3,
                     child: DeskFaceBadge(badge: face.badge, ground: fill)),
-                if (face.unread > 0)
+                if (face.unread > 0 && !face.group)
                   Positioned(
                       right: -6,
                       top: -3,
@@ -211,10 +211,22 @@ class _RailItem extends StatelessWidget {
                 padding: MediaQuery.textScalerOf(context).scale(1) >= 2
                     ? const EdgeInsets.only(bottom: 1)
                     : const EdgeInsets.fromLTRB(2, 0, 2, 1),
-                child: DeskStripName(face.name,
-                    style: face.selected
-                        ? name.copyWith(fontWeight: FontWeight.w600)
-                        : name),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: DeskStripName(face.name,
+                          style: face.selected
+                              ? name.copyWith(fontWeight: FontWeight.w600)
+                              : name),
+                    ),
+                    // Beside the name, so it never covers a member's face.
+                    if (face.unread > 0 && face.group) ...[
+                      const SizedBox(width: 2),
+                      DeskUnreadBadge(count: face.unread),
+                    ],
+                  ],
+                ),
               ),
             ]),
           );
