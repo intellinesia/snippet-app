@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,17 +91,16 @@ void main() {
     try {
       await mountShell(tester, daemon!);
       await _openGroup(tester);
-      expect(find.byType(MainTabsStrip), findsNothing,
-          reason: 'one tab needs no strip');
+      final opened = strip().tabs.length;
 
-      await tester.tap(find.byKey(const ValueKey('desk-face-agent:snippet')),
-          buttons: kMiddleMouseButton);
+      await tester.tap(find.byKey(const ValueKey('desk-face-agent:snippet')));
       await settle(tester);
       final group =
           strip().tabs.firstWhere((t) => t.readout?.request?.id == 'group:g1');
-      final other = strip().tabs.firstWhere((t) => t != group);
+      final other = strip().activeTab!;
+      expect(other, isNot(same(group)));
       final count = strip().tabs.length;
-      expect(count, 2);
+      expect(count, opened + 1);
 
       strip().onActivateTab(other);
       await settle(tester);

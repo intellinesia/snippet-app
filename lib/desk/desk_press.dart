@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../keyboard_moves.dart';
+import '../platform.dart';
 import '../theme.dart';
 
 /// Hover and selection fade.
@@ -75,13 +76,20 @@ class _DeskPressState extends State<DeskPress>
         focusChanged(v);
         widget.onFocus?.call(v);
       },
-      shortcuts: widget.onMenu == null
-          ? null
-          : const {
-              SingleActivator(LogicalKeyboardKey.contextMenu): _MenuIntent(),
-              SingleActivator(LogicalKeyboardKey.f10, shift: true):
-                  _MenuIntent(),
-            },
+      shortcuts: {
+        if (widget.onMenu != null) ...const {
+          SingleActivator(LogicalKeyboardKey.contextMenu): _MenuIntent(),
+          SingleActivator(LogicalKeyboardKey.f10, shift: true): _MenuIntent(),
+        },
+        // The shell reads the held key and reuses the active tab.
+        if (widget.onMiddle != null)
+          for (final key in const [
+            LogicalKeyboardKey.enter,
+            LogicalKeyboardKey.numpadEnter
+          ])
+            SingleActivator(key, meta: kMacOS, control: !kMacOS):
+                const ActivateIntent(),
+      },
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
           widget.onTap();

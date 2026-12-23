@@ -591,17 +591,36 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     _openMainTab(existing >= 0 ? null : tab, existing);
   }
 
-  /// Click model A: a sidebar or list click switches to the tab if it is open,
-  /// else loads into the active tab. Cmd or Ctrl asks for a new tab.
-  bool get _newTabIntent =>
-      !kMobile &&
-      (middleClickOpen ||
-          HardwareKeyboard.instance.isMetaPressed ||
-          HardwareKeyboard.instance.isControlPressed);
+  /// A click switches to the tab if it is open, else opens a new one in
+  /// front. Cmd or Ctrl reuses the active tab instead.
+  bool get _thisTabIntent {
+    if (kMobile || _forceNewTab) return false;
+    if (_forceThisTab) return true;
+    final keys = HardwareKeyboard.instance;
+    if (!(kMacOS ? keys.isMetaPressed : keys.isControlPressed)) return false;
+    // A shortcut such as Cmd+N holds a letter too, and asks for no tab.
+    return keys.logicalKeysPressed.every(_clickKeys.contains);
+  }
+
+  static final _clickKeys = {
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.meta,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+  };
+
+  /// Keeps the choice made at the click for an open that has to wait, since
+  /// the key may be up by then.
+  void Function(VoidCallback open) get _tabChoice =>
+      _thisTabIntent ? _inThisTab : _inNewTab;
 
   /// The index a new page may take over, or -1 when it must be a new tab.
   int _replaceableIndex() {
-    if (kMobile || _newTabIntent || _forceNewTab) return -1;
+    if (!_thisTabIntent) return -1;
     final i = _activeIndex;
     if (i < 0 || i >= _tabs.length) return -1;
     final t = _tabs[i];
@@ -611,8 +630,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     if (_tabs.any((x) => x.groupSessionKey == t.key && !_isWaitingShell(x))) {
       return -1;
     }
-    // Place pages are where you open things from; keep them.
-    if (_isPlaceTab(t)) return -1;
     return i;
   }
 
@@ -620,7 +637,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       t.isTerminal && t.termSessionKey == null && _hiddenTabs.contains(t.key);
 
   /// Sessions, Tasks, Artifacts, Agents and PRs: destinations that always
-  /// get their own tab and are never replaced.
+  /// get their own tab.
   bool _isPlaceTab(_ShellTab t) {
     if (t.isBoard || t.isPrs) return true;
     final purpose = t.readout?.request?.purpose;
@@ -664,7 +681,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   /// of another that is open, so clicking Sessions, then Tasks, then
   /// Artifacts leaves one tab, not three.
   int _placeSlot(_ShellTab tab) {
-    if (kMobile || _newTabIntent || _forceNewTab) return -1;
+    if (kMobile || _forceNewTab) return -1;
     final place = _placeOf(tab);
     if (place == null) return -1;
     return _tabs.indexWhere((t) {
@@ -674,7 +691,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openMainTab(_ShellTab? tab, int existing) {
-    if (!_newTabIntent || _forceNewTab) _leaveSettings();
+    _leaveSettings();
     if (tab != null && existing < 0) {
       final slot = _placeSlot(tab);
       if (slot >= 0) {
@@ -697,14 +714,6 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         _syncPage();
         return;
       }
-    }
-    if (_newTabIntent && !_forceNewTab) {
-      // Middle or Cmd/Ctrl click opens beside, without taking focus.
-      if (existing < 0) {
-        _setState(() => _placeTab(tab!..pane = _Pane.left));
-        _persistTabs();
-      }
-      return;
     }
     _setState(() {
       _listOver = false;

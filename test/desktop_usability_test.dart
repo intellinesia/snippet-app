@@ -106,6 +106,8 @@ final _desk = DeskNavHost(
   onInbox: _none,
   onPicked: _none,
   inNewTab: (open) => open(),
+  inThisTab: (open) => open(),
+  tabChoice: () => (open) => open(),
 );
 
 void main() {

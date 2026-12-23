@@ -1,8 +1,10 @@
 import 'package:flutter/gestures.dart' show kMiddleMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:snippet/screens/agent_view_mode.dart' as open;
+import 'package:snippet/desk/desk_press.dart';
+import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 
 import 'support/agent_shell_harness.dart';
@@ -13,38 +15,100 @@ Object? _extra(String path) => switch (path) {
           agentJson('snippet', 'Snippet', 'Implementer', profile: 'opus'),
         ],
       '/sessions' => [
-          {'id': 'lead', 'title': 'Lead', 'status': 'idle'},
+          for (final id in ['a', 'b', 'c', 'd'])
+            {'id': 'p/$id', 'title': 'Session $id', 'status': 'idle'},
         ],
       _ => null,
     };
 
 void main() {
-  testWidgets('a plain click reuses the tab; a middle click brings the strip',
+  testWidgets('a click opens a new tab in front; Ctrl reuses the open one',
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
     addTearDown(() => daemon.server.close(force: true));
-    final strip = find.byKey(const ValueKey('shell-tab-strip'));
-    Finder face(String id) => find.byKey(ValueKey('desk-face-agent:$id'));
+    final strip = find.byType(MainTabsStrip);
+    Finder row(String id) => find.byKey(ValueKey('desk-row-session:p/$id'));
+    // The open sessions in tab order, with the one in front in brackets.
+    String tabs() {
+      final s = tester.widget<MainTabsStrip>(strip);
+      return [
+        for (final t in s.tabs)
+          t == s.activeTab ? '[${t.sessionId}]' : '${t.sessionId}'
+      ].join(' ');
+    }
 
+    Future<void> click(String id, {int buttons = 1}) async {
+      await tester.tap(row(id), buttons: buttons);
+      await settle(tester);
+    }
+
+    Future<void> holding(LogicalKeyboardKey key, Future<void> Function() act) async {
+      await tester.sendKeyDownEvent(key);
+      await act();
+      await tester.sendKeyUpEvent(key);
+      await settle(tester);
+    }
+
+    Future<void> enter(String id) async {
+      Focus.of(tester.element(find
+              .descendant(
+                  of: find.descendant(
+                      of: row(id), matching: find.byType(DeskPress)),
+                  matching: find.byType(GestureDetector))
+              .first))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+    }
+
+    const ctrl = LogicalKeyboardKey.controlLeft;
     await mountShell(tester, daemon);
-    await tester.tap(face('snippet'));
-    await settle(tester);
-    expect(open.openAgentTab.value, 'snippet');
     expect(strip, findsNothing);
 
-    await tester.tap(face('lead'));
-    await settle(tester);
-    expect(open.openAgentTab.value, 'lead');
-    expect(strip, findsNothing);
+    await holding(ctrl, () => click('a'));
+    expect(strip, findsNothing, reason: 'the start page gave way');
 
-    await tester.tap(face('snippet'), buttons: kMiddleMouseButton);
-    await settle(tester);
-    expect(strip, findsOneWidget);
-    expect(tester.widget<MainTabsStrip>(find.byType(MainTabsStrip)).tabs,
-        hasLength(2));
+    await click('b');
+    expect(tabs(), 'p/a [p/b]');
+    await click('a');
+    expect(tabs(), '[p/a] p/b', reason: 'open, so it comes forward');
+    await holding(ctrl, () => click('b'));
+    expect(tabs(), 'p/a [p/b]', reason: 'never a second tab');
+    await holding(ctrl, () => click('c'));
+    expect(tabs(), 'p/a [p/c]');
+    await click('b', buttons: kMiddleMouseButton);
+    expect(tabs(), 'p/a p/c [p/b]');
 
-    // Let the Lead chat's in-flight loads land before teardown.
+    // A shortcut held down is not a click that asks for this tab.
+    await holding(
+        ctrl, () => holding(LogicalKeyboardKey.keyJ, () => click('d')));
+    expect(tabs(), 'p/a p/c p/b [p/d]');
+
+    final s = tester.widget<MainTabsStrip>(strip);
+    for (final t in s.tabs.skip(1).toList()) {
+      tester.widget<MainTabsStrip>(strip).onCloseTab(t);
+      await settle(tester);
+    }
+    expect(strip, findsNothing, reason: 'one tab needs no strip');
+
+    await enter('b');
+    expect(tabs(), 'p/a [p/b]');
+    await holding(ctrl, () => enter('c'));
+    expect(tabs(), 'p/a [p/c]');
+
+    // A link in a session's chat follows the same rule.
+    void link(String id) => tester
+        .widget<SessionScreen>(find.byType(SessionScreen).first)
+        .onOpenSession!(id, 'see here', null);
+    link('p/b');
+    await settle(tester);
+    expect(tabs(), 'p/a p/c [p/b]');
+    expect(tester.widget<MainTabsStrip>(strip).activeTab!.title, 'Session b');
+    await holding(ctrl, () async => link('p/d'));
+    expect(tabs(), 'p/a p/c [p/d]');
+
     await settle(tester);
     await closeShell(tester);
   });

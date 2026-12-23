@@ -314,7 +314,7 @@ void main() {
         {...wakeJson(name: 'sync'), 'session_id': 's2'});
     final ask = DeskSeam.instance.wake;
     addTearDown(() => ask.value = null);
-    ask.value = (session: 's1', at: nowSecs + 900);
+    ask.value = (session: 's1', at: nowSecs + 899);
     await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(), home: Scaffold(body: DesktopWakes(client: c))));
     await t.pumpAndSettle();

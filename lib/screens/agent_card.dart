@@ -742,24 +742,13 @@ class _AgentRowShellState extends State<AgentRowShell> {
     return k;
   }
 
-  void _open({bool newTab = false}) {
-    if (newTab) {
-      middleClickOpen = true;
-      widget.onTap();
-      middleClickOpen = false;
-    } else {
-      widget.onTap();
-    }
-  }
-
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.enter &&
         event.logicalKey != LogicalKeyboardKey.numpadEnter) {
       return KeyEventResult.ignored;
     }
-    final keys = HardwareKeyboard.instance;
-    _open(newTab: keys.isMetaPressed || keys.isControlPressed);
+    widget.onTap();
     return KeyEventResult.handled;
   }
 
@@ -992,12 +981,12 @@ class _AgentRowShellState extends State<AgentRowShell> {
               onPointerDown: (e) {
                 if (e.kind == PointerDeviceKind.mouse &&
                     e.buttons & kMiddleMouseButton != 0) {
-                  _open(newTab: true);
+                  widget.onTap();
                 }
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _open,
+                onTap: widget.onTap,
                 onLongPress: widget.onLongPress,
                 onSecondaryTapUp: widget.onSecondaryTapUp,
                 child: row,
@@ -1029,9 +1018,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
           if (!kMobile &&
               e.kind == PointerDeviceKind.mouse &&
               e.buttons & kMiddleMouseButton != 0) {
-            middleClickOpen = true;
             widget.onTap();
-            middleClickOpen = false;
           }
         },
         child: GestureDetector(
