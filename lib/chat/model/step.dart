@@ -40,6 +40,13 @@ StepStatus stepStatus(ToolStep s, {bool live = true}) {
   return stepFailed(s) ? StepStatus.failed : StepStatus.done;
 }
 
+/// The user or a restart ended the call before it had a result.
+bool stepStopped(ToolStep s) {
+  final r = s.result;
+  final error = r is Map ? r['error'] : null;
+  return error is Map && error['code'] == 'interrupted';
+}
+
 /// The one failure predicate: exit status, error status, or a verify command
 /// whose output reports failures despite exiting 0.
 bool stepFailed(ToolStep s) =>
