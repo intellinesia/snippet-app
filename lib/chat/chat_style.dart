@@ -196,8 +196,9 @@ MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
     tableHeadCellsDecoration: BoxDecoration(color: AppColors.surface2),
     tableCellsDecoration: const BoxDecoration(),
     tableColumnWidth: const FlexColumnWidth(),
-    codeblockDecoration: BoxDecoration(
-        color: AppColors.surface1, borderRadius: BorderRadius.circular(10)),
+    // The block draws its own card; a second one shows as strips around it.
+    codeblockPadding: EdgeInsets.zero,
+    codeblockDecoration: const BoxDecoration(),
     h1: prose.copyWith(fontSize: 19, fontWeight: FontWeight.w500),
     h2: prose.copyWith(fontSize: 16, fontWeight: FontWeight.w500),
     h3: prose.copyWith(fontSize: 16, fontWeight: FontWeight.w500),
