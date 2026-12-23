@@ -201,6 +201,14 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+      - name: Remove previous rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release delete latest --cleanup-tag --yes
+          fi
       - name: Publish rolling latest release
         uses: softprops/action-gh-release@v2
         with:
