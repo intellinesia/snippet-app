@@ -122,7 +122,7 @@ class WakesScreenState extends State<WakesScreen> {
         SettingsGroup(children: [
           SettingsRow(
             label: "Couldn't load wakes",
-            sub: '${_feed.error}',
+            sub: shownError(thrownText(_feed.error!)),
             danger: true,
             trailing: Btn('Retry', small: true, onTap: _feed.refresh),
           ),

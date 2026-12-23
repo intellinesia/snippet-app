@@ -8,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/error_text.dart';
+import 'package:snippet/models.dart';
 import 'package:snippet/plain_error.dart';
 import 'package:snippet/scrubbed_client.dart';
 import 'package:snippet/screens/create_agent_form.dart';
+import 'package:snippet/screens/voice_screen.dart';
 import 'package:snippet/settings_form.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart';
@@ -26,6 +28,13 @@ class _Refusing extends DaemonClient {
   Future<String?> buildCoordinationAgent(String prompt,
           {String? nickname, String? character}) async =>
       throw _Mystery();
+}
+
+class _Unreadable extends DaemonClient {
+  _Unreadable(this.thrown) : super('http://127.0.0.1:9', 'tok');
+  final Object thrown;
+  @override
+  Future<ServerConfig> getConfig({bool force = false}) async => throw thrown;
 }
 
 void main() {
@@ -179,6 +188,32 @@ void main() {
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
     expect(find.text('Copy details'), findsOneWidget);
     expect(find.textContaining('mystery'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('settings never show data or a page as the reason', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    for (final thrown in <Object>[
+      '{"mystery": "payload"}',
+      'mystery\n  at line 3',
+      'mystery ' * 40,
+      _Mystery(),
+    ]) {
+      await t.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        home: Material(
+          child: Column(children: [
+            SettingsFailed("Couldn't load", error: thrown, onRetry: () {}),
+            VoiceScreen(client: _Unreadable(thrown), embedded: true),
+          ]),
+        ),
+      ));
+      await t.pump();
+      expect(find.text('Try again.'), findsNWidgets(2), reason: '$thrown');
+      expect(find.text('Copy details'), findsNWidgets(2));
+      expect(find.textContaining('mystery'), findsNothing);
+    }
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });

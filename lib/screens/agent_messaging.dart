@@ -1014,7 +1014,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (next != null) _deliveries = {..._deliveries, ...next.deliveries};
       _loading = _thread.loading;
       _error =
-          next == null && _thread.error != null ? '${_thread.error}' : null;
+          next == null && _thread.error != null ? thrownText(_thread.error!) : null;
     });
     if (hadNew) {
       if (!first && _bottom.stickToBottom) _jumpToBottom();

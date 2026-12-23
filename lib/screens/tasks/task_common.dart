@@ -5,6 +5,7 @@ import '../../api.dart';
 import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../models.dart';
 import '../../panel.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../swr.dart';
 import '../../theme.dart';
@@ -73,7 +74,7 @@ class TaskFeed {
   /// Only a first load that failed is an error; a failed revalidation keeps
   /// showing the last good list.
   String? get error =>
-      _swr.data == null && _swr.error != null ? '${_swr.error}' : null;
+      _swr.data == null && _swr.error != null ? thrownText(_swr.error!) : null;
 
   Future<void> refresh() => _swr.refresh();
 
