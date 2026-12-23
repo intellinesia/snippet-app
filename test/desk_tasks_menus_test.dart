@@ -8,6 +8,7 @@ import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/tasks/desk_tasks_page.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'package:snippet/theme.dart';
 
 class _Fake extends DaemonClient {
@@ -22,6 +23,14 @@ class _Fake extends DaemonClient {
     moved[id] = status.wire;
     return TaskItem.fromJson({'id': id, 'title': id, 'status': status.wire});
   }
+
+  @override
+  Future<TaskItem> getTask(String id) async => TaskItem.fromJson({
+        'id': id,
+        'title': 'A $id task',
+        'status': moved[id] ?? id,
+        'updated_at': '2026-11-01T00:00:00Z',
+      });
 
   @override
   Future<List<TaskItem>> recentTasks(
@@ -203,6 +212,18 @@ void main() {
     await t.tap(find.text('Undo'));
     await _settle(t);
     expect(client.moved, {'todo': 'todo', 'failed': 'done'});
+    await _close(t);
+  });
+
+  testWidgets('an open task follows a move made from the list', (t) async {
+    await _open(t, _Fake());
+    final open = find.descendant(
+        of: find.byType(TaskDetailScreen), matching: find.text('Working'));
+    await pickAndMove(t);
+    expect(open, findsOneWidget);
+    await t.tap(find.text('Undo'));
+    await _settle(t);
+    expect(open, findsNothing);
     await _close(t);
   });
 
