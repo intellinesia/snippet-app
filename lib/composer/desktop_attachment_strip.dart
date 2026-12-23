@@ -140,10 +140,9 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
                 decoration: BoxDecoration(
                     color: Desk.secondaryFill,
                     shape: BoxShape.circle,
+                    // The files under it are as grey as the button itself.
                     border: Border.all(
-                        color: state.lit
-                            ? Desk.focusRing
-                            : Desk.switchOutline)),
+                        color: state.lit ? Desk.listText : AppColors.fg3)),
                 child: Center(
                     child: AppIcon(forward ? 'chevron-right' : 'chevron-left',
                         size: 16, color: Desk.listText)))),
