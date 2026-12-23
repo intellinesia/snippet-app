@@ -9,7 +9,7 @@ import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
 import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
-import 'package:snippet/chat/ledger_line.dart';
+import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
@@ -224,7 +224,7 @@ void main() {
   });
 
   testWidgets(
-      'CollapsedActivity collapses consecutive tools and expands in place',
+      'a finished run shows every step and its proof without a click',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -251,30 +251,16 @@ void main() {
     ));
     await tester.pump();
 
-    // Without timings the fold names the work instead of counting steps.
-    // Desktop folds a finished run into one ledger sentence.
-    expect(find.byType(LedgerLine), findsOneWidget);
-    expect(find.text('Show'), findsNothing);
-    expect(find.text('Hide'), findsNothing);
-    expect(find.byType(DenseToolRow), findsNothing);
-    // The leading status icon toggles every step.
-    final summary = find
-        .descendant(of: find.byType(LedgerLine), matching: find.byType(AppIcon))
-        .first;
-    await tester.tap(summary);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    // Opens the same step timeline as the live row.
-    expect(find.byType(LedgerGantt), findsOneWidget);
-    expect(find.text('1 edit'), findsOneWidget);
-
-    await tester.tap(summary);
-    await tester.pumpAndSettle();
-    expect(find.byType(LedgerGantt), findsNothing);
+    expect(find.byType(WorkLog), findsOneWidget);
+    expect(find.text('Edited'), findsOneWidget);
+    expect(find.text('lib/a.dart'), findsOneWidget);
+    expect(find.text('+ b'), findsOneWidget);
+    expect(find.text('echo hi'), findsOneWidget);
+    expect(find.byType(DisclosureChevron), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('CollapsedActivity shows a pulsing chevron when running',
+  testWidgets('a running step names its command and has no Stop of its own',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -293,10 +279,8 @@ void main() {
     ));
     await tester.pump();
 
-    // A running run shows its live row, with the command's terminal open.
-    expect(find.byType(LedgerStrip), findsOneWidget);
-    expect(find.textContaining('Running tests'), findsOneWidget);
-    expect(find.textContaining('flutter test'), findsOneWidget);
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
     // The composer has the only Stop.
     expect(find.text('Peek'), findsNothing);
@@ -403,16 +387,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       if (desktop) {
-        expect(find.byType(LedgerLine), findsOneWidget);
-        expect(find.byType(LedgerStrip), findsOneWidget);
-        expect(find.textContaining('flutter analyze'), findsOneWidget);
+        expect(find.byType(WorkLog), findsNWidgets(2));
+        for (final name in ['a.dart', 'b.dart', 'c.dart']) {
+          expect(find.textContaining(name), findsOneWidget);
+        }
+        expect(find.text('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
-
-        await tester.tap(find.textContaining('flutter analyze'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(find.byType(LedgerGantt), findsOneWidget);
-        expect(find.text('1 command'), findsOneWidget);
       } else {
         // Phone: the finished run is one pill, the live run is a quiet
         // full-width 'Working' meta line rather than embedding the command

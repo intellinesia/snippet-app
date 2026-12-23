@@ -10,6 +10,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         transcriptStart: _transcriptStart,
         sessionRunning: _state?.status == 'running',
         questionOpen: _questionOpen,
+        approval: pendingApprovalRequest(events),
         lanes: _state?.lanes ?? const <LaneInfo>[],
         agentEvents: _agentEvents,
       ),
@@ -505,6 +506,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           },
       ],
       running: run.live,
+      stopped: run.stopped,
       took: run.took,
       open: _toolRunOpen[run.key] ?? false,
       onOpenChanged: (nextOpen) {
@@ -920,6 +922,7 @@ extension _SessionActivityExt on _SessionScreenState {
 class CollapsedActivity extends StatefulWidget {
   final List<Widget> rows;
   final bool running;
+  final bool stopped;
   final Duration? took;
   final bool open;
   final ValueChanged<bool>? onOpenChanged;
@@ -928,6 +931,7 @@ class CollapsedActivity extends StatefulWidget {
     this.rows, {
     super.key,
     this.running = false,
+    this.stopped = false,
     this.took,
     this.open = false,
     this.onOpenChanged,
@@ -955,6 +959,7 @@ class _CollapsedActivityState extends State<CollapsedActivity> {
     return ActivityFold(
         rows: widget.rows,
         running: widget.running,
+        stopped: widget.stopped,
         took: widget.took,
         open: _open,
         onTap: _toggle);

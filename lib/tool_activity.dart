@@ -132,10 +132,28 @@ bool callSkipped(List<Map> events, Map<int, int> pairs, int call) {
   return r != null && isPolicySkip(events[r]['result']);
 }
 
+/// How the user's own choice left a call. Desktop only.
+enum StepMark { waiting, denied, stopped }
+
 class ToolStep {
   const ToolStep(
-      {required this.tool, dynamic args, this.result, this.startMs, this.endMs})
+      {required this.tool,
+      dynamic args,
+      this.result,
+      this.startMs,
+      this.endMs,
+      this.mark})
       : _args = args;
+
+  ToolStep marked(StepMark mark, {int? endMs}) => ToolStep(
+      tool: tool,
+      args: _args,
+      result: result,
+      startMs: startMs,
+      endMs: this.endMs ?? endMs,
+      mark: mark);
+
+  final StepMark? mark;
 
   final String tool;
   final dynamic _args;

@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/desktop_rich_cards.dart';
-import 'package:snippet/chat/ledger_line.dart';
+import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
@@ -112,15 +112,12 @@ Map<String, Widget Function()> _surfaces() => {
       'transcript': () =>
           const DesktopVoiceTranscriptCard(lines: ['first', 'second']),
       'finished steps': () => _finishedSteps(),
-      'running step': () => LedgerLiveScope(
-          startedAt: null,
-          onStop: _noop,
-          child: LedgerStrip(rows: const [], steps: [
-            ToolStep(
+      'running step': () => WorkLog(live: true, rows: [
+            DenseToolRow(ToolStep(
                 tool: 'bash',
                 args: const {'command': 'cargo test'},
-                startMs: DateTime.now().millisecondsSinceEpoch)
-          ])),
+                startMs: DateTime.now().millisecondsSinceEpoch - 5000))
+          ]),
     };
 
 Widget _finishedSteps() {
@@ -128,8 +125,7 @@ Widget _finishedSteps() {
       tool: 'bash',
       args: const {'command': 'cargo test'},
       result: const {'exit_code': 0});
-  return LedgerLine(
-      rows: [DenseToolRow(step)], steps: [step], open: false, onTap: _noop);
+  return WorkLog(rows: [DenseToolRow(step)]);
 }
 
 void main() {
@@ -183,6 +179,6 @@ void main() {
     final height = t.getRect(find.textContaining('Ran')).height;
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
-    expect(height, lessThan(40));
+    expect(height, 40);
   });
 }

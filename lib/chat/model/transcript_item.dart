@@ -70,8 +70,12 @@ class ToolRunItem extends TranscriptItem {
       required this.live,
       required this.docked,
       this.took,
-      this.startMs});
+      this.startMs,
+      this.stopped = false});
   final List<RunEntry> entries;
+
+  /// The user stopped the agent during this run.
+  final bool stopped;
 
   /// The newest run while the session works; it stays live between calls.
   final bool live;

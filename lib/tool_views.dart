@@ -1354,3 +1354,42 @@ Widget? compactStepDiff(dynamic args, {int maxLines = 5}) {
   }
   return null;
 }
+
+/// A tool's text as it is shown: no colour codes, no trailing blank lines.
+List<String> shownLines(Object? text) =>
+    _splitLines(_displayText('${text ?? ''}'));
+
+typedef ChangeLine = ({String sign, String text});
+
+/// The lines one file change adds, removes and keeps, signed `+`, `-` or a space.
+List<ChangeLine> changeLines(Map change) {
+  final lines = switch (change['action']) {
+    'replace' => _diff('${change['find'] ?? ''}', '${change['with'] ?? ''}'),
+    'create' => [
+        for (final l in _splitLines('${change['content'] ?? ''}'))
+          _DLine(_DKind.add, l)
+      ],
+    _ => const <_DLine>[],
+  };
+  return [
+    for (final l in lines)
+      (
+        sign: switch (l.kind) {
+          _DKind.add => '+',
+          _DKind.del => '-',
+          _DKind.ctx => ' '
+        },
+        text: l.text
+      )
+  ];
+}
+
+/// How many places a search found, or null when it did not say.
+int? searchMatchCount(ToolStep step) {
+  final d = step.data;
+  final count = d?['count'] ?? d?['total'];
+  if (count is num) return count.toInt();
+  return (d?['matches'] ?? d?['results']) is List
+      ? _searchMatches(d).length
+      : null;
+}

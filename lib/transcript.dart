@@ -9,12 +9,12 @@ import 'package:flutter/services.dart';
 
 import 'chat/brief_disclosure.dart';
 import 'chat/handoff_brief_card.dart';
-import 'chat/ledger_line.dart';
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
 import 'chat/signal_row.dart';
 import 'api.dart' show DaemonClient;
 import 'crew_widgets.dart' show AgentProviderMark;
+import 'desk/reader/work_log.dart';
 import 'mobile_kit/morph.dart' show MkMorph;
 import 'mochi.dart';
 import 'models.dart';
@@ -803,11 +803,13 @@ class ActivityFold extends StatelessWidget {
     required this.running,
     required this.open,
     required this.onTap,
+    this.stopped = false,
     this.took,
   });
 
   final List<Widget> rows;
   final bool running;
+  final bool stopped;
   final Duration? took;
   final bool open;
   final VoidCallback onTap;
@@ -815,20 +817,8 @@ class ActivityFold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
-    if (!kMobile) {
-      final dense = rows.whereType<DenseToolRow>().toList();
-      // Plan and image rows ride along; the sentence is built from tool rows.
-      if (dense.isNotEmpty) {
-        return running
-            ? LedgerStrip(rows: rows, steps: steps)
-            : LedgerLine(
-                rows: dense,
-                allRows: rows,
-                steps: steps,
-                open: open,
-                onTap: onTap,
-                took: took);
-      }
+    if (!kMobile && steps.isNotEmpty) {
+      return WorkLog(rows: rows, live: running, stopped: stopped);
     }
     // Phone: a run of two or more steps folds into one summary line, as on
     // desktop; while running, the latest step stays in view under it.

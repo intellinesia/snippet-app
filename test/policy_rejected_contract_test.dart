@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/activity_sheet.dart';
-import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/tool_call_row.dart';
 import 'package:snippet/media_views.dart';
@@ -393,28 +392,6 @@ void main() {
       expect(_skipMeta, findsOneWidget);
       expect(opened, isNull);
       debugDefaultTargetPlatformOverride = null;
-    });
-
-    test('ledger groups skips in a neutral phrase and keeps indices', () {
-      final testRun = ToolStep(
-          tool: 'bash',
-          args: const {'command': 'flutter test'},
-          result: _rejected());
-      final okEdit = ToolStep(tool: 'change_files', args: const {
-        'changes': [
-          {'action': 'replace', 'path': 'lib/c.dart', 'find': 'x', 'with': 'y'}
-        ]
-      }, result: const {
-        'status': 'ok'
-      });
-      final p = ledgerPhrases([okEdit, deletion, testRun, _ls]);
-      final texts = p.map((e) => e.text).toList();
-      expect(texts,
-          ['Edited c.dart +1 \u22121', 'skipped 2 steps', 'ran a command']);
-      expect(p[0].indices, [0]);
-      expect(p[1].indices, [1, 2]);
-      expect(p[1].failNote, isNull);
-      expect(p[2].indices, [3]);
     });
 
     testWidgets('a timed skip shows skipped, not its duration, on mobile',

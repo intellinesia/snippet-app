@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/anchored_scroll.dart';
-import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/chat/message_enter.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/tool_activity.dart';
 import 'package:snippet/widgets.dart';
 
 void main() {
@@ -48,72 +46,6 @@ void main() {
     final g2 = await tester.startGesture(tester.getCenter(find.text('Go')));
     await tester.pump();
     await g2.cancel();
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-      'LedgerStrip preserves OverlayPortalController when steps and clock appear or disappear',
-      (tester) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    List<ToolStep> steps = const [];
-
-    Widget build(List<ToolStep> current) => MaterialApp(
-          theme: buildAppTheme(),
-          home: Scaffold(
-            body: LedgerLiveScope(
-              agentId: 'snippet',
-              onStop: () {},
-              child: LedgerStrip(rows: const [], steps: current),
-            ),
-          ),
-        );
-
-    // 1. Mount empty (steps.isEmpty, elapsed == null, fail == null).
-    await tester.pumpWidget(build(steps));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-
-    // 2. First running step arrives: inserts _bar() and _clock() BEFORE the OverlayPortal in Row.
-    steps = [
-      ToolStep(
-        tool: 'bash',
-        args: const {'command': 'flutter test'},
-        startMs: now - 2500,
-      ),
-    ];
-    await tester.pumpWidget(build(steps));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-
-    // 3. Open the peek OverlayPortal while running.
-    await tester.tap(find.text('Peek'));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-
-    // 4. A failed step is present but does not become a chat row.
-    steps = [
-      ToolStep(
-        tool: 'bash',
-        args: const {'command': 'false'},
-        result: const {'exit_code': 1, 'stderr': 'boom'},
-        startMs: now - 3000,
-        endMs: now - 1500,
-      ),
-      ToolStep(
-        tool: 'read',
-        args: const {'path': 'lib/main.dart'},
-        startMs: now - 1000,
-      ),
-    ];
-    await tester.pumpWidget(build(steps));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-
-    expect(find.text('Command failed · exit 1'), findsNothing);
-
-    // 6. Returning to empty steps removes _bar() and _clock() BEFORE OverlayPortal in Row.
-    await tester.pumpWidget(build(const []));
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
