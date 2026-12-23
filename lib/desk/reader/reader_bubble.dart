@@ -165,7 +165,11 @@ class ReaderQuote extends StatelessWidget {
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 28, maxWidth: 260),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        AppIcon('corner-down-right', size: 14, color: Desk.time),
+        // The set draws this arrow turning up, which reads as forward.
+        Transform.flip(
+            flipY: true,
+            child:
+                AppIcon('corner-down-right', size: 14, color: Desk.time)),
         const SizedBox(width: 6),
         Flexible(
           child: Text(showAuthor ? spoken : text,

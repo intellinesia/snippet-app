@@ -377,6 +377,8 @@ class _FoldCardState extends State<FoldCard> {
     final desk = !kMobile;
     final w = widget;
     final gap = desk ? 9.0 : 8.0;
+    // In a bubble the line starts where the message's text does.
+    final side = InBubble.of(context) ? 0.0 : 12.0;
     final voice = w.top != null;
     final size = desk ? 14.0 : 14.5;
     final strong = sans(size, height: 20 / size, color: AppColors.fg1)
@@ -520,7 +522,8 @@ class _FoldCardState extends State<FoldCard> {
       child: Row(children: [
         Expanded(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12, pad, arrow || actionsW > 0 ? 0 : 12, pad),
+            padding: EdgeInsets.fromLTRB(
+                side, pad, arrow || actionsW > 0 ? 0 : side, pad),
             child: row,
           ),
         ),
@@ -528,7 +531,7 @@ class _FoldCardState extends State<FoldCard> {
         for (final a in actions) SizedBox(width: wide(a)),
         if (arrow)
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: side),
             child: SizedBox(
               width: 16,
               child: Center(
@@ -583,7 +586,11 @@ class _FoldCardState extends State<FoldCard> {
         IgnorePointer(child: ExcludeSemantics(child: body)),
         if (actions.isNotEmpty)
           Positioned(
-            right: arrow ? 28 : (desk ? 4 : 0),
+            right: side == 0
+                ? (arrow ? 16 : 0)
+                : arrow
+                    ? 28
+                    : (desk ? 4 : 0),
             top: 0,
             bottom: 0,
             child: Row(mainAxisSize: MainAxisSize.min, children: [

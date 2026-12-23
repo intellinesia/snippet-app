@@ -783,14 +783,16 @@ extension on _MdCodeBlockState {
         body: (_) {
           final text = SelectableText.rich(highlightedCodeSpan(code,
               language: widget.language, fontSize: 13, height: 21 / 13));
-          final side = kMobile ? 14.0 : 41.0;
+          final flat = InBubble.of(context);
+          final side = kMobile ? 14.0 : (flat ? 0.0 : 41.0);
+          final right = flat ? 0.0 : 14.0;
           return Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 12),
+            padding: EdgeInsets.only(top: flat ? 8 : 10, bottom: flat ? 4 : 12),
             child: _wrap
                 ? Padding(
-                    padding: EdgeInsets.fromLTRB(side, 0, 14, 0), child: text)
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0), child: text)
                 : _HorizontalFadeScrollView(
-                    padding: EdgeInsets.fromLTRB(side, 0, 14, 0),
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0),
                     fade: !kMobile,
                     child: text),
           );
