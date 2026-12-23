@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,10 +40,26 @@ void main() {
       ));
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text('Peek'), findsOneWidget);
-      expect(find.text('Stop'), findsOneWidget);
+      final phone = debugDefaultTargetPlatformOverride == TargetPlatform.android;
+      expect(find.text('Peek'), phone ? findsOneWidget : findsNothing);
+      expect(find.text('Stop'), phone ? findsOneWidget : findsNothing);
     });
   }
+
+  testWidgets('on desktop the running row opens its steps, by key too',
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: LedgerStrip(rows: const [], steps: [step]))));
+    await tester.tap(find.byKey(const ValueKey('ledger-strip')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LedgerGantt), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(LedgerGantt), findsNothing);
+  });
 
   // Opened sessions stay mounted behind the current page.
   testWidgets('Escape and Space never reach a run, shown or hidden',
