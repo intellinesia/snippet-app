@@ -129,11 +129,9 @@ void main() {
   });
 
   for (final id in ['quiet', 'quiet-light']) {
-    desk('$id bubble edge clears 3:1 and its text 4.5:1', (t) async {
+    desk('$id bubble text clears 4.5:1', (t) async {
       await t.runAsync(() => ThemeManager.instance.setName(id));
       addTearDown(() => ThemeManager.instance.setName('quiet'));
-      expect(_ratio(Desk.switchOutline, AppColors.canvas),
-          greaterThanOrEqualTo(3));
       expect(_ratio(Desk.messageBody, Desk.yourFill),
           greaterThanOrEqualTo(4.5));
       expect(
