@@ -2154,10 +2154,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             final showStamp =
                 at != null && (prevAt == null || !_sameDay(prevAt, at));
             final stamp = showStamp ? _dayTimeStamp(at) : null;
-            // The header carries a time only after a 10 minute gap.
-            final headerTime = at != null &&
-                (prevAt == null ||
-                    at.difference(prevAt).abs() >= const Duration(minutes: 10));
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -2169,7 +2165,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 card: cards[e],
                 index: i,
                 stamp: stamp,
-                headerTime: headerTime,
                 reactions: reactionsByTarget[e.eventId] ?? const [],
                 byId: byId,
                 prevId: i > 0 ? items[i - 1].event.eventId : null,
@@ -2312,7 +2307,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     Widget? card,
     required int index,
     required (String, String)? stamp,
-    bool headerTime = true,
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
@@ -2439,7 +2433,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           },
           softLineBreak: true,
         );
-    final at = _eventTime(e);
     final receiptSending = mine && e.eventId.startsWith('local-');
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
@@ -2462,7 +2455,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 agentId: e.actorId,
                 name: _agentFullName(e.actorId),
                 mascot: _agentName(e.actorId),
-                time: at == null || !headerTime ? null : _dayTimeStamp(at).$2,
               ),
             ),
           if (quotedLine != null && !quoteFirst && card != null) quotedLine,
