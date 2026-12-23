@@ -407,7 +407,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
     final files = widget.files;
     Widget link(String label, VoidCallback onTap) => MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Padding(

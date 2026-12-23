@@ -7,6 +7,7 @@ import '../models.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../swr.dart';
+import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'usage.dart';
@@ -221,7 +222,7 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: AnimatedContainer(
@@ -507,7 +508,7 @@ class _Segmented extends StatelessWidget {
           for (final s in _Split.values)
             MouseRegion(
               cursor: SystemMouseCursors.click,
-              child: GestureDetector(
+              child: TapDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(s),
                 child: AnimatedContainer(

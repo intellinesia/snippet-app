@@ -112,3 +112,58 @@ mixin KeyFocusMark<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 }
+
+/// A [KeyFocusMark] that outlines itself. Only the innermost one around the
+/// focus does, so a row stays plain while a button inside it is focused.
+mixin KeyFocusRing<T extends StatefulWidget> on KeyFocusMark<T> {
+  bool _own = false;
+
+  bool get keyRing => keyFocus && _own;
+
+  @override
+  void focusChanged(bool within) {
+    if (within != _within) {
+      final focus = FocusManager.instance;
+      within
+          ? focus.addListener(_checkOwn)
+          : focus.removeListener(_checkOwn);
+    }
+    super.focusChanged(within);
+    _checkOwn();
+  }
+
+  void _checkOwn() {
+    if (!mounted) return;
+    final at = FocusManager.instance.primaryFocus?.context;
+    final own = at != null &&
+        at.mounted &&
+        at.findAncestorStateOfType<KeyFocusRing>() == this;
+    if (own != _own) setState(() => _own = own);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_checkOwn);
+    super.dispose();
+  }
+}
+
+/// Rebuilds with whether the keyboard is on something inside, for controls that
+/// otherwise wait for the mouse to show.
+class KeyFocusWithin extends StatefulWidget {
+  const KeyFocusWithin({super.key, required this.builder});
+  final Widget Function(BuildContext context, bool focused) builder;
+
+  @override
+  State<KeyFocusWithin> createState() => _KeyFocusWithinState();
+}
+
+class _KeyFocusWithinState extends State<KeyFocusWithin> with KeyFocusMark {
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: focusChanged,
+        child: widget.builder(context, keyFocus),
+      );
+}
