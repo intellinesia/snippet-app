@@ -278,8 +278,14 @@ class _ReaderPressableState extends State<ReaderPressable>
               color: on && _hover ? widget.hoverFill ?? base : base,
               borderRadius: shape),
           foregroundDecoration: deskFocusRing(keyFocus, widget.radius,
-              // Too faint on the bright main fill.
-              outside: on && widget.fill == AppColors.accent),
+                  // Too faint on the bright main fill.
+                  outside: on && widget.fill == AppColors.accent) ??
+              // The grey fill alone is too close to the page to read as a button.
+              (on && widget.fill == Desk.secondaryFill
+                  ? BoxDecoration(
+                      borderRadius: shape,
+                      border: Border.all(color: Desk.switchOutline))
+                  : null),
           child: widget.child,
         ),
       ),

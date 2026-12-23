@@ -897,7 +897,7 @@ class Btn extends StatelessWidget {
             BtnVariant.secondary => (
               AppColors.surface2,
               AppColors.fg1,
-              AppColors.border,
+              kMobile ? AppColors.border : Desk.switchOutline,
             ),
             // Ladder, not a line: the fill is the separation.
             BtnVariant.surface => (AppColors.surface3, AppColors.fg2, null),
