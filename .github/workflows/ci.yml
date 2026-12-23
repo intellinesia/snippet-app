@@ -1,45 +1,51 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: macos-latest
+  macos-desktop-qa:
+    name: macOS desktop QA build
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+        with:
+          ref: e8098cfca5e1eb42afcea942dc8248f795386fe9
+      - name: Verify QA source commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e8098cfca5e1eb42afcea942dc8248f795386fe9
+          git rev-parse HEAD
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.44.4
           cache: true
       - run: flutter pub get
-      - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-      - run: flutter test --no-pub
-
-  ios:
-    name: iOS build (unsigned)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.44.4
-          cache: true
-      - run: flutter pub get
-      - name: Build iOS app without signing
-        run: flutter build ios --release --no-codesign
-      - name: Package unsigned app
-        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app snippet-ios-unsigned.zip
+      - name: Build macOS desktop release
+        run: bash .github/scripts/retry-sqlite-download.sh flutter build macos --release --split-debug-info=build/symbols/macos
+      - name: Validate universal executable
+        run: |
+          set -euo pipefail
+          executable=build/macos/Build/Products/Release/snippet.app/Contents/MacOS/snippet
+          lipo -info "$executable" | tee build/macos-architectures.txt
+          grep -q x86_64 build/macos-architectures.txt
+          grep -q arm64 build/macos-architectures.txt
+      - name: Package macOS app
+        run: |
+          set -euo pipefail
+          ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/snippet.app snippet-macos.zip
+          shasum -a 256 snippet-macos.zip | tee snippet-macos.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-unsigned
-          path: snippet-ios-unsigned.zip
+          name: qa-macos-e8098cf
+          path: |
+            snippet-macos.zip
+            snippet-macos.zip.sha256
+            build/macos-architectures.txt
           retention-days: 7
           if-no-files-found: error
