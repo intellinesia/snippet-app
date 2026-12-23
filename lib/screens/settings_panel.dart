@@ -1998,7 +1998,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                         color: AppColors.diffAddBg,
                         borderRadius: BorderRadius.circular(999),
                       ),
-                      child: Text('Active',
+                      child: Text('In use',
                           style: sans(11,
                               weight: FontWeight.w500, color: AppColors.ok)),
                     ),
