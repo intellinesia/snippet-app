@@ -84,6 +84,66 @@ class NotificationStack extends StatelessWidget {
   }
 }
 
+/// The whole stack as one line, for when it would cover a page's button.
+class NotificationPill extends StatelessWidget {
+  const NotificationPill(
+      {super.key,
+      required this.count,
+      required this.needs,
+      required this.onTap});
+  final int count;
+  final bool needs;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count == 1 ? '1 notification' : '$count notifications';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      button: true,
+      label: needs ? '$label, needs you' : label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16), boxShadow: toastShadow),
+        child: Material(
+          color: AppColors.surface2,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                  color: AppColors.fg1.withValues(alpha: 0.09), width: 0.8)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (needs) ...[
+                    Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                            color: AppColors.run, shape: BoxShape.circle)),
+                    const SizedBox(width: 7),
+                  ],
+                  Flexible(
+                      child: Text(label,
+                          style: sans(12.5,
+                              weight: W.label, color: AppColors.fg1))),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FooterAction extends StatelessWidget {
   const _FooterAction(this.label, this.onTap);
   final String label;

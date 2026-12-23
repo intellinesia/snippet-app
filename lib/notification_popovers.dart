@@ -6,6 +6,7 @@ import 'phone_heads_up.dart';
 import 'phone_notification_list.dart';
 import 'package:flutter/services.dart';
 import 'motion_routes.dart';
+import 'page_action.dart';
 import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
@@ -56,6 +57,41 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   final _arrival = Expando<int>();
   static const _deskEdge = 16.0;
+
+  /// Folded to one pill because the open stack would cover a page's button.
+  bool _folded = false;
+  bool _openedByHand = false;
+  Rect Function(Size stack, Size call)? _deskArea;
+  final _stackKey = GlobalKey();
+  final _callKey = GlobalKey();
+  final _stackFocus = FocusNode(skipTraversal: true);
+
+  // Runs after every frame, since a page can scroll or change under the stack.
+  void _watchPage(Duration _) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback(_watchPage);
+    // Measured even while folded, so it opens again once there is room.
+    final stack = _stackKey.currentContext?.size;
+    final area = _deskArea;
+    var fold = false;
+    if (stack != null && area != null && !stack.isEmpty) {
+      final call = _callKey.currentContext?.size ?? Size.zero;
+      fold = !_openedByHand &&
+          (_folded || !(_pointer || _cardHold)) &&
+          PageAction.under(area(stack, call));
+    } else {
+      _openedByHand = false;
+    }
+    if (fold != _folded) setState(() => _folded = fold);
+  }
+
+  void _unfold() {
+    if (_stackFocus.hasFocus) _stackFocus.requestFocus();
+    setState(() {
+      _openedByHand = true;
+      _folded = false;
+    });
+  }
 
   /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
   /// folds into the attention bar and does not return as a banner.
@@ -217,7 +253,10 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     callTracker.state.addListener(_callChanged);
     visibleNotificationSession.addListener(_visibilityChanged);
-    if (!kMobile) DeskSeam.instance.stage.addListener(_visibilityChanged);
+    if (!kMobile) {
+      DeskSeam.instance.stage.addListener(_visibilityChanged);
+      WidgetsBinding.instance.addPostFrameCallback(_watchPage);
+    }
     _revokedSubscription = foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
@@ -265,6 +304,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     for (final t in _timers.values) {
       t.cancel();
     }
+    _stackFocus.dispose();
     _contentEntry.remove();
     _contentEntry.dispose();
     super.dispose();
@@ -449,14 +489,41 @@ class _NotificationPopoversState extends State<NotificationPopovers>
       listenable: desktopToastChanges,
       builder: (context, _) => MouseRegion(
         onEnter: (_) => _setHold(pointer: true),
-        onExit: (_) => _setHold(pointer: false),
-        child: NotificationStack(
-          items: items,
-          order: (p) => _arrival[p]!,
-          toasts: desktopToasts,
-          onClearAll: _clearAll,
-          onShowAll: _showAll,
-          cardBuilder: (payload) => _card(payload, reducedMotion),
+        onExit: (_) {
+          _openedByHand = false;
+          _setHold(pointer: false);
+          WidgetsBinding.instance.ensureVisualUpdate();
+        },
+        child: Focus(
+          focusNode: _stackFocus,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Offstage(
+                offstage: _folded,
+                child: ExcludeFocus(
+                  excluding: _folded,
+                  child: KeyedSubtree(
+                    key: _stackKey,
+                    child: NotificationStack(
+                      items: items,
+                      order: (p) => _arrival[p]!,
+                      toasts: desktopToasts,
+                      onClearAll: _clearAll,
+                      onShowAll: _showAll,
+                      cardBuilder: (payload) => _card(payload, reducedMotion),
+                    ),
+                  ),
+                ),
+              ),
+              if (_folded)
+                NotificationPill(
+                    count: items.length + desktopToasts.length,
+                    needs: items.any(needsYou),
+                    onTap: _unfold),
+            ],
+          ),
         ),
       ),
     );
@@ -471,23 +538,38 @@ class _NotificationPopoversState extends State<NotificationPopovers>
           final available = math.max(0.0, reader.width - 2 * _deskEdge);
           final scale = MediaQuery.textScalerOf(context).scale(1);
           final width = math.min(available, 360.0 * scale.clamp(1.0, 2.0));
-          if (width < 280) return const SizedBox.shrink();
+          if (width < 280) {
+            _deskArea = null;
+            return const SizedBox.shrink();
+          }
+          final right = window.width - reader.right + _deskEdge;
+          final top = reader.top + ReaderHeader.height + _deskEdge;
+          final tallest = math.max(
+              0.0,
+              math.min(reader.height * .45,
+                  reader.height - ReaderHeader.height - 2 * _deskEdge));
+          _deskArea = (stack, call) => Rect.fromLTRB(
+              window.width - right - width,
+              top + math.min(call.height, tallest),
+              window.width - right,
+              top + math.min(call.height + stack.height, tallest));
           return Positioned(
-            right: window.width - reader.right + _deskEdge,
-            top: reader.top + ReaderHeader.height + _deskEdge,
-            width: width,
+            right: right,
+            top: top,
+            // The fold is only as wide as its pill, so clicks pass beside it.
+            width: _folded && call == null ? null : width,
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxHeight: math.max(
-                      0,
-                      math.min(reader.height * .45,
-                          reader.height - ReaderHeader.height - 2 * _deskEdge))),
+              constraints: BoxConstraints(maxWidth: width, maxHeight: tallest),
               child: SingleChildScrollView(
                 key: const ValueKey('desk-transients'),
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [if (call != null) banner, desktopStack]),
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (call != null)
+                        SizedBox(key: _callKey, width: width, child: banner),
+                      desktopStack,
+                    ]),
               ),
             ),
           );

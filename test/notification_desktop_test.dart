@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
+import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
+import 'package:snippet/notification_stack.dart';
 import 'package:snippet/notification_sync.dart';
 import 'package:snippet/session_quick_send.dart';
 import 'package:snippet/theme.dart';
@@ -215,6 +218,75 @@ void main() {
     }
     await t.pumpWidget(const SizedBox());
     height.dispose();
+  });
+
+  testWidgets('the stack folds to one pill rather than cover a page button',
+      (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var approved = 0;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    foregroundNotifications.drain();
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: NotificationPopovers(
+        child: Scaffold(
+          body: SingleChildScrollView(
+            controller: scroll,
+            child: SizedBox(
+              height: 3000,
+              child: Stack(children: [
+                Positioned(
+                    right: 60,
+                    top: 170,
+                    child: DeskCardButton('Approve page',
+                        onTap: () => approved++)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ));
+    void add(int i) => foregroundNotifications.add(
+        {'kind': 'done', 'title': 'Task $i', 'session': 's$i', 'url': 'u'});
+    final pill = find.byType(NotificationPill);
+
+    // One short banner ends above the button, so it stays as it is.
+    add(1);
+    await t.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.text('Done: Task 1'), findsOneWidget);
+
+    add(2);
+    add(3);
+    await t.pumpAndSettle();
+    expect(find.text('3 notifications'), findsOneWidget);
+    expect(find.text('Done: Task 3'), findsNothing);
+    expect(t.getRect(pill).right, 1440 - 16);
+    await t.tap(find.text('Approve page'));
+    expect(approved, 1);
+
+    // Opened by hand it stays open until the pointer leaves.
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(pill));
+    addTearDown(mouse.removePointer);
+    await t.pump();
+    await t.tap(pill);
+    await t.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.text('Done: Task 3'), findsOneWidget);
+    await mouse.moveTo(const Offset(200, 700));
+    await t.pumpAndSettle();
+    expect(pill, findsOneWidget);
+
+    // Scrolled clear, the cards come back.
+    scroll.jumpTo(600);
+    await t.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(find.text('Done: Task 3'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('an ask pops up only while the inbox list is out of sight',
