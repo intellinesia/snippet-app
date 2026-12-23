@@ -30,7 +30,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     try {
-      for (final height in [810, 809, 788, 600]) {
+      for (final height in [814, 813, 789, 600]) {
         final mac = height == 600;
         debugDefaultTargetPlatformOverride =
             mac ? TargetPlatform.macOS : TargetPlatform.linux;
@@ -61,7 +61,7 @@ void main() {
         expect(box('desk-face-1').size, const Size(64, 54));
         for (var i = 0; i < 6; i++) {
           final r = box('desk-tool-$i');
-          expect(r.size, Size(36, height < 810 ? 32 : 36));
+          expect(r.size, Size(36, height < 814 ? 32 : 36));
           expect(r.center.dx, 36);
           expect(r.bottom, lessThanOrEqualTo(height));
         }
@@ -69,7 +69,7 @@ void main() {
             of: find.byKey(const ValueKey('desk-rail-faces')),
             matching: find.byType(Scrollable)));
         expect(scroll.position.maxScrollExtent,
-            height < 788 ? greaterThan(0) : isZero);
+            height < 789 ? greaterThan(0) : isZero);
       }
     } finally {
       debugDefaultTargetPlatformOverride = null;

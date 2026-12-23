@@ -85,7 +85,7 @@ class DeskRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 810;
+    final compact = MediaQuery.sizeOf(context).height < 814;
     return Column(children: [
       SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
