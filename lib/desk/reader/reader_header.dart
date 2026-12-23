@@ -26,7 +26,7 @@ class ReaderHeader extends StatelessWidget {
     this.child,
   });
 
-  static const double height = 56;
+  static const double height = 48;
 
   final List<Widget> leading;
   final String? title;

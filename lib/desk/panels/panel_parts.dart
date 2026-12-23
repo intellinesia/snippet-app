@@ -310,7 +310,7 @@ class _TabState extends State<_Tab> with KeyFocusMark {
 
 /// A section's label: 18 above, 2 below.
 class DeskPanelLabel extends StatelessWidget {
-  const DeskPanelLabel(this.text, {super.key, this.top = 18, this.trailing});
+  const DeskPanelLabel(this.text, {super.key, this.top = 14, this.trailing});
 
   final String text;
   final double top;
@@ -342,7 +342,7 @@ class DeskPanelRow extends StatelessWidget {
     this.trailing,
     this.chevron = false,
     this.danger = false,
-    this.minHeight = 44,
+    this.minHeight = 32,
     this.maxLines = 1,
     this.labelStyle,
     this.spoken,
@@ -390,7 +390,7 @@ class DeskPanelRow extends StatelessWidget {
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(
-            horizontal: kPanelBleed, vertical: minHeight < 40 ? 4 : 7),
+            horizontal: kPanelBleed, vertical: 4),
         child: Row(children: [
           if (leading != null || icon != null) ...[
             leading ?? AppIcon(icon!, size: 18, color: ink ?? Desk.readerIcon),
@@ -467,7 +467,7 @@ class DeskPanelHero extends StatelessWidget {
     required this.name,
     required this.sub,
     this.gap = 14,
-    this.top = 14,
+    this.top = 10,
     this.trailing,
     this.onMore,
     this.onCopy,

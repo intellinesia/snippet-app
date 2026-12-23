@@ -98,7 +98,7 @@ void main() {
 
         expect(find.text('App Redesign'), findsOneWidget);
         final header = tester.getRect(find.byType(ReaderHeader));
-        expect(header.height, 56);
+        expect(header.height, 48);
         final transcript =
             tester.getRect(find.textContaining('Alpha release note').first);
         expect(transcript.top, greaterThanOrEqualTo(header.bottom),
@@ -133,7 +133,7 @@ void main() {
       expect(find.text('Duke'), findsWidgets);
       final rows = find.byType(GroupPanelMemberRow);
       expect(
-          tester.getRect(rows.at(1)).top - tester.getRect(rows.at(0)).top, 48);
+          tester.getRect(rows.at(1)).top - tester.getRect(rows.at(0)).top, 32);
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

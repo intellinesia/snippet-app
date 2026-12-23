@@ -214,6 +214,9 @@ class _RailItem extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    // Holds the badge's height, so a message moves nothing.
+                    if (face.group)
+                      const SizedBox(height: DeskUnreadBadge.height),
                     Flexible(
                       child: DeskStripName(face.name,
                           style: face.selected

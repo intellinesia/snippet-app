@@ -101,12 +101,13 @@ class DeskFaceBadge extends StatelessWidget {
 /// How many messages in a face's chat are unread.
 class DeskUnreadBadge extends StatelessWidget {
   const DeskUnreadBadge({super.key, required this.count});
+  static const double height = 17;
   final int count;
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 17,
-        constraints: const BoxConstraints(minWidth: 17),
+        height: height,
+        constraints: const BoxConstraints(minWidth: height),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         alignment: Alignment.center,
         decoration: BoxDecoration(
