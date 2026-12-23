@@ -2,10 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/api.dart';
 import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/desk/desk_search_field.dart';
 import 'package:snippet/desk/desk_tip.dart';
 import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/media_views.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_rows.dart';
@@ -217,6 +219,35 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
     expect((shown(), rings()), (0, 1));
+    await hide(t);
+  });
+
+  testWidgets('a picture under a count is one stop, with its outline whole',
+      (t) async {
+    await show(t, [
+      Padding(
+        padding: const EdgeInsets.all(20),
+        child: ImageGallery(
+            client: DaemonClient('http://127.0.0.1:9', 'test'),
+            paths: [for (var i = 0; i < 6; i++) '/p$i.png'],
+            maxWidth: 420),
+      ),
+    ]);
+    second.requestFocus();
+    await t.pump();
+    final at = <Rect>{};
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(rings(), 1, reason: 'stop $i');
+      final node = FocusManager.instance.primaryFocus!;
+      at.add(node.rect);
+      expect(node.context!.findAncestorWidgetOfExactType<ClipRRect>(), isNull);
+    }
+    expect(at, hasLength(4));
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(first.hasFocus, isTrue);
     await hide(t);
   });
 }

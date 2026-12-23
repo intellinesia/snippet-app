@@ -518,7 +518,7 @@ class ImageGallery extends StatelessWidget {
               width: tw,
               height: th,
               child: Stack(fit: StackFit.expand, children: [
-                tile,
+                ExcludeFocus(child: tile),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(kMobile ? 16 : 8),
                   child: ColoredBox(
