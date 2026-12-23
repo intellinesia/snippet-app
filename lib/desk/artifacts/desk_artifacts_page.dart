@@ -248,45 +248,15 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     }
   }
 
-  Future<String?> _askTitle() {
-    final name = TextEditingController(text: 'Untitled canvas');
-    return showDialog<String>(
-      context: context,
-      barrierColor: AppColors.modalScrim,
-      builder: (ctx) {
-        void create() {
-          final t = name.text.trim();
-          Navigator.of(ctx).pop(t.isEmpty ? null : t);
-        }
-
-        return AlertDialog(
-          backgroundColor: AppColors.surface1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: AppColors.border),
-          ),
-          title: Text('New canvas',
-              style: sans(15.5, weight: W.title, color: AppColors.fg1)),
-          content: TextField(
-            controller: name,
-            autofocus: true,
-            style: sans(14, color: AppColors.fg1),
-            cursorColor: AppColors.fg1,
-            decoration: InputDecoration(
-              hintText: 'Name',
-              hintStyle: sans(14, color: Desk.time),
-            ),
-            onSubmitted: (_) => create(),
-          ),
-          actions: [
-            Btn('Cancel',
-                variant: BtnVariant.ghost,
-                onTap: () => Navigator.of(ctx).pop()),
-            Btn('Create', onTap: create),
-          ],
-        );
-      },
-    ).whenComplete(name.dispose);
+  Future<String?> _askTitle() async {
+    final name = await promptText(
+      context,
+      title: 'New canvas',
+      initial: 'Untitled canvas',
+      hint: 'Name',
+      saveLabel: 'Create',
+    );
+    return name == null || name.isEmpty ? null : name;
   }
 
   // Keys -----------------------------------------------------------------
