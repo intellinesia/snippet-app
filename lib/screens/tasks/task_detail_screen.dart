@@ -199,6 +199,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _load();
   }
 
+  /// The list can learn of a change first, such as a move of several tasks.
+  @override
+  void didUpdateWidget(TaskDetailScreen old) {
+    super.didUpdateWidget(old);
+    final listed = widget.seed, shown = task;
+    if (kMobile || listed == null || shown == null) return;
+    final moved = listed.status != old.seed?.status ||
+        listed.updatedAt != old.seed?.updatedAt;
+    if (moved &&
+        (listed.status != shown.status || listed.updatedAt != shown.updatedAt)) {
+      unawaited(_taskUpdates.refresh());
+    }
+  }
+
   @override
   void dispose() {
     _taskUpdates.dispose();

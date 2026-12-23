@@ -36,7 +36,7 @@ class TaskDetailUpdates {
         final payload = event['payload'];
         return payload is Map && payload['task_id'] == taskId;
       },
-      onRevalidate: ({required bool force}) => unawaited(_refresh()),
+      onRevalidate: ({required bool force}) => unawaited(refresh()),
     );
   }
 
@@ -89,12 +89,12 @@ class TaskDetailUpdates {
       return await client.submitTaskVerdict(
           taskId, verdict, findings, seen.checklist.revision);
     } on TaskVerdictConflict {
-      await _refresh(); // Show the changed contract; never automatically re-submit.
+      await refresh(); // Show the changed contract; never automatically re-submit.
       rethrow;
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> refresh() async {
     try {
       final t = await read();
       if (!_disposed) onChanged(t);

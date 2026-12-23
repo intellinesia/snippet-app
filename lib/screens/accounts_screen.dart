@@ -183,6 +183,9 @@ Widget _accountTop(String name, Account account) {
               style: sans(kMobile ? 14 : 12,
                   color:
                       limited != null ? AppColors.danger : AppColors.accent)),
+      ] else if (!kMobile && _usageLine(account.usage) != null) ...[
+        const SizedBox(width: 12),
+        _usageLine(account.usage)!,
       ],
     ]),
   );
@@ -192,6 +195,22 @@ Widget _accountTop(String name, Account account) {
 // (amber means the user is needed).
 Color _meterFill(double percent) =>
     percent >= 85 ? AppColors.danger : AppColors.accent;
+
+/// "5 hours 8%, week 20%": an account waiting its turn, without the bars.
+Widget? _usageLine(AccountUsage? usage) {
+  final ws = _usageWindows(usage);
+  if (ws.isEmpty) return null;
+  final line = [
+    for (final w in ws)
+      '${w.label} ${w.window.usedPercent.clamp(0, 100).round()}%'
+  ].join(', ');
+  return Text(line[0] + line.substring(1).toLowerCase(),
+      style: sans(12,
+          tabular: true,
+          color: ws.any((w) => w.window.usedPercent >= 85)
+              ? AppColors.danger
+              : AppColors.fg3));
+}
 
 Widget? _accountMeters(AccountUsage? usage) {
   final ws = _usageWindows(usage);
@@ -770,7 +789,9 @@ class AccountsScreenState extends State<AccountsScreen> {
     return SettingsRow(
       label: name,
       labelWidget: _accountTop(name, account),
-      subWidget: _accountMeters(account.usage),
+      subWidget: kMobile || account.active
+          ? _accountMeters(account.usage)
+          : null,
       onTap: () => _selectKey('$provider/${account.id}'),
     );
   }
@@ -1116,7 +1137,9 @@ class AccountsScreenState extends State<AccountsScreen> {
         builder: (anchor) => SettingsRow(
               label: name,
               labelWidget: _accountTop(name, account),
-              subWidget: _accountMeters(account.usage),
+              subWidget: kMobile || account.active
+                  ? _accountMeters(account.usage)
+                  : null,
               // The row is the menu: order, rename and remove.
               onTap: _busy
                   ? null
