@@ -6,6 +6,7 @@ import '../desk_tokens.dart';
 import '../diff_counts.dart';
 import '../keyboard_moves.dart';
 import '../page_action.dart';
+import '../platform.dart';
 import '../settled_sessions.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -267,8 +268,9 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
         [
           if (widget.onReply case final reply?)
             DeskRowButton('desk-reply', 'Reply', reply),
-          if (widget.onOpenNew case final open?)
-            DeskRowButton('open-out', 'Open in new tab', open),
+          if (widget.onOpenNew != null)
+            DeskRowButton('open-out', 'Open in new tab', widget.onOpen,
+                hint: '${kMacOS ? 'Cmd' : 'Ctrl'}+click for this tab'),
           if (widget.onPin case final pin?)
             item.pinnedAt == null
                 ? DeskRowButton('pin', 'Pin', pin)
@@ -418,14 +420,17 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
 
 /// A button a row shows under the pointer.
 class DeskRowButton extends StatelessWidget {
-  const DeskRowButton(this.icon, this.label, this.onTap, {super.key});
+  const DeskRowButton(this.icon, this.label, this.onTap,
+      {super.key, this.hint});
   final String icon;
   final String label;
   final VoidCallback onTap;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => DeskTip(
         title: label,
+        state: hint,
         below: true,
         child: DeskPress(
           label: label,

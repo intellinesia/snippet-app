@@ -283,6 +283,9 @@ class _DesktopShellState extends State<DesktopShell>
   /// Set while an open must land in a tab of its own.
   bool _forceNewTab = false;
 
+  /// Set while an open must reuse the active tab.
+  bool _forceThisTab = false;
+
   /// Secondary-pane width, dragged by its handle. Width-driven rather than a
   /// flex ratio because a flex ratio cannot be dragged and has no natural size.
   double _paneWidth = kPaneDefaultWidth;
@@ -1054,6 +1057,16 @@ class _DesktopShellState extends State<DesktopShell>
       open();
     } finally {
       _forceNewTab = false;
+    }
+  }
+
+  /// Runs [open] so that what it opens takes the active tab's place.
+  void _inThisTab(VoidCallback open) {
+    _forceThisTab = true;
+    try {
+      open();
+    } finally {
+      _forceThisTab = false;
     }
   }
 
@@ -1833,14 +1846,15 @@ class _DesktopShellState extends State<DesktopShell>
   void _openDesk(String agentId, {required VoidCallback orElse}) {
     final c = _client;
     if (c == null) return orElse();
+    final choice = _tabChoice;
     c.coordinationAgents().then((all) {
       if (!mounted) return;
       final a = all.where((x) => x.id == agentId).firstOrNull;
-      if (a == null) return orElse();
+      if (a == null) return choice(orElse);
       setAgentWorkView(agentId, true);
-      _openRightAgent(a);
+      choice(() => _openRightAgent(a));
     }, onError: (_) {
-      if (mounted) orElse();
+      if (mounted) choice(orElse);
     });
   }
 
@@ -1849,6 +1863,12 @@ class _DesktopShellState extends State<DesktopShell>
     final client = _client;
     final url = _active?.url;
     if (client == null || url == null) return;
+    // A link brings only its own words, never the session's title or profile.
+    final known = _sessions?.where((s) => s.id == id).firstOrNull;
+    if (known != null) {
+      if (known.title.trim().isNotEmpty) title = known.title;
+      profile ??= known.profile;
+    }
     final existing =
         _tabs.indexWhere((t) => t.instanceUrl == url && t.sessionId == id);
     setState(() {
