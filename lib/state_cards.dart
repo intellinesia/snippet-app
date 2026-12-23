@@ -109,7 +109,7 @@ class ToolErrorPanel extends StatelessWidget {
                       if (context.mounted) toast(context, 'Copied');
                     }),
                 if (onRetry != null) ...[
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   AskButton('Retry',
                       variant: AskButtonVariant.primary,
                       icon: 'refresh',

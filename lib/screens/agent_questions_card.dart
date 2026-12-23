@@ -531,10 +531,10 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(_questionText(qs[i]),
-                      style: sans(12,
-                          height: 17 / 12,
+                      style: sans(13.5,
+                          height: 20 / 13.5,
                           weight: FontWeight.w500,
-                          color: AppColors.fg2)),
+                          color: AppColors.fg1)),
                 ),
               _desktopInputFor(qs[i], i, interactive: interactive),
             ],
