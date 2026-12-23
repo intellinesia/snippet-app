@@ -1576,10 +1576,6 @@ class HoverSurface extends StatefulWidget {
   State<HoverSurface> createState() => _HoverSurfaceState();
 }
 
-/// True while a middle click is being delivered as a tap, so the shell opens
-/// The target in a new tab instead of the active one.
-bool middleClickOpen = false;
-
 class _HoverSurfaceState extends State<HoverSurface>
     with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
@@ -1610,9 +1606,7 @@ class _HoverSurfaceState extends State<HoverSurface>
                   : (e) {
                       if (e.kind == PointerDeviceKind.mouse &&
                           e.buttons & kMiddleMouseButton != 0) {
-                        middleClickOpen = true;
                         widget.onTap!();
-                        middleClickOpen = false;
                       }
                     },
               child: Pressable(

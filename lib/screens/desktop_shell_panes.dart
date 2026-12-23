@@ -477,6 +477,8 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         onInbox: _showInbox,
         onPicked: _closeListOver,
         inNewTab: _inNewTab,
+        inThisTab: _inThisTab,
+        tabChoice: () => _tabChoice,
         list: switch (_settings) {
           final s? => (_) => DeskSettingsList(key: ObjectKey(s), model: s),
           _ => null,
