@@ -50,7 +50,11 @@ class IconName extends StatelessWidget {
         child: child);
     return kMobile
         ? named
-        : DeskTip(title: name, state: shortcut, below: true, child: named);
+        : DeskTip(
+            title: name,
+            state: shortcut,
+            below: true,
+            child: TooltipVisibility(visible: false, child: named));
   }
 }
 
