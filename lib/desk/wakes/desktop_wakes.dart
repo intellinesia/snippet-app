@@ -108,6 +108,17 @@ class _DesktopWakesState extends State<DesktopWakes> {
     DeskSeam.instance.closeListOver?.call();
   }
 
+  /// A wake's name, or when it runs if it has none.
+  String? _wakeName(String owner, String? wake) {
+    final w = _model.book?.every
+        .where((w) => w.owner == owner && w.name == wake)
+        .firstOrNull;
+    if (w == null) return null;
+    if (w.givenName.isNotEmpty) return w.givenName;
+    final when = w.scheduleText.isEmpty ? w.schedule : w.scheduleText;
+    return when.isEmpty ? null : when;
+  }
+
   void _doneEditing() {
     if (mounted) setState(() => _editing = null);
   }
@@ -213,6 +224,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
             owner: editing.owner,
             name: _model.ownerName(editing.owner),
             wake: editing.wake,
+            title: _wakeName(editing.owner, editing.wake),
             mode: editing.mode,
             onDone: _doneEditing,
             onChanged: _model.refresh,

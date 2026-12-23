@@ -1089,7 +1089,7 @@ class AgentPageCaption extends StatelessWidget {
           child: Text(text,
               style: kMobile
                   ? Grouped.labelStyle()
-                  : sans(12, color: AppColors.fg3)),
+                  : sans(12, color: AppColors.fg2)),
         ),
       );
 }

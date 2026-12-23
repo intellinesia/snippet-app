@@ -8,6 +8,7 @@ import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'morph_sheet.dart' show showSpringSheet, SheetSize;
 import 'app_dialog.dart';
 import 'app_popover.dart';
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -90,7 +91,7 @@ class _AppFieldState extends State<AppField> {
                   ? AppColors.accentLine
                   : (kMobile
                       ? AppColors.fg1.withValues(alpha: 0.08)
-                      : AppColors.lineStrong),
+                      : Desk.switchOutline),
             ),
           ),
           child: Row(

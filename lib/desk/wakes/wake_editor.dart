@@ -17,6 +17,7 @@ class WakeEditor extends StatefulWidget {
     required this.owner,
     required this.name,
     required this.wake,
+    this.title,
     required this.mode,
     required this.onDone,
     required this.onChanged,
@@ -26,6 +27,9 @@ class WakeEditor extends StatefulWidget {
   final String owner;
   final String name;
   final String? wake;
+
+  /// The wake's name, or when it runs.
+  final String? title;
   final WakeEditMode mode;
   final VoidCallback onDone;
   final VoidCallback onChanged;
@@ -81,9 +85,12 @@ class _WakeEditorState extends State<WakeEditor> {
             ],
             title: switch (widget.mode) {
               WakeEditMode.create => 'New wake for ${widget.name}',
-              WakeEditMode.edit => 'Edit wake for ${widget.name}',
+              WakeEditMode.edit => widget.title ?? 'Edit wake',
               WakeEditMode.page => 'Wakes for ${widget.name}',
             },
+            detail: widget.mode == WakeEditMode.edit
+                ? 'Edit wake for ${widget.name}'
+                : null,
           ),
           Expanded(
             child: SettingsChromeScope(

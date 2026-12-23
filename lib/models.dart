@@ -2949,8 +2949,14 @@ class AgentWatch {
         createdAt = _optEpochSeconds(j['created_at']),
         updatedAt = _optEpochSeconds(j['updated_at']);
 
-  String get modeLabel =>
-      mode == 'stream' ? 'stream' : 'poll every ${intervalMinutes}m';
+  String get modeLabel => mode == 'stream'
+      ? 'Listens all the time'
+      : switch (intervalMinutes) {
+          1 => 'Checks every minute',
+          60 => 'Checks every hour',
+          final m when m > 0 && m % 60 == 0 => 'Checks every ${m ~/ 60} hours',
+          final m => 'Checks every $m minutes',
+        };
 
   String get effectiveStatus => enabled ? status : 'paused';
 }
