@@ -508,12 +508,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
       return over;
     }
 
-    final request = approvalOf(attention);
-    String flat(String text) => text.split(RegExp(r'\s+')).join(' ');
-    final showsRequest = request != null &&
-        request.whole &&
-        request.secrets.isEmpty &&
-        flat(body).contains(flat(request.shownCommand));
+    final showsRequest = approvalShownIn(attention, body);
 
     final more = LayoutBuilder(builder: (context, constraints) {
       final over = exceeds(context, constraints.maxWidth);

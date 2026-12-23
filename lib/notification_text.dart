@@ -124,6 +124,16 @@ String? fullApprovalCommand(List<Map<String, dynamic>> events,
   return summary.contains(head) ? text : null;
 }
 
+/// Whether [shown] holds all of what would run, so it can be approved there.
+bool approvalShownIn(Object? attention, String shown) {
+  final request = approvalOf(attention);
+  String flat(String text) => text.split(RegExp(r'\s+')).join(' ');
+  return request != null &&
+      request.whole &&
+      request.secrets.isEmpty &&
+      flat(shown).contains(flat(request.shownCommand));
+}
+
 /// One line for a collapsed notification, the notch and the toast.
 String? approvalPreview(Object? attention) {
   final approval = approvalOf(attention);

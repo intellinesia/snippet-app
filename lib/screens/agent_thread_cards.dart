@@ -1352,13 +1352,16 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           : rule
               ? const QuickApproveRule(via: 'desk')
               : const QuickApprove(via: 'desk'),
+      // A made-up id only keys the live card.
+      requestId:
+          _s('approval_id').startsWith('live-') ? null : _s('approval_id'),
     );
     if (!mounted) return;
     setState(() {
       _busy = false;
       if (ok) _localOutcome = approve ? 'approved' : 'denied';
     });
-    if (!ok) toast(context, 'Could not reach the session', danger: true);
+    if (!ok) toast(context, 'Could not send. Open the session to answer.', danger: true);
   }
 
   @override

@@ -265,6 +265,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       client: client,
       session: s.id,
       action: approve ? const QuickApprove() : const QuickDeny(),
+      requestId: approvalRequestId(s.attention),
     );
     if (!mounted) return false;
     if (!ok) {
@@ -643,6 +644,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       client: client,
       session: s.id,
       action: approve ? const QuickApprove() : const QuickDeny(),
+      requestId: approvalRequestId(s.attention),
     );
     if (ok && mounted) widget.onRefreshSessions();
     return ok;
