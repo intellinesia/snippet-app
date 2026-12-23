@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_svg/flutter_svg.dart' show SvgAssetLoader, SvgTheme, vg;
 
 import '../desk_tokens.dart';
+import '../quiet_icons.dart' show quietIconAsset;
 import '../solar_icons.dart';
 import '../theme.dart';
 import 'canvas_models.dart';
+import 'canvas_threads.dart';
 import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
@@ -18,8 +22,104 @@ const double kCanvasBlockZoom = 0.20;
 /// Pins and frame labels shrink with zoom: full size from 0.5x, 45% at 0.22x.
 double canvasChromeScale(double zoom) => (zoom / 0.5).clamp(0.45, 1.0);
 
-/// Desktop pins and labels hardly shrink, so their numbers stay readable.
-double canvasDeskChromeScale(double zoom) => (zoom / 0.25).clamp(0.8, 1.0);
+/// Far out, desktop pins would cover the frames: each frame's name carries a
+/// mark for them instead.
+bool canvasPinsByName(double zoom) => zoom < kCanvasBlockZoom;
+
+/// The mark's place on a frame's name line, or null when it has no room.
+Rect? canvasPinMarkRect(CanvasFrame frame, CanvasViewportController viewport) {
+  final corner = viewport.worldToScreen(frame.bounds.topRight);
+  if (!_named(frame, viewport.scale)) return null;
+  return Rect.fromLTWH(corner.dx - 22, corner.dy - 22, 22, 18);
+}
+
+bool _named(CanvasFrame frame, double zoom) =>
+    frame.w * zoom >= 42 &&
+    (!canvasPinsByName(zoom) || frame.h * zoom >= 56);
+
+/// One look for a pin on the canvas, in a card's place and in the list.
+void paintDeskPin(Canvas canvas, Offset at,
+    {required int number,
+    required CanvasPinLook look,
+    bool current = false,
+    bool resolved = false}) {
+  const radius = 12.0;
+  final yours = !resolved && look == CanvasPinLook.needsYou;
+  final filled = !yours && (current || look == CanvasPinLook.answered);
+  final corner = resolved || look == CanvasPinLook.comment ? radius : 8.0;
+  RRect shape(double grow) => RRect.fromRectAndRadius(
+      Rect.fromCircle(center: at, radius: radius + grow),
+      Radius.circular(corner + grow));
+  canvas.drawRRect(
+      shape(1.5), Paint()..color = yours ? Desk.amberInk : Desk.focusRing);
+  canvas.drawRRect(
+      shape(0),
+      Paint()
+        ..color = yours
+            ? Desk.amber
+            : filled
+                ? AppColors.fg1
+                : AppColors.surface2);
+  final ink = yours
+      ? Desk.amberInk
+      : filled
+          ? AppColors.surface1
+          : resolved
+              ? AppColors.fg3
+              : AppColors.fg1;
+  if (resolved) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(at.dx - radius * 0.38, at.dy + radius * 0.02)
+        ..lineTo(at.dx - radius * 0.10, at.dy + radius * 0.28)
+        ..lineTo(at.dx + radius * 0.38, at.dy - radius * 0.26),
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  } else if (yours) {
+    _paintHand(canvas, at, 14);
+  } else {
+    final tp = InfiniteCanvasPainter._layoutCachedText(
+      text: look == CanvasPinLook.comment ? '$number' : '?',
+      fontSize: 12,
+      weight: W.label,
+      color: ink,
+      maxWidth: double.infinity,
+      ellipsis: null,
+    );
+    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
+  }
+}
+
+ui.Picture? _hand;
+
+/// The app's hand is an SVG, which a painter cannot wait for.
+Future<void> loadCanvasHand() async {
+  if (_hand != null) return;
+  final info = await vg.loadPicture(
+      SvgAssetLoader(quietIconAsset('hand'),
+          theme: SvgTheme(currentColor: Desk.amberInk)),
+      null);
+  _handSize = info.size.width;
+  _hand = info.picture;
+}
+
+double _handSize = 24;
+
+void _paintHand(Canvas canvas, Offset at, double size) {
+  final hand = _hand;
+  if (hand == null) return;
+  canvas
+    ..save()
+    ..translate(at.dx - size / 2, at.dy - size / 2)
+    ..scale(size / _handSize)
+    ..drawPicture(hand)
+    ..restore();
+}
 
 /// Revision whose thumbnail to show for [frame]: its own, or the preview
 /// revision when previewing an older version and the frame has changed since.
@@ -133,6 +233,9 @@ class InfiniteCanvasPainter extends CustomPainter {
     this.selectedElement,
     this.pins = const <CanvasPin>[],
     this.selectedPinId,
+    this.looks = const {},
+    this.showResolved = true,
+    this.failedFrameIds = const {},
     this.layouts = const <String, List<CanvasElementRect>>{},
     this.onVisibleFrames,
     this.onTapPin,
@@ -155,6 +258,16 @@ class InfiniteCanvasPainter extends CustomPainter {
   final List<CanvasPin> pins;
   final String? selectedPinId;
   final Map<String, List<CanvasElementRect>> layouts;
+
+  /// Desktop only: how each pin looks, and whether settled ones are on show.
+  final Map<String, CanvasPinLook> looks;
+  final bool showResolved;
+
+  /// Desktop frames whose picture could not be loaded.
+  final Set<String> failedFrameIds;
+
+  bool hidden(CanvasPin pin) =>
+      pin.isResolved && !showResolved && pin.id != selectedPinId;
   final CanvasVisibleCallback? onVisibleFrames;
   final ValueChanged<CanvasPin>? onTapPin;
   final ValueChanged<CanvasFrame>? onTapFrame;
@@ -189,8 +302,8 @@ class InfiniteCanvasPainter extends CustomPainter {
 
     final visibleIds = <String>{};
     final labels = <_FrameLabel>[];
-    final chrome =
-        isPhone ? canvasChromeScale(zoom) : canvasDeskChromeScale(zoom);
+    // Names on a desktop stay one size.
+    final chrome = isPhone ? canvasChromeScale(zoom) : 1.0;
 
     for (final frame in visible) {
       visibleIds.add(frame.id);
@@ -206,8 +319,10 @@ class InfiniteCanvasPainter extends CustomPainter {
         final src = Rect.fromLTWH(
             0, 0, image.width.toDouble(), image.height.toDouble());
         canvas.drawImageRect(image, src, screenRect, imgPaint);
+      } else if (!isPhone) {
+        canvas.drawRect(screenRect, Paint()..color = AppColors.surface2);
       } else if (blockMode) {
-        _paintSemanticFrameCard(canvas, frame, screenRect, titleBar: isPhone);
+        _paintSemanticFrameCard(canvas, frame, screenRect);
       } else {
         canvas.drawRect(screenRect, frameFillPaint);
         if (screenW > 56 && screenH > 40) {
@@ -236,7 +351,8 @@ class InfiniteCanvasPainter extends CustomPainter {
       // Frame title label sits cleanly above the frame when legible. Far out,
       // short frames sit too close together for one.
       if (screenW >= 42 && (!blockMode || ((image != null || !isPhone) && screenH >= 56))) {
-        labels.add(_FrameLabel(frame.title, screenRect, isSelected));
+        labels.add(_FrameLabel(frame.title, screenRect, isSelected,
+            isPhone ? null : _frameNote(frame, image != null)));
       }
 
       // Selected element highlight when zoomed into the frame.
@@ -247,12 +363,29 @@ class InfiniteCanvasPainter extends CustomPainter {
 
     // Labels paint last so a neighbouring frame never covers them.
     for (final l in labels) {
-      _paintFrameTitle(canvas, l.title, l.rect, l.selected, chrome);
+      _paintFrameTitle(canvas, l.title, l.rect, l.selected, chrome, l.note);
     }
 
-    if (pins.isNotEmpty) {
+    if (!isPhone && canvasPinsByName(zoom)) {
+      for (final frame in visible) {
+        _paintPinMark(canvas, frame);
+      }
+    } else if (pins.isNotEmpty) {
       _paintPins(canvas, visible, visibleIds, zoom);
     }
+  }
+
+  /// Said beside the name while the frame's own picture is on its way.
+  String? _frameNote(CanvasFrame frame, bool shown) {
+    if (failedFrameIds.contains(frame.id)) return null;
+    if (!shown) return 'Loading';
+    if (previewRev != null) return null;
+    final current = cache.hasContent(ThumbCacheKey(
+        frameId: frame.id,
+        rev: canvasEffectiveRev(frame, null),
+        scale: 1,
+        theme: theme));
+    return current ? null : 'Updating';
   }
 
   ui.Image? _imageFor(CanvasFrame frame, double scale) => cache.bestAvailable(
@@ -361,6 +494,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     Rect screenRect,
     bool isSelected,
     double chrome,
+    String? note,
   ) {
     if (title.isEmpty) return;
     final tp = _layoutCachedText(
@@ -368,7 +502,10 @@ class InfiniteCanvasPainter extends CustomPainter {
       fontSize: math.max(8.5, (isPhone ? 11 : 12) * chrome),
       weight: isSelected ? W.label : W.body,
       color: isSelected ? AppColors.fg1 : AppColors.fg3,
-      maxWidth: math.max(40, screenRect.width),
+      maxWidth: math.max(
+          40,
+          screenRect.width -
+              (!isPhone && canvasPinsByName(viewport.scale) ? 24 : 0)),
     );
     final at = Offset(
       screenRect.left,
@@ -382,6 +519,15 @@ class InfiniteCanvasPainter extends CustomPainter {
       Paint()..color = AppColors.bg.withValues(alpha: 0.85),
     );
     tp.paint(canvas, at);
+    if (note == null || tp.width + 80 > screenRect.width) return;
+    _layoutCachedText(
+      text: note,
+      fontSize: 12,
+      weight: W.body,
+      color: AppColors.fg3,
+      maxWidth: double.infinity,
+      ellipsis: null,
+    ).paint(canvas, at + Offset(tp.width + 8, 0));
   }
 
   void _paintSelectionHandles(Canvas canvas, Rect rect) {
@@ -453,41 +599,34 @@ class InfiniteCanvasPainter extends CustomPainter {
     tp.paint(canvas, Offset(badgeRect.left + 5, badgeRect.top + 2));
   }
 
-  void _paintDeskPin(Canvas canvas, Offset at, int number, bool resolved,
-      bool current, double chrome) {
-    final radius = 12 * chrome;
-    canvas.drawCircle(at, radius + 1.5, Paint()..color = Desk.focusRing);
-    canvas.drawCircle(at, radius,
-        Paint()..color = current ? AppColors.fg1 : AppColors.surface2);
-    final ink = current
-        ? AppColors.surface1
-        : resolved
-            ? AppColors.fg3
-            : AppColors.fg1;
-    if (resolved) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(at.dx - radius * 0.38, at.dy + radius * 0.02)
-          ..lineTo(at.dx - radius * 0.10, at.dy + radius * 0.28)
-          ..lineTo(at.dx + radius * 0.38, at.dy - radius * 0.26),
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1, 1.5 * chrome)
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      return;
+  void _paintPinMark(Canvas canvas, CanvasFrame frame) {
+    final open = [
+      for (final p in pins)
+        if (p.frameId == frame.id && !p.isResolved) p
+    ];
+    final rect = canvasPinMarkRect(frame, viewport);
+    if (open.isEmpty || rect == null) return;
+    final yours = open.any((p) => looks[p.id] == CanvasPinLook.needsYou);
+    final tp = yours
+        ? null
+        : _layoutCachedText(
+            text: '${open.length}',
+            fontSize: 12,
+            weight: W.label,
+            color: AppColors.fg1,
+            maxWidth: double.infinity,
+            ellipsis: null);
+    final width = math.max(18.0, (tp?.width ?? 0) + 8);
+    final mark = Rect.fromLTWH(
+        rect.right - width, rect.top, width, rect.height);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(mark, Radius.circular(yours ? 6 : 9)),
+        Paint()..color = yours ? Desk.amber : AppColors.surface3);
+    if (tp == null) {
+      _paintHand(canvas, mark.center, 12);
+    } else {
+      tp.paint(canvas, mark.center - Offset(tp.width / 2, tp.height / 2));
     }
-    final tp = _layoutCachedText(
-      text: '$number',
-      fontSize: 12 * chrome,
-      weight: W.label,
-      color: ink,
-      maxWidth: double.infinity,
-      ellipsis: null,
-    );
-    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
   }
 
   void _paintPins(
@@ -514,8 +653,12 @@ class InfiniteCanvasPainter extends CustomPainter {
       final screenPos = viewport.worldToScreen(worldPos);
       final isSelected = pin.id == selectedPinId;
       if (!isPhone) {
-        _paintDeskPin(canvas, screenPos, i + 1, pin.isResolved, isSelected,
-            canvasDeskChromeScale(zoom));
+        if (hidden(pin)) continue;
+        paintDeskPin(canvas, screenPos,
+            number: i + 1,
+            look: looks[pin.id] ?? CanvasPinLook.comment,
+            current: isSelected,
+            resolved: pin.isResolved);
         continue;
       }
       final chrome = canvasChromeScale(zoom);
@@ -609,7 +752,7 @@ class InfiniteCanvasPainter extends CustomPainter {
       for (final f in visible) f.id: f,
     };
     final hitRadius = math.max(
-        12.0, (isPhone ? 22.0 : 18.0) * canvasChromeScale(viewport.scale));
+        12.0, isPhone ? 22.0 * canvasChromeScale(viewport.scale) : 18.0);
     final canvasBounds = Offset.zero & size;
     final nodes = <CustomPainterSemantics>[];
     final scaleBucket = pickThumbScaleBucket(viewport.scale,
@@ -648,15 +791,16 @@ class InfiniteCanvasPainter extends CustomPainter {
     for (var i = 0; i < pins.length; i++) {
       final pin = pins[i];
       final frame = frameById[pin.frameId];
-      if (frame == null) continue;
+      if (frame == null || (!isPhone && hidden(pin))) continue;
       final screenPos =
           viewport.worldToScreen(pinWorldAnchor(pin, frame, layouts));
       final rect = Rect.fromCircle(center: screenPos, radius: hitRadius);
       if (!rect.overlaps(canvasBounds)) continue;
       final status = pin.isResolved ? 'resolved' : 'open';
       final note = pin.text.trim();
+      final yours = looks[pin.id] == CanvasPinLook.needsYou;
       final label = note.isNotEmpty
-          ? 'Pin ${i + 1}, $status: $note'
+          ? 'Pin ${i + 1}, ${yours ? 'needs your answer' : status}: $note'
           : 'Pin ${i + 1}, $status';
       nodes.add(CustomPainterSemantics(
         rect: rect,
@@ -685,11 +829,15 @@ class InfiniteCanvasPainter extends CustomPainter {
       oldDelegate.selectedFrameId != selectedFrameId ||
       oldDelegate.selectedElement != selectedElement ||
       oldDelegate.selectedPinId != selectedPinId ||
+      oldDelegate.showResolved != showResolved ||
+      !mapEquals(oldDelegate.looks, looks) ||
+      !setEquals(oldDelegate.failedFrameIds, failedFrameIds) ||
       oldDelegate.pins != pins;
 }
 
 class _FrameLabel {
-  const _FrameLabel(this.title, this.rect, this.selected);
+  const _FrameLabel(this.title, this.rect, this.selected, this.note);
+  final String? note;
   final String title;
   final Rect rect;
   final bool selected;

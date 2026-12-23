@@ -1,6 +1,7 @@
 import 'dart:ui' show Offset, Rect;
 
-import 'canvas_link.dart' show formatCanvasRef;
+import '../models.dart' show agentIdTitle;
+import 'canvas_link.dart' show formatCanvasRef, parseCanvasRef;
 
 /// Snapshot of a canvas returned by `GET /canvas`.
 class CanvasSnapshot {
@@ -142,6 +143,57 @@ String parseCanvasAuthor(Object? raw, {String fallback = 'Agent'}) {
   return text == 'user' ? 'You' : text;
 }
 
+/// One message of a pin's thread; the first is the pin's own text.
+class CanvasComment {
+  const CanvasComment(
+      {required this.kind, required this.author, required this.text, this.at});
+
+  /// Who wrote it: user, agent or guest.
+  final String kind;
+  final String author;
+  final String text;
+  final DateTime? at;
+
+  bool get byUser => kind == 'user';
+  bool get byAgent => kind == 'agent';
+
+  factory CanvasComment.fromJson(Map<String, dynamic> json) {
+    final author = json['author'];
+    final kind = author is Map ? '${author['kind'] ?? ''}' : '';
+    final name = parseCanvasAuthor(author);
+    return CanvasComment(
+      kind: kind.isEmpty ? (name == 'You' ? 'user' : 'agent') : kind,
+      author: kind == 'agent' ? agentIdTitle(name) : name,
+      text: '${json['text'] ?? ''}',
+      at: _parseTimestamp(json['ts']),
+    );
+  }
+}
+
+/// One answer an agent offers, in the shape a canvas ask already uses.
+class CanvasChoice {
+  const CanvasChoice(
+      {required this.label,
+      this.detail = '',
+      this.frameId,
+      this.recommended = false});
+  final String label, detail;
+
+  /// The frame it is about.
+  final String? frameId;
+  final bool recommended;
+
+  factory CanvasChoice.fromJson(Map<String, dynamic> json) {
+    final ref = '${json['ref'] ?? ''}';
+    return CanvasChoice(
+      label: '${json['label'] ?? json['id'] ?? ''}',
+      detail: '${json['sub'] ?? json['subtitle'] ?? ''}',
+      frameId: ref.isEmpty ? null : parseCanvasRef(ref)?.frameId ?? ref,
+      recommended: json['recommended'] == true,
+    );
+  }
+}
+
 /// A comment pin anchored to an element (or frame) via fractional offsets.
 class CanvasPin {
   const CanvasPin({
@@ -155,6 +207,8 @@ class CanvasPin {
     this.reply,
     this.author = '',
     this.createdAt,
+    this.comments = const [],
+    this.options = const [],
   });
 
   final String id;
@@ -167,6 +221,8 @@ class CanvasPin {
   final String? reply;
   final String author;
   final DateTime? createdAt;
+  final List<CanvasComment> comments;
+  final List<CanvasChoice> options;
 
   bool get isResolved => status == 'resolved';
 
@@ -186,6 +242,8 @@ class CanvasPin {
         reply: reply ?? this.reply,
         author: author,
         createdAt: createdAt,
+        comments: comments,
+        options: options,
       );
 
   factory CanvasPin.fromJson(Map<String, dynamic> json) {
@@ -202,6 +260,16 @@ class CanvasPin {
       reply: json['reply']?.toString(),
       author: parseCanvasAuthor(json['author'], fallback: ''),
       createdAt: _parseTimestamp(rawTs),
+      comments: [
+        if (json['comments'] case final List list)
+          for (final c in list)
+            if (c is Map) CanvasComment.fromJson(c.cast<String, dynamic>()),
+      ],
+      options: [
+        if (json['options'] case final List list)
+          for (final o in list)
+            if (o is Map) CanvasChoice.fromJson(o.cast<String, dynamic>()),
+      ],
     );
   }
 }

@@ -72,7 +72,7 @@ class PinStateCanvasClient extends EmptyCanvasClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply}) async {
+      {String? status, String? reply, String? text}) async {
     final index = pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = pins[index].copyWith(status: status, reply: reply);
@@ -170,19 +170,18 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Need spacing pass'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reply'));
-    await tester.pump();
+    expect(find.byType(CanvasThreadCard), findsOneWidget);
     await tester.enterText(
         find.byType(TextField).last, 'Tighten the hero spacing.');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('You: Tighten the hero spacing.'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
 
     await tester.tap(find.text('Resolve'));
     await tester.pumpAndSettle();
     expect(find.text('Resolved 2'), findsOneWidget);
+    expect(find.text('Reopen'), findsOneWidget);
     semantics.dispose();
     debugDefaultTargetPlatformOverride = null;
   });
@@ -201,9 +200,9 @@ void main() {
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
-      expect(find.byType(CanvasPinNote), findsOneWidget);
+      expect(find.byType(CanvasComposer), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
-      final note = tester.getRect(find.byType(CanvasNoteField));
+      final note = tester.getRect(find.byType(CanvasComposer));
       expect(note.left >= 0 && note.right <= size.width, isTrue);
 
       // Letters belong to the note, not to the canvas shortcuts.
@@ -218,10 +217,10 @@ void main() {
       await tester.pump();
       expect(find.text('Find a frame'), findsNothing);
 
-      await tester.tap(find.text('Add pin'));
+      await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       expect(client.pins.last.text, 'Move this');
-      expect(find.byType(CanvasPinNote), findsNothing);
+      expect(find.byType(CanvasComposer), findsNothing);
       // The keyboard is back on the canvas.
       await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
       await tester.pump();

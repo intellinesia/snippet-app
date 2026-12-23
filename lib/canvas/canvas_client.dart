@@ -25,7 +25,8 @@ abstract class CanvasClient {
     required double dy,
     required String text,
   });
-  Future<CanvasPin> patchPin(String pinId, {String? status, String? reply});
+  Future<CanvasPin> patchPin(String pinId,
+      {String? status, String? reply, String? text});
   Future<List<CanvasOpBatch>> fetchOps({int since = 0});
   Future<int> revertBatch(String batchId);
   Stream<CanvasRevEvent> get revEvents;
@@ -235,10 +236,11 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply}) async {
+      {String? status, String? reply, String? text}) async {
     final json = await daemon.patchCanvasPin(pinId, {
       if (status != null) 'status': status,
       if (reply != null) 'reply': reply,
+      if (text != null) 'text': text,
     }, canvasId: canvasId);
     final payload = json['pin'] is Map
         ? (json['pin'] as Map).cast<String, dynamic>()

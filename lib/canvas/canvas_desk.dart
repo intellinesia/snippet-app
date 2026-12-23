@@ -4,16 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_popover.dart';
+import '../desk/approval_card.dart';
 import '../desk/desk_button.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/reader/reader_header.dart';
 import '../desk_tokens.dart';
+import '../keyboard_moves.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_minimap.dart';
 import 'canvas_models.dart';
+import 'canvas_painter.dart' show paintDeskPin;
 import 'canvas_panels.dart' show CanvasPinFilter;
+import 'canvas_threads.dart';
 import 'canvas_viewport.dart';
+
+part 'canvas_desk_cards.dart';
 
 /// The desktop canvas around the frames: header, menus, map, notes and the
 /// Pins and Steps panel. Phones have their own in canvas_chrome.dart.
@@ -60,6 +67,7 @@ class CanvasHeader extends StatelessWidget {
     required this.onPins,
     required this.onSteps,
     required this.onShare,
+    this.toAnswer = 0,
     this.notice,
     this.onRetry,
     this.onBack,
@@ -73,6 +81,9 @@ class CanvasHeader extends StatelessWidget {
   final int frameCount;
   final double zoom;
   final int openPins;
+
+  /// Questions waiting for you, which take the place of the pin count.
+  final int toAnswer;
   final CanvasTool tool;
   final ValueChanged<CanvasTool> onTool;
   final VoidCallback onFrames, onZoom, onMore, onPins, onSteps, onShare;
@@ -92,7 +103,8 @@ class CanvasHeader extends StatelessWidget {
   static bool folds(double width) => width < 640;
 
   /// Too narrow for the frame count as well.
-  static bool tight(double width) => width < 480;
+  static bool tight(double width, [int toAnswer = 0]) =>
+      width < (toAnswer > 0 ? 560 : 480);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -143,7 +155,7 @@ class CanvasHeader extends StatelessWidget {
                     ),
                   ),
                   if (onRetry != null) _Word('Retry', onTap: onRetry!),
-                ] else if (!tight(width) && frameCount > 0) ...[
+                ] else if (!tight(width, toAnswer) && frameCount > 0) ...[
                   const SizedBox(width: 4),
                   _Word(frameCount == 1 ? '1 frame' : '$frameCount frames',
                       key: framesKey,
@@ -171,16 +183,25 @@ class CanvasHeader extends StatelessWidget {
                   spoken: 'Zoom, ${(zoom * 100).round()}%',
                   onTap: onZoom),
             ],
-            if (folds(width))
+            if (folds(width)) ...[
+              if (toAnswer > 0 && width >= 400)
+                _Needs('$toAnswer',
+                    spoken: '$toAnswer to answer',
+                    active: open == 'pins',
+                    onTap: onPins),
               ReaderIconButton('more-horizontal',
                   key: moreKey,
                   tooltip: 'More',
                   selected: open == 'more',
-                  onTap: onMore)
-            else ...[
+                  onTap: onMore),
+            ] else ...[
               const SizedBox(width: 6),
-              _Word(openPins == 0 ? 'Pins' : 'Pins $openPins',
-                  active: open == 'pins', onTap: onPins),
+              if (toAnswer > 0)
+                _Needs('$toAnswer to answer',
+                    active: open == 'pins', onTap: onPins)
+              else
+                _Word(openPins == 0 ? 'Pins' : 'Pins $openPins',
+                    active: open == 'pins', onTap: onPins),
               _Word('Steps', active: open == 'steps', onTap: onSteps),
             ],
             const SizedBox(width: 10),
@@ -188,6 +209,31 @@ class CanvasHeader extends StatelessWidget {
           ]),
         );
       });
+}
+
+class _Needs extends StatelessWidget {
+  const _Needs(this.label,
+      {required this.onTap, required this.active, this.spoken});
+  final String label;
+  final String? spoken;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ReaderPressable(
+        label: spoken ?? label,
+        selected: active,
+        onTap: onTap,
+        radius: 10,
+        fill: active ? Desk.selectedFill : null,
+        hoverFill: active ? Desk.selectedFill : AppColors.surface3,
+        child: Container(
+          constraints: BoxConstraints(minHeight: scaledChrome(context, 34)),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: NeedsMark(label,
+              style: _text(13.5, strong: true, color: Desk.needsLabel)),
+        ),
+      );
 }
 
 class _Word extends StatelessWidget {
@@ -454,35 +500,74 @@ class _CanvasMenuState<T> extends State<_CanvasMenu<T>> {
   }
 }
 
-class _PlainField extends StatelessWidget {
+/// Autofocus gives way to the canvas, which holds the keyboard already.
+void _focusNow(State state, FocusNode node) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (state.mounted) node.requestFocus();
+    });
+
+class _PlainField extends StatefulWidget {
   const _PlainField(
-      {required this.hint, this.controller, this.onChanged, this.lines = 1});
+      {required this.hint,
+      this.controller,
+      this.onChanged,
+      this.lines = 1,
+      this.size = 13.5,
+      this.focused = true,
+      this.enabled = true,
+      this.grows = false});
   final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final int lines;
+  final double size;
+  final bool focused, enabled, grows;
 
   @override
-  Widget build(BuildContext context) => TextField(
-        controller: controller,
-        autofocus: true,
-        minLines: lines,
-        maxLines: lines == 1 ? 1 : 6,
-        onChanged: onChanged,
-        style: _text(13.5),
-        cursorWidth: 1.5,
-        cursorColor: AppColors.fg1,
-        decoration: InputDecoration(
-          isCollapsed: true,
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          hintText: hint,
-          hintMaxLines: 1,
-          hintStyle: _text(13.5, color: Desk.secondText),
-        ),
-      );
+  State<_PlainField> createState() => _PlainFieldState();
+}
+
+class _PlainFieldState extends State<_PlainField> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focused) _focusNow(this, _focus);
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _PlainField(:size, :lines, :hint) = widget;
+    final line = size == 15 ? 22.0 : 20.0;
+    return TextField(
+      controller: widget.controller,
+      focusNode: _focus,
+      readOnly: !widget.enabled,
+      minLines: lines,
+      maxLines: lines == 1 && !widget.grows ? 1 : 6,
+      onChanged: widget.onChanged,
+      style: _text(size, line: line),
+      cursorWidth: 1.5,
+      cursorColor: AppColors.fg1,
+      decoration: InputDecoration(
+        isCollapsed: true,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        hintText: hint,
+        hintMaxLines: 1,
+        hintStyle: _text(size, line: line, color: Desk.secondText),
+      ),
+    );
+  }
 }
 
 /// The map, and arrows that go frame by frame.
@@ -621,188 +706,47 @@ class CanvasStepBanner extends StatelessWidget {
 /// A pin as it looks on the canvas and in the list.
 class CanvasPinDot extends StatelessWidget {
   const CanvasPinDot(this.number,
-      {super.key, this.current = false, this.resolved = false});
+      {super.key,
+      this.look = CanvasPinLook.comment,
+      this.current = false,
+      this.resolved = false});
   final int number;
+  final CanvasPinLook look;
   final bool current, resolved;
 
   static const double size = 24;
 
   @override
-  Widget build(BuildContext context) {
-    final ink = current
-        ? AppColors.surface1
-        : resolved
-            ? AppColors.fg3
-            : AppColors.fg1;
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: current ? AppColors.fg1 : AppColors.surface2,
-        border: Border.all(
-            color: Desk.focusRing,
-            width: 1.5,
-            strokeAlign: BorderSide.strokeAlignOutside),
-      ),
-      child: resolved
-          ? AppIcon('check', size: 12, color: ink)
-          : Text('$number',
-              textScaler: TextScaler.noScaling,
-              style: _text(12, line: 16, strong: true, color: ink)),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+          painter: _DotPainter(number, look, current, resolved),
+          child: look == CanvasPinLook.needsYou && !resolved
+              ? Center(
+                  child: AppIcon('hand', size: 14, color: Desk.amberInk))
+              : null));
 }
 
-/// Words for a pin: the note itself, or a reply to it. Enter sends.
-class CanvasNoteField extends StatefulWidget {
-  const CanvasNoteField(
-      {super.key,
-      required this.hint,
-      required this.action,
-      required this.onCancel,
-      required this.onSubmit});
-  final String hint, action;
-  final VoidCallback onCancel;
-
-  /// False keeps what was typed.
-  final Future<bool> Function(String text) onSubmit;
-
-  @override
-  State<CanvasNoteField> createState() => _CanvasNoteFieldState();
-}
-
-class _CanvasNoteFieldState extends State<CanvasNoteField> {
-  final _text = TextEditingController();
-  bool _sending = false;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final text = _text.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    final sent = await widget.onSubmit(text);
-    if (!mounted) return;
-    if (sent) _text.clear();
-    setState(() => _sending = false);
-  }
-
-  @override
-  Widget build(BuildContext context) => Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: (_, event) {
-          final enter = event.logicalKey == LogicalKeyboardKey.enter ||
-              event.logicalKey == LogicalKeyboardKey.numpadEnter;
-          if (!enter ||
-              event is! KeyDownEvent ||
-              HardwareKeyboard.instance.isShiftPressed ||
-              _text.value.composing.isValid ||
-              primaryFocus?.context
-                      ?.findAncestorWidgetOfExactType<EditableText>() ==
-                  null) {
-            return KeyEventResult.ignored;
-          }
-          _send();
-          return KeyEventResult.handled;
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _PlainField(hint: widget.hint, controller: _text, lines: 2),
-            const SizedBox(height: 16),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              DeskButton('Cancel', onTap: _sending ? null : widget.onCancel),
-              const SizedBox(width: 8),
-              ListenableBuilder(
-                listenable: _text,
-                builder: (_, __) => DeskButton(widget.action,
-                    primary: true,
-                    onTap: _sending || _text.text.trim().isEmpty
-                        ? null
-                        : _send),
-              ),
-            ]),
-          ],
-        ),
-      );
-}
-
-/// The note opens where the pin goes, on the side with room.
-class CanvasPinNote extends StatelessWidget {
-  const CanvasPinNote(
-      {super.key,
-      required this.at,
-      required this.number,
-      required this.onCancel,
-      required this.onSubmit});
-
-  /// The pin's place in the canvas area.
-  final Offset at;
+class _DotPainter extends CustomPainter {
+  _DotPainter(this.number, this.look, this.current, this.resolved)
+      : _theme = AppColors.surface2;
   final int number;
-  final VoidCallback onCancel;
-  final Future<bool> Function(String text) onSubmit;
+  final CanvasPinLook look;
+  final bool current, resolved;
+  final Color _theme;
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        Positioned(
-          left: at.dx - CanvasPinDot.size / 2,
-          top: at.dy - CanvasPinDot.size / 2,
-          child: IgnorePointer(child: CanvasPinDot(number, current: true)),
-        ),
-        Positioned.fill(
-          child: CustomSingleChildLayout(
-            delegate: _ByPin(at),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: _raised(),
-              child: Material(
-                type: MaterialType.transparency,
-                child: CanvasNoteField(
-                    hint: 'Write a note',
-                    action: 'Add pin',
-                    onCancel: onCancel,
-                    onSubmit: onSubmit),
-              ),
-            ),
-          ),
-        ),
-      ]);
-}
-
-class _ByPin extends SingleChildLayoutDelegate {
-  const _ByPin(this.at);
-  final Offset at;
-  static const _edge = 12.0;
+  void paint(Canvas canvas, Size size) => paintDeskPin(
+      canvas, size.center(Offset.zero),
+      number: number, look: look, current: current, resolved: resolved);
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints box) => BoxConstraints(
-      minWidth: math.min(300, math.max(0, box.maxWidth - 2 * _edge)),
-      maxWidth: math.min(300, math.max(0, box.maxWidth - 2 * _edge)),
-      maxHeight: math.max(0, box.maxHeight - 2 * _edge));
-
-  @override
-  Offset getPositionForChild(Size size, Size child) {
-    final right = at.dx + 24;
-    final left = at.dx - 24 - child.width;
-    final x = right + child.width + _edge <= size.width || left < _edge
-        ? right
-        : left;
-    double keep(double v, double room) =>
-        v.clamp(_edge, math.max(_edge, room - _edge));
-    return Offset(keep(x, size.width - child.width),
-        keep(at.dy - 68, size.height - child.height));
-  }
-
-  @override
-  bool shouldRelayout(_ByPin old) => old.at != at;
+  bool shouldRepaint(_DotPainter old) =>
+      old.number != number ||
+      old.look != look ||
+      old.current != current ||
+      old.resolved != resolved ||
+      old._theme != _theme;
 }
 
 /// Pins or Steps, beside the canvas or over it when [over].
@@ -894,14 +838,13 @@ class _PanelRow extends StatelessWidget {
 }
 
 class _Link extends StatelessWidget {
-  const _Link(this.label, {required this.onTap, this.spoken});
+  const _Link(this.label, {required this.onTap});
   final String label;
   final VoidCallback? onTap;
-  final String? spoken;
 
   @override
   Widget build(BuildContext context) => ReaderPressable(
-        label: spoken ?? label,
+        label: label,
         onTap: onTap,
         radius: 4,
         child: Padding(
@@ -918,21 +861,19 @@ class CanvasPinsList extends StatefulWidget {
   const CanvasPinsList(
       {super.key,
       required this.pins,
+      required this.memory,
       required this.frameTitles,
       required this.selectedPinId,
       required this.filter,
       required this.onFilter,
-      required this.onSelect,
-      required this.onToggleResolve,
-      required this.onReply});
+      required this.onSelect});
   final List<CanvasPin> pins;
+  final CanvasPinMemory memory;
   final Map<String, String> frameTitles;
   final String? selectedPinId;
   final CanvasPinFilter filter;
   final ValueChanged<CanvasPinFilter> onFilter;
   final ValueChanged<CanvasPin> onSelect;
-  final ValueChanged<CanvasPin> onToggleResolve;
-  final Future<bool> Function(CanvasPin pin, String text) onReply;
 
   @override
   State<CanvasPinsList> createState() => _CanvasPinsListState();
@@ -940,7 +881,6 @@ class CanvasPinsList extends StatefulWidget {
 
 class _CanvasPinsListState extends State<CanvasPinsList> {
   final _picked = GlobalKey();
-  String? _replyingTo;
 
   @override
   void initState() {
@@ -952,7 +892,6 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
   void didUpdateWidget(CanvasPinsList old) {
     super.didUpdateWidget(old);
     if (old.selectedPinId != widget.selectedPinId) {
-      _replyingTo = null;
       _reveal();
     }
   }
@@ -995,87 +934,82 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
     );
   }
 
-  Widget _row(int number, CanvasPin pin) {
+  Widget _row(int number, CanvasThread t) {
+    final pin = t.pin;
     final on = pin.id == widget.selectedPinId;
     final frame = widget.frameTitles[pin.frameId] ?? '';
-    final reply = pin.reply?.trim() ?? '';
-    final at = pin.createdAt;
-    return _PanelRow(
-      key: on ? _picked : ValueKey(pin.id),
-      label: 'Pin $number',
-      selected: on,
-      onTap: () => widget.onSelect(pin),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        CanvasPinDot(number, current: on, resolved: pin.isResolved),
-        const SizedBox(width: 10),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                child: Text(frame.isEmpty ? 'Frame' : frame,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _text(13, strong: true)),
-              ),
-              if (at != null)
-                Text(relativeTime(at.millisecondsSinceEpoch ~/ 1000),
-                    style: _text(12,
-                        line: 16, color: on ? AppColors.fg2 : AppColors.fg3)),
-            ]),
-            Text(pin.text, style: _text(13)),
-            if (reply.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                // The canvas does not say which agent replied.
-                child: Text(reply.startsWith('You: ') ? reply : 'Agent: $reply',
-                    style: _text(13, color: AppColors.fg2)),
-              ),
-            if (on && _replyingTo == pin.id)
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 2),
-                child: CanvasNoteField(
-                  hint: 'Write a reply',
-                  action: 'Reply',
-                  onCancel: () => setState(() => _replyingTo = null),
-                  onSubmit: (text) async {
-                    final sent = await widget.onReply(pin, text);
-                    if (sent && mounted) setState(() => _replyingTo = null);
-                    return sent;
-                  },
+    final age = _age(t.last.at);
+    final quiet = _text(12, line: 16, color: on ? AppColors.fg2 : AppColors.fg3);
+    // The hand already says a question is yours; a plain comment has no state.
+    final said = t.needsYou || (!t.asks && t.messages.length == 1)
+        ? null
+        : t.state;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: _PanelRow(
+        key: on ? _picked : ValueKey(pin.id),
+        label: 'Pin $number',
+        selected: on,
+        gap: 9,
+        onTap: () => widget.onSelect(pin),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          CanvasPinDot(number,
+              look: widget.memory.look(t), resolved: pin.isResolved),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text(frame.isEmpty ? 'Frame' : frame,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text(13, line: 18, strong: true)),
                 ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(children: [
-                  _Link(pin.isResolved ? 'Reopen' : 'Resolve',
-                      spoken:
-                          '${pin.isResolved ? 'Reopen' : 'Resolve'} pin $number',
-                      onTap: () => widget.onToggleResolve(pin)),
-                  if (on) ...[
-                    const SizedBox(width: 16),
-                    _Link('Reply',
-                        spoken: 'Reply to pin $number',
-                        onTap: () => setState(() => _replyingTo = pin.id)),
-                  ],
-                ]),
-              ),
-          ]),
-        ),
-      ]),
+                if (age != null) Text(age, style: quiet),
+              ]),
+              Text(pin.text, style: _text(13, line: 18)),
+              if (said != null)
+                Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(said, style: quiet)),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
+
+  Widget _section(Widget label) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Semantics(header: true, child: label),
+      );
 
   @override
   Widget build(BuildContext context) {
     final open = widget.pins.where((p) => !p.isResolved).length;
+    final yours = <Widget>[], rest = <Widget>[];
+    for (final (i, p) in widget.pins.indexed) {
+      if (!_shows(p)) continue;
+      final t = widget.memory.thread(p);
+      (t.needsYou ? yours : rest).add(_row(i + 1, t));
+    }
     final rows = [
-      for (final (i, p) in widget.pins.indexed)
-        if (_shows(p)) _row(i + 1, p),
+      if (yours.isNotEmpty) ...[
+        _section(NeedsMark('Needs your answer',
+            style: _text(12,
+                line: 16, strong: true, color: Desk.needsLabel))),
+        ...yours,
+        if (rest.isNotEmpty)
+          _section(Text(
+              widget.filter == CanvasPinFilter.open ? 'Open' : 'Other pins',
+              style: _text(12, line: 16, color: AppColors.fg3))),
+      ],
+      ...rest,
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
+      if (widget.pins.isNotEmpty)
+        Padding(
         padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
         child: Wrap(spacing: 2, runSpacing: 2, children: [
           _filter(CanvasPinFilter.open, 'Open $open'),
@@ -1086,9 +1020,10 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
       ),
       Expanded(
         child: rows.isEmpty
-            ? _Empty(widget.pins.isEmpty
-                ? 'No pins yet. Choose Pin, then click where it should go.'
-                : 'No ${widget.filter.name} pins.')
+            ? widget.pins.isEmpty
+                ? const CanvasEmpty('No pins yet',
+                    'Press P and click a spot to comment or ask.')
+                : _Empty('No ${widget.filter.name} pins.')
             : SingleChildScrollView(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Column(
@@ -1098,6 +1033,28 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
       ),
     ]);
   }
+}
+
+/// Nothing here yet, and what will bring something.
+class CanvasEmpty extends StatelessWidget {
+  const CanvasEmpty(this.title, this.text, {super.key});
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: const Alignment(0, -0.35),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(title,
+                textAlign: TextAlign.center,
+                style: _text(15, line: 22, strong: true)),
+            Text(text,
+                textAlign: TextAlign.center,
+                style: _text(13.5, color: AppColors.fg2)),
+          ]),
+        ),
+      );
 }
 
 class _Empty extends StatelessWidget {

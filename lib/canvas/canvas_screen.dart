@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_button.dart';
 import '../media_views.dart' show DaemonScope;
 import '../mobile_kit/chrome.dart' show showMkSheet;
 import '../notification_sync.dart' show foregroundNotifications;
@@ -26,6 +27,7 @@ import 'canvas_models.dart';
 import 'canvas_pin_thread.dart';
 import 'canvas_painter.dart';
 import 'canvas_panels.dart';
+import 'canvas_threads.dart';
 import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
@@ -127,6 +129,18 @@ class _CanvasScreenState extends State<CanvasScreen>
   String? _selectedPinId;
   CanvasPinFilter _pinFilter = CanvasPinFilter.open;
   PendingPinAnchor? _pendingPin;
+
+  // Desktop pin threads: the card open on the canvas and unsent words.
+  String? _openPinId;
+  bool _reanswering = false;
+  bool _takeFocus = false;
+  bool _offeredQuestion = false;
+  final Map<String, CanvasDraft> _drafts = {};
+  CanvasPinMemory? _memory;
+  Timer? _pinPoll;
+
+  /// Threads raise no event, so an open question is asked after.
+  static const _pinPollEvery = Duration(seconds: 15);
   _SidePanelMode _panelMode = _SidePanelMode.none;
 
   // Chrome and orientation state.
@@ -293,6 +307,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     _keys.dispose();
     _pointer.dispose();
     _lineTimer?.cancel();
+    _pinPoll?.cancel();
     _viewport.dispose();
     _upgradeTimer?.cancel();
     _retryTimer?.cancel();
@@ -380,6 +395,7 @@ class _CanvasScreenState extends State<CanvasScreen>
         _snapshot = snap;
         _loading = false;
       });
+      if (!kMobile && _memory != null) _afterPins();
       if (fitAfterLoad || !_didInitialFit) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _viewportSize.isEmpty) return;
@@ -404,12 +420,85 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (!mounted || seq != _pinsLoadSeq) return;
       _paintVersion++;
       setState(() => _pins = list);
+      if (!kMobile) unawaited(_settlePins());
       for (final p in list) {
         if (p.elId != null && p.elId!.isNotEmpty) {
           _ensureLayoutLoaded(p.frameId);
         }
       }
     } catch (_) {}
+  }
+
+  Future<void> _settlePins() async {
+    if (_memory == null) {
+      final memory =
+          CanvasPinMemory(widget.canvasId ?? 'workspace');
+      await memory.load();
+      try {
+        await loadCanvasHand();
+      } catch (_) {}
+      if (!mounted) return;
+      _memory ??= memory;
+      _paintVersion++;
+      setState(() {});
+    }
+    _pinMemory.settle(_pins);
+    _afterPins();
+  }
+
+  late final _unsaved = CanvasPinMemory('');
+  CanvasPinMemory get _pinMemory => _memory ?? _unsaved;
+
+  CanvasThread? get _openThread {
+    final pin = _pins.where((p) => p.id == _openPinId).firstOrNull;
+    return pin == null ? null : _pinMemory.thread(pin);
+  }
+
+  List<CanvasPin> get _toAnswer => [
+        for (final p in _pins)
+          if (_pinMemory.thread(p).needsYou) p,
+      ];
+
+  void _afterPins() {
+    final open = _openThread;
+    if (open != null) _pinMemory.markRead(open);
+    _pinPoll?.cancel();
+    if (_pins.any((p) => _pinMemory.thread(p).waiting)) {
+      _pinPoll = Timer(_pinPollEvery, _pollPins);
+    }
+    if (_offeredQuestion || _index.length == 0) return;
+    _offeredQuestion = true;
+    final first = _toAnswer.firstOrNull;
+    if (first != null &&
+        widget.initialFrameId == null &&
+        _pendingPin == null &&
+        _panelMode == _SidePanelMode.none) {
+      _openThreadCard(first, focus: false);
+    }
+  }
+
+  void _pollPins() {
+    if (_wasTickerEnabled && _appResumed) {
+      _loadPins();
+    } else {
+      _staleWhileHidden = true;
+    }
+    // A failed or skipped look is followed by another.
+    _pinPoll = Timer(_pinPollEvery, _pollPins);
+  }
+
+  /// Replaces one pin; a list already on its way is older than this.
+  void _putPin(CanvasPin pin) {
+    _pinsLoadSeq++;
+    _paintVersion++;
+    setState(() {
+      _pins = [
+        for (final p in _pins)
+          if (p.id == pin.id) pin else p,
+        if (!_pins.any((p) => p.id == pin.id)) pin,
+      ];
+    });
+    if (!kMobile) _afterPins();
   }
 
   Future<void> _loadOps({int since = 0}) async {
@@ -527,6 +616,60 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   void _setTool(CanvasTool tool) {
     setState(() => _tool = tool);
+    if (kMobile || tool != CanvasTool.pin) return;
+    // Without a pointer over the canvas the pin starts on the chosen frame.
+    _pointer.value ??= _keyboardSpot;
+  }
+
+  Offset get _keyboardSpot {
+    final id = _selectedFrameId;
+    final frame = id == null ? null : _index.frameById(id);
+    final seen = Offset.zero & _viewportSize;
+    final at = frame == null
+        ? null
+        : seen.intersect(Rect.fromPoints(
+            _viewport.worldToScreen(frame.bounds.topLeft),
+            _viewport.worldToScreen(frame.bounds.bottomRight)));
+    return at == null || at.width <= 0 || at.height <= 0
+        ? seen.center
+        : at.center;
+  }
+
+  bool get _placing =>
+      !kMobile && _tool == CanvasTool.pin && _pendingPin == null;
+
+  bool _movePin(KeyEvent event) {
+    if (!_placing || event is KeyUpEvent) return false;
+    final key = event.logicalKey;
+    final at = _pointer.value ?? _keyboardSpot;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (event is KeyDownEvent) unawaited(_placePin(at));
+      return true;
+    }
+    final step = HardwareKeyboard.instance.isShiftPressed ? 40.0 : 8.0;
+    final by = switch (key) {
+      LogicalKeyboardKey.arrowLeft => Offset(-step, 0),
+      LogicalKeyboardKey.arrowRight => Offset(step, 0),
+      LogicalKeyboardKey.arrowUp => Offset(0, -step),
+      LogicalKeyboardKey.arrowDown => Offset(0, step),
+      _ => null,
+    };
+    if (by == null) return false;
+    final to = at + by;
+    _pointer.value = Offset(to.dx.clamp(0, _viewportSize.width),
+        to.dy.clamp(0, _viewportSize.height));
+    return true;
+  }
+
+  Future<void> _placePin(Offset at) async {
+    final world = _viewport.screenToWorld(at);
+    final frame = _index.hitTestFrame(world.dx, world.dy);
+    if (frame == null) {
+      _showToast('Pins go on a frame.');
+      return;
+    }
+    await _startPinAt(frame, world);
   }
 
   /// How much of the canvas an open panel hides, on panes too narrow to dock it.
@@ -617,15 +760,19 @@ class _CanvasScreenState extends State<CanvasScreen>
     final open = _pins.where((p) => !p.isResolved).length;
     final width = _contentWidth / desktopTextScale(context);
     final act = await _openMenu<VoidCallback>('more', _moreKey,
-        width: CanvasHeader.tight(width) ? 196 : 150,
+        width: CanvasHeader.tight(width, _toAnswer.length) ? 196 : 150,
         alignEnd: true,
         items: [
-          if (CanvasHeader.tight(width)) ...[
+          if (CanvasHeader.tight(width, _toAnswer.length)) ...[
             CanvasMenuItem(_openFrames, 'Frames', note: '${_index.length}'),
             CanvasMenuItem(_fitToContent, 'Fit everything', note: 'F'),
           ],
           CanvasMenuItem(_openPinsPanel, 'Pins',
-              note: open == 0 ? null : '$open'),
+              note: _toAnswer.isNotEmpty
+                  ? '${_toAnswer.length} to answer'
+                  : open == 0
+                      ? null
+                      : '$open'),
           CanvasMenuItem(_openStepsPanel, 'Steps'),
         ]);
     act?.call();
@@ -649,7 +796,8 @@ class _CanvasScreenState extends State<CanvasScreen>
       return _snapshot == null ? null : 'Offline, showing a saved copy';
     }
     if (_snapshot == null) return _loading ? 'Loading frames' : null;
-    if (_framesShown || _index.length == 0 || _viewportSize.isEmpty) return null;
+    if (_index.length == 0) return 'No frames';
+    if (_framesShown || _viewportSize.isEmpty) return null;
     final wanted = _lastQueuedKeys ??
         {
           for (final f in _index.query(_viewport.worldViewport(_viewportSize)))
@@ -1099,15 +1247,26 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   CanvasPin? _hitTestPin(Offset screenPos) {
-    final baseRadius = _isPhoneLayout(context) ? 22.0 : 18.0;
-    final hitRadius =
-        math.max(12.0, baseRadius * (kMobile
-            ? canvasChromeScale(_viewport.scale)
-            : canvasDeskChromeScale(_viewport.scale)));
+    if (!kMobile && canvasPinsByName(_viewport.scale)) {
+      for (final frame in _index.frames) {
+        final mark = canvasPinMarkRect(frame, _viewport);
+        if (mark == null || !mark.inflate(4).contains(screenPos)) continue;
+        final open = [
+          for (final p in _pins)
+            if (p.frameId == frame.id && !p.isResolved) p
+        ];
+        return open.where((p) => _pinMemory.thread(p).needsYou).firstOrNull ??
+            open.firstOrNull;
+      }
+      return null;
+    }
+    final hitRadius = kMobile
+        ? math.max(12.0, 22.0 * canvasChromeScale(_viewport.scale))
+        : 18.0;
     for (var i = _pins.length - 1; i >= 0; i--) {
       final pin = _pins[i];
       final frame = _index.frameById(pin.frameId);
-      if (frame == null) continue;
+      if (frame == null || (!kMobile && _pinHidden(pin))) continue;
       final anchor = pinWorldAnchor(pin, frame, _layouts);
       final screenAnchor = _viewport.worldToScreen(anchor);
       if ((screenAnchor - screenPos).distance <= hitRadius) {
@@ -1116,6 +1275,13 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
     return null;
   }
+
+  /// Settled pins leave the canvas unless the panel lists them.
+  bool get _showResolved =>
+      _panelMode == _SidePanelMode.pins && _pinFilter != CanvasPinFilter.open;
+
+  bool _pinHidden(CanvasPin pin) =>
+      pin.isResolved && !_showResolved && pin.id != _selectedPinId;
 
   void _activateFrameFromSemantics(CanvasFrame frame) {
     setState(() {
@@ -1128,11 +1294,18 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Future<void> _handleTapUp(TapUpDetails details) async {
-    if (!kMobile && _pendingPin == null) _keys.requestFocus();
+    if (!kMobile && _pendingPin == null) {
+      _keys.requestFocus();
+      if (_openPinId != null) _closeThread();
+    }
     final pos = details.localPosition;
     final hitPin = _hitTestPin(pos);
     if (hitPin != null) {
-      _openPinThread(hitPin);
+      if (!kMobile && canvasPinsByName(_viewport.scale)) {
+        _focusPin(hitPin);
+      } else {
+        _openPinThread(hitPin);
+      }
       return;
     }
 
@@ -1258,6 +1431,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       _selectedFrameId = frame.id;
       _selectedElement = el;
       _pendingPin = anchor;
+      _openPinId = null;
     });
 
     if (kMobile) {
@@ -1268,7 +1442,8 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
   }
 
-  Future<bool> _submitPendingPin(PendingPinAnchor anchor, String text) async {
+  Future<bool> _submitPendingPin(PendingPinAnchor anchor, String text,
+      {bool? asks}) async {
     final client = _client;
     if (client == null) {
       _showToast('Connect to a daemon to place pins.');
@@ -1283,17 +1458,19 @@ class _CanvasScreenState extends State<CanvasScreen>
         text: text,
       );
       if (!mounted) return false;
-      _paintVersion++;
+      if (asks != null) _pinMemory.setAsks(created, asks);
       setState(() {
-        _pins = [..._pins, created];
-        _selectedPinId = created.id;
+        _selectedPinId = kMobile ? created.id : null;
         _pendingPin = null;
         _tool = CanvasTool.select;
       });
+      _putPin(created);
+      // A comment is done; a question stays open to say it is waiting.
+      if (asks == true) _openThreadCard(created, focus: false);
       return true;
     } catch (e) {
       if (!mounted) return false;
-      _showToast('Could not save pin: ${thrownText(e)}');
+      if (kMobile) _showToast('Could not save pin: ${thrownText(e)}');
       return false;
     }
   }
@@ -1305,47 +1482,148 @@ class _CanvasScreenState extends State<CanvasScreen>
       return;
     }
     try {
-      // The canvas API currently exposes one reply body rather than a separate
-      // comment collection. Preserve earlier replies and attribute the new
-      // instruction inline instead of inventing a backend shape.
+      // A thread takes the new message alone. The phone page and services
+      // without threads show one reply body, so earlier words go with it.
       final existing = pin.reply?.trim() ?? '';
-      final next = existing.isEmpty ? 'You: $text' : '$existing\n\nYou: $text';
+      final next = !kMobile && pin.comments.isNotEmpty
+          ? text
+          : existing.isEmpty
+              ? 'You: $text'
+              : '$existing\n\nYou: $text';
       final updated = await client.patchPin(pin.id, reply: next);
       if (!mounted) return;
-      setState(() {
-        _pins = [
-          for (final p in _pins)
-            if (p.id == updated.id) updated else p,
-        ];
-      });
+      _putPin(updated);
     } catch (e) {
       if (!mounted) return;
-      _showToast('Could not post pin reply: ${thrownText(e)}');
+      if (kMobile) _showToast('Could not post pin reply: ${thrownText(e)}');
       rethrow;
     }
   }
 
-  Future<void> _togglePinResolve(CanvasPin pin) async {
+  Future<bool> _togglePinResolve(CanvasPin pin) async {
     final client = _client;
-    if (client == null) return;
+    if (client == null) return false;
     final nextStatus = pin.isResolved ? 'open' : 'resolved';
     try {
       final updated = await client.patchPin(pin.id, status: nextStatus);
-      if (!mounted) return;
-      _paintVersion++;
-      setState(() {
-        _pins = [
-          for (final p in _pins)
-            if (p.id == updated.id) updated else p,
-        ];
-      });
+      if (!mounted) return false;
+      _putPin(updated);
+      return true;
     } catch (e) {
-      if (!mounted) return;
-      _showToast('Could not update pin: ${thrownText(e)}');
+      if (mounted && kMobile) {
+        _showToast('Could not update pin: ${thrownText(e)}');
+      }
+      return false;
     }
   }
 
+  Future<bool> _editPin(CanvasPin pin, String text) async {
+    try {
+      final updated = await _client!.patchPin(pin.id, text: text);
+      if (!mounted) return false;
+      _pinMemory.setAsks(updated, _pinMemory.thread(pin).asks);
+      _putPin(updated);
+      _keys.requestFocus();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _replyOnCard(CanvasPin pin, String text) async {
+    try {
+      if (_client == null) return false;
+      await _sendPinReply(pin, text);
+      _reanswering = false;
+      _drafts.remove(pin.id);
+      _keys.requestFocus();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _openThreadCard(CanvasPin pin,
+      {bool focus = true, bool makeRoom = true}) {
+    final frame = _index.frameById(pin.frameId);
+    setState(() {
+      _openPinId = pin.id;
+      _selectedPinId = pin.id;
+      if (frame != null) _selectedFrameId = frame.id;
+      _selectedElement = null;
+      _pendingPin = null;
+      _reanswering = false;
+      _takeFocus = focus;
+      _line = null;
+      // A covering panel would hide the card.
+      if (!_isDesktopPanelLayout(context) && _panelCover == 0) {
+        _panelMode = _SidePanelMode.none;
+      }
+    });
+    _pinMemory.markRead(_pinMemory.thread(pin));
+    if (makeRoom && frame != null) _makeRoom(frame);
+  }
+
+  void _closeThread() {
+    setState(() {
+      _openPinId = null;
+      _selectedPinId = null;
+      _reanswering = false;
+    });
+    _keys.requestFocus();
+  }
+
+  /// The next question for you, coming back round to the first.
+  void _nextQuestion() {
+    final waiting = _toAnswer;
+    if (waiting.isEmpty) return;
+    final after = _pins.indexWhere((p) => p.id == _selectedPinId);
+    final next = waiting.firstWhere((p) => _pins.indexOf(p) > after,
+        orElse: () => waiting.first);
+    _showThread(next);
+  }
+
+  /// Opens a pin's card and brings its frame into view when it is out of it.
+  void _showThread(CanvasPin pin) {
+    _openThreadCard(pin, makeRoom: false);
+    final frame = _index.frameById(pin.frameId);
+    if (frame == null || _viewportSize.isEmpty) return;
+    final at = _viewport.worldToScreen(pinWorldAnchor(pin, frame, _layouts));
+    final seen = Rect.fromLTWH(
+        0, 0, _viewportSize.width - _panelCover, _viewportSize.height);
+    if (canvasPinsByName(_viewport.scale) || !seen.contains(at)) {
+      final room = _pinMemory.thread(pin).needsYou && _viewportSize.height > 560
+          ? 300.0
+          : 0.0;
+      _animateTo(_viewport.computeFitTransform(frame.bounds, _viewportSize,
+          padding: _fitPadding() + EdgeInsets.only(bottom: room),
+          maxFitScale: 2.5));
+    } else {
+      _makeRoom(frame);
+    }
+  }
+
+  final _cardKey = GlobalKey();
+
+  /// Moves the canvas up when an answer's card would cover the frame it is
+  /// about and the frame would still be in view.
+  void _makeRoom(CanvasFrame frame) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _cardKey.currentContext?.size;
+      if (!mounted || card == null || _openThread?.needsYou != true) return;
+      final top = _viewport.worldToScreen(frame.bounds.topLeft).dy;
+      final bottom = _viewport.worldToScreen(frame.bounds.bottomLeft).dy;
+      final need = bottom + 28 + card.height + 12 - _viewportSize.height;
+      if (need <= 0 || top - need < 36) return;
+      _animateTo(_viewport.transform.clone()..storage[13] -= need);
+    });
+  }
+
   void _focusPin(CanvasPin pin) {
+    if (!kMobile) {
+      _showThread(pin);
+      return;
+    }
     final frame = _index.frameById(pin.frameId);
     setState(() {
       _selectedPinId = pin.id;
@@ -1388,21 +1666,14 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   void _openPinThread(CanvasPin pin) {
+    if (!kMobile) {
+      _openThreadCard(pin);
+      return;
+    }
     setState(() {
       _selectedPinId = pin.id;
       _pendingPin = null;
     });
-    if (!kMobile) {
-      setState(() {
-        _panelMode = _SidePanelMode.pins;
-        if (_pinFilter != CanvasPinFilter.all) {
-          _pinFilter = pin.isResolved == (_pinFilter == CanvasPinFilter.resolved)
-              ? _pinFilter
-              : CanvasPinFilter.all;
-        }
-      });
-      return;
-    }
     showModalBottomSheet<void>(
       sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
@@ -1450,6 +1721,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   void _openPinsPanel() {
     if (!kMobile) {
       setState(() {
+        _openPinId = null;
         _panelMode = _panelMode == _SidePanelMode.pins
             ? _SidePanelMode.none
             : _SidePanelMode.pins;
@@ -2100,6 +2372,12 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Widget _emptyCanvasState() {
+    if (!kMobile) {
+      return const Positioned.fill(
+        child: CanvasEmpty(
+            'No frames yet', 'Pages appear here as an agent adds them.'),
+      );
+    }
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
@@ -2118,9 +2396,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                 style: sans(16, weight: W.label, color: AppColors.fg1)),
             SizedBox(height: S.s8),
             Text(
-              kMobile
-                  ? 'Frames created by agents will appear here. The map stays available even when the canvas is empty.'
-                  : 'Frames created by agents will appear here.',
+              'Frames created by agents will appear here. The map stays available even when the canvas is empty.',
               textAlign: TextAlign.center,
               style: sans(12, color: AppColors.fg3),
             ),
@@ -2216,6 +2492,10 @@ class _CanvasScreenState extends State<CanvasScreen>
                             selectedElement: _selectedElement,
                             pins: _pins,
                             selectedPinId: _selectedPinId,
+                            looks: isPhone ? const {} : _pinLooks,
+                            showResolved: isPhone || _showResolved,
+                            failedFrameIds:
+                                isPhone ? const {} : _failedFrameIds,
                             layouts: _layouts,
                             onVisibleFrames: _onVisibleFrames,
                             onTapPin: _openPinThread,
@@ -2311,6 +2591,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                   frameCount: _index.length,
                   zoom: _viewport.scale,
                   openPins: openPins,
+                  toAnswer: _toAnswer.length,
                   tool: _tool,
                   onTool: _setTool,
                   notice: _headerNotice,
@@ -2363,6 +2644,9 @@ class _CanvasScreenState extends State<CanvasScreen>
       const SingleActivator(LogicalKeyboardKey.keyH): () =>
           _setTool(CanvasTool.hand),
       const SingleActivator(LogicalKeyboardKey.keyF): _fitToContent,
+      const SingleActivator(LogicalKeyboardKey.keyN): () {
+        if (!kMobile) _nextQuestion();
+      },
       const SingleActivator(LogicalKeyboardKey.slash): () {
         if (!kMobile) _openFrames();
       },
@@ -2392,7 +2676,10 @@ class _CanvasScreenState extends State<CanvasScreen>
           act();
           return KeyEventResult.handled;
         }
-        return KeyEventResult.ignored;
+        // Only from the canvas itself: a focused button keeps its own keys.
+        return _keys.hasPrimaryFocus && _movePin(event)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
       },
       child: Scaffold(
         backgroundColor: AppColors.bg,
@@ -2406,6 +2693,8 @@ class _CanvasScreenState extends State<CanvasScreen>
   void _escape() {
     if (_pendingPin != null) {
       _cancelNote();
+    } else if (_openPinId != null) {
+      _closeThread();
     } else if (!kMobile && _tool != CanvasTool.select) {
       _setTool(CanvasTool.select);
     } else if (_panelMode != _SidePanelMode.none) {
@@ -2435,14 +2724,179 @@ class _CanvasScreenState extends State<CanvasScreen>
     _loadOps();
   }
 
+  Map<String, CanvasPinLook> get _pinLooks => {
+        for (final p in _pins) p.id: _pinMemory.look(_pinMemory.thread(p)),
+      };
+
+  /// Frames with nothing to show after every attempt.
+  Set<String> get _failedFrameIds => {
+        for (final MapEntry(:key, :value) in _thumbFailures.entries)
+          if (value >= _maxThumbAttempts && _isBlank(key.frameId)) key.frameId,
+      };
+
+  bool _isBlank(String frameId) {
+    final frame = _index.frameById(frameId);
+    return frame != null &&
+        _thumbCache.bestAvailable(frameId,
+                rev: canvasEffectiveRev(frame, _previewRev),
+                theme: _thumbTheme,
+                preferredScale: 1,
+                allowOlder: _previewRev == null) ==
+            null;
+  }
+
+  void _retryFrame(String id) {
+    _failedThumbs.removeWhere((k, _) => k.frameId == id);
+    _thumbFailures.removeWhere((k, _) => k.frameId == id);
+    _lastQueuedKeys = null;
+    _paintVersion++;
+    setState(() {});
+  }
+
+  Widget _frameFailure(CanvasFrame frame) {
+    final at = _viewport.worldToScreen(frame.bounds.topLeft);
+    final w = frame.w * _viewport.scale, h = frame.h * _viewport.scale;
+    if (w < 190 || h < 90) return const SizedBox.shrink();
+    return Positioned(
+      left: at.dx,
+      top: at.dy,
+      width: w,
+      height: h,
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text("Couldn't load this frame",
+              textAlign: TextAlign.center,
+              style: sans(15,
+                  height: 22 / 15, weight: W.label, color: AppColors.fg1)),
+          const SizedBox(height: 10),
+          DeskButton('Retry', onTap: () => _retryFrame(frame.id)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _composerCard(PendingPinAnchor pending) {
+    final draft = _drafts.putIfAbsent('', CanvasDraft.new);
+    final at = _viewport.worldToScreen(_pendingWorld(pending));
+    final asks = draft.asks ?? readsAsQuestion(draft.text);
+    return Stack(children: [
+      Positioned(
+        left: at.dx - CanvasPinDot.size / 2,
+        top: at.dy - CanvasPinDot.size / 2,
+        child: IgnorePointer(
+          child: CanvasPinDot(_pins.length + 1,
+              look: asks ? CanvasPinLook.question : CanvasPinLook.comment,
+              current: true),
+        ),
+      ),
+      Positioned.fill(
+        child: CanvasPinCard(
+          at: at,
+          child: CanvasComposer(
+            draft: draft,
+            onKind: (now) {
+              if (now != asks) setState(() {});
+            },
+            onSubmit: (text, asks) async {
+              final saved =
+                  await _submitPendingPin(_pendingPin!, text, asks: asks);
+              if (saved && mounted) {
+                _drafts.remove('');
+                _keys.requestFocus();
+              }
+              return saved;
+            },
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _threadCard(CanvasThread thread) {
+    final pin = thread.pin;
+    final frame = _index.frameById(pin.frameId);
+    if (frame == null) return const SizedBox.shrink();
+    final waiting = _toAnswer;
+    final answering = thread.needsYou || _reanswering;
+    final draft = _drafts.putIfAbsent(pin.id, CanvasDraft.new);
+    final place = waiting.indexWhere((p) => p.id == pin.id);
+    return CanvasPinCard(
+      at: _viewport.worldToScreen(pinWorldAnchor(pin, frame, _layouts)),
+      width: answering || thread.answeredByYou ? 360 : 340,
+      clear: answering || thread.answeredByYou
+          ? Rect.fromPoints(_viewport.worldToScreen(frame.bounds.topLeft),
+              _viewport.worldToScreen(frame.bounds.bottomRight))
+          : null,
+      cardKey: _cardKey,
+      child: answering
+          ? CanvasAnswerCard(
+              key: ValueKey('answer-${pin.id}-${thread.messages.length}'),
+              thread: thread,
+              draft: draft,
+              place: place < 0 || waiting.length < 2
+                  ? null
+                  : '${place + 1} of ${waiting.length}',
+              takeFocus: _takeFocus,
+              onAnswer: (text) => _replyOnCard(pin, text),
+              onChoice: (choice) {
+                final id = choice.frameId;
+                if (id != null && _index.frameById(id) != null) {
+                  setState(() => _selectedFrameId = id);
+                }
+              },
+              onClose: _closeThread,
+            )
+          : CanvasThreadCard(
+              key: ValueKey('thread-${pin.id}'),
+              thread: thread,
+              draft: draft,
+              onReply: (text) => _replyOnCard(pin, text),
+              onEdit: (text) => _editPin(pin, text),
+              onToggleResolve: () => _togglePinResolve(pin),
+              onClose: _closeThread,
+              onChange: thread.answeredByYou && !pin.isResolved
+                  ? () => setState(() {
+                        final said = thread.last.text;
+                        _reanswering = true;
+                        _takeFocus = true;
+                        final at = pin.options
+                            .indexWhere((c) => said.endsWith('. ${c.label}'));
+                        draft
+                          ..choice = at < 0 ? null : at
+                          ..text = at < 0 ? said : '';
+                      })
+                  : null,
+              onNext: thread.answeredByYou && waiting.isNotEmpty
+                  ? _nextQuestion
+                  : null,
+            ),
+    );
+  }
+
   List<Widget> _deskOverlays(Size size) {
     final cover = _panelCover;
     final width = size.width - cover;
-    final map = _mapShown && _index.length > 0;
     final pending = _pendingPin;
+    final thread = pending == null ? _openThread : null;
+    // The narrowest panes have room for the map or a card, not both.
+    final map = _mapShown &&
+        _index.length > 0 &&
+        !(CanvasHeader.folds(size.width) && thread != null);
+    final failed = _failedFrameIds;
     // The next step sits beside the map, or above it when there is no room.
     final beside = width - CanvasMapDock.width - 28 >= 240;
     return [
+      if (failed.isNotEmpty)
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: _viewport,
+            builder: (_, __) => Stack(clipBehavior: Clip.hardEdge, children: [
+              for (final id in failed)
+                if (_index.frameById(id) case final CanvasFrame frame)
+                  _frameFailure(frame),
+            ]),
+          ),
+        ),
       if (map)
         Positioned(
           left: 16,
@@ -2487,20 +2941,13 @@ class _CanvasScreenState extends State<CanvasScreen>
               child: Center(child: CanvasLine('Click where the pin should go'))),
         ),
       ],
-      if (pending != null)
+      if (pending != null || thread != null)
         Positioned.fill(
+          right: cover,
           child: ListenableBuilder(
             listenable: _viewport,
-            builder: (_, __) => CanvasPinNote(
-              at: _viewport.worldToScreen(_pendingWorld(pending)),
-              number: _pins.length + 1,
-              onCancel: _cancelNote,
-              onSubmit: (text) async {
-                final saved = await _submitPendingPin(_pendingPin!, text);
-                if (saved && mounted) _keys.requestFocus();
-                return saved;
-              },
-            ),
+            builder: (_, __) =>
+                pending != null ? _composerCard(pending) : _threadCard(thread!),
           ),
         ),
       if (_previewRev != null)
@@ -2544,6 +2991,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       child: pins
           ? CanvasPinsList(
               pins: _pins,
+              memory: _pinMemory,
               frameTitles: {
                 for (final f in _index.frames)
                   f.id: f.title.isEmpty ? f.id : f.title,
@@ -2552,15 +3000,6 @@ class _CanvasScreenState extends State<CanvasScreen>
               filter: _pinFilter,
               onFilter: (f) => setState(() => _pinFilter = f),
               onSelect: _focusPin,
-              onToggleResolve: _togglePinResolve,
-              onReply: (pin, text) async {
-                try {
-                  await _sendPinReply(pin, text);
-                  return true;
-                } catch (_) {
-                  return false;
-                }
-              },
             )
           : CanvasStepsList(
               steps: _ops,

@@ -80,7 +80,7 @@ class CaptureCanvasClient implements CanvasClient {
       throw UnimplementedError();
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply}) async {
+      {String? status, String? reply, String? text}) async {
     final index = _pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = _pins[index].copyWith(status: status, reply: reply);
