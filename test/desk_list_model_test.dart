@@ -114,8 +114,7 @@ void main() {
     List<String> keys(DeskFilter f,
             [DeskSessionsOnly o = DeskSessionsOnly.every]) =>
         _keys(deskFiltered(items, filter: f, only: o));
-    expect(keys(DeskFilter.all),
-        ['session:mine', 'session:theirs', 'group:g', 'agent:duke']);
+    expect(keys(DeskFilter.all), ['session:mine', 'session:theirs']);
     expect(keys(DeskFilter.chats), ['group:g', 'agent:duke']);
     expect(keys(DeskFilter.sessions),
         ['session:mine', 'session:theirs', 'session:parked']);
@@ -126,7 +125,7 @@ void main() {
     expect(items.firstWhere((i) => i.group != null).preview, 'DUKE: hello');
   });
 
-  test('a face keeps its own chat and sessions', () {
+  test('a face keeps its own sessions, and its chat under Chats', () {
     final items = deskItems(
       sessions: [_s('d', agent: 'duke'), _s('a', agent: 'acra'), _s('x')],
       agents: [_a('duke', said: 'hi'), _a('acra', said: 'hi')],
@@ -134,10 +133,25 @@ void main() {
         _g('g', ['duke', 'acra'])
       ],
     );
-    expect(_keys(deskFiltered(items, face: 'agent:duke')),
-        ['session:d', 'agent:duke']);
+    expect(_keys(deskFiltered(items, face: 'agent:duke')), ['session:d']);
     expect(_keys(deskFiltered(items, face: 'group:g')),
-        ['session:d', 'session:a', 'group:g']);
+        ['session:d', 'session:a']);
+    expect(
+        _keys(deskFiltered(items,
+            filter: DeskFilter.chats, face: 'agent:duke')),
+        ['agent:duke']);
+  });
+
+  test("an agent's desk and settled sessions are never listed", () {
+    expect([
+      for (final s in [
+        _s('w/open', agent: 'divine'),
+        _s('w/parked', agent: 'divine', settled: true),
+        _s('inbox-divine', agent: 'divine'),
+        _s('lead'),
+      ])
+        if (deskListed(s)) s.id
+    ], ['w/open']);
   });
 
   test('an ask shows once, on the session, group or chat it belongs to', () {

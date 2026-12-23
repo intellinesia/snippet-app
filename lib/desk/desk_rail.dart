@@ -18,6 +18,7 @@ class DeskRailFace {
     required this.faces,
     this.group = false,
     this.badge = DeskBadge.none,
+    this.unread = 0,
     this.selected = false,
     required this.onTap,
     this.onMiddle,
@@ -30,16 +31,29 @@ class DeskRailFace {
   final List<String> faces;
   final bool group;
   final DeskBadge badge;
+
+  /// Messages in its chat the user has not read.
+  final int unread;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback? onMiddle;
   final void Function(Offset point)? onMenu;
 
-  String get spoken => switch (badge) {
-        DeskBadge.none => name,
-        DeskBadge.working => '$name, working',
-        DeskBadge.needsYou => '$name, needs you',
-      };
+  String get spoken => [
+        name,
+        if (badge == DeskBadge.working) 'working',
+        if (badge == DeskBadge.needsYou) 'needs you',
+        if (unread > 0) '$unread unread',
+      ].join(', ');
+
+  String get state => [
+        switch (badge) {
+          DeskBadge.none => 'Not working',
+          DeskBadge.working => 'Working',
+          DeskBadge.needsYou => 'Needs you',
+        },
+        if (unread > 0) '$unread unread',
+      ].join(', ');
 }
 
 class DeskRailTool {
@@ -147,11 +161,7 @@ class _RailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return DeskTip(
       title: face.name,
-      state: switch (face.badge) {
-        DeskBadge.none => 'Not working',
-        DeskBadge.working => 'Working',
-        DeskBadge.needsYou => 'Needs you',
-      },
+      state: face.state,
       child: DeskPress(
         label: face.spoken,
         selected: face.selected,
@@ -190,16 +200,33 @@ class _RailItem extends StatelessWidget {
                     right: face.badge == DeskBadge.working ? -2 : -6,
                     bottom: face.badge == DeskBadge.working ? -1 : -3,
                     child: DeskFaceBadge(badge: face.badge, ground: fill)),
+                if (face.unread > 0 && !face.group)
+                  Positioned(
+                      right: -6,
+                      top: -3,
+                      child: DeskUnreadBadge(count: face.unread)),
               ]),
               const SizedBox(height: 2),
               Padding(
                 padding: MediaQuery.textScalerOf(context).scale(1) >= 2
                     ? const EdgeInsets.only(bottom: 1)
                     : const EdgeInsets.fromLTRB(2, 0, 2, 1),
-                child: DeskStripName(face.name,
-                    style: face.selected
-                        ? name.copyWith(fontWeight: FontWeight.w600)
-                        : name),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: DeskStripName(face.name,
+                          style: face.selected
+                              ? name.copyWith(fontWeight: FontWeight.w600)
+                              : name),
+                    ),
+                    // Beside the name, so it never covers a member's face.
+                    if (face.unread > 0 && face.group) ...[
+                      const SizedBox(width: 2),
+                      DeskUnreadBadge(count: face.unread),
+                    ],
+                  ],
+                ),
               ),
             ]),
           );

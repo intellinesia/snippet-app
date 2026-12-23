@@ -37,6 +37,7 @@ import '../envelope.dart' show stripHarnessEnvelopes;
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
 import '../composer/thread_composer_kit.dart';
+import '../desk/desk_list_model.dart' show deskListed, deskSessionAgents;
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_post.dart';
@@ -761,14 +762,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         final all = await widget.client.sessions();
         return [
           for (final s in all)
-            if (s.displayAgentId == widget.agentId) s
+            if (deskSessionAgents(s).contains(widget.agentId)) s
         ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
       },
       revalidateOn: (e) =>
           Swr.sessionStatus(e) || e['kind'] == 'session_decision',
       onChange: _syncSessions,
     );
-    _agentSessions = _sessionsFeed.data ?? const [];
+    _takeSessions(_sessionsFeed.data ?? const []);
     _thread = Swr<DirectThreadPage>(
       client: widget.client,
       key: 'agent-thread:${widget.agentId}',
@@ -2382,7 +2383,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   void _syncSessions() {
     final next = _sessionsFeed.data;
     if (!mounted || next == null) return;
-    setState(() => _agentSessions = next);
+    setState(() => _takeSessions(next));
+  }
+
+  /// Rows the list shows for this agent, some of them led by another.
+  int _listed = 0;
+
+  void _takeSessions(List<SessionInfo> all) {
+    _listed = all.where(deskListed).length;
+    _agentSessions = [
+      for (final s in all)
+        if (s.displayAgentId == widget.agentId) s
+    ];
   }
 
   Future<void> _loadProviders() async {
@@ -2445,16 +2457,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         : onYou
             ? ReaderNeedsYou(label: 'Waiting on you', since: sinceOf(p!.since))
             : null;
-    String sessions(int n) => n > 0 ? ', $n ${n == 1 ? 'session' : 'sessions'}' : '';
+    final sessions = _listed > 0
+        ? ', $_listed ${_listed == 1 ? 'session' : 'sessions'}'
+        : '';
     final state = needs != null
         ? ''
         : waiting != null
             ? 'Waiting on $waiting'
             : live.isNotEmpty
-                ? 'Working${sessions(live.length)}'
+                ? 'Working$sessions'
                 : a != null && !a.available
                     ? 'Paused'
-                    : 'Available${sessions(_agentSessions.length)}';
+                    : 'Available$sessions';
     final profileKey = (a?.deskProfile ?? a?.profile ?? '').trim();
     final prof = _profiles[profileKey];
     final modelLabel = prof != null && prof.model.trim().isNotEmpty
