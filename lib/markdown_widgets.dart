@@ -536,7 +536,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
   }
 
   Widget _buildLine(_MdDiffLine l, double gutterW, {required bool wrapped}) {
-    // A bubble is already surface2, so its washes go one step up.
+    // A bubble has its own fill, so its washes go one step up.
     final wash = kMobile || InBubble.of(context)
         ? AppColors.surface3
         : AppColors.surface2;

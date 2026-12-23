@@ -19,8 +19,11 @@ final _onLight = {
   const Color(0xffe6c07b): const Color(0xff825901),
 };
 
-/// One Dark's red is just under 4.5:1 on our raised dark surfaces.
-final _onDark = {const Color(0xffe06c75): const Color(0xffe37c84)};
+/// One Dark's red and purple are just under 4.5:1 on our raised dark surfaces.
+final _onDark = {
+  const Color(0xffe06c75): const Color(0xffe37c84),
+  const Color(0xffc678dd): const Color(0xffc77add),
+};
 
 /// Syntax colours for the active theme; its own `syntax` entries win.
 Map<String, TextStyle> resolveHighlightTheme() {
