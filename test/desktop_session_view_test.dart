@@ -264,7 +264,7 @@ void main() {
     await tester.tap(summary);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    // Opens the same step timeline as the live Peek.
+    // Opens the same step timeline as the live row.
     expect(find.byType(LedgerGantt), findsOneWidget);
     expect(find.text('1 edit'), findsOneWidget);
 
@@ -298,11 +298,10 @@ void main() {
     expect(find.textContaining('Running tests'), findsOneWidget);
     expect(find.textContaining('flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
-    // Peek has no key; Stop only appears when the session can stop.
-    expect(find.text('Peek'), findsOneWidget);
+    // The composer has the only Stop.
+    expect(find.text('Peek'), findsNothing);
     expect(find.text('Space'), findsNothing);
     expect(find.text('Stop'), findsNothing);
-    expect(find.byType(RunSpinner), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -409,10 +408,10 @@ void main() {
         expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
 
-        await tester.tap(find.text('Peek'));
+        await tester.tap(find.textContaining('flutter analyze'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Steps so far'), findsOneWidget);
+        expect(find.byType(LedgerGantt), findsOneWidget);
         expect(find.text('1 command'), findsOneWidget);
       } else {
         // Phone: the finished run is one pill, the live run is a quiet
