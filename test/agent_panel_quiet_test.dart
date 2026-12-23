@@ -18,6 +18,14 @@ class _Client extends FakeWakeClient {
       const [];
 }
 
+class _LeadClient extends _Client {
+  String profile = 'running';
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [
+        SessionInfo.fromJson({'id': 's1', 'title': 'Lead', 'profile': profile})
+      ];
+}
+
 const _prose = 'Hi boss, the consolidated desktop pass is provisional.';
 const _detail = 'Reviewing the settings dialog spec';
 
@@ -87,6 +95,38 @@ void main() {
     await _pump(t, state: 'waiting');
     expect(find.text('Waiting'), findsOneWidget);
     expect(find.text(_detail), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets("Lead's model row follows its session, not the saved profile",
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final client = _LeadClient();
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: AgentPanelBody(
+            client: client,
+            agentId: 'lead',
+            name: 'Lead',
+            sub: 'Coordinator',
+            sessionId: 's1',
+            onModel: () {},
+            agent: CoordinationAgent.fromJson(
+                {'id': 'lead', 'display_name': 'Lead', 'profile': 'saved'}),
+            settings: const [],
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('running'), findsOneWidget);
+    expect(find.text('saved'), findsNothing);
+
+    client.profile = 'picked';
+    modelsRevision.value++;
+    await t.pumpAndSettle();
+    expect(find.text('picked'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

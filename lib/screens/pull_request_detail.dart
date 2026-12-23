@@ -2494,6 +2494,14 @@ class _PrFileDiffState extends State<PrFileDiff>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The spans carry the theme's colours.
+    Theme.of(context);
+    _spans.clear();
+  }
+
+  @override
   void didUpdateWidget(PrFileDiff old) {
     super.didUpdateWidget(old);
     if (widget.viewed && !old.viewed) {
