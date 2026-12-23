@@ -12,6 +12,7 @@ import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
+import '../desk_note.dart';
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
@@ -109,10 +110,9 @@ class _PrsListState extends State<PrsList> {
   Widget _body(BuildContext context, PrsModel m) {
     if (m.repos.isEmpty) {
       if (m.loading) return Center(child: DelayedSpinner(size: 18));
-      return _Note(
-        title:
-            m.failed ? "Couldn't load pull requests" : 'No pull requests',
-        body: m.failed
+      return DeskNote.list(
+        m.failed ? "Couldn't load pull requests" : 'No pull requests',
+        m.failed
             ? prCheckAgain
             : 'Open a session in a GitHub repo to see them here.',
         action: m.failed ? DeskRetry(onTap: m.load) : null,
@@ -123,8 +123,8 @@ class _PrsListState extends State<PrsList> {
         if (r.error != null || r.prs == null || m.visible(r).isNotEmpty) r
     ];
     if (shown.isEmpty) {
-      return _Note(
-        title: m.query.trim().isNotEmpty
+      return DeskNote.list(
+        m.query.trim().isNotEmpty
             ? 'Nothing matches'
             : switch (m.filter) {
                 'review' => 'Nothing to review',
@@ -132,7 +132,7 @@ class _PrsListState extends State<PrsList> {
                 'closed' => 'No closed pull requests',
                 _ => 'No open pull requests',
               },
-        body: m.query.trim().isNotEmpty
+        m.query.trim().isNotEmpty
             ? 'Try a title, number, author or branch.'
             : switch (m.filter) {
                 'review' => 'Requests for your review appear here.',
@@ -249,28 +249,5 @@ class _More extends StatelessWidget {
           child: Text(busy ? 'Loading' : 'Show more',
               style: sans(13.5, weight: W.label, color: Desk.secondText)),
         ),
-      );
-}
-
-class _Note extends StatelessWidget {
-  const _Note({required this.title, required this.body, this.action});
-  final String title;
-  final String body;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(26, 212, 20, 24),
-        child: Column(children: [
-          Text(title,
-              textAlign: TextAlign.center,
-              style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                  .copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 3),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-          if (action != null) ...[const SizedBox(height: 16), action!],
-        ]),
       );
 }

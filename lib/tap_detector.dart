@@ -96,7 +96,8 @@ class _KeyFocus extends StatefulWidget {
   State<_KeyFocus> createState() => _KeyFocusState();
 }
 
-class _KeyFocusState extends State<_KeyFocus> with KeyFocusMark {
+class _KeyFocusState extends State<_KeyFocus>
+    with KeyFocusMark, KeyFocusRing {
   @override
   Widget build(BuildContext context) {
     return Focus(
@@ -113,7 +114,7 @@ class _KeyFocusState extends State<_KeyFocus> with KeyFocusMark {
       child:
           Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
         widget.child,
-        if (keyFocus)
+        if (keyRing)
           Positioned(
             left: -4,
             top: -4,

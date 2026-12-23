@@ -10,6 +10,7 @@ import '../../composer/voice_note.dart';
 import '../../drafts.dart';
 import '../../mobile_kit.dart' show kAndroidLook;
 import '../../mochi.dart';
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../widgets.dart';
 
@@ -131,7 +132,7 @@ class _HomeComposerState extends State<HomeComposer> {
       unawaited(_voice.discard());
       widget.onSent?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }

@@ -9,6 +9,7 @@ import '../widgets.dart';
 import '../pull_refresh.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
+import '../plain_error.dart';
 
 /// Asks, then stops a background job. Says so when the stop fails.
 Future<bool> confirmStopJob(BuildContext context, DaemonClient client,
@@ -102,7 +103,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     setState(() {
       _procs = p ?? _procs;
       _loading = _list.loading;
-      _error = p == null && _list.error != null ? '${_list.error}' : null;
+      _error = p == null && _list.error != null ? thrownText(_list.error!) : null;
       if (p != null &&
           _openLogId != null &&
           !p.any((e) => '${e['id']}' == _openLogId)) {
@@ -147,7 +148,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     } catch (e) {
       if (mounted && _openLogId == id) {
         setState(() {
-          _log = '$e';
+          _log = shownError(thrownText(e));
           _logLoading = false;
         });
       }
@@ -165,7 +166,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
               style:
                   sans(13, color: danger ? AppColors.danger : AppColors.fg3)));
       if (_loading) return const Center(child: DelayedSpinner(size: 16));
-      if (_error != null) return note(_error!, danger: true);
+      if (_error != null) return note(shownError(_error!), danger: true);
       if (procs.isEmpty) return note('No background processes');
       return _card(procs);
     }

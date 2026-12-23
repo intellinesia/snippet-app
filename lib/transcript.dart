@@ -18,6 +18,7 @@ import 'crew_widgets.dart' show AgentProviderMark;
 import 'mobile_kit/morph.dart' show MkMorph;
 import 'mochi.dart';
 import 'models.dart';
+import 'plain_error.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'tool_activity.dart';
@@ -1119,7 +1120,7 @@ class _LaneControlButtonState extends State<LaneControlButton> {
       try {
         await widget.client.cancelLane(widget.sessionId, lane.id);
       } catch (e) {
-        if (mounted) toast(context, '$e', danger: true);
+        if (mounted) toast(context, thrownText(e), danger: true);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -1130,7 +1131,7 @@ class _LaneControlButtonState extends State<LaneControlButton> {
       try {
         await widget.client.retryLane(widget.sessionId, lane.id);
       } catch (e) {
-        if (mounted) toast(context, '$e', danger: true);
+        if (mounted) toast(context, thrownText(e), danger: true);
       } finally {
         if (mounted) setState(() => _busy = false);
       }

@@ -11,8 +11,11 @@ import 'package:record/record.dart';
 import '../ambient/hold.dart';
 import '../api.dart';
 import '../diagnostics.dart';
+import '../drafts.dart';
 import '../media_views.dart';
+import '../plain_error.dart';
 import '../platform.dart';
+import '../toast.dart';
 import 'composer_card.dart';
 
 typedef VoiceNoteToast = void Function(String message, {bool danger});
@@ -57,6 +60,10 @@ class VoiceNoteController extends ChangeNotifier {
   /// The take's upload, started as soon as recording stops so Send is instant.
   Future<String>? _takeUpload;
   String? _takeName;
+  VoidCallback? _aside;
+
+  /// The recorder finishing a cancelled take; a new one waits for it.
+  Future<void>? _settling;
 
   bool get isRecording => _isRecording;
   bool get hasTake => _recordingPath != null || _recordingBytes != null;
@@ -74,6 +81,20 @@ class VoiceNoteController extends ChangeNotifier {
 
   /// The upload begun when the take stopped, so a leaving screen can keep it.
   Future<String>? get takeUpload => isReviewing ? _takeUpload : null;
+
+  /// Leaving with a take under review: its upload joins [draftKey]'s draft.
+  void keepInDraft(String draftKey) {
+    _aside?.call();
+    final upload = takeUpload;
+    final name = _takeName;
+    if (upload == null || name == null) return;
+    unawaited(upload.then((remote) {
+      Drafts.instance.addAttachment(
+          draftKey,
+          DraftAttachment(
+              name: name, isAudio: true, voiceNote: true, remotePath: remote));
+    }).catchError((_) {}));
+  }
 
   /// Upload [bytes] as [name], reusing the upload begun at stop for this take.
   Future<String> uploadTake(Uint8List bytes, String name,
@@ -93,6 +114,7 @@ class VoiceNoteController extends ChangeNotifier {
     Uint8List bytes, {
     String? path,
     Duration elapsed = const Duration(seconds: 2),
+    bool upload = false,
   }) {
     _isRecording = false;
     _recordingPath = path;
@@ -101,6 +123,7 @@ class VoiceNoteController extends ChangeNotifier {
     _waveform
       ..clear()
       ..add(0.4);
+    if (upload) _startTakeUpload(bytes);
     notifyListeners();
   }
 
@@ -152,6 +175,10 @@ class VoiceNoteController extends ChangeNotifier {
 
   Future<void> _start() async {
     if (hasTake) await discard();
+    if (_settling case final settling?) {
+      await settling;
+      _settling = null;
+    }
     if (_disposed) return;
     _isRecording = true;
     _recordingElapsed = Duration.zero;
@@ -257,7 +284,7 @@ class VoiceNoteController extends ChangeNotifier {
     } catch (e) {
       _isRecording = false;
       _notify();
-      _toast('Could not start recording: $e', danger: true);
+      _toast('Could not start recording: ${thrownText(e)}', danger: true);
     }
   }
 
@@ -307,7 +334,7 @@ class VoiceNoteController extends ChangeNotifier {
       _startTakeUpload(bytes);
     } catch (e) {
       await discard();
-      _toast('Could not finish recording: $e', danger: true);
+      _toast('Could not finish recording: ${thrownText(e)}', danger: true);
     }
   }
 
@@ -335,6 +362,82 @@ class VoiceNoteController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     return null;
+  }
+
+  /// Outlasts the Undo message, whose clock stops while it is pressed.
+  @visibleForTesting
+  static Duration undoWindow = const Duration(seconds: 10);
+
+  /// Discards the take but keeps it briefly, for the returned call to bring
+  /// back. Null when nothing had been recorded.
+  Future<void> Function()? setAside() {
+    final wasRecording = _isRecording;
+    final elapsed = _recordingElapsed;
+    final levels = [..._waveform.samples];
+    final kept = (_recordingPath, _recordingBytes);
+    final staged = (_takeName, _takeUpload);
+    _aside?.call();
+    if (kept.$1 == null && kept.$2 == null) {
+      unawaited(discard());
+      return null;
+    }
+    // discard() must not delete the file while it can still come back.
+    _recordingPath = null;
+    _isRecording = false;
+    final cleared = discard();
+    final take = () async {
+      await cleared;
+      try {
+        final path = wasRecording ? await _recorder.stop() ?? kept.$1 : kept.$1;
+        return (path, kept.$2 ?? await _waitForRecordingFile(path!));
+      } catch (_) {
+        return kept;
+      }
+    }();
+    if (wasRecording) _settling = take;
+
+    var open = true;
+    late final Timer timer;
+    void drop() {
+      if (!open) return;
+      open = false;
+      timer.cancel();
+      unawaited(take.then((t) => _deleteTake(t.$1)));
+    }
+
+    timer = Timer(undoWindow, drop);
+    _aside = drop;
+    return () async {
+      if (!open) return;
+      open = false;
+      timer.cancel();
+      final (path, bytes) = await take;
+      if (isActive || _starting || bytes == null || bytes.isEmpty) {
+        await _deleteTake(path);
+        _toast("Couldn't bring the recording back.", danger: true);
+        return;
+      }
+      if (_disposed) return _deleteTake(path);
+      _recordingPath = path;
+      _recordingBytes = bytes;
+      _recordingElapsed = elapsed;
+      levels.forEach(_waveform.add);
+      // The unsent draft is kept through this upload, as after Stop.
+      if (staged case (final name?, final upload?)) {
+        _takeName = name;
+        _takeUpload = upload;
+      } else {
+        _startTakeUpload(bytes);
+      }
+      _notify();
+    };
+  }
+
+  static Future<void> _deleteTake(String? path) async {
+    if (path == null) return;
+    try {
+      await File(path).delete();
+    } catch (_) {}
   }
 
   Future<void> discard() async {
@@ -411,7 +514,7 @@ class VoiceNoteController extends ChangeNotifier {
       _recordingPath = path;
       _recordingBytes = bytes;
       _notify();
-      _toast('Could not attach recording: $e', danger: true);
+      _toast('Could not attach recording: ${thrownText(e)}', danger: true);
       return false;
     } finally {
       _confirming = false;
@@ -439,7 +542,7 @@ class VoiceNoteController extends ChangeNotifier {
                 : _playbackPosition);
       }
     } catch (e) {
-      _toast('Could not play preview: $e', danger: true);
+      _toast('Could not play preview: ${thrownText(e)}', danger: true);
     }
   }
 
@@ -473,6 +576,7 @@ class VoiceNoteController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _aside?.call();
     _amplitudeSub?.cancel();
     _recordingTimer?.cancel();
     _playerStateSub?.cancel();
@@ -543,7 +647,13 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
             : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
         final wave = LiveRecordingWave(
             buffer: controller.waveform, live: recording, progress: progress);
-        void discard() => unawaited(controller.discard());
+        void discard() {
+          final undo = controller.setAside();
+          if (undo == null) return;
+          toast(context, 'Recording discarded',
+              actionLabel: 'Undo', onAction: undo);
+        }
+
         void play() => unawaited(controller.togglePlayback());
         void stop() => unawaited(controller.stop());
         final more = reviewing ? onMore : null;

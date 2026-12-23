@@ -53,7 +53,8 @@ class DeskPress extends StatefulWidget {
   State<DeskPress> createState() => _DeskPressState();
 }
 
-class _DeskPressState extends State<DeskPress> with KeyFocusMark {
+class _DeskPressState extends State<DeskPress>
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
 
   void _menuFromKeys() {
@@ -102,7 +103,7 @@ class _DeskPressState extends State<DeskPress> with KeyFocusMark {
         child: ExcludeSemantics(
           excluding: widget.label != null,
           child: widget.builder(
-              context, DeskPressState(hover: _hover, focus: keyFocus)),
+              context, DeskPressState(hover: _hover, focus: keyRing)),
         ),
       ),
     );

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
 import '../mochi.dart';
 import '../morph_sheet.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import 'spec_bar.dart';
 import '../theme.dart';
@@ -126,7 +128,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -151,7 +153,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -209,7 +211,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!,
+            ErrorText(_error!,
                 style: TS.meta(kMobile ? AppColors.danger : AppColors.fg2)),
           ],
           const SizedBox(height: 12),
@@ -231,7 +233,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
     if (_agents.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(_error ?? 'No other agents to hand off to.',
+        child: ErrorText(_error ?? 'No other agents to hand off to.',
             style: sans(13, color: AppColors.fg3)),
       );
     }
@@ -271,7 +273,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (_error != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(_error!, style: TS.meta(AppColors.danger)),
+          child: ErrorText(_error!, style: TS.meta(AppColors.danger)),
         ),
       const SizedBox(height: 16),
       Padding(

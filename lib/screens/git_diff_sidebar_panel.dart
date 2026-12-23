@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../plain_error.dart';
 import '../swr.dart';
 import '../models.dart';
 import '../platform.dart';
@@ -125,7 +127,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         _status = data;
       }
       _loading = git.loading;
-      _error = data == null && git.error != null ? '${git.error}' : null;
+      _error = data == null && git.error != null ? thrownText(git.error!) : null;
     });
   }
 
@@ -143,7 +145,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
     try {
       data = await widget.client.gitBranches(_repo);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -179,7 +181,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         toast(context, create ? 'Created $name' : 'Switched to $name');
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, thrownText(e));
     } finally {
       if (mounted) {
         setState(() => _branchBusy = false);
@@ -297,7 +299,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       _commitCtl.clear();
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _committing = false);
     }
@@ -313,7 +315,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (mounted) toast(context, 'Pushed');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _pushing = false);
     }
@@ -333,7 +335,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (stashed['ok'] != true) throw _gitFail(stashed, 'Stash');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -351,7 +353,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (discarded['ok'] != true) throw _gitFail(discarded, 'Discard');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -365,7 +367,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       final url = await widget.client.createPr(sid);
       if (mounted) toast(context, url.isEmpty ? 'Pull request opened' : 'Opened $url');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -834,7 +836,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       }
       await refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _initing = false);
     }
@@ -868,7 +870,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             ),
             SizedBox(width: S.s8),
             Expanded(
-              child: Text(_error!,
+              child: ErrorText(_error!,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, height: 1.4, color: AppColors.fg2)),

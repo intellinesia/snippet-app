@@ -10,6 +10,7 @@ import '../mochi.dart';
 import '../notification_conversation.dart';
 import '../open_threads/open_thread.dart';
 import '../open_threads/open_thread_sheets.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../swr.dart' show DeviceEventHub;
@@ -306,7 +307,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => b.loadingMore = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -358,7 +359,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             context,
             isTransientFailure(e)
                 ? 'No answer yet. Try again to retry safely.'
-                : '$e',
+                : thrownText(e),
             danger: true);
       }
     } finally {
@@ -886,7 +887,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         child: EmptyState(
           icon: 'alert-circle',
           title: "Couldn't load open threads",
-          body: '$_error',
+          body: thrownText(_error!),
           action: Btn('Retry', onTap: _load),
         ),
       );

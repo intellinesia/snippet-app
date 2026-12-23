@@ -1,3 +1,4 @@
+import '../plain_error.dart';
 import '../solar_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
@@ -1054,7 +1055,7 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _resumeMode = before);
-        toast(context, "Couldn't change cold resume: $e", danger: true);
+        toast(context, "Couldn't change cold resume: ${thrownText(e)}", danger: true);
       }
       return false;
     }
@@ -1082,7 +1083,7 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       _keepAwake = before;
       if (mounted) {
-        toast(context, "Couldn't change auto-settle: $e", danger: true);
+        toast(context, "Couldn't change auto-settle: ${thrownText(e)}", danger: true);
       }
     }
   }
@@ -1147,7 +1148,7 @@ class _SessionScreenState extends State<SessionScreen>
       await widget.client.unsettleSession(widget.sessionId);
       if (mounted) setState(() => _settled = false);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't wake: $e", danger: true);
+      if (mounted) toast(context, "Couldn't wake: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -1399,6 +1400,9 @@ class _SessionScreenState extends State<SessionScreen>
           Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId),
           _currentDraft(),
           now: true);
+      _voice.keepInDraft(
+          Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
+      unawaited(_voice.discard());
       _parked = !_live;
       _title = _isLead ? 'Lead' : widget.title;
       // PageView normally keys each session, but a parent may reuse this State
@@ -1673,6 +1677,7 @@ class _SessionScreenState extends State<SessionScreen>
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
+    _voice.keepInDraft(_draftKey);
     // Tool batches are not disposed: the desktop side pane can still be
     // showing one after this screen goes, and they hold no resources.
     _inputFocus.unfocus();

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 
 import '../models.dart' show CoordinationEvent;
+import '../plain_error.dart';
 
 /// A loose end the daemon tracks: something a user message left open with an
 /// agent. The daemon owns the state machine; the client only renders
@@ -174,7 +175,7 @@ class OpenThreadPage {
 }
 
 /// A 409: the item moved on since it was shown. [item] is the current record.
-class OpenThreadConflict implements Exception {
+class OpenThreadConflict implements Exception, PlainlySaid {
   const OpenThreadConflict(this.message, this.item);
   final String message;
   final OpenThread? item;
@@ -185,7 +186,7 @@ class OpenThreadConflict implements Exception {
 
 /// A 400 or other refusal from tracking; [owners] lists the candidates when
 /// the message was ambiguous.
-class OpenThreadError implements Exception {
+class OpenThreadError implements Exception, PlainlySaid {
   const OpenThreadError(this.status, this.message, {this.owners = const []});
   final int status;
   final String message;

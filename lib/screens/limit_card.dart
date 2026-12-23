@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../chat/ask_kit.dart';
 import '../chat/state_card.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -39,7 +40,7 @@ class _LimitCardState extends State<LimitCard> {
       await widget.client
           .resolveLimit(widget.session, action, profile: profile);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't do that: $e", danger: true);
+      if (mounted) toast(context, "Couldn't do that: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = null);
     }

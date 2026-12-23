@@ -8,6 +8,7 @@ import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
 import '../inline_flow.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../inline_key_row.dart';
 import '../settings_form.dart';
@@ -147,7 +148,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       if (mounted) setState(() => _phase = EnrolPhase.recording);
     } catch (e) {
       await _teardownRecorder();
-      if (mounted) setState(() => _enrolError = "Couldn't start recording: $e");
+      if (mounted) setState(() => _enrolError = "Couldn't start recording: ${thrownText(e)}");
     }
   }
 
@@ -188,12 +189,12 @@ class _VoiceScreenState extends State<VoiceScreen> {
       if (!mounted) return;
       setState(() => _ambient = next);
     } catch (e) {
-      final msg = '$e';
+      final msg = thrownText(e);
       if (mounted) {
         setState(
           () => _enrolError = msg.contains('Not enough')
               ? kEnrolTooQuiet
-              : "Couldn't save that sample: ${msg.replaceFirst('Exception: ', '')}",
+              : "Couldn't save that sample: ${kMobile ? msg.replaceFirst('Exception: ', '') : msg}",
         );
       }
     } finally {
@@ -220,7 +221,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       setState(() => _ambient = next);
       toast(context, id == null ? 'Cleared voice samples' : 'Removed sample');
     } catch (e) {
-      if (mounted) toast(context, "Couldn't remove sample: $e", danger: true);
+      if (mounted) toast(context, "Couldn't remove sample: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -260,7 +261,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       setState(() => _voice = next);
       if (done != null) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -287,7 +288,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       if (next != null) setState(() => _rec = next);
       if (done != null) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -544,7 +545,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       final t = await widget.client.setAmbientTuning(profile, minutes: minutes);
       if (mounted) setState(() => _tuning = t);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -655,7 +656,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       setState(() => _ambient = next);
       if (done != null) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1098,7 +1099,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load voice settings",
-              body: '$_error',
+              body: thrownText(_error!),
               action: Btn('Retry', small: true, onTap: _load),
             );
     } else {

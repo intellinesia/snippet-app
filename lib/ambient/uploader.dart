@@ -246,7 +246,7 @@ class AmbientUploader {
 
   Future<void> enqueue(AmbientSegment segment) {
     final next = _writes.then((_) => _write(segment)).catchError((Object e) {
-      lastError.value = 'Could not save a segment: ${redactToken('$e')}';
+      lastError.value = shownError('Could not save a segment: ${thrownText(e)}');
     });
     _writes = next;
     return next;
@@ -394,7 +394,7 @@ class AmbientUploader {
           : 'Upload failed (${response.code})';
       return false;
     } catch (e) {
-      lastError.value = 'Upload failed: ${redactToken('$e')}';
+      lastError.value = shownError('Upload failed: ${thrownText(e)}');
       return false;
     }
   }

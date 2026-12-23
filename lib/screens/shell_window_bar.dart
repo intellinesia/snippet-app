@@ -86,7 +86,7 @@ class TopWorkspaceTabChip extends StatefulWidget {
 }
 
 class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
-    with KeyFocusMark {
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
 
   String get _label {
@@ -163,7 +163,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
     final active = widget.isActive;
     final marker = _marker();
     final closable = widget.canClose && widget.onClose != null;
-    final showClose = closable && (active || _hover);
+    final showClose = closable && (active || _hover || keyFocus);
     final folder = widget.folder?.trim();
     final tip = folder != null && folder.isNotEmpty && !t.isLead
         ? '$_label\n$folder'
@@ -204,7 +204,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                   borderRadius: BorderRadius.circular(8),
                   // The active tab is a plate alone, with no outline; a ring
                   // shows only for keyboard focus.
-                  border: keyFocus
+                  border: keyRing
                       ? Border.all(color: AppColors.border2, width: 1)
                       : null,
                 ),
@@ -252,7 +252,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                   if (closable)
                     Opacity(
                       opacity: showClose ? 1 : 0,
-                      child: GestureDetector(
+                      child: TapDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
                         child: Container(

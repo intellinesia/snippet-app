@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'desktop_layout.dart' show SettingsChromeScope;
 import 'settings_form.dart' show SettingsFlatTap;
+import 'tap_detector.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -214,7 +215,7 @@ class _HoverRowState extends State<_HoverRow> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: ColoredBox(

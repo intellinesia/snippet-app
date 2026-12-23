@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../plain_error.dart';
 import '../toast_avoid.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -1015,7 +1016,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
         _textFor = null;
       });
     } catch (e) {
-      if (mounted && seq == _loadSeq && !quiet) setState(() => _error = '$e');
+      if (mounted && seq == _loadSeq && !quiet) setState(() => _error = thrownText(e));
     }
   }
 
@@ -1044,7 +1045,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
           path: path, name: '${a.id}-v${v.n}.zip');
       if (msg != null && mounted) toast(context, msg);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1454,7 +1455,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
         builder: (context, snap) {
           if (snap.hasError) {
             return widget.pane == null
-                ? _centered('${snap.error}')
+                ? _centered(shownError(thrownText(snap.error!)))
                 : _cannotShow("This document can't be shown",
                     retry: () => setState(() => _text = null));
           }
@@ -1617,7 +1618,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
           Expanded(
             child: _error != null
                 ? widget.pane == null
-                    ? _centered(_error!)
+                    ? _centered(shownError(_error!))
                     : PreviewNotice(
                         icon: 'alert-triangle',
                         title: _loaded
@@ -2005,7 +2006,7 @@ class _SessionDeliverablesState extends State<SessionDeliverables> {
       });
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
-      if (!quiet || _artifacts == null) setState(() => _error = '$e');
+      if (!quiet || _artifacts == null) setState(() => _error = thrownText(e));
     }
   }
 

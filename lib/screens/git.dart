@@ -7,6 +7,7 @@ import '../models.dart';
 import '../mobile_kit.dart';
 import '../motion_routes.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -102,7 +103,7 @@ class _GitScreenState extends State<GitScreen> {
       }
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _initing = false);
     }
@@ -132,7 +133,7 @@ class _GitScreenState extends State<GitScreen> {
     } catch (e) {
       if (mounted && gen == _loadGen) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
           _refreshing = false;
         });
@@ -172,7 +173,7 @@ class _GitScreenState extends State<GitScreen> {
         _toast(err == null || err.isEmpty ? 'git failed' : err);
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
     await _load();
     if (mounted) {
@@ -200,7 +201,7 @@ class _GitScreenState extends State<GitScreen> {
         _toast(okMsg);
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -271,7 +272,7 @@ class _GitScreenState extends State<GitScreen> {
     try {
       data = await widget.client.gitBranches(_repo);
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -1407,7 +1408,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
         });
       }

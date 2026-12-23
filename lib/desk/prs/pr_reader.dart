@@ -104,11 +104,6 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
     if (to != null) _model.select(to);
   }
 
-  Widget _hint(String text) => Center(
-      child: Text(text,
-          textAlign: TextAlign.center,
-          style: sans(13.5, height: 20 / 13.5, color: Desk.time)));
-
   Widget _reader({VoidCallback? onBack}) {
     final ref = _model.selected;
     final repo = ref == null ? null : _model.repoOf(ref);
@@ -121,11 +116,15 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
               ? const Center(child: DelayedSpinner(size: 18))
               : _model.order.isEmpty
                   ? DeskUnlisted(
-                      child: _hint(_model.failed ||
+                      child: _model.failed ||
                               _model.repos.any((r) => r.error != null)
-                          ? "Couldn't load pull requests. $prCheckAgain"
-                          : 'No pull requests'))
-                  : _hint('Pick a pull request to read it here.'),
+                          ? DeskNote(
+                              "Couldn't load pull requests", prCheckAgain,
+                              action: DeskRetry(
+                                  onTap: () => unawaited(_model.load())))
+                          : const DeskNote('No pull requests', null))
+                  : const DeskNote(
+                      'No pull request selected', 'Pick one from the list.'),
         ),
       ]);
     }
@@ -336,7 +335,7 @@ class _PrReaderState extends State<_PrReader> {
       if (!mounted) return;
       _pr == null
           ? setState(() => _failed = true)
-          : toast(context, '$e', danger: true);
+          : toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -356,7 +355,7 @@ class _PrReaderState extends State<_PrReader> {
       _preview = false;
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -455,7 +454,7 @@ class _PrReaderState extends State<_PrReader> {
       await widget.client.prState(widget.session, widget.number, action);
       await _reload();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

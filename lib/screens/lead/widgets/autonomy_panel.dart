@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../error_text.dart';
 import '../../../api.dart';
+import '../../../plain_error.dart';
 import '../../../platform.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
@@ -174,7 +176,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
       final loaded = await loadAutonomy(widget.client);
       if (mounted) setState(() => _autonomy = loaded);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -208,7 +210,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
       if (mounted) {
         setState(() {
           _autonomy = before;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -391,7 +393,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
       ],
       if (_error != null) ...[
         SizedBox(height: S.s16),
-        Text(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
+        ErrorText(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
       ],
     ];
     if (tabRoot) {

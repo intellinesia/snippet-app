@@ -24,6 +24,7 @@ import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
 import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
+import 'desk/desk_note.dart';
 import 'desk/reader/reader_markdown.dart';
 import 'desk_tokens.dart';
 import 'message_reactions.dart' show MessageSelectionArea;
@@ -1566,7 +1567,8 @@ class HoverSurface extends StatefulWidget {
 /// The target in a new tab instead of the active one.
 bool middleClickOpen = false;
 
-class _HoverSurfaceState extends State<HoverSurface> with KeyFocusMark {
+class _HoverSurfaceState extends State<HoverSurface>
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
 
   @override
@@ -1636,7 +1638,7 @@ class _HoverSurfaceState extends State<HoverSurface> with KeyFocusMark {
               ),
             ),
           ),
-          if (keyFocus)
+          if (keyRing)
             Positioned(
               left: -4,
               top: -4,
@@ -1777,22 +1779,20 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
         ? AppColors.surface2
         : Colors.transparent;
     final lit = widget.active || (_hover && enabled);
-    return FocusableActionDetector(
-      enabled: enabled,
-      mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) => widget.onTap?.call(),
-        ),
-      },
-      onShowHoverHighlight: (v) => setState(() => _hover = v),
+    // The TapDetector takes the focus, so the button is one Tab stop.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
       onFocusChange: focusChanged,
       child: Semantics(
         button: true,
         enabled: enabled,
         child: Pressable(
           enabled: enabled,
-          child: TapDetector(
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onTapDown: enabled ? (_) => setState(() => _down = true) : null,
@@ -1821,6 +1821,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),
@@ -2696,7 +2697,8 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
-/// The one empty, filtered or failed block: a grey mochi on a disc, a title,
+/// The one empty, filtered or failed block. Desktop shows a [DeskNote].
+/// Phones show a grey mochi on a disc, a title,
 /// an optional line and one action, placed a little above centre.
 ///
 /// The mood comes from [icon] and [title] unless given, and the character is
@@ -2721,32 +2723,34 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    if (!kMobile) {
+      final said = body;
+      return DeskNote(title,
+          said == null ? null : plainError(said)?.next ?? redactToken(said),
+          action: action);
+    }
     final m = mood ?? emptyMoodFor(icon, title);
     final cid = character ?? emptyCharacterFor(title);
-    final phone = kMobile;
     final big = m == EmptyMood.fresh;
-    final full = phone ? (big ? 168.0 : 148.0) : (big ? 120.0 : 96.0);
+    final full = big ? 168.0 : 148.0;
     Widget block(BoxConstraints c) {
       final bounded = c.maxHeight.isFinite;
       // Text and action need roughly this much at the reader's text size
       // (the action clamps at 1.35x); the disc takes what is left.
       final ts = MediaQuery.textScalerOf(context);
       final textH =
-          ts.scale(phone ? 150.0 : 110.0) +
+          ts.scale(150.0) +
           (action != null ? 60 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
       var disc = full;
       if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
-      // Phone: a half disc before none, so a keyboard-short box keeps it.
-      if (phone && bounded && c.maxHeight < disc + textH + 24) {
+      // A half disc before none, so a keyboard-short box keeps it.
+      if (bounded && c.maxHeight < disc + textH + 24) {
         disc = full * 0.5;
       }
       if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
       if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
       final inner = Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: phone ? 32 : 28,
-          horizontal: phone ? 32 : 24,
-        ),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -2761,33 +2765,28 @@ class EmptyState extends StatelessWidget {
                 ),
                 child: EmptyMochi(character: cid, size: disc * 0.68, mood: m),
               ),
-              SizedBox(height: phone ? 24 : 18),
+              const SizedBox(height: 24),
             ],
             Semantics(
               header: true,
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: phone
-                    ? sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1)
-                    : sans(15, weight: FontWeight.w500, color: AppColors.fg1),
+                style: sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1),
               ),
             ),
             if (body != null) ...[
-              SizedBox(height: phone ? 8 : 6),
+              const SizedBox(height: 8),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
+                constraints: const BoxConstraints(maxWidth: 290),
                 child: Text(
-                  (phone ? null : plainError(body!)?.next) ??
-                      redactToken(body!),
+                  redactToken(body!),
                   textAlign: TextAlign.center,
-                  style: phone
-                      ? sans(15, height: 1.4, color: AppColors.fg3)
-                      : sans(13, height: 17.6 / 13, color: AppColors.fg3),
+                  style: sans(15, height: 1.4, color: AppColors.fg3),
                 ),
               ),
             ],
-            if (action != null) ...[SizedBox(height: phone ? 24 : 16), action!],
+            if (action != null) ...[const SizedBox(height: 24), action!],
           ],
         ),
       );
@@ -2820,7 +2819,6 @@ class EmptyRow extends StatelessWidget {
   final double? size;
   @override
   Widget build(BuildContext context) {
-    final s = size ?? (kMobile ? 40.0 : 28.0);
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: kMobile ? 20 : 12,
@@ -2828,12 +2826,14 @@ class EmptyRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          EmptyMochi(
-            character: character ?? emptyCharacterFor(text),
-            size: s,
-            mood: mood ?? emptyMoodFor('', text),
-          ),
-          SizedBox(width: kMobile ? 14 : 10),
+          if (kMobile) ...[
+            EmptyMochi(
+              character: character ?? emptyCharacterFor(text),
+              size: size ?? 40,
+              mood: mood ?? emptyMoodFor('', text),
+            ),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Text(
               text,
@@ -2883,7 +2883,7 @@ class ImageFailed extends StatelessWidget {
             }
             final roomy = h >= 150 && w >= 150;
             final retry = onRetry != null && h >= (roomy ? 150 : 104);
-            final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
+            final mochi = roomy && phone ? 56.0 : 0.0;
             return Center(
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
