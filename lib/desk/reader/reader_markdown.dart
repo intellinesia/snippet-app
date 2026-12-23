@@ -61,7 +61,11 @@ MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base,
     blockquote: p.copyWith(color: Desk.time),
     blockquotePadding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
     blockquoteDecoration: BoxDecoration(
-        border: Border(left: BorderSide(color: AppColors.border2, width: 2))),
+        // The plain border colour vanishes on your bubble's fill.
+        border: Border(
+            left: BorderSide(
+                color: bubble ? Desk.linkUnderline : AppColors.border2,
+                width: 2))),
     tableHead: sans(13.5, weight: FontWeight.w500, color: Desk.time),
     tableBody: sans(14, height: 20 / 14, color: Desk.messageBody),
     tableBorder: TableBorder(
