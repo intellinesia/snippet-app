@@ -383,7 +383,7 @@ void main() {
         await tester.pump();
 
         final voice =
-            tester.widget<ChatComposer>(find.byType(ChatComposer)).voice!;
+            tester.widget<ChatComposer>(find.byType(ChatComposer)).voice;
         voice.debugSeedTake(Uint8List.fromList(const [1, 2, 3]), upload: true);
         final undo = voice.setAside()!;
         await tester.pump();
