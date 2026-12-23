@@ -13,12 +13,30 @@ import 'package:snippet/theme.dart';
 class _Fake extends DaemonClient {
   _Fake() : super('http://tasks-menu-test', 't');
   bool agentsUp = true;
+  final moved = <String, String>{};
+  final refuses = <String>{};
+
+  @override
+  Future<TaskItem> setTaskStatus(String id, TaskStatus status) async {
+    if (refuses.contains(id)) throw Exception('refused');
+    moved[id] = status.wire;
+    return TaskItem.fromJson({'id': id, 'title': id, 'status': status.wire});
+  }
 
   @override
   Future<List<TaskItem>> recentTasks(
           {required String status, required int limit}) async =>
       [
-        if (const {'todo', 'done', 'failed'}.contains(status))
+        for (final MapEntry(:key, :value) in moved.entries)
+          if (value == status)
+            TaskItem.fromJson({
+              'id': key,
+              'title': 'A $key task',
+              'status': value,
+              'updated_at': '2026-11-01T00:00:00Z',
+            }),
+        if (const {'todo', 'done', 'failed'}.contains(status) &&
+            !moved.containsKey(status))
           TaskItem.fromJson({
             'id': status,
             'title': 'A $status task',
@@ -157,6 +175,43 @@ void main() {
     await _settle(t);
     expect(find.text('Assign to'), findsOneWidget);
     expect(find.text('Reviewer'), findsOneWidget);
+    await _close(t);
+  });
+
+  Future<void> pickAndMove(WidgetTester t) async {
+    await t.tap(find.text('A todo task').first, warnIfMissed: false);
+    await _settle(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await _settle(t);
+    await t.tap(find.text('A failed task').first, warnIfMissed: false);
+    await _settle(t);
+    expect(find.text('2 selected'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await _settle(t);
+    await t.tap(find.text('Working').last);
+    await _settle(t);
+  }
+
+  testWidgets('moving several tasks can be undone', (t) async {
+    final client = _Fake();
+    await _open(t, client);
+    await pickAndMove(t);
+    expect(client.moved, {'todo': 'in_progress', 'failed': 'in_progress'});
+    expect(find.text('2 tasks moved to Working'), findsOneWidget);
+    // Moved again by someone else, so Undo leaves it.
+    client.moved['failed'] = 'done';
+    await t.tap(find.text('Undo'));
+    await _settle(t);
+    expect(client.moved, {'todo': 'todo', 'failed': 'done'});
+    await _close(t);
+  });
+
+  testWidgets('a task that would not move stays selected', (t) async {
+    final client = _Fake()..refuses.add('failed');
+    await _open(t, client);
+    await pickAndMove(t);
+    expect(find.text("1 of 2 moved. 1 couldn't be changed."), findsOneWidget);
+    expect(find.text('1 selected'), findsOneWidget);
     await _close(t);
   });
 
