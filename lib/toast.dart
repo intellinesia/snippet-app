@@ -361,7 +361,11 @@ class _ToastCardState extends State<_ToastCard>
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: d.danger ? 12 : 7),
                         child: Text(d.message,
-                            maxLines: hasAction ? 1 : 2,
+                            maxLines: d.danger
+                                ? 3
+                                : hasAction
+                                    ? 1
+                                    : 2,
                             overflow: TextOverflow.ellipsis,
                             style: style),
                       ),
@@ -375,7 +379,8 @@ class _ToastCardState extends State<_ToastCard>
                         },
                         child: Container(
                           key: const Key('toastAction'),
-                          width: 60,
+                          constraints: const BoxConstraints(minWidth: 60),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           height: 36,
                           margin: const EdgeInsets.all(6),
                           alignment: Alignment.center,
