@@ -95,7 +95,7 @@ class _PrsListState extends State<PrsList> {
                     key: ValueKey('prs-filter-$key'),
                     label: label,
                     count: key == 'open' ? m.openCount : null,
-                    selected: m.filter == key,
+                    selected: !m.choosing && m.filter == key,
                     onTap: () => m.pick(key),
                   ),
               ]),

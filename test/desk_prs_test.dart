@@ -61,6 +61,63 @@ void main() {
     });
   });
 
+  group('first filter', () {
+    test('is Needs review when any repo has some', () async {
+      final model = PrsModel(client: _Client()..empty.add('web/review'));
+      await model.load();
+      expect(model.filter, 'review');
+      expect(model.selected, const PrRef('o/app', 1));
+      model.dispose();
+    });
+
+    test('is Mine when there is nothing to review', () async {
+      final client = _Client()..empty.addAll(['web/review', 'app/review']);
+      final model = PrsModel(client: client);
+      await model.load();
+      await pumpEventQueue();
+      expect(model.filter, 'mine');
+      expect(model.order, hasLength(4));
+      model.dispose();
+    });
+
+    test('waits for a repo that failed before settling on Mine', () async {
+      final client = _Client()..broken.addAll(['web', 'app']);
+      final model = PrsModel(client: client);
+      await model.load();
+      expect(model.filter, 'review');
+      client.broken.clear();
+      client.empty.addAll(['web/review', 'app/review']);
+      await model.load();
+      await pumpEventQueue();
+      expect(model.filter, 'mine');
+      model.dispose();
+    });
+
+    test('never overrides a choice', () async {
+      final client = _Client()..empty.addAll(['web/review', 'app/review']);
+      final model = PrsModel(client: client);
+      final loading = model.load();
+      model.pick('review');
+      await loading;
+      await pumpEventQueue();
+      expect(model.filter, 'review');
+      model.reopen('app', null, 2);
+      await pumpEventQueue();
+      expect(model.filter, 'review');
+      model.dispose();
+    });
+
+    test('is Open when it came from a session', () async {
+      final model = PrsModel(client: _Client());
+      await model.load();
+      model.reopen('app', null, 2);
+      await pumpEventQueue();
+      expect(model.filter, 'open');
+      expect(model.selected, const PrRef('o/app', 2));
+      model.dispose();
+    });
+  });
+
   group('state', () {
     PrVerdict of(String merge,
             {bool draft = false,
@@ -281,6 +338,9 @@ class _Client extends DaemonClient {
   _Client() : super('https://daemon.invalid', 'test-token');
 
   final broken = <String>{};
+
+  /// "session/filter" pairs with nothing in them.
+  final empty = <String>{};
   bool down = false;
 
   @override
@@ -303,7 +363,8 @@ class _Client extends DaemonClient {
     if (broken.contains(session)) throw Exception('offline');
     return (
       prs: [
-        for (final n in [1, 2]) _summary(number: n, title: 'PR $n in $session')
+        if (!empty.contains('$session/$filter'))
+          for (final n in [1, 2]) _summary(number: n, title: 'PR $n in $session')
       ],
       next: null
     );

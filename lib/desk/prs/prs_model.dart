@@ -111,7 +111,9 @@ class PrRef {
 /// The pull requests of every repo the recent sessions work in.
 class PrsModel extends ChangeNotifier {
   PrsModel({required this.client, this.origin, this.originStatus, int? number})
-      : _wanted = number;
+      : _wanted = number,
+        _choosing = origin == null && number == null,
+        filter = origin == null && number == null ? 'review' : 'open';
 
   final DaemonClient client;
 
@@ -125,7 +127,12 @@ class PrsModel extends ChangeNotifier {
   List<PrRepo> repos = const [];
   bool loading = true;
   bool failed = false;
-  String filter = 'open';
+  String filter;
+
+  /// Whether the first filter is still to be settled: Needs review when there
+  /// are any, else Mine.
+  bool _choosing;
+  bool _picked = false;
   String query = '';
   PrRef? selected;
   int _gen = 0;
@@ -166,6 +173,8 @@ class PrsModel extends ChangeNotifier {
     return counted.isEmpty ? null : counted.fold<int>(0, (a, r) => a + r.open!);
   }
 
+  bool get choosing => _choosing && settling;
+
   bool get settling =>
       loading || repos.any((r) => r.prs == null && r.error == null);
 
@@ -180,7 +189,11 @@ class PrsModel extends ChangeNotifier {
     origin = session;
     originStatus = status;
     _wanted = number;
-    if (session != null) selected = null;
+    if (session != null) {
+      selected = null;
+      // The pull request it came from is in Open, not always in the others.
+      if (!_picked) _show('open');
+    }
     unawaited(load());
   }
 
@@ -260,6 +273,7 @@ class PrsModel extends ChangeNotifier {
       for (final r in fresh)
         if (r.status != null) _loadRepo(r)
     ]);
+    if (gen == _gen) _choose();
   }
 
   static const _unreachable = "Couldn't reach GitHub";
@@ -285,8 +299,18 @@ class PrsModel extends ChangeNotifier {
       if (_disposed || wanted != filter) return;
       repo.error = "Couldn't load pull requests. $prCheckAgain";
     }
+    _choose();
     _selectFirst();
     _changed();
+  }
+
+  void _choose() {
+    if (!_choosing || loading || _disposed) return;
+    if (repos.any((r) => r.prs?.isNotEmpty ?? false)) {
+      _choosing = false;
+    } else if (!settling && repos.any((r) => r.prs != null)) {
+      _show('mine');
+    }
   }
 
   /// With nothing picked, the first row opens once it is certain to be first.
@@ -341,7 +365,13 @@ class PrsModel extends ChangeNotifier {
   }
 
   void pick(String key) {
-    if (key == filter) return;
+    _picked = true;
+    _show(key);
+  }
+
+  void _show(String key) {
+    _choosing = false;
+    if (key == filter) return _changed();
     filter = key;
     for (final r in repos) {
       r
