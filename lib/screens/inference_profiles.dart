@@ -287,7 +287,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           return EmptyState(
             icon: 'alert-triangle',
             title: "Couldn't load profiles",
-            body: '${snap.error}',
+            body: thrownText(snap.error!),
             action: Btn('Retry',
                 small: true, onTap: () => setState(() => _load(force: true))),
           );

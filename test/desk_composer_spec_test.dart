@@ -7,6 +7,7 @@ import 'package:snippet/composer/cold_strip.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 
 import 'support/wake_fakes.dart';
 
@@ -17,8 +18,9 @@ Future<void> _pumpComposer(
   bool running = false,
   List<Widget> attachments = const [],
   FocusNode? focus,
+  TargetPlatform platform = TargetPlatform.macOS,
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   await tester.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
@@ -157,4 +159,46 @@ void main() {
     expect(find.text('Retry now'), findsOneWidget);
     expect(tester.getSize(find.byType(DeskOfflineComposerNotice)).height, 34);
   });
+
+  for (final (platform, size) in const [
+    (TargetPlatform.macOS, Size(1100, 700)),
+    (TargetPlatform.android, Size(393, 852)),
+    (TargetPlatform.iOS, Size(393, 852)),
+  ]) {
+    testWidgets('a cancelled recording comes back on ${platform.name}',
+      (tester) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(resetToastsForTest);
+    final input = TextEditingController();
+    final voice = VoiceNoteController(client: FakeWakeClient());
+    addTearDown(input.dispose);
+    addTearDown(voice.dispose);
+    await _pumpComposer(tester,
+        input: input, voice: voice, platform: platform);
+    expect(voice.setAside(), isNull, reason: 'nothing was recorded');
+
+    voice.debugSeedTake(Uint8List.fromList([1, 2, 3]));
+    await tester.pumpAndSettle();
+    await tester.tap(platform == TargetPlatform.macOS
+        ? find.text('Cancel')
+        : find.bySemanticsLabel('Discard'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(voice.hasTake, isFalse);
+    expect(find.text('Recording discarded'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(voice.bytes, [1, 2, 3]);
+    expect(voice.elapsed, const Duration(seconds: 2));
+
+    final late = voice.setAside()!;
+    await tester.pump(const Duration(seconds: 11));
+    await late();
+    expect(voice.hasTake, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 11));
+    debugDefaultTargetPlatformOverride = null;
+  });
+  }
 }

@@ -1330,7 +1330,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       _markUnreadBoundary();
       _loading = _thread.loading;
       _error =
-          next == null && _thread.error != null ? '${_thread.error}' : null;
+          next == null && _thread.error != null ? thrownText(_thread.error!) : null;
     });
     if (hadNew && !first && _bottom.stickToBottom) {
       _jumpToBottom(animated: true);

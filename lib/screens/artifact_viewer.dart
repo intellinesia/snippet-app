@@ -1455,7 +1455,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
         builder: (context, snap) {
           if (snap.hasError) {
             return widget.pane == null
-                ? _centered('${snap.error}')
+                ? _centered(shownError(thrownText(snap.error!)))
                 : _cannotShow("This document can't be shown",
                     retry: () => setState(() => _text = null));
           }

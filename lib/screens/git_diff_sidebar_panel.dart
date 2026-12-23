@@ -127,7 +127,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         _status = data;
       }
       _loading = git.loading;
-      _error = data == null && git.error != null ? '${git.error}' : null;
+      _error = data == null && git.error != null ? thrownText(git.error!) : null;
     });
   }
 

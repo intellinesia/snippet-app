@@ -103,7 +103,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     setState(() {
       _procs = p ?? _procs;
       _loading = _list.loading;
-      _error = p == null && _list.error != null ? '${_list.error}' : null;
+      _error = p == null && _list.error != null ? thrownText(_list.error!) : null;
       if (p != null &&
           _openLogId != null &&
           !p.any((e) => '${e['id']}' == _openLogId)) {
@@ -166,7 +166,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
               style:
                   sans(13, color: danger ? AppColors.danger : AppColors.fg3)));
       if (_loading) return const Center(child: DelayedSpinner(size: 16));
-      if (_error != null) return note(_error!, danger: true);
+      if (_error != null) return note(shownError(_error!), danger: true);
       if (procs.isEmpty) return note('No background processes');
       return _card(procs);
     }
