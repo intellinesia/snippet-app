@@ -1,3 +1,4 @@
+import 'desk/desk_tip.dart';
 import 'motion_routes.dart' show BackSwipeYield;
 import 'dart:math' as math;
 
@@ -317,8 +318,8 @@ class PendingReplyBanner extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: sans(12, height: 17 / 12, color: AppColors.fg2)),
             ),
-            Tooltip(
-              message: 'Clear reply',
+            IconName(
+              'Clear reply',
               child: Semantics(
                 button: true,
                 label: 'Clear reply',
@@ -386,8 +387,8 @@ class PendingReplyBanner extends StatelessWidget {
                 button: true,
                 label: 'Clear reply',
                 excludeSemantics: true,
-                child: Tooltip(
-                  message: 'Clear reply',
+                child: IconName(
+                  'Clear reply',
                   child: TapDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onClear,

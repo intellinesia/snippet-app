@@ -3,6 +3,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/widgets.dart' show IconBtn;
+import 'package:snippet/composer/desktop_composer.dart' show DeskSendButton;
 import 'package:snippet/desk/desk_faces.dart';
 import 'package:snippet/desk/desk_layout.dart';
 import 'package:snippet/desk/desk_frame.dart';
@@ -129,7 +131,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a cut list title shows in full under the row, or over the last',
+  testWidgets('a list row has no tip; its icon buttons do, under them or over the last',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     const title = 'Fix the false group outage failover profile check today';
@@ -163,14 +165,54 @@ void main() {
       final row = t.getRect(find.byKey(ValueKey(id)));
       await mouse.moveTo(row.centerLeft + const Offset(60, 0));
       await t.pump();
-      await t.pump(const Duration(milliseconds: 750));
-      expect(
-          find.descendant(of: tip, matching: find.text(title)), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      expect(tip, findsNothing);
+
+      final reply = find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.byWidgetPredicate(
+              (w) => w is DeskRowButton && w.label == 'Reply'));
+      await mouse.moveTo(t.getCenter(reply));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 450));
+      expect(find.descendant(of: tip, matching: find.text('Reply')),
+          findsOneWidget);
       final box = t.getRect(tip);
-      expect(box.overlaps(row), isFalse);
+      expect(box.overlaps(t.getRect(reply)), isFalse);
       expect(box.bottom, lessThanOrEqualTo(600));
     }
     await mouse.removePointer();
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('an icon button shows its name, with its shortcut under it',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    await t.pumpWidget(MaterialApp(
+      builder: (_, child) => TooltipVisibility(visible: false, child: child!),
+      home: Material(
+        child: Row(children: [
+          DeskSendButton(stop: true, onTap: () {}),
+          IconBtn('x', tooltip: 'Close', onTap: () {}),
+        ]),
+      ),
+    ));
+    final tip = find.byKey(const ValueKey('desk-tip'));
+    for (final words in [
+      ['Stop', 'Ctrl+.'],
+      ['Close'],
+    ]) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 450));
+      expect(
+          t
+              .widgetList<Text>(
+                  find.descendant(of: tip, matching: find.byType(Text)))
+              .map((w) => w.data),
+          words);
+    }
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });

@@ -10,6 +10,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_seam.dart';
+import '../desk_tip.dart';
 import 'reader_markdown.dart' show readerStrong;
 
 /// The band at the top of the desktop reader: 56 high with a line under it.
@@ -93,6 +94,7 @@ class ReaderIconButton extends StatefulWidget {
     this.icon, {
     super.key,
     required this.tooltip,
+    this.shortcut,
     required this.onTap,
     this.selected = false,
     this.iconSize = 18,
@@ -101,6 +103,7 @@ class ReaderIconButton extends StatefulWidget {
 
   final String icon;
   final String tooltip;
+  final String? shortcut;
   final VoidCallback? onTap;
   final bool selected;
   final double iconSize;
@@ -117,6 +120,7 @@ class _ReaderIconButtonState extends State<ReaderIconButton> {
     final ink = widget.selected ? Desk.onSelected : Desk.readerIcon;
     return ReaderPressable(
       tooltip: widget.tooltip,
+      shortcut: widget.shortcut,
       selected: widget.selected,
       onTap: widget.onTap,
       radius: 10,
@@ -226,6 +230,7 @@ class ReaderPressable extends StatefulWidget {
     required this.onTap,
     required this.radius,
     this.tooltip,
+    this.shortcut,
     this.label,
     this.fill,
     this.hoverFill,
@@ -236,6 +241,9 @@ class ReaderPressable extends StatefulWidget {
   final VoidCallback? onTap;
   final double radius;
   final String? tooltip;
+
+  /// Shown under [tooltip].
+  final String? shortcut;
 
   /// Spoken instead of [tooltip] when they differ.
   final String? label;
@@ -295,8 +303,8 @@ class _ReaderPressableState extends State<ReaderPressable>
     );
     return widget.tooltip == null
         ? w
-        : Tooltip(
-            message: widget.tooltip!, excludeFromSemantics: true, child: w);
+        : IconName(widget.tooltip!,
+            shortcut: widget.shortcut, excludeFromSemantics: true, child: w);
   }
 }
 

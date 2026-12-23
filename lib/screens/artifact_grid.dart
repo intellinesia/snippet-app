@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../desk/desk_tip.dart';
 import '../platform.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -596,8 +597,8 @@ class _ArtifactCollectionState extends State<ArtifactCollection> {
                       label: _kindName(_fileKind(f.path)),
                       glyph: FileGlyph(f.path, size: 24)),
               onTap: () => _openFile(f.path),
-              action: Tooltip(
-                message: 'Download',
+              action: IconName(
+                'Download',
                 child: TapDetector(
                   key: ValueKey('file-download-${f.path}'),
                   behavior: HitTestBehavior.opaque,

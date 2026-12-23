@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_tip.dart';
 import 'fold_card.dart' show kCardRadius;
 import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_tokens.dart';
@@ -137,8 +138,8 @@ class DesktopCardIconButton extends StatelessWidget {
   final bool active;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
+  Widget build(BuildContext context) => IconName(
+        tooltip,
         child: Material(
           color: active ? AppColors.surface3 : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
@@ -1078,8 +1079,8 @@ class _DesktopMarkdownDiffCardState extends State<DesktopMarkdownDiffCard> {
         down: true,
         size: 13,
         color: _expanded ? AppColors.fg2 : AppColors.fg3);
-    final collapseButton = Tooltip(
-      message: 'Collapse diff',
+    final collapseButton = IconName(
+      'Collapse diff',
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(6),

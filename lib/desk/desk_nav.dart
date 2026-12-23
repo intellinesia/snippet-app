@@ -5,6 +5,7 @@ import '../models.dart';
 import 'desk_faces.dart';
 import 'desk_frame.dart';
 import 'desk_rail.dart';
+import 'desk_tip.dart' show deskShortcut;
 
 /// What the shell gives the rail and list.
 class DeskNavHost {
@@ -76,7 +77,7 @@ class DeskNavHost {
         }, selected: place == 'terminal'),
         DeskRailTool(
             'settings', 'filter', 'Settings', (_) => _leave(onSettings),
-            selected: place == 'settings'),
+            shortcut: deskShortcut(','), selected: place == 'settings'),
       ];
 }
 
