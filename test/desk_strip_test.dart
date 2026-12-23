@@ -12,6 +12,7 @@ import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/desk/desk_strip_name.dart';
+import 'package:snippet/mochi.dart';
 import 'package:snippet/theme.dart';
 
 void main() {
@@ -132,13 +133,14 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a group cell keeps its height as its unread count changes',
+  testWidgets('a group cell keeps its height and faces as its unread count changes',
       (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1440, 900);
     addTearDown(t.view.reset);
     for (final scale in [1.0, 2.0]) {
       final heights = <double>{};
+      final spots = <String>{};
       for (final unread in [0, 4, 12, 140]) {
         await t.pumpWidget(MaterialApp(
             home: MediaQuery(
@@ -153,7 +155,7 @@ void main() {
                 DeskRailFace(
                     id: 'g',
                     name: 'Redesign',
-                    faces: const ['a', 'b'],
+                    faces: const ['a', 'b', 'c'],
                     group: true,
                     unread: unread,
                     onTap: () {})
@@ -164,12 +166,22 @@ void main() {
         await t.pumpAndSettle();
         final cell = find.byKey(const ValueKey('desk-face-g'));
         heights.add(t.getSize(cell).height);
+        final faces = [
+          for (final e in find.byType(AgentMochi).evaluate())
+            t.getRect(find.byElementPredicate((x) => x == e))
+        ];
+        spots.add('$faces');
+        if (unread > 0 && unread < 100) {
+          final count = t.getRect(find.byType(DeskUnreadBadge));
+          expect(count.overlaps(faces.first), isFalse, reason: '$unread');
+        }
         if (unread > 0) {
           expect(t.getRect(find.byType(DeskUnreadBadge)).topRight,
               t.getRect(cell).topRight + const Offset(-2, 2));
         }
       }
       expect(heights, hasLength(1), reason: 'at $scale: $heights');
+      expect(spots, hasLength(1), reason: 'at $scale: $spots');
     }
   });
 

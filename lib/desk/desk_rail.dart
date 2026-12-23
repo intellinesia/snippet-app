@@ -194,6 +194,7 @@ class _RailItem extends StatelessWidget {
                     ids: face.faces,
                     size: 30,
                     group: face.group,
+                    clearCorner: true,
                     groupFace: 18,
                     groupSize: const Size(38, 30)),
                 Positioned(
