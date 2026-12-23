@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../theme.dart';
 import '../tool_activity.dart';
 import 'model/step.dart';
@@ -457,7 +459,6 @@ class _PhraseTarget extends StatelessWidget {
   }
 }
 
-/// Running run: one strip, with Peek to show the step rows beneath it.
 /// Session facts the live strip needs but its rows do not carry.
 class LedgerLiveScope extends InheritedWidget {
   const LedgerLiveScope({
@@ -641,9 +642,9 @@ class _LedgerGanttState extends State<LedgerGantt> {
   }
 }
 
-/// Running run: one 40px strip with the mascot, what is happening in words,
-/// The command, a step bar sized by time, elapsed time, Peek and Stop. The
-/// latest failure sits above it in red with its last output lines.
+/// Running run: what is happening in words, the command and the elapsed time.
+/// On desktop a click opens the steps beneath, and the composer has Stop. The
+/// phone strip carries Peek and Stop.
 class LedgerStrip extends StatefulWidget {
   const LedgerStrip({super.key, required this.rows, required this.steps});
 
@@ -780,6 +781,79 @@ class _LedgerStripState extends State<LedgerStrip> {
         ),
       );
 
+  /// Laid out as the finished [LedgerLine], so the run settles in place.
+  Widget _deskRow(String label, String target, Duration? el) => Container(
+        key: const ValueKey('ledger-strip'),
+        decoration: BoxDecoration(
+          color: _pinned ? AppColors.surface1 : null,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DeskPress(
+              onTap: () => setState(() => _pinned = !_pinned),
+              builder: (context, state) => Container(
+                constraints: const BoxConstraints(minHeight: 30),
+                padding: _pinned
+                    ? const EdgeInsets.fromLTRB(10, 0, 4, 0)
+                    : EdgeInsets.zero,
+                foregroundDecoration: deskFocusRing(state.focus, 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                              text: label,
+                              style: sans(12, color: AppColors.fg1)),
+                          if (target.isNotEmpty) ...[
+                            const WidgetSpan(child: SizedBox(width: 10)),
+                            TextSpan(
+                                text: target,
+                                style: mono(12, color: AppColors.fg2)),
+                          ],
+                        ]),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  if (el != null) ...[
+                    const SizedBox(width: 10),
+                    Text(_clock(el), style: mono(12, color: AppColors.fg3)),
+                  ],
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: _pinned ? 28 : 16,
+                    height: 28,
+                    child: Center(
+                      child: DisclosureChevron(
+                          open: _pinned, size: 12, color: AppColors.fg3),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+            Reveal(
+              key: const ValueKey('ledger-gantt'),
+              show: _pinned,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(height: 1, color: AppColors.line),
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: LedgerGantt(
+                        steps: widget.steps, rows: widget.rows, total: el),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -796,6 +870,7 @@ class _LedgerStripState extends State<LedgerStrip> {
     final label = live == null ? 'Thinking' : ledgerLiveLabel(live);
     final target = live == null ? '' : stepTarget(live);
     final el = _elapsed();
+    if (!kMobile) return _deskRow(label, target, el);
     final peekOpen = _portal.isShowing || _pinned;
 
     // Keyed so inserting the clock or progress controls before it never remounts _portal.

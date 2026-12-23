@@ -243,11 +243,23 @@ class ChatComposer extends StatelessWidget {
               iconSize: 19,
               onTap: () => unawaited(voice.toggleRecording()))
           : null,
-      action: DeskSendButton(
-        busy: sending,
-        stop: stop,
-        onTap: stop ? onStop : (canSend() ? onSend : null),
-      ),
+      action: Row(mainAxisSize: MainAxisSize.min, children: [
+        // Send takes Stop's place while something is typed.
+        if (running && onStop != null && !stop)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ReaderIconButton('stop',
+                key: const ValueKey('composer-stop'),
+                tooltip: 'Stop',
+                iconSize: 17,
+                onTap: onStop),
+          ),
+        DeskSendButton(
+          busy: sending,
+          stop: stop,
+          onTap: stop ? onStop : (canSend() ? onSend : null),
+        ),
+      ]),
     );
   }
 
