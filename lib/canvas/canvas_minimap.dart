@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../desk_tokens.dart';
+import '../platform.dart';
 import '../theme.dart';
 import 'canvas_models.dart';
 import 'canvas_viewport.dart';
@@ -103,12 +105,15 @@ class CanvasMinimap extends StatelessWidget {
         width: size.width,
         height: size.height,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(R.of(7)),
-          border:
-              Border.all(color: AppColors.paneLine, width: AppColors.hairline),
-        ),
+        decoration: kMobile
+            ? BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(R.of(7)),
+                border: Border.all(
+                    color: AppColors.paneLine, width: AppColors.hairline),
+              )
+            : BoxDecoration(
+                color: AppColors.bg, borderRadius: BorderRadius.circular(6)),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (d) => _jump(d.localPosition),
@@ -151,6 +156,7 @@ class _MinimapPainter extends CustomPainter {
     final g = geometry();
     if (g == null) return;
     canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.bg);
+    if (!kMobile) return _paintDesk(canvas, size, g);
     final block = Paint()..color = AppColors.surface3;
     final selected = Paint()..color = AppColors.accent.withValues(alpha: 0.42);
     final frameLine = Paint()
@@ -199,6 +205,30 @@ class _MinimapPainter extends CustomPainter {
           ..strokeWidth = 1.4,
       );
     }
+  }
+
+  void _paintDesk(Canvas canvas, Size size, MinimapGeometry g) {
+    for (final f in frames) {
+      final r = g.mapRect(f.bounds);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            r.width < 1.5 || r.height < 1.5 ? r.inflate(0.75) : r,
+            const Radius.circular(1)),
+        Paint()
+          ..color = f.id == selectedFrameId ? AppColors.fg3 : Desk.mapFrame,
+      );
+    }
+    final view = g
+        .mapRect(viewport.worldViewport(viewportSize))
+        .intersect((Offset.zero & size).deflate(0.75));
+    if (view.width <= 0 || view.height <= 0) return;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(view, const Radius.circular(2)),
+      Paint()
+        ..color = Desk.focusRing
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
   }
 
   @override

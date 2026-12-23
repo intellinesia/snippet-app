@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import '../desk_tokens.dart';
 import '../solar_icons.dart';
 import '../theme.dart';
 import 'canvas_models.dart';
@@ -16,6 +17,9 @@ const double kCanvasBlockZoom = 0.20;
 
 /// Pins and frame labels shrink with zoom: full size from 0.5x, 45% at 0.22x.
 double canvasChromeScale(double zoom) => (zoom / 0.5).clamp(0.45, 1.0);
+
+/// Desktop pins and labels hardly shrink, so their numbers stay readable.
+double canvasDeskChromeScale(double zoom) => (zoom / 0.25).clamp(0.8, 1.0);
 
 /// Revision whose thumbnail to show for [frame]: its own, or the preview
 /// revision when previewing an older version and the frame has changed since.
@@ -185,7 +189,8 @@ class InfiniteCanvasPainter extends CustomPainter {
 
     final visibleIds = <String>{};
     final labels = <_FrameLabel>[];
-    final chrome = canvasChromeScale(zoom);
+    final chrome =
+        isPhone ? canvasChromeScale(zoom) : canvasDeskChromeScale(zoom);
 
     for (final frame in visible) {
       visibleIds.add(frame.id);
@@ -202,7 +207,7 @@ class InfiniteCanvasPainter extends CustomPainter {
             0, 0, image.width.toDouble(), image.height.toDouble());
         canvas.drawImageRect(image, src, screenRect, imgPaint);
       } else if (blockMode) {
-        _paintSemanticFrameCard(canvas, frame, screenRect);
+        _paintSemanticFrameCard(canvas, frame, screenRect, titleBar: isPhone);
       } else {
         canvas.drawRect(screenRect, frameFillPaint);
         if (screenW > 56 && screenH > 40) {
@@ -210,17 +215,27 @@ class InfiniteCanvasPainter extends CustomPainter {
         }
       }
 
-      canvas.drawRect(
-        screenRect,
-        isSelected ? selectedBorderPaint : frameBorderPaint,
-      );
-      if (isSelected && screenW > 72 && screenH > 72) {
-        _paintSelectionHandles(canvas, screenRect);
+      if (isPhone) {
+        canvas.drawRect(
+          screenRect,
+          isSelected ? selectedBorderPaint : frameBorderPaint,
+        );
+        if (isSelected && screenW > 72 && screenH > 72) {
+          _paintSelectionHandles(canvas, screenRect);
+        }
+      } else if (isSelected) {
+        canvas.drawRect(
+          screenRect.inflate(1),
+          Paint()
+            ..color = Desk.focusRing
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
       }
 
       // Frame title label sits cleanly above the frame when legible. Far out,
       // short frames sit too close together for one.
-      if (screenW >= 42 && (!blockMode || (image != null && screenH >= 56))) {
+      if (screenW >= 42 && (!blockMode || ((image != null || !isPhone) && screenH >= 56))) {
         labels.add(_FrameLabel(frame.title, screenRect, isSelected));
       }
 
@@ -265,7 +280,8 @@ class InfiniteCanvasPainter extends CustomPainter {
 
     final alpha = ((pitch - 18.0) / 24.0).clamp(0.35, 1.0) * 0.12;
     final paint = Paint()
-      ..color = AppColors.fg3.withValues(alpha: alpha)
+      ..color =
+          isPhone ? AppColors.fg3.withValues(alpha: alpha) : Desk.canvasGrid
       ..strokeWidth = 1.0;
 
     final startX = (worldRect.left / step).floor() * step;
@@ -349,7 +365,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     if (title.isEmpty) return;
     final tp = _layoutCachedText(
       text: title,
-      fontSize: math.max(8.5, 11 * chrome),
+      fontSize: math.max(8.5, (isPhone ? 11 : 12) * chrome),
       weight: isSelected ? W.label : W.body,
       color: isSelected ? AppColors.fg1 : AppColors.fg3,
       maxWidth: math.max(40, screenRect.width),
@@ -390,6 +406,16 @@ class InfiniteCanvasPainter extends CustomPainter {
   ) {
     final tl = viewport.worldToScreen(Offset(frame.x + el.x, frame.y + el.y));
     final elRect = Rect.fromLTWH(tl.dx, tl.dy, el.w * zoom, el.h * zoom);
+    if (!isPhone) {
+      canvas.drawRect(
+        elRect,
+        Paint()
+          ..color = Desk.focusRing
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+      return;
+    }
 
     canvas.drawRect(
       elRect,
@@ -427,6 +453,43 @@ class InfiniteCanvasPainter extends CustomPainter {
     tp.paint(canvas, Offset(badgeRect.left + 5, badgeRect.top + 2));
   }
 
+  void _paintDeskPin(Canvas canvas, Offset at, int number, bool resolved,
+      bool current, double chrome) {
+    final radius = 12 * chrome;
+    canvas.drawCircle(at, radius + 1.5, Paint()..color = Desk.focusRing);
+    canvas.drawCircle(at, radius,
+        Paint()..color = current ? AppColors.fg1 : AppColors.surface2);
+    final ink = current
+        ? AppColors.surface1
+        : resolved
+            ? AppColors.fg3
+            : AppColors.fg1;
+    if (resolved) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(at.dx - radius * 0.38, at.dy + radius * 0.02)
+          ..lineTo(at.dx - radius * 0.10, at.dy + radius * 0.28)
+          ..lineTo(at.dx + radius * 0.38, at.dy - radius * 0.26),
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1, 1.5 * chrome)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      return;
+    }
+    final tp = _layoutCachedText(
+      text: '$number',
+      fontSize: 12 * chrome,
+      weight: W.label,
+      color: ink,
+      maxWidth: double.infinity,
+      ellipsis: null,
+    );
+    tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
+  }
+
   void _paintPins(
     Canvas canvas,
     List<CanvasFrame> visibleFrames,
@@ -440,11 +503,21 @@ class InfiniteCanvasPainter extends CustomPainter {
     for (var i = 0; i < pins.length; i++) {
       final pin = pins[i];
       if (!visibleIds.contains(pin.frameId)) continue;
-      if (pin.isResolved && zoom < 0.8 && pin.id != selectedPinId) continue;
+      if (isPhone &&
+          pin.isResolved &&
+          zoom < 0.8 &&
+          pin.id != selectedPinId) {
+        continue;
+      }
       final frame = frameById[pin.frameId]!;
       final worldPos = pinWorldAnchor(pin, frame, layouts);
       final screenPos = viewport.worldToScreen(worldPos);
       final isSelected = pin.id == selectedPinId;
+      if (!isPhone) {
+        _paintDeskPin(canvas, screenPos, i + 1, pin.isResolved, isSelected,
+            canvasDeskChromeScale(zoom));
+        continue;
+      }
       final chrome = canvasChromeScale(zoom);
       final radius = math.max(7.0, (isSelected ? 11.5 : 9.5) * chrome);
       final fillColor =

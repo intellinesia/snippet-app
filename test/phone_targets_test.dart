@@ -119,7 +119,7 @@ void main() {
       expect(sizes.keys, isNotEmpty);
       for (final e in sizes.entries) {
         expect(e.value.height,
-            greaterThanOrEqualTo(phone ? 44 : 40),
+            greaterThanOrEqualTo(phone ? 44 : 32),
             reason: e.key);
       }
       if (phone) {

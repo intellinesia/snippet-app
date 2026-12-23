@@ -36,6 +36,7 @@ const Set<String> quietGlyphNames = {
   'right',
   'routing',
   'search',
+  'select',
   'send',
   'sessions',
   'tasks',
