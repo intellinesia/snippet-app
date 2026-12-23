@@ -8,7 +8,6 @@ import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
-import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/desk/reader/reader_search.dart';
 import 'package:snippet/desk/reader/session_report.dart';
 import 'package:snippet/models.dart';
