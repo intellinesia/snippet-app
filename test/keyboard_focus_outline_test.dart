@@ -220,10 +220,10 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
-    expect((shown(), rings()), (1, 1));
+    expect((shown(), rings()), (0, 1));
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
-    expect((shown(), rings()), (0, 1));
+    expect((shown(), rings()), (1, 1));
     await hide(t);
   });
 

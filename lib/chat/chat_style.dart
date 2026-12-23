@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../desk/desk_tip.dart';
+import 'open_cards.dart' show InBubble;
 import '../desk/reader/reader_markdown.dart';
 import '../glass.dart';
 import '../mochi.dart';
@@ -159,7 +160,10 @@ TextStyle chatText({required bool mine, BuildContext? context}) => !kMobile
 /// Markdown inside a bubble: the base sheet recoloured for the bubble fill.
 MarkdownStyleSheet chatMarkdownStyle(BuildContext context,
     {required bool mine}) {
-  if (!kMobile) return readerMarkdown(agentMarkdownStyle(context));
+  if (!kMobile) {
+    return readerMarkdown(agentMarkdownStyle(context),
+        bubble: InBubble.of(context));
+  }
   final base = mine ? markdownStyle(context) : agentMarkdownStyle(context);
   final prose = chatText(mine: mine, context: context);
   final soft = prose.copyWith(color: prose.color!.withValues(alpha: 0.72));

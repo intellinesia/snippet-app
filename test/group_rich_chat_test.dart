@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/choices.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble;
-import 'package:snippet/desk/reader/reader_post.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_card.dart';
@@ -357,11 +357,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
       }
 
-      final head = tester.getTopLeft(find.byType(ReaderPost)).dx;
+      final head = tester.getTopLeft(find.byType(ReaderBubble)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      expect(body - head, kReaderIndent);
-      expect(choices - head, kReaderIndent);
+      // The bubble starts at the column's edge, with its own padding inside.
+      expect(body - head, 12);
+      expect(choices - head, 0);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

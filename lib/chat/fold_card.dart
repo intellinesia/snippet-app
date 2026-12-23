@@ -234,7 +234,8 @@ class _FoldCardState extends State<FoldCard> {
     final body = widget.body;
     final open = widget.pinned || (_foldable && _open);
     final desk = !kMobile;
-    final radius = BorderRadius.circular(kCardRadius);
+    final flat = InBubble.of(context);
+    final radius = BorderRadius.circular(flat ? 0 : kCardRadius);
     final lit = open || (desk ? _hover : _down);
     final shown = body == null || !open && !_moving ? null : _body(body);
     return NotificationListener<SizeChangedLayoutNotification>(
@@ -246,12 +247,14 @@ class _FoldCardState extends State<FoldCard> {
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _fill.withValues(alpha: lit ? 1 : 0),
+          color: _fill.withValues(alpha: lit && !flat ? 1 : 0),
           borderRadius: radius,
         ),
         foregroundDecoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: desk ? Desk.factsLine : AppColors.border),
+          border: flat
+              ? null
+              : Border.all(color: desk ? Desk.factsLine : AppColors.border),
         ),
         child: SizeChangedLayoutNotifier(
           child: Column(

@@ -22,9 +22,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
     final out = <Widget>[];
     var named = false;
+    TranscriptItem? before;
     for (final item in view.items) {
       if (item is AgentEventItem) {
-        out.add(_deskIndent(_agentEventRow(item.event, item.order)));
+        out.add(_agentEventRow(item.event, item.order));
         continue;
       }
       if (!kMobile) {
@@ -33,11 +34,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
-              child: _deskRow(item, events,
-                  named: named, last: identical(item, view.items.last))),
+              padding: EdgeInsets.only(
+                  top: _deskGap(before, item),
+                  bottom: identical(item, view.items.last) ? 5 : 0),
+              child: _deskRow(item, events, named: named)),
         ));
         if (reply) named = true;
+        before = item;
         continue;
       }
       out.add(KeyedSubtree(
@@ -72,15 +75,21 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ? 8
           : transcriptGap;
 
-  /// Work between messages lines up with their text, not with the faces.
-  Widget _deskIndent(Widget row) => kMobile
-      ? row
-      : Padding(padding: const EdgeInsets.only(left: kReaderIndent), child: row);
+  /// Your turn stands apart; answers in a row sit close, and work between
+  /// them keeps its own gap.
+  double _deskGap(TranscriptItem? before, TranscriptItem item) {
+    if (before == null) return _rowGap(item) / 2;
+    if (before is UserTurnItem && item is UserTurnItem) return kBubbleRunGap;
+    if (before is UserTurnItem || item is UserTurnItem) return kBubbleTurnGap;
+    bool answer(TranscriptItem i) => i is AgentReplyItem && !i.quiet;
+    if (answer(before) && answer(item)) return kBubbleRunGap;
+    return (_rowGap(before) + _rowGap(item)) / 2;
+  }
 
   /// Desktop: your turns and the agent's answers read as chat messages. The
   /// first answer of a turn carries the face; later ones only continue it.
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
-      {required bool named, required bool last}) {
+      {required bool named}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -91,7 +100,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           text: text,
           mine: true,
           named: false,
-          last: last,
           at: eventTime(events[item.index]),
           attachments: attachments,
         );
@@ -101,13 +109,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           text: text,
           mine: false,
           named: named,
-          last: last,
           at: eventTime(events[item.index]),
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
       default:
-        return _deskIndent(_transcriptRow(item, events));
+        return _transcriptRow(item, events);
     }
   }
 
@@ -116,15 +123,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     required String text,
     required bool mine,
     required bool named,
-    required bool last,
     DateTime? at,
     Object? attachments,
   }) {
     final found = _isLead && _search.open && _search.current == key;
-    return Padding(
+    return KeyedSubtree(
       key: _isLead ? _postKeys.putIfAbsent(key, GlobalKey.new) : null,
-      padding:
-          EdgeInsets.only(top: named ? 3 : 8, bottom: last ? 0 : (named ? 3 : 8)),
       child: CardJump(
           jump: found ? 'search' : null,
           child: MessageBubbleInteractive(
@@ -159,20 +163,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       mine: mine,
       attachments: attachments,
     );
-    if (named && !found) {
-      return Padding(
-          key: key,
-          padding: const EdgeInsets.only(left: kReaderIndent),
-          child: body);
-    }
     final agent = (_meAgentName ?? '').trim();
-    return ReaderPost(
+    return ReaderBubble(
       key: key,
-      agentId: mine
-          ? null
-          : _isLead
-              ? 'lead'
-              : _sessionAgentId ?? 'snippet',
+      mine: mine,
       name: mine
           ? 'You'
           : _isLead
@@ -180,7 +174,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               : agent.isEmpty
                   ? 'Snippet'
                   : agent,
-      time: time,
+      time: named ? null : time,
       note: note,
       found: found,
       child: body,

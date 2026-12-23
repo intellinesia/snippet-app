@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../desk_tokens.dart';
 import '../../mochi.dart';
 import '../../theme.dart';
-import '../../widgets.dart';
 import 'reader_markdown.dart' show readerStrong;
 
 /// Where a message's text starts, right of the 32px face.
@@ -12,7 +11,7 @@ const double kReaderIndent = 46;
 /// Between one message and the next.
 const double kReaderGap = 26;
 
-/// One message in the desktop reader: face, author and time, then the body.
+/// One comment on a task: face, author and time, then the body.
 /// The user's own sits in a box on the same column; an agent's has none.
 class ReaderPost extends StatelessWidget {
   const ReaderPost({
@@ -22,7 +21,6 @@ class ReaderPost extends StatelessWidget {
     this.agentId,
     this.time,
     this.note,
-    this.quote,
     this.found = false,
   });
 
@@ -33,7 +31,6 @@ class ReaderPost extends StatelessWidget {
 
   /// After the time: "lead", or "Sending".
   final String? note;
-  final Widget? quote;
   final Widget child;
 
   /// The search match on show.
@@ -66,8 +63,7 @@ class ReaderPost extends StatelessWidget {
             ],
           ]),
         ),
-        // The quote's own height holds the gap around its line.
-        quote ?? const SizedBox(height: 4),
+        const SizedBox(height: 4),
         child,
       ],
     );
@@ -113,44 +109,5 @@ class ReaderPost extends StatelessWidget {
       ),
       post,
     ]);
-  }
-}
-
-/// The message being answered, as one quiet line above the reply.
-class ReaderQuote extends StatelessWidget {
-  const ReaderQuote({super.key, required this.text, this.author, this.onTap});
-
-  final String text;
-  final String? author;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = author == null ? text : '$author: $text';
-    final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 28),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        AppIcon('reply', size: 14, color: Desk.time),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(line,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-        ),
-      ]),
-    );
-    return Semantics(
-      button: onTap != null,
-      label: 'In reply to $line',
-      excludeSemantics: true,
-      child: onTap == null
-          ? row
-          : MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                  behavior: HitTestBehavior.opaque, onTap: onTap, child: row),
-            ),
-    );
   }
 }

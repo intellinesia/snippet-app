@@ -40,6 +40,7 @@ import '../composer/thread_composer_kit.dart';
 import '../desk/desk_list_model.dart' show deskListed, deskSessionAgents;
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_post.dart';
 import '../desk/reader/reader_search.dart';
 import '../drafts.dart';
@@ -1818,7 +1819,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final topGap = at == 0
                 ? 0.0
                 : !kMobile
-                    ? kReaderGap
+                    ? (first ? kBubbleTurnGap : kBubbleRunGap)
                     : (first ? ChatColors.groupGap : ChatColors.runGap);
             final message = _messageRow(
               item,
@@ -2005,13 +2006,23 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     );
   }
 
+  /// What the quoted message was about, or how it starts.
+  static String _quoteText(CoordinationEvent e) {
+    final title = e.payload['title'];
+    final text = title is String && title.trim().isNotEmpty
+        ? title.trim()
+        : quotePreviewText(e.body, field: e.payload['attachments']);
+    return text.characters.length > 80
+        ? '${text.characters.take(80)}\u2026'
+        : text;
+  }
+
   ReaderQuote _deskQuote(String id, CoordinationEvent? target) => ReaderQuote(
         text: _unsentIds.contains(id)
             ? 'Original message deleted'
             : target == null
                 ? 'Original message unavailable'
-                : quotePreviewText(target.body,
-                    field: target.payload['attachments']),
+                : _quoteText(target),
         author: target == null || _unsentIds.contains(id)
             ? null
             : target.actorKind == 'human'
@@ -2027,6 +2038,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required DateTime? at,
     required bool showStamp,
     required bool showOrigin,
+    required bool tail,
     required List<ReactionGroup> reactions,
     required Widget? quote,
   }) {
@@ -2071,15 +2083,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     delivery: _deliveries[e.eventId],
                     acceptedAt: at,
                   ),
-          builder: (_, __, bubbleKey) => ReactionTuck(
-            reactions: reactions,
-            mine: mine,
-            onReact: (name) => unawaited(_sendReaction(e, name)),
-            child: ReaderPost(
+          builder: (_, __, bubbleKey) => ReaderBubble(
               key: bubbleKey,
-              agentId: mine ? null : widget.agentId,
+              mine: mine,
+              boxed: card == null,
               name: mine ? 'You' : widget.agentName,
-              time: at == null ? null : _clockLabel(at),
+              decorate: (bubble) => ReactionTuck(
+                    reactions: reactions,
+                    mine: mine,
+                    onReact: (name) => unawaited(_sendReaction(e, name)),
+                    child: bubble,
+                  ),
+              time: at == null || !tail ? null : _clockLabel(at),
               note: mine && _unechoed.any((p) => p.eventId == e.eventId)
                   ? 'Sending'
                   : !showOrigin
@@ -2089,22 +2104,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                           : 'from a work session',
               quote: quote,
               found: _search.open && _search.current == e.eventId,
-              child: choices.isEmpty
-                  ? content
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        content,
-                        const SizedBox(height: 10),
-                        ChatChoices(
-                          choices: choices,
-                          chosen: chosenReplyFor(e, _events),
-                          onPick: (c) => unawaited(_sendChoice(e, c)),
-                        ),
-                      ],
+              footer: choices.isEmpty
+                  ? null
+                  : ChatChoices(
+                      choices: choices,
+                      chosen: chosenReplyFor(e, _events),
+                      onPick: (c) => unawaited(_sendChoice(e, c)),
                     ),
-            ),
-          ),
+              child: content),
         ),
       ],
     );
@@ -2155,6 +2162,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           at: at,
           showStamp: showStamp,
           showOrigin: showOrigin,
+          tail: tail,
           reactions: reactions,
           quote: replyToId == null || replyToId == prevId
               // A reply right under the message it answers needs no quote.

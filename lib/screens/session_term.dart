@@ -289,10 +289,6 @@ class _LiveStreamRow extends StatelessWidget {
     this.dockActive = false,
   });
 
-  Widget _indent(Widget row) => kMobile
-      ? row
-      : Padding(padding: const EdgeInsets.only(left: kReaderIndent), child: row);
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<_LiveFrame>(
@@ -314,21 +310,21 @@ class _LiveStreamRow extends StatelessWidget {
         if (compacting) {
           children.addAll([
             SizedBox(height: S.of(10)),
-            _indent(_CompactingStatus(
+            _CompactingStatus(
               startedAt: startedAt,
               detail: compactionDetail,
               agentId: agentId,
-            )),
+            ),
           ]);
         } else if (running && !dockActive) {
           children.addAll([
             SizedBox(height: S.of(10)),
-            _indent(_ChurningStatus(
+            _ChurningStatus(
               startedAt: startedAt,
               thinking: hasVisibleAction ? '' : value.thinking,
               agentId: agentId,
               steps: steps,
-            )),
+            ),
           ]);
         }
         return Column(

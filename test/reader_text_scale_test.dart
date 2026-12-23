@@ -7,6 +7,7 @@ import 'package:snippet/chat/desktop_rich_cards.dart';
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/desk/reader/reader_search.dart';
 import 'package:snippet/desk/reader/session_report.dart';
@@ -37,13 +38,15 @@ Map<String, Widget Function()> _surfaces() => {
           child: ReaderSearchBar(
               search: ReaderSearch(rows: () => const [], onShow: (_) {}),
               partial: true)),
-      'agent message': () => const ReaderPost(
-          agentId: 'acra',
+      'agent message': () => const ReaderBubble(
+          mine: false,
+          speakerId: 'acra',
           name: 'Acra',
           time: '1:01 am',
           quote: ReaderQuote(text: 'Can you also get me the apk'),
           child: Text('On it')),
-      'your message': () => const ReaderPost(
+      'your message': () => const ReaderBubble(
+          mine: true,
           name: 'You', time: '1:17 am', note: 'Sending', child: Text('Go')),
       'report': () => SizedBox(
             height: 600,
