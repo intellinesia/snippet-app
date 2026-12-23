@@ -119,9 +119,12 @@ String? fullApprovalCommand(List<Map<String, dynamic>> events,
   } else {
     return null;
   }
-  final prefix = flat.trim().split(RegExp(r'\s+')).join(' ');
-  final head = prefix.length > 40 ? prefix.substring(0, 40) : prefix;
-  return summary.contains(head) ? text : null;
+  final ran = flat.trim().split(RegExp(r'\s+')).join(' ');
+  final asked = ApprovalSummary.parse(summary).command;
+  final same = asked.endsWith('…')
+      ? ran.startsWith(asked.substring(0, asked.length - 1).trimRight())
+      : ran == asked;
+  return same ? text : null;
 }
 
 /// Whether [shown] holds all of what would run, so it can be approved there.
