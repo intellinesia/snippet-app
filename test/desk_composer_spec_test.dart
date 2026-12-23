@@ -161,7 +161,8 @@ void main() {
     (TargetPlatform.macOS, Size(1100, 700)),
     (TargetPlatform.android, Size(393, 852)),
     (TargetPlatform.iOS, Size(393, 852)),
-  ]) testWidgets('a cancelled recording comes back on ${platform.name}',
+  ]) {
+    testWidgets('a cancelled recording comes back on ${platform.name}',
       (tester) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -196,4 +197,5 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     debugDefaultTargetPlatformOverride = null;
   });
+  }
 }
