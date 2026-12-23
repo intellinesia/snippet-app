@@ -320,7 +320,15 @@ class _RoutingScreenState extends State<RoutingScreen> {
     for (final p in profiles) {
       if (p.active || p.name == _config?.active) active = p;
     }
-    if (active == null) return const SizedBox.shrink();
+    if (active == null) {
+      return kMobile
+          ? const SizedBox.shrink()
+          : _pill(
+              tip: 'Choose one in Inference profiles',
+              onTap: null,
+              child:
+                  Text('Not set', style: sans(13, color: AppColors.fg3)));
+    }
     return _pill(
       primary: true,
       tip: 'Change it in Inference profiles',

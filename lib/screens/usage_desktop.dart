@@ -249,7 +249,10 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: padding ?? EdgeInsets.all(S.s16),
+        // Desktop cards are the page's own colour, so they keep its edge.
+        padding: padding ??
+            EdgeInsets.symmetric(
+                horizontal: kMobile ? S.s16 : 0, vertical: S.s16),
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: BorderRadius.circular(R.lg),
@@ -592,13 +595,9 @@ class _Breakdown extends StatelessWidget {
             : BoxConstraints(minHeight: header ? 34 : 44),
         padding: kMobile
             ? EdgeInsets.only(left: group || header ? S.s12 : S.s24, right: S.s12, top: 6, bottom: 6)
-            : EdgeInsets.only(left: group || header ? 16 : 30, right: 16, top: 6, bottom: 6),
+            : EdgeInsets.only(left: group || header ? 0 : 14, top: 6, bottom: 6),
         decoration: BoxDecoration(
-          color: kMobile
-              ? (group ? AppColors.tint1 : null)
-              : header
-                  ? Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5)
-                  : null,
+          color: kMobile && group ? AppColors.tint1 : null,
           border: header ? null : Border(top: BorderSide(color: AppColors.line)),
         ),
         child: Row(children: [
@@ -614,7 +613,7 @@ class _Breakdown extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: EdgeInsets.only(left: S.s4, bottom: S.s8),
+        padding: EdgeInsets.only(left: kMobile ? S.s4 : 0, bottom: S.s8),
         child: Text('Breakdown', style: kMobile ? sans(13, weight: FontWeight.w500, color: AppColors.fg1) : sans(13.5, weight: W.label, color: AppColors.fg1)),
       ),
       _Card(
@@ -628,7 +627,7 @@ class _Breakdown extends StatelessWidget {
               Container(
                 height: 44,
                 alignment: Alignment.centerLeft,
-                padding: EdgeInsets.symmetric(horizontal: S.s12),
+                padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : 0),
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
                 child: Text('No model calls in this period.', style: sans(13, color: AppColors.fg3)),
               ),
@@ -642,7 +641,8 @@ class _Breakdown extends StatelessWidget {
         ),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(S.s4, S.s8, S.s4, 0),
+        padding: EdgeInsets.fromLTRB(
+            kMobile ? S.s4 : 0, S.s8, kMobile ? S.s4 : 0, 0),
         child: Text(
           'Every model call is recorded against the provider and model that served it. Input includes cached tokens; rate limits come from each provider\'s own reports.',
           style: sans(12, height: 1.5, color: AppColors.fg3),
