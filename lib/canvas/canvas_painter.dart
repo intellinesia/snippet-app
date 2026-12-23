@@ -10,8 +10,8 @@ import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
 
-/// Below the orient tier frames become semantic wireframe cards instead of
-/// anonymous blocks. At 20% and above the server thumbnails stay visible.
+/// Below this zoom a frame still waiting for its thumbnail shows a titled
+/// wireframe card. Loaded thumbnails stay visible at every zoom.
 const double kCanvasBlockZoom = 0.20;
 
 /// Pins and frame labels shrink with zoom: full size from 0.5x, 45% at 0.22x.
@@ -124,6 +124,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     this.isPhone = false,
     this.paintVersion = 0,
     this.previewRev,
+    this.theme = '',
     this.selectedFrameId,
     this.selectedElement,
     this.pins = const <CanvasPin>[],
@@ -142,6 +143,9 @@ class InfiniteCanvasPainter extends CustomPainter {
   final bool isPhone;
   final int paintVersion;
   final int? previewRev;
+
+  /// Theme identity of the content on show, part of the thumbnail key.
+  final String theme;
   final String? selectedFrameId;
   final CanvasElementRect? selectedElement;
   final List<CanvasPin> pins;
@@ -164,8 +168,7 @@ class InfiniteCanvasPainter extends CustomPainter {
     final scaleBucket =
         pickThumbScaleBucket(zoom, devicePixelRatio: devicePixelRatio);
     final blockMode = zoom < kCanvasBlockZoom;
-    onVisibleFrames?.call(
-        blockMode ? const <CanvasFrame>[] : visible, scaleBucket);
+    onVisibleFrames?.call(visible, scaleBucket);
 
     final frameFillPaint = Paint()..color = AppColors.surface1;
     final frameBorderPaint = Paint()
@@ -192,20 +195,14 @@ class InfiniteCanvasPainter extends CustomPainter {
       final screenRect = Rect.fromLTWH(tl.dx, tl.dy, screenW, screenH);
       final isSelected = frame.id == selectedFrameId;
 
-      final image = blockMode
-          ? null
-          : cache.bestAvailable(
-              frame.id,
-              rev: canvasEffectiveRev(frame, previewRev),
-              preferredScale: scaleBucket,
-            );
+      final image = _imageFor(frame, scaleBucket);
 
-      if (blockMode) {
-        _paintSemanticFrameCard(canvas, frame, screenRect);
-      } else if (image != null) {
+      if (image != null) {
         final src = Rect.fromLTWH(
             0, 0, image.width.toDouble(), image.height.toDouble());
         canvas.drawImageRect(image, src, screenRect, imgPaint);
+      } else if (blockMode) {
+        _paintSemanticFrameCard(canvas, frame, screenRect);
       } else {
         canvas.drawRect(screenRect, frameFillPaint);
         if (screenW > 56 && screenH > 40) {
@@ -221,8 +218,9 @@ class InfiniteCanvasPainter extends CustomPainter {
         _paintSelectionHandles(canvas, screenRect);
       }
 
-      // Frame title label sits cleanly above the frame when legible.
-      if (screenW >= 42 && !blockMode) {
+      // Frame title label sits cleanly above the frame when legible. Far out,
+      // short frames sit too close together for one.
+      if (screenW >= 42 && (!blockMode || (image != null && screenH >= 56))) {
         labels.add(_FrameLabel(frame.title, screenRect, isSelected));
       }
 
@@ -241,6 +239,15 @@ class InfiniteCanvasPainter extends CustomPainter {
       _paintPins(canvas, visible, visibleIds, zoom);
     }
   }
+
+  ui.Image? _imageFor(CanvasFrame frame, double scale) => cache.bestAvailable(
+        frame.id,
+        rev: canvasEffectiveRev(frame, previewRev),
+        theme: theme,
+        preferredScale: scale,
+        // A past revision must never show another revision's pixels.
+        allowOlder: previewRev == null,
+      );
 
   void _paintDotGrid(Canvas canvas, Size size, Rect worldRect, double zoom) {
     // Continuous quiet grid lines preserve spatial orientation better than an
@@ -534,7 +541,6 @@ class InfiniteCanvasPainter extends CustomPainter {
     final nodes = <CustomPainterSemantics>[];
     final scaleBucket = pickThumbScaleBucket(viewport.scale,
         devicePixelRatio: devicePixelRatio);
-    final blockMode = viewport.scale < kCanvasBlockZoom;
 
     for (final frame in visible) {
       final tl = viewport.worldToScreen(Offset(frame.x, frame.y));
@@ -544,18 +550,10 @@ class InfiniteCanvasPainter extends CustomPainter {
       final openCount = pins
           .where((pin) => pin.frameId == frame.id && !pin.isResolved)
           .length;
-      final image = blockMode
-          ? null
-          : cache.bestAvailable(
-              frame.id,
-              rev: canvasEffectiveRev(frame, previewRev),
-              preferredScale: scaleBucket,
-            );
-      final renderState = blockMode
-          ? 'semantic frame card'
-          : image == null
-              ? 'server render pending'
-              : 'server render available';
+      final image = _imageFor(frame, scaleBucket);
+      final renderState = image == null
+          ? 'server render pending'
+          : 'server render available';
       final title = frame.title.isEmpty ? frame.id : frame.title;
       final pinText = openCount == 0
           ? 'no open pins'
@@ -605,6 +603,7 @@ class InfiniteCanvasPainter extends CustomPainter {
   bool shouldRepaint(covariant InfiniteCanvasPainter oldDelegate) =>
       oldDelegate.paintVersion != paintVersion ||
       oldDelegate.previewRev != previewRev ||
+      oldDelegate.theme != theme ||
       oldDelegate.viewport != viewport ||
       oldDelegate.index != index ||
       oldDelegate.devicePixelRatio != devicePixelRatio ||

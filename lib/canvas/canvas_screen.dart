@@ -3,6 +3,7 @@ import 'dart:io' show SocketException;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,6 +99,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   late final CanvasViewportController _viewport;
   final CanvasSpatialIndex _index = CanvasSpatialIndex(cellSize: 1024.0);
   late final ThumbLruCache<ui.Image> _thumbCache;
+  late CanvasPngCache _pngCache;
 
   late final AnimationController _animController;
   Matrix4? _animFrom;
@@ -112,7 +114,6 @@ class _CanvasScreenState extends State<CanvasScreen>
   Size _viewportSize = Size.zero;
   bool _didInitialFit = false;
   int _paintVersion = 0;
-  int _cacheGeneration = 0;
 
   // Selection state.
   String? _selectedFrameId;
@@ -140,19 +141,22 @@ class _CanvasScreenState extends State<CanvasScreen>
   // Thumbnail fetch queue.
   final Set<ThumbCacheKey> _inFlightThumbs = <ThumbCacheKey>{};
   final Map<ThumbCacheKey, DateTime> _failedThumbs = {};
-  int _activeThumbFetches = 0;
+  final Map<ThumbCacheKey, int> _thumbFailures = {};
+  static const int _maxThumbAttempts = 3;
   static const int _maxConcurrentThumbFetches = 6;
   static const Duration _retryCooldown = Duration(seconds: 15);
   final List<_ThumbFetchJob> _pendingThumbQueue = <_ThumbFetchJob>[];
+  final List<_ThumbFetchJob> _pendingUpgrades = <_ThumbFetchJob>[];
+  static const Duration _upgradeDelay = Duration(milliseconds: 150);
+  Timer? _upgradeTimer;
+  Timer? _retryTimer;
+  Set<ThumbCacheKey>? _lastQueuedKeys;
 
   // Trackpad / pinch gesture state.
   Offset _lastFocal = Offset.zero;
   double _lastScale = 1.0;
   double _lastTrackpadScale = 1.0;
   Offset? _lastTapDownPos;
-  Set<String> _lastQueuedVisibleIds = const <String>{};
-  double _lastQueuedScaleBucket = -1;
-  int _lastQueuedCacheGen = -1;
 
   // Visibility-aware live refresh state.
   StreamSubscription<CanvasRevEvent>? _revSub;
@@ -207,6 +211,13 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
     _client = client;
     _ownsClient = owns;
+    // Keyed by the daemon, so reopening a canvas reuses what it downloaded.
+    _pngCache = CanvasPngCache.of(
+      client is DaemonCanvasClient ? client.daemon : client,
+      maxBytes: kMobile
+          ? CanvasPngCache.phoneBudgetBytes
+          : CanvasPngCache.desktopBudgetBytes,
+    );
     _revSub = client.revEvents.listen(_onRevEvent);
     _reconnectSub = client.onReconnected.listen((_) => _onReconnected());
   }
@@ -252,12 +263,11 @@ class _CanvasScreenState extends State<CanvasScreen>
   void _flushStaleRefresh() {
     _staleWhileHidden = false;
     for (final id in _pendingInvalidations) {
-      _thumbCache.invalidateFrame(id);
       _layouts.remove(id);
       _failedLayouts.remove(id);
     }
     _pendingInvalidations.clear();
-    _failedThumbs.clear();
+    _resetThumbFailures();
     _paintVersion++;
     _loadCanvas();
     _loadPins();
@@ -271,6 +281,8 @@ class _CanvasScreenState extends State<CanvasScreen>
     _reconnectSub?.cancel();
     _animController.dispose();
     _viewport.dispose();
+    _upgradeTimer?.cancel();
+    _retryTimer?.cancel();
     _thumbCache.clear();
     if (_ownsClient) {
       _client?.dispose();
@@ -341,6 +353,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     try {
       final snap = await client.fetchCanvas();
       if (!mounted || seq != _canvasLoadSeq) return;
+      if (_pngCache.noteRev(snap.canvasId, snap.rev)) _thumbCache.clear();
       _index.rebuild(snap.frames);
       final liveIds = {for (final f in snap.frames) f.id};
       _layouts.removeWhere((id, _) => !liveIds.contains(id));
@@ -406,10 +419,8 @@ class _CanvasScreenState extends State<CanvasScreen>
       return;
     }
     for (final id in event.frameIds) {
-      _thumbCache.invalidateFrame(id, keepRev: event.rev);
       _layouts.remove(id);
       _failedLayouts.remove(id);
-      _failedThumbs.removeWhere((k, _) => k.frameId == id);
     }
     _paintVersion++;
     _loadCanvas();
@@ -422,7 +433,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       _staleWhileHidden = true;
       return;
     }
-    _failedThumbs.clear();
+    _resetThumbFailures();
     _failedLayouts.clear();
     _loadCanvas();
     _loadPins();
@@ -657,46 +668,84 @@ class _CanvasScreenState extends State<CanvasScreen>
     return future;
   }
 
-  void _onVisibleFrames(List<CanvasFrame> visible, double scaleBucket) {
-    final zoom = _viewport.scale;
-    var sameVisible = _lastQueuedScaleBucket == scaleBucket &&
-        _lastQueuedCacheGen == _cacheGeneration &&
-        _lastQueuedVisibleIds.length == visible.length;
-    if (sameVisible) {
-      for (final f in visible) {
-        if (!_lastQueuedVisibleIds.contains(f.id)) {
-          sameVisible = false;
-          break;
-        }
-      }
+  /// Theme identity of the content on show. A step made under an earlier theme
+  /// is keyed by the revision that set it.
+  String get _thumbTheme {
+    final live = _snapshot?.theme ?? '';
+    final preview = _previewRev;
+    if (preview == null) return live;
+    var known = 0;
+    var latest = 0;
+    var atPreview = 0;
+    for (final batch in _ops) {
+      known = math.max(known, batch.rev);
+      if (!batch.changes.any((c) => c.op == 'set_tokens')) continue;
+      latest = math.max(latest, batch.rev);
+      if (batch.rev <= preview) atPreview = math.max(atPreview, batch.rev);
+    }
+    // History that lags the canvas cannot say which theme the step had.
+    if (known < (_snapshot?.rev ?? 0)) return 'step$preview';
+    return atPreview == latest ? live : 'r$atPreview';
+  }
+
+  void _onVisibleFrames(List<CanvasFrame> visible, double wantedScale) {
+    final snap = _snapshot;
+    if (snap == null) return;
+    var area = 0.0;
+    for (final f in visible) {
+      area += f.w * f.h;
+    }
+    final budget = _thumbCache.visibleBudgetBytes;
+    final scale = fitThumbScale(wantedScale, area, budget);
+    final theme = _thumbTheme;
+    final keys = <ThumbCacheKey>{};
+    var bytes = 0.0;
+    for (final f in visible) {
+      bytes += f.w * f.h * scale * scale * 4;
+      if (bytes > budget) break;
+      keys.add(ThumbCacheKey(
+        frameId: f.id,
+        rev: canvasEffectiveRev(f, _previewRev),
+        scale: scale,
+        theme: theme,
+      ));
     }
 
-    if (!sameVisible) {
-      _lastQueuedScaleBucket = scaleBucket;
-      _lastQueuedCacheGen = _cacheGeneration;
-      _lastQueuedVisibleIds = {for (final f in visible) f.id};
+    if (!setEquals(keys, _lastQueuedKeys)) {
+      _lastQueuedKeys = keys;
       final now = DateTime.now();
       _pendingThumbQueue.clear();
-      for (final frame in visible) {
-        final key = ThumbCacheKey(
-          frameId: frame.id,
-          rev: canvasEffectiveRev(frame, _previewRev),
-          scale: scaleBucket,
-        );
+      _pendingUpgrades.clear();
+      for (final key in keys) {
         final failedAt = _failedThumbs[key];
-        final inCooldown =
-            failedAt != null && now.difference(failedAt) < _retryCooldown;
-        if (!_thumbCache.containsKey(key) &&
-            !_inFlightThumbs.contains(key) &&
-            !inCooldown) {
-          _pendingThumbQueue.add(_ThumbFetchJob(frame: frame, key: key));
+        if (_thumbCache.containsKey(key) ||
+            _inFlightThumbs.contains(key) ||
+            (failedAt != null && now.difference(failedAt) < _retryCooldown)) {
+          continue;
         }
+        final job = _ThumbFetchJob(
+          canvasId: snap.canvasId,
+          key: key,
+          // The canvas revision, not the frame's: it also pins the theme.
+          rev: _previewRev ?? snap.rev,
+        );
+        (_thumbCache.hasContent(key) ? _pendingUpgrades : _pendingThumbQueue)
+            .add(job);
       }
-      if (_pendingThumbQueue.isNotEmpty) {
-        scheduleMicrotask(_pumpThumbQueue);
-      }
+      if (_pendingThumbQueue.isNotEmpty) scheduleMicrotask(_pumpThumbQueue);
+      // Frames already showing wait for the zoom to settle, so a gesture does
+      // not load every scale it passes through.
+      _upgradeTimer?.cancel();
+      _upgradeTimer = _pendingUpgrades.isEmpty
+          ? null
+          : Timer(_upgradeDelay, () {
+              _pendingThumbQueue.addAll(_pendingUpgrades);
+              _pendingUpgrades.clear();
+              _pumpThumbQueue();
+            });
     }
 
+    final zoom = _viewport.scale;
     for (final frame in visible) {
       if (frame.w * zoom > 400 &&
           !_layouts.containsKey(frame.id) &&
@@ -709,60 +758,118 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   void _pumpThumbQueue() {
-    while (_activeThumbFetches < _maxConcurrentThumbFetches &&
+    if (!mounted) return;
+    while (_inFlightThumbs.length < _maxConcurrentThumbFetches &&
         _pendingThumbQueue.isNotEmpty) {
       final job = _pendingThumbQueue.removeAt(0);
-      if (_thumbCache.containsKey(job.key) ||
-          _inFlightThumbs.contains(job.key)) {
+      if (_thumbCache.containsKey(job.key) || !_inFlightThumbs.add(job.key)) {
         continue;
       }
-      _inFlightThumbs.add(job.key);
-      _activeThumbFetches++;
-      _fetchAndDecodeThumb(job);
+      _loadThumb(job);
     }
   }
 
-  Future<void> _fetchAndDecodeThumb(_ThumbFetchJob job) async {
-    final client = _client;
-    if (client == null) {
-      _inFlightThumbs.remove(job.key);
-      _activeThumbFetches = math.max(0, _activeThumbFetches - 1);
+  Future<void> _loadThumb(_ThumbFetchJob job) async {
+    final key = job.key;
+    try {
+      final source = _pngCache.lookup(job.canvasId, key) ??
+          await _fetchPng(_client!, _pngCache, job);
+      if (!mounted) return;
+      await _decodeThumb(key, source.png, source.scale);
+      if (!mounted) return;
+      if (key.scale > kCanvasMinFetchScale) {
+        final mini = ThumbCacheKey(
+          frameId: key.frameId,
+          rev: key.rev,
+          scale: kCanvasMiniScale,
+          theme: key.theme,
+        );
+        if (!_thumbCache.containsKey(mini)) {
+          await _decodeThumb(mini, source.png, source.scale);
+          if (!mounted) return;
+        }
+      }
+      _failedThumbs.remove(key);
+      _thumbFailures.remove(key);
+    } catch (_) {
+      if (!mounted) return;
+      _failedThumbs[key] = DateTime.now();
+      final failures = _thumbFailures[key] = (_thumbFailures[key] ?? 0) + 1;
+      // The previous render only stands in while its update is on the way.
+      if (_isCurrent(key)) _thumbCache.dropOtherContent(key);
+      _viewport.markNeedsPaint();
+      if (failures < _maxThumbAttempts) {
+        _retryTimer ??= Timer(_retryCooldown, () {
+          _retryTimer = null;
+          _failedThumbs
+              .removeWhere((k, _) => _thumbFailures[k]! < _maxThumbAttempts);
+          _requeueThumbs();
+        });
+      }
+    } finally {
+      _inFlightThumbs.remove(key);
+      _pumpThumbQueue();
+    }
+  }
+
+  static Future<({Uint8List png, double scale})> _fetchPng(
+      CanvasClient client, CanvasPngCache pngs, _ThumbFetchJob job) async {
+    final key = job.key;
+    final scale = math.max(key.scale, kCanvasMinFetchScale);
+    final png = await client.fetchThumbPng(key.frameId, scale, rev: job.rev);
+    pngs.put(
+      job.canvasId,
+      ThumbCacheKey(
+          frameId: key.frameId, rev: key.rev, scale: scale, theme: key.theme),
+      png,
+    );
+    return (png: png, scale: scale);
+  }
+
+  /// Whether [key] is what the live canvas shows for its frame right now.
+  bool _isCurrent(ThumbCacheKey key) =>
+      _previewRev == null &&
+      key.rev == _index.frameById(key.frameId)?.rev &&
+      key.theme == _snapshot?.theme;
+
+  Future<void> _decodeThumb(
+      ThumbCacheKey key, Uint8List png, double pngScale) async {
+    final ratio = key.scale / pngScale;
+    final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(png),
+      getTargetSize: ratio >= 1
+          ? null
+          : (w, _) => ui.TargetImageSize(width: math.max(1, (w * ratio).round())),
+    );
+    final ui.Image image;
+    try {
+      image = (await codec.getNextFrame()).image;
+    } finally {
+      codec.dispose();
+    }
+    if (!mounted) {
+      image.dispose();
       return;
     }
-    final gen = _cacheGeneration;
-    try {
-      final bytes = await client.fetchThumbPng(
-        job.frame.id,
-        job.key.scale,
-        rev: job.key.rev,
-      );
-      if (!mounted || gen != _cacheGeneration) return;
-      final codec = await ui.instantiateImageCodec(bytes);
-      final ui.FrameInfo frameInfo;
-      try {
-        frameInfo = await codec.getNextFrame();
-      } finally {
-        codec.dispose();
-      }
-      if (!mounted || gen != _cacheGeneration) {
-        frameInfo.image.dispose();
-        return;
-      }
-      final img = frameInfo.image;
-      final estimatedBytes = img.width * img.height * 4;
-      _thumbCache.put(job.key, img, estimatedBytes);
-      _failedThumbs.remove(job.key);
-      _viewport.markNeedsPaint();
-    } catch (_) {
-      _lastQueuedCacheGen = -1;
-      _failedThumbs[job.key] = DateTime.now();
-    } finally {
-      _inFlightThumbs.remove(job.key);
-      _activeThumbFetches = math.max(0, _activeThumbFetches - 1);
-      if (mounted && _pendingThumbQueue.isNotEmpty) {
-        _pumpThumbQueue();
-      }
-    }
+    final evictions = _thumbCache.evictionCount;
+    _thumbCache.put(key, image, image.width * image.height * 4);
+    if (_isCurrent(key)) _thumbCache.dropOtherContent(key);
+    // An eviction may have taken a frame on screen: check again on paint.
+    if (_thumbCache.evictionCount != evictions) _lastQueuedKeys = null;
+    _viewport.markNeedsPaint();
+  }
+
+  /// Looks again for missing thumbnails on the next paint.
+  void _requeueThumbs() {
+    _lastQueuedKeys = null;
+    _viewport.markNeedsPaint();
+  }
+
+  void _resetThumbFailures() {
+    _failedThumbs.clear();
+    _thumbFailures.clear();
+    _lastQueuedKeys = null;
+    _paintVersion++;
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
@@ -1278,12 +1385,9 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _refreshAfterHistoryChange() async {
     _previewRev = null;
-    _cacheGeneration++;
-    _thumbCache.clear();
     _layouts.clear();
-    _failedThumbs.clear();
+    _resetThumbFailures();
     _failedLayouts.clear();
-    _lastQueuedCacheGen = -1;
     _paintVersion++;
     await _loadCanvas();
     await _loadOps();
@@ -1296,7 +1400,6 @@ class _CanvasScreenState extends State<CanvasScreen>
     final latest = _snapshot?.rev ?? 0;
     setState(() {
       _previewRev = (rev == null || rev >= latest) ? null : rev;
-      _lastQueuedCacheGen = -1;
       _paintVersion++;
     });
   }
@@ -1977,6 +2080,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                           isPhone: isPhone,
                           paintVersion: _paintVersion,
                           previewRev: _previewRev,
+                          theme: _thumbTheme,
                           selectedFrameId: _selectedFrameId,
                           selectedElement: _selectedElement,
                           pins: _pins,
@@ -2391,7 +2495,7 @@ class _CanvasScreenState extends State<CanvasScreen>
           SizedBox(width: S.s8),
           TextButton(
             onPressed: () {
-              _failedThumbs.clear();
+              _resetThumbFailures();
               _failedLayouts.clear();
               _loadCanvas();
               _loadPins();
@@ -2440,7 +2544,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                     height: kMobile ? kTapTarget : 32,
                     child: TextButton(
                       onPressed: () {
-                        _failedThumbs.clear();
+                        _resetThumbFailures();
                         _failedLayouts.clear();
                         _loadCanvas(fitAfterLoad: true);
                         _loadPins();
@@ -2523,7 +2627,14 @@ class _CanvasSkeletonFrame extends StatelessWidget {
 }
 
 class _ThumbFetchJob {
-  const _ThumbFetchJob({required this.frame, required this.key});
-  final CanvasFrame frame;
+  const _ThumbFetchJob({
+    required this.canvasId,
+    required this.key,
+    required this.rev,
+  });
+  final String canvasId;
   final ThumbCacheKey key;
+
+  /// Canvas revision to render at.
+  final int rev;
 }
