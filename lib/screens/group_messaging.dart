@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../chat/chat_info.dart' show GroupInfoPanel, showGroupInfo;
+import '../motion.dart' show TabShown;
 import '../motion_routes.dart';
 import 'package:flutter/material.dart';
 import '../chat/open_cards.dart';
@@ -1292,8 +1293,29 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   Future<void> _load({bool silent = false}) => _thread.refresh();
 
+  /// On show: loading a group marks it read, so a hidden tab waits.
+  bool _shown = true;
+  bool _missed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shown = kMobile ||
+        (TabShown.of(context) && TickerMode.valuesOf(context).enabled);
+    if (!_shown || !_missed) return;
+    _missed = false;
+    scheduleMicrotask(() {
+      if (mounted) _thread.refresh();
+    });
+  }
+
   Future<List<CoordinationEvent>> _fetchThread() async {
     final client = widget.client;
+    final held = _thread.data;
+    if (!_shown && held != null) {
+      _missed = true;
+      return held;
+    }
     final events = await client.groupEventsAll(widget.group.id);
     // The daemon marked those read, and sends no event to say so.
     if (!kMobile) {
