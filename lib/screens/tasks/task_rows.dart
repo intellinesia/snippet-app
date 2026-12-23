@@ -223,7 +223,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
               builder: (anchor) => TapDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onStatus == null
-                    ? widget.onTap
+                    ? null
                     : () => widget.onStatus!(anchor),
                 child: SizedBox(
                     width: kMobile ? 24 : 28,

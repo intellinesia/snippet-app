@@ -6,7 +6,11 @@ import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/desk/desk_search_field.dart';
 import 'package:snippet/desk/desk_tip.dart';
 import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/message_reactions.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/screens/tasks/task_rows.dart';
 import 'package:snippet/tap_detector.dart';
+import 'package:snippet/widgets.dart';
 
 void main() {
   late FocusNode first, second;
@@ -152,6 +156,67 @@ void main() {
     await t.tapAt(const Offset(700, 500));
     await t.pump();
     expect(ring, findsNothing);
+    await hide(t);
+  });
+
+  int rings() => find
+      .byWidgetPredicate((w) =>
+          w is DecoratedBox &&
+          w.decoration is BoxDecoration &&
+          ((w.decoration as BoxDecoration).border as Border?)?.top.color ==
+              Desk.focusRing)
+      .evaluate()
+      .length;
+
+  testWidgets('a button inside a row is outlined alone', (t) async {
+    final task = TaskItem.fromJson(
+        {'id': 't-1', 'title': 'Desktop task', 'status': 'todo'});
+    await show(t, [
+      DenseTaskRow(task: task, onTap: () {}, onStatus: (_) {}),
+      HoverSurface(
+          onTap: () {},
+          child: IconBtn('x', size: 28, iconSize: 10, onTap: () {})),
+    ]);
+    second.requestFocus();
+    await t.pump();
+    final stops = <FocusNode?>{};
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(rings(), 1, reason: 'stop $i');
+      stops.add(FocusManager.instance.primaryFocus);
+    }
+    expect(stops, hasLength(4));
+    expect(stops, isNot(contains(first)));
+    await hide(t);
+  });
+
+  testWidgets('Add reaction shows while Tab is on it', (t) async {
+    await show(t, [
+      ReactionTuck(
+        mine: false,
+        reactions: const [
+          ReactionGroup(
+              name: 'check', count: 1, mine: true, actors: ['human:me']),
+        ],
+        onReact: (_) {},
+        child: const SizedBox(width: 360, height: 80),
+      ),
+    ]);
+    double shown() => t
+        .widget<AnimatedOpacity>(find.ancestor(
+            of: find.byIcon(Icons.add_reaction_outlined),
+            matching: find.byType(AnimatedOpacity)))
+        .opacity;
+    expect(shown(), 0);
+    second.requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+    expect((shown(), rings()), (1, 1));
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+    expect((shown(), rings()), (0, 1));
     await hide(t);
   });
 }

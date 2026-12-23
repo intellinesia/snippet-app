@@ -1,3 +1,4 @@
+import 'keyboard_moves.dart';
 import 'motion_routes.dart' show BackSwipeYield;
 import 'dart:math' as math;
 
@@ -1375,10 +1376,11 @@ class _ReactionTuckState extends State<ReactionTuck> {
     );
     final add = kMobile
         ? null
-        : IgnorePointer(
+        : KeyFocusWithin(
+            builder: (_, focused) => IgnorePointer(
             ignoring: !_hover,
             child: AnimatedOpacity(
-              opacity: _hover ? 1 : 0,
+              opacity: _hover || focused ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               child: Builder(
                 builder: (anchor) => _TuckAdd(
@@ -1388,7 +1390,7 @@ class _ReactionTuckState extends State<ReactionTuck> {
                 ),
               ),
             ),
-          );
+          ));
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
