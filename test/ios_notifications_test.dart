@@ -11,7 +11,7 @@ void main() {
     final d = sessionNotificationDetails(
         payload: {
           'session': 's1',
-          'attention': {'type': 'approval'},
+          'attention': {'type': 'approval', 'text': 'flutter test'},
         },
         title: 'Fix unread badge',
         body: 'Run flutter test?',

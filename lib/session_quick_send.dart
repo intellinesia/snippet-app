@@ -94,22 +94,55 @@ Future<Instance?> resolveInstanceForPayload(Map<String, dynamic> payload,
       (items.length == 1 ? items.first : null);
 }
 
+/// The approval an alert or card was raised for, as the service names it.
+String? approvalRequestId(Object? attention) {
+  if (attention is! Map || attention['type'] != 'approval') return null;
+  final id = '${attention['id'] ?? ''}';
+  return id.isEmpty ? null : id;
+}
+
+/// False when [session] now waits on something other than [requestId]. A
+/// session missing from the list cannot be checked here.
+Future<bool> _stillWaitingOn(
+    DaemonClient client, String session, String requestId) async {
+  final now =
+      (await client.sessions()).where((s) => s.id == session).firstOrNull;
+  if (now == null) return true;
+  final id = approvalRequestId(now.attention);
+  // An older service lists the approval without its id.
+  return id == requestId ||
+      (id == null && now.attention?['type'] == 'approval');
+}
+
 /// Opens a short-lived `/attach` socket, sends one frame and closes. The
 /// daemon applies frames on receipt and dedupes by nonce, so a retry from the
-/// session screen can't double-apply.
+/// session screen can't double-apply. A decision made for [requestId] is not
+/// sent once the session has moved on to another request.
 Future<bool> quickSend({
   required DaemonClient client,
   required String session,
   required QuickAction action,
+  String? requestId,
   Duration timeout = const Duration(seconds: 8),
 }) async {
   if (session.isEmpty) return false;
   final nonce =
       'q${++_nonceCounter}-${DateTime.now().microsecondsSinceEpoch}';
+  final decides = action is QuickApprove ||
+      action is QuickApproveRule ||
+      action is QuickDeny;
   try {
+    if (decides &&
+        requestId != null &&
+        !await _stillWaitingOn(client, session, requestId).timeout(timeout)) {
+      return false;
+    }
     final ch = client.attach(session, packed: true);
     await ch.ready.timeout(timeout);
-    ch.sink.add(jsonEncode(action.frame(nonce)));
+    ch.sink.add(jsonEncode({
+      ...action.frame(nonce),
+      if (decides && requestId != null) 'request_id': requestId,
+    }));
     // Wait for the first server frame so the send is flushed before closing.
     await ch.stream.first.timeout(timeout, onTimeout: () => null);
     await ch.sink.close();
@@ -130,5 +163,6 @@ Future<bool> quickSendForPayload(
     client: DaemonClient(instance.url, instance.token),
     session: session,
     action: action,
+    requestId: approvalRequestId(payload['attention']),
   );
 }

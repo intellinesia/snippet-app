@@ -41,7 +41,6 @@ import 'session_quick_send.dart'
     show
         QuickAction,
         QuickAnswer,
-        QuickApprove,
         QuickDeny,
         QuickReply,
         quickSend,
@@ -154,7 +153,6 @@ class MacosNotch {
     }
     final attn = data['attention'];
     final QuickAction? send = switch (action) {
-      'approve' => const QuickApprove(via: 'notification'),
       'deny' => const QuickDeny(via: 'notification'),
       final a when a.startsWith('choice:') => () {
           final value = a.substring(7);
@@ -780,7 +778,6 @@ class MacosNotch {
       'answer' => QuickAnswer(
           notchAnswerText(_activeState?.pendingQuestion, text),
           via: 'notification'),
-      'approve' => const QuickApprove(via: 'notification'),
       'deny' => const QuickDeny(via: 'notification'),
       _ => QuickReply(text, via: 'notification'),
     };

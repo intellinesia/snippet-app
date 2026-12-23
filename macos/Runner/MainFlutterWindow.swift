@@ -1620,7 +1620,8 @@ final class NotchHUDController {
       let type = attn["type"] as? String
     else { return [] }
     if type == "approval" {
-      return [("Approve", "approve", true), ("Deny", "deny", false)]
+      // One line of the request shows here, so it cannot be approved from here.
+      return [("Review", "open", true), ("Deny", "deny", false)]
     }
     if type == "question", (attn["more"] as? Int ?? 0) == 0, let choices = attn["choices"] as? [[String: Any]] {
       return choices.prefix(3).enumerated().compactMap { index, c in
@@ -1739,7 +1740,11 @@ final class NotchHUDController {
     v.onBannerAction = { [weak self] action in
       guard let self = self else { return }
       let payload = self.notifPayload ?? ""
-      self.onBannerAction?(action, payload)
+      if action == "open" {
+        self.openPayloadInApp(payload)
+      } else {
+        self.onBannerAction?(action, payload)
+      }
       self.clearNotification(markUnread: false)
     }
 
@@ -2551,15 +2556,14 @@ final class NotchHUDView: NSView, NSTextFieldDelegate {
               }
             }
             if msg.type == "approval" {
-              let approve = NSButton(title: "Approve", target: self, action: #selector(handleNotchAction(_:)))
-              approve.identifier = NSUserInterfaceItemIdentifier("approve")
-              approve.bezelStyle = .rounded
-              approve.frame = NSRect(x: cardContainer.bounds.width - 150, y: 8, width: 68, height: 28)
+              let review = NSButton(title: "Review", target: self, action: #selector(handleOpenAppTap))
+              review.bezelStyle = .rounded
+              review.frame = NSRect(x: cardContainer.bounds.width - 150, y: 8, width: 68, height: 28)
               let deny = NSButton(title: "Deny", target: self, action: #selector(handleNotchAction(_:)))
               deny.identifier = NSUserInterfaceItemIdentifier("deny")
               deny.bezelStyle = .rounded
               deny.frame = NSRect(x: cardContainer.bounds.width - 76, y: 8, width: 64, height: 28)
-              cardContainer.addSubview(approve)
+              cardContainer.addSubview(review)
               cardContainer.addSubview(deny)
             }
           }
