@@ -9,6 +9,7 @@ import '../widgets.dart';
 import '../pull_refresh.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
+import '../plain_error.dart';
 
 /// Asks, then stops a background job. Says so when the stop fails.
 Future<bool> confirmStopJob(BuildContext context, DaemonClient client,
@@ -147,7 +148,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     } catch (e) {
       if (mounted && _openLogId == id) {
         setState(() {
-          _log = '$e';
+          _log = shownError(thrownText(e));
           _logLoading = false;
         });
       }

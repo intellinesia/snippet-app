@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../api.dart';
 import '../../chat/brief_disclosure.dart' show QuietPillButton;
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../swr.dart';
 import '../../theme.dart';
@@ -66,7 +67,7 @@ class TaskDetailUpdates {
     final TaskStatus confirmed;
     if (to == TaskStatus.done) {
       final hold = before.checklistCompletionHold;
-      if (hold != null) throw StateError(hold);
+      if (hold != null) throw SaidError(hold);
       confirmed = await _verdict(before, 'approve', const []);
     } else if (finding != null) {
       confirmed = await _verdict(before, 'changes', [finding]);

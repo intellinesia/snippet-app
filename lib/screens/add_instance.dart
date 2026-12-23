@@ -10,6 +10,7 @@ import '../api.dart';
 import '../mobile_kit.dart';
 import '../mochi.dart' show AgentCharacter;
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -108,7 +109,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not connect: $e';
+          _error = 'Could not connect: ${thrownText(e)}';
           _busy = false;
         });
       }
@@ -360,7 +361,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not connect: $e';
+          _error = 'Could not connect: ${thrownText(e)}';
           _busy = false;
         });
       }

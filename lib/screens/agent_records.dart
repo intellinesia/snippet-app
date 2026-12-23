@@ -955,7 +955,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -1005,7 +1005,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         _more = page.length >= _pageSize;
       });
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -1211,7 +1211,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     if (_error != null && _items.isEmpty) {
       return _Notice(
         text: "Couldn't load this. "
-            "${(kMobile ? null : plainError('$_error')?.next) ?? redactToken('$_error')}",
+            "${(kMobile ? null : plainError(thrownText(_error!))?.next) ?? redactToken('$_error')}",
         action: 'Try again',
         onAction: () {
           setState(() => _loading = true);

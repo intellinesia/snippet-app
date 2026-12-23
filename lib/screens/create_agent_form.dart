@@ -4,6 +4,7 @@ import '../error_text.dart';
 import '../agent_character.dart';
 import '../agent_directory.dart';
 import '../api.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -123,7 +124,7 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }

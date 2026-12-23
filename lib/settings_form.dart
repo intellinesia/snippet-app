@@ -425,7 +425,8 @@ class SettingsFailed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final raw = redactToken('$error');
+    final raw = redactToken(
+        error is String ? error as String : thrownText(error ?? ''));
     final plain = plainError(raw);
     return SettingsRow(
       label: label,

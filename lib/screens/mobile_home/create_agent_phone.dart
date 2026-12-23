@@ -7,6 +7,7 @@ import '../../api.dart';
 import '../../chat/signal_row.dart' show prettyModel, prettyProfile;
 import '../../mobile_kit.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 
@@ -79,7 +80,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }

@@ -9,6 +9,7 @@ import '../mochi.dart';
 import '../models.dart';
 import '../motion.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
@@ -73,7 +74,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -557,7 +558,7 @@ class _ScopeViewState extends State<_ScopeView> {
         });
       }
     } catch (e) {
-      if (mounted && path == _path) setState(() => _error = '$e');
+      if (mounted && path == _path) setState(() => _error = thrownText(e));
     }
   }
 
@@ -567,7 +568,7 @@ class _ScopeViewState extends State<_ScopeView> {
       final h = await widget.client.memoryHistory(widget.scopeKey);
       if (mounted) setState(() => _history = h);
     } catch (e) {
-      if (mounted) setState(() => _historyError = '$e');
+      if (mounted) setState(() => _historyError = thrownText(e));
     }
   }
 
@@ -1052,7 +1053,7 @@ class _MemoryFilePageState extends State<_MemoryFilePage> {
           await widget.client.memoryFile(widget.scopeKey, path: widget.path);
       if (mounted) setState(() => _content = f.content);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 

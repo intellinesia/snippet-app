@@ -10,6 +10,7 @@ import '../widgets.dart';
 import 'open_thread.dart';
 import 'open_thread_sheets.dart';
 import '../swr.dart' show DeviceEventHub;
+import '../plain_error.dart';
 
 const _stateWords = {
   'open': 'Open',
@@ -148,7 +149,7 @@ class _OpenThreadChaseCardState extends State<OpenThreadChaseCard> {
             context,
             isTransientFailure(e)
                 ? 'No answer yet. Tap again to retry safely.'
-                : '$e',
+                : thrownText(e),
             danger: true);
       }
     } finally {

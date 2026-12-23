@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../desk_tokens.dart';
+import '../../plain_error.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
@@ -92,7 +93,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
     try {
       await change();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

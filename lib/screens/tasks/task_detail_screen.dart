@@ -1,4 +1,5 @@
 import '../../error_text.dart';
+import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
 import '../../task_reason.dart';
 import 'dart:async';
@@ -317,7 +318,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = thrownText(e));
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -370,7 +371,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           e is TaskVerdictConflict ? _taskUpdates.latest ?? before : before;
       setState(() => task = current);
       _publish(current);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -437,7 +438,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => roster = before);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -508,7 +509,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => roster = before);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -746,7 +747,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (!mounted) return;
       setState(() => links = updated);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

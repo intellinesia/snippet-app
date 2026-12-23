@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -121,7 +122,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
             unawaited(_loadStat(f, statGen));
           }
         } catch (e) {
-          if (mounted) setState(() => _error = '$e');
+          if (mounted) setState(() => _error = thrownText(e));
         }
       } while (_refreshAgain && mounted);
     } finally {
@@ -155,7 +156,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
       await job();
       if (mounted) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
     if (mounted) setState(() => _busy = false);
     unawaited(_refresh());

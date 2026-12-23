@@ -1,5 +1,6 @@
 import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../plain_error.dart';
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
 import 'dart:convert';
@@ -295,7 +296,7 @@ Future<bool> confirmDeleteGroup(
     if (context.mounted) toast(context, 'Deleted $name');
     return true;
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return false;
   }
 }
@@ -552,7 +553,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -577,7 +578,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _creating = false;
       });
     }
@@ -906,7 +907,7 @@ class _GroupMembersSheetState extends State<GroupMembersSheet> {
       setState(() => _group = g);
       widget.onChanged?.call(g);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1677,7 +1678,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           _attachments.restore(sentAttachments);
           if (replyTarget != null) setState(() => _replyTo = replyTarget);
         }
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -2214,7 +2215,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2255,7 +2256,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2683,7 +2684,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       if (!mounted) return;
       setState(() => _group = updated);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

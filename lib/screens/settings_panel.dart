@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../plain_error.dart';
 import '../solar_icons.dart';
 
 import '../api.dart';
@@ -978,7 +979,7 @@ class SettingsPanelState extends State<SettingsPanel> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -1646,7 +1647,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = before);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1713,7 +1714,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -2684,7 +2685,7 @@ class _ApprovalsRowState extends State<ApprovalsRow> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = current);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -3060,7 +3061,7 @@ Future<void> _runThemeUpdate(
   try {
     await action();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
   }
 }
 
@@ -3761,7 +3762,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Connection failed: $e';
+          _error = 'Connection failed: ${thrownText(e)}';
         });
       }
     }

@@ -9,6 +9,7 @@ import '../desktop_pick.dart';
 import '../mobile_kit/controls.dart' show kIPhoneLook;
 import '../mochi.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../settings_form.dart';
 import '../platform.dart';
 import '../pull_refresh.dart';
@@ -305,7 +306,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
       final files = await pickLocalFiles();
       if (files.isNotEmpty && mounted) _attachFiles(files);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -361,7 +362,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     } catch (e) {
       if (mounted) {
         setState(() => _starting = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -826,7 +827,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     } catch (e) {
       if (!mounted || id != _run) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -974,7 +975,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = null);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -985,7 +986,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     try {
       files = await pickLocalFiles();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
       return;
     }
     if (files.isEmpty) return;
@@ -1000,7 +1001,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
             .uploadFile(await f.readAsBytes(), name: f.name, dir: dir);
         done++;
       } catch (e) {
-        if (mounted) toast(context, '${f.name}: $e', danger: true);
+        if (mounted) toast(context, '${f.name}: ${thrownText(e)}', danger: true);
       }
     }
     if (!mounted) return;

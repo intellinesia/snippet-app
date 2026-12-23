@@ -12,6 +12,7 @@ import '../chat/chat_info.dart'
         dockedPick,
         dockedPromptText;
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../inline_flow.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, kAndroidLook;
@@ -307,7 +308,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -363,7 +364,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   void _fail(Object e) {
-    if (mounted) toast(context, '$e', danger: true);
+    if (mounted) toast(context, thrownText(e), danger: true);
   }
 
   void _startEdit() {
@@ -1337,13 +1338,13 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
         .agentWatchEvents(widget.owner, widget.watch.id)
         .then<(List<AgentWatchEvent>, String?)>(
           (v) => (v, null),
-          onError: (Object e) => (const <AgentWatchEvent>[], '$e'),
+          onError: (Object e) => (const <AgentWatchEvent>[], thrownText(e)),
         );
     final scriptFuture = c
         .agentWatchScript(widget.owner, widget.watch.id)
         .then<(String, String?)>(
           (v) => (v, null),
-          onError: (Object e) => ('', '$e'),
+          onError: (Object e) => ('', thrownText(e)),
         );
     final results = await Future.wait<Object>([eventsFuture, scriptFuture]);
     if (!mounted) return;
@@ -1383,7 +1384,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
     } catch (e) {
       if (mounted) {
         setState(() => _deleting = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }

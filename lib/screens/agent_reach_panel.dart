@@ -4,6 +4,7 @@ import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
+import '../plain_error.dart';
 import '../solar_icons.dart';
 import '../platform.dart';
 import '../settings_form.dart';
@@ -80,7 +81,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
     widget.client.agentReach(widget.agentId).then((r) {
       if (mounted) setState(() => _reach = r);
     }).catchError((Object e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     });
   }
 
@@ -97,7 +98,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           .setAgentReach(widget.agentId, policy: policy, channels: channels);
       if (mounted) setState(() => _reach = r);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

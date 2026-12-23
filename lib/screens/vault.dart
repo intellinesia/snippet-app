@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../plain_error.dart';
 import '../vault_rules.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
@@ -223,7 +224,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (!mounted || widget.client != client) return;
       setState(() {
         _loading = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -309,7 +310,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _formError = '$e';
+          _formError = thrownText(e);
         });
       }
     }
@@ -368,7 +369,7 @@ class VaultScreenState extends State<VaultScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _names = prev);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -775,7 +776,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }

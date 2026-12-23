@@ -141,7 +141,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
     if (_files.length >= maxMessageAttachments) {
-      throw StateError('Up to $maxMessageAttachments attachments per message.');
+      throw SaidError('Up to $maxMessageAttachments attachments per message.');
     }
     final dir = await Directory.systemTemp.createTemp('snippet-voice');
     final file = File('${dir.path}/$name');
@@ -313,7 +313,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       final files = await pickLocalFiles();
       if (files.isNotEmpty && mounted) _appendFiles(files);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -354,7 +354,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _startError = '$e'.replaceFirst('Exception: ', ''));
+        setState(() => _startError = kMobile
+            ? '$e'.replaceFirst('Exception: ', '')
+            : thrownText(e));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -1935,7 +1937,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted || id != _run) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -2031,7 +2033,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 

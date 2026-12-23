@@ -17,6 +17,7 @@ import 'add_instance.dart' show parseConnection;
 import 'new_session_draft.dart';
 import 'welcome_art.dart';
 import '../app_activity.dart';
+import '../plain_error.dart';
 
 /// Overlay a sidebar-toggle on the welcome/empty states when the sidebar is collapsed.
 class ShellWithMenu extends StatelessWidget {
@@ -155,7 +156,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
         setState(() {
           _remoteBusy = false;
           _remoteError =
-              '$e'.startsWith('That is not') ? '$e' : 'Could not connect: $e';
+              '$e'.startsWith('That is not') ? '$e' : 'Could not connect: ${thrownText(e)}';
         });
       }
     }

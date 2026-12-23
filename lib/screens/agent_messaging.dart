@@ -1,5 +1,6 @@
 import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../plain_error.dart';
 import 'agent_profile_popover.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -92,7 +93,7 @@ Future<CoordinationAgent?> pickAgentId(
   try {
     agents = await client.coordinationAgents();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return null;
   }
   final candidates = agents
@@ -207,7 +208,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -254,7 +255,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
       // they just typed.
       setState(() {
         _sending = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -966,7 +967,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       });
       return true;
     } catch (e) {
-      if (mounted && !_focusing) toast(context, '$e', danger: true);
+      if (mounted && !_focusing) toast(context, thrownText(e), danger: true);
       return false;
     }
   }
@@ -1341,7 +1342,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       });
       if (_input.text.isEmpty) _input.text = typed;
       if (_attachments.isEmpty) _attachments.restore(sentDrafts);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1387,7 +1388,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1426,7 +1427,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 

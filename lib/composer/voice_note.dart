@@ -12,6 +12,7 @@ import '../ambient/hold.dart';
 import '../api.dart';
 import '../diagnostics.dart';
 import '../media_views.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import 'composer_card.dart';
 
@@ -257,7 +258,7 @@ class VoiceNoteController extends ChangeNotifier {
     } catch (e) {
       _isRecording = false;
       _notify();
-      _toast('Could not start recording: $e', danger: true);
+      _toast('Could not start recording: ${thrownText(e)}', danger: true);
     }
   }
 
@@ -307,7 +308,7 @@ class VoiceNoteController extends ChangeNotifier {
       _startTakeUpload(bytes);
     } catch (e) {
       await discard();
-      _toast('Could not finish recording: $e', danger: true);
+      _toast('Could not finish recording: ${thrownText(e)}', danger: true);
     }
   }
 
@@ -411,7 +412,7 @@ class VoiceNoteController extends ChangeNotifier {
       _recordingPath = path;
       _recordingBytes = bytes;
       _notify();
-      _toast('Could not attach recording: $e', danger: true);
+      _toast('Could not attach recording: ${thrownText(e)}', danger: true);
       return false;
     } finally {
       _confirming = false;
@@ -439,7 +440,7 @@ class VoiceNoteController extends ChangeNotifier {
                 : _playbackPosition);
       }
     } catch (e) {
-      _toast('Could not play preview: $e', danger: true);
+      _toast('Could not play preview: ${thrownText(e)}', danger: true);
     }
   }
 

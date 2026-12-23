@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../file_icons.dart';
@@ -518,7 +519,7 @@ class _FilesPopoverState extends State<FilesPopover> {
         });
       if (mounted) setState(() => _children[path] = es);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     } finally {
       _loading.remove(path);
     }
@@ -760,7 +761,7 @@ class _GitPopoverState extends State<GitPopover> {
     try {
       info = await op();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
     final d = await loadWorkspaceChanges(widget.client, widget.sessionId);
     unawaited(widget.onChanged());

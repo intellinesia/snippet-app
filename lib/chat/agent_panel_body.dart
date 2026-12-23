@@ -7,6 +7,7 @@ import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
 import '../mochi.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../screens/shell_nav.dart' show sessionBusy;
 import '../theme.dart';
 import '../wake_models.dart';
@@ -278,7 +279,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _resumeOverride = before);
-      toast(context, "Couldn't change cold resume: $e", danger: true);
+      toast(context, "Couldn't change cold resume: ${thrownText(e)}", danger: true);
     }
   }
 

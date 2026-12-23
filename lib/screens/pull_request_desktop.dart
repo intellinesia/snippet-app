@@ -77,7 +77,7 @@ class _PrListPanelState extends State<PrListPanel> {
           gen == _loadGen &&
           filter == _filter &&
           session == widget.session) {
-        setState(() => _error = '$e');
+        setState(() => _error = thrownText(e));
       }
     }
   }

@@ -7,6 +7,7 @@ import '../desk/desk_button.dart';
 import '../desktop_layout.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -321,7 +322,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         await _load();
       }
     } catch (e) {
-      if (mounted) _message('$e');
+      if (mounted) _message(thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -372,7 +373,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       }
       await _signIn(provider, id, result);
     } catch (e) {
-      if (mounted) _message('$e');
+      if (mounted) _message(thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -673,7 +674,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         }
       }
     } catch (e) {
-      if (mounted) setState(() => _addError = '$e');
+      if (mounted) setState(() => _addError = thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -710,7 +711,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       });
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _addError = '$e');
+      if (mounted) setState(() => _addError = thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -783,7 +784,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final pasted = _usesPaste(kind);
     final fields = <Widget>[
       SettingsGroup(
-        footer: _addError ?? kind.footer,
+        footer: _addError == null ? kind.footer : shownError(_addError!),
         children: [
           if (pasted)
             SettingsRow(
@@ -867,7 +868,7 @@ class AccountsScreenState extends State<AccountsScreen> {
 
     final group = SettingsGroup(
       footer: needsCode
-          ? _addError
+          ? (_addError == null ? null : shownError(_addError!))
           : 'Snippet picks the account up once you finish.',
       children: [
         if (needsCode && uri != null)
@@ -1241,7 +1242,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       body = _mobileAccountStatus(EmptyState(
         icon: 'alert-triangle',
         title: "Couldn't load accounts",
-        body: '$_error',
+        body: thrownText(_error!),
         action: Btn('Retry', small: true, onTap: _load),
       ));
     } else {

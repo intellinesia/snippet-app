@@ -37,7 +37,7 @@ String canvasLoadMessage(Object e) => e is TimeoutException
     ? 'The daemon took too long to send this canvas. Check the connection and retry.'
     : e is SocketException
         ? 'Could not reach the daemon. Check the connection and retry.'
-        : '$e';
+        : thrownText(e);
 
 /// Title for the top bar: the frame under the viewport centre, the only
 /// visible frame, else [fallback] (the canvas title) when several compete.
@@ -1040,7 +1040,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       return true;
     } catch (e) {
       if (!mounted) return false;
-      _showToast('Could not save pin: $e');
+      _showToast('Could not save pin: ${thrownText(e)}');
       return false;
     }
   }
@@ -1067,7 +1067,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       });
     } catch (e) {
       if (!mounted) return;
-      _showToast('Could not post pin reply: $e');
+      _showToast('Could not post pin reply: ${thrownText(e)}');
       rethrow;
     }
   }
@@ -1088,7 +1088,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       });
     } catch (e) {
       if (!mounted) return;
-      _showToast('Could not update pin: $e');
+      _showToast('Could not update pin: ${thrownText(e)}');
     }
   }
 
@@ -1269,7 +1269,7 @@ class _CanvasScreenState extends State<CanvasScreen>
           'Reverted. Canvas is now at r${nextRev > 0 ? nextRev : (_snapshot?.rev ?? 0)}');
     } catch (e) {
       if (!mounted) return;
-      _showToast('Revert failed: $e');
+      _showToast('Revert failed: ${thrownText(e)}');
     } finally {
       if (mounted) setState(() => _revertingBatchId = null);
       onBusyChanged?.call();
@@ -1363,7 +1363,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     } catch (e) {
       if (!mounted) return;
       await _refreshAfterHistoryChange();
-      if (mounted) _showToast('Restore stopped: $e');
+      if (mounted) _showToast('Restore stopped: ${thrownText(e)}');
     } finally {
       if (mounted) setState(() => _revertingBatchId = null);
     }
@@ -1591,7 +1591,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       ]);
 
   void _showToast(String message) {
-    message = redactToken(message);
+    message = shownError(message);
     // Phones raise it in the shared top band, never over the canvas surface.
     if (kMobile) {
       // "Could not save pin: detail" becomes a title line and a body line.
