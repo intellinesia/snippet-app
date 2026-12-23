@@ -536,9 +536,13 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
   }
 
   Widget _buildLine(_MdDiffLine l, double gutterW, {required bool wrapped}) {
+    // A bubble is already surface2, so its washes go one step up.
+    final wash = kMobile || InBubble.of(context)
+        ? AppColors.surface3
+        : AppColors.surface2;
     if (l.kind == _MdDiffKind.hunk || l.kind == _MdDiffKind.meta) {
       return Container(
-        color: kMobile ? AppColors.surface3 : AppColors.surface2,
+        color: wash,
         padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.of(3)),
         child: Text(
           l.text,
@@ -562,7 +566,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           '-'
         ),
       _MdDiffKind.add => (
-          AppColors.surface2,
+          wash,
           AppColors.fg1,
           AppColors.fg3,
           '+'

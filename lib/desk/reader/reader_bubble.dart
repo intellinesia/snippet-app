@@ -65,7 +65,7 @@ class ReaderBubble extends StatelessWidget {
     Widget bubble = boxed
         ? DecoratedBox(
             decoration: BoxDecoration(
-              color: AppColors.surface1,
+              color: AppColors.surface2,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                   color: found ? Desk.working : Desk.switchOutline,
