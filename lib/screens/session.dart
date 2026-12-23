@@ -1399,6 +1399,9 @@ class _SessionScreenState extends State<SessionScreen>
           Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId),
           _currentDraft(),
           now: true);
+      _voice.keepInDraft(
+          Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
+      unawaited(_voice.discard());
       _parked = !_live;
       _title = _isLead ? 'Lead' : widget.title;
       // PageView normally keys each session, but a parent may reuse this State
@@ -1673,6 +1676,7 @@ class _SessionScreenState extends State<SessionScreen>
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
+    _voice.keepInDraft(_draftKey);
     // Tool batches are not disposed: the desktop side pane can still be
     // showing one after this screen goes, and they hold no resources.
     _inputFocus.unfocus();

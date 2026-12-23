@@ -269,19 +269,7 @@ class ThreadComposerKit {
     attachments.beginBackgroundUploads(draftKey);
     final draft = _draft();
     Drafts.instance.save(draftKey, draft, now: true);
-    final upload = voice.takeUpload;
-    final name = voice.takeName;
-    if (upload != null && name != null) {
-      unawaited(upload.then((remote) {
-        Drafts.instance.addAttachment(
-            draftKey,
-            DraftAttachment(
-                name: name,
-                isAudio: true,
-                voiceNote: true,
-                remotePath: remote));
-      }).catchError((_) {}));
-    }
+    voice.keepInDraft(draftKey);
     dragging.dispose();
   }
 }
