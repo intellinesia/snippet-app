@@ -464,15 +464,9 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
         if (snap.hasError && !snap.hasData) {
           final failed = <Widget>[
             SettingsGroup(children: [
-              SettingsRow(
-                label: "Couldn't load profiles",
-                sub: '${snap.error}',
-                danger: true,
-                trailing: Btn('Retry',
-                    small: true,
-                    variant: BtnVariant.secondary,
-                    onTap: () => setState(() => _load(force: true))),
-              ),
+              SettingsFailed("Couldn't load profiles",
+                  error: snap.error,
+                  onRetry: () => setState(() => _load(force: true))),
             ]),
           ];
           if (widget.chromeless) {

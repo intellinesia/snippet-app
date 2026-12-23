@@ -1231,13 +1231,8 @@ class AccountsScreenState extends State<AccountsScreen> {
           SizedBox(height: S.s8),
           _apiKeysGroup(),
           SettingsGroup(children: [
-            SettingsRow(
-              label: "Couldn't load accounts",
-              sub: '$_error',
-              danger: true,
-              trailing: Btn('Retry',
-                  small: true, variant: BtnVariant.secondary, onTap: _load),
-            ),
+            SettingsFailed("Couldn't load accounts",
+                error: _error, onRetry: _load),
           ]),
         ]);
       } else {

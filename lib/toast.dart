@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'plain_error.dart';
 import 'platform.dart';
 import 'desk/composer_bounds.dart';
 import 'tap_detector.dart';
@@ -42,6 +44,13 @@ void toast(BuildContext context, String message,
     {bool danger = false, String? actionLabel, VoidCallback? onAction}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  final plain = kMobile ? message : plainErrorText(message);
+  if (plain != message && actionLabel == null) {
+    final raw = redactToken(message);
+    actionLabel = 'Copy details';
+    onAction = () => Clipboard.setData(ClipboardData(text: raw));
+  }
+  message = plain;
   final live = _toasts.value;
   final now = DateTime.now();
   if (live.any((t) =>

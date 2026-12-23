@@ -226,7 +226,9 @@ class _RoutingScreenState extends State<RoutingScreen> {
                             ? AppColors.accent.withValues(alpha: 0.35)
                             : AppColors.line),
           ),
-          child: child,
+          child: kMobile
+              ? child
+              : Center(widthFactor: 1, heightFactor: 1, child: child),
         ),
       ),
     );
@@ -472,15 +474,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
       return SettingsGroup(children: [
         _error == null
             ? const SettingsRow(label: 'Loading routing…')
-            : SettingsRow(
-                label: "Couldn't load routing",
-                sub: '$_error',
-                danger: true,
-                trailing: Btn('Retry',
-                    small: true,
-                    variant: BtnVariant.secondary,
-                    onTap: () => _load(force: true)),
-              ),
+            : SettingsFailed("Couldn't load routing",
+                  error: _error, onRetry: () => _load(force: true)),
       ]);
     }
     if (!kMobile) return _deskRoutes();

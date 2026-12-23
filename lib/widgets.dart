@@ -12,6 +12,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
+import 'plain_error.dart';
 import 'platform.dart';
 import 'shell_panel.dart' show openSessionInTab;
 import 'package:flutter/gestures.dart'
@@ -2777,7 +2778,7 @@ class EmptyState extends StatelessWidget {
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
                 child: Text(
-                  body!,
+                  phone ? body! : plainError(body!)?.next ?? body!,
                   textAlign: TextAlign.center,
                   style: phone
                       ? sans(15, height: 1.4, color: AppColors.fg3)

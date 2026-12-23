@@ -213,13 +213,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         return SettingsGroup(children: [
           _error == null
               ? const SettingsRow(label: 'Loading web search settings…')
-              : SettingsRow(
-                  label: "Couldn't load web search settings",
-                  sub: '$_error',
-                  danger: true,
-                  trailing: Btn('Retry',
-                      small: true, variant: BtnVariant.secondary, onTap: _load),
-                ),
+              : SettingsFailed("Couldn't load web search settings",
+                    error: _error, onRetry: _load),
         ]);
       }
       return Column(
