@@ -104,6 +104,13 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   void initState() {
     super.initState();
     _load();
+    modelsRevision.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    modelsRevision.removeListener(_load);
+    super.dispose();
   }
 
   @override
@@ -252,13 +259,11 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
 
   String? _resumeOverride;
 
+  SessionInfo? get _leadSession =>
+      _sessions.where((s) => s.id == widget.sessionId).firstOrNull;
+
   String get _resumeMode =>
-      _resumeOverride ??
-      _sessions
-          .where((s) => s.id == widget.sessionId)
-          .map((s) => s.resumeMode)
-          .firstOrNull ??
-      '';
+      _resumeOverride ?? _leadSession?.resumeMode ?? '';
 
   Future<void> _pickResume(BuildContext anchor) async {
     final id = widget.sessionId;
@@ -284,13 +289,20 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   }
 
   List<Widget> _setUp() {
-    final profile = (widget.agent?.profile ?? '').trim();
+    // The row changes the session's model, so it shows the session's, not the
+    // agent's saved one.
+    final session = _leadSession;
+    final profile = (session?.profile ?? '').trim();
     return _section('Set up', [
       if (_lead && widget.onModel != null)
         DeskPanelRow(
             icon: 'machine',
             label: 'Model',
-            value: profile.isEmpty ? 'Default' : profile,
+            value: session == null
+                ? null
+                : profile.isEmpty
+                    ? 'Default'
+                    : profile,
             chevron: true,
             onTap: widget.onModel),
       if (_lead && widget.sessionId != null)

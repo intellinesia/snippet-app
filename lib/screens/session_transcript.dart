@@ -644,10 +644,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     });
     try {
       await widget.client.setSessionModel(widget.sessionId, picked);
-      if (mounted) {
-        _loadModel();
-        _connect();
-      }
+      // This session reloads its model from here too, as do open panels.
+      modelsRevision.value++;
+      if (mounted) _connect();
     } catch (e) {
       if (mounted) _setState(() => _currentProfile = before);
       _toast(thrownText(e));
