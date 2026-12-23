@@ -201,6 +201,62 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+      - name: Remove previous rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          release_endpoint="repos/${GH_REPO}/releases/tags/latest"
+          tag_read_endpoint="repos/${GH_REPO}/git/ref/tags/latest"
+          tag_delete_endpoint="repos/${GH_REPO}/git/refs/tags/latest"
+          api_error=$(mktemp)
+
+          if gh api "$release_endpoint" >/dev/null 2>"$api_error"; then
+            release_exists=true
+          elif grep -Fq 'HTTP 404' "$api_error"; then
+            release_exists=false
+          else
+            cat "$api_error" >&2
+            echo 'Unable to determine whether the rolling latest release exists; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if [[ "$release_exists" == true ]]; then
+            delete_status=0
+            gh release delete latest --cleanup-tag --yes || delete_status=$?
+            if [[ "$delete_status" -ne 0 ]]; then
+              echo "gh release delete exited with status $delete_status; verifying the resulting state before proceeding." >&2
+            fi
+          fi
+
+          if gh api "$release_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'The rolling latest release still exists after cleanup; refusing to publish.' >&2
+            exit 1
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to verify removal of the rolling latest release; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if gh api "$tag_read_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'Removing orphaned rolling latest tag.' >&2
+            gh api "$tag_delete_endpoint" -X DELETE >/dev/null
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to determine whether the rolling latest tag exists; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if gh api "$tag_read_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'The rolling latest tag still exists after cleanup; refusing to publish.' >&2
+            exit 1
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to verify removal of the rolling latest tag; refusing to publish.' >&2
+            exit 1
+          fi
       - name: Publish rolling latest release
         uses: softprops/action-gh-release@v2
         with:
