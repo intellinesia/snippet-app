@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -140,7 +143,18 @@ class ArtifactPlaceholder extends StatelessWidget {
   }
 
   Widget _page(double width, double h, String? glyph, String label) {
-    return CustomPaint(
+    final size = kMobile ? width * 0.2 : math.max(width * 0.2, kDeskSmallest);
+    final pad = kMobile ? 4.0 : 2.0;
+    final gap = h * 0.06;
+    final room = h * 0.58 - gap - (size * 1.05).ceil();
+    // A small page drops the word; its glyph and the name beside it remain.
+    final named = label.isNotEmpty &&
+        (kMobile ||
+            label.length * size * 0.62 <= width - pad * 2 &&
+                (glyph == null || room >= width * 0.3));
+    if (!kMobile && !named) glyph ??= 'file';
+    final mark = kMobile || !named ? width * 0.36 : math.min(width * 0.36, room);
+    final page = CustomPaint(
       painter: _PagePainter(
           fill: AppColors.surface3,
           fold: Color.lerp(AppColors.surface3, AppColors.fg3, 0.35)!),
@@ -148,30 +162,31 @@ class ArtifactPlaceholder extends StatelessWidget {
         width: width,
         height: h,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(4, h * 0.3, 4, h * 0.12),
+          padding: EdgeInsets.fromLTRB(pad, h * 0.3, pad, h * 0.12),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               if (glyph != null) ...[
-                AppIcon(glyph, size: width * 0.36, color: AppColors.fg2),
-                SizedBox(height: h * 0.06),
+                AppIcon(glyph, size: mark, color: AppColors.fg2),
+                SizedBox(height: gap),
               ],
-              if (label.isNotEmpty)
+              if (named)
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(label,
                       maxLines: 1,
-                      style: mono(width * 0.2,
+                      style: mono(size,
                           height: 1.05,
                           color:
-                              glyph == null ? AppColors.fg1 : AppColors.fg2)
-                          .copyWith(fontSize: width * 0.2)),
+                              glyph == null ? AppColors.fg1 : AppColors.fg2)),
                 ),
             ],
           ),
         ),
       ),
     );
+    // The page is a fixed size, so what is on it is too.
+    return kMobile ? page : MediaQuery.withNoTextScaling(child: page);
   }
 }
 

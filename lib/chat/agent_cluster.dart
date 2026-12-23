@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../mochi.dart';
+import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_style.dart';
@@ -33,7 +34,8 @@ class AgentCluster extends StatelessWidget {
         child: Stack(clipBehavior: Clip.none, children: [
           Positioned.fill(
               child: bareOnPhone(AgentMochi(ids.first, size: size))),
-          if (size >= 20)
+          // A readable count would cover a smaller desktop face.
+          if (size >= (kMobile ? 20 : 28))
             Positioned(
                 right: -size * 0.06,
                 bottom: -size * 0.06,
@@ -52,6 +54,7 @@ class _CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!kMobile) return _pill();
     final d = (size * 0.42).clamp(12.0, 20.0);
     return Container(
       width: d,
@@ -69,9 +72,32 @@ class _CountBadge extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text('$count',
               maxLines: 1,
-              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)
-                  .copyWith(fontSize: d * 0.55)),
+              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)),
         ),
+      ),
+    );
+  }
+
+  /// Desktop: grows sideways for the number, which stays readable on any face.
+  Widget _pill() {
+    final h = (size * 0.42).clamp(17.0, 20.0);
+    return Container(
+      height: h,
+      constraints: BoxConstraints(minWidth: h),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface3,
+        borderRadius: BorderRadius.circular(h / 2),
+        border: Border.all(color: AppColors.bg, width: 1.5),
+      ),
+      child: Center(
+        widthFactor: 1,
+        child: Text('$count',
+            maxLines: 1,
+            // The face it sits on does not grow with text size either.
+            textScaler: TextScaler.noScaling,
+            style: sans(kDeskSmallest,
+                height: 1, weight: W.label, color: AppColors.fg1)),
       ),
     );
   }
