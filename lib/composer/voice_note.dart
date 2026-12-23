@@ -346,6 +346,10 @@ class VoiceNoteController extends ChangeNotifier {
     return null;
   }
 
+  /// Outlasts the Undo message, whose clock stops while it is pressed.
+  @visibleForTesting
+  static Duration undoWindow = const Duration(seconds: 10);
+
   /// Discards the take but keeps it briefly, for the returned call to bring
   /// back. Null when nothing had been recorded.
   Future<void> Function()? setAside() {
@@ -382,8 +386,7 @@ class VoiceNoteController extends ChangeNotifier {
       unawaited(take.then((t) => _deleteTake(t.$1)));
     }
 
-    // Outlasts the message, whose clock stops while it is pressed.
-    timer = Timer(const Duration(seconds: 10), drop);
+    timer = Timer(undoWindow, drop);
     _aside = drop;
     return () async {
       if (!open) return;
@@ -619,7 +622,13 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
             : (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
         final wave = LiveRecordingWave(
             buffer: controller.waveform, live: recording, progress: progress);
-        void discard() => unawaited(controller.discard());
+        void discard() {
+          final undo = controller.setAside();
+          if (undo == null) return;
+          toast(context, 'Recording discarded',
+              actionLabel: 'Undo', onAction: undo);
+        }
+
         void play() => unawaited(controller.togglePlayback());
         void stop() => unawaited(controller.stop());
         final more = reviewing ? onMore : null;
@@ -637,11 +646,7 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
                 : 'Voice note ready to send',
             time: time,
             wave: wave,
-            onDiscard: () {
-              final undo = controller.setAside();
-              toast(context, 'Recording discarded',
-                  actionLabel: undo == null ? null : 'Undo', onAction: undo);
-            },
+            onDiscard: discard,
             onPlay: play,
             onStop: stop,
             onSend: onSend,

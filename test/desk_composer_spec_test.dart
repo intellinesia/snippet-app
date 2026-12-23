@@ -18,8 +18,9 @@ Future<void> _pumpComposer(
   bool running = false,
   List<Widget> attachments = const [],
   FocusNode? focus,
+  TargetPlatform platform = TargetPlatform.macOS,
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   await tester.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
@@ -156,8 +157,13 @@ void main() {
     expect(tester.getSize(find.byType(DeskOfflineComposerNotice)).height, 34);
   });
 
-  testWidgets('a cancelled recording can be brought back', (tester) async {
-    tester.view.physicalSize = const Size(1100, 700);
+  for (final (platform, size) in const [
+    (TargetPlatform.macOS, Size(1100, 700)),
+    (TargetPlatform.android, Size(393, 852)),
+    (TargetPlatform.iOS, Size(393, 852)),
+  ]) testWidgets('a cancelled recording comes back on ${platform.name}',
+      (tester) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(resetToastsForTest);
@@ -165,12 +171,15 @@ void main() {
     final voice = VoiceNoteController(client: FakeWakeClient());
     addTearDown(input.dispose);
     addTearDown(voice.dispose);
-    await _pumpComposer(tester, input: input, voice: voice);
+    await _pumpComposer(tester,
+        input: input, voice: voice, platform: platform);
     expect(voice.setAside(), isNull, reason: 'nothing was recorded');
 
     voice.debugSeedTake(Uint8List.fromList([1, 2, 3]));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(platform == TargetPlatform.macOS
+        ? find.text('Cancel')
+        : find.bySemanticsLabel('Discard'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(voice.hasTake, isFalse);
     expect(find.text('Recording discarded'), findsOneWidget);
