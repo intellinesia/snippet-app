@@ -11,9 +11,9 @@ import 'reader_markdown.dart' show readerStrong;
 const double kBubbleTurnGap = 16;
 const double kBubbleRunGap = 6;
 
-/// One chat message on desktop. Yours sits right and an agent's left; the side
-/// says who wrote it, so only a group names its agents, where the speaker
-/// changes.
+/// One chat message on desktop. Yours sits right on a stronger fill and an
+/// agent's left. That says who wrote it, so only a group names its agents,
+/// where the speaker changes.
 class ReaderBubble extends StatelessWidget {
   const ReaderBubble({
     super.key,
@@ -64,7 +64,7 @@ class ReaderBubble extends StatelessWidget {
     final bubble = boxed
         ? DecoratedBox(
             decoration: BoxDecoration(
-              color: Desk.yourFill,
+              color: mine ? AppColors.tint3 : AppColors.tint1,
               borderRadius: BorderRadius.circular(12),
               border: found ? Border.all(color: Desk.working, width: 2) : null,
             ),

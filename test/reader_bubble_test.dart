@@ -129,11 +129,25 @@ void main() {
   });
 
   for (final id in ['quiet', 'quiet-light']) {
-    desk('$id bubble text clears 4.5:1', (t) async {
+    desk('$id your bubble differs from an agent\'s and both read clearly',
+        (t) async {
       await t.runAsync(() => ThemeManager.instance.setName(id));
       addTearDown(() => ThemeManager.instance.setName('quiet'));
-      expect(_ratio(Desk.messageBody, Desk.yourFill),
-          greaterThanOrEqualTo(4.5));
+      // The page itself is see-through on desktop.
+      final page = Color.alphaBlend(AppColors.canvas, AppColors.bg);
+      final fills = <Color>[];
+      for (final mine in [true, false]) {
+        await _pump(t, _message('On it', mine: mine));
+        final tint =
+            (t.widget<DecoratedBox>(_box).decoration as BoxDecoration).color!;
+        fills.add(Color.alphaBlend(tint, page));
+        for (final ink in [Desk.messageBody, AppColors.fg1, Desk.time]) {
+          expect(_ratio(ink, fills.last), greaterThanOrEqualTo(4.5));
+        }
+      }
+      // Yours stands further from the page than an agent's.
+      expect(_ratio(fills[1], page), greaterThan(1.05));
+      expect(_ratio(fills[0], page), greaterThan(_ratio(fills[1], page) + .1));
       expect(
           _ratio(Desk.time, AppColors.canvas), greaterThanOrEqualTo(4.5));
     });

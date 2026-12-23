@@ -68,7 +68,7 @@ abstract final class Desk {
   static Color get readerHeaderText => _c(0xFFB0B1B3, 0xFF626264);
 
   /// Times and placeholders.
-  static Color get time => _c(0xFFADAEB0, 0xFF666668);
+  static Color get time => _c(0xFFADAEB0, 0xFF636365);
   static Color get readerIcon => _c(0xFFC3C4C6, 0xFF474849);
   static Color get messageBody => _c(0xFFE3E4E5, 0xFF242526);
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);

@@ -30,7 +30,14 @@ void main() {
           'page': AppColors.bg,
           'surface1': AppColors.surface1,
           'surface2': AppColors.surface2,
-          'bubble': Desk.yourFill,
+          if (platform != TargetPlatform.android)
+            for (final (name, tint) in [
+              ('your bubble', AppColors.tint3),
+              ('agent bubble', AppColors.tint1),
+            ])
+              name: Color.alphaBlend(
+                  tint, Color.alphaBlend(AppColors.canvas, AppColors.bg)),
+          'preview': Desk.yourFill,
           'card': Desk.cardFill,
           // Only the phone's approval sheet puts code on this one.
           if (platform == TargetPlatform.android)
