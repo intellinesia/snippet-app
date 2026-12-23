@@ -7,7 +7,7 @@ import 'package:snippet/theme.dart';
 
 void main() {
   for (final scale in [1.0, 2.0]) {
-    testWidgets('counts and file types are readable on small marks at $scale',
+    testWidgets('file types are readable on small marks at $scale',
         (t) async {
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
@@ -16,9 +16,6 @@ void main() {
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!),
         home: Wrap(children: [
-          for (final size in [22.0, 28.0, 30.0, 40.0, 64.0])
-            for (final n in [4, 128])
-              AgentCluster(ids: const ['a', 'b'], size: size, count: n),
           for (final width in [28.0, 40.0, 44.0, 72.0])
             for (final name in ['a.pdf', 'a.html', 'a.xyz', 'a.pages', 'a'])
               ArtifactPlaceholder(kind: 'file', name: name, width: width),
@@ -39,7 +36,17 @@ void main() {
             reason: p.text.toPlainText());
         seen++;
       }
-      expect(seen, greaterThan(15));
+      expect(seen, greaterThan(10));
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
+
+  testWidgets('a desktop group face is uncovered and still says its count',
+      (t) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(const MaterialApp(
+        home: Center(child: AgentCluster(ids: ['a', 'b'], size: 64, count: 4))));
+    expect(find.text('4'), findsNothing);
+    expect(find.bySemanticsLabel('Group, 4 members'), findsOneWidget);
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }
