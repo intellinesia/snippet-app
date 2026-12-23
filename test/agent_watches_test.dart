@@ -272,8 +272,8 @@ void main() {
     expect(find.text('Watches'), findsOneWidget);
     expect(find.text('inbox'), findsOneWidget);
     expect(find.text('whatsapp'), findsOneWidget);
-    expect(find.text('Checks every 5 minutes · Watching · Last woke 5m ago'), findsOneWidget);
-    expect(find.text('Listens all the time · Failed · Last woke 1h ago'), findsOneWidget);
+    expect(find.text('Watching · Checks every 5 minutes · Last woke 5m ago'), findsOneWidget);
+    expect(find.text('Failed · Listens all the time · Last woke 1h ago'), findsOneWidget);
 
     expect(wakeStatusColor('running'), AppColors.ok);
     expect(wakeStatusColor('error'), AppColors.danger);

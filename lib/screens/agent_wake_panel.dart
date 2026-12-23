@@ -1246,22 +1246,22 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   Widget _watchesSection() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head('Watches', icon: 'eye'),
-        for (final w in _watches) _watchRow(w),
+        SettingsGroup(children: [for (final w in _watches) _watchRow(w)]),
       ]);
 
   Widget _watchRow(AgentWatch w) {
     final statusLabel = w.effectiveStatus;
     final sub = [
-      w.modeLabel,
       _watchWord(statusLabel),
+      w.modeLabel,
       if (w.lastFiredAt != null) 'Last woke ${wakeWhen(w.lastFiredAt!)}',
     ].join(' · ');
     return Builder(
-      builder: (ctx) => ListRow(
+      builder: (ctx) => SettingsRow(
         key: ValueKey('watch-${w.id}'),
-        title: w.name,
-        subtitle: sub,
-        leading: _statusDot(statusLabel),
+        label: w.name,
+        sub: sub,
+        chevron: false,
         trailing: SettingsSwitch(
           value: w.enabled,
           onChanged: (on) => _toggleWatch(w, on),
