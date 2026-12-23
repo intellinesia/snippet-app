@@ -54,4 +54,23 @@ void main() {
     expect(p[0].failNote, '(1 failed)');
     expect(p[1].text, 'used ping user');
   });
+
+  test('only a run where every step worked ends with a tick', () {
+    const cut = ToolStep(tool: 'bash', args: {
+      'command': 'make'
+    }, result: {
+      'status': 'error',
+      'error': {'code': 'interrupted'}
+    });
+    const open = ToolStep(tool: 'bash', args: {'command': 'make'});
+    for (final (steps, icon, note) in [
+      ([bash('ls'), read('a.dart')], 'check', null),
+      ([bash('make', code: 2), bash('ls')], 'x', '1 failed'),
+      ([bash('ls'), cut], 'stop', 'stopped'),
+      ([bash('make', code: 2), cut], 'stop', '1 failed, stopped'),
+      ([bash('ls'), open], 'minus', null),
+    ]) {
+      expect(ledgerOutcome(steps), (icon: icon, note: note));
+    }
+  });
 }
