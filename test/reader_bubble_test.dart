@@ -72,6 +72,14 @@ void main() {
     expect(find.byType(AgentMochi), findsNothing);
   });
 
+  desk('paragraphs in a bubble sit 8 apart', (t) async {
+    await _pump(t, _message('First.\n\nSecond.\n\n- Third', mine: false));
+    double top(String s) =>
+        t.getTopLeft(find.textContaining(s, findRichText: true).last).dy;
+    expect(top('Second.') - top('First.'), 22 + 8);
+    expect(top('Third') - top('Second.'), 22 + 8);
+  });
+
   desk('a reaction hangs under the bubble and leaves its time level',
       (t) async {
     for (final mine in [true, false]) {

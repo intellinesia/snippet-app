@@ -1180,7 +1180,6 @@ class _PrReaderState extends State<_PrReader> {
       ReaderPressable(
         onTap: onTap,
         radius: 10,
-        hoverFill: AppColors.surface3,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(vertical: 4),
