@@ -65,8 +65,11 @@ class SessionView {
 
 /// A wake set with `schedule_wake` that has not fired yet.
 class PendingWake {
-  const PendingWake(this.note);
+  const PendingWake(this.note, {this.dueAt = 0});
   final String note;
+
+  /// Epoch seconds, 0 when unknown.
+  final int dueAt;
 }
 
 /// The session waits for [profile] to reset at [resetsAt] (epoch seconds,

@@ -134,6 +134,7 @@ void main() {
       final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
       c.named['linkedin-sync'] = WakeSchedule.fromJson({
         ...wakeJson(name: 'linkedin-sync'),
+        'title': 'LinkedIn sync',
         'schedule': 'daily 21:00',
         'schedule_text': 'Daily at 21:00',
         'report': {
@@ -145,11 +146,11 @@ void main() {
       });
       await _pump(tester, _panel(c));
       expect(find.byKey(const ValueKey('wake-switcher')), findsOneWidget);
-      expect(find.text('Default'), findsOneWidget);
+      expect(find.text('Default wake'), findsOneWidget);
       expect(find.text('New wake'), findsOneWidget);
       expect(find.text('Weekdays at 09:00'), findsOneWidget);
 
-      await tester.tap(find.text('linkedin-sync'));
+      await tester.tap(find.text('LinkedIn sync'));
       await tester.pumpAndSettle();
       expect(find.text('Daily at 21:00'), findsOneWidget);
       // One Reports to row names the group; the choices live in its menu.

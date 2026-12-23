@@ -577,11 +577,26 @@ PendingWake? pendingWakeOf(List<Map<String, dynamic>> events) {
     }
     if (k == 'tool_call' && isWakeTool(_s(e['tool_name']))) {
       final args = e['arguments'];
-      return PendingWake(args is Map ? _s(args['note']).trim() : '');
+      if (args is! Map) continue;
+      if (_s(args['cancel']).isNotEmpty) return null;
+      final delay = _wakeDelay(args);
+      // The same tool lists wakes when it is given no delay.
+      if (delay == null) continue;
+      final set = e['at_ms'];
+      return PendingWake(_s(args['note']).trim(),
+          dueAt: set is num ? set ~/ 1000 + delay : 0);
     }
   }
   return null;
 }
+
+/// Seconds from the call to its wake, or null when it set none.
+int? _wakeDelay(Map args) => switch (args) {
+      {'in_seconds': final num s} => s.toInt(),
+      {'in_minutes': final num m} => m.toInt() * 60,
+      {'delay_seconds': final num s} => s.toInt(),
+      _ => null,
+    };
 
 /// The session is parked on a profile's reset: a limit wait with nothing
 /// after it.

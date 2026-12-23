@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -13,6 +15,7 @@ class ComposerWaitLine extends StatelessWidget {
     required this.text,
     this.detail,
     this.icon = 'clock',
+    this.onTap,
   });
 
   final String text;
@@ -20,17 +23,18 @@ class ComposerWaitLine extends StatelessWidget {
   /// Secondary words after the main text, such as the wake's own note.
   final String? detail;
   final String icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final size = kMobile ? 13.0 : 13.5;
+    final tap = onTap;
     final d = detail?.replaceAll('\n', ' ').trim() ?? '';
-    return Semantics(
-      container: true,
-      label: d.isEmpty ? text : '$text. $d',
-      excludeSemantics: true,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? 14 : 10, 2, 14, 6),
+    final spoken = d.isEmpty ? text : '$text. $d';
+    final line = Padding(
+        padding: tap == null
+            ? EdgeInsets.fromLTRB(kMobile ? 14 : 10, 2, 14, 6)
+            : EdgeInsets.fromLTRB(kMobile ? 14 : 10, 4, kMobile ? 14 : 10, 4),
         child: Row(children: [
           AppIcon(icon, size: 14, color: AppColors.fg3),
           const SizedBox(width: 7),
@@ -49,7 +53,32 @@ class ComposerWaitLine extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (tap != null) ...[
+            const SizedBox(width: 4),
+            AppIcon('chevron-right', size: 12, color: AppColors.fg3),
+          ],
         ]),
+      );
+    if (tap == null) {
+      return Semantics(
+          container: true, label: spoken, excludeSemantics: true, child: line);
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: DeskPress(
+          label: spoken,
+          onTap: tap,
+          builder: (context, state) => Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
+            decoration: BoxDecoration(
+                color: state.hover && !kMobile ? AppColors.surface3 : null,
+                borderRadius: BorderRadius.circular(8)),
+            foregroundDecoration: deskFocusRing(state.focus, 8),
+            child: line,
+          ),
+        ),
       ),
     );
   }

@@ -28,7 +28,7 @@ List<Map<String, dynamic>> _events() => [
         'text': 'CI is still running on #150. I will look again in 20 minutes.'
       },
       _call('schedule_wake', {
-        'delay_seconds': 1200,
+        'in_minutes': 20,
         'note': 'Check CI on #150 and merge if green.'
       }),
       _res('schedule_wake', 'Wake set for 20 minutes from now.'),
@@ -52,7 +52,7 @@ List<Map<String, dynamic>> _events() => [
             'Build passed, lint and tests are still running. I will check again in 15 minutes and merge if all three are green.'
       },
       _call('schedule_wake', {
-        'delay_seconds': 900,
+        'in_seconds': 900,
         'note': 'Check CI on #150 again and merge if green.'
       }),
       _res('schedule_wake', 'Wake set for 15 minutes from now.'),
@@ -60,6 +60,25 @@ List<Map<String, dynamic>> _events() => [
 
 void main() {
   group('classifier', () {
+    test('a pending wake knows when it is due', () {
+      PendingWake? wake(List<Map<String, dynamic>> calls, {Object? at}) =>
+          classifySession([
+            for (final args in calls)
+              {
+                ..._call('schedule_wake', args),
+                if (at != null) 'at_ms': at,
+              }
+          ], const SessionCtx(sessionId: 'w', phone: false))
+              .pendingWake;
+      expect(wake([{'in_seconds': 90, 'note': 'x'}], at: 5000000)!.dueAt, 5090);
+      expect(wake([{'in_minutes': 15}], at: 5000000)!.dueAt, 5900);
+      expect(wake([{'in_minutes': 15}])!.dueAt, 0);
+      // Listing or cancelling sets nothing.
+      expect(wake([{}], at: 5000000), isNull);
+      expect(wake([{'in_minutes': 15}, {}], at: 5000000)!.dueAt, 5900);
+      expect(wake([{'in_minutes': 15}, {'cancel': 'w1'}], at: 5000000), isNull);
+    });
+
     List<TranscriptItem> items(List<Map<String, dynamic>> ev) =>
         classifySession(ev, const SessionCtx(sessionId: 'w', phone: true))
             .items;

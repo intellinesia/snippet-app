@@ -8,8 +8,8 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_info.dart' show DockedInfoNav;
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_wake_panel.dart';
+import 'package:snippet/settings_form.dart' show SettingsSwitch;
 import 'package:snippet/theme.dart';
-import 'package:snippet/widgets.dart';
 
 import 'support/wake_fakes.dart';
 
@@ -134,7 +134,7 @@ void main() {
     expect(full.name, 'inbox');
     expect(full.mode, 'poll');
     expect(full.intervalMinutes, 5);
-    expect(full.modeLabel, 'poll every 5m');
+    expect(full.modeLabel, 'Checks every 5 minutes');
     expect(full.filter, 'URGENT');
     expect(full.maxWakesPerDay, 48);
     expect(full.quietStart, '22:00');
@@ -272,8 +272,8 @@ void main() {
     expect(find.text('Watches'), findsOneWidget);
     expect(find.text('inbox'), findsOneWidget);
     expect(find.text('whatsapp'), findsOneWidget);
-    expect(find.text('poll every 5m · running · fired 5m ago'), findsOneWidget);
-    expect(find.text('stream · error · fired 1h ago'), findsOneWidget);
+    expect(find.text('Watching · Checks every 5 minutes · Last woke 5m ago'), findsOneWidget);
+    expect(find.text('Failed · Listens all the time · Last woke 1h ago'), findsOneWidget);
 
     expect(wakeStatusColor('running'), AppColors.ok);
     expect(wakeStatusColor('error'), AppColors.danger);
@@ -296,13 +296,13 @@ void main() {
 
     final secondSwitch = find.descendant(
       of: find.byKey(const ValueKey('watch-w-2')),
-      matching: find.byType(AppSwitch),
+      matching: find.byType(SettingsSwitch),
     );
     await tester.tap(secondSwitch);
     await tester.pumpAndSettle();
 
     expect(client.toggled, [('scout', 'w-2', true)]);
-    expect(tester.widget<AppSwitch>(secondSwitch).on, isTrue);
+    expect(tester.widget<SettingsSwitch>(secondSwitch).value, isTrue);
   });
 
   withPlatform(TargetPlatform.android,

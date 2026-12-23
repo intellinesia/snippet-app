@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/wakes/desktop_wakes.dart';
+import 'package:snippet/desk/wakes/wake_editor.dart';
 import 'package:snippet/desk/wakes/wakes_model.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/theme.dart';
@@ -226,6 +227,30 @@ void main() {
     expect(c.deletedWakes, ['wake-scout-digest']);
   });
 
+  _desk('the editor is named for its wake and shows nothing but the form',
+      (t) async {
+    final c = _client();
+    c.named['daily-digest'] = WakeSchedule.fromJson(
+        {...wakeJson(name: 'daily-digest'), 'title': ''});
+    await _pump(t, c);
+    for (final (row, title) in [
+      ('every-wake-scout-daily-digest', 'Daily digest'),
+      ('every-wake-scout', 'Weekdays at 09:00'),
+    ]) {
+      await t.tap(_row(row));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('wake-edit')));
+      await t.pumpAndSettle();
+      final header = find.byKey(const ValueKey('reader-header')).last;
+      expect(_in(header, title), findsOneWidget);
+      expect(find.text('Watches'), findsNothing);
+      expect(find.text('One-offs and failures'), findsNothing);
+      await t.ensureVisible(find.text('Cancel'));
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+    }
+  });
+
   _desk('Edit opens the form in the reader, saves, and returns', (t) async {
     final c = _client();
     await _pump(t, c);
@@ -271,5 +296,35 @@ void main() {
     await t.tap(_row('every-wake-scout'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
+  });
+
+  _desk('a session opens the wake it waits on', (t) async {
+    final c = _client();
+    c.onceList = [
+      for (final (id, at) in [('late', 900), ('soon', 300)])
+        OnceWake.fromJson({
+          'id': id,
+          'owner': 'scout',
+          'title': 'Look again $id',
+          'session_id': 's1',
+          'next_run_at': nowSecs + at,
+        }),
+    ];
+    c.named['sync'] = WakeSchedule.fromJson(
+        {...wakeJson(name: 'sync'), 'session_id': 's2'});
+    final ask = DeskSeam.instance.wake;
+    addTearDown(() => ask.value = null);
+    ask.value = (session: 's1', at: nowSecs + 899);
+    await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(), home: Scaffold(body: DesktopWakes(client: c))));
+    await t.pumpAndSettle();
+    expect(find.text('Look again late'), findsWidgets);
+    expect(find.byType(WakeEditor), findsNothing);
+    expect(ask.value, isNull);
+
+    // A repeating wake can be changed, so its editor opens.
+    ask.value = (session: 's2', at: 0);
+    await t.pumpAndSettle();
+    expect(find.byType(WakeEditor), findsOneWidget);
   });
 }
