@@ -8,11 +8,16 @@ class CanvasSnapshot {
     required this.canvasId,
     required this.rev,
     required this.frames,
+    this.theme = '',
   });
 
   final String canvasId;
   final int rev;
   final List<CanvasFrame> frames;
+
+  /// Theme overrides as CSS. Editing them restyles frames without a new
+  /// frame revision.
+  final String theme;
 
   factory CanvasSnapshot.fromJson(Map<String, dynamic> json) {
     final rawFrames = (json['frames'] as List?) ?? const [];
@@ -24,6 +29,7 @@ class CanvasSnapshot {
           if (item is Map)
             CanvasFrame.fromJson(item.cast<String, dynamic>()),
       ],
+      theme: json['tokens_css']?.toString() ?? '',
     );
   }
 }

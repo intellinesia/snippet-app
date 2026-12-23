@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -195,6 +196,57 @@ void main() {
       expect(cache.currentBytes, 200);
       expect(cache.containsKey(keep), isTrue);
       expect(evicted, [big]);
+    });
+
+    test('miniatures outlive full-size renders evicted by panning', () {
+      final cache = ThumbLruCache<String>(maxBytes: 1000);
+      const mini = ThumbCacheKey(frameId: 'a', rev: 1, scale: kCanvasMiniScale);
+      cache.put(mini, 'mini', 50);
+      for (var i = 0; i < 20; i++) {
+        cache.put(ThumbCacheKey(frameId: 'f$i', rev: 1, scale: 2), 'big', 300);
+      }
+      expect(cache.currentBytes, lessThanOrEqualTo(1000));
+      expect(cache.bestAvailable('a', rev: 1, preferredScale: 2), 'mini');
+    });
+
+    test('a previous render stands in only when asked for', () {
+      final cache = ThumbLruCache<String>(maxBytes: 1000);
+      cache.put(const ThumbCacheKey(frameId: 'a', rev: 1, scale: 1), 'r1', 10);
+      cache.put(const ThumbCacheKey(frameId: 'a', rev: 3, scale: 1), 'r3', 10);
+      String? at(int rev, {String theme = '', bool older = false}) =>
+          cache.bestAvailable('a',
+              rev: rev, preferredScale: 1, theme: theme, allowOlder: older);
+      expect(at(2), isNull);
+      expect(at(2, older: true), 'r1', reason: 'never a newer revision');
+      expect(at(3, theme: 'dark'), isNull);
+      cache.dropOtherContent(
+          const ThumbCacheKey(frameId: 'a', rev: 3, scale: 0.5));
+      expect(at(2, older: true), isNull);
+      expect(cache.currentBytes, 10);
+    });
+
+    test('fitThumbScale keeps the visible frames inside the budget', () {
+      const budget = 60 * 1024 * 1024;
+      expect(fitThumbScale(2, 1440 * 900, budget), 2);
+      expect(fitThumbScale(2, 6 * 1440 * 900, budget), 1);
+      const many = 362 * 1440.0 * 900;
+      final scale = fitThumbScale(0.25, many, budget);
+      expect(many * scale * scale * 4, lessThanOrEqualTo(budget));
+    });
+
+    test('CanvasPngCache serves smaller scales and forgets recreated canvases',
+        () {
+      final cache = CanvasPngCache(maxBytes: 1000);
+      const full = ThumbCacheKey(frameId: 'a', rev: 4, scale: 1);
+      const small = ThumbCacheKey(frameId: 'a', rev: 4, scale: 0.25);
+      const large = ThumbCacheKey(frameId: 'a', rev: 4, scale: 2);
+      expect(cache.noteRev('c', 4), isFalse);
+      cache.put('c', full, Uint8List(10));
+      expect(cache.lookup('c', small)?.scale, 1);
+      expect(cache.lookup('c', large), isNull);
+      expect(cache.lookup('other', small), isNull);
+      expect(cache.noteRev('c', 1), isTrue);
+      expect(cache.lookup('c', full), isNull);
     });
 
     test('pickThumbScaleBucket maps zoom * dpr onto 0.25/0.5/1/2 buckets', () {
