@@ -16,10 +16,12 @@ import '../mobile_kit/chrome.dart' show showMkSheet;
 import '../notification_sync.dart' show foregroundNotifications;
 import '../plain_error.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_chrome.dart';
 import 'canvas_client.dart';
+import 'canvas_desk.dart';
 import 'canvas_models.dart';
 import 'canvas_pin_thread.dart';
 import 'canvas_painter.dart';
@@ -28,9 +30,7 @@ import 'canvas_viewport.dart';
 import 'spatial_index.dart';
 import 'thumb_cache.dart';
 
-enum CanvasTool { select, pin, hand }
-
-enum _SidePanelMode { none, inspector, pins, pinThread, pinComposer, steps }
+enum _SidePanelMode { none, pins, steps }
 
 /// In-app infinite canvas screen rendered from server PNG thumbnails.
 /// A readable reason a canvas failed to load; Retry stays on the error state.
@@ -130,13 +130,23 @@ class _CanvasScreenState extends State<CanvasScreen>
   _SidePanelMode _panelMode = _SidePanelMode.none;
 
   // Chrome and orientation state.
-  bool _mapCollapsed = false;
-  bool _frameNavigatorOpen = false;
+  final _keys = FocusNode();
+  final _headerKey = GlobalKey();
+  final _framesKey = GlobalKey();
+  final _zoomKey = GlobalKey();
+  final _moreKey = GlobalKey();
+  bool _mapShown = true;
+  bool _framesShown = false;
+  String? _menu;
+  String? _line;
+  Timer? _lineTimer;
+  final _pointer = ValueNotifier<Offset?>(null);
 
   // Steps history state.
   List<CanvasOpBatch> _ops = const <CanvasOpBatch>[];
   String? _revertingBatchId;
   int? _previewRev;
+  String? _selectedStepId;
 
   // Thumbnail fetch queue.
   final Set<ThumbCacheKey> _inFlightThumbs = <ThumbCacheKey>{};
@@ -280,6 +290,9 @@ class _CanvasScreenState extends State<CanvasScreen>
     _revSub?.cancel();
     _reconnectSub?.cancel();
     _animController.dispose();
+    _keys.dispose();
+    _pointer.dispose();
+    _lineTimer?.cancel();
     _viewport.dispose();
     _upgradeTimer?.cancel();
     _retryTimer?.cancel();
@@ -472,7 +485,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     final isPhone = _isPhoneLayout(context);
     return isPhone
         ? const EdgeInsets.fromLTRB(24, 136, 24, 112)
-        : const EdgeInsets.fromLTRB(48, 28, 48, 72);
+        : EdgeInsets.fromLTRB(48, 44, 48 + _panelCover, 48);
   }
 
   void _fitToContent({bool animate = true}) {
@@ -516,13 +529,150 @@ class _CanvasScreenState extends State<CanvasScreen>
     setState(() => _tool = tool);
   }
 
-  void _toggleFrameNavigator() {
-    setState(() => _frameNavigatorOpen = !_frameNavigatorOpen);
+  /// How much of the canvas an open panel hides, on panes too narrow to dock it.
+  double get _panelCover => !kMobile &&
+          _panelMode != _SidePanelMode.none &&
+          _contentWidth < 900 &&
+          _contentWidth - kCanvasPanelWidth >= 300
+      ? kCanvasPanelWidth
+      : 0;
+
+  Future<T?> _openMenu<T>(
+    String name,
+    GlobalKey button, {
+    required double width,
+    required List<CanvasMenuItem<T>> items,
+    String? search,
+    bool alignEnd = false,
+  }) async {
+    final overlay = Navigator.of(context, rootNavigator: true)
+        .overlay
+        ?.context
+        .findRenderObject() as RenderBox?;
+    Rect? place(GlobalKey key) {
+      final box = key.currentContext?.findRenderObject() as RenderBox?;
+      return box == null || overlay == null
+          ? null
+          : box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    }
+
+    final header = place(_headerKey);
+    if (header == null || _menu != null) return null;
+    setState(() => _menu = name);
+    final picked = await showCanvasMenu<T>(
+      context,
+      // Narrow, loading and offline headers have no frame count.
+      button: place(button) ?? header.deflate(16),
+      headerBottom: header.bottom,
+      width: width,
+      items: items,
+      search: search,
+      alignEnd: alignEnd,
+    );
+    if (!mounted) return null;
+    setState(() => _menu = null);
+    return picked;
+  }
+
+  Future<void> _openFrames() async {
+    final open = <String, int>{};
+    for (final p in _pins) {
+      if (!p.isResolved) open[p.frameId] = (open[p.frameId] ?? 0) + 1;
+    }
+    final current = _deskFrameIndex;
+    final picked = await _openMenu<Object>(
+      'frames',
+      _framesKey,
+      width: 300,
+      search: 'Find a frame',
+      items: [
+        for (final (i, f) in _index.frames.indexed)
+          CanvasMenuItem(f, f.title.isEmpty ? f.id : f.title,
+              selected: i == current,
+              note: switch (open[f.id]) {
+                null => null,
+                1 => '1 pin',
+                final n => '$n pins',
+              }),
+        CanvasMenuItem('map', 'Show map',
+            icon: _mapShown ? 'check' : null, footer: true),
+      ],
+    );
+    if (picked is CanvasFrame) _jumpToFrame(picked);
+    if (picked == 'map') setState(() => _mapShown = !_mapShown);
+  }
+
+  Future<void> _openZoom() async {
+    final act = await _openMenu<VoidCallback>('zoom', _zoomKey,
+        width: 196,
+        items: [
+          CanvasMenuItem(() => _zoomAtCenter(1.2), 'Zoom in', note: '+'),
+          CanvasMenuItem(() => _zoomAtCenter(1 / 1.2), 'Zoom out', note: '-'),
+          CanvasMenuItem(_fitToContent, 'Fit everything', note: 'F'),
+        ]);
+    act?.call();
+  }
+
+  Future<void> _openMore() async {
+    final open = _pins.where((p) => !p.isResolved).length;
+    final width = _contentWidth / desktopTextScale(context);
+    final act = await _openMenu<VoidCallback>('more', _moreKey,
+        width: CanvasHeader.tight(width) ? 196 : 150,
+        alignEnd: true,
+        items: [
+          if (CanvasHeader.tight(width)) ...[
+            CanvasMenuItem(_openFrames, 'Frames', note: '${_index.length}'),
+            CanvasMenuItem(_fitToContent, 'Fit everything', note: 'F'),
+          ],
+          CanvasMenuItem(_openPinsPanel, 'Pins',
+              note: open == 0 ? null : '$open'),
+          CanvasMenuItem(_openStepsPanel, 'Steps'),
+        ]);
+    act?.call();
+  }
+
+  /// The picked frame while it is in view, else the one in the middle.
+  int get _deskFrameIndex {
+    final id = _selectedFrameId;
+    final picked = id == null ? null : _index.frameById(id);
+    if (picked != null &&
+        !_viewportSize.isEmpty &&
+        picked.bounds.overlaps(_viewport.worldViewport(_viewportSize))) {
+      return _index.frames.indexWhere((f) => f.id == id);
+    }
+    return _currentFrameIndex;
+  }
+
+  /// Loading or offline, said where the frame count goes.
+  String? get _headerNotice {
+    if (_error != null) {
+      return _snapshot == null ? null : 'Offline, showing a saved copy';
+    }
+    if (_snapshot == null) return _loading ? 'Loading frames' : null;
+    if (_framesShown || _index.length == 0 || _viewportSize.isEmpty) return null;
+    final wanted = _lastQueuedKeys ??
+        {
+          for (final f in _index.query(_viewport.worldViewport(_viewportSize)))
+            ThumbCacheKey(
+                frameId: f.id,
+                rev: canvasEffectiveRev(f, _previewRev),
+                scale: 1,
+                theme: _thumbTheme),
+        };
+    if (wanted.isEmpty) return null;
+    final done = wanted
+        .where((k) =>
+            _thumbCache.hasContent(k) || _failedThumbs.keys.any(k.sameContent))
+        .length;
+    if (done < wanted.length) {
+      return 'Loading $done of ${wanted.length} frames';
+    }
+    _framesShown = true;
+    return null;
   }
 
   void _jumpToFrame(CanvasFrame frame) {
     setState(() {
-      _frameNavigatorOpen = false;
       _selectedFrameId = frame.id;
       _selectedElement = null;
       _selectedPinId = null;
@@ -553,7 +703,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   void _stepFrame(int delta) {
     if (_index.frames.isEmpty) return;
-    final current = _currentFrameIndex;
+    final current = kMobile ? _currentFrameIndex : _deskFrameIndex;
     final next =
         current < 0 ? 0 : (current + delta).clamp(0, _index.frames.length - 1);
     _jumpToFrame(_index.frames[next]);
@@ -951,7 +1101,9 @@ class _CanvasScreenState extends State<CanvasScreen>
   CanvasPin? _hitTestPin(Offset screenPos) {
     final baseRadius = _isPhoneLayout(context) ? 22.0 : 18.0;
     final hitRadius =
-        math.max(12.0, baseRadius * canvasChromeScale(_viewport.scale));
+        math.max(12.0, baseRadius * (kMobile
+            ? canvasChromeScale(_viewport.scale)
+            : canvasDeskChromeScale(_viewport.scale)));
     for (var i = _pins.length - 1; i >= 0; i--) {
       final pin = _pins[i];
       final frame = _index.frameById(pin.frameId);
@@ -970,13 +1122,13 @@ class _CanvasScreenState extends State<CanvasScreen>
       _selectedFrameId = frame.id;
       _selectedElement = null;
       _selectedPinId = null;
-      if (!kMobile) _panelMode = _SidePanelMode.inspector;
     });
     unawaited(_ensureLayoutLoaded(frame.id));
     if (kMobile) unawaited(_showMobileInspectorSheet());
   }
 
   Future<void> _handleTapUp(TapUpDetails details) async {
+    if (!kMobile && _pendingPin == null) _keys.requestFocus();
     final pos = details.localPosition;
     final hitPin = _hitTestPin(pos);
     if (hitPin != null) {
@@ -1010,9 +1162,6 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (screenFrameW <= 400) {
         _selectedElement = null;
       }
-      if (!kMobile) {
-        _panelMode = _SidePanelMode.inspector;
-      }
     });
 
     if (screenFrameW > 400) {
@@ -1031,7 +1180,6 @@ class _CanvasScreenState extends State<CanvasScreen>
       final hit = hitTestCanvasElements(rects, local);
       setState(() {
         _selectedElement = hit;
-        if (hit != null && !kMobile) _panelMode = _SidePanelMode.inspector;
       });
       if (hit != null && openInspector && kMobile) {
         await _showMobileInspectorSheet();
@@ -1112,10 +1260,11 @@ class _CanvasScreenState extends State<CanvasScreen>
       _pendingPin = anchor;
     });
 
-    if (_isDesktopPanelLayout(context)) {
-      setState(() => _panelMode = _SidePanelMode.pinComposer);
-    } else {
+    if (kMobile) {
       await _showPinComposerSheet(anchor);
+    } else if (!_isDesktopPanelLayout(context)) {
+      // A covering panel would hide the note.
+      setState(() => _panelMode = _SidePanelMode.none);
     }
   }
 
@@ -1140,9 +1289,6 @@ class _CanvasScreenState extends State<CanvasScreen>
         _selectedPinId = created.id;
         _pendingPin = null;
         _tool = CanvasTool.select;
-        if (_panelMode == _SidePanelMode.pinComposer) {
-          _panelMode = _SidePanelMode.pins;
-        }
       });
       return true;
     } catch (e) {
@@ -1205,10 +1351,10 @@ class _CanvasScreenState extends State<CanvasScreen>
       _selectedPinId = pin.id;
       if (frame != null) _selectedFrameId = frame.id;
     });
+    _openPinThread(pin);
     if (frame != null) {
       _fitFrame(frame);
     }
-    _openPinThread(pin);
   }
 
   Widget _pinThreadBody(CanvasPin pin, {VoidCallback? onChanged}) {
@@ -1246,8 +1392,15 @@ class _CanvasScreenState extends State<CanvasScreen>
       _selectedPinId = pin.id;
       _pendingPin = null;
     });
-    if (_isDesktopPanelLayout(context)) {
-      setState(() => _panelMode = _SidePanelMode.pins);
+    if (!kMobile) {
+      setState(() {
+        _panelMode = _SidePanelMode.pins;
+        if (_pinFilter != CanvasPinFilter.all) {
+          _pinFilter = pin.isResolved == (_pinFilter == CanvasPinFilter.resolved)
+              ? _pinFilter
+              : CanvasPinFilter.all;
+        }
+      });
       return;
     }
     showModalBottomSheet<void>(
@@ -1295,7 +1448,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   void _openPinsPanel() {
-    if (_isDesktopPanelLayout(context)) {
+    if (!kMobile) {
       setState(() {
         _panelMode = _panelMode == _SidePanelMode.pins
             ? _SidePanelMode.none
@@ -1309,7 +1462,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   Future<void> _openStepsPanel() async {
     await _loadOps();
     if (!mounted) return;
-    if (_isDesktopPanelLayout(context)) {
+    if (!kMobile) {
       setState(() {
         _panelMode = _panelMode == _SidePanelMode.steps
             ? _SidePanelMode.none
@@ -1336,12 +1489,14 @@ class _CanvasScreenState extends State<CanvasScreen>
           side: BorderSide(
               color: kMobile ? AppColors.border : AppColors.paneLine),
         ),
-        title: Text('Revert step?',
+        title: Text(kMobile ? 'Revert step?' : 'Undo this step?',
             style: sans(16,
                 weight: W.title,
                 color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
         content: Text(
-          'Revert "${batch.label.isNotEmpty ? batch.label : batch.batchId}" (r${batch.rev})?',
+          kMobile
+              ? 'Revert "${batch.label.isNotEmpty ? batch.label : batch.batchId}" (r${batch.rev})?'
+              : 'Step ${batch.rev}${batch.label.isEmpty ? '' : ', ${batch.label}'}. Undoing adds a new step, so nothing is lost.',
           style: sans(13, color: AppColors.fg2),
         ),
         actions: [
@@ -1356,7 +1511,7 @@ class _CanvasScreenState extends State<CanvasScreen>
             height: kMobile ? kTapTarget : 32,
             child: TextButton(
               onPressed: () => Navigator.of(dlgCtx).pop(true),
-              child: Text('Revert',
+              child: Text(kMobile ? 'Revert' : 'Undo step',
                   style: sans(13, weight: W.label, color: AppColors.danger)),
             ),
           ),
@@ -1372,11 +1527,14 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (!mounted) return;
       await _refreshAfterHistoryChange();
       if (!mounted) return;
-      _showToast(
-          'Reverted. Canvas is now at r${nextRev > 0 ? nextRev : (_snapshot?.rev ?? 0)}');
+      final now = nextRev > 0 ? nextRev : (_snapshot?.rev ?? 0);
+      _showToast(kMobile
+          ? 'Reverted. Canvas is now at r$now'
+          : 'Step ${batch.rev} undone, as step $now');
     } catch (e) {
       if (!mounted) return;
-      _showToast('Revert failed: ${thrownText(e)}');
+      _showToast(
+          '${kMobile ? 'Revert failed' : 'Could not undo the step'}: ${thrownText(e)}');
     } finally {
       if (mounted) setState(() => _revertingBatchId = null);
       onBusyChanged?.call();
@@ -1385,6 +1543,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _refreshAfterHistoryChange() async {
     _previewRev = null;
+    _selectedStepId = null;
     _layouts.clear();
     _resetThumbFailures();
     _failedLayouts.clear();
@@ -1400,6 +1559,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     final latest = _snapshot?.rev ?? 0;
     setState(() {
       _previewRev = (rev == null || rev >= latest) ? null : rev;
+      _selectedStepId = batch?.batchId;
       _paintVersion++;
     });
   }
@@ -1426,7 +1586,7 @@ class _CanvasScreenState extends State<CanvasScreen>
           side: BorderSide(
               color: kMobile ? AppColors.border : AppColors.paneLine),
         ),
-        title: Text('Restore r$target?',
+        title: Text(kMobile ? 'Restore r$target?' : 'Restore step $target?',
             style: sans(16,
                 weight: W.title,
                 color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
@@ -1462,7 +1622,10 @@ class _CanvasScreenState extends State<CanvasScreen>
       }
       await _refreshAfterHistoryChange();
       if (!mounted) return;
-      _showToast('Restored r$target. Canvas is now at r${_snapshot?.rev ?? 0}');
+      final now = _snapshot?.rev ?? 0;
+      _showToast(kMobile
+          ? 'Restored r$target. Canvas is now at r$now'
+          : 'Step $target restored, as step $now');
     } catch (e) {
       if (!mounted) return;
       await _refreshAfterHistoryChange();
@@ -1533,6 +1696,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     final frame = (_selectedFrameId != null
             ? _index.frameById(_selectedFrameId!)
             : null) ??
+        (kMobile ? null : _frameAtViewportCenter()) ??
         _index.frames.first;
 
     final el = _selectedFrameId == frame.id ? _selectedElement : null;
@@ -1557,7 +1721,10 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
     await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
-    _showToast('Copied link: $link');
+    final frame = RegExp(r'^\[(.*)\]\(').firstMatch(link)?.group(1) ?? '';
+    _showToast(kMobile
+        ? 'Copied link: $link'
+        : 'Link to ${frame.replaceAll(r'\[', '[').replaceAll(r'\]', ']')} copied');
   }
 
   Future<void> _showShareSheet() async {
@@ -1661,29 +1828,9 @@ class _CanvasScreenState extends State<CanvasScreen>
     );
   }
 
-  /// Phones use the shared kit sheet; narrow desktop panes keep the opaque
-  /// surface. [capped] sheets stop at 9/16 of the screen and scroll inside.
-  Future<void> _canvasSheet(WidgetBuilder builder, {bool capped = false}) {
-    if (kMobile) {
-      return showMkSheet<void>(context, scrollable: !capped, builder: builder);
-    }
-    return showModalBottomSheet<void>(
-      sheetAnimationStyle: _sheetMotionFor(context),
-      context: context,
-      isScrollControlled: !capped,
-      backgroundColor: Colors.transparent,
-      barrierColor: AppColors.scrim,
-      builder: (ctx) => AppSheetSurface(
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(S.s16, 0, S.s16, S.s16),
-            child: builder(ctx),
-          ),
-        ),
-      ),
-    );
-  }
+  /// [capped] sheets stop at 9/16 of the screen and scroll inside.
+  Future<void> _canvasSheet(WidgetBuilder builder, {bool capped = false}) =>
+      showMkSheet<void>(context, scrollable: !capped, builder: builder);
 
   Widget _sheetHeader(String title, BuildContext sheetCtx) => Row(children: [
         Expanded(
@@ -1706,22 +1853,11 @@ class _CanvasScreenState extends State<CanvasScreen>
       });
       return;
     }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.surface2,
-          content: Text(
-            message,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: sans(12, color: AppColors.fg1),
-          ),
-        ),
-      );
+    _lineTimer?.cancel();
+    _lineTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _line = null);
+    });
+    setState(() => _line = message);
   }
 
   Future<void> _showPinComposerSheet(PendingPinAnchor anchor) async {
@@ -1982,7 +2118,9 @@ class _CanvasScreenState extends State<CanvasScreen>
                 style: sans(16, weight: W.label, color: AppColors.fg1)),
             SizedBox(height: S.s8),
             Text(
-              'Frames created by agents will appear here. The map stays available even when the canvas is empty.',
+              kMobile
+                  ? 'Frames created by agents will appear here. The map stays available even when the canvas is empty.'
+                  : 'Frames created by agents will appear here.',
               textAlign: TextAlign.center,
               style: sans(12, color: AppColors.fg3),
             ),
@@ -1990,23 +2128,6 @@ class _CanvasScreenState extends State<CanvasScreen>
         ),
       ),
     );
-  }
-
-  String get _canvasStatusText {
-    if (_loading) return 'Loading canvas · orientation preserved';
-    if (_error != null) {
-      return _snapshot == null
-          ? 'Error · retry available'
-          : 'Error · cached structure available';
-    }
-    if (_previewRev != null) {
-      return 'Previewing r${_previewRev!} · live canvas unchanged';
-    }
-    if (_index.length == 0) return 'Empty · next action clear';
-    final visible = _viewportSize.isEmpty
-        ? 0
-        : _index.query(_viewport.worldViewport(_viewportSize)).length;
-    return 'Server render live · $visible of ${_index.length} frames visible';
   }
 
   @override
@@ -2055,40 +2176,51 @@ class _CanvasScreenState extends State<CanvasScreen>
                 onPointerPanZoomStart: _handlePointerPanZoomStart,
                 onPointerPanZoomUpdate: _handlePointerPanZoomUpdate,
                 onPointerPanZoomEnd: _handlePointerPanZoomEnd,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (d) => _lastTapDownPos = d.localPosition,
-                  onTapUp: _handleTapUp,
-                  onDoubleTapDown: (d) => _lastTapDownPos = d.localPosition,
-                  onDoubleTap: _handleDoubleTap,
-                  onLongPressStart: _handleLongPress,
-                  onScaleStart: _handleScaleStart,
-                  onScaleUpdate: _handleScaleUpdate,
-                  onScaleEnd: _handleScaleEnd,
-                  // Frames pan past the surface edge; clip so they never paint
-                  // over the top-band toast above the page.
-                  child: ClipRect(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        size: size,
-                        painter: InfiniteCanvasPainter(
-                          viewport: _viewport,
-                          index: _index,
-                          cache: _thumbCache,
-                          devicePixelRatio: dpr,
-                          isInteracting: _isInteracting,
-                          isPhone: isPhone,
-                          paintVersion: _paintVersion,
-                          previewRev: _previewRev,
-                          theme: _thumbTheme,
-                          selectedFrameId: _selectedFrameId,
-                          selectedElement: _selectedElement,
-                          pins: _pins,
-                          selectedPinId: _selectedPinId,
-                          layouts: _layouts,
-                          onVisibleFrames: _onVisibleFrames,
-                          onTapPin: _openPinThread,
-                          onTapFrame: _activateFrameFromSemantics,
+                child: MouseRegion(
+                  cursor: switch (_tool) {
+                    CanvasTool.select => MouseCursor.defer,
+                    CanvasTool.pin => SystemMouseCursors.none,
+                    CanvasTool.hand => _isInteracting
+                        ? SystemMouseCursors.grabbing
+                        : SystemMouseCursors.grab,
+                  },
+                  onHover: (e) => _pointer.value = e.localPosition,
+                  onExit: (_) => _pointer.value = null,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => _lastTapDownPos = d.localPosition,
+                    onTapUp: _handleTapUp,
+                    onDoubleTapDown: (d) => _lastTapDownPos = d.localPosition,
+                    onDoubleTap: _handleDoubleTap,
+                    onLongPressStart: _handleLongPress,
+                    onScaleStart: _handleScaleStart,
+                    onScaleUpdate: _handleScaleUpdate,
+                    onScaleEnd: _handleScaleEnd,
+                    // Frames pan past the surface edge; clip so they never paint
+                    // over the top-band toast above the page.
+                    child: ClipRect(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: size,
+                          painter: InfiniteCanvasPainter(
+                            viewport: _viewport,
+                            index: _index,
+                            cache: _thumbCache,
+                            devicePixelRatio: dpr,
+                            isInteracting: _isInteracting,
+                            isPhone: isPhone,
+                            paintVersion: _paintVersion,
+                            previewRev: _previewRev,
+                            theme: _thumbTheme,
+                            selectedFrameId: _selectedFrameId,
+                            selectedElement: _selectedElement,
+                            pins: _pins,
+                            selectedPinId: _selectedPinId,
+                            layouts: _layouts,
+                            onVisibleFrames: _onVisibleFrames,
+                            onTapPin: _openPinThread,
+                            onTapFrame: _activateFrameFromSemantics,
+                          ),
                         ),
                       ),
                     ),
@@ -2096,11 +2228,11 @@ class _CanvasScreenState extends State<CanvasScreen>
                 ),
               ),
             ),
-            if (_loading) _loadingCanvasState(size, isPhone),
+            if (_loading && isPhone) _loadingCanvasState(size),
             if (_error != null && _snapshot == null) _errorBanner(),
-            if (_error != null && _snapshot != null)
+            if (isPhone && _error != null && _snapshot != null)
               Positioned(
-                top: isPhone ? S.s8 : S.s12,
+                top: S.s8,
                 left: S.s12,
                 right: S.s12,
                 child: Center(child: _offlineCachedBanner()),
@@ -2110,53 +2242,14 @@ class _CanvasScreenState extends State<CanvasScreen>
                 _snapshot != null &&
                 _index.length == 0)
               _emptyCanvasState(),
-            if (_previewRev != null)
+            if (isPhone && _previewRev != null)
               Positioned(
-                top: isPhone ? S.s8 : S.s12,
+                top: S.s8,
                 left: S.s12,
                 right: S.s12,
                 child: Center(child: _previewBanner()),
               ),
-            if (!isPhone) ...[
-              Positioned(
-                left: S.s16,
-                bottom: 28,
-                child: CanvasMapDock(
-                  frames: _index.frames,
-                  contentBounds: _index.contentBounds,
-                  viewport: _viewport,
-                  viewportSize: _viewportSize,
-                  selectedFrameId: _selectedFrameId,
-                  collapsed: _mapCollapsed,
-                  compact: _contentWidth < 1100,
-                  onCollapsedChanged: (v) => setState(() => _mapCollapsed = v),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: CanvasStatusStrip(
-                  viewport: _viewport,
-                  viewportSize: _viewportSize,
-                  status: _canvasStatusText,
-                ),
-              ),
-              if (_frameNavigatorOpen)
-                Positioned(
-                  top: S.s12,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: CanvasFrameNavigator(
-                      frames: _index.frames,
-                      onClose: () =>
-                          setState(() => _frameNavigatorOpen = false),
-                      onSelect: _jumpToFrame,
-                    ),
-                  ),
-                ),
-            ],
+            if (!isPhone) ..._deskOverlays(size),
             if (isPhone)
               Positioned(
                 left: 0,
@@ -2211,86 +2304,272 @@ class _CanvasScreenState extends State<CanvasScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ListenableBuilder(
+                key: _headerKey,
                 listenable: _viewport,
-                builder: (context, _) => CanvasCommandBar(
+                builder: (context, _) => CanvasHeader(
                   title: _topTitle,
-                  revision: _snapshot?.rev,
                   frameCount: _index.length,
                   zoom: _viewport.scale,
                   openPins: openPins,
-                  pinCount: _pins.length,
-                  selectActive: _tool == CanvasTool.select,
-                  pinModeActive: _tool == CanvasTool.pin,
-                  handActive: _tool == CanvasTool.hand,
-                  pinsActive: _panelMode == _SidePanelMode.pins ||
-                      _panelMode == _SidePanelMode.pinThread,
-                  stepsActive: _panelMode == _SidePanelMode.steps,
+                  tool: _tool,
+                  onTool: _setTool,
+                  notice: _headerNotice,
+                  onRetry: _error != null && _snapshot != null ? _retry : null,
+                  open: _menu ??
+                      (_panelMode == _SidePanelMode.none
+                          ? null
+                          : _panelMode.name),
+                  framesKey: _framesKey,
+                  zoomKey: _zoomKey,
+                  moreKey: _moreKey,
                   onBack: widget.onClose == null
                       ? () => Navigator.of(context).maybePop()
                       : null,
-                  onSelectMode: () => _setTool(CanvasTool.select),
-                  onPinMode: () => _setTool(CanvasTool.pin),
-                  onHandMode: () => _setTool(CanvasTool.hand),
-                  onZoomIn: () => _zoomAtCenter(1.2),
-                  onZoomOut: () => _zoomAtCenter(1 / 1.2),
-                  onFit: _fitToContent,
-                  onFrames: _toggleFrameNavigator,
+                  onFrames: _openFrames,
+                  onZoom: _openZoom,
+                  onMore: _openMore,
                   onPins: _openPinsPanel,
                   onSteps: _openStepsPanel,
                   onShare: _copyShareLink,
                 ),
               ),
-              Expanded(child: canvasViewport),
+              Expanded(
+                child: Stack(children: [
+                  Positioned.fill(
+                    right: isDesktopPanel && _panelMode != _SidePanelMode.none
+                        ? kCanvasPanelWidth
+                        : 0,
+                    child: canvasViewport,
+                  ),
+                  if (_panelMode != _SidePanelMode.none)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: math.min(kCanvasPanelWidth, _contentWidth),
+                      child: _deskPanel(over: !isDesktopPanel),
+                    ),
+                ]),
+              ),
             ],
           );
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_frameNavigatorOpen) {
-            setState(() => _frameNavigatorOpen = false);
-          } else if (_panelMode != _SidePanelMode.none) {
-            setState(() {
-              _panelMode = _SidePanelMode.none;
-              _pendingPin = null;
-            });
-          } else if (_previewRev != null) {
-            _previewStep(null);
-          } else if (widget.onClose == null) {
-            Navigator.of(context).maybePop();
-          }
-        },
-        const SingleActivator(LogicalKeyboardKey.keyV): () =>
-            _setTool(CanvasTool.select),
-        const SingleActivator(LogicalKeyboardKey.keyP): () =>
-            _setTool(CanvasTool.pin),
-        const SingleActivator(LogicalKeyboardKey.keyH): () =>
-            _setTool(CanvasTool.hand),
-        const SingleActivator(LogicalKeyboardKey.keyF): _fitToContent,
-        const SingleActivator(LogicalKeyboardKey.slash): () {
-          if (!kMobile) _toggleFrameNavigator();
-        },
-        const SingleActivator(LogicalKeyboardKey.equal): () =>
-            _zoomAtCenter(1.2),
-        const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
-            _zoomAtCenter(1.2),
-        const SingleActivator(LogicalKeyboardKey.minus): () =>
-            _zoomAtCenter(1 / 1.2),
-        const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
-            _zoomAtCenter(1 / 1.2),
+    final shortcuts = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.escape): _escape,
+      const SingleActivator(LogicalKeyboardKey.keyV): () =>
+          _setTool(CanvasTool.select),
+      const SingleActivator(LogicalKeyboardKey.keyP): () =>
+          _setTool(CanvasTool.pin),
+      const SingleActivator(LogicalKeyboardKey.keyH): () =>
+          _setTool(CanvasTool.hand),
+      const SingleActivator(LogicalKeyboardKey.keyF): _fitToContent,
+      const SingleActivator(LogicalKeyboardKey.slash): () {
+        if (!kMobile) _openFrames();
       },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          backgroundColor: AppColors.bg,
-          // Phone: the canvas runs under the home indicator; only the dock
-          // clears it.
-          body: SafeArea(
-            bottom: !isPhone,
-            child: _buildShellBody(canvasArea, isPhone, isDesktopPanel),
+      for (final key in [
+        LogicalKeyboardKey.equal,
+        LogicalKeyboardKey.numpadAdd
+      ])
+        SingleActivator(key): () => _zoomAtCenter(1.2),
+      for (final key in [
+        LogicalKeyboardKey.minus,
+        LogicalKeyboardKey.numpadSubtract
+      ])
+        SingleActivator(key): () => _zoomAtCenter(1 / 1.2),
+    };
+
+    return Focus(
+      focusNode: _keys,
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        // A note is typed over the canvas: its letters are not shortcuts.
+        final typing = primaryFocus?.context
+                ?.findAncestorWidgetOfExactType<EditableText>() !=
+            null;
+        for (final MapEntry(key: activator, value: act) in shortcuts.entries) {
+          if (typing && act != _escape) continue;
+          if (!activator.accepts(event, HardwareKeyboard.instance)) continue;
+          act();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        // Phone: the canvas runs under the home indicator; only the dock
+        // clears it.
+        body: SafeArea(bottom: !isPhone, child: canvasArea),
+      ),
+    );
+  }
+
+  void _escape() {
+    if (_pendingPin != null) {
+      _cancelNote();
+    } else if (!kMobile && _tool != CanvasTool.select) {
+      _setTool(CanvasTool.select);
+    } else if (_panelMode != _SidePanelMode.none) {
+      _closePanel();
+    } else if (_previewRev != null) {
+      _previewStep(null);
+    } else if (widget.onClose == null) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  void _cancelNote() {
+    setState(() => _pendingPin = null);
+    _keys.requestFocus();
+  }
+
+  void _closePanel() {
+    setState(() => _panelMode = _SidePanelMode.none);
+    _keys.requestFocus();
+  }
+
+  void _retry() {
+    _resetThumbFailures();
+    _failedLayouts.clear();
+    _loadCanvas();
+    _loadPins();
+    _loadOps();
+  }
+
+  List<Widget> _deskOverlays(Size size) {
+    final cover = _panelCover;
+    final width = size.width - cover;
+    final map = _mapShown && _index.length > 0;
+    final pending = _pendingPin;
+    // The next step sits beside the map, or above it when there is no room.
+    final beside = width - CanvasMapDock.width - 28 >= 240;
+    return [
+      if (map)
+        Positioned(
+          left: 16,
+          bottom: 16,
+          child: MouseRegion(
+            child: ListenableBuilder(
+              listenable: _viewport,
+              builder: (_, __) => CanvasMapDock(
+                frames: _index.frames,
+                contentBounds: _index.contentBounds,
+                viewport: _viewport,
+                viewportSize: _viewportSize,
+                current: _deskFrameIndex,
+                onStep: _stepFrame,
+              ),
+            ),
           ),
         ),
-      ),
+      if (_tool == CanvasTool.pin && pending == null) ...[
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: _pointer,
+              builder: (_, at, __) => at == null
+                  ? const SizedBox.shrink()
+                  : Stack(children: [
+                      Positioned(
+                        // The needle's point, not the icon's corner.
+                        left: at.dx - scaledChrome(context, 10),
+                        top: at.dy - scaledChrome(context, 17.3),
+                        child: AppIcon('pin', size: 20, color: AppColors.fg1),
+                      ),
+                    ]),
+            ),
+          ),
+        ),
+        Positioned(
+          left: map && beside && width < 720 ? CanvasMapDock.width + 28 : 12,
+          right: cover + 12,
+          bottom: map && !beside ? 168 : 12,
+          child: const IgnorePointer(
+              child: Center(child: CanvasLine('Click where the pin should go'))),
+        ),
+      ],
+      if (pending != null)
+        Positioned.fill(
+          child: ListenableBuilder(
+            listenable: _viewport,
+            builder: (_, __) => CanvasPinNote(
+              at: _viewport.worldToScreen(_pendingWorld(pending)),
+              number: _pins.length + 1,
+              onCancel: _cancelNote,
+              onSubmit: (text) async {
+                final saved = await _submitPendingPin(_pendingPin!, text);
+                if (saved && mounted) _keys.requestFocus();
+                return saved;
+              },
+            ),
+          ),
+        ),
+      if (_previewRev != null)
+        Positioned(
+          top: 12,
+          left: 12,
+          right: cover + 12,
+          child: Center(
+            child: CanvasStepBanner(
+              step: _previewRev!,
+              latest: _snapshot?.rev ?? 0,
+              onRestore: _revertingBatchId == null ? _restorePreview : null,
+              onLatest: () => _previewStep(null),
+            ),
+          ),
+        ),
+      if (_line != null)
+        Positioned(
+          top: _previewRev == null ? 12 : 64,
+          left: 12,
+          right: cover + 12,
+          child: IgnorePointer(child: Center(child: CanvasLine(_line!))),
+        ),
+    ];
+  }
+
+  Offset _pendingWorld(PendingPinAnchor a) {
+    final el = a.element;
+    return a.frame.bounds.topLeft +
+        (el != null && el.w > 0 && el.h > 0
+            ? Offset(el.x + a.dx * el.w, el.y + a.dy * el.h)
+            : Offset(a.dx * a.frame.w, a.dy * a.frame.h));
+  }
+
+  Widget _deskPanel({required bool over}) {
+    final pins = _panelMode == _SidePanelMode.pins;
+    return CanvasPanel(
+      title: pins ? 'Pins' : 'Steps',
+      over: over,
+      onClose: _closePanel,
+      child: pins
+          ? CanvasPinsList(
+              pins: _pins,
+              frameTitles: {
+                for (final f in _index.frames)
+                  f.id: f.title.isEmpty ? f.id : f.title,
+              },
+              selectedPinId: _selectedPinId,
+              filter: _pinFilter,
+              onFilter: (f) => setState(() => _pinFilter = f),
+              onSelect: _focusPin,
+              onToggleResolve: _togglePinResolve,
+              onReply: (pin, text) async {
+                try {
+                  await _sendPinReply(pin, text);
+                  return true;
+                } catch (_) {
+                  return false;
+                }
+              },
+            )
+          : CanvasStepsList(
+              steps: _ops,
+              latest: _snapshot?.rev ?? 0,
+              selectedId: _selectedStepId,
+              undoingId: _revertingBatchId,
+              onSelect: _previewStep,
+              onUndo: _confirmAndRevert,
+            ),
     );
   }
 
@@ -2298,129 +2577,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   double _phoneDockBottom(BuildContext context) =>
       math.max(26, MediaQuery.paddingOf(context).bottom - 8);
 
-  Widget _buildShellBody(Widget canvasArea, bool isPhone, bool isDesktopPanel) {
-    final panel = isDesktopPanel && _panelMode != _SidePanelMode.none
-        ? _buildDesktopSidePanel()
-        : null;
-    return Row(children: [
-      Expanded(child: canvasArea),
-      if (panel != null) panel,
-    ]);
-  }
-
-  Widget _buildDesktopSidePanel() {
-    if (_panelMode == _SidePanelMode.inspector) {
-      final frame =
-          _selectedFrameId == null ? null : _index.frameById(_selectedFrameId!);
-      if (frame != null) {
-        return CanvasSidePanel(
-          title: 'Inspector',
-          subtitle: _selectedElement?.id ?? frame.title,
-          onClose: () => setState(() => _panelMode = _SidePanelMode.none),
-          child: CanvasInspectorView(
-            frame: frame,
-            element: _selectedElement,
-            framePins: [
-              for (final p in _pins)
-                if (p.frameId == frame.id) p
-            ],
-            onCopyLink: _copyShareLink,
-            onAddPin: _addPinFromSelection,
-          ),
-        );
-      }
-    }
-
-    if (_panelMode == _SidePanelMode.pinComposer && _pendingPin != null) {
-      return CanvasSidePanel(
-        title: 'New pin',
-        subtitle: _pendingPin!.element?.id ?? _pendingPin!.frame.title,
-        onClose: () => setState(() {
-          _pendingPin = null;
-          _panelMode = _SidePanelMode.none;
-        }),
-        child: SingleChildScrollView(
-          child: PinComposerView(
-            anchor: _pendingPin!,
-            onCancel: () => setState(() {
-              _pendingPin = null;
-              _panelMode = _SidePanelMode.none;
-            }),
-            onSubmit: (text) async {
-              await _submitPendingPin(_pendingPin!, text);
-            },
-          ),
-        ),
-      );
-    }
-
-    if (_panelMode == _SidePanelMode.pinThread) {
-      final pin = _pins.where((p) => p.id == _selectedPinId).firstOrNull;
-      if (pin != null) {
-        final n = _pins.indexOf(pin) + 1;
-        final frame = _index.frameById(pin.frameId);
-        return CanvasSidePanel(
-          title: 'Pin $n',
-          subtitle: [
-            if (frame != null && frame.title.isNotEmpty) frame.title,
-            if (pin.elId != null) pin.elId!,
-          ].join(' · '),
-          onBack: () => setState(() => _panelMode = _SidePanelMode.pins),
-          onClose: () => setState(() => _panelMode = _SidePanelMode.none),
-          child: _pinThreadBody(pin, onChanged: () => setState(() {})),
-        );
-      }
-    }
-
-    if (_panelMode == _SidePanelMode.steps) {
-      return CanvasSidePanel(
-        title: 'Steps and history',
-        subtitle: _snapshot != null ? 'audit · rev ${_snapshot!.rev}' : null,
-        onClose: () => setState(() => _panelMode = _SidePanelMode.none),
-        child: StepsHistoryView(
-          ops: _ops,
-          currentRev: _snapshot?.rev ?? 0,
-          revertingBatchId: _revertingBatchId,
-          onRevert: _confirmAndRevert,
-          frameTitles: {for (final f in _index.frames) f.id: f.title},
-          previewRev: _previewRev,
-          onPreview: _previewStep,
-        ),
-      );
-    }
-
-    final titles = {for (final f in _index.frames) f.id: f.title};
-    return CanvasSidePanel(
-      title: 'Pins',
-      subtitle: '${_pins.length} total',
-      onClose: () => setState(() => _panelMode = _SidePanelMode.none),
-      child: _desktopPinsBody(titles),
-    );
-  }
-
-  Widget _desktopPinsBody(Map<String, String> titles) {
-    final list = PinsListView(
-      pins: _pins,
-      frameTitles: titles,
-      selectedPinId: _selectedPinId,
-      onSelectPin: _focusPin,
-      onToggleResolve: _togglePinResolve,
-      filter: _pinFilter,
-      onFilterChanged: (filter) => setState(() => _pinFilter = filter),
-    );
-    final pin = _pins.where((p) => p.id == _selectedPinId).firstOrNull;
-    if (pin == null) return list;
-    return Column(children: [
-      Expanded(flex: 4, child: list),
-      Divider(height: 1, thickness: 1, color: AppColors.paneLine),
-      Expanded(
-        flex: 5,
-        child: _pinThreadBody(pin, onChanged: () => setState(() {})),
-      ),
-    ]);
-  }
-
-  Widget _loadingCanvasState(Size size, bool isPhone) {
+  Widget _loadingCanvasState(Size size) {
     final compact = size.width < 620;
     final cardW = compact ? size.width * 0.48 : size.width * 0.24;
     final cardH = compact ? size.height * 0.30 : size.height * 0.32;
@@ -2460,7 +2617,7 @@ class _CanvasScreenState extends State<CanvasScreen>
             ),
           Positioned(
             left: S.s16,
-            bottom: isPhone ? _phoneDockBottom(context) + 72 : 42,
+            bottom: _phoneDockBottom(context) + 72,
             child: Text('Static skeleton · no motion',
                 style: sans(10, color: AppColors.fg3)),
           ),
@@ -2494,13 +2651,7 @@ class _CanvasScreenState extends State<CanvasScreen>
           ),
           SizedBox(width: S.s8),
           TextButton(
-            onPressed: () {
-              _resetThumbFailures();
-              _failedLayouts.clear();
-              _loadCanvas();
-              _loadPins();
-              _loadOps();
-            },
+            onPressed: _retry,
             style: TextButton.styleFrom(
               minimumSize: Size(0, kMobile ? 44 : 28),
               padding: EdgeInsets.symmetric(horizontal: S.s8),

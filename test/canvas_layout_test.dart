@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/canvas/canvas_client.dart';
+import 'package:snippet/canvas/canvas_desk.dart';
 import 'package:snippet/canvas/canvas_models.dart';
 import 'package:snippet/canvas/canvas_panels.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
@@ -96,65 +98,65 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  for (final w in [320.0, 560.0, 1024.0, 1440.0]) {
-    testWidgets('desktop canvas keeps unified chrome and map at width $w',
+  for (final w in [320.0, 440.0, 520.0, 720.0, 1024.0, 1440.0]) {
+    testWidgets('desktop canvas header stays one row at width $w',
         (tester) async {
       await pumpAt(tester, w);
-      final layoutError = tester.takeException();
-      if (layoutError != null) {
-        throw layoutError;
-      }
-      if (w >= 420) {
-        expect(find.text('Select V'), findsOneWidget);
-        expect(find.text('Pin P'), findsOneWidget);
-        expect(find.text('Hand H'), findsOneWidget);
-        expect(find.text('Fit F'), findsOneWidget);
-      } else {
-        expect(
-            find.bySemanticsLabel('Select tool, shortcut V'), findsOneWidget);
-        expect(find.bySemanticsLabel('Pin tool, shortcut P'), findsOneWidget);
-        expect(find.bySemanticsLabel('Hand tool, shortcut H'), findsOneWidget);
-        expect(find.bySemanticsLabel('Fit canvas, shortcut F'), findsWidgets);
-      }
-      if (w >= 420) {
-        expect(find.text('Frames /'), findsOneWidget);
-      } else {
-        expect(find.bySemanticsLabel('Frame navigator, shortcut slash'),
-            findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(CanvasHeader)).height, 48);
+      for (final name in ['Select', 'Pin', 'Hand']) {
+        expect(find.byTooltip(name), findsOneWidget);
       }
       expect(find.text('Share'), findsOneWidget);
+      expect(find.text('2 frames'), w < 480 ? findsNothing : findsOneWidget);
+      expect(find.text('Steps'), w < 640 ? findsNothing : findsOneWidget);
+      expect(find.byTooltip('More'), w < 640 ? findsOneWidget : findsNothing);
       expect(
         find.bySemanticsLabel(
             'Canvas map. Viewport relative to frames. Tap or drag to move the view'),
         findsOneWidget,
       );
-      expect(find.text('Inspector'), findsNothing,
-          reason: 'contextual inspector is closed by default');
-      expect(find.text('Find a frame or element'), findsNothing,
-          reason: 'the old scattered outline rail is gone');
       done();
     });
   }
 
-  testWidgets('frame navigator opens from the unified command and closes',
-      (tester) async {
-    await pumpAt(tester, 1024);
-    await tester.tap(find.text('Frames /'));
-    await tester.pump();
-    expect(find.text('Frame navigator'), findsOneWidget);
-    expect(find.text('Home'), findsWidgets);
-    await tester.tap(find.bySemanticsLabel('Close').first);
-    await tester.pump();
-    expect(find.text('Frame navigator'), findsNothing);
+  testWidgets('narrow canvas keeps every action under More', (tester) async {
+    await pumpAt(tester, 440);
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    for (final row in ['Frames', 'Fit everything', 'Pins', 'Steps']) {
+      expect(find.text(row), findsOneWidget);
+    }
+    await tester.tap(find.text('Frames'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find a frame'), findsOneWidget);
     done();
   });
 
-  testWidgets('canvas map collapses but never disappears', (tester) async {
+  testWidgets('frame list finds a frame and goes to it', (tester) async {
     await pumpAt(tester, 1024);
-    await tester.tap(find.bySemanticsLabel('Collapse canvas map'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    expect(find.text('Find a frame'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'pric');
     await tester.pump();
-    expect(find.bySemanticsLabel('Show canvas map'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Home'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('2 of 2'), findsOneWidget);
+    done();
+  });
+
+  testWidgets('Show map hides the map and brings it back', (tester) async {
+    await pumpAt(tester, 1024);
+    for (final shown in [false, true]) {
+      await tester.tap(find.text('2 frames'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show map'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CanvasMapDock), shown ? findsOneWidget : findsNothing);
+    }
     done();
   });
 
