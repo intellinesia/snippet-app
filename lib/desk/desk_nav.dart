@@ -24,6 +24,8 @@ class DeskNavHost {
     required this.onInbox,
     required this.onPicked,
     required this.inNewTab,
+    required this.inThisTab,
+    required this.tabChoice,
     this.list,
   });
 
@@ -55,6 +57,12 @@ class DeskNavHost {
 
   /// Runs an open so that it lands in a tab of its own.
   final void Function(VoidCallback open) inNewTab;
+
+  /// Runs an open so that it reuses the active tab.
+  final void Function(VoidCallback open) inThisTab;
+
+  /// The one of those two the click asked for, kept for an open that waits.
+  final void Function(VoidCallback open) Function() tabChoice;
 
   /// A tool leaves the list, so one open over the reader closes first.
   void _leave(VoidCallback open) {

@@ -68,9 +68,7 @@ class ReaderBubble extends StatelessWidget {
             decoration: BoxDecoration(
               color: Desk.yourFill,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: found ? Desk.working : Desk.switchOutline,
-                  width: found ? 2 : 1),
+              border: found ? Border.all(color: Desk.working, width: 2) : null,
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

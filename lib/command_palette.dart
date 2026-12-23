@@ -469,6 +469,11 @@ class _PaletteState extends State<_Palette> {
             _move(-1),
         const SingleActivator(LogicalKeyboardKey.enter): _runSelected,
         const SingleActivator(LogicalKeyboardKey.numpadEnter): _runSelected,
+        // The shell reads the held key and reuses the active tab.
+        SingleActivator(LogicalKeyboardKey.enter,
+            meta: kMacOS, control: !kMacOS): _runSelected,
+        SingleActivator(LogicalKeyboardKey.numpadEnter,
+            meta: kMacOS, control: !kMacOS): _runSelected,
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             Navigator.pop(context),
       },

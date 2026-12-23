@@ -12,6 +12,7 @@ import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/desk/desk_strip_name.dart';
+import 'package:snippet/mochi.dart';
 import 'package:snippet/theme.dart';
 
 void main() {
@@ -30,7 +31,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     try {
-      for (final height in [814, 813, 789, 600]) {
+      for (final height in [810, 809, 788, 600]) {
         final mac = height == 600;
         debugDefaultTargetPlatformOverride =
             mac ? TargetPlatform.macOS : TargetPlatform.linux;
@@ -57,11 +58,11 @@ void main() {
         await t.pumpAndSettle();
         Rect box(String key) => t.getRect(find.byKey(ValueKey(key)));
         expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 34 : 0));
-        expect(box('desk-face-0').size, const Size(64, 58));
+        expect(box('desk-face-0').size, const Size(64, 54));
         expect(box('desk-face-1').size, const Size(64, 54));
         for (var i = 0; i < 6; i++) {
           final r = box('desk-tool-$i');
-          expect(r.size, Size(36, height < 814 ? 32 : 36));
+          expect(r.size, Size(36, height < 810 ? 32 : 36));
           expect(r.center.dx, 36);
           expect(r.bottom, lessThanOrEqualTo(height));
         }
@@ -69,7 +70,7 @@ void main() {
             of: find.byKey(const ValueKey('desk-rail-faces')),
             matching: find.byType(Scrollable)));
         expect(scroll.position.maxScrollExtent,
-            height < 789 ? greaterThan(0) : isZero);
+            height < 788 ? greaterThan(0) : isZero);
       }
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -132,13 +133,14 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a group cell keeps its height as its unread count changes',
+  testWidgets('a group cell keeps its height and faces as its unread count changes',
       (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1440, 900);
     addTearDown(t.view.reset);
     for (final scale in [1.0, 2.0]) {
       final heights = <double>{};
+      final spots = <String>{};
       for (final unread in [0, 4, 12, 140]) {
         await t.pumpWidget(MaterialApp(
             home: MediaQuery(
@@ -153,7 +155,7 @@ void main() {
                 DeskRailFace(
                     id: 'g',
                     name: 'Redesign',
-                    faces: const ['a', 'b'],
+                    faces: const ['a', 'b', 'c'],
                     group: true,
                     unread: unread,
                     onTap: () {})
@@ -164,13 +166,22 @@ void main() {
         await t.pumpAndSettle();
         final cell = find.byKey(const ValueKey('desk-face-g'));
         heights.add(t.getSize(cell).height);
+        final faces = [
+          for (final e in find.byType(AgentMochi).evaluate())
+            t.getRect(find.byElementPredicate((x) => x == e))
+        ];
+        spots.add('$faces');
+        if (unread > 0 && unread < 100) {
+          final count = t.getRect(find.byType(DeskUnreadBadge));
+          expect(count.overlaps(faces.first), isFalse, reason: '$unread');
+        }
         if (unread > 0) {
-          expect(
-              t.getRect(find.byType(DeskUnreadBadge)).top,
-              greaterThanOrEqualTo(t.getRect(find.byType(DeskFaces)).bottom));
+          expect(t.getRect(find.byType(DeskUnreadBadge)).topRight,
+              t.getRect(cell).topRight + const Offset(-2, 2));
         }
       }
       expect(heights, hasLength(1), reason: 'at $scale: $heights');
+      expect(spots, hasLength(1), reason: 'at $scale: $spots');
     }
   });
 

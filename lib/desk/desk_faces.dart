@@ -12,6 +12,7 @@ class DeskFaces extends StatelessWidget {
       required this.ids,
       required this.size,
       this.group = false,
+      this.clearCorner = false,
       required this.groupFace,
       required this.groupSize});
 
@@ -20,6 +21,9 @@ class DeskFaces extends StatelessWidget {
   /// A single face.
   final double size;
   final bool group;
+
+  /// Keeps a group's faces out of the top right, where a count can sit.
+  final bool clearCorner;
 
   /// Each face in a cluster, and the box the cluster fills.
   final double groupFace;
@@ -43,7 +47,13 @@ class DeskFaces extends StatelessWidget {
     final bottom = groupSize.height - groupFace;
     final spots = switch (shown.length) {
       1 => [Offset(right / 2, bottom / 2)],
+      2 when clearCorner => [Offset(0, bottom), Offset(right, bottom)],
       2 => [Offset(0, bottom / 2), Offset(right, bottom / 2)],
+      _ when clearCorner => [
+          const Offset(4, 0),
+          Offset(0, bottom),
+          Offset(right, bottom)
+        ],
       _ => [Offset.zero, Offset(right, 0), Offset(right / 2, bottom)],
     };
     return SizedBox.fromSize(

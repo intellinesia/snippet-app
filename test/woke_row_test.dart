@@ -39,6 +39,20 @@ void main() {
     ));
     expect(find.textContaining('Check cleanup'), findsNothing);
     expect(t.getSize(find.byType(AutonomousRoundCard)).height, 30);
+    final spoken = t.ensureSemantics();
+    void says({required bool open}) => expect(
+        t.getSemantics(find.text('Woke on schedule')),
+        matchesSemantics(
+            label: 'Woke on schedule\nWed 09:59',
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+            hasExpandedState: true,
+            isExpanded: open));
+    says(open: false);
 
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
@@ -59,6 +73,8 @@ void main() {
         find.textContaining('Check cleanup task. Confirm it was claimed.');
     expect(brief, findsOneWidget);
     expect(find.textContaining(_id), findsNothing);
+    says(open: true);
+    spoken.dispose();
     expect(t.getRect(brief).left,
         t.getRect(find.text('Woke on schedule')).left);
     debugDefaultTargetPlatformOverride = null;
