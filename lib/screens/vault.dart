@@ -488,12 +488,8 @@ class VaultScreenState extends State<VaultScreen> {
       );
     } else if (_error != null && _names == null) {
       content = SettingsGroup(children: [
-        SettingsRow(
-          label: "Couldn't load secrets",
-          sub: _error,
-          trailing: Btn('Retry',
-              small: true, variant: BtnVariant.surface, onTap: _load),
-        ),
+        SettingsFailed("Couldn't load secrets",
+            error: _error, onRetry: _load),
       ]);
     } else {
       content = Column(

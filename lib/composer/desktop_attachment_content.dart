@@ -15,6 +15,7 @@ import '../desk_tokens.dart';
 import '../media_views.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../scrubbed_client.dart';
 import 'attachment_tile.dart';
 
 const _textPreviewLimit = 64 * 1024;
@@ -136,7 +137,7 @@ Future<Uint8List?> _readBytePrefix(
   }
 }
 
-final _rangeHttp = http.Client();
+final _rangeHttp = ScrubbedClient(http.Client());
 
 Future<Uint8List> _downloadPrefix(String url, int limit) async {
   final request = http.Request('GET', Uri.parse(url))
@@ -145,7 +146,7 @@ Future<Uint8List> _downloadPrefix(String url, int limit) async {
   final response =
       await _rangeHttp.send(request).timeout(const Duration(seconds: 20));
   if (response.statusCode != 200 && response.statusCode != 206) {
-    throw HttpException('HTTP ${response.statusCode}', uri: Uri.parse(url));
+    throw HttpException('HTTP ${response.statusCode}');
   }
   final builder = BytesBuilder(copy: false);
   await for (final chunk in response.stream) {

@@ -8,6 +8,7 @@ import 'desk/desk_rail.dart' show deskFocusRing;
 import 'desk/reader/reader_header.dart' show ReaderPressable;
 import 'desk_tokens.dart';
 import 'desktop_layout.dart' show SettingsChromeScope;
+import 'plain_error.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -411,6 +412,39 @@ class SettingsGroup extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// A settings page that could not load: what to do, the technical text to copy,
+/// and Retry.
+class SettingsFailed extends StatelessWidget {
+  const SettingsFailed(this.label,
+      {super.key, required this.error, required this.onRetry});
+  final String label;
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = redactToken('$error');
+    final plain = plainError(raw);
+    return SettingsRow(
+      label: label,
+      sub: plain?.next ?? raw,
+      danger: true,
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (plain != null) ...[
+          Btn('Copy details',
+              small: true,
+              variant: BtnVariant.ghost,
+              onTap: () =>
+                  Clipboard.setData(ClipboardData(text: raw))),
+          const SizedBox(width: 8),
+        ],
+        Btn('Retry',
+            small: true, variant: BtnVariant.secondary, onTap: onRetry),
+      ]),
+    );
+  }
 }
 
 /// A grouped row: bare icon or [leading], 17px title over an optional muted

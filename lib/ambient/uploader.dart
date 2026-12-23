@@ -10,11 +10,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'segment.dart';
+import '../plain_error.dart';
 import 'stream.dart';
 import 'wav.dart';
 
-String redactToken(String text) =>
-    text.replaceAll(RegExp(r'token=[^&\s,)\]]+'), 'token=…');
+export '../plain_error.dart' show redactToken;
 
 String newSegmentId() {
   final random = Random.secure();

@@ -12,6 +12,7 @@ import '../api.dart';
 import '../media_views.dart' show DaemonScope;
 import '../mobile_kit/chrome.dart' show showMkSheet;
 import '../notification_sync.dart' show foregroundNotifications;
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -1589,6 +1590,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       ]);
 
   void _showToast(String message) {
+    message = redactToken(message);
     // Phones raise it in the shared top band, never over the canvas surface.
     if (kMobile) {
       // "Could not save pin: detail" becomes a title line and a body line.

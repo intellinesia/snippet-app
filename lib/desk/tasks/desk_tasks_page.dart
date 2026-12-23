@@ -331,9 +331,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     s != TaskStatus.done || !tasks.any((t) => t.hasChecklist)),
         ]);
     if (to == null || !mounted) return;
+    if (tasks.length > 1) return _moveMany(tasks, to);
     try {
-      for (final t in tasks) {
-        if (t.status != to) await widget.client.setTaskStatus(t.id, to);
+      if (tasks.single.status != to) {
+        await widget.client.setTaskStatus(tasks.single.id, to);
       }
       _set(_checked.clear);
       await _feed.refresh();
@@ -341,6 +342,70 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       if (mounted) toast(context, '$e', danger: true);
     }
   }
+
+  Future<void> _moveMany(List<TaskItem> picked, TaskStatus to) async {
+    final tasks = [
+      for (final t in picked)
+        if (t.status != to) t
+    ];
+    final failed = await _move([for (final t in tasks) (t.id, to)]);
+    if (!mounted) return;
+    _set(() => _checked
+      ..clear()
+      ..addAll(failed));
+    unawaited(_feed.refresh());
+    final moved = [
+      for (final t in tasks)
+        if (!failed.contains(t.id)) (t.id, t.status)
+    ];
+    if (tasks.isEmpty) return;
+    toast(
+        context,
+        failed.isEmpty
+            ? '${_count(moved.length)} moved to ${to.label}'
+            : moved.isEmpty
+                ? "Couldn't move ${_count(failed.length)}. Try again."
+                : '${moved.length} of ${tasks.length} moved. '
+                    "${failed.length} couldn't be changed.",
+        danger: failed.isNotEmpty,
+        actionLabel: moved.isEmpty ? null : 'Undo',
+        onAction: moved.isEmpty ? null : () => _undoMove(moved, to));
+  }
+
+  Future<void> _undoMove(List<(String, TaskStatus)> moved, TaskStatus to) async {
+    if (!mounted) return;
+    await _feed.refresh();
+    // Someone may have moved a task again since; theirs stands.
+    final still = {
+      for (final t in _feed.tasks)
+        if (t.status == to) t.id
+    };
+    final failed = await _move([
+      for (final m in moved)
+        if (still.contains(m.$1)) m
+    ]);
+    if (!mounted) return;
+    unawaited(_feed.refresh());
+    if (failed.isNotEmpty) {
+      toast(context, "Couldn't move ${_count(failed.length)} back. Try again.",
+          danger: true);
+    }
+  }
+
+  /// Sets each status and returns the ids that could not be changed.
+  Future<Set<String>> _move(List<(String, TaskStatus)> moves) async {
+    final failed = <String>{};
+    for (final (id, status) in moves) {
+      try {
+        await widget.client.setTaskStatus(id, status);
+      } catch (_) {
+        failed.add(id);
+      }
+    }
+    return failed;
+  }
+
+  static String _count(int n) => n == 1 ? '1 task' : '$n tasks';
 
   Future<void> _assign(TaskItem t,
       {BuildContext? anchor, Offset? point}) async {

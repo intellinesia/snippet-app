@@ -1,0 +1,115 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:snippet/plain_error.dart';
+import 'package:snippet/scrubbed_client.dart';
+import 'package:snippet/settings_form.dart';
+import 'package:snippet/toast.dart';
+import 'package:snippet/widgets.dart';
+
+void main() {
+  test('an error says what failed and what to do', () {
+    for (final (raw, plain) in [
+      (
+        'Failed to list tasks (HTTP 500): {"trace":1}',
+        "Couldn't load tasks. Try again."
+      ),
+      (
+        'Failed to rename (HTTP 409): that name is taken',
+        "Couldn't rename. That name is taken."
+      ),
+      ('Failed to rename (HTTP 404): {}', "Couldn't rename. Try again."),
+      (
+        'ClientException with SocketException: refused, uri=http://h/x?token=abc',
+        "Couldn't reach this machine. Check the connection and try again."
+      ),
+      (
+        'Could not save pin: TimeoutException after 0:00:20',
+        "Couldn't save pin. Check the connection and try again."
+      ),
+      ('Exception: model not found', 'Model not found.'),
+      (
+        'HttpException: Connection closed, uri = http://h/x?token=abc',
+        "Couldn't reach this machine. Check the connection and try again."
+      ),
+      ('HttpException: HTTP 404', 'Something went wrong. Try again.'),
+      (
+        'Could not play preview: PlatformException(x, y, null, null)',
+        "Couldn't play preview. Try again."
+      ),
+      ('Changed since you looked.', 'Changed since you looked.'),
+    ]) {
+      expect(plainErrorText(raw), plain);
+    }
+  });
+
+  const leaks = [
+    'HttpException: Connection closed, uri = http://h/x?token=abc123',
+    'ClientException: refused, uri=http://h/x?token=abc123&a=1',
+    'WebSocketException: http://h/x?a=1&token=abc123# was not upgraded',
+    'Something new: https://sam:abc123@h/x',
+    'Something new: Authorization: Bearer abc123',
+    'Something new: {"token": "abc123"}',
+    'Something new: x%3Ftoken%3Dabc123%26a',
+  ];
+
+  test('no error text carries a credential, whatever its kind', () {
+    for (final raw in leaks) {
+      expect(redactToken(raw), isNot(contains('abc123')));
+      expect(plainErrorText(raw), isNot(contains('abc123')));
+    }
+  });
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
+    testWidgets('nothing on screen carries a credential on ${platform.name}',
+        (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      for (final raw in leaks) {
+        late BuildContext page;
+        await t.pumpWidget(MaterialApp(
+          key: UniqueKey(),
+          home: Material(
+            child: Builder(builder: (context) {
+              page = context;
+              return SingleChildScrollView(
+                child: Column(children: [
+                  SettingsFailed("Couldn't load", error: raw, onRetry: () {}),
+                  EmptyState(title: "Couldn't load", body: raw),
+                ]),
+              );
+            }),
+          ),
+        ));
+        toast(page, raw, danger: true);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.textContaining('abc123', findRichText: true), findsNothing,
+            reason: raw);
+        await t.pump(const Duration(seconds: 9));
+        resetToastsForTest();
+      }
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  test('a network error loses the token where it is caught', () async {
+    final uri = Uri.parse('http://h/x?token=abc123');
+    for (final thrown in [
+      http.ClientException('refused $uri', uri),
+      HttpException('closed', uri: uri),
+      SocketException('refused $uri'),
+    ]) {
+      final sending = ScrubbedClient(MockClient((_) => throw thrown)).get(uri);
+      await expectLater(
+          sending, throwsA(predicate((e) => !'$e'.contains('abc123'))));
+      final broken = ScrubbedClient(MockClient.streaming((_, __) async =>
+          http.StreamedResponse(Stream.error(thrown), 200)));
+      await expectLater(broken.get(uri),
+          throwsA(predicate((e) => !'$e'.contains('abc123'))));
+    }
+  });
+}

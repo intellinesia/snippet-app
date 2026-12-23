@@ -1081,17 +1081,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
           children: [
             _error == null
                 ? const SettingsRow(label: 'Loading voice settings…')
-                : SettingsRow(
-                    label: "Couldn't load voice settings",
-                    sub: '$_error',
-                    danger: true,
-                    trailing: Btn(
-                      'Retry',
-                      small: true,
-                      variant: BtnVariant.secondary,
-                      onTap: _load,
-                    ),
-                  ),
+                : SettingsFailed("Couldn't load voice settings",
+                      error: _error, onRetry: _load),
           ],
         );
       }

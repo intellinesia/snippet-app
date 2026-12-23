@@ -355,13 +355,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
         SettingsGroup(children: [
           _error == null
               ? const SettingsRow(label: 'Loading memory…')
-              : SettingsRow(
-                  label: "Couldn't load memory",
-                  sub: _error,
-                  danger: true,
-                  trailing: Btn('Retry',
-                      small: true, variant: BtnVariant.secondary, onTap: _load),
-                ),
+              : SettingsFailed("Couldn't load memory",
+                    error: _error, onRetry: _load),
         ]),
       ]);
     }

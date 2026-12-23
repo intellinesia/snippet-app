@@ -15,6 +15,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'attention_state.dart';
 import 'vault_rules.dart';
 import 'response_cache.dart';
+import 'scrubbed_client.dart';
 import 'presence.dart';
 import 'swr.dart';
 import 'mochi.dart';
@@ -201,9 +202,9 @@ class DaemonClient {
 
   Map<String, String> get _json => {'content-type': 'application/json'};
 
-  static final http.Client _http = IOClient(HttpClient()
+  static final http.Client _http = ScrubbedClient(IOClient(HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = const Duration(seconds: 30));
+    ..idleTimeout = const Duration(seconds: 30)));
   static const _timeout = Duration(seconds: 30);
   static const _long = Duration(minutes: 5);
 
@@ -241,7 +242,7 @@ class DaemonClient {
     final r = await _get(_uri('/link-preview', {'url': url}),
         timeout: const Duration(seconds: 25));
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw _err('link preview', r);
+    if (r.statusCode != 200) throw _err('load link preview', r);
     final j = jsonDecode(r.body);
     return j is Map<String, dynamic> ? j : null;
   }
@@ -292,7 +293,7 @@ class DaemonClient {
 
   Future<FsListing> fs(String? path) async {
     final r = await _get(_uri('/fs', path == null ? null : {'path': path}));
-    if (r.statusCode != 200) throw _err('browse', r);
+    if (r.statusCode != 200) throw _err('list folders', r);
     return FsListing.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -441,14 +442,14 @@ class DaemonClient {
       'since_event_id': '$sinceEventId',
       'limit': '${limit.clamp(1, 500)}'
     }));
-    if (r.statusCode != 200) throw _err('notifications', r);
+    if (r.statusCode != 200) throw _err('load notifications', r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   /// GET /ambient/call: `{"state":"idle"}` or the current call.
   Future<Map<String, dynamic>> ambientCall() async {
     final r = await _get(_uri('/ambient/call'));
-    if (r.statusCode != 200) throw _err('ambient call', r);
+    if (r.statusCode != 200) throw _err('reach ambient listening', r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
@@ -592,7 +593,7 @@ class DaemonClient {
     final pending = () async {
       final generation = _vaultGeneration;
       final r = await _get(_uri('/vault'));
-      if (r.statusCode != 200) throw _err('vault', r);
+      if (r.statusCode != 200) throw _err('load secrets', r);
       final value =
           ((jsonDecode(r.body) as Map<String, dynamic>)['names'] as List? ??
                   const [])
@@ -779,13 +780,13 @@ class DaemonClient {
   Future<void> vaultSet(String name, String value) async {
     final r = await _put(_uri('/vault'),
         headers: _json, body: jsonEncode({'name': name, 'value': value}));
-    if (r.statusCode != 200) throw _err('vault set', r);
+    if (r.statusCode != 200) throw _err('save the secret', r);
     _invalidateVault();
   }
 
   Future<void> vaultDelete(String name) async {
     final r = await _delete(_uri('/vault', {'name': name}));
-    if (r.statusCode != 200) throw _err('vault delete', r);
+    if (r.statusCode != 200) throw _err('delete the secret', r);
     _invalidateVault();
   }
 
@@ -799,7 +800,7 @@ class DaemonClient {
   /// and verification URL to show; the daemon polls for approval in the background.
   Future<({String userCode, String verificationUri})> xaiLoginBegin() async {
     final r = await _post(_uri('/xai/login'), headers: _json, timeout: _long);
-    if (r.statusCode != 200) throw _err('xai login', r);
+    if (r.statusCode != 200) throw _err('sign in to xAI', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     return (
       userCode: j['user_code'] as String,
@@ -822,7 +823,7 @@ class DaemonClient {
       chatgptLoginBegin() async {
     final r =
         await _post(_uri('/chatgpt/login'), headers: _json, timeout: _long);
-    if (r.statusCode != 200) throw _err('chatgpt login', r);
+    if (r.statusCode != 200) throw _err('sign in to ChatGPT', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     return (
       userCode: j['user_code'] as String,
@@ -1475,7 +1476,7 @@ class DaemonClient {
 
   Future<LaneInfo> sessionLane(String session, String id) async {
     final r = await _get(_uri('/session/lane', {'session': session, 'id': id}));
-    if (r.statusCode != 200) throw _err('lane', r);
+    if (r.statusCode != 200) throw _err('load the lane', r);
     return LaneInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -1651,7 +1652,7 @@ class DaemonClient {
       String session, List<String> ids) async {
     final r = await _post(_uri('/session/checkpoint-stats'),
         headers: _json, body: jsonEncode({'session': session, 'ids': ids}));
-    if (r.statusCode != 200) throw _err('checkpoint stats', r);
+    if (r.statusCode != 200) throw _err('load checkpoint stats', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     int n(dynamic v) => (v as num?)?.toInt() ?? 0;
     return {
@@ -1946,7 +1947,7 @@ class DaemonClient {
   Future<List<MemoryCommit>> memoryHistory(String key, {int limit = 50}) async {
     final r =
         await _get(_uri('/memory/history', {'key': key, 'limit': '$limit'}));
-    if (r.statusCode != 200) throw _err('memory history', r);
+    if (r.statusCode != 200) throw _err('load memory history', r);
     return (jsonDecode(r.body) as List)
         .map((e) => MemoryCommit.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -1986,7 +1987,7 @@ class DaemonClient {
   /// GET /lead/overview: dashboard summary.
   Future<LeadOverview> leadOverview() async {
     final r = await _get(_uri('/lead/overview'));
-    if (r.statusCode != 200) throw _err('lead overview', r);
+    if (r.statusCode != 200) throw _err('load the Lead overview', r);
     _remember('lead-overview', r.body);
     return LeadOverview.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
@@ -3004,7 +3005,7 @@ class DaemonClient {
   Future<TaskLinks> taskLinks(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/links'));
-    if (r.statusCode != 200) throw _err('task links', r);
+    if (r.statusCode != 200) throw _err('load task links', r);
     return TaskLinks.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -3026,7 +3027,7 @@ class DaemonClient {
   Future<List<TaskAgent>> taskAgents(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/agents'));
-    if (r.statusCode != 200) throw _err('task agents', r);
+    if (r.statusCode != 200) throw _err('load task agents', r);
     final list = jsonDecode(r.body) as List;
     return list
         .map((e) => TaskAgent.fromJson(e as Map<String, dynamic>))
@@ -3037,7 +3038,7 @@ class DaemonClient {
   Future<List<TaskTurn>> taskTurns(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/turns'));
-    if (r.statusCode != 200) throw _err('task turns', r);
+    if (r.statusCode != 200) throw _err('load task turns', r);
     final list = jsonDecode(r.body) as List;
     return list
         .map((e) => TaskTurn.fromJson(e as Map<String, dynamic>))
