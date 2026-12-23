@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../models.dart';
 import '../mochi.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../motion_routes.dart';
 import '../theme.dart';
@@ -445,7 +446,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       }
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -467,7 +468,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       widget.onChanged?.call();
       _close();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1395,7 +1396,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       setState(() => _group = g);
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2069,7 +2070,7 @@ class _NicknameEditorState extends State<_NicknameEditor> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 

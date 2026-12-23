@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../file_icons.dart';
@@ -517,7 +519,7 @@ class _FilesPopoverState extends State<FilesPopover> {
         });
       if (mounted) setState(() => _children[path] = es);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     } finally {
       _loading.remove(path);
     }
@@ -681,7 +683,7 @@ class _FilesPopoverState extends State<FilesPopover> {
       ),
       const SizedBox(height: 6),
       if (_error != null && _children.isEmpty)
-        _note(_error!)
+        _note(shownError(_error!))
       else if (_q.isNotEmpty)
         ..._results()
       else ...[
@@ -759,7 +761,7 @@ class _GitPopoverState extends State<GitPopover> {
     try {
       info = await op();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
     final d = await loadWorkspaceChanges(widget.client, widget.sessionId);
     unawaited(widget.onChanged());
@@ -881,7 +883,7 @@ class _GitPopoverState extends State<GitPopover> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 2),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           )
         else if (_info != null)
           Padding(

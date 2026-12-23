@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../inline_flow.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../settings_table.dart';
@@ -68,7 +69,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (set) _keyField.clear();
       toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -229,7 +230,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load web search settings",
-              body: '$_error',
+              body: thrownText(_error!),
               action: Btn('Retry', small: true, onTap: _load),
             );
     } else {

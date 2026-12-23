@@ -7,9 +7,9 @@ import '../theme.dart';
 import '../components.dart' show ListSkeleton;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../widgets.dart' show AppIcon, Btn;
-import 'desk_faces.dart';
 import 'desk_layout.dart' show kDeskTopInset;
 import 'desk_list_model.dart';
+import 'desk_note.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'desk_rows.dart';
@@ -262,23 +262,8 @@ class _DeskListState extends State<DeskList> {
   Widget _body(List<DeskSection> sections) {
     if (sections.isEmpty) {
       if (widget.error != null) {
-        return Align(
-          alignment: Alignment.topCenter,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(26, 40, 20, 0),
-            child: Semantics(
-              liveRegion: true,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(widget.error!,
-                    textAlign: TextAlign.center,
-                    style:
-                        sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-                const SizedBox(height: 12),
-                DeskRetry(onTap: widget.onRetry),
-              ]),
-            ),
-          ),
-        );
+        return DeskNote.list(widget.error!, null,
+            action: DeskRetry(onTap: widget.onRetry));
       }
       if (widget.loading) {
         return const Align(
@@ -380,7 +365,6 @@ class _DeskListState extends State<DeskList> {
   }
 
   Widget _empty() {
-    final needs = widget.filter == DeskFilter.needsYou;
     final (title, body) = switch (widget.filter) {
       DeskFilter.needsYou => (
           'Nothing needs you',
@@ -417,30 +401,13 @@ class _DeskListState extends State<DeskList> {
         (widget.filter == DeskFilter.all ||
             widget.filter == DeskFilter.sessions &&
                 widget.only != DeskSessionsOnly.running);
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(26, 212, 20, 24),
-        child: Column(children: [
-          if (needs) ...[
-            const DeskFaces(
-                ids: ['lead'], size: 56, groupFace: 0, groupSize: Size.zero),
-            const SizedBox(height: 16),
-          ],
-          Text(title,
-              textAlign: TextAlign.center,
-              style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                  .copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 3),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-          if (start) ...[
-            const SizedBox(height: 16),
-            Btn('New session',
-                icon: 'plus', small: true, onTap: widget.onNewSession),
-          ],
-        ]),
-      ),
+    return DeskNote.list(
+      title,
+      body,
+      action: start
+          ? Btn('New session',
+              icon: 'plus', small: true, onTap: widget.onNewSession)
+          : null,
     );
   }
 }

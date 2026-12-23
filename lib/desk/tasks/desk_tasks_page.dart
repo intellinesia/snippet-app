@@ -8,6 +8,7 @@ import '../../desk_prefs.dart' show ChatMeasure;
 import '../../desk_tokens.dart';
 import '../../models.dart';
 import '../../motion.dart' show TabEnter;
+import '../../plain_error.dart';
 import '../../screens/tasks/create_task_form.dart';
 import '../../screens/tasks/task_common.dart';
 import '../../screens/tasks/task_detail_screen.dart';
@@ -19,6 +20,7 @@ import '../desk_faces.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
+import '../desk_note.dart';
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
@@ -339,7 +341,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       _set(_checked.clear);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -451,7 +453,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       await widget.client.addTaskAgent(t.id, picked);
       if (mounted) toast(context, 'Assigned to ${_agent(picked)}');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -741,12 +743,15 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       ]);
 
   Widget _none() => _feed.tasks.isEmpty
-      ? _note('No tasks yet', 'File a task and Lead routes it to a session.')
-      : _note('No tasks match', 'Try another search or filter.');
+      ? DeskNote.list(
+          'No tasks yet', 'File a task and Lead routes it to a session.',
+          action: Btn('New task', icon: 'plus', small: true, onTap: _create))
+      : const DeskNote.list('No tasks match', 'Try another search or filter.');
 
   Widget _rows() {
     if (_feed.error != null) {
-      return _note("Couldn't load tasks", 'Check the connection and try again.',
+      return DeskNote.list(
+          "Couldn't load tasks", 'Check the connection and try again.',
           action: DeskRetry(onTap: _feed.refresh));
     }
     if (_feed.loading) {
@@ -853,27 +858,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       },
     );
   }
-
-  Widget _note(String title, String body, {Widget? action}) =>
-      SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(26, 212, 20, 24),
-          child: Semantics(
-            liveRegion: true,
-            child: Column(children: [
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                      .copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 3),
-              Text(body,
-                  textAlign: TextAlign.center,
-                  style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-              if (action != null) ...[const SizedBox(height: 12), action],
-            ]),
-          ),
-        ),
-      );
 
   // Reader ---------------------------------------------------------------
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
@@ -97,7 +98,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
           [for (var i = 0; i < current.length; i++) current[i] == next[i]]
               .every((x) => x);
       if (unchanged) setState(() => _routes[route] = before);
-      toast(context, "Couldn't save the route: $e", danger: true);
+      toast(context, "Couldn't save the route: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -494,7 +495,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load routing",
-              body: '$_error',
+              body: thrownText(_error!),
               action:
                   Btn('Retry', small: true, onTap: () => _load(force: true)),
             );

@@ -1,3 +1,4 @@
+import '../plain_error.dart';
 import 'sidebar.dart' show SidebarState;
 import 'dart:async';
 
@@ -1759,7 +1760,7 @@ class _DesktopShellState extends State<DesktopShell>
                 share: SharedInbound(type: 'text', text: text, send: true));
             _loadSessions();
           } catch (e) {
-            if (mounted) toast(context, '$e', danger: true);
+            if (mounted) toast(context, thrownText(e), danger: true);
             rethrow;
           }
         },
@@ -1782,7 +1783,7 @@ class _DesktopShellState extends State<DesktopShell>
                 ));
             _loadSessions();
           } catch (e) {
-            if (mounted) toast(context, '$e', danger: true);
+            if (mounted) toast(context, thrownText(e), danger: true);
             rethrow;
           }
         },
@@ -2067,7 +2068,7 @@ class _DesktopShellState extends State<DesktopShell>
       await c.deleteSession(id);
       if (mounted) _onSessionDeleted(id);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't delete: $e", danger: true);
+      if (mounted) toast(context, "Couldn't delete: ${thrownText(e)}", danger: true);
     }
   }
 

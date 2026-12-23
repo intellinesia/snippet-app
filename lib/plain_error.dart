@@ -1,3 +1,5 @@
+import 'platform.dart';
+
 final _credential = RegExp(
     r'''((?:token|secret|password|api_?key|signature)(?:=|%3D|"\s*:\s*"))[^&\s,)\]}"']+''',
     caseSensitive: false);
@@ -14,9 +16,29 @@ String redactToken(String text) => text
 final _offline = RegExp(
     r'(ClientException|SocketException|TimeoutException|HandshakeException|WebSocketException|HttpException(?!: HTTP \d))\b');
 final _technical = RegExp(r'\b\w+(?:Exception|Error)\s*[:(]');
+final _said = RegExp(r'^(?:(.+?): )?Exception: (.*)$', dotAll: true);
 final _refused = RegExp(
     r'^(?:(.+?): )?(?:Exception: )?Failed to (.+?) \(HTTP (\d+)\)(?:: (.*))?$',
     dotAll: true);
+
+/// An error whose text was written for the person using the app.
+abstract interface class PlainlySaid {}
+
+/// The app refusing something, in its own words.
+class SaidError extends StateError implements PlainlySaid {
+  SaidError(super.message);
+  @override
+  String toString() => message;
+}
+
+/// The text of a caught error. One this file has no words for is marked as
+/// unknown, so [plainError] says so instead of showing it as a message.
+String thrownText(Object e) {
+  final raw = '$e';
+  if (kMobile || plainError(raw) != null) return raw;
+  final said = (e is String || e is PlainlySaid) && _sentence(raw) != null;
+  return said ? raw : 'UnknownError: $raw';
+}
 
 /// What failed and what to do about it, for an error worded for developers.
 /// Null when [raw] is already plain.
@@ -40,9 +62,13 @@ final _refused = RegExp(
           : 'Try again.'
     );
   }
-  if (raw.startsWith('Exception: ')) {
-    final said = _sentence(raw.substring('Exception: '.length));
-    return (what: '', next: said ?? 'Something went wrong. Try again.');
+  final thrown = _said.firstMatch(raw);
+  if (thrown != null) {
+    final before = thrown[1];
+    final said = _sentence(thrown[2]);
+    return before == null
+        ? (what: '', next: said ?? 'Something went wrong. Try again.')
+        : (what: _couldnt(before), next: said ?? 'Try again.');
   }
   final technical = _technical.firstMatch(raw);
   if (technical != null) {
@@ -68,6 +94,10 @@ String plainErrorText(String raw) => switch (plainError(raw)) {
       (what: '', :final next) => next,
       (:final what, :final next) => '$what. $next',
     };
+
+/// [raw] as this platform shows an error: plain on desktop, and without
+/// credentials on both.
+String shownError(String raw) => kMobile ? redactToken(raw) : plainErrorText(raw);
 
 String _couldnt(String text) =>
     text.replaceFirst(RegExp('^Could not '), "Couldn't ");

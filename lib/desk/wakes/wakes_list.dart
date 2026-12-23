@@ -11,6 +11,7 @@ import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
+import '../desk_note.dart';
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import 'wakes_model.dart';
@@ -133,18 +134,18 @@ class _WakesListState extends State<WakesList> {
     if (m.book == null) {
       return m.error == null
           ? const Center(child: DelayedSpinner(size: 18))
-          : _note("Couldn't load wakes", 'Check the connection and try again.',
-              DeskRetry(onTap: m.refresh));
+          : DeskNote.list("Couldn't load wakes", 'Check the connection and try again.',
+              action: DeskRetry(onTap: m.refresh));
     }
     final sections = m.sections;
     if (sections.isEmpty) {
       if (m.entries.isEmpty) {
-        return _note('No wakes', 'Agents wake on their own when you set one.');
+        return DeskNote.list('No wakes', 'Agents wake on their own when you set one.');
       }
       if (m.query.trim().isNotEmpty) {
-        return _note('Nothing matches', 'Try a title or an agent.');
+        return DeskNote.list('Nothing matches', 'Try a title or an agent.');
       }
-      return _note(
+      return DeskNote.list(
           switch (m.filter) {
             WakeType.once => 'No one-off wakes',
             WakeType.every => 'No repeating wakes',
@@ -166,22 +167,6 @@ class _WakesListState extends State<WakesList> {
       itemBuilder: (_, i) => rows[i],
     );
   }
-
-  Widget _note(String title, String body, [Widget? action]) =>
-      SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(26, 212, 20, 24),
-        child: Column(children: [
-          Text(title,
-              textAlign: TextAlign.center,
-              style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                  .copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 3),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-          if (action != null) ...[const SizedBox(height: 16), action],
-        ]),
-      );
 
   Widget _row(WakesModel m, WakeEntry e, DateTime now) {
     final key = wakeKey(e);

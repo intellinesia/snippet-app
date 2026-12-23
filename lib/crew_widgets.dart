@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'motion_routes.dart' show AppPageRoute;
+import 'plain_error.dart';
 import 'screens/agent_reach_panel.dart';
 import 'screens/open_threads_screen.dart';
 import 'screens/agent_wake_panel.dart';
@@ -154,7 +155,7 @@ Future<void> runCrewAgentAction(
       await client.setAgentNickname(agent.id, next.isEmpty ? null : next);
       onDeleted?.call();
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   } else if (picked == 'appearance') {
     await showAgentAppearance(context, client, agent.id, name, point: point);
@@ -194,7 +195,7 @@ Future<void> runCrewAgentAction(
       if (context.mounted) toast(context, 'Deleted $name');
       onDeleted?.call();
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   }
 }

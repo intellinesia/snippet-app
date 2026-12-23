@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
 
 import '../api.dart';
@@ -8,6 +9,7 @@ import '../mochi.dart';
 import '../models.dart';
 import '../motion.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
@@ -72,7 +74,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -204,7 +206,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
             ? const Spinner(size: 20)
             : Padding(
                 padding: EdgeInsets.all(S.s24),
-                child: Text(_error!,
+                child: ErrorText(_error!,
                     textAlign: TextAlign.center, style: TS.meta()),
               ),
       );
@@ -556,7 +558,7 @@ class _ScopeViewState extends State<_ScopeView> {
         });
       }
     } catch (e) {
-      if (mounted && path == _path) setState(() => _error = '$e');
+      if (mounted && path == _path) setState(() => _error = thrownText(e));
     }
   }
 
@@ -566,7 +568,7 @@ class _ScopeViewState extends State<_ScopeView> {
       final h = await widget.client.memoryHistory(widget.scopeKey);
       if (mounted) setState(() => _history = h);
     } catch (e) {
-      if (mounted) setState(() => _historyError = '$e');
+      if (mounted) setState(() => _historyError = thrownText(e));
     }
   }
 
@@ -715,7 +717,7 @@ class _ScopeViewState extends State<_ScopeView> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(error,
+            ErrorText(error,
                 textAlign: TextAlign.center,
                 style: sans(13, height: 1.4, color: AppColors.danger)),
             SizedBox(height: S.s12),
@@ -896,7 +898,7 @@ class _ScopeViewState extends State<_ScopeView> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(error,
+            ErrorText(error,
                 textAlign: TextAlign.center,
                 style: sans(13, height: 1.4, color: AppColors.danger)),
             SizedBox(height: S.s12),
@@ -1051,7 +1053,7 @@ class _MemoryFilePageState extends State<_MemoryFilePage> {
           await widget.client.memoryFile(widget.scopeKey, path: widget.path);
       if (mounted) setState(() => _content = f.content);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -1093,7 +1095,7 @@ class _MemoryFilePageState extends State<_MemoryFilePage> {
               child: Padding(
                 padding: EdgeInsets.all(S.s24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(error,
+                  ErrorText(error,
                       textAlign: TextAlign.center,
                       style: sans(13, height: 1.4, color: AppColors.danger)),
                   SizedBox(height: S.s12),

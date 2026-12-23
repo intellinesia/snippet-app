@@ -16,6 +16,7 @@ import 'notification_text.dart';
 import 'file_actions.dart';
 import 'markdown_preview.dart';
 import 'models.dart';
+import 'plain_error.dart';
 import 'platform.dart';
 import 'session_quick_send.dart';
 
@@ -206,14 +207,14 @@ Future<void> notifyDownloadCancelled(int? id) async {
 Future<void> notifyDownloadFailure(int? id, String name, Object error) async {
   if (id == null || !kCanNotify || !kMobile) return;
   _downloadDone(id);
+  final line = shownError("Couldn't download $name: ${thrownText(error)}");
   await _enqueueDownloadNotification(() async {
     await _mainNotif.show(
       id: id,
       title: 'Downloads',
-      body: "Couldn't download $name: $error",
+      body: line,
       notificationDetails: NotificationDetails(
-          android: _downloadAndroid(
-              line: "Couldn't download $name: $error", failed: true),
+          android: _downloadAndroid(line: line, failed: true),
           iOS: _downloadDarwin),
     );
   });

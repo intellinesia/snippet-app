@@ -11,6 +11,7 @@ import '../chat/chat_info.dart'
         DockedInfoNav,
         dockedPick,
         dockedPromptText;
+import '../plain_error.dart';
 import '../settings_form.dart' show Grouped, SettingsGroup, SettingsSwitch;
 import '../models.dart';
 import '../platform.dart';
@@ -148,7 +149,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
     } catch (e) {
       if (!mounted) return;
       setState(revert);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -572,7 +573,7 @@ class _AgentModelRowsState extends State<AgentModelRows> {
     } catch (e) {
       if (!mounted) return;
       setState(revert);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -585,7 +586,7 @@ class _AgentModelRowsState extends State<AgentModelRows> {
       setState(() => _cfg = cfg);
       return cfg;
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
       return null;
     }
   }

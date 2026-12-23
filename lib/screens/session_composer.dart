@@ -209,7 +209,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     } catch (e) {
       // Put the text back: a failed send must not cost the user what they wrote.
       _input.text = body;
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 
@@ -811,7 +811,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
               ? 'Hands to $name after this turn'
               : 'Handed to $name');
         } catch (e) {
-          if (mounted) _toast('Hand off failed: $e');
+          if (mounted) _toast('Hand off failed: ${thrownText(e)}');
         }
       },
       onCommand: (cmd) {
@@ -1245,7 +1245,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         _toast('Forked → $title');
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 

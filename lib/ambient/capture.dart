@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 import 'package:silero_vad/silero_vad.dart';
 
 import '../platform.dart';
+import '../plain_error.dart';
 import 'macos_mic.dart';
 import 'hold.dart';
 
@@ -155,10 +156,10 @@ class AmbientCapture {
       await _recorder.stop();
       final stream = await _openMic();
       _sub = stream.listen(_onAudio, onError: (Object e) {
-        _error = redactToken('$e');
+        _error = shownError(thrownText(e));
       });
     } catch (e) {
-      _error = redactToken('$e');
+      _error = shownError(thrownText(e));
     }
   }
 
@@ -190,7 +191,7 @@ class AmbientCapture {
     _running = true;
     _error = null;
     _sub = stream.listen(_onAudio, onError: (Object e) {
-      _error = redactToken('$e');
+      _error = shownError(thrownText(e));
     });
     _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!_status.isClosed) _status.add(current);

@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../mobile_kit.dart';
 import '../mochi.dart' show AgentCharacter;
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -107,7 +109,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not connect: $e';
+          _error = 'Could not connect: ${thrownText(e)}';
           _busy = false;
         });
       }
@@ -230,7 +232,7 @@ class _AddMachineDialogState extends State<_AddMachineDialog> {
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 8),
-                        Text(_error!,
+                        ErrorText(_error!,
                             style: sans(12,
                                 height: 1.4, color: AppColors.danger)),
                       ],
@@ -359,7 +361,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not connect: $e';
+          _error = 'Could not connect: ${thrownText(e)}';
           _busy = false;
         });
       }
@@ -503,7 +505,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!,
+            ErrorText(_error!,
                 textAlign: TextAlign.center,
                 style: sans(13, color: AppColors.danger)),
           ],
@@ -541,7 +543,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: sans(13, color: AppColors.danger)),
+          ErrorText(_error!, style: sans(13, color: AppColors.danger)),
         ],
         const Spacer(),
         MkBigButton('Connect', busy: _busy,

@@ -597,7 +597,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     try {
       cfg = await widget.client.getConfig();
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -650,7 +650,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       }
     } catch (e) {
       if (mounted) _setState(() => _currentProfile = before);
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 
@@ -763,7 +763,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       await widget.client.rewind(widget.sessionId, c.id);
       _toast('Workspace restored');
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 
@@ -914,7 +914,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         _toast('Forked → $title');
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 }

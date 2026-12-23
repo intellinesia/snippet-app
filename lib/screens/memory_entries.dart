@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../plain_error.dart';
 
 /// One bullet of a memory index: a linked topic file or a short note.
 class MemoryEntry {
@@ -78,7 +79,7 @@ Future<bool> forgetMemoryEntry(BuildContext context, DaemonClient client,
     await client.editMemoryEntry(scope, e.match);
     return true;
   } catch (err) {
-    if (context.mounted) toast(context, '$err', danger: true);
+    if (context.mounted) toast(context, thrownText(err), danger: true);
     return false;
   }
 }
@@ -94,7 +95,7 @@ Future<String?> editMemoryNote(BuildContext context, DaemonClient client,
     await client.editMemoryEntry(scope, e.match, entry: text);
     return text;
   } catch (err) {
-    if (context.mounted) toast(context, '$err', danger: true);
+    if (context.mounted) toast(context, thrownText(err), danger: true);
     return null;
   }
 }
