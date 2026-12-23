@@ -494,7 +494,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
             child: Center(
               child: icon != null
                   ? AppIcon(icon, size: 14, color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))
-                  : Text(glyph!, style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
+                  : Text(glyph!, semanticsLabel: kMobile ? null : '', style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
             ),
           ),
         ),

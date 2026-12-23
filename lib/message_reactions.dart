@@ -321,6 +321,7 @@ class PendingReplyBanner extends StatelessWidget {
             ),
             IconName(
               'Clear reply',
+              excludeFromSemantics: !kMobile,
               child: Semantics(
                 button: true,
                 label: 'Clear reply',

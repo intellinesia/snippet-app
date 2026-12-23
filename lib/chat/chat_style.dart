@@ -699,6 +699,7 @@ class ChatGlassButton extends StatelessWidget {
     final size = kMobile ? 40.0 : 30.0;
     return IconName(
       tooltip,
+      excludeFromSemantics: !kMobile,
       child: Semantics(
         button: true,
         label: tooltip,

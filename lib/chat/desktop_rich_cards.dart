@@ -138,24 +138,19 @@ class DesktopCardIconButton extends StatelessWidget {
   final bool active;
 
   @override
-  Widget build(BuildContext context) => IconName(
-        tooltip,
-        child: Material(
-          color: active ? AppColors.surface3 : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: Center(
-                child: AppIcon(icon,
-                    size: 13.5,
-                    color:
-                        onTap == null ? AppColors.fgDisabled : AppColors.fg2),
-              ),
-            ),
+  Widget build(BuildContext context) => ReaderPressable(
+        tooltip: tooltip,
+        onTap: onTap,
+        radius: 6,
+        fill: active ? AppColors.surface3 : null,
+        hoverFill: AppColors.surface3,
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Center(
+            child: AppIcon(icon,
+                size: 13.5,
+                color: onTap == null ? AppColors.fgDisabled : AppColors.fg2),
           ),
         ),
       );

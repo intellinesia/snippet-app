@@ -290,6 +290,6 @@ class ComposerQueueList extends StatelessWidget {
         ),
       ),
     );
-    return kMobile ? w : IconName(tip, child: w);
+    return kMobile ? w : IconName(tip, excludeFromSemantics: true, child: w);
   }
 }

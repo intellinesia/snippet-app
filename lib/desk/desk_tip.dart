@@ -39,18 +39,29 @@ class IconName extends StatelessWidget {
       required this.child});
   final String name;
   final String? shortcut;
+
+  /// For a [child] that already says its own name.
   final bool excludeFromSemantics;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) {
+      return Tooltip(
+          message: name,
+          excludeFromSemantics: excludeFromSemantics,
+          child: child);
+    }
+    // A tooltip alone is a hint to a screen reader, not the button's name.
     final named = Tooltip(
-        message: name,
-        excludeFromSemantics: excludeFromSemantics,
-        child: child);
-    return kMobile
-        ? named
-        : DeskTip(title: name, state: shortcut, below: true, child: named);
+        message: name, excludeFromSemantics: true, child: child);
+    return DeskTip(
+        title: name,
+        state: shortcut,
+        below: true,
+        child: excludeFromSemantics
+            ? named
+            : Semantics(label: name, child: named));
   }
 }
 

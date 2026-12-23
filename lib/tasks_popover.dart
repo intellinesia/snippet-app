@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'desk/desk_tip.dart';
 import 'models.dart';
+import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -74,6 +75,7 @@ class _TasksPopoverState extends State<_TasksPopover> {
                 ),
                 IconName(
                   'Expand task list',
+                  excludeFromSemantics: !kMobile,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(R.sm),
                     onTap: () {

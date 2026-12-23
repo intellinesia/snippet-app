@@ -944,7 +944,9 @@ class GroupedCircleButton extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? button : IconName(tooltip!, child: button);
+    return tooltip == null
+        ? button
+        : IconName(tooltip!, excludeFromSemantics: !kMobile, child: button);
   }
 }
 
