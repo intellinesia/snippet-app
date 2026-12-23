@@ -47,7 +47,8 @@ class Tag extends StatelessWidget {
   Widget build(BuildContext context) {
     final (fg, bg) = toneColors(tone);
     final style = mono
-        ? TS.meta(fg).copyWith(fontSize: 11, height: 16 / 11)
+        ? TS.meta(fg).copyWith(
+            fontSize: kMobile ? 11 : 12, height: 16 / (kMobile ? 11 : 12))
         : TS.meta(fg).copyWith(fontWeight: weightFor(W.label));
     return Container(
       padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.s2),
