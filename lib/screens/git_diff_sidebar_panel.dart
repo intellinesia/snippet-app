@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../swr.dart';
 import '../models.dart';
@@ -868,7 +869,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             ),
             SizedBox(width: S.s8),
             Expanded(
-              child: Text(_error!,
+              child: ErrorText(_error!,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, height: 1.4, color: AppColors.fg2)),

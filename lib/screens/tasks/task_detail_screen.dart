@@ -1,3 +1,4 @@
+import '../../error_text.dart';
 import '../session_list_row.dart' show diffLabel;
 import '../../task_reason.dart';
 import 'dart:async';
@@ -840,7 +841,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ? Center(
                 child: Padding(
                   padding: EdgeInsets.all(S.s24),
-                  child: Text(error!,
+                  child: ErrorText(error!,
                       textAlign: TextAlign.center,
                       style: sans(12, color: _deskRun)),
                 ),

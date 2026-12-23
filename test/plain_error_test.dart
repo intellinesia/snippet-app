@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:snippet/error_text.dart';
 import 'package:snippet/plain_error.dart';
 import 'package:snippet/scrubbed_client.dart';
 import 'package:snippet/settings_form.dart';
@@ -79,6 +81,7 @@ void main() {
                 child: Column(children: [
                   SettingsFailed("Couldn't load", error: raw, onRetry: () {}),
                   EmptyState(title: "Couldn't load", body: raw),
+                  ErrorText(raw),
                 ]),
               );
             }),
@@ -95,6 +98,34 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('a form error can be copied, without the token', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    await t.pumpWidget(const MaterialApp(
+        home: Material(
+            child: ErrorText(
+                'HttpException: closed, uri = http://h/x?token=abc123'))));
+    expect(
+        find.text(
+            "Couldn't reach this machine. Check the connection and try again."),
+        findsOneWidget);
+    await t.tap(find.text('Copy details'));
+    expect(copied, contains('http://h/x'));
+    expect(copied, isNot(contains('abc123')));
+
+    await t.pumpWidget(const MaterialApp(
+        home: Material(child: ErrorText('Give the agent a name.'))));
+    expect(find.text('Copy details'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   test('a network error loses the token where it is caught', () async {
     final uri = Uri.parse('http://h/x?token=abc123');

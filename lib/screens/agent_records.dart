@@ -3,6 +3,7 @@ import 'dart:async';
 import 'mobile_home/agent_work_phone.dart';
 import 'package:flutter/material.dart';
 
+import '../plain_error.dart';
 import '../api.dart';
 import '../clock.dart';
 import '../swr.dart';
@@ -1209,7 +1210,8 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     }
     if (_error != null && _items.isEmpty) {
       return _Notice(
-        text: "Couldn't load this. $_error",
+        text: "Couldn't load this. "
+            "${(kMobile ? null : plainError('$_error')?.next) ?? redactToken('$_error')}",
         action: 'Try again',
         onAction: () {
           setState(() => _loading = true);

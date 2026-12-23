@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
 
 import '../api.dart';
@@ -204,7 +205,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
             ? const Spinner(size: 20)
             : Padding(
                 padding: EdgeInsets.all(S.s24),
-                child: Text(_error!,
+                child: ErrorText(_error!,
                     textAlign: TextAlign.center, style: TS.meta()),
               ),
       );
@@ -715,7 +716,7 @@ class _ScopeViewState extends State<_ScopeView> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(error,
+            ErrorText(error,
                 textAlign: TextAlign.center,
                 style: sans(13, height: 1.4, color: AppColors.danger)),
             SizedBox(height: S.s12),
@@ -896,7 +897,7 @@ class _ScopeViewState extends State<_ScopeView> {
         child: Padding(
           padding: EdgeInsets.all(S.s24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(error,
+            ErrorText(error,
                 textAlign: TextAlign.center,
                 style: sans(13, height: 1.4, color: AppColors.danger)),
             SizedBox(height: S.s12),
@@ -1093,7 +1094,7 @@ class _MemoryFilePageState extends State<_MemoryFilePage> {
               child: Padding(
                 padding: EdgeInsets.all(S.s24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(error,
+                  ErrorText(error,
                       textAlign: TextAlign.center,
                       style: sans(13, height: 1.4, color: AppColors.danger)),
                   SizedBox(height: S.s12),

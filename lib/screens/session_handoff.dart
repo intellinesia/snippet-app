@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
 import '../mochi.dart';
@@ -209,7 +210,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!,
+            ErrorText(_error!,
                 style: TS.meta(kMobile ? AppColors.danger : AppColors.fg2)),
           ],
           const SizedBox(height: 12),
@@ -271,7 +272,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (_error != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(_error!, style: TS.meta(AppColors.danger)),
+          child: ErrorText(_error!, style: TS.meta(AppColors.danger)),
         ),
       const SizedBox(height: 16),
       Padding(

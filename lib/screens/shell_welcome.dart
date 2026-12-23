@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../desktop_pick.dart';
 import '../diff_counts.dart';
@@ -291,7 +292,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
         SizedBox(height: S.s12),
       ],
       if (_error != null) ...[
-        Text(_error!,
+        ErrorText(_error!,
             textAlign: TextAlign.left,
             style: sans(12, height: 1.45, color: AppColors.danger)),
         SizedBox(height: S.s8),
@@ -342,7 +343,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
         ),
         SizedBox(height: S.s8),
         if (_remoteError != null)
-          Text(_remoteError!,
+          ErrorText(_remoteError!,
               style: sans(12, height: 1.4, color: AppColors.danger))
         else
           SelectableText.rich(
@@ -531,7 +532,7 @@ class _ShellWelcomeViewState extends State<ShellWelcomeView>
                 ]),
                 if (_remoteError != null) ...[
                   SizedBox(height: S.of(10)),
-                  Text(_remoteError!,
+                  ErrorText(_remoteError!,
                       textAlign: TextAlign.center,
                       style: sans(13, height: 1.4, color: AppColors.danger)),
                 ],

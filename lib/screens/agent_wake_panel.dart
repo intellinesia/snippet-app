@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show
@@ -696,7 +697,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         if (_error != null)
           Padding(
             padding: EdgeInsets.only(bottom: S.s8),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
         if (_wakeAttentionEntries.isNotEmpty) ...[
@@ -1430,7 +1431,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: S.s4),
               child:
-                  Text(_eventsError!, style: sans(12, color: AppColors.danger)),
+                  ErrorText(_eventsError!, style: sans(12, color: AppColors.danger)),
             )
           else if (_events.isEmpty)
             Padding(
@@ -1456,7 +1457,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: S.s4),
               child:
-                  Text(_scriptError!, style: sans(12, color: AppColors.danger)),
+                  ErrorText(_scriptError!, style: sans(12, color: AppColors.danger)),
             )
           else
             Container(

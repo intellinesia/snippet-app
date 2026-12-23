@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -881,7 +882,7 @@ class _GitPopoverState extends State<GitPopover> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 2),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           )
         else if (_info != null)
           Padding(

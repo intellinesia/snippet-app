@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../error_text.dart';
 import '../../api.dart';
 import '../../mochi.dart';
 import '../../models.dart';
@@ -242,7 +243,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             ),
             if (_error != null) ...[
               SizedBox(height: S.s8),
-              Text(_error!,
+              ErrorText(_error!,
                   style:
                       sans(12, color: kMobile ? AppColors.run : AppColors.fg2)),
             ],

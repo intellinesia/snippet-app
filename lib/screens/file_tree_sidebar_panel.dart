@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../file_icons.dart';
 import '../swr.dart';
@@ -693,7 +694,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
   Widget _rootError() => Padding(
         padding: EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.of(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_error!, style: sans(12, color: AppColors.danger, height: 1.4)),
+          ErrorText(_error!, style: sans(12, color: AppColors.danger, height: 1.4)),
           SizedBox(height: S.of(10)),
           Btn('Retry', small: true, onTap: refresh),
         ]),

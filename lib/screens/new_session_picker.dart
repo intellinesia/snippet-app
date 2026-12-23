@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit/controls.dart' show kIPhoneLook;
@@ -1651,7 +1652,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppIcon('wifi-off', size: 22, color: AppColors.fg3),
             SizedBox(height: S.s12),
-            Text(_error!,
+            ErrorText(_error!,
                 textAlign: TextAlign.center,
                 style: sans(12, color: AppColors.fg3, height: 1.45)),
             SizedBox(height: S.of(14)),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../agent_character.dart';
 import '../agent_directory.dart';
 import '../api.dart';
@@ -300,7 +301,7 @@ class _CreateAgentFormState extends State<CreateAgentForm> {
         ],
         if (_error != null) ...[
           SizedBox(height: S.s12),
-          Text(_error!, style: sans(13, color: AppColors.fault)),
+          ErrorText(_error!, style: sans(13, color: AppColors.fault)),
         ],
         SizedBox(height: S.of(18)),
         // Full width on phones; a trailing button on desktop.

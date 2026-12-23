@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../file_icons.dart';
 import '../desktop_pick.dart';
@@ -636,7 +637,7 @@ class _FileExplorerState extends State<FileExplorer> {
                                 ? Center(
                                     child: Padding(
                                         padding: EdgeInsets.all(S.s24),
-                                        child: Text(_dirError ?? '',
+                                        child: ErrorText(_dirError ?? '',
                                             textAlign: TextAlign.center,
                                             style: TS.meta())))
                                 : _animatedList(listing),
@@ -667,7 +668,7 @@ class _FileExplorerState extends State<FileExplorer> {
             : Center(
                 child: Padding(
                     padding: EdgeInsets.all(S.s24),
-                    child: Text(_dirError ?? '',
+                    child: ErrorText(_dirError ?? '',
                         textAlign: TextAlign.center, style: TS.meta()))),
       ));
     } else {

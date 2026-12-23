@@ -1,3 +1,4 @@
+import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
@@ -621,7 +622,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
           Padding(
             padding: EdgeInsets.symmetric(vertical: S.s12),
             child: Column(children: [
-              Text(_error!, style: TS.meta(AppColors.danger)),
+              ErrorText(_error!, style: TS.meta(AppColors.danger)),
               SizedBox(height: S.s8),
               Btn('Retry', small: true, onTap: _load),
             ]),
@@ -681,7 +682,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
         if (_error != null && _agents.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(bottom: S.s8),
-            child: Text(_error!, style: TS.meta(AppColors.danger)),
+            child: ErrorText(_error!, style: TS.meta(AppColors.danger)),
           ),
         Btn(
             n == 0
@@ -2003,7 +2004,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             children: [
               AppIcon('alert-circle', size: 24, color: AppColors.fg2),
               SizedBox(height: S.of(10)),
-              Text(_error!,
+              ErrorText(_error!,
                   textAlign: TextAlign.center,
                   style: sans(13, color: AppColors.fg2)),
               SizedBox(height: S.of(14)),

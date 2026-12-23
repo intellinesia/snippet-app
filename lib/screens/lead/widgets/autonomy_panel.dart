@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../error_text.dart';
 import '../../../api.dart';
 import '../../../platform.dart';
 import '../../../theme.dart';
@@ -391,7 +392,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
       ],
       if (_error != null) ...[
         SizedBox(height: S.s16),
-        Text(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
+        ErrorText(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
       ],
     ];
     if (tabRoot) {

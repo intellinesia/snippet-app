@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../models.dart';
 import '../platform.dart';
@@ -471,7 +472,7 @@ class _WorkspaceTabState extends State<WorkspaceTab> {
     if (_error != null) {
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: Text(_error!, style: sans(12, color: AppColors.fg3)),
+        child: ErrorText(_error!, style: sans(12, color: AppColors.fg3)),
       );
     }
     final files = s!.files

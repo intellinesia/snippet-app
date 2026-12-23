@@ -1,3 +1,4 @@
+import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import 'agent_profile_popover.dart';
 import 'dart:async';
@@ -319,7 +320,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
         ),
         if (_error != null) ...[
           SizedBox(height: S.s12),
-          Text(_error!, style: sans(12, color: AppColors.fg1)),
+          ErrorText(_error!, style: sans(12, color: AppColors.fg1)),
         ],
         SizedBox(height: S.of(18)),
         Row(children: [
@@ -1712,7 +1713,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               children: [
                 AppIcon('alert-circle', size: 24, color: AppColors.fg2),
                 SizedBox(height: S.of(10)),
-                Text(_error!,
+                ErrorText(_error!,
                     textAlign: TextAlign.center,
                     style: sans(13, color: AppColors.fg2)),
                 SizedBox(height: S.of(14)),

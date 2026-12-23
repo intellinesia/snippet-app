@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../media_views.dart' show DaemonScope;
 import '../mobile_kit/chrome.dart' show showMkSheet;
@@ -2428,7 +2429,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                       weight: W.label,
                       color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
               SizedBox(height: S.s6),
-              Text(_error!,
+              ErrorText(_error!,
                   style: sans(12, color: AppColors.fg3),
                   textAlign: TextAlign.center),
               SizedBox(height: S.s12),

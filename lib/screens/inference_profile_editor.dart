@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
@@ -895,7 +896,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.fault)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
     if (hosted) {
@@ -1267,7 +1268,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.fault)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
   }

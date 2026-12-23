@@ -1,3 +1,4 @@
+import '../error_text.dart';
 import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_prefs.dart';
 import '../desk_tokens.dart';
@@ -1203,7 +1204,7 @@ class SettingsPanelState extends State<SettingsPanel> {
             Expanded(
               child: Padding(
                 padding: EdgeInsets.only(left: S.s4, right: S.s12),
-                child: Text(_addMachineError!,
+                child: ErrorText(_addMachineError!,
                     style: sans(12, height: 1.4, color: AppColors.danger)),
               ),
             ),
@@ -2452,7 +2453,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (_addMachineError != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
-          child: Text(_addMachineError!,
+          child: ErrorText(_addMachineError!,
               style: sans(12, height: 1.4, color: AppColors.danger)),
         ),
       SizedBox(height: S.s16),
@@ -3897,7 +3898,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 8),
-                        Text(_error!,
+                        ErrorText(_error!,
                             style:
                                 sans(12, height: 1.4, color: AppColors.danger)),
                       ],

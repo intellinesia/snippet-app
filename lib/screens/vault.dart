@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../vault_rules.dart';
 import '../desktop_layout.dart';
@@ -389,7 +390,8 @@ class VaultScreenState extends State<VaultScreen> {
             SizedBox(height: S.of(10)),
             Text("Couldn't load secrets", style: TS.label(AppColors.fg1)),
             SizedBox(height: S.of(5)),
-            Text(_error!,
+            ErrorText(_error!,
+                titled: true,
                 textAlign: TextAlign.center,
                 style: sans(11, height: 1.4, color: AppColors.fg3)),
             SizedBox(height: S.of(14)),
@@ -581,7 +583,7 @@ class VaultScreenState extends State<VaultScreen> {
           label: _formError ?? '',
           labelWidget: _formError == null
               ? const SizedBox.shrink()
-              : Text(_formError!, style: sans(12, color: AppColors.danger)),
+              : ErrorText(_formError!, style: sans(12, color: AppColors.danger)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Btn('Cancel',
                 small: true,
@@ -802,7 +804,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                   onSubmitted: (_) => _save()),
               if (_error != null) ...[
                 SizedBox(height: S.s8),
-                Text(_error!, style: sans(13, color: AppColors.danger)),
+                ErrorText(_error!, style: sans(13, color: AppColors.danger)),
               ],
               SizedBox(height: S.s16),
               Row(children: [

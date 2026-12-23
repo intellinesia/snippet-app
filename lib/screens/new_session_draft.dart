@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../plain_error.dart';
+import '../error_text.dart';
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -728,7 +730,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 Text('$_agentName did not start',
                     style: sans(14, weight: W.label, color: AppColors.fg1)),
                 SizedBox(height: S.s2),
-                Text('$why Your message is kept.',
+                Text('${kMobile ? redactToken(why) : plainErrorText(why)} Your message is kept.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13, color: AppColors.fg2)),
@@ -2179,7 +2181,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_error!,
+                              ErrorText(_error!,
                                   textAlign: TextAlign.center,
                                   style: sans(12, color: AppColors.fg3)),
                               SizedBox(height: S.of(10)),
