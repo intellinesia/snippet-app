@@ -7,6 +7,7 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/open_cards.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/message_reactions.dart';
 import 'package:snippet/mochi.dart';
 import 'package:snippet/theme.dart';
 
@@ -69,6 +70,35 @@ void main() {
     expect(box.left, 0);
     expect(find.text('Acra'), findsNothing);
     expect(find.byType(AgentMochi), findsNothing);
+  });
+
+  desk('a reaction hangs under the bubble and leaves its time level',
+      (t) async {
+    for (final mine in [true, false]) {
+      await _pump(
+          t,
+          ReaderBubble(
+            mine: mine,
+            name: 'Acra',
+            time: '09:00',
+            decorate: (line) => ReactionTuck(
+              mine: mine,
+              reactions: const [
+                ReactionGroup(
+                    name: 'thumbsup', count: 1, actors: ['a'], mine: false)
+              ],
+              onReact: (_) {},
+              child: line,
+            ),
+            child: const Text('On it'),
+          ));
+      final box = t.getRect(_box), time = t.getRect(find.text('09:00'));
+      final pill = t.getRect(find.byType(ReactionPill));
+      expect(box.bottom - time.bottom, 4);
+      expect(pill.top, greaterThan(box.bottom));
+      expect(mine ? box.right - pill.right : pill.left - box.left,
+          inInclusiveRange(0, 1));
+    }
   });
 
   desk('a group names the speaker above the bubble', (t) async {
