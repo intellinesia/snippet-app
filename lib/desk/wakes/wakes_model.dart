@@ -94,7 +94,8 @@ class WakesModel extends WakeFeed {
     return order.firstOrNull;
   }
 
-  /// The wake due at [at] in a session, or its next one.
+  /// The wake due nearest [at] in a session, or its next one. The service
+  /// may set it a second or two off the time the session worked out.
   WakeEntry? forSession(String session, int at) {
     final b = book;
     if (b == null) return null;
@@ -108,7 +109,10 @@ class WakesModel extends WakeFeed {
       for (final e in entries)
         if (ids.contains(e.id) && e.status.live) e
     ]..sort((a, b) => (a.nextAt ?? 1 << 50).compareTo(b.nextAt ?? 1 << 50));
-    return found.where((e) => e.nextAt == at).firstOrNull ?? found.firstOrNull;
+    if (at <= 0) return found.firstOrNull;
+    int off(WakeEntry e) => ((e.nextAt ?? 1 << 50) - at).abs();
+    return found.fold<WakeEntry?>(
+        null, (best, e) => best == null || off(e) < off(best) ? e : best);
   }
 
   WakeEntry? neighbour(int by) {
