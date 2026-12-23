@@ -13,6 +13,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../desk_tokens.dart';
 import '../media_views.dart';
+import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../scrubbed_client.dart';
@@ -999,7 +1000,7 @@ class _AudioArtworkState extends State<_AudioArtwork> {
         Semantics(
           button: true,
           label: '${playing ? 'Stop' : 'Play'} $label',
-          child: GestureDetector(
+          child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: source == null
                 ? null
