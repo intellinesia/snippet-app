@@ -218,6 +218,11 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _syncPanelFlag() {
     if (!mounted || kMobile) return;
     final tab = _activeTab;
+    // A panel in the chat's place must not hide the next chat too.
+    if (_railTabKey != tab?.key) {
+      if (_railTabKey != null) sessionRailFloating.value = false;
+      _railTabKey = tab?.key;
+    }
     DeskSeam.instance.sidePanelOpen.value = tab != null &&
         (_dockedInfo
             ? !_panelHidden

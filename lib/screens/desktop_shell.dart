@@ -22,6 +22,7 @@ import '../command_palette.dart';
 import 'agent_view_mode.dart';
 import '../desk/desk_frame.dart';
 import '../desk/desk_layout.dart';
+import '../desk/desk_lines.dart' show fileLineIcon;
 import '../desk/desk_list_model.dart' show DeskFilter;
 import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
@@ -85,6 +86,7 @@ import 'session_rail.dart'
         sessionRailOuterWidth,
         sessionRailCollapsed,
         sessionRailFloating,
+        sessionRailOpener,
         sessionRailPageRequest,
         setSessionRailCollapsed;
 import 'shell_frame.dart';
@@ -273,6 +275,9 @@ class _DesktopShellState extends State<DesktopShell>
   final _settingsKeys = FocusNode(
       debugLabel: 'Settings', canRequestFocus: false, skipTraversal: true);
   bool _paletteOpen = false;
+
+  /// The tab the session panel was last seen with.
+  String? _railTabKey;
 
   /// The active chat column's width: decides docked or floating panel.
   double _chatWidth = 0;
@@ -1071,7 +1076,8 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   /// Opens a page of the session's side panel.
-  void _openSessionPage(String page) {
+  void _openSessionPage(String page, {FocusNode? opener}) {
+    sessionRailOpener = opener;
     sessionRailPageRequest.value = page;
     if (!_sessionPanelDocks) {
       sessionRailFloating.value = true;
@@ -1103,6 +1109,7 @@ class _DesktopShellState extends State<DesktopShell>
   void _openCommandPalette({String query = ''}) {
     if (_paletteOpen) return;
     _closeListOver();
+    final opener = FocusManager.instance.primaryFocus;
     final tab = _activeTab;
     final client = _client;
     final url = _active?.url ?? '';
@@ -1119,7 +1126,9 @@ class _DesktopShellState extends State<DesktopShell>
             List<String> keywords = const [],
             PaletteKind kind = PaletteKind.command,
             String subtitle = '',
-            bool risky = false}) =>
+            bool risky = false,
+            int? action,
+            bool starter = false}) =>
         PaletteItem(
             id: '${kind.name}:$id',
             kind: kind,
@@ -1129,6 +1138,8 @@ class _DesktopShellState extends State<DesktopShell>
             shortcut: shortcut,
             keywords: keywords,
             risky: risky,
+            action: action,
+            starter: starter,
             run: run);
 
     PaletteItem act(String id, String icon, String title,
@@ -1148,6 +1159,13 @@ class _DesktopShellState extends State<DesktopShell>
       for (final t in _mainTabs)
         if (t.sessionId != null) t.sessionId!,
     };
+
+    final byId = {for (final s in _sessions ?? const <SessionInfo>[]) s.id: s};
+    String who(String? id) => switch (byId[id]?.displayAgentId) {
+          final agent? => agentIdTitle(agent),
+          null => '',
+        };
+    final project = lastPathSegment(byId[sessionId]?.projectFolder ?? '');
 
     final items = <PaletteItem>[
       if (inSession && running)
@@ -1173,9 +1191,10 @@ class _DesktopShellState extends State<DesktopShell>
                 extra: 'ask',
                 keywords: const ['approval', 'manual', 'mode'],
                 risky: true),
-        act('file_changes', 'file-diff', 'File changes',
-            shortcut: kMacOS ? '⌘ ⇧ G' : 'Ctrl+Shift+G',
-            keywords: const ['diff', 'git', 'modified', 'commit', 'stage']),
+        if (kMobile)
+          act('file_changes', 'file-diff', 'File changes',
+              shortcut: kMacOS ? '⌘ ⇧ G' : 'Ctrl+Shift+G',
+              keywords: const ['diff', 'git', 'modified', 'commit', 'stage']),
         act('memory', 'brain', 'Chat memory', keywords: const ['remember']),
         act('files', 'folder', 'Browse files',
             shortcut: kMacOS ? '⌘ ⇧ E' : 'Ctrl+Shift+E',
@@ -1216,10 +1235,24 @@ class _DesktopShellState extends State<DesktopShell>
       if (inSession && !mc)
         cmd('open-workspace', 'folder', 'Open workspace', _openActiveWorkspace,
             kind: PaletteKind.session,
+            shortcut: kMobile
+                ? ''
+                : kMacOS
+                    ? '⌘ ⇧ G'
+                    : 'Ctrl+Shift+G',
             keywords: const ['files', 'git', 'diff', 'commit', 'changes']),
-      cmd('new-session', 'plus', 'New chat', _newSessionFlow,
+      cmd('new-session', 'plus', kMobile ? 'New chat' : 'New session',
+          _newSessionFlow,
           shortcut: kMacOS ? '⌘ N' : 'Ctrl+N',
-          keywords: const ['session', 'create', 'new']),
+          keywords: const ['session', 'chat', 'create', 'new'],
+          action: 0,
+          starter: true),
+      if (!kMobile && (tab?.isSessionChat ?? false))
+        cmd('changes', 'layers', 'Changes',
+            () => _openSessionPage('changes', opener: opener),
+            keywords: const ['diff', 'git', 'modified', 'files'],
+            action: 1,
+            starter: true),
       cmd('open-threads', 'message-text', 'Open threads', _openThreadsTab,
           keywords: const ['loose ends', 'follow up', 'tracked', 'asked']),
       cmd('lead', 'layers', 'Lead', _openLeadTab,
@@ -1244,10 +1277,19 @@ class _DesktopShellState extends State<DesktopShell>
             subtitle: _mcAttentionCount > 0 ? '$_mcAttentionCount' : '',
             keywords: const ['approvals', 'questions', 'waiting']),
         cmd('all-tasks', 'tasks', 'Tasks', _openTasksTab,
-            keywords: const ['board']),
+            keywords: const ['board'], action: 2),
         cmd('all-prs', 'pull-request', 'Pull requests', _openPullRequestsTile,
-            keywords: const ['github', 'review']),
-        cmd('all-artifacts', 'artifacts', 'Artifacts', _openArtifactsPage),
+            keywords: const ['github', 'review'], action: 3),
+        cmd('all-artifacts', 'artifacts', 'Artifacts', _openArtifactsPage,
+            action: 4),
+        cmd('terminal', 'terminal', 'Terminal',
+            () => _openTerminalTool(context),
+            keywords: const ['shell'], action: 5),
+        cmd('settings', 'settings', 'Settings', _openShellSettings,
+            shortcut: kMacOS ? '⌘ ,' : 'Ctrl+,',
+            keywords: const ['preferences', 'options'],
+            action: 6,
+            starter: true),
         cmd('all-wakes', 'wakes', 'Wakes', _openWakesTile,
             keywords: const ['schedule', 'alarms']),
         cmd('new-terminal', 'terminal', 'New terminal', _newGlobalShell,
@@ -1266,7 +1308,8 @@ class _DesktopShellState extends State<DesktopShell>
             ('checkpoints', 'history', 'Checkpoints'),
             ('lanes', 'git-branch', 'Lanes'),
           ])
-            cmd('page-$id', icon, label, () => _openSessionPage(id),
+            cmd('page-$id', icon, label,
+                () => _openSessionPage(id, opener: opener),
                 kind: PaletteKind.session,
                 keywords: const ['this chat', 'panel']),
           act('shell', 'terminal', 'Session shell',
@@ -1304,6 +1347,7 @@ class _DesktopShellState extends State<DesktopShell>
             kind: PaletteKind.tab,
             icon: t.isLead ? 'activity' : 'message-text',
             title: t.title.isEmpty ? 'Untitled' : t.title,
+            subtitle: kMobile ? '' : who(t.sessionId),
             run: () => _activateTabAt(t),
           ),
       for (final s in _sessions ?? const <SessionInfo>[])
@@ -1313,9 +1357,15 @@ class _DesktopShellState extends State<DesktopShell>
             kind: PaletteKind.chat,
             icon: 'message-text',
             title: s.title.isEmpty ? 'Untitled' : s.title,
-            subtitle: s.inWorktree
-                ? '${lastPathSegment(s.projectFolder, ifEmpty: s.projectFolder)} · ${s.branch ?? 'worktree'}'
-                : lastPathSegment(s.projectFolder, ifEmpty: s.projectFolder),
+            subtitle: !kMobile
+                ? who(s.id)
+                : s.inWorktree
+                    ? '${lastPathSegment(s.projectFolder, ifEmpty: s.projectFolder)} · ${s.branch ?? 'worktree'}'
+                    : lastPathSegment(s.projectFolder,
+                        ifEmpty: s.projectFolder),
+            keywords: kMobile
+                ? const []
+                : [lastPathSegment(s.projectFolder), s.branch ?? ''],
             run: () => _openSession(s.id, s.title, s.profile),
           ),
       for (final sh in _shells.shells)
@@ -1338,8 +1388,13 @@ class _DesktopShellState extends State<DesktopShell>
               PaletteItem(
                 id: 'file:$workspace/$rel',
                 kind: PaletteKind.file,
-                icon: 'file',
+                icon: kMobile ? 'file' : fileLineIcon(rel),
                 title: lastPathSegment(rel, ifEmpty: rel),
+                recentDetail: [
+                  if (rel.contains('/'))
+                    rel.substring(0, rel.lastIndexOf('/')),
+                  if (project.isNotEmpty) project,
+                ].join('  /  '),
                 subtitle: rel.contains('/')
                     ? rel.substring(0, rel.lastIndexOf('/'))
                     : '',
@@ -1359,10 +1414,15 @@ class _DesktopShellState extends State<DesktopShell>
               PaletteItem(
                 id: 'pr:$sessionId:${pr.number}',
                 kind: PaletteKind.pr,
-                icon: 'git-branch',
+                icon: kMobile ? 'git-branch' : 'pull-request',
                 title: pr.title,
-                subtitle: '#${pr.number} · ${pr.author}',
-                keywords: ['${pr.number}', pr.head],
+                subtitle:
+                    kMobile ? '#${pr.number} · ${pr.author}' : project,
+                keywords: [
+                  '${pr.number}',
+                  pr.head,
+                  if (!kMobile) pr.author
+                ],
                 run: () =>
                     _dispatchSessionAction('pull_requests', '${pr.number}'),
               ),

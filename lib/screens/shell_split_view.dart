@@ -18,11 +18,12 @@ import 'shell_pane_view.dart';
 import '../motion.dart';
 import 'session_rail.dart'
     show
-        kSessionRailMinChat,
-        kSessionRailMinColumn,
         kSessionRailMinOuter,
         sessionRailCollapsed,
         sessionRailGeometry;
+
+/// The chat's least width beside a tab opened next to it.
+const double _minChat = 520;
 
 /// How long a desktop tab can sit unseen before it lets go of its body.
 const Duration kTabIdleUnload = Duration(minutes: 10);
@@ -427,12 +428,12 @@ class _ShellSplitViewState extends State<ShellSplitView>
         widget.strip!(() => setState(() => _dragActive = true), _endDrag),
       Expanded(
         child: LayoutBuilder(builder: (context, box) {
-          final floating = box.maxWidth < kSessionRailMinColumn;
+          final floating = box.maxWidth < _minChat + kSessionRailMinOuter;
           final maxPane = math.max(
               kSessionRailMinOuter,
               floating
                   ? box.maxWidth - 48
-                  : box.maxWidth - kSessionRailMinChat - kPaneSplitHandleWidth);
+                  : box.maxWidth - _minChat - kPaneSplitHandleWidth);
           final right = _rightReveal(
               showRight,
               () => PaneResizeHandle(

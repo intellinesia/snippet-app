@@ -11,6 +11,7 @@ class ResizeBand extends StatefulWidget {
     this.edge = Alignment.center,
     this.clearTop = 0,
     this.line = true,
+    this.color,
     this.onHover,
     this.onStart,
     this.onDrag,
@@ -27,6 +28,9 @@ class ResizeBand extends StatefulWidget {
   /// Height at the top left to tabs that are dragged themselves.
   final double clearTop;
   final bool line;
+
+  /// The line while the edge is under the pointer.
+  final Color? color;
   final ValueChanged<bool>? onHover;
   final VoidCallback? onStart;
 
@@ -86,7 +90,7 @@ class _ResizeBandState extends State<ResizeBand> {
                         height: double.infinity,
                         child: ColoredBox(
                             color: widget.line && (_hover || _drag)
-                                ? AppColors.border2
+                                ? widget.color ?? AppColors.border2
                                 : Colors.transparent),
                       ),
                     ),

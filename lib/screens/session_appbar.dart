@@ -1305,14 +1305,11 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
 
   Widget _passThrough(Widget w) => w;
 
-  /// Below the pair width the panel opens as a floating card under the header
-  /// button and closes on a click away.
+  /// Below the pair width the panel takes the chat's place, rather than leaving
+  /// it too narrow to read.
   Widget _floatingRail(HarnessState? s, BoxConstraints column) {
     _railFloats = false;
-    if (_railVisible(column.maxWidth) ||
-        _isLead ||
-        widget.readOnly ||
-        _inboxAgentId(widget.sessionId) != null) {
+    if (!_railCovers(column.maxWidth)) {
       return const SizedBox.shrink();
     }
     return ValueListenableBuilder<bool>(
@@ -1320,33 +1317,25 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       builder: (_, open, __) {
         _railFloats = open;
         if (!open) return const SizedBox.shrink();
-        // Drops in from under the header rather than popping into place.
-        return TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: Motion.fast,
-          curve: Motion.enter,
-          builder: (_, t, child) => Opacity(
-            opacity: t,
-            child: Transform.translate(
-                offset: Offset(0, (1 - t) * -8), child: child),
-          ),
-          child: Stack(children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => sessionRailFloating.value = false,
-              ),
-            ),
-            Positioned(
-              right: kSessionRailEdgeInset,
-              top: 8,
-              child: _sessionRail(s, floating: true),
-            ),
-          ]),
-        );
+        return _sessionRail(s, floating: true);
       },
     );
   }
+
+  /// The chat under a panel that covers it is out of the keyboard's reach.
+  Widget _underRail(BoxConstraints column, Widget chat) => kMobile
+      ? chat
+      : ValueListenableBuilder<bool>(
+          valueListenable: sessionRailFloating,
+          child: chat,
+          builder: (_, open, child) => ExcludeFocus(
+              excluding: open && _railCovers(column.maxWidth), child: child!));
+
+  bool _railCovers(double width) =>
+      _deskHeader &&
+      !_railVisible(width) &&
+      !_isLead &&
+      _inboxAgentId(widget.sessionId) == null;
 
   Widget _sessionRail(HarnessState? s,
       {bool floating = false, double? column}) {

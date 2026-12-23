@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
+import '../desk/reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
 import '../desk_tokens.dart';
+import '../keyboard_moves.dart';
 import '../models.dart';
 import '../tool_activity.dart';
 import 'artifact_viewer.dart' show artifactIcon;
+import 'changes_panel.dart';
 import 'file_changes.dart' show sessionChangeSteps;
 import 'desk_memory.dart' show DeskMemoryView;
 import 'file_tree_sidebar_panel.dart' show FileTreeSidebarPanel;
-import 'git_diff_sidebar_panel.dart' show GitDiffSidebarPanel;
 import 'lanes.dart' show openLaneView;
 import '../mochi.dart' show AgentMochi;
 import '../theme.dart';
@@ -23,14 +26,10 @@ import 'agent_wake_panel.dart' show AgentWakePanel;
 part 'session_rail_pages.dart';
 
 const String kSessionRailCollapsedPref = 'session_rail_collapsed';
-const double kSessionRailWidth = 336;
-
-/// Window-bar right padding plus the gap after its last tool, so the panel's
-/// right edge lines up with the toggle button above it.
-double get kSessionRailEdgeInset => S.of(10) + S.s2;
+const double kSessionRailWidth = 416;
 
 /// Chat must keep at least this much room beside the rail.
-const double kSessionRailMinChat = 520;
+const double kSessionRailMinChat = 480;
 
 /// Narrowest docked panel, gutters included.
 const double kSessionRailMinOuter = 300;
@@ -80,12 +79,15 @@ Future<void> saveSessionRailFraction() async {
 // Closed by default; the chat header (XO-03) opens it.
 final ValueNotifier<bool> sessionRailCollapsed = ValueNotifier<bool>(true);
 
-/// The panel as a floating card, for windows too narrow to dock it.
+/// The panel in the chat's place, for windows too narrow to dock it.
 final ValueNotifier<bool> sessionRailFloating = ValueNotifier<bool>(false);
 
 /// Asks the open panel to show a page ('usage'); cleared once taken.
 final ValueNotifier<String?> sessionRailPageRequest =
     ValueNotifier<String?>(null);
+
+/// Gets focus back when Escape or Back closes a page opened by keyboard.
+FocusNode? sessionRailOpener;
 bool _railPrefLoaded = false;
 
 Future<void> loadSessionRailPref() async {
@@ -164,7 +166,7 @@ class SessionRail extends StatefulWidget {
   final String profileLabel;
   final String resumeMode;
 
-  /// Shown as a floating card (narrow window) instead of docked beside the chat.
+  /// Shown in the chat's place (narrow window) instead of docked beside it.
   final bool floating;
 
   /// The session column's width, which sizes the docked panel.
@@ -274,8 +276,16 @@ class _SessionRailState extends State<SessionRail> {
   /// Desktop drill-in page (lanes, jobs, checkpoints, wakes, usage); null is the root.
   String? _page;
 
-  /// Panel tabs opened from its +, kept in order after Overview.
-  final List<String> _openTabs = [];
+  /// The page was opened from Overview, so it lies one level under it.
+  bool _under = false;
+
+  /// The changed file open one level under Changes.
+  ChangedFile? _file;
+
+  /// Holds focus for the page, which says what its keys do.
+  final _keys = FocusNode(debugLabel: 'session panel');
+  bool _keysOn = false;
+  final _changes = GlobalKey<ChangesPanelState>();
   int _laneFilter = 0;
   List<Map<String, dynamic>> _procs = const [];
 
@@ -291,6 +301,7 @@ class _SessionRailState extends State<SessionRail> {
     super.initState();
     loadSessionRailPref();
     _load();
+    _keys.addListener(_onFocus);
     sessionRailPageRequest.addListener(_onPageRequest);
     _onPageRequest();
   }
@@ -298,7 +309,13 @@ class _SessionRailState extends State<SessionRail> {
   @override
   void dispose() {
     sessionRailPageRequest.removeListener(_onPageRequest);
+    _keys.dispose();
     super.dispose();
+  }
+
+  void _onFocus() {
+    final on = _keys.hasPrimaryFocus;
+    if (on != _keysOn) _set(() => _keysOn = on);
   }
 
   void _onPageRequest() {
@@ -306,6 +323,7 @@ class _SessionRailState extends State<SessionRail> {
     if (p == null) return;
     sessionRailPageRequest.value = null;
     _go(p == 'overview' ? null : p);
+    _takeFocus();
   }
 
   @override
@@ -316,6 +334,7 @@ class _SessionRailState extends State<SessionRail> {
       _git = null;
       _procs = const [];
       _artifacts = const [];
+      _file = null;
       _load();
     } else if (old.state?.status != widget.state?.status) {
       // A turn changes only the worktree and processes; the rest is per session.
@@ -386,7 +405,7 @@ class _SessionRailState extends State<SessionRail> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.floating) return _floatingCard();
+    if (widget.floating) return _inPlace();
     return ListenableBuilder(
       listenable: Listenable.merge([sessionRailCollapsed, sessionRailGeometry]),
       builder: (_, __) {
@@ -398,14 +417,8 @@ class _SessionRailState extends State<SessionRail> {
           width: outer,
           decoration: BoxDecoration(
               color: AppColors.surface1,
-              border: Border(left: BorderSide(color: AppColors.border))),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _railTabs(() => setSessionRailCollapsed(true)),
-              Expanded(child: _pageBody()),
-            ],
-          ),
+              border: Border(left: BorderSide(color: AppColors.border2))),
+          child: _pane(),
         );
         final body = outer == null
             ? open
@@ -417,6 +430,7 @@ class _SessionRailState extends State<SessionRail> {
                   bottom: 0,
                   child: ResizeBand(
                     edge: Alignment.centerLeft,
+                    color: Desk.focusRing,
                     onDrag: (dx) {
                       final w = (outer - dx).clamp(
                           kSessionRailMinOuter, column! - kSessionRailMinChat);
@@ -459,24 +473,8 @@ class _SessionRailState extends State<SessionRail> {
     );
   }
 
-  Widget _floatingCard() => Container(
-        width: kSessionRailWidth,
-        constraints: const BoxConstraints(maxHeight: 640),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-          boxShadow: overlayShadow,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _railTabs(() => sessionRailFloating.value = false),
-            Flexible(child: _pageBody()),
-          ],
-        ),
+  Widget _inPlace() => BlockSemantics(
+        child: ColoredBox(color: AppColors.surface1, child: _pane()),
       );
 
   double? _contextPct(HarnessState? s) => s != null &&
