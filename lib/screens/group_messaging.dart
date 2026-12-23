@@ -1162,7 +1162,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     _thread = Swr<List<CoordinationEvent>>(
       client: widget.client,
       key: 'group-thread:${widget.group.id}',
-      fetch: () => widget.client.groupEventsAll(widget.group.id),
+      fetch: _fetchThread,
       revalidateOn: (e) =>
           Swr.coordinationForThread(e, widget.group.id) ||
           e['kind'] == 'session_decision',
@@ -1291,6 +1291,18 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   }
 
   Future<void> _load({bool silent = false}) => _thread.refresh();
+
+  Future<List<CoordinationEvent>> _fetchThread() async {
+    final client = widget.client;
+    final events = await client.groupEventsAll(widget.group.id);
+    // The daemon marked those read, and sends no event to say so.
+    if (!kMobile) {
+      unawaited(client.swr
+          .entry<List<GroupSummary>>('groups')
+          .revalidate(client.groups, force: true));
+    }
+    return events;
+  }
 
   void _markUnreadBoundary() {
     if (_unreadDividerSequence != null || _events.isEmpty) return;

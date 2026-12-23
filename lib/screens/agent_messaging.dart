@@ -37,6 +37,7 @@ import '../envelope.dart' show stripHarnessEnvelopes;
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
 import '../composer/thread_composer_kit.dart';
+import '../desk/desk_list_model.dart' show deskListed;
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_post.dart';
@@ -2445,16 +2446,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         : onYou
             ? ReaderNeedsYou(label: 'Waiting on you', since: sinceOf(p!.since))
             : null;
+    int listed(Iterable<SessionInfo> all) => all.where(deskListed).length;
     String sessions(int n) => n > 0 ? ', $n ${n == 1 ? 'session' : 'sessions'}' : '';
     final state = needs != null
         ? ''
         : waiting != null
             ? 'Waiting on $waiting'
             : live.isNotEmpty
-                ? 'Working${sessions(live.length)}'
+                ? 'Working${sessions(listed(live))}'
                 : a != null && !a.available
                     ? 'Paused'
-                    : 'Available${sessions(_agentSessions.length)}';
+                    : 'Available${sessions(listed(_agentSessions))}';
     final profileKey = (a?.deskProfile ?? a?.profile ?? '').trim();
     final prof = _profiles[profileKey];
     final modelLabel = prof != null && prof.model.trim().isNotEmpty

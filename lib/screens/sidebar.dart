@@ -459,6 +459,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       deskBuilder: (context, panel) => ListenableBuilder(
         listenable: Listenable.merge([
           client.presence,
+          directUnread,
           openAgentTab,
           openGroupTab,
           activeShellPlace,
@@ -521,6 +522,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       groups: panel?.groups ?? const <GroupSummary>[],
       pinnedAt: (item) =>
           item is SessionInfo ? _sessionPinnedAt(item) : panel?.pinnedAt(item),
+      unread: directUnread.value,
     );
   }
 
@@ -673,6 +675,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           faces: g.faceIds,
           group: true,
           badge: deskGroupBadge(g, everyone),
+          unread: g.unread,
           selected: _litFace == 'group:${g.id}',
           onTap: () => _pickFace('group:${g.id}', () => panel.openGroup(g)),
           onMiddle: () => widget.desk?.inNewTab(() => panel.openGroup(g)),
@@ -684,6 +687,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           name: a.isLead ? 'Lead' : a.humanName,
           faces: [a.id],
           badge: deskCrewBadge(crew[a.id]),
+          unread: directUnread.value[a.id] ?? 0,
           selected: _litFace == 'agent:${a.id}',
           onTap: () => _pickFace('agent:${a.id}', () => _openFace(a)),
           onMiddle: () => widget.desk?.inNewTab(() => _openFace(a)),
