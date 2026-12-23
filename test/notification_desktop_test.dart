@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/toast.dart';
+import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
@@ -137,7 +138,7 @@ void main() {
     final pill = t.getRect(pills.first);
     expect(top.width, 360);
     expect(top.right, 1440 - 16);
-    expect(top.top, 56 + 16);
+    expect(top.top, ReaderHeader.height + 16);
     expect(t.getRect(find.text('Clear')).top,
         greaterThan(t.getRect(pills.last).bottom));
     expect(pill.height, 40);
@@ -204,7 +205,7 @@ void main() {
       height.value = h;
       await t.pumpAndSettle();
       final r = t.getRect(find.byKey(const Key('toastCard-Copied')));
-      expect(r.top, reader.top + 56 + 16);
+      expect(r.top, reader.top + ReaderHeader.height + 16);
       expect(r.right, reader.right - 16);
       expect(t.getRect(find.byType(NotificationMessageCard)).top,
           greaterThan(r.bottom));
@@ -244,7 +245,7 @@ void main() {
       await t.pumpAndSettle();
       final card = t.getRect(find.byType(NotificationMessageCard));
       expect(card.right, reader.right - 16);
-      expect(card.top, greaterThan(reader.top + 56));
+      expect(card.top, greaterThan(reader.top + ReaderHeader.height));
       expect(card.bottom, lessThan(reader.bottom));
 
       stage.value = (reader: reader, listShown: true, toolOpen: false);

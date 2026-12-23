@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
 import 'package:snippet/notification_popovers.dart';
@@ -44,7 +45,7 @@ void main() {
       final reader = tester.getRect(find.byKey(const ValueKey('shell-panes')));
       final toast = tester.getRect(find.byType(NotificationBanner));
       expect(toast.right, reader.right - 16);
-      expect(toast.top, reader.top + 56 + 16);
+      expect(toast.top, reader.top + ReaderHeader.height + 16);
       foregroundNotifications.drain();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));

@@ -10,6 +10,7 @@ import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
 import 'desk/desk_seam.dart';
+import 'desk/reader/reader_header.dart' show ReaderHeader;
 import 'macos_notch.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
@@ -55,7 +56,6 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   final _arrival = Expando<int>();
   static const _deskEdge = 16.0;
-  static const _deskHeader = 56.0;
 
   /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
   /// folds into the attention bar and does not return as a banner.
@@ -474,14 +474,14 @@ class _NotificationPopoversState extends State<NotificationPopovers>
           if (width < 280) return const SizedBox.shrink();
           return Positioned(
             right: window.width - reader.right + _deskEdge,
-            top: reader.top + _deskHeader + _deskEdge,
+            top: reader.top + ReaderHeader.height + _deskEdge,
             width: width,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                   maxHeight: math.max(
                       0,
                       math.min(reader.height * .45,
-                          reader.height - _deskHeader - 2 * _deskEdge))),
+                          reader.height - ReaderHeader.height - 2 * _deskEdge))),
               child: SingleChildScrollView(
                 key: const ValueKey('desk-transients'),
                 child: Column(
