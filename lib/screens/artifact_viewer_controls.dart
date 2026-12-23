@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tap_detector.dart';
 
@@ -126,6 +127,7 @@ class ArtifactActionButton extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s16 : 12),
           foregroundColor: kMobile ? null : PaneRow.labelOn,
           backgroundColor: kMobile ? null : PaneRow.plate,
+          side: onPressed == null ? null : Desk.buttonEdge,
           shape: RoundedRectangleBorder(
               borderRadius:
                   BorderRadius.circular(kMobile ? R.sm : PaneRow.radius)),

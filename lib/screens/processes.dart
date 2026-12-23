@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../swr.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../pull_refresh.dart';
@@ -349,6 +350,7 @@ class _ChipBtn extends StatelessWidget {
                   color: AppColors.surface3,
                   borderRadius:
                       BorderRadius.circular(kMobile ? R.pill : R.of(6))),
+              foregroundDecoration: Desk.buttonOutline(R.of(6)),
               child: Text(label,
                   style: sans(kMobile ? 13 : 12,
                       weight: kMobile ? W.strong : null,

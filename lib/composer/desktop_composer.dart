@@ -102,12 +102,16 @@ class DeskButton extends StatefulWidget {
     this.tooltip,
     this.radius,
     this.smooth = false,
+    this.outlined = false,
   });
 
   final Widget child;
 
   /// Fade the fill between states (the composer's mic, send and stop).
   final bool smooth;
+
+  /// A grey button, which shows its edge while it can be pressed.
+  final bool outlined;
 
   /// Corner radius; null keeps the small default.
   final double? radius;
@@ -155,6 +159,8 @@ class _DeskButtonState extends State<DeskButton> {
                 ? null
                 : Border.fromBorderSide(widget.border!),
           ),
+          foregroundDecoration: Desk.buttonOutline(
+              widget.radius ?? R.of(6), on && widget.outlined),
           child: widget.size == null
               ? Align(widthFactor: 1, child: widget.child)
               : widget.child,
@@ -784,6 +790,7 @@ class DeskVoiceCard extends StatelessWidget {
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           fill: tap == null ? AppColors.surface3 : fill,
+          outlined: fill != null && !primary,
           hoverFill: primary ? AppColors.accent.withValues(alpha: .88) : null,
           onTap: sending ? null : tap,
           child: Text(text, style: sans(13, weight: W.label,

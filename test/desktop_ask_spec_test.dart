@@ -8,6 +8,7 @@ import 'package:snippet/call_tracking.dart';
 import 'package:snippet/components.dart' show Spinner;
 import 'package:snippet/chat/ask_kit.dart';
 import 'package:snippet/chat/canvas_ask_card.dart';
+import 'package:snippet/desk/reader/reader_header.dart' show ReaderPressable;
 import 'package:snippet/inline_flow.dart';
 import 'package:snippet/screens/limit_card.dart';
 import 'package:snippet/theme.dart';
@@ -55,12 +56,10 @@ void main() {
 
     final approve = tester.getSize(
         find.byWidgetPredicate((w) => w is AskButton && w.label == 'Approve'));
-    expect(approve.height, 28);
-    final material = tester.widget<Material>(find
-        .ancestor(of: find.text('Approve'), matching: find.byType(Material))
-        .first);
-    final shape = material.shape as RoundedRectangleBorder;
-    expect(shape.borderRadius, BorderRadius.circular(6));
+    expect(approve.height, 32);
+    final press = tester.widget<ReaderPressable>(find.ancestor(
+        of: find.text('Approve'), matching: find.byType(ReaderPressable)));
+    expect(press.radius, 9);
   });
 
   testDesktopWidgets('choose-one option cards say Selected and expose a border',
@@ -256,7 +255,7 @@ void main() {
         22);
   });
 
-  testDesktopWidgets('inline confirm is a 30-high neutral strip',
+  testDesktopWidgets('inline confirm is a 40-high neutral strip',
       (tester) async {
     await tester.pumpWidget(_host(InlineConfirmStrip(
       title: 'Remove this machine?',
@@ -268,7 +267,7 @@ void main() {
     expect(find.text('Confirm'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     final strip = tester.getSize(find.byType(InlineConfirmStrip));
-    expect(strip.height, lessThanOrEqualTo(30));
+    expect(strip.height, 40);
 
     await tester.pumpWidget(_host(InlineConfirmStrip(
       title: 'Remove this machine?',

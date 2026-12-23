@@ -301,6 +301,7 @@ class ArtifactMenuButton extends StatelessWidget {
         onTap: onTap,
         radius: 9,
         fill: Desk.secondaryFill,
+        outlined: true,
         hoverFill: Desk.tabSelected,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),

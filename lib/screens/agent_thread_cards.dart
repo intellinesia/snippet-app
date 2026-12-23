@@ -998,7 +998,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
                             AskButton('Send back',
                                 variant: AskButtonVariant.secondary,
                                 onTap: _busy ? null : _promptSendBack),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             AskButton('Approve',
                                 variant: AskButtonVariant.primary,
                                 busy: _busy,

@@ -36,6 +36,7 @@ class DeskButton extends StatelessWidget {
       onTap: onTap,
       radius: 9,
       fill: fill,
+      outlined: !primary,
       hoverFill: fill.withValues(alpha: 0.86),
       child: Stack(children: [
         if (primary && onTap != null)

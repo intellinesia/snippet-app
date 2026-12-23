@@ -667,7 +667,8 @@ class DeskCardButton extends StatelessWidget {
                         : Desk.denyFill,
                 borderRadius: BorderRadius.circular(9)),
             foregroundDecoration:
-                deskFocusRing(state.focus, 9, outside: primary),
+                deskFocusRing(state.focus, 9, outside: primary) ??
+                    Desk.buttonOutline(9, onTap != null && !primary),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,

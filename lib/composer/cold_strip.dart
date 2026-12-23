@@ -253,6 +253,7 @@ class DeskColdComposerStrip extends StatelessWidget {
               child: DeskButton(
                 padding: const EdgeInsets.symmetric(horizontal: 9),
                 fill: AppColors.surface2,
+                outlined: true,
                 hoverFill: AppColors.surface3,
                 onTap: () => _menu(ctx),
                 child: Text('Warm up',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../mobile_kit.dart' show MkSearchInput;
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../plain_error.dart';
@@ -259,10 +260,9 @@ class MemoryAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kMobile ? R.pill : R.sm),
-        side: BorderSide(
-            color: danger
-                ? AppColors.danger.withValues(alpha: 0.3)
-                : Colors.transparent));
+        side: danger
+            ? BorderSide(color: AppColors.danger.withValues(alpha: 0.3))
+            : Desk.buttonEdge);
     return Padding(
       padding: EdgeInsets.only(left: S.s6),
       child: InkWell(

@@ -811,6 +811,7 @@ class SettingsDropdownBox extends StatelessWidget {
           decoration: BoxDecoration(
               color: Desk.secondaryFill,
               borderRadius: BorderRadius.circular(9)),
+          foregroundDecoration: Desk.buttonOutline(9),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (leading != null) ...[leading!, const SizedBox(width: 7)],
             Flexible(
@@ -833,7 +834,10 @@ class SettingsDropdownBox extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.fg1.withValues(alpha: 0.035),
             borderRadius: BorderRadius.circular(R.of(6)),
-            border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
+            border: Border.all(
+                color: kMobile
+                    ? AppColors.fg1.withValues(alpha: 0.1)
+                    : Desk.switchOutline),
           ),
           child: Row(
               mainAxisSize: MainAxisSize.min,

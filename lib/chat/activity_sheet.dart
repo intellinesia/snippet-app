@@ -13,6 +13,7 @@ import '../api.dart' show DaemonClient;
 import '../media_views.dart' show DaemonScope, ImageThumb;
 import '../platform.dart';
 import '../morph_sheet.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
 import 'model/step.dart';
@@ -1333,6 +1334,7 @@ class _WideButton extends StatelessWidget {
           decoration: BoxDecoration(
               color: AppColors.surface3,
               borderRadius: BorderRadius.circular(kMobile ? 22 : 6)),
+          foregroundDecoration: Desk.buttonOutline(6),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             AppIcon(icon, size: kMobile ? 18 : 13, color: AppColors.fg1),
             SizedBox(width: kMobile ? 8 : 6),

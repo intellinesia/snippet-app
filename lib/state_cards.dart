@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'chat/ask_kit.dart';
 import 'platform.dart';
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'toast.dart';
 import 'widgets.dart';
@@ -109,7 +110,7 @@ class ToolErrorPanel extends StatelessWidget {
                       if (context.mounted) toast(context, 'Copied');
                     }),
                 if (onRetry != null) ...[
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   AskButton('Retry',
                       variant: AskButtonVariant.primary,
                       icon: 'refresh',
@@ -241,7 +242,9 @@ class _PanelButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           side: primary
               ? BorderSide.none
-              : BorderSide(color: AppColors.line, width: 1),
+              : kMobile || onTap == null
+                  ? BorderSide(color: AppColors.line, width: 1)
+                  : Desk.buttonEdge,
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),

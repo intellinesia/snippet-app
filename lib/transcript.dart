@@ -20,6 +20,7 @@ import 'mochi.dart';
 import 'models.dart';
 import 'plain_error.dart';
 import 'platform.dart';
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'tool_activity.dart';
 import 'chat/model/step.dart';
@@ -1162,7 +1163,8 @@ class _LaneControlButtonState extends State<LaneControlButton> {
     }
     final fg = !kMobile && _busy ? AppColors.fg2 : AppColors.fg1;
     final bg = !kMobile && _busy ? AppColors.surface3 : AppColors.surface2;
-    final border = AppColors.line;
+    final border =
+        kMobile || _busy ? AppColors.line : Desk.switchOutline;
     final height = kMobile ? 36.0 : 28.0;
     final radius = BorderRadius.circular(kMobile ? 6 : R.sm);
     return Opacity(

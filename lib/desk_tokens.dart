@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'platform.dart';
 import 'theme.dart';
 
 /// Desktop graphite shell tokens, on top of the palette in [AppColors].
@@ -91,6 +92,17 @@ abstract final class Desk {
   static Color previewMark(bool lit) => Color(lit ? 0xFFCFD0D3 : 0xFF4A4B4F);
   static Color previewRow(bool lit) => Color(lit ? 0xFFFFFFFF : 0xFF434448);
   static Color get switchOutline => _c(0xFF77797D, 0xFF85878B);
+
+  /// The edge of a grey button, whose fill alone is too close to the page.
+  /// Drawn over the button, so it takes no room. Phones have none.
+  static BorderSide get buttonEdge =>
+      kMobile ? BorderSide.none : BorderSide(color: switchOutline);
+  static BoxDecoration? buttonOutline(double radius, [bool on = true]) =>
+      kMobile || !on
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.fromBorderSide(buttonEdge));
 
   /// Amber means something needs the user. Use it nowhere else.
   static Color get amber => _c(0xFFFFC55C, 0xFFFFC55C);
