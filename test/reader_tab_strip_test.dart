@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/desk/desk_press.dart';
+import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 
 import 'support/agent_shell_harness.dart';
@@ -96,6 +97,17 @@ void main() {
     expect(tabs(), 'p/a [p/b]');
     await holding(ctrl, () => enter('c'));
     expect(tabs(), 'p/a [p/c]');
+
+    // A link in a session's chat follows the same rule.
+    void link(String id) => tester
+        .widget<SessionScreen>(find.byType(SessionScreen).first)
+        .onOpenSession!(id, 'see here', null);
+    link('p/b');
+    await settle(tester);
+    expect(tabs(), 'p/a p/c [p/b]');
+    expect(tester.widget<MainTabsStrip>(strip).activeTab!.title, 'Session b');
+    await holding(ctrl, () async => link('p/d'));
+    expect(tabs(), 'p/a p/c [p/d]');
 
     await settle(tester);
     await closeShell(tester);

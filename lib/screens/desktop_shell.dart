@@ -1861,6 +1861,12 @@ class _DesktopShellState extends State<DesktopShell>
     final client = _client;
     final url = _active?.url;
     if (client == null || url == null) return;
+    // A link brings only its own words, never the session's title or profile.
+    final known = _sessions?.where((s) => s.id == id).firstOrNull;
+    if (known != null) {
+      if (known.title.trim().isNotEmpty) title = known.title;
+      profile ??= known.profile;
+    }
     final existing =
         _tabs.indexWhere((t) => t.instanceUrl == url && t.sessionId == id);
     setState(() {
