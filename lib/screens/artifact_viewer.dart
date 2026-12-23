@@ -276,15 +276,6 @@ Future<void> openArtifact(
   );
 }
 
-String _artifactKindIcon(String kind) => switch (kind) {
-      'html' => 'globe',
-      'image' || 'svg' => 'image',
-      'pdf' => 'pdf',
-      'code' || 'csv' => 'code',
-      'markdown' => 'file-text',
-      _ => 'file',
-    };
-
 String _artifactKindLabel(String kind) => switch (kind) {
       'html' => 'Web page',
       'markdown' => 'Document',
@@ -1248,7 +1239,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     if (widget.pane case final pane?) return _paneHeader(pane);
     if (PreviewCanvasScope.of(context) != null) {
       return PreviewBarSlot(PreviewBar(
-        icon: _artifactKindIcon(a?.kind ?? ''),
+        icon: artifactIcon(a?.kind ?? ''),
         title: a?.title ?? 'Artifact',
         meta: a == null ? null : _artifactKindLabel(a.kind),
         leading: [
@@ -1388,7 +1379,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
 
   /// Desktop reader: why there is nothing to see, and what to do instead.
   Widget _cannotShow(String title, {VoidCallback? retry}) => PreviewNotice(
-        icon: _artifactKindIcon(_artifact?.kind ?? ''),
+        icon: artifactIcon(_artifact?.kind ?? ''),
         title: title,
         line: 'Download it to open it in another app.',
         actions: [

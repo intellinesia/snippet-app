@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/canvas/artifact_cards.dart';
 import 'package:snippet/desk/artifacts/artifact_model.dart';
+import 'package:snippet/quiet_icons.dart';
+import 'package:snippet/screens/artifact_viewer.dart' show artifactIcon;
 
 ArtifactCard _c(String kind,
         {String sub = '', String title = 't', String? author, DateTime? at}) =>
@@ -20,6 +23,25 @@ void main() {
     expect(artifactType(_c('file', author: '/tmp/out/app.apk')).label, 'App');
     expect(artifactType(_c('file', title: 'build.log')).label, 'File');
     expect(artifactType(_c('document', sub: 'csv')).label, 'Table');
+  });
+
+  test('a type has one icon on the Artifacts page and everywhere else', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    String drawn(String icon) => quietIconFor(icon) ?? icon;
+    for (final (card, kind) in [
+      (_c('canvas'), 'canvas'),
+      (_c('image'), 'image'),
+      (_c('pdf'), 'pdf'),
+      (_c('document'), 'markdown'),
+      (_c('document', sub: 'html'), 'html'),
+      (_c('document', sub: 'csv'), 'csv'),
+      (_c('document', sub: 'code'), 'code'),
+      (_c('file'), 'file'),
+    ]) {
+      expect(drawn(artifactType(card).icon), drawn(artifactIcon(kind)),
+          reason: kind);
+    }
   });
 
   test('the source leaves out a maker that is not a known agent', () {
