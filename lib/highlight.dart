@@ -19,6 +19,9 @@ final _onLight = {
   const Color(0xffe6c07b): const Color(0xff825901),
 };
 
+/// One Dark's red is just under 4.5:1 on our raised dark surfaces.
+final _onDark = {const Color(0xffe06c75): const Color(0xffe37c84)};
+
 /// Syntax colours for the active theme; its own `syntax` entries win.
 Map<String, TextStyle> resolveHighlightTheme() {
   final light = AppColors.bg.computeLuminance() > 0.18;
@@ -31,7 +34,7 @@ Map<String, TextStyle> resolveHighlightTheme() {
                 'root' => AppColors.fg1,
                 // One Dark's comment grey is under 3:1 on our surfaces.
                 'comment' || 'quote' => AppColors.fg3,
-                _ => light ? _onLight[e.value.color] : null,
+                _ => (light ? _onLight : _onDark)[e.value.color],
               }),
   };
   for (final e in overrides.entries) {
