@@ -2,8 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/composer/composer_attachments.dart';
+import 'package:snippet/composer/thread_composer_kit.dart';
 import 'package:snippet/composer/voice_note.dart';
+import 'package:snippet/drafts.dart';
 
 import 'support/wake_fakes.dart';
 
@@ -113,6 +118,42 @@ void main() {
       expect(onDisk(), isEmpty);
       voice.dispose();
     });
+
+    for (final stopped in [true, false]) {
+      test(
+          '${platform.name}: a restored recording survives leaving the chat, '
+          'cancelled ${stopped ? 'after' : 'before'} Stop', () async {
+        SharedPreferences.setMockInitialValues({});
+        await record();
+        if (stopped) await voice.stop();
+        expect(client.uploads, stopped ? 1 : 0);
+        final undo = voice.setAside()!;
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(client.uploads, stopped ? 1 : 0,
+            reason: 'discarding uploads nothing');
+        await undo();
+        expect(client.uploads, 1, reason: 'one copy, however it came back');
+
+        final key = 'undo-${platform.name}-$stopped';
+        final input = TextEditingController();
+        final tray =
+            ComposerAttachmentController(client: client, onToast: (_, {bool danger = false}) {});
+        ThreadComposerKit(
+          input: input,
+          attachments: tray,
+          voice: voice,
+          draftKey: key,
+          onToast: (_) {},
+        ).dispose();
+        voice.dispose();
+        await until(
+            () => Drafts.instance.of(key)?.attachments.isNotEmpty ?? false);
+        final kept = Drafts.instance.of(key)!.attachments.single;
+        expect(kept.voiceNote, isTrue);
+        expect(kept.remotePath, startsWith('/tmp/uploads/'));
+        expect(client.uploads, 1);
+      });
+    }
 
     test('${platform.name}: the file goes when Undo runs out', () async {
       VoiceNoteController.undoWindow = const Duration(milliseconds: 60);

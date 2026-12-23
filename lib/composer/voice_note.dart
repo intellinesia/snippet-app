@@ -357,6 +357,7 @@ class VoiceNoteController extends ChangeNotifier {
     final elapsed = _recordingElapsed;
     final levels = [..._waveform.samples];
     final kept = (_recordingPath, _recordingBytes);
+    final staged = (_takeName, _takeUpload);
     _aside?.call();
     if (kept.$1 == null && kept.$2 == null) {
       unawaited(discard());
@@ -403,8 +404,14 @@ class VoiceNoteController extends ChangeNotifier {
       _recordingBytes = bytes;
       _recordingElapsed = elapsed;
       levels.forEach(_waveform.add);
+      // The unsent draft is kept through this upload, as after Stop.
+      if (staged case (final name?, final upload?)) {
+        _takeName = name;
+        _takeUpload = upload;
+      } else {
+        _startTakeUpload(bytes);
+      }
       _notify();
-      _startTakeUpload(bytes);
     };
   }
 
