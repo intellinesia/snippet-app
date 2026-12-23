@@ -96,7 +96,7 @@ void main() {
       addTearDown(() => ThemeManager.instance.setName('quiet'));
       expect(_ratio(Desk.switchOutline, AppColors.canvas),
           greaterThanOrEqualTo(3));
-      expect(_ratio(Desk.messageBody, AppColors.surface1),
+      expect(_ratio(Desk.messageBody, AppColors.surface2),
           greaterThanOrEqualTo(4.5));
       expect(
           _ratio(Desk.time, AppColors.canvas), greaterThanOrEqualTo(4.5));
