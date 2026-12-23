@@ -243,6 +243,8 @@ void main() {
     addTearDown(tester.view.reset);
     try {
       final client = _Client()..down = true;
+      DeskSeam.instance.stage.value =
+          (reader: Rect.zero, listShown: true, toolOpen: true);
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Material(
@@ -278,6 +280,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     } finally {
+      DeskSeam.instance.stage.value = null;
       debugDefaultTargetPlatformOverride = null;
     }
   });

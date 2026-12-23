@@ -10,6 +10,8 @@ import '../api.dart';
 import '../composer/desktop_composer.dart'
     show DeskComposerCard, DeskSendButton;
 import '../desk/desk_layout.dart' show kDeskListWidth;
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
