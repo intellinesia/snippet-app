@@ -36,7 +36,7 @@ void main() {
     expect(m['subtitle'], startsWith('1 needs you'));
     final items = m['items'] as List;
     expect(items.first['section'], 'Needs you');
-    expect((items.first['actions'] as List).first['action'], 'approve');
+    expect((items.first['actions'] as List).first['action'], 'open');
     expect(targets['crew:r']!.session, 's1');
   });
 
@@ -113,7 +113,7 @@ void main() {
     expect(m['state'], 'needs');
     final items = (m['items'] as List).cast<Map>();
     final approval = items.firstWhere((i) => i['id'] == 'ask:s9');
-    expect((approval['actions'] as List).map((a) => (a as Map)['action']), ['approve', 'deny']);
+    expect((approval['actions'] as List).map((a) => (a as Map)['action']), ['open', 'deny']);
     final question = items.firstWhere((i) => i['id'] == 'ask:s10');
     expect((question['actions'] as List).map((a) => (a as Map)['action']), ['choice:a', 'choice:b']);
     expect(targets['ask:s10']!.question, 'Which one?');
@@ -150,6 +150,6 @@ void main() {
         'attention': {'type': 'approval', 'id': '1:x'},
       })
     ]);
-    expect((live['actions'] as List).map((a) => (a as Map)['action']), ['approve', 'deny']);
+    expect((live['actions'] as List).map((a) => (a as Map)['action']), ['open', 'deny']);
   });
 }

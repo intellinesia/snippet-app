@@ -2,7 +2,7 @@ import '../crew_status.dart';
 import '../markdown_preview.dart' show plainPreview;
 import '../models.dart';
 import '../needs_you.dart';
-import '../notification_text.dart' show approvalOf, approvalPreview;
+import '../notification_text.dart' show approvalPreview;
 import '../screens/agent_card.dart' show lastMessagePreviewText;
 import '../screens/lead/lead_state.dart';
 import '../screens/session_list_row.dart'
@@ -84,12 +84,11 @@ String _untitled(String title, String fallback) =>
 DeskAsk deskSessionAsk(SessionInfo s) {
   final type = '${s.attention?['type'] ?? ''}'.toLowerCase();
   if (type == 'approval') {
-    // Vault secrets are named in the session's own card, so they open it.
-    final can = approvalOf(s.attention)?.secrets.isEmpty ?? false;
+    // The list does not show the command, so nothing is approved from it.
     final command = '${s.attention?['command'] ?? ''}'.trim();
     return DeskAsk(
         command.isEmpty ? 'Needs your approval' : 'Wants to run a command',
-        can ? DeskAct.decide : DeskAct.review,
+        DeskAct.review,
         detail: approvalPreview(s.attention));
   }
   final text = '${s.attention?['text'] ?? ''}'.trim();

@@ -1435,6 +1435,12 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         if (time.isNotEmpty) time,
         if (counter != null) counter,
       ];
+      // The session has the whole request when this card was sent part of it.
+      final tab = openSessionInTab;
+      final session = _s('session');
+      final review = tab == null || session.isEmpty
+          ? null
+          : () => tab(widget.client, session, _s('session_title'));
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s2),
         child: DesktopAskCard(
@@ -1446,8 +1452,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (parsed.shownCommand.isNotEmpty)
-                AskCommandPlate(parsed.shownCommand,
-                    maxLines: multiline ? 8 : 3, shell: isCommand),
+                AskCommandPlate(parsed.shownCommand, shell: isCommand),
               if (reason.isNotEmpty || context_.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(
@@ -1474,9 +1479,13 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
             AskButton('Deny',
                 variant: AskButtonVariant.secondary,
                 onTap: _busy ? null : () => _decide(false)),
-            AskButton('Approve', busy: _busy,
-                variant: AskButtonVariant.primary,
-                onTap: () => _decide(true)),
+            if (parsed.whole)
+              AskButton('Approve', busy: _busy,
+                  variant: AskButtonVariant.primary,
+                  onTap: () => _decide(true))
+            else
+              AskButton('Review',
+                  variant: AskButtonVariant.primary, onTap: review),
           ],
         ),
       );

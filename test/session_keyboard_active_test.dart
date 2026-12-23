@@ -30,35 +30,32 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
   }
 
-  testWidgets('an inactive approval bar does not answer Enter', (tester) async {
+  testWidgets('Enter approves only from the focused button', (tester) async {
     useLinux();
-    var sent = 0;
-    Widget bar(bool active) => MaterialApp(
-          home: Scaffold(
-            body: ApprovalBar(
-              active: active,
-              events: const [
-                {
-                  'kind': 'approval_request',
-                  'tool_name': 'bash',
-                  'summary': 'echo hi',
-                  'index': 1,
-                  'total': 1,
-                },
-              ],
-              onSend: (_) => sent++,
-            ),
-          ),
-        );
-
-    await tester.pumpWidget(bar(false));
+    final sent = <Map<String, dynamic>>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ApprovalBar(
+          events: const [
+            {
+              'kind': 'approval_request',
+              'tool_name': 'bash',
+              'summary': 'echo hi',
+              'index': 1,
+              'total': 1,
+            },
+          ],
+          onSend: sent.add,
+        ),
+      ),
+    ));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(sent, 0);
+    expect(sent, isEmpty);
 
-    await tester.pumpWidget(bar(true));
+    Focus.of(tester.element(find.text('Approve'))).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(sent, 1);
+    expect(sent.single['kind'], 'approve');
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -1848,10 +1848,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                     onSend: _sendDecision,
                                                     agentId: _sessionAgentId,
                                                     agentName: _meAgentName,
-                                                    active:
-                                                        widget.acceptDrops &&
-                                                            _live &&
-                                                            !_parked,
                                                     showApproveAll:
                                                         _pendingApprovalTotal(
                                                                 events) >
