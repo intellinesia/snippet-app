@@ -536,9 +536,13 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
   }
 
   Widget _buildLine(_MdDiffLine l, double gutterW, {required bool wrapped}) {
+    // A bubble has its own fill, so its washes go one step up.
+    final wash = kMobile || InBubble.of(context)
+        ? AppColors.surface3
+        : AppColors.surface2;
     if (l.kind == _MdDiffKind.hunk || l.kind == _MdDiffKind.meta) {
       return Container(
-        color: kMobile ? AppColors.surface3 : AppColors.surface2,
+        color: wash,
         padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.of(3)),
         child: Text(
           l.text,
@@ -562,7 +566,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           '-'
         ),
       _MdDiffKind.add => (
-          AppColors.surface2,
+          wash,
           AppColors.fg1,
           AppColors.fg3,
           '+'
@@ -783,14 +787,16 @@ extension on _MdCodeBlockState {
         body: (_) {
           final text = SelectableText.rich(highlightedCodeSpan(code,
               language: widget.language, fontSize: 13, height: 21 / 13));
-          final side = kMobile ? 14.0 : 41.0;
+          final flat = InBubble.of(context);
+          final side = kMobile ? 14.0 : (flat ? 0.0 : 41.0);
+          final right = flat ? 0.0 : 14.0;
           return Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 12),
+            padding: EdgeInsets.only(top: flat ? 8 : 10, bottom: flat ? 4 : 12),
             child: _wrap
                 ? Padding(
-                    padding: EdgeInsets.fromLTRB(side, 0, 14, 0), child: text)
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0), child: text)
                 : _HorizontalFadeScrollView(
-                    padding: EdgeInsets.fromLTRB(side, 0, 14, 0),
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0),
                     fade: !kMobile,
                     child: text),
           );

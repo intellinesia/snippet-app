@@ -12,7 +12,7 @@ import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
 import 'package:snippet/chat/ledger_line.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
-import 'package:snippet/desk/reader/reader_post.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -305,7 +305,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('the agent is named once per turn, and Lead can be searched',
+  testWidgets('every answer says its agent to a screen reader, and Lead can be searched',
       (tester) async {
     final socket = await _pumpSession(tester,
         platform: TargetPlatform.linux, sessionId: 'lead', embedded: true);
@@ -327,10 +327,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     List<String> names() => [
-          for (final p in tester.widgetList<ReaderPost>(find.byType(ReaderPost)))
+          for (final p in tester.widgetList<ReaderBubble>(find.byType(ReaderBubble)))
             p.name
         ];
-    expect(names().where((n) => n == 'Lead'), hasLength(2));
+    expect(names().where((n) => n == 'Lead'), hasLength(3));
     expect(names().where((n) => n == 'You'), hasLength(2));
     expect(find.text('Merged.', findRichText: true), findsOneWidget);
 
@@ -342,7 +342,7 @@ void main() {
     expect(find.text('3 of 3'), findsOneWidget);
     expect(
         tester
-            .widgetList<ReaderPost>(find.byType(ReaderPost))
+            .widgetList<ReaderBubble>(find.byType(ReaderBubble))
             .where((p) => p.found),
         hasLength(1));
     await _disposeSession(tester);

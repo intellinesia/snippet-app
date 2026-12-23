@@ -58,7 +58,7 @@ import '../composer/desktop_composer.dart' show DeskModelChip;
 import '../desk/escape_closes.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
-import '../desk/reader/reader_post.dart';
+import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../canvas/canvas_nav.dart';
@@ -2018,7 +2018,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           opacity:
                                                                               kMobile ? 0.5 : 1,
                                                                           child: Padding(
-                                                                              padding: EdgeInsets.only(bottom: S.s12),
+                                                                              padding: EdgeInsets.only(top: kMobile ? 0 : kBubbleTurnGap - 5, bottom: S.s12),
                                                                               child: _pendingBubble(_pending[pi]))),
                                                                     _LiveStreamRow(
                                                                       key: const ValueKey(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk_tokens.dart';
 import 'package:snippet/github_models.dart';
 import 'package:snippet/highlight.dart';
 import 'package:snippet/screens/pull_request_detail.dart';
@@ -26,8 +27,14 @@ void main() {
           debugDefaultTargetPlatformOverride = null;
         });
         final surfaces = {
+          'page': AppColors.bg,
           'surface1': AppColors.surface1,
           'surface2': AppColors.surface2,
+          'bubble': Desk.yourFill,
+          'card': Desk.cardFill,
+          // Only the phone's approval sheet puts code on this one.
+          if (platform == TargetPlatform.android)
+            'approval': AppColors.surface3,
           'added': Color.alphaBlend(AppColors.diffAddBg, AppColors.canvas),
           'removed': Color.alphaBlend(AppColors.diffDelBg, AppColors.canvas),
         };

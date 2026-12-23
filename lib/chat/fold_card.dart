@@ -234,7 +234,8 @@ class _FoldCardState extends State<FoldCard> {
     final body = widget.body;
     final open = widget.pinned || (_foldable && _open);
     final desk = !kMobile;
-    final radius = BorderRadius.circular(kCardRadius);
+    final flat = InBubble.of(context);
+    final radius = BorderRadius.circular(flat ? 0 : kCardRadius);
     final lit = open || (desk ? _hover : _down);
     final shown = body == null || !open && !_moving ? null : _body(body);
     return NotificationListener<SizeChangedLayoutNotification>(
@@ -246,12 +247,14 @@ class _FoldCardState extends State<FoldCard> {
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _fill.withValues(alpha: lit ? 1 : 0),
+          color: _fill.withValues(alpha: lit && !flat ? 1 : 0),
           borderRadius: radius,
         ),
         foregroundDecoration: BoxDecoration(
           borderRadius: radius,
-          border: Border.all(color: desk ? Desk.factsLine : AppColors.border),
+          border: flat
+              ? null
+              : Border.all(color: desk ? Desk.factsLine : AppColors.border),
         ),
         child: SizeChangedLayoutNotifier(
           child: Column(
@@ -374,6 +377,8 @@ class _FoldCardState extends State<FoldCard> {
     final desk = !kMobile;
     final w = widget;
     final gap = desk ? 9.0 : 8.0;
+    // In a bubble the line starts where the message's text does.
+    final side = InBubble.of(context) ? 0.0 : 12.0;
     final voice = w.top != null;
     final size = desk ? 14.0 : 14.5;
     final strong = sans(size, height: 20 / size, color: AppColors.fg1)
@@ -517,7 +522,8 @@ class _FoldCardState extends State<FoldCard> {
       child: Row(children: [
         Expanded(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12, pad, arrow || actionsW > 0 ? 0 : 12, pad),
+            padding: EdgeInsets.fromLTRB(
+                side, pad, arrow || actionsW > 0 ? 0 : side, pad),
             child: row,
           ),
         ),
@@ -525,7 +531,7 @@ class _FoldCardState extends State<FoldCard> {
         for (final a in actions) SizedBox(width: wide(a)),
         if (arrow)
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: EdgeInsets.only(right: side),
             child: SizedBox(
               width: 16,
               child: Center(
@@ -580,7 +586,11 @@ class _FoldCardState extends State<FoldCard> {
         IgnorePointer(child: ExcludeSemantics(child: body)),
         if (actions.isNotEmpty)
           Positioned(
-            right: arrow ? 28 : (desk ? 4 : 0),
+            right: side == 0
+                ? (arrow ? 16 : 0)
+                : arrow
+                    ? 28
+                    : (desk ? 4 : 0),
             top: 0,
             bottom: 0,
             child: Row(mainAxisSize: MainAxisSize.min, children: [

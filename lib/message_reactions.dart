@@ -1396,8 +1396,9 @@ class _ReactionTuckState extends State<ReactionTuck> {
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (add != null) ...[add, const SizedBox(width: 4)],
+        if (add != null && widget.mine) ...[add, const SizedBox(width: 4)],
         pill,
+        if (add != null && !widget.mine) ...[const SizedBox(width: 4), add],
       ],
     );
     if (kMobile) {
@@ -1409,17 +1410,16 @@ class _ReactionTuckState extends State<ReactionTuck> {
         Positioned(top: 0, right: widget.inset, child: row),
       ]);
     }
-    // Desktop: at the end of the author line, inside your own box.
+    // Desktop: under the bubble, on its writer's side.
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: Stack(children: [
-        widget.child,
-        Positioned(
-            top: widget.mine ? 13 : 0,
-            right: widget.mine ? 14 : 0,
-            child: row),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            widget.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [widget.child, const SizedBox(height: 4), row],
+      ),
     );
   }
 }

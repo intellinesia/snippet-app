@@ -93,6 +93,18 @@ class CardJump extends InheritedWidget {
   bool updateShouldNotify(CardJump old) => old.jump != jump;
 }
 
+/// Marks what sits in a desktop message bubble: the bubble is the card, so
+/// blocks inside draw no edge or fill of their own, and text is a step smaller.
+class InBubble extends InheritedWidget {
+  const InBubble({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<InBubble>() != null;
+
+  @override
+  bool updateShouldNotify(InBubble old) => false;
+}
+
 /// Holds everything inside in full: what the user wrote never closes.
 class KeepOpen extends InheritedWidget {
   const KeepOpen({super.key, required super.child});

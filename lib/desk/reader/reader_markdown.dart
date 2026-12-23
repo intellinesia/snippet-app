@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../../chat/open_cards.dart' show InBubble;
 import '../../desk_tokens.dart';
 import '../../markdown_widgets.dart' show PreBlockBuilder;
 import '../../theme.dart';
@@ -11,19 +12,25 @@ TextStyle readerStrong(double size, {double? height, double? spacing}) =>
     sans(size, height: height, spacing: spacing, color: AppColors.fg1)
         .copyWith(fontWeight: FontWeight.w600);
 
-/// Reading text on desktop: 15.5 on a 25 line.
-TextStyle readerBody({Color? color, FontWeight? weight}) => sans(15.5,
-    height: 25 / 15.5,
-    spacing: -0.006 * 15.5,
-    weight: weight,
-    color: color ?? Desk.messageBody);
+/// Reading text on desktop: 15.5 on a 25 line, or 15 on 22 in a [bubble].
+TextStyle readerBody(
+    {Color? color, FontWeight? weight, bool bubble = false}) {
+  final size = bubble ? 15.0 : 15.5;
+  return sans(size,
+      height: (bubble ? 22 : 25) / size,
+      spacing: -0.006 * size,
+      weight: weight,
+      color: color ?? Desk.messageBody);
+}
 
 const double _itemGap = 5;
 const double _blockGap = 16;
 
 /// Desktop chat and report prose, over [base] for tables and rules.
-MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base) {
-  final p = readerBody();
+MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base,
+    {bool bubble = false}) {
+  final p = readerBody(bubble: bubble);
+  final size = p.fontSize!;
   TextStyle head(double size) =>
       readerStrong(size, height: 1.35, spacing: -0.012 * size);
   return base.copyWith(
@@ -35,14 +42,14 @@ MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base) {
         color: Desk.working,
         decoration: TextDecoration.underline,
         decorationColor: Desk.linkUnderline),
-    code: mono(15.5 * 0.92,
-        height: 25 / (15.5 * 0.92),
-        spacing: -0.02 * 15.5 * 0.92,
+    code: mono(size * 0.92,
+        height: p.height! / 0.92,
+        spacing: -0.02 * size * 0.92,
         color: Desk.messageBody),
     h1: head(20),
     h2: head(18),
     h3: head(16),
-    h4: head(15.5),
+    h4: head(size),
     h1Padding: EdgeInsets.zero,
     h2Padding: EdgeInsets.zero,
     h3Padding: EdgeInsets.zero,
@@ -69,7 +76,10 @@ MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base) {
 }
 
 /// The 5px dot of a list, or its number, on the first line of the item.
-Widget readerBullet(MarkdownBulletParameters b) =>
+Widget readerBullet(MarkdownBulletParameters b) => Builder(
+    builder: (context) => _bullet(b, readerBody(bubble: InBubble.of(context))));
+
+Widget _bullet(MarkdownBulletParameters b, TextStyle style) =>
     b.style == BulletStyle.unorderedList
         ? Text.rich(
             TextSpan(children: [
@@ -86,8 +96,8 @@ Widget readerBullet(MarkdownBulletParameters b) =>
                 ),
               ),
             ]),
-            style: readerBody())
-        : Text('${b.index + 1}.', style: readerBody());
+            style: style)
+        : Text('${b.index + 1}.', style: style);
 
 /// The markdown package has one gap for list items and blocks alike. This
 /// keeps 5 between items and brings blocks to 16 apart. Use one per build.

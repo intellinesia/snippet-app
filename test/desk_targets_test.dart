@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/desktop_composer.dart';
-import 'package:snippet/desk/reader/reader_post.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk/resize_band.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/screens/shell_models.dart';
@@ -68,8 +68,10 @@ void main() {
       final p = tapBox(t, pill);
       expect(hitReach(t, a), _big);
       expect(hitReach(t, p), _big);
-      expect(a.localToGlobal(a.size.topRight(Offset.zero)).dx,
-          lessThan(p.localToGlobal(Offset.zero).dx));
+      // Add sits on the inner side, away from the bubble's own edge.
+      final (left, right) = mine ? (a, p) : (p, a);
+      expect(left.localToGlobal(left.size.topRight(Offset.zero)).dx,
+          lessThan(right.localToGlobal(Offset.zero).dx));
       await mouse.moveTo(Offset.zero);
       await t.pumpAndSettle();
     }

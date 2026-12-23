@@ -24,6 +24,7 @@ import '../composer/voice_note.dart';
 import '../drafts.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_post.dart';
 import '../desk/reader/reader_search.dart';
 import '../desktop_pick.dart';
@@ -2325,7 +2326,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         ? 0.0
         : kMobile
             ? (run.first ? 28.0 : ChatColors.runGap)
-            : kReaderGap;
+            : (run.first || stamp != null ? kBubbleTurnGap : kBubbleRunGap);
     if (sys != null) {
       final at = _eventTime(e);
       final time = at == null ? null : _dayTimeStamp(at).$2;
@@ -2371,6 +2372,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         mine: mine,
         stamp: stamp,
         topGap: topGap,
+        first: run.first || stamp != null,
+        last: run.last,
         reactions: reactions,
         choices: choices,
         chosen: chosen,
@@ -2532,13 +2535,24 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     );
   }
 
+  /// What the quoted message was about, or how it starts.
+  static String _quoteText(CoordinationEvent e) {
+    final title = e.payload['title'];
+    final text = title is String && title.trim().isNotEmpty
+        ? title.trim()
+        : quotePreviewText(e.body, field: e.payload['attachments']);
+    return text.characters.length > 80
+        ? '${text.characters.take(80)}\u2026'
+        : text;
+  }
+
   ReaderQuote _deskQuote(String id, CoordinationEvent? target) => ReaderQuote(
         text: _unsentIds.contains(id)
             ? 'Original message deleted'
             : target == null
                 ? 'Original message unavailable'
-                : quotePreviewText(target.body,
-                    field: target.payload['attachments']),
+                : _quoteText(target),
+        showAuthor: true,
         author: target == null || _unsentIds.contains(id)
             ? null
             : _quoteAuthor(target, self: 'You'),
@@ -2551,6 +2565,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required bool mine,
     required (String, String)? stamp,
     required double topGap,
+    required bool first,
+    required bool last,
     required List<ReactionGroup> reactions,
     required List<String> choices,
     required String? chosen,
@@ -2592,34 +2608,28 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 : null,
             onInfo: () =>
                 showGroupMessageInfo(context, event: e, agentName: _agentName),
-            builder: (_, __, bubbleKey) => _withTapback(
-              ReaderPost(
+            builder: (_, __, bubbleKey) => ReaderBubble(
                 key: bubbleKey,
-                agentId: mine ? null : e.actorId,
+                mine: mine,
+                boxed: card == null,
+                speakerId: mine || !first ? null : e.actorId,
+                decorate: (bubble) =>
+                    _withTapback(bubble, e, reactions, mine: mine),
                 name: mine ? 'You' : _agentFullName(e.actorId),
-                time: at == null ? null : _dayTimeStamp(at).$2,
+                time: at == null || !(mine ? last : first)
+                    ? null
+                    : _dayTimeStamp(at).$2,
                 note: mine && e.eventId.startsWith('local-') ? 'Sending' : null,
                 quote: quote,
                 found: _search.open && _search.current == e.eventId,
-                child: choices.isEmpty
-                    ? content
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          content,
-                          const SizedBox(height: 10),
-                          ChatChoices(
-                            choices: choices,
-                            chosen: chosen,
-                            onPick: (c) => unawaited(_sendChoice(e, c)),
-                          ),
-                        ],
+                footer: choices.isEmpty
+                    ? null
+                    : ChatChoices(
+                        choices: choices,
+                        chosen: chosen,
+                        onPick: (c) => unawaited(_sendChoice(e, c)),
                       ),
-              ),
-              e,
-              reactions,
-              mine: mine,
-            ),
+                child: content),
           ),
         ],
       ),
