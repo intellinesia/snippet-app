@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
-import '../desk/composer_bounds.dart';
 import '../desk/desk_tip.dart' show deskShortcut;
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
@@ -277,7 +276,7 @@ class ChatComposer extends StatelessWidget {
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom;
     // Follows Text width in Settings as it changes.
-    final composer = ListenableBuilder(
+    return ListenableBuilder(
       listenable: DeskPrefs.instance,
       // The system already moves the keyboard inset a frame at a time, so
       // the composer follows it directly; easing it again made the box lag
@@ -386,6 +385,5 @@ class ChatComposer extends StatelessWidget {
         ),
       ),
     );
-    return kMobile ? composer : ComposerRegion(child: composer);
   }
 }

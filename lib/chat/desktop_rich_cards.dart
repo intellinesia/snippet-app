@@ -9,6 +9,7 @@ import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_tokens.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
+import '../page_action.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -35,7 +36,9 @@ class DesktopRichButton extends StatelessWidget {
   final int parentSurface;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) {
     Theme.of(context);
     final inactive = disabled || busy || onTap == null;
     final phone = kMobile;
