@@ -44,9 +44,9 @@ void toast(BuildContext context, String message,
     {bool danger = false, String? actionLabel, VoidCallback? onAction}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  final raw = message = redactToken(message);
   final plain = kMobile ? message : plainErrorText(message);
   if (plain != message && actionLabel == null) {
-    final raw = redactToken(message);
     actionLabel = 'Copy details';
     onAction = () => Clipboard.setData(ClipboardData(text: raw));
   }

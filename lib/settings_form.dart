@@ -425,7 +425,7 @@ class SettingsFailed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final raw = '$error';
+    final raw = redactToken('$error');
     final plain = plainError(raw);
     return SettingsRow(
       label: label,
@@ -437,7 +437,7 @@ class SettingsFailed extends StatelessWidget {
               small: true,
               variant: BtnVariant.ghost,
               onTap: () =>
-                  Clipboard.setData(ClipboardData(text: redactToken(raw)))),
+                  Clipboard.setData(ClipboardData(text: raw))),
           const SizedBox(width: 8),
         ],
         Btn('Retry',

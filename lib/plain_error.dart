@@ -1,8 +1,19 @@
-String redactToken(String text) =>
-    text.replaceAll(RegExp(r'token=[^&\s,)\]]+'), 'token=…');
+final _credential = RegExp(
+    r'''((?:token|secret|password|api_?key|signature)(?:=|%3D|"\s*:\s*"))[^&\s,)\]}"']+''',
+    caseSensitive: false);
+final _bearer = RegExp(r'\b(Bearer )\S+', caseSensitive: false);
+final _userInfo = RegExp(r'(://)[^/\s@]+@');
+
+/// [text] without any credential in it. Every error passes through this on its
+/// way to the screen or the clipboard, whatever kind it is.
+String redactToken(String text) => text
+    .replaceAllMapped(_credential, (m) => '${m[1]}…')
+    .replaceAllMapped(_bearer, (m) => '${m[1]}…')
+    .replaceAllMapped(_userInfo, (m) => '${m[1]}…@');
 
 final _offline = RegExp(
-    r'(ClientException|SocketException|TimeoutException|HandshakeException)\b');
+    r'(ClientException|SocketException|TimeoutException|HandshakeException|WebSocketException|HttpException(?!: HTTP \d))\b');
+final _technical = RegExp(r'\b\w+(?:Exception|Error)\s*[:(]');
 final _refused = RegExp(
     r'^(?:(.+?): )?(?:Exception: )?Failed to (.+?) \(HTTP (\d+)\)(?:: (.*))?$',
     dotAll: true);
@@ -10,12 +21,11 @@ final _refused = RegExp(
 /// What failed and what to do about it, for an error worded for developers.
 /// Null when [raw] is already plain.
 ({String what, String next})? plainError(String raw) {
+  raw = redactToken(raw);
   final offline = _offline.firstMatch(raw);
   if (offline != null) {
-    final before =
-        raw.substring(0, offline.start).replaceFirst(RegExp(r'[\s:]+$'), '');
     return (
-      what: before.isEmpty ? "Couldn't reach this machine" : _couldnt(before),
+      what: _before(raw, offline) ?? "Couldn't reach this machine",
       next: 'Check the connection and try again.'
     );
   }
@@ -34,12 +44,27 @@ final _refused = RegExp(
     final said = _sentence(raw.substring('Exception: '.length));
     return (what: '', next: said ?? 'Something went wrong. Try again.');
   }
+  final technical = _technical.firstMatch(raw);
+  if (technical != null) {
+    return (
+      what: _before(raw, technical) ?? 'Something went wrong',
+      next: 'Try again.'
+    );
+  }
   return null;
 }
 
-/// [plainError] as one line, or [raw] when it is already plain.
+/// What the app itself said ahead of the technical part, if anything.
+String? _before(String raw, Match technical) {
+  final said =
+      raw.substring(0, technical.start).replaceFirst(RegExp(r'[\s:]+$'), '');
+  return said.isEmpty ? null : _couldnt(said);
+}
+
+/// [plainError] as one line, or [raw] without credentials when it is already
+/// plain.
 String plainErrorText(String raw) => switch (plainError(raw)) {
-      null => raw,
+      null => redactToken(raw),
       (what: '', :final next) => next,
       (:final what, :final next) => '$what. $next',
     };

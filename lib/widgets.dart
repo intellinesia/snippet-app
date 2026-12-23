@@ -2778,7 +2778,8 @@ class EmptyState extends StatelessWidget {
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
                 child: Text(
-                  phone ? body! : plainError(body!)?.next ?? body!,
+                  (phone ? null : plainError(body!)?.next) ??
+                      redactToken(body!),
                   textAlign: TextAlign.center,
                   style: phone
                       ? sans(15, height: 1.4, color: AppColors.fg3)

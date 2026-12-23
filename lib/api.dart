@@ -15,6 +15,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'attention_state.dart';
 import 'vault_rules.dart';
 import 'response_cache.dart';
+import 'scrubbed_client.dart';
 import 'presence.dart';
 import 'swr.dart';
 import 'mochi.dart';
@@ -201,9 +202,9 @@ class DaemonClient {
 
   Map<String, String> get _json => {'content-type': 'application/json'};
 
-  static final http.Client _http = IOClient(HttpClient()
+  static final http.Client _http = ScrubbedClient(IOClient(HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = const Duration(seconds: 30));
+    ..idleTimeout = const Duration(seconds: 30)));
   static const _timeout = Duration(seconds: 30);
   static const _long = Duration(minutes: 5);
 
