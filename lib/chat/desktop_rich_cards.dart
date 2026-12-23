@@ -1809,25 +1809,22 @@ class DesktopImageGalleryGrid extends StatelessWidget {
     if (tiles.isEmpty) return const SizedBox(height: 124);
     final shown = tiles.take(math.min(4, tiles.length)).toList();
     Widget tile(int i, {bool overlay = false}) {
-      final base = ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox.expand(child: shown[i]),
-      );
-      if (!overlay) return base;
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(6),
+      // The thumbnail rounds itself; a clip here would cut its focus ring.
+      if (!overlay) return SizedBox.expand(child: shown[i]);
+      return TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onOverflowTap,
         child: Stack(fit: StackFit.expand, children: [
-          shown[i],
-          Material(
-            color: const Color(0xBD121211),
-            child: InkWell(
-              onTap: onOverflowTap,
-              child: Center(
-                child: Text('+$overflowCount',
-                    // The overlay is always dark, so the count is always white.
-                    style:
-                        sans(15, weight: FontWeight.w500, color: Colors.white)),
-              ),
+          ExcludeFocus(child: shown[i]),
+          DecoratedBox(
+            decoration: BoxDecoration(
+                color: const Color(0xBD121211),
+                borderRadius: BorderRadius.circular(6)),
+            child: Center(
+              child: Text('+$overflowCount',
+                  // The overlay is always dark, so the count is always white.
+                  style:
+                      sans(15, weight: FontWeight.w500, color: Colors.white)),
             ),
           ),
         ]),

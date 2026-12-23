@@ -1566,7 +1566,8 @@ class HoverSurface extends StatefulWidget {
 /// The target in a new tab instead of the active one.
 bool middleClickOpen = false;
 
-class _HoverSurfaceState extends State<HoverSurface> with KeyFocusMark {
+class _HoverSurfaceState extends State<HoverSurface>
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
 
   @override
@@ -1636,7 +1637,7 @@ class _HoverSurfaceState extends State<HoverSurface> with KeyFocusMark {
               ),
             ),
           ),
-          if (keyFocus)
+          if (keyRing)
             Positioned(
               left: -4,
               top: -4,
@@ -1777,22 +1778,20 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
         ? AppColors.surface2
         : Colors.transparent;
     final lit = widget.active || (_hover && enabled);
-    return FocusableActionDetector(
-      enabled: enabled,
-      mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) => widget.onTap?.call(),
-        ),
-      },
-      onShowHoverHighlight: (v) => setState(() => _hover = v),
+    // The TapDetector takes the focus, so the button is one Tab stop.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
       onFocusChange: focusChanged,
       child: Semantics(
         button: true,
         enabled: enabled,
         child: Pressable(
           enabled: enabled,
-          child: TapDetector(
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onTapDown: enabled ? (_) => setState(() => _down = true) : null,
@@ -1821,6 +1820,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

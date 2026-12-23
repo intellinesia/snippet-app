@@ -518,7 +518,7 @@ class ImageGallery extends StatelessWidget {
               width: tw,
               height: th,
               child: Stack(fit: StackFit.expand, children: [
-                tile,
+                ExcludeFocus(child: tile),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(kMobile ? 16 : 8),
                   child: ColoredBox(
@@ -1582,7 +1582,9 @@ class _ImageViewerState extends State<_ImageViewer>
         top: 0,
         left: 0,
         right: 0,
-        child: IgnorePointer(
+        child: ExcludeFocus(
+          excluding: !showChrome,
+          child: IgnorePointer(
           ignoring: !showChrome,
           child: AnimatedOpacity(
             opacity: showChrome ? 1 : 0,
@@ -1632,14 +1634,16 @@ class _ImageViewerState extends State<_ImageViewer>
               ),
             ),
           ),
-        ),
+        )),
       ),
       if (!kMobile)
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: IgnorePointer(
+          child: ExcludeFocus(
+            excluding: !showChrome,
+            child: IgnorePointer(
             ignoring: !showChrome,
             child: AnimatedOpacity(
               opacity: showChrome ? 1 : 0,
@@ -1665,7 +1669,7 @@ class _ImageViewerState extends State<_ImageViewer>
                 ]),
               ),
             ),
-          ),
+          )),
         ),
       if (many && kMobile)
         Positioned(
@@ -1743,7 +1747,7 @@ class _ImageViewerState extends State<_ImageViewer>
   Widget _bar(String icon, String label, VoidCallback onTap) => Semantics(
         button: true,
         label: label,
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _busy ? null : onTap,
           child: SizedBox(
