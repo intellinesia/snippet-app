@@ -252,7 +252,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                   if (closable)
                     Opacity(
                       opacity: showClose ? 1 : 0,
-                      child: GestureDetector(
+                      child: TapDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: showClose ? widget.onClose : null,
                         child: Container(

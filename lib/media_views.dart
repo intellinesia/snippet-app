@@ -1743,7 +1743,7 @@ class _ImageViewerState extends State<_ImageViewer>
   Widget _bar(String icon, String label, VoidCallback onTap) => Semantics(
         button: true,
         label: label,
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _busy ? null : onTap,
           child: SizedBox(

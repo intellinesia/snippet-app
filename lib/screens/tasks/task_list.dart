@@ -308,7 +308,7 @@ class _FoldedTasksState extends State<FoldedTasks> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: widget.hidden),
         ),
-        GestureDetector(
+        TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _open = !_open),
           child: Container(

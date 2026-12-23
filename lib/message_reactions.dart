@@ -277,7 +277,7 @@ class QuotedReplyLine extends StatelessWidget {
     if (onTap == null || (deleted && !kMobile)) return row;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: HitArea(child: row),
@@ -1457,7 +1457,7 @@ class ReactionPill extends StatelessWidget {
       label: '${shown.map((g) => messageReactionEmoji(g.name)).join(' ')}'
           '${total > 1 ? ' $total' : ''}',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: _reactionTarget(
@@ -1515,7 +1515,7 @@ class _TuckAdd extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TapDetector(
             onTap: onTap,
             behavior: HitTestBehavior.opaque,
             child: _reactionTarget(

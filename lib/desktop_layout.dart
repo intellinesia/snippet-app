@@ -4,6 +4,7 @@ import 'solar_icons.dart';
 import 'mobile_kit.dart' show MkCompactHeader, MkIconButton, kAndroidLook;
 import 'platform.dart';
 import 'settings_form.dart';
+import 'tap_detector.dart';
 import 'theme.dart';
 import 'widgets.dart' show EmptyState, EmptyMood;
 
@@ -103,7 +104,7 @@ class SettingsBack extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapDetector(
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: S.s4),
