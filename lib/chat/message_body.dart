@@ -689,7 +689,7 @@ class ChatMessageBody extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
-    this.blockGap = 16,
+    this.blockGap,
   });
 
   final DaemonClient client;
@@ -697,8 +697,9 @@ class ChatMessageBody extends StatelessWidget {
   final bool mine;
   final bool draft;
 
-  /// Desktop: the space between paragraphs.
-  final double blockGap;
+  /// Desktop: the space between paragraphs, 8 in a bubble and 16 elsewhere
+  /// unless set.
+  final double? blockGap;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
@@ -734,7 +735,9 @@ class ChatMessageBody extends StatelessWidget {
           )
         : textStyle;
     Widget prose(String text) {
-      final gaps = kMobile ? null : ReaderGaps(blocks: blockGap);
+      final gaps = kMobile
+          ? null
+          : ReaderGaps(blocks: blockGap ?? (InBubble.of(context) ? 8 : 16));
       return MarkdownBody(
         data: unwrapCodedLinks(markdown?.call(text) ?? text),
         selectable: false,
