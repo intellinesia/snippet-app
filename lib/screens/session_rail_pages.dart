@@ -263,7 +263,7 @@ extension _RailPages on _SessionRailState {
       if (shared.isNotEmpty) DeskPanelLabel('Artifacts, ${_artifacts.length}'),
       for (final a in shared)
         DeskPanelRow(
-            icon: a.kind == 'canvas' ? 'grid' : 'filetext',
+            icon: artifactIcon(a.kind),
             label: a.title.isEmpty ? a.id : a.title,
             value:
                 a.versions.length > 1 ? '${a.versions.length} versions' : null,

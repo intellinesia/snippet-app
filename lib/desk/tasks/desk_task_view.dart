@@ -317,7 +317,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 36),
         child: Row(children: [
-          AppIcon(a.kind == 'canvas' ? 'layout' : 'file-text',
+          AppIcon(artifactIcon(a.kind),
               size: 18, color: Desk.readerIcon),
           const SizedBox(width: 12),
           Expanded(

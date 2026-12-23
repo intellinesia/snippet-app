@@ -104,6 +104,11 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
     if (to != null) _model.select(to);
   }
 
+  Widget _hint(String text) => Center(
+      child: Text(text,
+          textAlign: TextAlign.center,
+          style: sans(13.5, height: 20 / 13.5, color: Desk.time)));
+
   Widget _reader({VoidCallback? onBack}) {
     final ref = _model.selected;
     final repo = ref == null ? null : _model.repoOf(ref);
@@ -114,17 +119,13 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
         Expanded(
           child: _model.settling
               ? const Center(child: DelayedSpinner(size: 18))
-              // The list beside it says what went wrong.
-              : _model.order.isEmpty &&
-                      (_model.failed || _model.repos.any((r) => r.error != null))
-                  ? const SizedBox()
-                  : Center(
-                      child: Text(
-                          _model.order.isEmpty
-                              ? 'No pull requests'
-                              : 'Pick a pull request to read it here.',
-                          style: sans(13.5,
-                              height: 20 / 13.5, color: Desk.time))),
+              : _model.order.isEmpty
+                  ? DeskUnlisted(
+                      child: _hint(_model.failed ||
+                              _model.repos.any((r) => r.error != null)
+                          ? "Couldn't load pull requests. $prCheckAgain"
+                          : 'No pull requests'))
+                  : _hint('Pick a pull request to read it here.'),
         ),
       ]);
     }

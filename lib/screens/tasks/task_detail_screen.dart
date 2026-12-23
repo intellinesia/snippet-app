@@ -49,7 +49,7 @@ import 'task_sheet_parts.dart';
 import 'task_checklist.dart';
 import '../agent_thread_cards.dart' show promptTaskReviewFinding;
 import 'task_phone.dart' show priorityWord, taskOwnerAgent;
-import '../artifact_viewer.dart' show openArtifact;
+import '../artifact_viewer.dart' show artifactIcon, openArtifact;
 import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 
 part '../../desk/tasks/desk_task_view.dart';

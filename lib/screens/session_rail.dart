@@ -7,6 +7,7 @@ import '../desk/resize_band.dart';
 import '../desk_tokens.dart';
 import '../models.dart';
 import '../tool_activity.dart';
+import 'artifact_viewer.dart' show artifactIcon;
 import 'file_changes.dart' show sessionChangeSteps;
 import 'desk_memory.dart' show DeskMemoryView;
 import 'file_tree_sidebar_panel.dart' show FileTreeSidebarPanel;
