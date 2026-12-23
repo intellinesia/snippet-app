@@ -264,7 +264,7 @@ class _SessionGroupHeaderState extends State<SessionGroupHeader> {
     final labelColor = widget.needsYou ? AppColors.run : AppColors.fg3;
     final countStyle = TS.caption(labelColor).copyWith(
         fontFamily: monoFamily,
-        fontSize: kMobile ? 11 : 12,
+        fontSize: 12,
         fontWeight: W.body,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final still = reduceMotion(context);

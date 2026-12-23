@@ -95,7 +95,7 @@ class RoundBtn extends StatelessWidget {
                       child: Text(
                         '$badgeCount',
                         style: TS.caption(AppColors.accentFg).copyWith(
-                            fontSize: 10, fontWeight: W.label, height: 1),
+                            fontSize: 12, fontWeight: W.label, height: 1),
                       ),
                     ),
                   ),

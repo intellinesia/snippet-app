@@ -103,7 +103,8 @@ class _FollowUpsButton extends StatelessWidget {
                         ),
                         child: Text(open > 99 ? '99+' : '$open',
                             maxLines: 1,
-                            style: sans(10.5,
+                            style: sans(12,
+                                height: 1.1,
                                 color: asked > 0
                                     ? AppColors.bg
                                     : AppColors.accentFg)),

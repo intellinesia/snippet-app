@@ -569,7 +569,7 @@ class _MkTabBarState extends State<MkTabBar> {
               ),
               child: Text(
                 badges[i]! > 99 ? '99+' : '${badges[i]}',
-                style: sans(11, height: 1, color: MK.onPrimary, tabular: true),
+                style: sans(12, height: 1, color: MK.onPrimary, tabular: true),
               ),
             ),
           )
