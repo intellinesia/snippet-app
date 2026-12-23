@@ -21,6 +21,7 @@ import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
+import '../desk_note.dart';
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import '../desk_seam.dart';
@@ -379,7 +380,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       );
 
   Widget _rows() {
-    final note = _note();
+    final note = _note(list: true);
     if (note != null) return note;
     final flat = <Object>[
       for (final (label, cards) in _sections) ...[label, ...cards],
@@ -435,7 +436,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
       );
 
   /// What stands in for the items when there are none to show.
-  Widget? _note() {
+  Widget? _note({bool list = false}) {
     final (String title, String body, Widget? action)? note;
     if (_all == null) {
       if (!_failed) return const Center(child: DelayedSpinner(size: 22));
@@ -454,25 +455,9 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     }
     if (note == null) return null;
     final (title, body, action) = note;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Semantics(
-          liveRegion: true,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(title,
-                textAlign: TextAlign.center,
-                style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                    .copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(body,
-                textAlign: TextAlign.center,
-                style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-            if (action != null) ...[const SizedBox(height: 12), action],
-          ]),
-        ),
-      ),
-    );
+    return list
+        ? DeskNote.list(title, body, action: action)
+        : DeskNote(title, body, action: action);
   }
 
   // Reader ---------------------------------------------------------------

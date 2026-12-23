@@ -16,8 +16,9 @@ import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_list.dart' show DeskFilterChip, DeskNew;
+import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
+import '../desk_note.dart';
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import '../desk_seam.dart';
@@ -410,8 +411,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     if (none) return _empty() ?? const SizedBox();
     if (sections.isEmpty) {
       return _query.trim().isNotEmpty
-          ? const _Said('Nothing matches', 'Try a name or a folder.')
-          : _Said('No ${_filter.label.toLowerCase()} terminals',
+          ? const DeskNote.list('Nothing matches', 'Try a name or a folder.')
+          : DeskNote.list('No ${_filter.label.toLowerCase()} terminals',
               'The others are under All.');
     }
     return ListView(
@@ -558,26 +559,31 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
   }
 
   /// Why there are no terminals to show, or null while that is not known.
-  Widget? _empty({double top = 212}) {
+  Widget? _empty({bool page = false}) {
     final shells = widget.shells;
-    if (shells.unreachable) {
-      return _Said("Couldn't reach this machine",
-          'Check that it is on and connected.',
-          top: top, action: _Button('Retry', onTap: shells.retry));
-    }
-    if (!shells.ready) return null;
-    return _Said('No terminals open', 'They keep running until you close them.',
-        top: top, action: _Button('New terminal', onTap: _create));
+    if (!shells.unreachable && !shells.ready) return null;
+    final (title, body, action) = shells.unreachable
+        ? (
+            "Couldn't reach this machine",
+            'Check that it is on and connected.',
+            DeskRetry(onTap: shells.retry) as Widget
+          )
+        : (
+            'No terminals open',
+            'They keep running until you close them.',
+            _Button('New terminal', onTap: _create)
+          );
+    return page
+        ? DeskNote(title, body, action: action)
+        : DeskNote.list(title, body, action: action);
   }
 
   Widget _nothing() {
     if (_terms.isNotEmpty) {
-      return const Center(
-          child: _Said('No terminal selected', 'Pick one from the list.',
-              top: 24));
+      return const DeskNote('No terminal selected', 'Pick one from the list.');
     }
-    return switch (_empty(top: 24)) {
-      final said? => DeskUnlisted(child: Center(child: said)),
+    return switch (_empty(page: true)) {
+      final note? => DeskUnlisted(child: note),
       null => const Center(child: DelayedSpinner(size: 18)),
     };
   }
@@ -605,37 +611,6 @@ class _Button extends StatelessWidget {
                 softWrap: false,
                 style: sans(13.5,
                     height: 20 / 13.5, weight: W.label, color: AppColors.fg1)),
-          ),
-        ),
-      );
-}
-
-class _Said extends StatelessWidget {
-  const _Said(this.title, this.body, {this.action, this.top = 212});
-  final String title;
-  final String body;
-  final Widget? action;
-  final double top;
-
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(26, top, 20, 24),
-          child: Semantics(
-            liveRegion: true,
-            child: Column(children: [
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                      .copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 3),
-              Text(body,
-                  textAlign: TextAlign.center,
-                  style: sans(13.5, height: 20 / 13.5, color: Desk.secondText)),
-              if (action != null) ...[const SizedBox(height: 16), action!],
-            ]),
           ),
         ),
       );

@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
-import '../../desk_tokens.dart';
-import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
+import '../desk_list.dart' show DeskRetry;
+import '../desk_note.dart';
 import '../desk_seam.dart';
 import '../reader/reader_header.dart';
 import 'wake_editor.dart';
@@ -163,27 +163,13 @@ class _DesktopWakesState extends State<DesktopWakes> {
     if (to != null) _model.select(wakeKey(to));
   }
 
-  Widget _message(String title, String body) => Column(
+  Widget _message(String title, String body, {Widget? action}) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ReaderHeader(title: 'Wakes'),
           Expanded(
             child: DeskUnlisted(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(title,
-                        style:
-                            sans(15.5, height: 22 / 15.5, color: AppColors.fg1)
-                                .copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 3),
-                    Text(body,
-                        textAlign: TextAlign.center,
-                        style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-                  ]),
-                ),
-              ),
+              child: DeskNote(title, body, action: action),
             ),
           ),
         ],
@@ -217,7 +203,8 @@ class _DesktopWakesState extends State<DesktopWakes> {
                     Expanded(child: Center(child: DelayedSpinner(size: 18))),
                   ])
                 : _message(
-                    "Couldn't load wakes", 'Check the connection and try again.');
+                    "Couldn't load wakes", 'Check the connection and try again.',
+                    action: DeskRetry(onTap: _model.refresh));
           }
           return _model.entries.isEmpty
               ? _message(
