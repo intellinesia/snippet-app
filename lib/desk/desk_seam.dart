@@ -27,6 +27,12 @@ class DeskSeam {
   /// tool's own list calls it when a row is picked. The shell sets it.
   VoidCallback? closeListOver;
 
+  /// Opens the Wakes tool. The shell sets it.
+  VoidCallback? openWakes;
+
+  /// The wake a session waits on, for Wakes to show; it clears it.
+  final ValueNotifier<({String session, int at})?> wake = ValueNotifier(null);
+
   /// The right side panel. The shell sets the callback and keeps the flag.
   VoidCallback? toggleSidePanel;
   final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);

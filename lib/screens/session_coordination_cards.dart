@@ -20,6 +20,7 @@ import '../chat/draft_sink.dart';
 import '../chat/fold_card.dart';
 import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
+import '../chat/woke_row.dart';
 import '../mochi.dart';
 import '../tap_detector.dart';
 import '../clock.dart';
@@ -500,92 +501,34 @@ class GroupMessageCard extends StatelessWidget {
   }
 }
 
-class AutonomousRoundCard extends StatefulWidget {
+class AutonomousRoundCard extends StatelessWidget {
   const AutonomousRoundCard({super.key, required this.round});
   final AutonomousRound round;
 
   @override
-  State<AutonomousRoundCard> createState() => _AutonomousRoundCardState();
-}
-
-class _AutonomousRoundCardState extends State<AutonomousRoundCard> {
-  bool _open = false;
-
-  @override
   Widget build(BuildContext context) {
-    final r = widget.round;
-    final sections = [
-      ('Due', r.due),
+    final r = round;
+    final rest = [
       ('Changed', r.changed),
       ('Open', r.open),
       ('Next wakes', r.scheduled),
-    ].where((s) => s.$2.isNotEmpty).toList();
-    final items = [for (final s in sections) ...s.$2.map(_plain)];
-    final summary = r.firstRound
-        ? 'Automated wakes switched on'
-        : r.due.isNotEmpty
-            ? '${r.due.length} due'
-            : r.changed.isNotEmpty
-                ? '${r.changed.length} changed'
-                : 'nothing new';
-    final body = TranscriptCard.bodyStyle;
-    final shown = r.due.isNotEmpty
-        ? r.due.first
-        : r.changed.isNotEmpty
-            ? r.changed.first
-            : '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SignalRow(
-          icon: 'clock',
-          tone: r.due.isNotEmpty ? SignalTone.run : SignalTone.neutral,
-          text: 'Woke on schedule \u00b7 $summary',
-          sub: shown.isEmpty ? null : _plain(shown),
-          time: _roundTime(r.time),
-          onTap: items.isEmpty ? null : () => setState(() => _open = !_open),
-        ),
-        Reveal(
-          show: _open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (label, list) in sections) ...[
-                Padding(
-                  padding: EdgeInsets.only(left: S.of(28), top: S.s4),
-                  child: Text(label,
-                      style: sans(TranscriptCard.metaSize,
-                          weight: W.label, color: AppColors.fg3)),
-                ),
-                for (final item in list)
-                  Padding(
-                    padding: EdgeInsets.only(left: S.of(28), top: S.s2),
-                    child: CardMarkdownBody(body: item, style: body),
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ],
+    ].where((s) => s.$2.isNotEmpty);
+    return WokeRow(
+      label: r.firstRound ? 'Automated wakes switched on' : 'Woke on schedule',
+      time: _roundTime(r.time),
+      parts: [(rest.isEmpty ? null : 'Due', r.due), ...rest],
     );
   }
 }
 
 /// One quiet row for a run of automated wakes that needed nothing from the user.
-class QuietWakesRow extends StatefulWidget {
+class QuietWakesRow extends StatelessWidget {
   const QuietWakesRow({super.key, required this.run});
   final QuietWakeRun run;
 
-  @override
-  State<QuietWakesRow> createState() => _QuietWakesRowState();
-}
-
-class _QuietWakesRowState extends State<QuietWakesRow> {
-  bool _open = false;
-
   // The day is dropped when the run stays within one day.
   String get _span {
-    final wakes = widget.run.wakes;
+    final wakes = run.wakes;
     final first = _roundTime(wakes.first.time);
     final firstTime = first.split(' ').last;
     if (wakes.length == 1) return firstTime;
@@ -596,61 +539,13 @@ class _QuietWakesRowState extends State<QuietWakesRow> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final wakes = widget.run.wakes;
-    final meta = TranscriptCard.metaSize;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CardRowPress(
-          expanded: _open,
-          onTap: () => setState(() => _open = !_open),
-          child: Container(
-            constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Row(children: [
-              Text('${wakes.length} quiet wake${wakes.length == 1 ? '' : 's'}',
-                  style: sans(meta, weight: W.label, color: AppColors.fg2)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('nothing new, nothing to action',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(meta, color: AppColors.fg3)),
-              ),
-              const SizedBox(width: 8),
-              Text(_span, style: sans(meta - 1, color: AppColors.fg3)),
-              const SizedBox(width: 8),
-              DisclosureChevron(
-                  open: _open, down: true, size: 14, color: AppColors.fg3),
-            ]),
-          ),
-        ),
-        Reveal(
-          show: _open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final wake in wakes)
-                Padding(
-                  padding:
-                      EdgeInsets.only(left: S.of(28), top: S.s4, bottom: S.s4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_roundTime(wake.time),
-                          style: sans(meta, color: AppColors.fg3)),
-                      SizedBox(height: S.s2),
-                      CardMarkdownBody(body: wake.reply),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => WokeRow(
+        label: '${run.wakes.length} quiet wake${run.wakes.length == 1 ? '' : 's'}',
+        time: _span,
+        parts: [
+          for (final wake in run.wakes) (_roundTime(wake.time), [wake.reply])
+        ],
+      );
 }
 
 String _roundTime(String time) {
@@ -658,8 +553,6 @@ String _roundTime(String time) {
   if (parts.length < 2) return time.isEmpty ? 'Wake' : time;
   return '${parts.first} ${parts.last}';
 }
-
-String _plain(String line) => line.replaceAll('**', '');
 
 class WorkerQuestionCard extends StatelessWidget {
   const WorkerQuestionCard({super.key, required this.question});
@@ -1576,9 +1469,10 @@ class WakeNoteCard extends StatelessWidget {
   final String note;
 
   @override
-  Widget build(BuildContext context) => SignalRow(
-        icon: 'clock',
-        text: 'Woke on a note it left itself',
-        sub: note,
+  Widget build(BuildContext context) => WokeRow(
+        label: 'Woke on a note it left itself',
+        parts: [
+          (null, [note])
+        ],
       );
 }

@@ -570,6 +570,7 @@ class _DesktopShellState extends State<DesktopShell>
       DeskSeam.instance
         ..open = _openDeskItem
         ..closeListOver = _closeListOver
+        ..openWakes = _openWakesTile
         ..toggleSidePanel = _toggleSidePanel;
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
@@ -603,6 +604,7 @@ class _DesktopShellState extends State<DesktopShell>
         DeskSeam.instance
           ..open = null
           ..closeListOver = null
+          ..openWakes = null
           ..toggleSidePanel = null;
       }
     }

@@ -122,6 +122,16 @@ class WakeSchedule {
   /// A job made by the user or a session rather than an agent's wake policy.
   bool get legacy => setBy.isEmpty;
 
+  /// A named wake's title, else its slug as words; empty for a default wake,
+  /// whose title is generated.
+  String get givenName {
+    final slug = name;
+    if (slug == null) return '';
+    if (title.trim().isNotEmpty && title.trim() != slug) return title.trim();
+    final words = slug.replaceAll(RegExp(r'[-_\s]+'), ' ').trim();
+    return words.isEmpty ? slug : words[0].toUpperCase() + words.substring(1);
+  }
+
   /// The text to put back in the schedule field when editing.
   String get editableSchedule => schedule.isNotEmpty ? schedule : scheduleText;
 }
@@ -342,11 +352,8 @@ class WakeEntry {
       id: w.id,
       owner: w.owner,
       ownerKind: w.ownerKind,
-      // Named wakes carry a human title, else their slug; a default wake's
-      // title is generated, so it stays empty and the row says "Default wake".
-      title: w.name != null
-          ? (w.title.trim().isNotEmpty ? w.title.trim() : w.name!)
-          : (w.legacy ? w.title.trim() : ''),
+      // Empty for a default wake, so the row says "Default wake".
+      title: w.name == null && w.legacy ? w.title.trim() : w.givenName,
       wakeName: w.name,
       detail: w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
       status: status,

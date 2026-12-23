@@ -56,6 +56,7 @@ import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
 import '../desk/escape_closes.dart';
+import '../desk/desk_seam.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
