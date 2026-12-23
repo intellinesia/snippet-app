@@ -79,24 +79,28 @@ int moveSelection(int current, int delta, int length) {
 
 /// What the desktop filter bar narrows the list by; empty means no narrowing.
 class TaskFilter {
-  const TaskFilter({this.agent, this.workspace});
+  const TaskFilter({this.statuses = const {}, this.agent, this.workspace});
+  final Set<TaskStatus> statuses;
   final String? agent;
   final String? workspace;
 
-  bool get isEmpty => agent == null && workspace == null;
+  bool get isEmpty => statuses.isEmpty && agent == null && workspace == null;
 
   TaskFilter copyWith(
-          {String? agent,
+          {Set<TaskStatus>? statuses,
+          String? agent,
           String? workspace,
           bool clearAgent = false,
           bool clearWorkspace = false}) =>
       TaskFilter(
+        statuses: statuses ?? this.statuses,
         agent: clearAgent ? null : (agent ?? this.agent),
         workspace: clearWorkspace ? null : (workspace ?? this.workspace),
       );
 
   bool matches(TaskItem t, String Function(TaskItem) ownerOf,
           String Function(TaskItem) workspaceOf) =>
+      (statuses.isEmpty || statuses.contains(t.status)) &&
       (agent == null || ownerOf(t) == agent) &&
       (workspace == null || workspaceOf(t) == workspace);
 }
