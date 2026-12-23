@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import '../desk/desk_button.dart';
 import '../desktop_layout.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
@@ -532,12 +533,8 @@ class AccountsScreenState extends State<AccountsScreen> {
           MkAction('plus', 'Add account', () => addAccount()),
         ])
       : Builder(
-          builder: (anchor) => Btn('Add account',
-              icon: 'plus',
-              small: true,
-              variant: BtnVariant.secondary,
-              disabled: _busy,
-              onTap: () => addAccount(anchor)),
+          builder: (anchor) => DeskButton('Add account',
+              primary: true, onTap: _busy ? null : () => addAccount(anchor)),
         );
 
   Iterable<String> get _signedIn => [
@@ -584,7 +581,7 @@ class AccountsScreenState extends State<AccountsScreen> {
             ],
           ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: S.s4),
+          padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s4 : 0),
           child: Text(
               'When an account reaches its 5-hour or weekly limit, Snippet moves to the next one in this order.',
               style: TS.meta()),
@@ -759,7 +756,7 @@ class AccountsScreenState extends State<AccountsScreen> {
           ],
         ),
       Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s4),
+        padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s4 : 0),
         child: Text(
             'When an account reaches its 5-hour or weekly limit, Snippet moves to the next one in this order.',
             style: TS.meta()),
