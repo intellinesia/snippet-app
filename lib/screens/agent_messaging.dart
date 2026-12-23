@@ -1666,9 +1666,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  /// The day marker; desktop posts carry their own time.
+  /// The day marker.
   static Widget _stampLine(DateTime at) => kMobile
-      ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
+      ? ChatSystemLine(_dayLabel(at))
       : ChatDayDivider(chatDayLabel(at));
 
   static String _dayLabel(DateTime t) {
@@ -1808,7 +1808,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final showStamp = kMobile ? isStamp : item.dayBreak;
             final origin = _hasTaskOrigin(ev);
             final first = item.first || isStamp || origin;
             final last = item.last ||
@@ -1827,7 +1826,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               byId: byId,
               reactions: reactionsByTarget[ev.eventId] ?? const [],
               tail: last,
-              showStamp: showStamp,
+              showStamp: item.dayBreak,
               showOrigin: origin,
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,

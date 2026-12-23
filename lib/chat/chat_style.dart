@@ -639,12 +639,10 @@ class ChatDayDivider extends StatelessWidget {
 /// Centred grey line: day stamps, "Read 18:59", handoffs, tool summaries.
 class ChatSystemLine extends StatelessWidget {
   const ChatSystemLine(this.text,
-      {super.key, this.bold, this.align = Alignment.center, this.action});
+      {super.key, this.align = Alignment.center, this.action});
 
   final String text;
 
-  /// Leading emphasised part, such as "Today" in "Today 18:58".
-  final String? bold;
   final Alignment align;
 
   /// Optional trailing tappable word in blue, such as "Show".
@@ -659,10 +657,6 @@ class ChatSystemLine extends StatelessWidget {
         padding: EdgeInsets.symmetric(vertical: S.s4, horizontal: S.s4),
         child: Text.rich(
           TextSpan(style: style, children: [
-            if (bold != null)
-              TextSpan(
-                  text: '$bold ',
-                  style: style.copyWith(fontWeight: weightFor(W.label))),
             TextSpan(text: text),
             if (action != null) ...[
               const TextSpan(text: ' · '),

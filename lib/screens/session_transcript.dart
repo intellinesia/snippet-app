@@ -974,7 +974,7 @@ String _nearestTime(List<Map<String, dynamic>> events, int idx) {
   return '';
 }
 
-/// Board: a quiet centred "Today 9:14" above the day's first message.
+/// A quiet centred "Today" above the day's first message.
 class _PhoneDayLine extends StatelessWidget {
   const _PhoneDayLine(this.at);
   final DateTime at;
@@ -1015,11 +1015,10 @@ class _PhoneDayLine extends StatelessWidget {
             : days < 7
                 ? week[at.weekday - 1]
                 : '${at.day} ${months[at.month - 1]}';
-    final time = wallClock(at);
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Center(
-        child: Text('$day $time',
+        child: Text(day,
             style: sans(12, color: AppColors.fg3, tabular: true)),
       ),
     );

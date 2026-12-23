@@ -429,7 +429,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('15-minute gap and day change insert ChatSystemLine stamps',
+  testWidgets('a new day is marked by name only, and a long gap is not marked',
       (t) async {
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1, 22, 15);
@@ -455,9 +455,9 @@ void main() {
         at('3', 3, 'agent', todayLater),
       ]),
     );
-    expect(find.text('Yesterday 22:15'), findsOneWidget);
-    expect(find.text('Today 09:00'), findsOneWidget);
-    expect(find.text('Today 09:20'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d\d:\d\d')), findsNothing);
     final rows = t.widgetList<ChatBubble>(find.byType(ChatBubble)).toList();
     expect(rows, hasLength(3));
     expect(rows.every((r) => r.tail), isTrue);
