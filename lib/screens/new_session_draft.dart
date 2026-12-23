@@ -96,6 +96,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// Only an explicit pick (or a pinned source session) is sent to the daemon;
   /// following the agent's profile means omitting `profile`.
   bool _profileExplicit = false;
+  bool _profilesLoading = false;
+  bool _profilesFailed = false;
   bool _starting = false;
 
   /// Why the last start failed; the message in the box is kept.
@@ -167,9 +169,14 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   static String _agentLabel(String id) =>
       id.isEmpty ? 'Agent' : id[0].toUpperCase() + id.substring(1);
 
-  Future<void> _loadProfiles() async {
+  Future<void> _loadProfiles({bool force = false}) async {
+    if (_profilesLoading) return;
+    setState(() {
+      _profilesLoading = true;
+      _profilesFailed = false;
+    });
     try {
-      final cfg = await widget.client.getConfig();
+      final cfg = await widget.client.getConfig(force: force);
       List<CoordinationAgent> agents = const [];
       try {
         agents = await widget.client.coordinationAgents();
@@ -191,7 +198,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         _profileExplicit = pinned != null;
         _agentProfile = _profileExplicit ? null : agentProfile;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _profilesFailed = true);
+    } finally {
+      if (mounted) setState(() => _profilesLoading = false);
+    }
   }
 
   Future<void> _loadRepo() async {
@@ -364,7 +375,21 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Future<void> _pickProfile(BuildContext anchor) async {
-    if (_profiles.isEmpty) return;
+    if (_profiles.isEmpty) {
+      if (_profilesLoading) return;
+      await _loadProfiles(force: true);
+      if (!mounted) return;
+      if (_profiles.isEmpty) {
+        toast(
+            context,
+            _profilesFailed
+                ? 'Profiles did not load. Try again.'
+                : 'No inference profiles. Add one in Settings.',
+            danger: _profilesFailed);
+        return;
+      }
+      if (!anchor.mounted) return;
+    }
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
@@ -780,39 +805,62 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       key: const ValueKey('desk-composer-strip'),
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
       color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
-      child: Row(children: [
-        Expanded(
-          child: Wrap(
-            spacing: S.s4,
-            runSpacing: S.s4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
-                  _folderLabel,
-                  key: _folderKey, onTap: _pickFolder),
-              Builder(
-                builder: (a) => _chip(
-                    AppIcon('git-branch', size: 12, color: AppColors.fg3),
-                    _worktreeLabel,
-                    onTap: () => _pickWorktree(a)),
-              ),
-              for (var i = 0; i < _files.length; i++) _fileChip(i),
-            ],
-          ),
+      // Agent and profile drop to their own line when the box is narrow.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: S.s4,
+          runSpacing: S.s4,
+          children: [
+            Wrap(
+              spacing: S.s4,
+              runSpacing: S.s4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
+                    _folderLabel,
+                    key: _folderKey, onTap: _pickFolder),
+                Builder(
+                  builder: (a) => _chip(
+                      AppIcon('git-branch', size: 12, color: AppColors.fg3),
+                      _worktreeLabel,
+                      onTap: () => _pickWorktree(a)),
+                ),
+                for (var i = 0; i < _files.length; i++) _fileChip(i),
+              ],
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Builder(
+                  builder: (a) => _chip(_agentMark(), _agentName,
+                      onTap: () => _pickAgent(a)),
+                ),
+                Builder(
+                  builder: (a) => DeskModelChip(
+                      icon: current != null
+                          ? 'provider:${current.provider}'
+                          : _profilesFailed
+                              ? 'refresh'
+                              : 'cpu',
+                      label: current?.name ??
+                          (_profilesLoading
+                              ? 'Loading profiles'
+                              : _profilesFailed
+                                  ? 'Retry profiles'
+                                  : 'Choose profile'),
+                      effort: current == null
+                          ? null
+                          : deskEffortLabel(current.reasoningEffort),
+                      onTap: () => _pickProfile(a)),
+                ),
+              ],
+            ),
+          ],
         ),
-        Builder(
-          builder: (a) => _chip(_agentMark(), _agentName,
-              onTap: () => _pickAgent(a)),
-        ),
-        if (current != null)
-          Builder(
-            builder: (a) => DeskModelChip(
-                icon: 'provider:${current.provider}',
-                label: current.name,
-                effort: deskEffortLabel(current.reasoningEffort),
-                onTap: () => _pickProfile(a)),
-          ),
-      ]),
+      ),
     );
     return Container(
       decoration: BoxDecoration(
