@@ -10,12 +10,11 @@ import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
 import 'desk/desk_seam.dart';
-import 'desk/composer_bounds.dart';
 import 'macos_notch.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
 import 'theme.dart';
-import 'toast.dart' show desktopToastChanges, desktopToasts, nextTransientId;
+import 'toast.dart' show DesktopToasts, desktopToastChanges, desktopToasts, nextTransientId;
 
 import 'platform.dart';
 import 'notification_text.dart';
@@ -56,7 +55,6 @@ class _NotificationPopoversState extends State<NotificationPopovers>
 
   final _arrival = Expando<int>();
   static const _deskEdge = 16.0;
-  final _composers = ComposerBounds();
   static const _deskHeader = 56.0;
 
   /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
@@ -269,7 +267,6 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     _contentEntry.remove();
     _contentEntry.dispose();
-    _composers.dispose();
     super.dispose();
   }
 
@@ -464,35 +461,33 @@ class _NotificationPopoversState extends State<NotificationPopovers>
       ),
     );
     return Stack(children: [
-      ComposerScope(bounds: _composers, child: widget.child),
+      DesktopToasts(child: widget.child),
       ListenableBuilder(
-        listenable: Listenable.merge([DeskSeam.instance.stage, _composers]),
+        listenable: DeskSeam.instance.stage,
         builder: (context, _) {
           final stage = DeskSeam.instance.stage.value;
           final window = MediaQuery.sizeOf(context);
           final reader = stage?.reader ?? Offset.zero & window;
-          final foot = _deskEdge + _composers.clearance(reader);
           final available = math.max(0.0, reader.width - 2 * _deskEdge);
           final scale = MediaQuery.textScalerOf(context).scale(1);
           final width = math.min(available, 360.0 * scale.clamp(1.0, 2.0));
           if (width < 280) return const SizedBox.shrink();
           return Positioned(
             right: window.width - reader.right + _deskEdge,
-            bottom: window.height - reader.bottom + foot,
+            top: reader.top + _deskHeader + _deskEdge,
             width: width,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                   maxHeight: math.max(
                       0,
                       math.min(reader.height * .45,
-                          reader.height - _deskHeader - _deskEdge - foot))),
+                          reader.height - _deskHeader - 2 * _deskEdge))),
               child: SingleChildScrollView(
                 key: const ValueKey('desk-transients'),
-                reverse: true,
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [desktopStack, if (call != null) banner]),
+                    children: [if (call != null) banner, desktopStack]),
               ),
             ),
           );

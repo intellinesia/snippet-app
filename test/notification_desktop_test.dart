@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:snippet/desk/desk_seam.dart';
-import 'package:snippet/desk/composer_bounds.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/notification_banner.dart';
 import 'package:snippet/notification_card.dart';
@@ -135,12 +134,14 @@ void main() {
     final pills = find.byType(NotificationBanner);
     expect(pills, findsNWidgets(2));
     final top = t.getRect(open);
-    final pill = t.getRect(pills.last);
+    final pill = t.getRect(pills.first);
     expect(top.width, 360);
     expect(top.right, 1440 - 16);
-    expect(t.getRect(find.text('Clear')).bottom, lessThanOrEqualTo(900 - 16));
+    expect(top.top, 56 + 16);
+    expect(t.getRect(find.text('Clear')).top,
+        greaterThan(t.getRect(pills.last).bottom));
     expect(pill.height, 40);
-    expect(pill.bottom, closeTo(top.top - 6, .01));
+    expect(pill.top, closeTo(top.bottom + 6, .01));
 
     final material = t.widget<Material>(find
         .descendant(of: pills.first, matching: find.byType(Material))
@@ -168,7 +169,7 @@ void main() {
   });
 
   testWidgets(
-      'a mixed stack follows a growing draft and scrolls above the composer',
+      'a mixed stack stays under the header, newest first, at any draft height',
       (t) async {
     t.view.physicalSize = const Size(880, 600);
     t.view.devicePixelRatio = 1;
@@ -189,23 +190,24 @@ void main() {
               right: 32,
               bottom: 8,
               width: 360,
-              child: ComposerRegion(
+              child: SizedBox(
+                  key: const ValueKey('draft'),
                   child: ValueListenableBuilder<double>(
                       valueListenable: height,
                       builder: (_, h, __) => SizedBox(height: h)))),
         ])))));
     _seedStack();
     await t.pumpAndSettle();
-    toast(t.element(find.byType(ComposerRegion)), 'Copied');
+    toast(t.element(find.byKey(const ValueKey('draft'))), 'Copied');
     await t.pumpAndSettle();
     for (final h in [78.0, 190.0]) {
       height.value = h;
       await t.pumpAndSettle();
       final r = t.getRect(find.byKey(const Key('toastCard-Copied')));
-      expect(r.bottom, reader.bottom - h - 16);
+      expect(r.top, reader.top + 56 + 16);
       expect(r.right, reader.right - 16);
-      expect(t.getRect(find.byType(NotificationMessageCard)).bottom,
-          lessThan(r.top));
+      expect(t.getRect(find.byType(NotificationMessageCard)).top,
+          greaterThan(r.bottom));
       final stack = t.getRect(find.byKey(const ValueKey('desk-transients')));
       expect(stack.height, lessThanOrEqualTo(reader.height * .45));
       expect(stack.left, greaterThanOrEqualTo(reader.left + 16));

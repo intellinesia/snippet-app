@@ -47,7 +47,7 @@ class NotificationStack extends StatelessWidget {
           order: order(p),
           card: BannerArrival(key: ObjectKey(p), child: cardBuilder(p))
         ),
-    ]..sort((a, b) => a.order.compareTo(b.order));
+    ]..sort((a, b) => b.order.compareTo(a.order));
     return Material(
       type: MaterialType.transparency,
       child: Semantics(
@@ -58,6 +58,10 @@ class NotificationStack extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            for (final (i, entry) in cards.indexed) ...[
+              if (i > 0) const SizedBox(height: 6),
+              entry.card,
+            ],
             if (items.length > maxVisible && !kMobile) ...[
               const SizedBox(height: 4),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -72,10 +76,6 @@ class NotificationStack extends StatelessWidget {
                 const Spacer(),
                 _FooterAction('Dismiss all', onClearAll),
               ]),
-            ],
-            for (final (i, entry) in cards.indexed) ...[
-              if (i > 0) const SizedBox(height: 6),
-              entry.card,
             ],
           ],
         ),
