@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk_tokens.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../transcript_card.dart' show TranscriptCard;
@@ -97,7 +98,7 @@ class _WokeRowState extends State<WokeRow> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                         color: state.hover && !kMobile
-                            ? AppColors.surface2
+                            ? Desk.yourFill
                             : null,
                         borderRadius: BorderRadius.circular(8)),
                     child: DecoratedBox(

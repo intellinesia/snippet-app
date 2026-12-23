@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk_tokens.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
@@ -47,7 +48,7 @@ void main() {
     final lit = find.byWidgetPredicate((w) =>
         w is DecoratedBox &&
         w.decoration is BoxDecoration &&
-        (w.decoration as BoxDecoration).color == AppColors.surface2);
+        (w.decoration as BoxDecoration).color == Desk.yourFill);
     final fill = t.getRect(lit), time = t.getRect(find.text('Wed 09:59'));
     expect(fill.left, lessThan(time.left));
     expect(fill.right, greaterThan(time.right));
