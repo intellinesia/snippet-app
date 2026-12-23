@@ -1853,7 +1853,9 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       ),
       SettingsGroup(
         header: 'Here',
-        footer: _addMachineError,
+        footer: _addMachineError == null
+            ? null
+            : shownError(_addMachineError!),
         children: [
           SettingsRow(
             label: 'Link',

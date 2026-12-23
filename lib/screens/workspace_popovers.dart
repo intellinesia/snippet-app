@@ -683,7 +683,7 @@ class _FilesPopoverState extends State<FilesPopover> {
       ),
       const SizedBox(height: 6),
       if (_error != null && _children.isEmpty)
-        _note(_error!)
+        _note(shownError(_error!))
       else if (_q.isNotEmpty)
         ..._results()
       else ...[

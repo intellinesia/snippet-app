@@ -581,7 +581,7 @@ class VaultScreenState extends State<VaultScreen> {
               width: 260),
         ),
         SettingsRow(
-          label: _formError ?? '',
+          label: shownError(_formError ?? ''),
           labelWidget: _formError == null
               ? const SizedBox.shrink()
               : ErrorText(_formError!, style: sans(12, color: AppColors.danger)),

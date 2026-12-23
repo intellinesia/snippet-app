@@ -295,7 +295,7 @@ class _PrListPanelState extends State<PrListPanel> {
       _filterBar(),
       Expanded(
         child: _error != null
-            ? prMessage(_error!)
+            ? prMessage(shownError(_error!))
             : prs == null
                 ? Center(child: Spinner(size: 16, color: AppColors.fg3))
                 : visible.isEmpty
