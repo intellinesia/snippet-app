@@ -35,12 +35,13 @@ Map<String, dynamic> _request({
       if (rule != null) 'rule': rule,
     };
 
-/// Pumps a phone SessionScreen fed one snapshot; returns the attach socket.
+/// Pumps a SessionScreen, a phone's unless [platform] says otherwise, fed one snapshot; returns the attach socket.
 Future<_Socket> _pumpSession(WidgetTester tester,
     {required List<Map<String, dynamic>> events,
     Map<String, dynamic>? question,
+    TargetPlatform platform = TargetPlatform.android,
     String sessionId = 'sess-rules'}) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   SharedPreferences.setMockInitialValues({});
   final sockets = <_Socket>[];
@@ -256,6 +257,26 @@ void main() {
       await t.pump();
       final sent = _sentKinds(socket).singleWhere((f) => f['kind'] == 'approve');
       expect(sent['request_id'], '0:2026-12-23T16:00:00.5Z');
+      await _unmount(t);
+    });
+
+    testWidgets('on desktop it stays up until the answer lands, or says so',
+        (t) async {
+      final socket = await _pumpSession(t,
+          platform: TargetPlatform.linux,
+          events: [{..._request(), 'request_id': 'a'}]);
+      await t.tap(find.text('Approve'));
+      await t.pump();
+      expect(_sentKinds(socket).where((f) => f['kind'] == 'approve'),
+          hasLength(1));
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      await t.tap(find.text('Approve'));
+      await t.tap(find.text('Deny'));
+      expect(_sentKinds(socket).where((f) => f['request_id'] != null),
+          hasLength(1));
+      // Nothing answers for 15 s.
+      await t.pump(const Duration(seconds: 16));
+      expect(t.widget<ApprovalBar>(find.byType(ApprovalBar)).failed, 'approve');
       await _unmount(t);
     });
 

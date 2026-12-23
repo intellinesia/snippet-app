@@ -189,7 +189,7 @@ void main() {
     String reason(Map<String, dynamic>? attention) => deskSessionAsk(
         _s('s', attention: attention, status: 'waiting_for_input')).reason;
     expect(reason({'type': 'approval', 'text': 'Run: ls', 'command': 'ls'}),
-        'Wants to run a command');
+        'Needs your approval');
     expect(reason({'type': 'approval', 'text': 'Edit a.dart'}),
         'Needs your approval');
     expect(reason({'type': 'question', 'text': 'Which?'}),
@@ -197,12 +197,33 @@ void main() {
     expect(reason(null), 'Waiting for you');
   });
 
-  test('no approval is decided from the list', () {
+  test('the list decides an approval only when it can show all of it', () {
     DeskAct act(Map<String, dynamic>? attention, {String status = 'idle'}) =>
         deskSessionAsk(_s('s', attention: attention, status: status)).act;
     expect(
-        act({'type': 'approval', 'text': 'Run: ls', 'command': 'ls'}),
-        DeskAct.review);
+        act({
+          'type': 'approval',
+          'tool': 'bash',
+          'text': 'Run: ls',
+          'command': 'ls'
+        }),
+        DeskAct.decide);
+    for (final (text, command, tool) in [
+      ('git push…', 'git push…', 'bash'),
+      ('uses vault secret(s) [TOKEN] — gh pr list', 'gh pr list', 'bash'),
+      ('⚠ new custom tool `ship` — runs: ./ship', './ship', 'ship'),
+      ('example.com', '', 'web'),
+    ]) {
+      expect(
+          act({
+            'type': 'approval',
+            'tool': tool,
+            'text': text,
+            if (command.isNotEmpty) 'command': command,
+          }),
+          DeskAct.review,
+          reason: text);
+    }
     expect(act({'type': 'approval'}), DeskAct.review);
     expect(act({'type': 'question', 'text': 'Which?'}), DeskAct.answer);
     expect(act(null, status: 'in_review'), DeskAct.review);

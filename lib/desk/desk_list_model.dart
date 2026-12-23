@@ -2,7 +2,8 @@ import '../crew_status.dart';
 import '../markdown_preview.dart' show plainPreview;
 import '../models.dart';
 import '../needs_you.dart';
-import '../notification_text.dart' show approvalPreview;
+import '../notification_text.dart'
+    show ApprovalBrief, approvalBrief, approvalPreview;
 import '../screens/agent_card.dart' show lastMessagePreviewText;
 import '../screens/lead/lead_state.dart';
 import '../screens/session_list_row.dart'
@@ -17,12 +18,15 @@ enum DeskSessionsOnly { every, running, mine }
 enum DeskAct { decide, answer, review, open }
 
 class DeskAsk {
-  const DeskAsk(this.reason, this.act, {this.detail});
+  const DeskAsk(this.reason, this.act, {this.detail, this.approval});
   final String reason;
   final DeskAct act;
 
   /// What is asked, for the tooltip and the spoken label.
   final String? detail;
+
+  /// The command an approval waits on.
+  final ApprovalBrief? approval;
 }
 
 /// One entry of the desktop list: a session, an agent's chat or a group.
@@ -84,12 +88,10 @@ String _untitled(String title, String fallback) =>
 DeskAsk deskSessionAsk(SessionInfo s) {
   final type = '${s.attention?['type'] ?? ''}'.toLowerCase();
   if (type == 'approval') {
-    // The list does not show the command, so nothing is approved from it.
-    final command = '${s.attention?['command'] ?? ''}'.trim();
-    return DeskAsk(
-        command.isEmpty ? 'Needs your approval' : 'Wants to run a command',
-        DeskAct.review,
-        detail: approvalPreview(s.attention));
+    final brief = approvalBrief(s.attention);
+    return DeskAsk('Needs your approval',
+        brief?.whole ?? false ? DeskAct.decide : DeskAct.review,
+        detail: approvalPreview(s.attention), approval: brief);
   }
   final text = '${s.attention?['text'] ?? ''}'.trim();
   final detail = text.isEmpty ? null : plainPreview(text);

@@ -12,12 +12,16 @@ class DeskButton extends StatelessWidget {
       required this.onTap,
       this.primary = false,
       this.menu = false,
+      this.fill,
       this.leading});
   final String label;
   final VoidCallback? onTap;
   final bool primary;
   final bool menu;
   final Widget? leading;
+
+  /// Replaces the grey of a secondary button on a tinted card.
+  final Color? fill;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +34,7 @@ class DeskButton extends StatelessWidget {
         ? AppColors.surface3
         : primary
             ? AppColors.accent
-            : Desk.secondaryFill;
+            : this.fill ?? Desk.secondaryFill;
     return ReaderPressable(
       label: label,
       onTap: onTap,

@@ -11,10 +11,13 @@ import '../settled_sessions.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'approval_card.dart';
+import 'desk_button.dart';
 import 'desk_faces.dart';
 import 'desk_list_model.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
+import 'desk_seam.dart';
 import 'desk_tip.dart';
 
 const double _radius = 11;
@@ -536,48 +539,63 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     });
   }
 
+  /// Lands the keyboard on the card in the chat, which says all of it.
+  void _review() {
+    if (widget.item.ask?.approval != null) {
+      DeskSeam.instance.requestApprovalFocus(widget.item.key);
+    }
+    widget.onOpen();
+  }
+
+  Widget _buttons(DeskAsk ask, {bool canApprove = true}) => switch (ask.act) {
+        DeskAct.decide => ApprovalFooter(
+            state: _sending
+                ? ApprovalSend.sending
+                : switch (_failed) {
+                    null => ApprovalSend.ready,
+                    true => ApprovalSend.failedApprove,
+                    false => ApprovalSend.failedDeny,
+                  },
+            denyFill: Desk.denyFill,
+            ink: Desk.onSelected,
+            onReview: canApprove ? null : _review,
+            onDecide: _decide,
+          ),
+        _ => Row(children: [
+            Expanded(
+              child: ask.approval?.secret ?? false
+                  ? Text('Uses a secret',
+                      style: sans(13, height: 18 / 13, color: Desk.onSelected))
+                  : const SizedBox.shrink(),
+            ),
+            DeskButton(
+                switch (ask.act) {
+                  DeskAct.answer => 'Answer',
+                  DeskAct.open => 'Open',
+                  _ => 'Review',
+                },
+                primary: true,
+                onTap: _review),
+          ]),
+      };
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final ask = item.ask!;
     final renaming = widget.renameField != null;
     final label = deskRowSecond(Desk.needsLabel);
-    final buttons = switch (ask.act) {
-      DeskAct.decide => [
-          DeskCardButton('Approve',
-              primary: true, onTap: _sending ? null : () => _decide(true)),
-          DeskCardButton('Deny', onTap: _sending ? null : () => _decide(false)),
-        ],
-      DeskAct.answer => [
-          DeskCardButton('Answer', primary: true, onTap: widget.onOpen)
-        ],
-      DeskAct.review => [
-          DeskCardButton('Review', primary: true, onTap: widget.onOpen)
-        ],
-      DeskAct.open => [
-          DeskCardButton('Open', primary: true, onTap: widget.onOpen)
-        ],
-    };
+    final approval = ask.approval;
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Text(item.title,
-                style: deskRowTitle(Desk.listTitleStrong, strong: true)),
-        const SizedBox(height: 1),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: AppIcon('hand', size: 14, color: Desk.needsLabel),
-          ),
-          const SizedBox(width: 6),
-          Expanded(child: Text(ask.reason, style: label)),
+            Text(item.title, style: deskRowTitle(Desk.onSelected)),
+        Row(children: [
+          Expanded(child: NeedsMark(ask.reason, style: label)),
           const SizedBox(width: 8),
           if (item.pinnedAt != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: AppIcon('pin', size: 12, color: Desk.needsLabel),
-            ),
+            AppIcon('pin', size: 12, color: Desk.needsLabel),
             const SizedBox(width: 7),
           ],
           Text(deskItemAge(item), style: label),
@@ -593,12 +611,23 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
           onTap: widget.onOpen,
           onMiddle: widget.onOpenNew,
           onMenu: widget.onMenu,
-          builder: (context, state) => DeskRaised(
-              fill: Desk.needsCard, edge: Desk.needsEdge, focus: state.focus),
+          builder: (context, state) => DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: deskFocusRing(state.focus, 12) ??
+                BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Desk.needsRing)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  color: Desk.needsCard,
+                  borderRadius: BorderRadius.circular(12)),
+              child: const SizedBox.expand(),
+            ),
+          ),
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(10, 9, 10, 12),
+        padding: EdgeInsets.fromLTRB(10, 9, 10, widget.selected ? 9 : 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IgnorePointer(
             child: Padding(
@@ -616,28 +645,22 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                   child: ExcludeSemantics(excluding: !renaming, child: head),
                 ),
                 // The open chat has the real buttons on its page.
-                if (!widget.selected) ...[
-                  const SizedBox(height: 10),
-                  Wrap(spacing: 8, runSpacing: 8, children: buttons),
-                ],
-                if (_failed != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Padding(
+                if (!widget.selected)
+                  if (approval != null)
+                    Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Row(children: [
-                        Expanded(
-                          child: Text(
-                              _failed!
-                                  ? "Couldn't send your approval"
-                                  : "Couldn't send your denial",
-                              style: label),
-                        ),
-                        const SizedBox(width: 8),
-                        DeskCardButton('Retry', onTap: () => _decide(_failed!)),
-                      ]),
-                    ),
-                  ),
+                      child: ApprovalShort(
+                        command: approval.command,
+                        whole: approval.whole,
+                        color: Desk.onSelected,
+                        gap: 10,
+                        footer: (ok) => _buttons(ask, canApprove: ok),
+                      ),
+                    )
+                  else ...[
+                    const SizedBox(height: 10),
+                    _buttons(ask),
+                  ],
               ],
             ),
           ),

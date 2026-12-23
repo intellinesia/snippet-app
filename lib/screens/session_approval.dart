@@ -177,6 +177,10 @@ Map<String, dynamic>? pendingApprovalRequest(
   return null;
 }
 
+/// Tells one approval from the next. An older service sends no id.
+String approvalKey(Map<String, dynamic> request) =>
+    '${request['request_id'] ?? '${request['at']}|${request['index']}|${request['summary']}'}';
+
 class ApprovalBar extends StatefulWidget {
   final List<Map<String, dynamic>> events;
   final void Function(Map<String, dynamic>) onSend;
@@ -187,6 +191,14 @@ class ApprovalBar extends StatefulWidget {
   final String? agentId;
   final String? agentName;
   final String? stepLabel;
+
+  /// Desktop only. The kind of an answer to this request that never arrived,
+  /// and whether the connection is down.
+  final String? failed;
+  final bool offline;
+
+  /// This chat's key in [DeskSeam].
+  final String? deskKey;
   const ApprovalBar(
       {super.key,
       required this.events,
@@ -194,7 +206,10 @@ class ApprovalBar extends StatefulWidget {
       this.showApproveAll = false,
       this.agentId,
       this.agentName,
-      this.stepLabel});
+      this.stepLabel,
+      this.failed,
+      this.offline = false,
+      this.deskKey});
   @override
   State<ApprovalBar> createState() => ApprovalBarState();
 }
@@ -202,8 +217,81 @@ class ApprovalBar extends StatefulWidget {
 class ApprovalBarState extends State<ApprovalBar> {
   bool _sent = false;
 
+  final _card = FocusNode(debugLabel: 'approval', skipTraversal: true);
+  Map<String, dynamic>? _asked;
+  ApprovalWords? _words;
+
+  /// The request on show when a newer one took its place. It stays for a
+  /// moment, so a press meant for it cannot answer the new one.
+  ApprovalWords? _replaced;
+  Timer? _replacedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    _asked = _request;
+    if (kMobile) return;
+    DeskSeam.instance.approvalFocus.addListener(_takeFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
+  }
+
+  @override
+  void didUpdateWidget(ApprovalBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (kMobile) return;
+    if (widget.failed != null && oldWidget.failed == null) _sent = false;
+    final was = _asked, now = _request;
+    _asked = now;
+    if (was == null || now == null || approvalKey(was) == approvalKey(now)) {
+      return;
+    }
+    _sent = false;
+    // The next request never opens with one of its buttons ready to press.
+    if (_card.hasFocus) _card.requestFocus();
+    if (_answered(was)) return;
+    _replaced = _words;
+    _replacedFor?.cancel();
+    _replacedFor = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _replaced = null);
+    });
+  }
+
+  /// True as well when [request] is no longer in the log to check.
+  bool _answered(Map<String, dynamic> request) {
+    final events = widget.events;
+    final i = events.lastIndexWhere((e) =>
+        e['kind'] == 'approval_request' &&
+        approvalKey(e) == approvalKey(request));
+    return i < 0 ||
+        events.skip(i + 1).any((e) =>
+            e['kind'] == 'decision' &&
+            e['request'] == 'approval' &&
+            e['via'] != 'rule');
+  }
+
+  void _takeFocus() {
+    final key = widget.deskKey;
+    if (!mounted || key == null) return;
+    if (!DeskSeam.instance.takeApprovalFocus(key)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _card.requestFocus();
+      movingByKeyboard.value = true;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    DeskSeam.instance.approvalFocus.removeListener(_takeFocus);
+    _replacedFor?.cancel();
+    _card.dispose();
+    super.dispose();
+  }
+
   void _decide(Map<String, dynamic> m) {
     if (_sent) return;
+    if (!kMobile && _card.hasFocus) _card.requestFocus();
     setState(() => _sent = true);
     final id = _request?['request_id'];
     widget.onSend({...m, if (id is String) 'request_id': id});
@@ -301,54 +389,53 @@ class ApprovalBarState extends State<ApprovalBar> {
       final alwaysLabel = ruleLabel != null
           ? 'Always allow $ruleLabel'
           : (canAlways ? 'Always allow' : null);
-      final agent = (widget.agentName ?? widget.agentId ?? '').trim();
-      final meta = [
-        if (agent.isNotEmpty) agent,
-        if (subtitle != null) subtitle,
-        // No pager on desktop, so a position reads as noise; say how many wait.
-        if (total > 1) '$total waiting',
-      ].join(' · ');
-      return DesktopAskCard(
-        kindLabel: isVault ? 'Vault approval' : 'Approval',
-        title: headline,
-        meta: meta,
-        payload: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (reason.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(reason,
-                    style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
-              ),
-            if (detail.isNotEmpty) AskCommandPlate(detail, shell: isShell),
-            if (isVault)
-              Padding(
-                padding: EdgeInsets.only(top: detail.isEmpty ? 0 : 8),
-                child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final name in secrets) AskVaultChip(name),
-                ]),
-              ),
-          ],
+      final at = (req?['at'] ?? req?['created_at']);
+      final seconds = at is num ? at.toInt() : 0;
+      final words = (
+        title: title == null ? headline : '${req!['title']}'.trim(),
+        reason: [
+          if (reason.isNotEmpty) reason,
+          if (subtitle != null) subtitle,
+        ].join('\n'),
+        command: detail,
+        secrets: secrets,
+        count: total > 1 ? '$index of $total' : null,
+        at: seconds > 100000000000 ? seconds ~/ 1000 : seconds,
+      );
+      final replaced = _replaced;
+      if (replaced != null) return ApprovalCard(words: replaced);
+      _words = words;
+      return ApprovalCard(
+        words: words,
+        focusNode: _card,
+        footer: ApprovalFooter(
+          icons: true,
+          state: _sent
+              ? ApprovalSend.sending
+              : widget.offline
+                  ? ApprovalSend.offline
+                  : switch (widget.failed) {
+                      null => ApprovalSend.ready,
+                      'deny' => ApprovalSend.failedDeny,
+                      _ => ApprovalSend.failedApprove,
+                    },
+          left: alwaysLabel == null
+              ? null
+              : ApprovalAlways(alwaysLabel,
+                  onTap: () => _decide({
+                        'kind':
+                            ruleLabel != null ? 'approve_rule' : 'approve_all'
+                      })),
+          onDecide: (ok) => _decide(ok
+              ? {
+                  // Retry sends what was first pressed.
+                  'kind': switch (widget.failed) {
+                    null || 'deny' => 'approve',
+                    final kind => kind,
+                  }
+                }
+              : {'kind': 'deny'}),
         ),
-        actions: [
-          if (alwaysLabel != null)
-            AskButton(alwaysLabel,
-                variant: AskButtonVariant.ghost,
-                onTap: _sent
-                    ? null
-                    : () => _decide({
-                          'kind':
-                              ruleLabel != null ? 'approve_rule' : 'approve_all'
-                        })),
-          AskButton('Deny',
-              variant: AskButtonVariant.secondary,
-              onTap: _sent ? null : () => _decide({'kind': 'deny'})),
-          AskButton('Approve', busy: _sent,
-              variant: AskButtonVariant.primary,
-              onTap: () => _decide({'kind': 'approve'})),
-        ],
       );
     }
 

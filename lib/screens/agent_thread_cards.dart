@@ -9,6 +9,8 @@ import '../api.dart';
 import '../open_threads/chase_card.dart';
 import '../open_threads/open_thread.dart' show chaseItems;
 import '../approval_code.dart';
+import '../desk/approval_card.dart';
+import '../desk/desk_seam.dart';
 import '../chat/canvas_ask_card.dart';
 import '../chat/chat_card.dart';
 import '../mochi.dart';
@@ -33,7 +35,6 @@ import 'presented_file_card.dart';
 import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
-import '../clock.dart';
 import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
 import '../error_text.dart';
 
@@ -1324,6 +1325,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   bool _busy = false;
   String? _localOutcome;
 
+  /// The answer that did not arrive: 'approve', 'rule' or 'deny'.
+  String? _failed;
+
   Map<String, dynamic>? get _daemonDecision {
     final raw = widget.event.payload['decision'] ?? widget.approval['decision'];
     return raw is Map ? Map<String, dynamic>.from(raw) : null;
@@ -1335,7 +1339,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     if (oldWidget.event.eventId != widget.event.eventId ||
         '${oldWidget.approval['approval_id'] ?? ''}'.trim() !=
             _s('approval_id')) {
-      _localOutcome = null;
+      _localOutcome = _failed = null;
       _busy = false;
     }
   }
@@ -1343,7 +1347,10 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   String _s(String k) => '${widget.approval[k] ?? ''}'.trim();
 
   Future<void> _decide(bool approve, {bool rule = false}) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failed = null;
+    });
     final ok = await quickSend(
       client: widget.client,
       session: _s('session'),
@@ -1359,9 +1366,13 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (ok) _localOutcome = approve ? 'approved' : 'denied';
+      if (ok) {
+        _localOutcome = approve ? 'approved' : 'denied';
+      } else if (!kMobile) {
+        _failed = !approve ? 'deny' : (rule ? 'rule' : 'approve');
+      }
     });
-    if (!ok) toast(context, 'Could not send. Open the session to answer.', danger: true);
+    if (!ok && kMobile) toast(context, 'Could not send. Open the session to answer.', danger: true);
   }
 
   @override
@@ -1428,68 +1439,48 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     final multiline = parsed.shownCommand.contains('\n');
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
-      final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
-      final time = at == null ? '' : wallClock(at);
-      final actor = widget.agentId.isNotEmpty
-          ? widget.agentId
-          : widget.event.actorId.trim();
-      final metaParts = [
-        if (actor.isNotEmpty) actor,
-        if (time.isNotEmpty) time,
-        if (counter != null) counter,
-      ];
+      final at = DateTime.tryParse(widget.event.createdAt);
       // The session has the whole request when this card was sent part of it.
       final tab = openSessionInTab;
       final session = _s('session');
-      final review = tab == null || session.isEmpty
-          ? null
-          : () => tab(widget.client, session, _s('session_title'));
+      void review() {
+        if (tab == null || session.isEmpty) return;
+        DeskSeam.instance.requestApprovalFocus('session:$session');
+        tab(widget.client, session, _s('session_title'));
+      }
+
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s2),
-        child: DesktopAskCard(
-          kindLabel: parsed.secrets.isNotEmpty ? 'Vault approval' : 'Approval',
-          title: asked ?? (isCommand ? 'Run a command?' : title),
-          meta: metaParts.join(' · '),
-          payload: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (parsed.shownCommand.isNotEmpty)
-                AskCommandPlate(parsed.shownCommand, shell: isCommand),
-              if (reason.isNotEmpty || context_.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(
-                      top: parsed.shownCommand.isNotEmpty ? 8 : 0),
-                  child: Text(
-                      [reason, context_].where((x) => x.isNotEmpty).join('\n'),
-                      style:
-                          sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
-                ),
-              if (parsed.secrets.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final name in parsed.secrets) AskVaultChip(name),
-                  ]),
-                ),
-            ],
+        child: ApprovalCard(
+          words: (
+            title: asked == null
+                ? (isCommand ? 'Run a command?' : title)
+                : _s('title'),
+            reason: [reason, context_].where((x) => x.isNotEmpty).join('\n'),
+            command: parsed.shownCommand,
+            secrets: parsed.secrets,
+            count: total != null && total > 1 && index != null
+                ? '$index of $total'
+                : null,
+            at: at == null ? 0 : at.millisecondsSinceEpoch ~/ 1000,
           ),
-          actions: [
-            if (ruleLabel != null)
-              AskButton('Always allow $ruleLabel',
-                  variant: AskButtonVariant.ghost,
-                  onTap: _busy ? null : () => _decide(true, rule: true)),
-            AskButton('Deny',
-                variant: AskButtonVariant.secondary,
-                onTap: _busy ? null : () => _decide(false)),
-            if (parsed.whole)
-              AskButton('Approve', busy: _busy,
-                  variant: AskButtonVariant.primary,
-                  onTap: () => _decide(true))
-            else
-              AskButton('Review',
-                  variant: AskButtonVariant.primary, onTap: review),
-          ],
+          footer: ApprovalFooter(
+            icons: true,
+            denyToo: true,
+            onReview: parsed.whole ? null : review,
+            state: _busy
+                ? ApprovalSend.sending
+                : switch (_failed) {
+                    null => ApprovalSend.ready,
+                    'deny' => ApprovalSend.failedDeny,
+                    _ => ApprovalSend.failedApprove,
+                  },
+            left: ruleLabel == null
+                ? null
+                : ApprovalAlways('Always allow $ruleLabel',
+                    onTap: () => _decide(true, rule: true)),
+            onDecide: (ok) => _decide(ok, rule: ok && _failed == 'rule'),
+          ),
         ),
       );
     }

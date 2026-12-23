@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/desk/desk_seam.dart';
+import 'package:snippet/notification_text.dart' show ApprovalBrief;
 import 'package:snippet/screens/agent_view_mode.dart' as shell;
 import 'package:snippet/screens/session.dart' show SessionScreen;
 import 'package:snippet/theme.dart';
@@ -79,9 +80,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
     await settle(tester);
-    // The card does not show the command, so it cannot approve it.
-    expect(_in('session:s1', 'Review'), findsOneWidget);
-    expect(find.text('Approve'), findsNothing);
+    expect(_in('session:s1', 'flutter build linux'), findsOneWidget);
+    expect(_in('session:s1', 'Approve'), findsOneWidget);
+    expect(_in('session:s1', 'Review'), findsNothing);
     expect(_card('session:s3'), findsNothing);
     expect(DeskSeam.instance.order.value, hasLength(2));
 
@@ -89,7 +90,7 @@ void main() {
     await settle(tester);
     // Its page is open, so the card has no button of its own.
     expect(_in('session:s2', 'Open'), findsNothing);
-    expect(_in('session:s1', 'Review'), findsOneWidget);
+    expect(_in('session:s1', 'Approve'), findsOneWidget);
     expect(
         find.byWidgetPredicate((w) => w is SessionScreen && w.sessionId == 's2'),
         findsOneWidget);
@@ -105,7 +106,8 @@ void main() {
     const item = DeskItem(
         key: 'session:s1',
         title: 'Approve the migration',
-        ask: DeskAsk('Wants to run a command', DeskAct.decide));
+        ask: DeskAsk('Needs your approval', DeskAct.decide,
+            approval: ApprovalBrief('make migrate', whole: true)));
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(

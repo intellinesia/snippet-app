@@ -12,11 +12,19 @@ import 'call_prompt_card.dart';
 import 'call_tracking.dart';
 import 'desk/desk_seam.dart';
 import 'desk/reader/reader_header.dart' show ReaderHeader;
+import 'keyboard_moves.dart' show movingByKeyboard;
 import 'macos_notch.dart';
 import 'notification_sync.dart';
 import 'notifications.dart';
 import 'theme.dart';
-import 'toast.dart' show DesktopToasts, desktopToastChanges, desktopToasts, nextTransientId;
+import 'toast.dart'
+    show
+        DesktopToasts,
+        desktopToastChanges,
+        desktopToastFocus,
+        desktopToasts,
+        desktopToastsHeld,
+        nextTransientId;
 
 import 'platform.dart';
 import 'notification_text.dart';
@@ -49,11 +57,24 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   bool _pointer = false;
   bool _cardHold = false;
   bool _background = false;
-  Map<String, dynamic>? _expandedPayload;
-  Map<String, dynamic>? _autoOpen;
+
+  /// The keyboard is in the desktop stack, and what had it before.
+  bool _keys = false;
+  FocusNode? _before;
+
+  /// The desktop card that is sending or has a field in use.
+  Map<String, dynamic>? _holder;
+
+  /// Desktop arrivals held back while the user is among the toasts.
+  final _later = <Map<String, dynamic>>[];
+  final _nodes = Map<Map<String, dynamic>, FocusNode>.identity();
+  final _updates = Expando<int>();
+  final _answered = Expando<bool>();
+  final _undelivered = Expando<bool>();
   late final OverlayEntry _contentEntry;
 
-  bool get _held => _pointer || _cardHold || _background;
+  bool get _held => _pointer || _keys || _cardHold || _background;
+  bool get _inside => !kMobile && (_pointer || _keys);
 
   final _arrival = Expando<int>();
   static const _deskEdge = 16.0;
@@ -61,6 +82,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   /// Folded to one pill because the open stack would cover a page's button.
   bool _folded = false;
   bool _openedByHand = false;
+  bool _overflows = false;
   Rect Function(Size stack, Size call)? _deskArea;
   final _stackKey = GlobalKey();
   final _callKey = GlobalKey();
@@ -77,7 +99,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     if (stack != null && area != null && !stack.isEmpty) {
       final call = _callKey.currentContext?.size ?? Size.zero;
       fold = !_openedByHand &&
-          (_folded || !(_pointer || _cardHold)) &&
+          (_folded || !(_pointer || _keys || _cardHold)) &&
           PageAction.under(area(stack, call));
     } else {
       _openedByHand = false;
@@ -93,13 +115,46 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     });
   }
 
-  /// Information banners leave after 6 s; a needs-you banner stays 30 s, then
-  /// folds into the attention bar and does not return as a banner.
+  /// Desktop: an update leaves after 6 s and an ask after 30 s, when it waits
+  /// in the list. A failure, or an answer that did not arrive, stays: null.
   /// Phone heads-up: 5 s for updates, 8 s for asks; the Needs you section on
   /// home keeps asks after that.
-  Duration _life(Map<String, dynamic> p) => kMobile
-      ? Duration(seconds: needsYou(p) ? 8 : 5)
-      : Duration(seconds: needsYou(p) ? 30 : 6);
+  Duration? _life(Map<String, dynamic> p) {
+    if (kMobile) return Duration(seconds: needsYou(p) ? 8 : 5);
+    if (_answered[p] ?? false) return const Duration(seconds: 4);
+    if (_failure(p) || (_undelivered[p] ?? false)) return null;
+    return Duration(seconds: needsYou(p) ? 30 : 6);
+  }
+
+  static bool _failure(Map<String, dynamic> p) =>
+      const {'error', 'failed'}.contains(notificationKind(p));
+
+  /// Finished work only marks the desktop list.
+  static bool _finished(Map<String, dynamic> p) {
+    final kind = notificationKind(p);
+    return const {'done', 'completed', 'idle'}.contains(kind) ||
+        kind.contains('merge');
+  }
+
+  /// Messages of one chat share a toast.
+  static String? _updatesOf(Map<String, dynamic> p) {
+    if (needsYou(p) || _failure(p)) return null;
+    final dest = p['destination'];
+    final chat = [
+      p['thread_id'],
+      p['session'],
+      if (dest is Map) dest['id'],
+    ].map((id) => '${id ?? ''}').where((id) => id.isNotEmpty).firstOrNull;
+    return chat == null ? null : '${p['url']}|$chat';
+  }
+
+  static Key _keyOf(Map<String, dynamic> p) => switch (_updatesOf(p)) {
+        null => ObjectKey(p),
+        final chat => ValueKey('updates|$chat'),
+      };
+
+  FocusNode _nodeOf(Map<String, dynamic> p) =>
+      _nodes[p] ??= FocusNode(debugLabel: 'toast');
 
   /// Newest first. Information kinds with an empty title show nothing.
   List<Map<String, dynamic>> get _ordered => [
@@ -129,32 +184,84 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     });
     if (_held) return;
     for (final p in _pending) {
+      final life = _life(p);
+      if (life == null) {
+        _timers.remove(p)?.cancel();
+        continue;
+      }
       _timers.putIfAbsent(
           p,
-          () => Timer(_life(p), () {
+          () => Timer(life, () {
                 _timers.remove(p);
                 if (mounted) _remove(p);
               }));
     }
   }
 
-  void _afterChange() => _arm();
+  void _afterChange() {
+    _arm();
+    final gone = _nodes.keys
+        .where((p) => !_pending.any((q) => identical(q, p)))
+        .toList();
+    if (gone.isEmpty) return;
+    final nodes = [for (final p in gone) _nodes.remove(p)!];
+    // Their cards leave with the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+  }
 
-  void _setHold({bool? pointer, bool? card}) {
+  void _setHold({bool? pointer, bool? card, bool? keys}) {
     _pointer = pointer ?? _pointer;
     _cardHold = card ?? _cardHold;
+    _keys = keys ?? _keys;
+    if (!kMobile) desktopToastsHeld.value = _inside;
+    if (!_inside && _later.isNotEmpty) {
+      final arrived = [..._later];
+      _later.clear();
+      setState(() => arrived.forEach(_addPending));
+    }
     _arm();
+  }
+
+  /// F6 goes to the toasts and back.
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.f6) {
+      return false;
+    }
+    if (_stackFocus.hasFocus) {
+      _leaveStack();
+      return true;
+    }
+    final first = _ordered.where(needsYou).firstOrNull ?? _ordered.firstOrNull;
+    final node = first == null ? desktopToastFocus : _nodeOf(first);
+    if (node == null) return false;
+    _before = FocusManager.instance.primaryFocus;
+    if (_folded) _unfold();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      node.requestFocus();
+      movingByKeyboard.value = true;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return true;
+  }
+
+  void _leaveStack() {
+    final before = _before;
+    _before = null;
+    before?.context != null ? before!.requestFocus() : _stackFocus.unfocus();
   }
 
   void _remove(Map<String, dynamic> payload,
       {bool open = false, bool feedback = false}) {
     if (!_pending.any((p) => identical(p, payload))) return;
     if (feedback) HapticFeedback.lightImpact();
+    if (!open && (_nodes[payload]?.hasFocus ?? false)) _leaveStack();
     setState(() {
-      if (identical(_expandedPayload, payload)) {
-        _expandedPayload = null;
-        _cardHold = false;
-      }
+      _forgetHolder(payload);
       _pending.removeWhere((p) => identical(p, payload));
       _afterChange();
     });
@@ -165,7 +272,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     HapticFeedback.mediumImpact();
     setState(() {
       _pending.clear();
-      _expandedPayload = null;
+      _holder = null;
       _cardHold = false;
       _afterChange();
     });
@@ -174,29 +281,28 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   void _dropRevoked(bool Function(Map<String, dynamic>) match) {
     if (!mounted) return;
     setState(() {
-      _pending.removeWhere((p) {
-        final drop = match(p);
-        if (drop) _forgetIfExpanded(p);
-        return drop;
-      });
+      _later.removeWhere(match);
+      _pending.removeWhere((p) => match(p) && !_leaveAnswered(p));
       _afterChange();
     });
   }
 
-  void _forgetIfExpanded(Map<String, dynamic> payload) {
-    if (!identical(_expandedPayload, payload)) return;
-    _expandedPayload = null;
-    _cardHold = false;
+  /// Nothing moves under the pointer: a request answered in another place says
+  /// so there, without its buttons. True when it stays for that.
+  bool _leaveAnswered(Map<String, dynamic> p) {
+    // One the user is answering here is not answered somewhere else.
+    if (!_inside || !needsYou(p) || identical(_holder, p)) {
+      _forgetHolder(p);
+      return false;
+    }
+    _answered[p] = true;
+    return true;
   }
 
-  void _forgetHiddenExpanded() {
-    final expanded = _expandedPayload;
-    if (expanded == null) return;
-    final visible = _ordered.take(NotificationStack.maxVisible);
-    if (!visible.any((p) => identical(p, expanded))) {
-      _expandedPayload = null;
-      _cardHold = false;
-    }
+  void _forgetHolder(Map<String, dynamic> payload) {
+    if (!identical(_holder, payload)) return;
+    _holder = null;
+    _cardHold = false;
   }
 
   String _contextLabel(Map<String, dynamic> payload) {
@@ -229,14 +335,30 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   }
 
   void _addPending(Map<String, dynamic> payload) {
+    final chat = kMobile ? null : _updatesOf(payload);
+    var updates = 1;
     _pending.removeWhere((old) {
-      final drop = toastSuperseded(old, payload);
-      if (drop) _forgetIfExpanded(old);
-      return drop;
+      if (chat != null && !_finished(payload) && _updatesOf(old) == chat) {
+        updates = (_updates[old] ?? 1) + 1;
+        final node = _nodes.remove(old);
+        if (node != null) _nodes[payload] = node;
+        return true;
+      }
+      return toastSuperseded(old, payload) && !_leaveAnswered(old);
     });
+    if (!kMobile && _finished(payload)) return;
+    _updates[payload] = updates;
     _arrival[payload] = nextTransientId();
     _pending.add(payload);
-    _forgetHiddenExpanded();
+  }
+
+  void _arrive(Map<String, dynamic> payload) {
+    if (!_inside) return _addPending(payload);
+    _later.add(payload);
+    // Its session has moved on, so an older request must not be answered now.
+    for (final old in _pending) {
+      if (toastSuperseded(old, payload)) _leaveAnswered(old);
+    }
   }
 
   @override
@@ -255,13 +377,14 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     visibleNotificationSession.addListener(_visibilityChanged);
     if (!kMobile) {
       DeskSeam.instance.stage.addListener(_visibilityChanged);
+      HardwareKeyboard.instance.addHandler(_onKey);
       WidgetsBinding.instance.addPostFrameCallback(_watchPage);
     }
     _revokedSubscription = foregroundNotifications.revoked.listen(_dropRevoked);
     _subscription = foregroundNotifications.stream.listen((payload) {
       _forwardToMacNotch(payload);
       if (!mounted) return;
-      setState(() => _addPending(payload));
+      setState(() => _arrive(payload));
       _arm();
     });
   }
@@ -283,7 +406,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
         setState(() {
           _pending.removeWhere((p) {
             final drop = suppressVisibleNotification(p);
-            if (drop) _forgetIfExpanded(p);
+            if (drop) _forgetHolder(p);
             return drop;
           });
           _afterChange();
@@ -299,10 +422,15 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     callTracker.state.removeListener(_callChanged);
     visibleNotificationSession.removeListener(_visibilityChanged);
     DeskSeam.instance.stage.removeListener(_visibilityChanged);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    if (!kMobile) desktopToastsHeld.value = false;
     _subscription?.cancel();
     _revokedSubscription?.cancel();
     for (final t in _timers.values) {
       t.cancel();
+    }
+    for (final node in _nodes.values) {
+      node.dispose();
     }
     _stackFocus.dispose();
     _contentEntry.remove();
@@ -317,41 +445,42 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   }
 
   Widget _card(Map<String, dynamic> payload, bool reducedMotion) {
-    final auto = identical(payload, _autoOpen);
-    if (identical(payload, _expandedPayload) || auto) {
-      return NotificationMessageCard(
-        key: ObjectKey(payload),
-        payload: payload,
-        autoOpened: auto,
-        onOpen: () => _remove(payload, open: true, feedback: true),
-        onDismiss: () => _remove(payload, feedback: true),
-        onHold: (hold) => _setHold(card: hold),
-        onSent: () => _remove(payload),
-      );
-    }
+    void open() => _remove(payload, open: true, feedback: true);
     return Dismissible(
-      key: ObjectKey(payload),
+      key: _keyOf(payload),
       direction: DismissDirection.horizontal,
       movementDuration: reducedMotion ? Duration.zero : Motion.fast,
       resizeDuration: null,
       onDismissed: (_) => _remove(payload, feedback: true),
-      child: NotificationBanner(
+      child: NotificationMessageCard(
         payload: payload,
-        onTap: () {
-          // Needs-you and message banners expand in place; others open.
-          if (cardActionFor(payload)
-              case CardAction.approval ||
-                  CardAction.answer ||
-                  CardAction.reply) {
-            HapticFeedback.selectionClick();
-            setState(() => _expandedPayload = payload);
-          } else {
-            _remove(payload, open: true, feedback: true);
-          }
+        focusNode: _nodeOf(payload),
+        updates: _updates[payload] ?? 1,
+        answered: _answered[payload] ?? false,
+        onOpen: open,
+        onReview: () {
+          DeskSeam.instance.requestApprovalFocus(_deskKeyOf(payload));
+          open();
         },
         onDismiss: () => _remove(payload, feedback: true),
+        onHold: (hold) {
+          _holder = hold ? payload : null;
+          _setHold(card: hold);
+        },
+        onSent: () => _remove(payload),
+        onFailed: () {
+          _undelivered[payload] = true;
+          _arm();
+        },
       ),
     );
+  }
+
+  static String _deskKeyOf(Map<String, dynamic> p) {
+    final dest = p['destination'];
+    final session = p['session'] ??
+        (dest is Map ? dest['session'] ?? dest['id'] : null);
+    return 'session:${session ?? ''}';
   }
 
   /// The vault banner hands off to the focused sheet: the banner leaves and
@@ -398,18 +527,10 @@ class _NotificationPopoversState extends State<NotificationPopovers>
   Widget _buildContent(BuildContext context) {
     _pending.removeWhere((p) {
       final drop = suppressVisibleNotification(p);
-      if (drop) _forgetIfExpanded(p);
+      if (drop) _forgetHolder(p);
       return drop;
     });
     final items = _ordered;
-    // Desktop opens the newest actionable needs-you toast so its buttons show.
-    _autoOpen = kMobile || _expandedPayload != null
-        ? null
-        : items.take(NotificationStack.maxVisible).where((p) {
-            if (!needsYou(p)) return false;
-            final a = cardActionFor(p);
-            return a == CardAction.approval || a == CardAction.answer;
-          }).firstOrNull;
     final call = callTracker.state.value;
     final reducedMotion = reduceMotion(context);
     final banner = call != null
@@ -496,6 +617,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
         },
         child: Focus(
           focusNode: _stackFocus,
+          onFocusChange: (v) => _setHold(keys: v),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -510,6 +632,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
                       items: items,
                       order: (p) => _arrival[p]!,
                       toasts: desktopToasts,
+                      keyOf: _keyOf,
                       onClearAll: _clearAll,
                       onShowAll: _showAll,
                       cardBuilder: (payload) => _card(payload, reducedMotion),
@@ -560,8 +683,16 @@ class _NotificationPopoversState extends State<NotificationPopovers>
             width: _folded && call == null ? null : width,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: width, maxHeight: tallest),
-              child: SingleChildScrollView(
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (n) {
+                  final over = n.metrics.maxScrollExtent > 0;
+                  if (over != _overflows) setState(() => _overflows = over);
+                  return false;
+                },
+                child: SingleChildScrollView(
                 key: const ValueKey('desk-transients'),
+                // Clipped only when it scrolls, so the shadows show whole.
+                clipBehavior: _overflows ? Clip.hardEdge : Clip.none,
                 child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -570,6 +701,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
                         SizedBox(key: _callKey, width: width, child: banner),
                       desktopStack,
                     ]),
+              ),
               ),
             ),
           );
