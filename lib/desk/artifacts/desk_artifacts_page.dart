@@ -221,8 +221,8 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     }
   }
 
-  Future<void> _newCanvas() async {
-    final title = await _askTitle();
+  Future<void> _newCanvas(BuildContext button) async {
+    final title = await _askTitle(button);
     if (title == null || !mounted) return;
     try {
       await _createCanvas(title);
@@ -248,13 +248,18 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     }
   }
 
-  Future<String?> _askTitle() async {
-    final name = await promptText(
-      context,
-      title: 'New canvas',
-      initial: 'Untitled canvas',
-      hint: 'Name',
-      saveLabel: 'Create',
+  Future<String?> _askTitle(BuildContext button) async {
+    final box = button.findRenderObject() as RenderBox;
+    // Hangs from the button, which may have been pressed from the keyboard.
+    final name = await trackMenuTrigger(
+      box.localToGlobal(Offset.zero) & box.size,
+      () => promptText(
+        context,
+        title: 'New canvas',
+        initial: 'Untitled canvas',
+        hint: 'Name',
+        saveLabel: 'Create',
+      ),
     );
     return name == null || name.isEmpty ? null : name;
   }
@@ -324,7 +329,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
                         const SizedBox(width: 4),
                         DeskNew(
                             label: 'New canvas',
-                            onTap: (_) => unawaited(_newCanvas())),
+                            onTap: (button) => unawaited(_newCanvas(button))),
                       ]),
                     ),
                     Padding(
@@ -517,7 +522,9 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
             onTap: () => _set(() => _grid = !_grid)),
         const SizedBox(width: 10),
         _NewCanvasButton(
-            onTap: _creating ? null : () => unawaited(_newCanvas())),
+            onTap: _creating
+                ? null
+                : (button) => unawaited(_newCanvas(button))),
       ]),
     );
   }
@@ -627,12 +634,12 @@ class _KindTab extends StatelessWidget {
 
 class _NewCanvasButton extends StatelessWidget {
   const _NewCanvasButton({required this.onTap});
-  final VoidCallback? onTap;
+  final void Function(BuildContext button)? onTap;
 
   @override
   Widget build(BuildContext context) => ReaderPressable(
         label: 'New canvas',
-        onTap: onTap,
+        onTap: onTap == null ? null : () => onTap!(context),
         radius: 9,
         fill: AppColors.accent,
         hoverFill: AppColors.accent.withValues(alpha: 0.88),
