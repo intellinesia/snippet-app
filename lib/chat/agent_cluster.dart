@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../mochi.dart';
+import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_style.dart';
@@ -8,7 +9,7 @@ import 'chat_style.dart';
 /// The group mark (G1): the lead face with a member count badge.
 ///
 /// A single id is a plain disc; two or more show the first face and the
-/// count of everyone in the group, you included, in a small s3 badge.
+/// count of everyone in the group, you included, in a small s3 badge on phones.
 class AgentCluster extends StatelessWidget {
   const AgentCluster(
       {super.key, required this.ids, required this.size, this.count});
@@ -33,7 +34,8 @@ class AgentCluster extends StatelessWidget {
         child: Stack(clipBehavior: Clip.none, children: [
           Positioned.fill(
               child: bareOnPhone(AgentMochi(ids.first, size: size))),
-          if (size >= 20)
+          // On desktop a count large enough to read would cover the face.
+          if (kMobile && size >= 20)
             Positioned(
                 right: -size * 0.06,
                 bottom: -size * 0.06,

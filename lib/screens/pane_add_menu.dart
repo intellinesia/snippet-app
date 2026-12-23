@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
 import '../keyboard_moves.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -118,8 +119,8 @@ class _StripSquareButtonState extends State<StripSquareButton> {
   bool _hover = false;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: widget.tooltip,
+  Widget build(BuildContext context) => IconName(
+        widget.tooltip,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hover = true),

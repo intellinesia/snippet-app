@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_tip.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit/controls.dart' show kIPhoneLook;
 import '../mochi.dart';
@@ -587,8 +588,8 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
                 ],
               ),
             ),
-            Tooltip(
-              message: 'Add context',
+            IconName(
+              'Add context',
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: _onAttachTap,

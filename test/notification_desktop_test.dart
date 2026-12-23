@@ -160,7 +160,7 @@ void main() {
     for (final label in ['+2', 'Clear']) {
       expect(find.text(label), findsOneWidget);
       final text = t.widget<Text>(find.text(label));
-      expect(text.style?.fontSize, 11.5);
+      expect(text.style?.fontSize, 12);
       expect(text.style?.color, AppColors.fg3);
     }
     expect(t.takeException(), isNull);

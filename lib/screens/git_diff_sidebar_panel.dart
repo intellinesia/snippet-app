@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_tip.dart';
 import '../plain_error.dart';
 import '../swr.dart';
 import '../models.dart';
@@ -410,8 +411,8 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
 
   Widget _roundBtn(String icon, String tip, VoidCallback? onTap,
           {bool busy = false}) =>
-      Tooltip(
-        message: tip,
+      IconName(
+        tip,
         child: Opacity(
           opacity: onTap == null && !busy ? 0.45 : 1,
           child: Material(

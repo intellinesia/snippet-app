@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -52,9 +53,8 @@ class RailIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     final enabled = onTap != null;
-    final button = Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 400),
+    final button = IconName(
+      tooltip,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(R.md),

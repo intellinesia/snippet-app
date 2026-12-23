@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../crew_status.dart';
+import '../desk/desk_tip.dart';
 import '../models.dart';
 import '../needs_you.dart';
 import '../notification_text.dart' show approvalOf;
@@ -263,7 +264,7 @@ class _SessionGroupHeaderState extends State<SessionGroupHeader> {
     final labelColor = widget.needsYou ? AppColors.run : AppColors.fg3;
     final countStyle = TS.caption(labelColor).copyWith(
         fontFamily: monoFamily,
-        fontSize: 11,
+        fontSize: kMobile ? 11 : 12,
         fontWeight: W.body,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final still = reduceMotion(context);
@@ -669,8 +670,8 @@ class SessionListRow extends StatelessWidget {
                     ..layout())
                   .width
                   .ceilToDouble();
-      Widget action(String icon, String tip, VoidCallback? tap) => Tooltip(
-            message: tip,
+      Widget action(String icon, String tip, VoidCallback? tap) => IconName(
+            tip,
             child: TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: tap,

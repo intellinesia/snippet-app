@@ -50,7 +50,7 @@ void main() {
     await pump(true);
     expect(find.text('7'), findsOneWidget);
     final count = tester.widget<Text>(find.text('7'));
-    expect(count.style?.fontSize, 11.5);
+    expect(count.style?.fontSize, 12);
     expect(count.style?.color, sidebarMetaInk());
     // Reset inside the body: the binding checks debug vars before tear-down.
     debugDefaultTargetPlatformOverride = null;

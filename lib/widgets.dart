@@ -1,4 +1,5 @@
 import 'app_icons.dart';
+import 'desk/desk_tip.dart';
 import 'quiet_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -1709,7 +1710,7 @@ class IconBtn extends StatelessWidget {
         iconSize: iconSize,
         active: active,
       );
-      return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
+      return tooltip != null ? IconName(tooltip!, child: btn) : btn;
     }
     void tap() {
       tapHaptic();
@@ -1751,7 +1752,7 @@ class IconBtn extends StatelessWidget {
     );
     // One node for screen readers: the tooltip's label at the full target.
     return MergeSemantics(
-        child: tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn);
+        child: tooltip != null ? IconName(tooltip!, child: btn) : btn);
   }
 }
 

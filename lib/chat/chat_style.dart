@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../desk/desk_tip.dart';
 import '../desk/reader/reader_markdown.dart';
 import '../glass.dart';
 import '../mochi.dart';
@@ -696,8 +697,9 @@ class ChatGlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = kMobile ? 40.0 : 30.0;
-    return Tooltip(
-      message: tooltip,
+    return IconName(
+      tooltip,
+      excludeFromSemantics: !kMobile,
       child: Semantics(
         button: true,
         label: tooltip,

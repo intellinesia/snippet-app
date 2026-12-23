@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../desk/desk_tip.dart';
 import '../tap_detector.dart' show HitArea;
 
 import '../platform.dart';
@@ -285,7 +286,7 @@ class ComposerIconButton extends StatelessWidget {
         ),
       ),
     );
-    return Tooltip(message: tooltip, child: w);
+    return IconName(tooltip, child: w);
   }
 }
 

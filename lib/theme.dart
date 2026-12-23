@@ -1710,6 +1710,16 @@ double _tracking(double size) {
   return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
 }
 
+/// The smallest interface text on desktop.
+const kDeskSmallest = 12.0;
+
+double _atLeast(double size) =>
+    kMobile || size >= kDeskSmallest ? size : kDeskSmallest;
+
+/// Keeps the line as tall as [size] made it, so rows do not grow.
+double _sameLine(double size, double height) =>
+    math.max(height * size / _atLeast(size), math.min(height, 1.15));
+
 TextStyle sans(double size,
         {FontWeight? weight,
         double? height,
@@ -1718,10 +1728,10 @@ TextStyle sans(double size,
         bool tabular = false}) =>
     TextStyle(
       fontFamily: kSansFamily,
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.33,
-      letterSpacing: spacing ?? _tracking(size),
+      height: _sameLine(size, height ?? 1.33),
+      letterSpacing: spacing ?? _tracking(_atLeast(size)),
       color: color ?? AppColors.fg2,
       // Proportional digits have different widths, so a ticking timer or a
       // counter shimmers and reflows as it updates. Inter ships `tnum`,
@@ -1752,9 +1762,9 @@ TextStyle mono(double size,
     TextStyle(
       fontFamily: monoFamily,
       fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.45,
+      height: _sameLine(size, height ?? 1.45),
       letterSpacing: spacing,
       color: color ?? AppColors.fg1,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
@@ -1772,9 +1782,9 @@ TextStyle codeMono(double size,
     TextStyle(
       fontFamily: monoFamily,
       fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.45,
+      height: _sameLine(size, height ?? 1.45),
       letterSpacing: spacing,
       color: color ?? AppColors.fg1,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
@@ -1832,9 +1842,9 @@ class TS {
     final scale = _type.scale;
     return TextStyle(
       fontFamily: kSansFamily,
-      fontSize: s.size.current * scale,
+      fontSize: _atLeast(s.size.current * scale),
       fontWeight: _fontWeightFor(s.weight),
-      height: s.height.current,
+      height: _sameLine(s.size.current * scale, s.height.current),
       letterSpacing: s.tracking.current * scale,
       color: color ?? defaultColor,
       fontFeatures:
@@ -1849,9 +1859,9 @@ class TS {
     return TextStyle(
       fontFamily: monoFamily,
       fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: s.size.current * scale,
+      fontSize: _atLeast(s.size.current * scale),
       fontWeight: _fontWeightFor(s.weight),
-      height: s.height.current,
+      height: _sameLine(s.size.current * scale, s.height.current),
       letterSpacing: tracking == 0.0 ? null : tracking,
       color: color ?? defaultColor,
       fontFeatures: const [FontFeature.tabularFigures()],
