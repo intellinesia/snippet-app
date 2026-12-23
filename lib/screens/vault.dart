@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../plain_error.dart';
 import '../vault_rules.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
@@ -222,7 +224,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (!mounted || widget.client != client) return;
       setState(() {
         _loading = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -308,7 +310,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _formError = '$e';
+          _formError = thrownText(e);
         });
       }
     }
@@ -367,7 +369,7 @@ class VaultScreenState extends State<VaultScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _names = prev);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -389,7 +391,8 @@ class VaultScreenState extends State<VaultScreen> {
             SizedBox(height: S.of(10)),
             Text("Couldn't load secrets", style: TS.label(AppColors.fg1)),
             SizedBox(height: S.of(5)),
-            Text(_error!,
+            ErrorText(_error!,
+                titled: true,
                 textAlign: TextAlign.center,
                 style: sans(11, height: 1.4, color: AppColors.fg3)),
             SizedBox(height: S.of(14)),
@@ -578,10 +581,10 @@ class VaultScreenState extends State<VaultScreen> {
               width: 260),
         ),
         SettingsRow(
-          label: _formError ?? '',
+          label: shownError(_formError ?? ''),
           labelWidget: _formError == null
               ? const SizedBox.shrink()
-              : Text(_formError!, style: sans(12, color: AppColors.danger)),
+              : ErrorText(_formError!, style: sans(12, color: AppColors.danger)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Btn('Cancel',
                 small: true,
@@ -773,7 +776,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -802,7 +805,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                   onSubmitted: (_) => _save()),
               if (_error != null) ...[
                 SizedBox(height: S.s8),
-                Text(_error!, style: sans(13, color: AppColors.danger)),
+                ErrorText(_error!, style: sans(13, color: AppColors.danger)),
               ],
               SizedBox(height: S.s16),
               Row(children: [

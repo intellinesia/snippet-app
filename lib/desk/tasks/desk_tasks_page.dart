@@ -8,6 +8,7 @@ import '../../desk_prefs.dart' show ChatMeasure;
 import '../../desk_tokens.dart';
 import '../../models.dart';
 import '../../motion.dart' show TabEnter;
+import '../../plain_error.dart';
 import '../../screens/tasks/create_task_form.dart';
 import '../../screens/tasks/task_common.dart';
 import '../../screens/tasks/task_detail_screen.dart';
@@ -339,7 +340,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       _set(_checked.clear);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -451,7 +452,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       await widget.client.addTaskAgent(t.id, picked);
       if (mounted) toast(context, 'Assigned to ${_agent(picked)}');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

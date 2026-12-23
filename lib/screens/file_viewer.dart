@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
+import '../plain_error.dart';
 import '../preview_canvas.dart'
     show PreviewBar, PreviewBarSlot, PreviewCanvasScope, PreviewTool, showPreviewCanvas;
 import 'file_preview_parts.dart';
@@ -252,7 +253,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -347,7 +348,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _downloading = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -433,7 +434,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
         });
       }
@@ -849,7 +850,7 @@ class VideoPreviewState extends State<VideoPreview> {
         failed.removeListener(_onValue);
         failed.dispose();
       }
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -942,7 +943,7 @@ class AudioPreviewState extends State<AudioPreview> {
       if (!mounted) return;
       setState(() => _ready = true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -956,7 +957,7 @@ class AudioPreviewState extends State<AudioPreview> {
         await _player.play(UrlSource(widget.url));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 

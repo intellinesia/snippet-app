@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../api.dart';
 import '../chat/unsend.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../swr.dart';
 import '../app_activity.dart';
 
@@ -94,7 +95,7 @@ class CoordinationThreadState extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      error = '$e';
+      error = thrownText(e);
     } finally {
       loading = false;
     }
@@ -123,7 +124,7 @@ class CoordinationThreadState extends ChangeNotifier {
       notifyListeners();
       return event;
     } catch (e) {
-      error = '$e';
+      error = thrownText(e);
       return null;
     } finally {
       sending = false;

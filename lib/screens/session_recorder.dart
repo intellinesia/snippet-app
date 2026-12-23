@@ -94,7 +94,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       if (!mounted) return;
       openCanvas(context, canvasId: id, title: title);
     } catch (e) {
-      if (mounted) _toast('canvas failed: $e');
+      if (mounted) _toast('canvas failed: ${thrownText(e)}');
     }
   }
 
@@ -109,7 +109,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     try {
       all = await widget.client.fsFiles(ws);
     } catch (e) {
-      if (mounted) _toast('$e');
+      if (mounted) _toast(thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -135,7 +135,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     try {
       files = await pickLocalFiles(imagesOnly: imagesOnly);
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
       return;
     }
     if (files.isEmpty) return;
@@ -260,7 +260,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         voiceNote ? _fileAttachmentCount : _incomingFileSlotsUsed;
     // confirmTake restores the recording on failure instead of discarding it.
     if (voiceNote && current >= maxMessageAttachments) {
-      throw StateError('Remove an attachment to add this recording.');
+      throw SaidError('Remove an attachment to add this recording.');
     }
     final count = attachmentSlots(current, picked.length, _toast);
     final accepted = picked.take(count).toList();

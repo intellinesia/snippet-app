@@ -300,7 +300,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     } catch (e) {
       if (mounted) {
         _setState(() => _publishTitle(before));
-        _toast('$e');
+        _toast(thrownText(e));
       } else {
         _publishTitle(before);
       }
@@ -1016,7 +1016,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     try {
       await widget.client.deleteSession(widget.sessionId);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't delete: $e", danger: true);
+      if (mounted) toast(context, "Couldn't delete: ${thrownText(e)}", danger: true);
       return;
     }
     if (!mounted) return;

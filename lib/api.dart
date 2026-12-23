@@ -13,6 +13,7 @@ import 'package:web_socket_channel/io.dart' as ws_io;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'attention_state.dart';
+import 'plain_error.dart';
 import 'vault_rules.dart';
 import 'response_cache.dart';
 import 'scrubbed_client.dart';
@@ -48,7 +49,7 @@ class ClassifierSettingsStatus {
   final bool geminiKeySet;
 }
 
-class DownloadCancelled implements Exception {
+class DownloadCancelled implements Exception, PlainlySaid {
   const DownloadCancelled();
 
   @override
@@ -57,7 +58,7 @@ class DownloadCancelled implements Exception {
 
 /// Thrown by [DaemonClient.answerAgentQuestion] when the daemon reports the
 /// session is no longer waiting for the answer (HTTP 409).
-class QuestionAnswerConflict implements Exception {
+class QuestionAnswerConflict implements Exception, PlainlySaid {
   const QuestionAnswerConflict(this.message);
 
   final String message;
@@ -117,7 +118,7 @@ class ResolvedRef {
   bool get ok => status == 'ok';
 }
 
-class TaskVerdictConflict implements Exception {
+class TaskVerdictConflict implements Exception, PlainlySaid {
   const TaskVerdictConflict(this.message);
 
   final String message;
@@ -626,7 +627,7 @@ class DaemonClient {
   Future<http.Response> _writeSensitiveSetting(
       String method, String route, Map<String, dynamic> patch) async {
     if (!canWriteClassifierKeys) {
-      throw StateError(
+      throw SaidError(
           'Use HTTPS or a local connection to change sensitive settings');
     }
     final request = http.Request(method, _uri(route))
@@ -642,7 +643,7 @@ class DaemonClient {
     final r = await _get(_uri('/settings/classifier'));
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) {
-      throw StateError('Could not load classifier settings');
+      throw SaidError('Could not load classifier settings');
     }
     return ClassifierSettingsStatus.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -657,7 +658,7 @@ class DaemonClient {
       if (geminiApiKey != null) 'gemini_api_key': geminiApiKey,
     });
     if (r.statusCode != 200) {
-      throw StateError('Could not save classifier settings');
+      throw SaidError('Could not save classifier settings');
     }
     return ClassifierSettingsStatus.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -670,7 +671,7 @@ class DaemonClient {
     final response = await _http.send(request).timeout(_timeout);
     final r = await http.Response.fromStream(response).timeout(_timeout);
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw StateError('Vault rules unavailable');
+    if (r.statusCode != 200) throw SaidError('Vault rules unavailable');
     return VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
   }
@@ -690,7 +691,7 @@ class DaemonClient {
                 rules.isEmpty ||
                 !liveVaultProviders.containsKey(evaluation.provider) ||
                 !validVaultHttpsUrl(evaluation.url)))) {
-      throw StateError('A paired connection and explicit consent are required');
+      throw SaidError('A paired connection and explicit consent are required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/rules', {
       'name': name,
@@ -704,7 +705,7 @@ class DaemonClient {
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
     if (r.statusCode == 400) throw const VaultRuleRejected();
-    if (r.statusCode != 200) throw StateError('Could not save Vault rules');
+    if (r.statusCode != 200) throw SaidError('Could not save Vault rules');
     final saved = VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
     if (!saved.policySupported ||
@@ -726,7 +727,7 @@ class DaemonClient {
     final r = await http.Response.fromStream(streamed).timeout(_timeout);
     if (r.statusCode == 404 || r.statusCode == 405) return null;
     if (r.statusCode != 200) {
-      throw StateError('Vault live approvals unavailable');
+      throw SaidError('Vault live approvals unavailable');
     }
     return VaultLiveControl.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -735,7 +736,7 @@ class DaemonClient {
   Future<VaultLiveControl> setVaultLiveControl(
       String revision, bool enabled) async {
     if (token.trim().isEmpty) {
-      throw StateError('A paired connection is required');
+      throw SaidError('A paired connection is required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/live-approvals', {
       'revision': revision,
@@ -743,7 +744,7 @@ class DaemonClient {
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
     if (r.statusCode != 200) {
-      throw StateError('Could not change Vault live approvals');
+      throw SaidError('Could not change Vault live approvals');
     }
     final result =
         VaultLiveControl.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
@@ -758,7 +759,7 @@ class DaemonClient {
   Future<VaultRuleDocument> revokeLegacyVaultScope(
       String name, String revision) async {
     if (token.trim().isEmpty) {
-      throw StateError('A paired connection is required');
+      throw SaidError('A paired connection is required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/rules/live', {
       'name': name,
@@ -766,7 +767,7 @@ class DaemonClient {
       'live': null,
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not revoke live approval');
+    if (r.statusCode != 200) throw SaidError('Could not revoke live approval');
     final saved = VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
     if (saved.revision == revision ||
@@ -999,7 +1000,7 @@ class DaemonClient {
         : await _post(_uri('/ambient/settings'),
             headers: _json, body: jsonEncode(patch));
     if (r.statusCode != 200) {
-      if (typesafeKey != null) throw StateError('Could not save the Jev key');
+      if (typesafeKey != null) throw SaidError('Could not save the Jev key');
       throw r.statusCode == 400
           ? errorDetail(r.body)
           : _err('save ambient settings', r);
@@ -3445,7 +3446,7 @@ class AgentNowBoardRow {
 
 /// HTTP error from a canvas endpoint preserving its status code so callers can
 /// distinguish unreachable/5xx errors from 4xx unavailable frames.
-class CanvasHttpException implements Exception {
+class CanvasHttpException implements Exception, PlainlySaid {
   const CanvasHttpException(this.statusCode, this.message);
   final int statusCode;
   final String message;
@@ -3487,7 +3488,7 @@ class TimedNetworkImage extends ImageProvider<TimedNetworkImage> {
 }
 
 /// The daemon answered a download with an error status; retrying won't help.
-class _DownloadRefused implements Exception {
+class _DownloadRefused implements Exception, PlainlySaid {
   const _DownloadRefused(this.message);
   final String message;
 

@@ -8,6 +8,7 @@ import '../markdown_preview.dart';
 import '../message_reactions.dart' show messageReactionEmoji;
 import '../models.dart';
 import '../pins.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../presence.dart';
 import '../composer/composer_pill.dart' show C7;
@@ -190,7 +191,7 @@ Future<void> _promptNickname(
     await client.setAgentNickname(agent.id, next.isEmpty ? null : next);
     onChanged?.call();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
   }
 }
 

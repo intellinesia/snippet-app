@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../toast_avoid.dart';
 import 'mobile_home/collapsing_root.dart';
 import '../api.dart';
@@ -124,7 +125,7 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
       });
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
-      if (!quiet || _all == null) setState(() => _error = '$e');
+      if (!quiet || _all == null) setState(() => _error = thrownText(e));
     }
   }
 
@@ -146,7 +147,7 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Could not create canvas: $e')),
+        SnackBar(content: Text(shownError('Could not create canvas: ${thrownText(e)}'))),
       );
     } finally {
       if (mounted) setState(() => _creating = false);

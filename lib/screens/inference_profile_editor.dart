@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../settings_form.dart';
@@ -280,7 +282,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (mounted) {
         setState(() {
           _loadingModels = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
       return;
@@ -500,7 +502,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _busy = false;
         });
       }
@@ -895,7 +897,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.fault)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
     if (hosted) {
@@ -1267,7 +1269,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.fault)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
   }
@@ -1486,7 +1488,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1508,7 +1510,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
     if (s == null) {
       state = Row(children: [
         Expanded(
-            child: Text(_err ?? 'Checking this machine…',
+            child: Text(_err == null ? 'Checking this machine…' : shownError(_err!),
                 style: sans(12,
                     color: _err == null ? AppColors.fg3 : AppColors.fault))),
         recheck,
@@ -1622,7 +1624,7 @@ class _SubSignInState extends State<_SubSignIn> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1660,7 +1662,7 @@ class _SubSignInState extends State<_SubSignIn> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1672,7 +1674,7 @@ class _SubSignInState extends State<_SubSignIn> {
       await widget.signOut(widget.client);
       if (mounted) setState(() => _signedIn = false);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't sign out: $e", danger: true);
+      if (mounted) toast(context, "Couldn't sign out: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -1716,7 +1718,7 @@ class _SubSignInState extends State<_SubSignIn> {
       Btn(widget.buttonLabel, icon: 'key', small: true, onTap: _begin),
       if (_err != null) ...[
         SizedBox(height: S.s8),
-        Text(_err!, style: sans(12, color: AppColors.fault))
+        ErrorText(_err!, style: sans(12, color: AppColors.fault))
       ],
     ]);
   }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import 'ambient/controller.dart' show AmbientServiceModule;
+import 'plain_error.dart';
 
 /// What can keep Snippet running in the background. Each kind names the
 /// Android foreground-service type it needs; add a kind here (and its type in
@@ -210,7 +211,7 @@ class BackgroundWork {
         await _restore();
         done.complete(await job());
       } catch (e) {
-        done.complete('$e');
+        done.complete(shownError(thrownText(e)));
       }
     });
     return done.future;
@@ -284,7 +285,7 @@ class BackgroundWork {
         !await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.saveData(
           key: _kindsKey, value: _encode(_holds.values.toSet()));
-      return '${result.error}';
+      return shownError(thrownText(result.error));
     }
     _types = {for (final k in kinds) k.type};
     await FlutterForegroundTask.saveData(key: _typesKey, value: _encode(kinds));

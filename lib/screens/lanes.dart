@@ -9,6 +9,7 @@ import '../media_views.dart';
 import '../models.dart';
 import '../motion_routes.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -482,7 +483,7 @@ class _AgentLanesView extends StatelessWidget {
     try {
       await client.cancelLane(session, lane.id);
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   }
 }
@@ -507,7 +508,7 @@ class _RetryPillState extends State<_RetryPill> {
     try {
       await widget.client.retryLane(widget.session, widget.lane.id);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1130,7 +1131,7 @@ class _LaneDetailScreenState extends State<LaneDetailScreen> {
                           await c.cancelLane(session, lane.id);
                         } catch (e) {
                           if (context.mounted) {
-                            toast(context, '$e', danger: true);
+                            toast(context, thrownText(e), danger: true);
                           }
                         }
                       }

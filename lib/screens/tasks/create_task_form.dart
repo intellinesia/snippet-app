@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../error_text.dart';
 import '../../api.dart';
 import '../../mochi.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../settings_form.dart';
 import '../../theme.dart';
@@ -90,7 +92,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = "Couldn't reach Lead: $e";
+          _error = "Couldn't reach Lead: ${thrownText(e)}";
         });
       }
       return;
@@ -242,7 +244,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             ),
             if (_error != null) ...[
               SizedBox(height: S.s8),
-              Text(_error!,
+              ErrorText(_error!,
                   style:
                       sans(12, color: kMobile ? AppColors.run : AppColors.fg2)),
             ],

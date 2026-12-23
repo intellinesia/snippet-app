@@ -6,6 +6,7 @@ import '../api.dart';
 import '../desk/wakes/desktop_wakes.dart';
 import '../models.dart';
 import '../mobile_kit.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
@@ -121,7 +122,7 @@ class WakesScreenState extends State<WakesScreen> {
         SettingsGroup(children: [
           SettingsRow(
             label: "Couldn't load wakes",
-            sub: '${_feed.error}',
+            sub: shownError(thrownText(_feed.error!)),
             danger: true,
             trailing: Btn('Retry', small: true, onTap: _feed.refresh),
           ),
@@ -201,7 +202,7 @@ class WakesScreenState extends State<WakesScreen> {
     try {
       await change();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

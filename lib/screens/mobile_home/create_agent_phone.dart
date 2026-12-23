@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../error_text.dart';
 import '../../agent_character.dart';
 import '../../agent_directory.dart';
 import '../../api.dart';
 import '../../chat/signal_row.dart' show prettyModel, prettyProfile;
 import '../../mobile_kit.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 
@@ -78,7 +80,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -224,7 +226,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),
-                  child: Text(_error!, style: sans(13, color: AppColors.fg2)),
+                  child: ErrorText(_error!, style: sans(13, color: AppColors.fg2)),
                 ),
               if (!_valid)
                 Padding(

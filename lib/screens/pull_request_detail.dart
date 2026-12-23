@@ -28,6 +28,7 @@ import '../desk_tokens.dart';
 import '../drafts.dart';
 import '../github_models.dart';
 import '../highlight.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart' show Grouped, GroupedTiles;
 import '../text_size.dart' show desktopTextScale;
@@ -802,7 +803,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
         _error = null;
       });
     } catch (e) {
-      if (mounted && gen == _loadGen) setState(() => _error = '$e');
+      if (mounted && gen == _loadGen) setState(() => _error = thrownText(e));
     }
   }
 
@@ -847,7 +848,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
       await widget.client.commentOnPr(widget.session, widget.number, text.trim());
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -901,7 +902,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
       await widget.client.prState(widget.session, widget.number, action);
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1505,7 +1506,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
               ]),
           Expanded(
             child: _error != null
-                ? prMessage(_error!)
+                ? prMessage(shownError(_error!))
                 : pr == null
                     ? Center(child: Spinner(size: 16, color: AppColors.fg3))
                     : kMobile
@@ -1639,7 +1640,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
       setState(() => _confirming = false);
       await widget.onDone();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2021,7 +2022,7 @@ Future<bool> submitPrReviewFlow(
     if (context.mounted) toast(context, 'Review submitted');
     return true;
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return false;
   }
 }
@@ -2602,7 +2603,7 @@ class _PrFileDiffState extends State<PrFileDiff>
       _clear();
       await widget.onThreadsChanged();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _posting = false);
     }
@@ -2981,7 +2982,7 @@ class _PrThreadBoxState extends State<PrThreadBox>
       _replying = false;
       await widget.onChanged();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2993,7 +2994,7 @@ class _PrThreadBoxState extends State<PrThreadBox>
       await widget.client.resolveThread(widget.session, widget.thread.id, !widget.thread.resolved);
       await widget.onChanged();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -3290,7 +3291,7 @@ class _CommitDiffScreenState extends State<CommitDiffScreen> with _AfterTransiti
     widget.client.githubCommitDiff(widget.session, widget.commit.oid).then((d) {
       if (mounted) setState(() => _files = parseUnifiedDiff(d));
     }).catchError((Object e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     });
   }
 
@@ -3308,7 +3309,7 @@ class _CommitDiffScreenState extends State<CommitDiffScreen> with _AfterTransiti
               subtitle: '${c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid} · ${c.author} · ${prAgo(c.date)}'),
           Expanded(
             child: _error != null
-                ? prMessage(_error!)
+                ? prMessage(shownError(_error!))
                 : files == null || !settled
                     ? _diffPlaceholder()
                     : CustomScrollView(slivers: [

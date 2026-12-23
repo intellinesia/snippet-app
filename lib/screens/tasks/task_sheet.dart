@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../motion_routes.dart';
+import '../../plain_error.dart';
 import '../../solar_icons.dart';
 
 import '../../api.dart';
@@ -150,7 +151,7 @@ class _TaskSheetState extends State<TaskSheet> {
       if (!mounted) return;
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }

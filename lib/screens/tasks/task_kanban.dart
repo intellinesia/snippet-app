@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../api.dart';
 import '../../mochi.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../settings_form.dart';
 import '../../theme.dart';
@@ -175,7 +176,7 @@ class _TaskKanbanState extends State<TaskKanban> {
       _feed.replace(await widget.client.setTaskStatus(task.id, to));
     } catch (e) {
       if (!mounted) return;
-      toast(context, 'Could not move “${task.title}”: $e', danger: true);
+      toast(context, 'Could not move “${task.title}”: ${thrownText(e)}', danger: true);
       await _feed.refresh();
     }
   }

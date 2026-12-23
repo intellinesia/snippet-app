@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
+import 'plain_error.dart';
 import 'platform.dart';
 
 // The daemon counts entries before deduplicating paths.
@@ -104,7 +105,7 @@ Future<List<String>> _linuxFiles() async {
       }
     } catch (_) {}
   }
-  throw StateError(
+  throw SaidError(
       'No file picker available. Install zenity or rebuild the desktop app.');
 }
 
@@ -171,6 +172,6 @@ Future<String?> _linuxSave(String fileName) async {
       }
     } catch (_) {}
   }
-  throw StateError(
+  throw SaidError(
       'No save dialog available. Install zenity or rebuild the desktop app.');
 }
