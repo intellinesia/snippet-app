@@ -99,6 +99,54 @@ class DeskPanelHeader extends StatelessWidget {
       );
 }
 
+/// The band over a side panel that shows one page at a time.
+class PanelTitleBar extends StatelessWidget {
+  const PanelTitleBar({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.onMore,
+    this.onClose,
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final void Function(BuildContext anchor)? onMore;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minHeight: ReaderHeader.height),
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border))),
+        child: Row(children: [
+          if (onBack != null)
+            ReaderIconButton('back',
+                iconSize: 17, tooltip: 'Back', onTap: onBack)
+          else
+            const SizedBox(width: 9),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: panelInk(15, 20, weight: W.label)),
+            ),
+          ),
+          if (onMore != null)
+            Builder(
+              builder: (anchor) => ReaderIconButton('more-horizontal',
+                  tooltip: 'More', onTap: () => onMore!(anchor)),
+            ),
+          if (onClose != null)
+            ReaderIconButton('x',
+                iconSize: 16, tooltip: 'Hide side panel', onTap: onClose),
+        ]),
+      );
+}
+
 /// The open pages in a row. The selected one is always whole, and an edge with
 /// more behind it fades.
 class _TabRow extends StatefulWidget {

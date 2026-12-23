@@ -26,6 +26,9 @@ class WakeFeed extends ChangeNotifier {
   int _gen = 0;
   bool _disposed = false;
 
+  @protected
+  bool get closed => _disposed;
+
   /// Null until the first load; the last good answer after a failed one.
   WakeBook? book;
 

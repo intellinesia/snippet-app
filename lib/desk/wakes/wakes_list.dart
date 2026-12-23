@@ -1,41 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../clock.dart';
 import '../../desk_tokens.dart';
-import '../../mochi.dart' show AgentMochi;
-import '../../text_size.dart';
+import '../../keyboard_moves.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
-import '../desk_list_model.dart' show DeskItem;
-import '../desk_note.dart';
-import '../desk_rows.dart';
-import '../desk_search_field.dart';
+import '../desk_lines.dart';
+import '../desk_press.dart';
+import '../desk_rows.dart' show DeskRaised;
+import '../reader/reader_header.dart' show ReaderIconButton;
+import 'wake_words.dart';
 import 'wakes_model.dart';
 
-/// Who a wake wakes: an agent's face, or a chat for a session.
-class WakeFace extends StatelessWidget {
-  const WakeFace(this.entry, {super.key, required this.size});
-  final WakeEntry entry;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) =>
-      entry.ownerKind == 'agent' || entry.owner == 'lead'
-          ? AgentMochi(entry.owner, size: size, tile: false)
-          : SizedBox.square(
-              dimension: size,
-              child: Center(
-                  child: AppIcon('chat',
-                      // An icon grows with the text by itself.
-                      size: size * 20 / 24 / desktopTextScale(context),
-                      color: Desk.listTitle)));
-}
-
-/// The Wakes list: search, New wake, filters, then a section for each day.
+/// The Wakes list: its name, New wake, then a section for each kind of when.
 class WakesList extends StatefulWidget {
   const WakesList({
     super.key,
@@ -46,7 +25,7 @@ class WakesList extends StatefulWidget {
   });
   final WakesModel model;
   final void Function(WakeEntry e) onOpen;
-  final void Function(BuildContext anchor) onNew;
+  final VoidCallback onNew;
   final void Function(BuildContext context, WakeEntry e, Offset point) onMenu;
 
   @override
@@ -64,18 +43,34 @@ class _WakesListState extends State<WakesList> {
     super.dispose();
   }
 
+  void _focus(WakeEntry e, {bool down = true}) {
+    final node = _nodes[wakeKey(e)];
+    if (node?.context == null) return;
+    node!.requestFocus();
+    Scrollable.ensureVisible(node.context!,
+        alignmentPolicy: down
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+            : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+  }
+
   void _step(int by) {
     final order = widget.model.order;
     if (order.isEmpty) return;
     final at = order.indexWhere((e) => _nodes[wakeKey(e)]?.hasFocus ?? false);
-    final to = order[at < 0 ? 0 : (at + by).clamp(0, order.length - 1)];
-    final node = _nodes[wakeKey(to)];
-    if (node?.context == null) return;
-    node!.requestFocus();
-    Scrollable.ensureVisible(node.context!,
-        alignmentPolicy: by > 0
-            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
-            : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    _focus(order[at < 0 ? 0 : (at + by).clamp(0, order.length - 1)],
+        down: by > 0);
+  }
+
+  /// A list that was hidden takes a frame to accept focus.
+  void _takeFocus(WakesModel m) {
+    m.focusRow = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final e = m.selected;
+        if (mounted && e != null) _focus(e);
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
   }
 
   @override
@@ -84,142 +79,160 @@ class _WakesListState extends State<WakesList> {
     final m = widget.model;
     return ListenableBuilder(
       listenable: m,
-      builder: (context, _) => CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
-          const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
-        },
-        child: Column(
-          key: const Key('wakes-list'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
-              child: Row(children: [
-                Expanded(
-                    child: DeskSearchField(
-                        fieldKey: const Key('wakes-search'),
-                        hint: 'Search wakes',
-                        text: m.query,
-                        onChanged: m.search)),
-                const SizedBox(width: 4),
-                KeyedSubtree(
-                    key: const Key('wake-new'),
-                    child: DeskNew(label: 'New wake', onTap: widget.onNew)),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-              child: Wrap(spacing: 2, runSpacing: 2, children: [
-                for (final (type, label) in wakeFilters)
-                  DeskFilterChip(
-                    key: ValueKey('wakes-filter-${type?.name ?? 'all'}'),
-                    label: label,
-                    count: type == null && m.entries.isNotEmpty
-                        ? m.entries.length
-                        : null,
-                    selected: m.filter == type,
-                    onTap: () => m.pick(type),
+      builder: (context, _) {
+        if (m.focusRow) _takeFocus(m);
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
+          },
+          child: Column(
+            key: const Key('wakes-list'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(26, kDeskTopInset + 4, 12, 10),
+                child: Row(children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('Wakes', style: wakeTitleStyle()),
+                    ),
                   ),
-              ]),
-            ),
-            Expanded(child: _body(m)),
-          ],
-        ),
-      ),
+                  ReaderIconButton('plus',
+                      key: const Key('wake-new'),
+                      tooltip: 'New wake',
+                      onTap: widget.onNew),
+                ]),
+              ),
+              Expanded(child: _body(m)),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _body(WakesModel m) {
+    Widget top(Widget child) => Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0), child: child));
     if (m.book == null) {
       return m.error == null
-          ? const Center(child: DelayedSpinner(size: 18))
-          : DeskNote.list("Couldn't load wakes", 'Check the connection and try again.',
-              action: DeskRetry(onTap: m.refresh));
+          ? top(const DeskLate(child: DeskLineLoading('Loading wakes')))
+          : top(DeskLineNote('Could not load wakes',
+              action: DeskAct('Retry', autofocus: true, onTap: m.refresh)));
     }
-    final sections = m.sections;
-    if (sections.isEmpty) {
-      if (m.entries.isEmpty) {
-        return DeskNote.list('No wakes', 'Agents wake on their own when you set one.');
-      }
-      if (m.query.trim().isNotEmpty) {
-        return DeskNote.list('Nothing matches', 'Try a title or an agent.');
-      }
-      return DeskNote.list(
-          switch (m.filter) {
-            WakeType.once => 'No one-off wakes',
-            WakeType.every => 'No repeating wakes',
-            _ => 'Nothing is watched',
-          },
-          'Choose All to see the others.');
+    if (m.entries.isEmpty) {
+      return top(DeskLineNote('No wakes yet.',
+          action: DeskAct('New wake', onTap: widget.onNew)));
     }
     final now = wakeClock();
-    final rows = <Widget>[
-      for (final s in sections) ...[
-        DeskSectionLabel(s.label),
-        for (final e in s.wakes) _row(m, e, now),
-      ],
-    ];
-    return ListView.builder(
-      key: ValueKey('wakes-list-${m.filter?.name}'),
+    final picked = m.selected;
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
-      itemCount: rows.length,
-      itemBuilder: (_, i) => rows[i],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final s in m.sections) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 28),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
+                child: Semantics(
+                  header: true,
+                  child: Text(s.label,
+                      style: deskLineText(size: 12, color: AppColors.fg3)),
+                ),
+              ),
+            ),
+            for (final e in s.wakes)
+              _row(m, e, now,
+                  selected: picked != null && wakeKey(picked) == wakeKey(e)),
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _row(WakesModel m, WakeEntry e, DateTime now) {
+  Widget _row(WakesModel m, WakeEntry e, DateTime now,
+      {required bool selected}) {
     final key = wakeKey(e);
     final owner = m.ownerName(e.owner);
     final title = wakeTitle(e, owner);
-    final picked = m.selected;
-    final next = e.nextAt;
-    final kind = switch (e.type) {
-      WakeType.once => 'Once',
-      WakeType.every => 'Repeats',
-      WakeType.watch => 'Watching',
-    };
-    final time = next == null || !e.status.live
-        ? ''
-        : e.status == WakeStatus.overdue
-            ? wakeTime(next, now)
-            : wallClock(DateTime.fromMillisecondsSinceEpoch(next * 1000));
     final failed = e.status == WakeStatus.failed;
-    final left = failed
-        ? e.error ?? 'Failed'
-        : e.status.live || e.status == WakeStatus.paused
-            ? kind
-            : e.status.label;
-    return Padding(
+    final sub = '$owner \u00b7 ${wakeRhythm(e, m.watch(e))}';
+    final time = wakeRowTime(m, e, now);
+    final quiet = selected ? Desk.rowSelectedSecond : Desk.secondText;
+    return DeskPress(
       key: ValueKey('wake-row-$key'),
-      padding: const EdgeInsets.only(bottom: 1),
-      child: DeskListRow(
-        item: DeskItem(key: 'wake:$key', title: title, faces: [e.owner]),
-        selected: picked != null && wakeKey(picked) == key,
-        focusNode: _nodes.putIfAbsent(key, () => FocusNode()),
-        spoken: [title, owner, if (failed) 'Failed', left, time]
-            .where((s) => s.isNotEmpty)
-            .join(', '),
-        face: SizedBox(
-            width: deskRowFace(context),
-            child: Center(child: WakeFace(e, size: deskRowFace(context)))),
-        second: (context, color, lit) {
-          final style = deskRowSecond(failed ? AppColors.danger : color);
-          final said = Row(children: [
-            if (failed) ...[
-              AppIcon('alert-triangle', size: 13, color: AppColors.danger),
-              const SizedBox(width: 5),
-            ],
-            Expanded(child: DeskSecondStatus(left, style: style)),
-          ]);
-          return DeskSecondLine(said: said, facts: [
-            if (time.isNotEmpty) Text(time, style: deskRowSecond(color)),
-          ]);
-        },
-        buttons: const [],
-        onMenu: (point) => widget.onMenu(context, e, point),
-        onOpen: () => widget.onOpen(e),
-      ),
+      label: [title, sub.replaceAll(' \u00b7 ', ', '), if (failed) 'Failed', time]
+          .where((t) => t.isNotEmpty)
+          .join(', '),
+      selected: selected,
+      focusNode: _nodes.putIfAbsent(key, () => FocusNode()),
+      onMenu: (point) => widget.onMenu(context, e, point),
+      onTap: () {
+        widget.onOpen(e);
+        // A pointer picks the row up for the arrow keys too.
+        if (!movingByKeyboard.value) _nodes[key]?.requestFocus();
+      },
+      builder: (context, state) => Stack(children: [
+        Positioned.fill(
+          child: DeskRaised(
+            radius: 10,
+            fill: selected
+                ? Desk.rowSelected
+                : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+            shadow: selected ? Desk.rowSelectedShadow : const [],
+            focus: state.focus,
+          ),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(children: [
+              if (failed) ...[
+                AppIcon('alert-circle', size: 16, color: quiet),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(14.5,
+                            height: 21 / 14.5,
+                            weight: selected ? W.label : null,
+                            color:
+                                selected ? Desk.onSelected : Desk.listTitle)),
+                    Text(sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: deskLineText(color: quiet)),
+                  ],
+                ),
+              ),
+              if (time.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Text(time,
+                      maxLines: 2,
+                      textAlign: TextAlign.end,
+                      overflow: TextOverflow.ellipsis,
+                      style: deskLineText(size: 12, color: quiet)),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }
