@@ -60,6 +60,18 @@ List<Map<String, dynamic>> _events() => [
 
 void main() {
   group('classifier', () {
+    test('a pending wake knows when it is due', () {
+      PendingWake? wake(Object? at) => classifySession([
+            {
+              ..._call('schedule_wake', {'delay_seconds': 900, 'note': 'x'}),
+              if (at != null) 'at_ms': at,
+            }
+          ], const SessionCtx(sessionId: 'w', phone: false))
+              .pendingWake;
+      expect(wake(5000000)!.dueAt, 5900);
+      expect(wake(null)!.dueAt, 0);
+    });
+
     List<TranscriptItem> items(List<Map<String, dynamic>> ev) =>
         classifySession(ev, const SessionCtx(sessionId: 'w', phone: true))
             .items;

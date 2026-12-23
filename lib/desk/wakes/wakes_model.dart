@@ -94,6 +94,23 @@ class WakesModel extends WakeFeed {
     return order.firstOrNull;
   }
 
+  /// The wake due at [at] in a session, or its next one.
+  WakeEntry? forSession(String session, int at) {
+    final b = book;
+    if (b == null) return null;
+    final ids = {
+      for (final w in b.once)
+        if (w.sessionId == session) w.id,
+      for (final w in b.every)
+        if (w.sessionId == session) w.id,
+    };
+    final found = [
+      for (final e in entries)
+        if (ids.contains(e.id) && e.status.live) e
+    ]..sort((a, b) => (a.nextAt ?? 1 << 50).compareTo(b.nextAt ?? 1 << 50));
+    return found.where((e) => e.nextAt == at).firstOrNull ?? found.firstOrNull;
+  }
+
   WakeEntry? neighbour(int by) {
     final now = selected;
     final all = order;

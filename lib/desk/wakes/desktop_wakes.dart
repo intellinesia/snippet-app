@@ -44,6 +44,8 @@ class _DesktopWakesState extends State<DesktopWakes> {
   void initState() {
     super.initState();
     _claim();
+    DeskSeam.instance.wake.addListener(_showAsked);
+    _model.addListener(_showAsked);
   }
 
   @override
@@ -64,6 +66,8 @@ class _DesktopWakesState extends State<DesktopWakes> {
 
   @override
   void dispose() {
+    DeskSeam.instance.wake.removeListener(_showAsked);
+    _model.removeListener(_showAsked);
     final tool = _tool;
     // The list is still in the tree here, so it goes once the frame is done.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -72,6 +76,25 @@ class _DesktopWakesState extends State<DesktopWakes> {
       _model.dispose();
     });
     super.dispose();
+  }
+
+  /// Shows the wake a session asked for once the list has it: its editor, or
+  /// its page for a one-off, which can only be cancelled.
+  void _showAsked() {
+    final ask = DeskSeam.instance.wake.value;
+    if (ask == null || !mounted) return;
+    final e = _model.forSession(ask.session, ask.at);
+    if (e == null && _model.book == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || DeskSeam.instance.wake.value != ask) return;
+      DeskSeam.instance.wake.value = null;
+      if (e == null) return;
+      _open(e);
+      if (WakeCan(_model, e).edit) {
+        _edit(e.owner, e.wakeName, WakeEditMode.edit);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _open(WakeEntry e) {

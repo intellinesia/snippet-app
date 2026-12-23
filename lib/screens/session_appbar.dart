@@ -774,6 +774,14 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         child: AutonomyPanel(client: widget.client, embedded: true));
   }
 
+  /// The wake this session waits on, in Wakes.
+  void _openWake(int dueAt) {
+    final show = DeskSeam.instance.openWakes;
+    if (kMobile || show == null) return _openWakes();
+    DeskSeam.instance.wake.value = (session: widget.sessionId, at: dueAt);
+    show();
+  }
+
   void _openWakes() {
     final name = _title.trim().isEmpty ? widget.sessionId : _title.trim();
     if (!kMobile) {

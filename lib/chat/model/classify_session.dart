@@ -577,7 +577,12 @@ PendingWake? pendingWakeOf(List<Map<String, dynamic>> events) {
     }
     if (k == 'tool_call' && isWakeTool(_s(e['tool_name']))) {
       final args = e['arguments'];
-      return PendingWake(args is Map ? _s(args['note']).trim() : '');
+      final delay = args is Map ? args['delay_seconds'] : null;
+      final set = e['at_ms'];
+      return PendingWake(args is Map ? _s(args['note']).trim() : '',
+          dueAt: delay is num && set is num
+              ? set ~/ 1000 + delay.toInt()
+              : 0);
     }
   }
   return null;
