@@ -417,15 +417,33 @@ class _DeskListState extends State<DeskList> {
 }
 
 /// The list's search button; opens the command palette.
-class DeskSearch extends StatelessWidget {
+class DeskSearch extends StatefulWidget {
   const DeskSearch({super.key, required this.onTap});
   final VoidCallback onTap;
+
+  @override
+  State<DeskSearch> createState() => _DeskSearchState();
+}
+
+class _DeskSearchState extends State<DeskSearch> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => DeskPress(
         key: const ValueKey('desk-search'),
         label: 'Search or jump to',
-        onTap: onTap,
+        focusNode: _focus,
+        // Closing search gives focus back to whatever had it.
+        onTap: () {
+          _focus.requestFocus();
+          widget.onTap();
+        },
         builder: (context, state) => AnimatedContainer(
           duration: deskFade(context),
           constraints: const BoxConstraints(minHeight: 36),

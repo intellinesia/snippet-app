@@ -135,6 +135,12 @@ abstract final class Desk {
         ),
       ];
 
+  /// Behind and under search.
+  static const paletteScrim = Color(0x55000000);
+  static const paletteShadow = [
+    BoxShadow(color: Color(0x33000000), offset: Offset(0, 16), blurRadius: 42),
+  ];
+
   static const toastShadow = [
     BoxShadow(color: Color(0x33000000), offset: Offset(0, 10), blurRadius: 24),
   ];

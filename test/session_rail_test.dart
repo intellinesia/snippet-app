@@ -97,7 +97,7 @@ void main() {
       }
 
       await tester.tap(find.byWidgetPredicate(
-          (w) => w is ReaderIconButton && w.icon == 'plus'));
+          (w) => w is ReaderIconButton && w.icon == 'more-horizontal'));
       await tester.pump(const Duration(milliseconds: 300));
       await press(label);
       await press('Stop');

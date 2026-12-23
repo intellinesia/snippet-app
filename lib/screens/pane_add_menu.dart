@@ -71,6 +71,7 @@ Future<void> showPaneAddMenu(
   BuildContext anchor, {
   required String title,
   required List<PaneAddEntry> views,
+  List<PaneAddEntry> pages = const [],
   List<PaneAddEntry> crew = const [],
   List<PaneAddEntry> terminals = const [],
 }) async {
@@ -87,6 +88,11 @@ Future<void> showPaneAddMenu(
     items: [
       _label(title.trim().isEmpty ? 'Session' : title.trim(), height: 30),
       for (final e in views) _row(e),
+      if (pages.isNotEmpty) ...[
+        const PopupMenuDivider(height: 9),
+        _label('Show'),
+        for (final e in pages) _row(e),
+      ],
       if (crew.isNotEmpty) ...[
         const PopupMenuDivider(height: 9),
         _label('Crew'),

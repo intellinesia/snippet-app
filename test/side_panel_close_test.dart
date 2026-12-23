@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/desk_lines.dart';
 import 'package:snippet/desk/escape_closes.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/artifact_grid.dart';
 import 'package:snippet/screens/artifact_viewer.dart';
+import 'package:snippet/screens/changes_panel.dart';
 import 'package:snippet/screens/session_rail.dart' show SessionRail;
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_split_view.dart';
@@ -223,10 +225,75 @@ void main() {
           t.widget<EditableText>(find.byType(EditableText).last).focusNode;
       editor.requestFocus();
       await settle(t, 2);
-      expect(editor.hasPrimaryFocus, isTrue);
+      // A session's panel covers its chat, so nothing can be typed under it.
+      expect(editor.hasPrimaryFocus, agent);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t);
       expect(shown(), isFalse);
+      await closeShell(t);
+    });
+  }
+
+  for (final width in [1440.0, 710.0]) {
+    testWidgets('search opens Changes and Escape comes back to it, at $width',
+        (t) async {
+      final daemon = (await t.runAsync(() => FakeDaemon.start(
+          extra: (path) => switch (path) {
+                '/sessions' => [
+                    {
+                      'id': 'w/s1',
+                      'folder': '/w',
+                      'conversation': 's1',
+                      'title': 'Fix the export',
+                      'status': 'idle',
+                      'last_active':
+                          DateTime.now().millisecondsSinceEpoch ~/ 1000
+                    }
+                  ],
+                '/git/status' => {
+                    'ok': true,
+                    'branch': 'main',
+                    'files': [
+                      {'path': 'lib/export.dart', 'y': 'M', 'unstaged': true}
+                    ]
+                  },
+                _ => null
+              })))!;
+      addTearDown(() => daemon.server.close(force: true));
+      await mountShell(t, daemon);
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      await t.tap(find.text('Fix the export').first);
+      await settle(t);
+      final search = find.byKey(const ValueKey('desk-search'));
+      if (width < 1000) {
+        t.view.physicalSize = Size(width, 900);
+        await settle(t);
+        await t.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await t.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      } else {
+        await t.tap(search);
+      }
+      await settle(t);
+      await t.enterText(find.byType(TextField).last, 'changes');
+      await settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(t);
+      expect(find.byType(ChangesPanel), findsOneWidget);
+      expect(find.text('export.dart'), findsOneWidget);
+      expect(
+          t.widgetList<DeskLine>(find.byType(DeskLine)).single.active, isTrue);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t);
+      expect(find.byType(ChangesPanel), findsNothing);
+      if (width >= 1000) {
+        expect(
+            Focus.of(t.element(find.descendant(
+                    of: search, matching: find.text('Search or jump to'))))
+                .hasPrimaryFocus,
+            isTrue);
+      }
       await closeShell(t);
     });
   }

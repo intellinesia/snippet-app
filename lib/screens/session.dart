@@ -1836,7 +1836,7 @@ class _SessionScreenState extends State<SessionScreen>
                 child: LayoutBuilder(
                     builder: (context, column) => ValueListenableBuilder<bool>(
                         valueListenable: sessionRailCollapsed,
-                        builder: (context, railHidden, _) => _withTermDock(Row(
+                        builder: (context, railHidden, _) => _underRail(column, _withTermDock(Row(
                               // With the panel open, chat and panel sit together as one
                               // centred pair instead of the panel hugging the window edge.
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -2329,7 +2329,7 @@ class _SessionScreenState extends State<SessionScreen>
                                 if (_railVisible(column.maxWidth))
                                   _sessionRail(s, column: column.maxWidth),
                               ],
-                            )))),
+                            ))))),
               ),
               if (_deskHeader)
                 Positioned.fill(

@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'desk/desk_list.dart' show DeskRetry;
+import 'desk/desk_palette.dart';
+import 'desk_tokens.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -42,6 +43,15 @@ class PaletteItem {
   /// Stops or changes the agent's work. Never picked by default, nor recent.
   final bool risky;
 
+  /// Desktop: its place among the main actions; null leaves it to a search.
+  final int? action;
+
+  /// Desktop: offered before anything is typed.
+  final bool starter;
+
+  /// Desktop: replaces [subtitle] among the recent rows.
+  final String? recentDetail;
+
   const PaletteItem({
     required this.id,
     required this.kind,
@@ -52,6 +62,9 @@ class PaletteItem {
     this.shortcut = '',
     this.keywords = const [],
     this.risky = false,
+    this.action,
+    this.starter = false,
+    this.recentDetail,
   });
 }
 
@@ -77,6 +90,22 @@ Future<void> showCommandPalette(
   List<PaletteSource> sources = const [],
   String initialQuery = '',
 }) {
+  if (!kMobile) {
+    return showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close search',
+      barrierColor: Desk.paletteScrim,
+      transitionDuration: Motion.quick,
+      pageBuilder: (_, __, ___) => DeskPaletteFrame(
+          child: DeskPalette(
+              items: items, sources: sources, initialQuery: initialQuery)),
+      transitionBuilder: (_, anim, __, child) => FadeTransition(
+          opacity: CurvedAnimation(
+              parent: anim, curve: Motion.enter, reverseCurve: Motion.reverse),
+          child: child),
+    );
+  }
   Widget body() =>
       _Palette(items: items, sources: sources, initialQuery: initialQuery);
   final view = View.of(context);
@@ -144,13 +173,6 @@ Widget _solidFrame(Widget child) {
   );
 }
 
-const _desktopOrder = [
-  PaletteKind.session,
-  PaletteKind.task,
-  PaletteKind.agent,
-  PaletteKind.command,
-];
-
 double? fuzzyScore(String query, String text) {
   if (query.isEmpty) return 0;
   if (text.isEmpty) return null;
@@ -194,6 +216,45 @@ double? fuzzyScore(String query, String text) {
 bool _isBoundary(int c) =>
     c == 0x20 || c == 0x2F || c == 0x2D || c == 0x5F || c == 0x2E || c == 0x3A;
 
+double? paletteScore(
+    PaletteItem item, List<String> tokens, List<String> recent) {
+  var total = 0.0;
+  for (final tok in tokens) {
+    var best = fuzzyScore(tok, item.title);
+    final sub = fuzzyScore(tok, item.subtitle);
+    if (sub != null && (best == null || sub * 0.6 > best)) best = sub * 0.6;
+    for (final k in item.keywords) {
+      final ks = fuzzyScore(tok, k);
+      if (ks != null && (best == null || ks * 0.8 > best)) best = ks * 0.8;
+    }
+    if (best == null) return null;
+    total += best;
+  }
+  if (!item.risky && recent.contains(item.id)) total += 15;
+  return total;
+}
+
+Future<List<String>> loadPaletteRecent() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    return p.getStringList(_recentKey) ?? const [];
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<void> rememberPaletteItem(String id) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final r = [
+      id,
+      ...(p.getStringList(_recentKey) ?? const <String>[])
+          .where((e) => e != id),
+    ];
+    await p.setStringList(_recentKey, r.take(_recentMax).toList());
+  } catch (_) {}
+}
+
 class _Scored {
   final PaletteItem item;
   final double score;
@@ -211,14 +272,13 @@ class _Palette extends StatefulWidget {
 }
 
 class _PaletteState extends State<_Palette> {
-  static double get _rowHeight => kMobile ? 44.0 : 34.0;
-  static double get _headerHeight => kMobile ? 30.0 : 32.0;
+  static const _rowHeight = 44.0;
+  static const _headerHeight = 30.0;
 
   late final _ctrl = TextEditingController(text: widget.initialQuery);
   final _scroll = ScrollController();
   final Map<PaletteKind, List<PaletteItem>> _loaded = {};
   final Set<PaletteKind> _loading = {};
-  final Set<PaletteKind> _failed = {};
   List<String> _recent = const [];
 
   /// The row the arrows or pointer chose; null leaves the default.
@@ -244,7 +304,6 @@ class _PaletteState extends State<_Palette> {
 
   void _load(PaletteSource s) {
     _loading.add(s.kind);
-    _failed.remove(s.kind);
     s.load().then((items) {
       if (!mounted) return;
       setState(() {
@@ -253,30 +312,8 @@ class _PaletteState extends State<_Palette> {
       });
     }, onError: (_) {
       if (!mounted) return;
-      setState(() {
-        _loading.remove(s.kind);
-        _failed.add(s.kind);
-      });
+      setState(() => _loading.remove(s.kind));
     });
-  }
-
-  /// Sources this search would have looked in, had they loaded.
-  Widget _notLoaded() {
-    final (kinds, q) = _parsed;
-    if (kMobile || (q.isEmpty && kinds == null)) return const SizedBox.shrink();
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      for (final s in widget.sources)
-        if (_failed.contains(s.kind) && (kinds?.contains(s.kind) ?? true))
-          Padding(
-            padding: EdgeInsets.fromLTRB(S.s16, 0, S.s16, S.s8),
-            child: Row(children: [
-              Expanded(
-                  child: Text("${s.kind.label} couldn't load",
-                      style: TS.meta())),
-              DeskRetry(onTap: () => setState(() => _load(s))),
-            ]),
-          ),
-    ]);
   }
 
   @override
@@ -287,23 +324,8 @@ class _PaletteState extends State<_Palette> {
   }
 
   Future<void> _loadRecent() async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      final r = p.getStringList(_recentKey) ?? const [];
-      if (mounted) setState(() => _recent = r);
-    } catch (_) {}
-  }
-
-  Future<void> _remember(String id) async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      final r = [
-        id,
-        ...(p.getStringList(_recentKey) ?? const <String>[])
-            .where((e) => e != id),
-      ];
-      await p.setStringList(_recentKey, r.take(_recentMax).toList());
-    } catch (_) {}
+    final r = await loadPaletteRecent();
+    if (mounted) setState(() => _recent = r);
   }
 
   Iterable<PaletteItem> get _all sync* {
@@ -320,23 +342,6 @@ class _PaletteState extends State<_Palette> {
       if (kinds != null) return (kinds, raw.substring(1).trim().toLowerCase());
     }
     return (null, raw.trim().toLowerCase());
-  }
-
-  double? _score(PaletteItem item, List<String> tokens) {
-    var total = 0.0;
-    for (final tok in tokens) {
-      var best = fuzzyScore(tok, item.title);
-      final sub = fuzzyScore(tok, item.subtitle);
-      if (sub != null && (best == null || sub * 0.6 > best)) best = sub * 0.6;
-      for (final k in item.keywords) {
-        final ks = fuzzyScore(tok, k);
-        if (ks != null && (best == null || ks * 0.8 > best)) best = ks * 0.8;
-      }
-      if (best == null) return null;
-      total += best;
-    }
-    if (!item.risky && _recent.contains(item.id)) total += 15;
-    return total;
   }
 
   int _capFor(PaletteKind k) => switch (k) {
@@ -366,18 +371,12 @@ class _PaletteState extends State<_Palette> {
 
       Iterable<PaletteItem> of(PaletteKind k) =>
           widget.items.where((i) => i.kind == k);
-      section(PaletteKind.recent, recent, kMobile ? _recentMax : 2);
+      section(PaletteKind.recent, recent, _recentMax);
       final chat = of(PaletteKind.session);
       section(
           PaletteKind.session,
           [...chat.where((i) => !i.risky), ...chat.where((i) => i.risky)],
           6);
-      if (!kMobile) {
-        section(PaletteKind.command, of(PaletteKind.command), 20);
-        section(PaletteKind.setting,
-            _all.where((i) => i.kind == PaletteKind.setting), 2);
-        return rows;
-      }
       section(PaletteKind.tab, of(PaletteKind.tab), 6);
       section(PaletteKind.chat, of(PaletteKind.chat), 5);
       // A taste of each kind, so the empty palette shows what it can reach.
@@ -397,22 +396,13 @@ class _PaletteState extends State<_Palette> {
     final groups = <PaletteKind, List<_Scored>>{};
     for (final item in _all) {
       if (kinds != null && !kinds.contains(item.kind)) continue;
-      final s = tokens.isEmpty ? 0.0 : _score(item, tokens);
+      final s = tokens.isEmpty ? 0.0 : paletteScore(item, tokens, _recent);
       if (s == null) continue;
       (groups[item.kind] ??= []).add(_Scored(item, s));
     }
     double best(List<_Scored> l) => l.map((e) => e.score).reduce(math.max);
     final ordered = groups.entries.toList()
-      ..sort((a, b) {
-        if (!kMobile) {
-          final ia = _desktopOrder.indexOf(a.key);
-          final ib = _desktopOrder.indexOf(b.key);
-          if (ia >= 0 || ib >= 0) {
-            return (ia < 0 ? 99 : ia).compareTo(ib < 0 ? 99 : ib);
-          }
-        }
-        return best(b.value).compareTo(best(a.value));
-      });
+      ..sort((a, b) => best(b.value).compareTo(best(a.value)));
     for (final g in ordered) {
       if (tokens.isNotEmpty) {
         g.value.sort((a, b) => b.score.compareTo(a.score));
@@ -467,7 +457,7 @@ class _PaletteState extends State<_Palette> {
   }
 
   void _run(PaletteItem item) {
-    if (!item.risky) _remember(item.id);
+    if (!item.risky) rememberPaletteItem(item.id);
     Navigator.pop(context);
     item.run();
   }
@@ -506,7 +496,7 @@ class _PaletteState extends State<_Palette> {
             Navigator.pop(context),
       },
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        kMobile ? _mobileSearch(busy) : _desktopSearch(busy),
+        _mobileSearch(busy),
         Flexible(
           child: selectable.isEmpty
               ? Padding(
@@ -519,8 +509,7 @@ class _PaletteState extends State<_Palette> {
               : ListView(
                   controller: _scroll,
                   shrinkWrap: true,
-                  padding: EdgeInsets.fromLTRB(
-                      kMobile ? S.s12 : S.s6, 0, kMobile ? S.s12 : S.s6, S.s8),
+                  padding: EdgeInsets.fromLTRB(S.s12, 0, S.s12, S.s8),
                   children: [
                     for (final r in _rows)
                       if (r is PaletteKind)
@@ -530,8 +519,6 @@ class _PaletteState extends State<_Palette> {
                   ],
                 ),
         ),
-        _notLoaded(),
-        if (!kMobile) _footer(),
       ]),
     );
   }
@@ -572,89 +559,17 @@ class _PaletteState extends State<_Palette> {
     );
   }
 
-  Widget _desktopSearch(bool busy) {
-    Widget chip(String prefix, String label) => TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            _ctrl.value = TextEditingValue(
-              text: '$prefix ',
-              selection: TextSelection.collapsed(offset: prefix.length + 1),
-            );
-          },
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              height: 20,
-              margin: const EdgeInsets.fromLTRB(4, 4, 0, 4),
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.surface3,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child:
-                  Text('$prefix $label', style: sans(11, color: AppColors.fg3)),
-            ),
-          ),
-        );
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.lineStrong)),
-      ),
-      child: Row(children: [
-        AppIcon('search', size: 16, color: AppColors.fg3),
-        SizedBox(width: S.of(10)),
-        Expanded(
-          child: TextField(
-            controller: _ctrl,
-            autofocus: true,
-            cursorColor: AppColors.accent,
-            style: sans(15, color: AppColors.fg1),
-            decoration: InputDecoration(
-              isCollapsed: true,
-              border: InputBorder.none,
-              hintText: 'Search or jump to anything',
-              hintStyle: sans(15, color: AppColors.fg3),
-            ),
-          ),
-        ),
-        if (busy)
-          Padding(
-            padding: EdgeInsets.only(right: S.s8),
-            child: DelayedSpinner(size: 12, inline: true),
-          ),
-        chip('>', 'commands'),
-        chip('@', 'agents'),
-        chip('#', 'PRs'),
-        chip('/', 'files'),
-      ]),
-    );
-  }
-
   Widget _header(PaletteKind k) => SizedBox(
         height: _headerHeight,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-              kMobile ? S.s4 : S.of(10), S.of(10), S.of(10), S.s2),
-          child: kMobile
-              ? Text(k.label, style: sans(12, color: AppColors.fg3))
-              : Text(k.label,
-                  style: sans(11, weight: W.title, color: AppColors.fg3)),
+              S.s4, S.of(10), S.of(10), S.s2),
+          child: Text(k.label, style: sans(12, color: AppColors.fg3)),
         ),
-      );
-
-  Widget _kbd(String k) => Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Text(k, style: sans(11, color: AppColors.fg3)),
       );
 
   Widget _row(PaletteItem item, int i) {
     final selected = i == _selected;
-    final keys = item.shortcut.isEmpty
-        ? const <String>[]
-        : item.shortcut.split(RegExp(r'[\s+]+')).where((k) => k.isNotEmpty);
     return MouseRegion(
       // The pointer lights a risky row but never aims Enter at it.
       onHover: (_) {
@@ -672,19 +587,18 @@ class _PaletteState extends State<_Palette> {
         onTap: () => _run(item),
         child: Container(
           height: _rowHeight,
-          padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s8 : S.of(10)),
+          padding: EdgeInsets.symmetric(horizontal: S.s8),
           decoration: BoxDecoration(
             color: selected || (item.risky && _hovered == item.id)
-                ? (kMobile ? AppColors.surface3 : AppColors.surface2)
+                ? AppColors.surface3
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(kMobile ? R.of(10) : R.md),
+            borderRadius: BorderRadius.circular(R.of(10)),
           ),
           child: Row(children: [
             SizedBox(
-              width: kMobile ? 22 : 18,
+              width: 22,
               child: Center(
-                child: AppIcon(item.icon,
-                    size: kMobile ? 15 : 14, color: AppColors.fg3),
+                child: AppIcon(item.icon, size: 15, color: AppColors.fg3),
               ),
             ),
             SizedBox(width: S.of(10)),
@@ -694,66 +608,29 @@ class _PaletteState extends State<_Palette> {
                   child: Text(item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(kMobile ? 14 : 13, color: AppColors.fg1)),
+                      style: sans(14, color: AppColors.fg1)),
                 ),
                 if (item.subtitle.isNotEmpty)
                   Flexible(
                     child: Padding(
-                      padding: EdgeInsets.only(left: kMobile ? S.s8 : S.of(10)),
+                      padding: EdgeInsets.only(left: S.s8),
                       child: Text(item.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              sans(kMobile ? 12 : 11.5, color: AppColors.fg3)),
+                          style: sans(12, color: AppColors.fg3)),
                     ),
                   ),
               ]),
             ),
-            if (kMobile && item.shortcut.isNotEmpty)
+            if (item.shortcut.isNotEmpty)
               Padding(
                 padding: EdgeInsets.only(left: S.s8),
                 child:
                     Text(item.shortcut, style: sans(11, color: AppColors.fg3)),
-              )
-            else
-              for (final k in keys) _kbd(k),
-            if (!kMobile && selected)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Text('↵', style: sans(13, color: AppColors.fg3)),
               ),
           ]),
         ),
       ),
-    );
-  }
-
-  Widget _footer() {
-    Widget hint(List<String> keys, String label) => Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final k in keys) _kbd(k),
-            SizedBox(width: S.s6),
-            Text(label, style: sans(11.5, color: AppColors.fg3)),
-          ]),
-        );
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.lineStrong))),
-      child: Row(children: [
-        hint(const ['↑', '↓'], 'move'),
-        hint(const ['↵'], 'open'),
-        hint(const ['esc'], 'close'),
-        Expanded(
-          child: Text('Type to search tabs, chats, files, PRs, tasks, agents',
-              maxLines: 1,
-              textAlign: TextAlign.right,
-              overflow: TextOverflow.ellipsis,
-              style: sans(11.5, color: AppColors.fg3)),
-        ),
-      ]),
     );
   }
 }

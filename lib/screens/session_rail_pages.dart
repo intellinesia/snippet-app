@@ -1,21 +1,71 @@
 part of 'session_rail.dart';
 
-/// The panel's pages: the Overview, then one page per tab opened from the plus.
+/// The panel's pages: the Overview, and the pages reached from it or from More.
 extension _RailPages on _SessionRailState {
-  void _go(String? page) => _set(() {
-        if (page != null && !_openTabs.contains(page)) _openTabs.add(page);
+  void _go(String? page, {bool under = false}) => _set(() {
         _page = page;
+        _under = under;
+        _file = null;
         _laneFilter = 0;
         _armedRewind = null;
       });
 
-  void _closeTab(String page) {
-    final i = _openTabs.indexOf(page);
-    if (i < 0) return;
-    _set(() => _openTabs.removeAt(i));
-    if (_page != page) return;
-    _go(_openTabs.isEmpty ? null : _openTabs[i.clamp(0, _openTabs.length - 1)]);
+  void _takeFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _keys.requestFocus();
+      });
+
+  void _openFile(ChangedFile f) {
+    _set(() => _file = f);
+    _takeFocus();
   }
+
+  bool get _deeper => _file != null || (_page != null && _under);
+
+  void _back() {
+    if (_file != null) {
+      _set(() => _file = null);
+    } else if (_deeper) {
+      _go(null);
+    } else {
+      return _close();
+    }
+    _takeFocus();
+  }
+
+  void _close() {
+    widget.floating
+        ? sessionRailFloating.value = false
+        : setSessionRailCollapsed(true);
+    final opener = sessionRailOpener;
+    sessionRailOpener = null;
+    if (_keys.hasFocus && (opener?.context?.mounted ?? false)) {
+      opener!.requestFocus();
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape) {
+      if (e is KeyDownEvent) {
+        movingByKeyboard.value = true;
+        _back();
+      }
+      return KeyEventResult.handled;
+    }
+    return node.hasPrimaryFocus && (_changes.currentState?.onKey(e) ?? false)
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  Widget _pane() => Focus(
+        focusNode: _keys,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_head(), Expanded(child: _pageBody())],
+        ),
+      );
 
   static String? _tabLabel(String page) => switch (page) {
         'lanes' => 'Lanes',
@@ -24,31 +74,42 @@ extension _RailPages on _SessionRailState {
         'wakes' => 'Wakes',
         'usage' => 'Usage',
         'memory' => 'Memory',
-        'changes' => 'Diffs',
+        'changes' => 'Changes',
         'files' => 'Files',
         _ => null,
       };
 
-  /// Overview, then every tab opened from the plus; they stay until closed.
-  Widget _railTabs(VoidCallback onClose) => DeskPanelHeader(
-        key: const ValueKey('rail-tabs'),
-        tabs: [
-          DeskPanelTab(
-              label: 'Overview',
-              selected: _page == null,
-              onTap: () => _go(null)),
-          for (final t in _openTabs)
-            if (_tabLabel(t) case final label?)
-              DeskPanelTab(
-                  key: ValueKey('rail-tab-$t'),
-                  label: label,
-                  selected: _page == t,
-                  onTap: () => _go(t),
-                  onClose: () => _closeTab(t)),
-        ],
-        onAdd: _railAddMenu,
-        onClose: onClose,
-      );
+  Widget _head() {
+    final title = _file?.name ?? (_page == null ? null : _tabLabel(_page!));
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: ReaderHeader.height),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        child: Row(children: [
+          if (_deeper || widget.floating)
+            ReaderIconButton('back',
+                iconSize: 17, tooltip: 'Back', onTap: _back)
+          else
+            const SizedBox(width: 9),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title ?? 'Overview',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: panelInk(15, 20, weight: W.label)),
+            ),
+          ),
+          Builder(
+            builder: (anchor) => ReaderIconButton('more-horizontal',
+                tooltip: 'More', onTap: () => _railMenu(anchor)),
+          ),
+          ReaderIconButton('x',
+              iconSize: 16, tooltip: 'Hide side panel', onTap: _close),
+        ]),
+      ),
+    );
+  }
 
   String get _resumeLabel => switch (widget.resumeMode) {
         'lean' => 'Lean',
@@ -56,7 +117,7 @@ extension _RailPages on _SessionRailState {
         _ => 'Ask',
       };
 
-  void _railAddMenu(BuildContext ctx) {
+  void _railMenu(BuildContext ctx) {
     final w = widget;
     final s = w.state;
     final cps = s?.checkpoints.length ?? 0;
@@ -70,63 +131,82 @@ extension _RailPages on _SessionRailState {
         label: _tabLabel(page)!,
         meta: meta,
         checked: _page == page,
-        onTap: () => _go(page));
+        onTap: () {
+          _go(page);
+          _takeFocus();
+        });
+    final own = _changes.currentState?.menu ?? const <PaneAddEntry>[];
+    final pages = [
+      if (_page != null)
+        PaneAddEntry(
+            icon: 'list',
+            label: 'Overview',
+            onTap: () {
+              _go(null);
+              _takeFocus();
+            }),
+      if (w.onChanges != null) e('changes', 'file-diff', meta: count(files)),
+      if (w.onFiles != null) e('files', 'folder'),
+      if (w.onShell != null)
+        PaneAddEntry(icon: 'terminal', label: 'Terminal', onTap: w.onShell!),
+      e('checkpoints', 'history', meta: count(cps)),
+      e('memory', 'memory'),
+      if (w.onDeliverables != null)
+        PaneAddEntry(
+            icon: 'filetext',
+            label: 'Shared files',
+            meta: count(_artifacts.length),
+            onTap: w.onDeliverables!),
+      if (w.onPullRequests != null)
+        PaneAddEntry(
+            icon: 'pull-request',
+            label: 'Pull requests',
+            onTap: w.onPullRequests!),
+      e('lanes', 'git-branch', meta: lanes > 0 ? '$lanes running' : null),
+      e('jobs', 'activity', meta: jobs > 0 ? '$jobs running' : null),
+      PaneAddEntry(
+          icon: 'machine',
+          label: 'Model and effort',
+          meta: w.profileLabel,
+          onTap: w.onModel),
+      PaneAddEntry(
+          icon: 'repeat',
+          label: 'Cold resume',
+          meta: _resumeLabel,
+          onTap: w.onCycleResume),
+      e('wakes', 'wakes'),
+      e('usage', 'gauge'),
+      if (!w.floating)
+        PaneAddEntry(
+            icon: wide ? 'minimize-2' : 'maximize-2',
+            label: wide ? 'Restore width' : 'Widen panel',
+            onTap: () => sessionRailWide.value = !wide),
+    ];
     showPaneAddMenu(
       ctx,
-      title: 'Panel',
-      views: [
-        if (w.onChanges != null) e('changes', 'file-diff', meta: count(files)),
-        if (w.onFiles != null) e('files', 'folder'),
-        if (w.onShell != null)
-          PaneAddEntry(icon: 'terminal', label: 'Terminal', onTap: w.onShell!),
-        e('checkpoints', 'history', meta: count(cps)),
-        e('memory', 'memory'),
-        if (w.onDeliverables != null)
-          PaneAddEntry(
-              icon: 'filetext',
-              label: 'Shared files',
-              meta: count(_artifacts.length),
-              onTap: w.onDeliverables!),
-        if (w.onPullRequests != null)
-          PaneAddEntry(
-              icon: 'pull-request',
-              label: 'Pull requests',
-              onTap: w.onPullRequests!),
-        e('lanes', 'git-branch', meta: lanes > 0 ? '$lanes running' : null),
-        e('jobs', 'activity', meta: jobs > 0 ? '$jobs running' : null),
-        PaneAddEntry(
-            icon: 'machine',
-            label: 'Model and effort',
-            meta: w.profileLabel,
-            onTap: w.onModel),
-        PaneAddEntry(
-            icon: 'repeat',
-            label: 'Cold resume',
-            meta: _resumeLabel,
-            onTap: w.onCycleResume),
-        e('wakes', 'wakes'),
-        e('usage', 'gauge'),
-        if (!w.floating)
-          PaneAddEntry(
-              icon: wide ? 'minimize-2' : 'maximize-2',
-              label: wide ? 'Restore width' : 'Widen panel',
-              onTap: () => sessionRailWide.value = !wide),
-      ],
+      title: own.isEmpty ? 'Panel' : _file?.name ?? 'Changes',
+      views: own.isEmpty ? pages : own,
+      pages: own.isEmpty ? const [] : pages,
     );
   }
 
-  /// Diffs, Files and Memory scroll themselves and carry their own insets.
+  /// Changes, Files and Memory scroll themselves and carry their own insets.
   Widget _pageBody() => switch (_page) {
         'memory' => DeskMemoryView(
             client: widget.client,
             sessionId: widget.sessionId,
             workspace: widget.state?.workspace),
-        'changes' => GitDiffSidebarPanel(
+        'changes' => ChangesPanel(
+            key: _changes,
             client: widget.client,
-            workspacePath: (widget.state?.workspace ?? '').trim(),
+            workspace: (widget.state?.workspace ?? '').trim(),
             sessionId: widget.sessionId,
-            onOpenDiff: widget.onOpenDiff,
-            showHeader: false,
+            events: widget.state?.events,
+            file: _file,
+            focused: _keysOn,
+            onOpen: _openFile,
+            onWorkspace: widget.onChanges,
+            onOpenTab: widget.onOpenDiff,
           ),
         'files' => FileTreeSidebarPanel(
             client: widget.client,
@@ -226,19 +306,19 @@ extension _RailPages on _SessionRailState {
       const DeskPanelLabel('Open'),
       DeskPanelRow(
           leading: const DeskDiffGlyph(),
-          label: 'Diffs',
+          label: 'Changes',
           value: nFiles == 0
               ? 'No changes'
               : '$nFiles ${nFiles == 1 ? 'file' : 'files'}',
           chevron: true,
-          onTap: () => _go('changes')),
+          onTap: () => _go('changes', under: true)),
       if (w.onFiles != null)
         DeskPanelRow(
             icon: 'folder',
             label: 'Files',
             value: ws.isEmpty ? null : lastPathSegment(ws, ifEmpty: ws),
             chevron: true,
-            onTap: () => _go('files')),
+            onTap: () => _go('files', under: true)),
       if (w.onShell != null)
         DeskPanelRow(
             icon: 'terminal',
@@ -248,9 +328,13 @@ extension _RailPages on _SessionRailState {
       if (nFiles > 0) const DeskPanelLabel('Changes'),
       for (final f in gitFiles.take(6))
         _changeRow(f.path, _lineCounts['${f.path}|${f.staged}|${f.unstaged}'],
-            () => w.onOpenDiff != null ? w.onOpenDiff!(f) : _go('changes')),
+            () {
+          _go('changes', under: true);
+          _openFile(ChangedFile(f.path, git: f));
+        }),
       for (final f in fallback.take(6))
-        _changeRow(f.path, (f.added, f.removed), () => _go('changes')),
+        _changeRow(f.path, (f.added, f.removed),
+            () => _go('changes', under: true)),
       if (steps.isNotEmpty) const DeskPanelLabel('Last steps'),
       for (final step in steps)
         DeskPanelRow(
