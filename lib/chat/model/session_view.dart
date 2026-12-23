@@ -10,6 +10,7 @@ class SessionCtx {
     this.transcriptStart = 0,
     this.sessionRunning = false,
     this.questionOpen = false,
+    this.approval,
     this.lanes = const [],
     this.agentEvents = const [],
   });
@@ -22,6 +23,9 @@ class SessionCtx {
 
   /// The newest unanswered question is in the answer bar, not the stream.
   final bool questionOpen;
+
+  /// The approval request still waiting for the user, one of the events.
+  final Map<String, dynamic>? approval;
   final List<LaneInfo> lanes;
   final List<Map<String, dynamic>> agentEvents;
 

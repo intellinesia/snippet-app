@@ -10,7 +10,6 @@ import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel;
 import '../chat/state_card.dart';
-import '../chat/ledger_line.dart' show LedgerLiveScope;
 import '../chat/system_notice.dart';
 import '../diagnostics.dart';
 import 'package:snippet/ambient/controller.dart';
@@ -61,6 +60,7 @@ import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
+import '../desk/reader/work_log.dart' show WorkLogScope;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../drafts.dart';
@@ -1780,10 +1780,9 @@ class _SessionScreenState extends State<SessionScreen>
           ? Colors.transparent
           : AppColors.pageCanvas,
       resizeToAvoidBottomInset: false,
-      body: LedgerLiveScope(
-          agentId: _sessionAgentId,
-          startedAt: s?.turnStartedAt,
-          onStop: running ? () => _send({'kind': 'interrupt'}) : null,
+      body: WorkLogScope(
+          onOpenFile: _openChangedFile,
+          onLeave: _inputFocus.requestFocus,
           child: _chatBackdrop(SafeArea(
             bottom: false,
             child: Stack(children: [

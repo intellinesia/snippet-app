@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../chat/model/session_view.dart';
-import '../chat/ledger_line.dart';
+import '../chat/model/transcript_item.dart';
+import '../desk/reader/work_log.dart';
 import '../platform.dart';
 import '../theme.dart';
-import '../tool_activity.dart';
 import '../transcript.dart';
 import '../widgets.dart';
 import 'processes.dart';
@@ -41,7 +41,6 @@ class SessionActivityPanel extends StatefulWidget {
 const _runCap = 30;
 
 class _SessionActivityPanelState extends State<SessionActivityPanel> {
-  final Set<String> _open = {};
   bool _all = false;
 
   Widget _label(String t) => Padding(
@@ -50,9 +49,17 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
             style: sans(11.5, weight: FontWeight.w600, color: AppColors.fg3)),
       );
 
-  List<DenseToolRow> _rows(List<ToolStep> steps) => [
-        for (final s in steps) DenseToolRow(s),
-      ];
+  Widget _log(ToolRunItem run) => WorkLogScope(
+        onOpenFile: widget.onOpenFile,
+        child: WorkLog(
+          rows: [
+            for (final e in run.entries)
+              if (e is StepEntry) DenseToolRow(e.step, key: ValueKey(e.key)),
+          ],
+          live: run.live,
+          stopped: run.stopped,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +102,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
                   children: [
                     if (live != null) ...[
                       _label('Now'),
-                      LedgerStrip(rows: _rows(live.steps), steps: live.steps),
+                      _log(live),
                       SizedBox(height: S.s20),
                     ],
                     _label('This session'),
@@ -104,23 +111,10 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
                           style: sans(13, color: AppColors.fg3))
                     else ...[
                       for (final r in shown.reversed)
-                        Container(
+                        Padding(
                           key: ValueKey(r.key),
-                          margin: EdgeInsets.only(bottom: S.s4),
-                          padding: EdgeInsets.symmetric(
-                              horizontal: S.s12, vertical: S.s8),
-                          decoration: BoxDecoration(
-                              color: AppColors.surface2,
-                              borderRadius: BorderRadius.circular(R.md)),
-                          child: LedgerLine(
-                            rows: _rows(r.steps),
-                            steps: r.steps,
-                            took: r.took,
-                            open: _open.contains(r.key),
-                            onTap: () => setState(() {
-                              if (!_open.remove(r.key)) _open.add(r.key);
-                            }),
-                          ),
+                          padding: EdgeInsets.only(bottom: S.s16),
+                          child: _log(r),
                         ),
                       if (!_all && all.length > _runCap)
                         Align(

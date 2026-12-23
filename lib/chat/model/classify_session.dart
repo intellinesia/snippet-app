@@ -4,7 +4,8 @@ import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
 import '../../needs_you.dart' show modelErrorIsLatest;
-import '../../notification_text.dart' show ApprovalSummary;
+import '../../notification_text.dart'
+    show ApprovalSummary, fullApprovalCommand;
 import '../../screens/lead/lead_state.dart';
 import '../../screens/session_coordination_cards.dart' show LaneNote;
 import '../../tool_activity.dart';
@@ -67,9 +68,21 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
     pendingKey = null;
   }
 
-  void endTools(String fallbackKey) {
+  final marks = <String, StepMark>{};
+
+  void endTools(String fallbackKey, {bool stopped = false}) {
     flushPending(fallbackKey);
     if (run.isEmpty) return;
+    for (var i = 0; i < run.length; i++) {
+      final e = run[i];
+      if (e is! StepEntry) continue;
+      final mark = stopped && e.step.running ? StepMark.stopped : marks[e.key];
+      if (mark == null) continue;
+      run[i] = StepEntry(
+          e.key,
+          e.step.marked(mark,
+              endMs: stopped ? eventMs(events[curIdx]) : null));
+    }
     final first = runFirst ?? curIdx;
     final tail = curIdx >= events.length;
     final hasSteps = run.any((e) => e is StepEntry);
@@ -87,6 +100,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       docked: ctx.phone && hasSteps && live,
       took: transcriptRunDuration(events, first, curIdx),
       startMs: startMs,
+      stopped: stopped,
     );
     if (item.docked) {
       dock = item;
@@ -127,6 +141,31 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       if (p.value > p.key + 1) p.key: p.value,
   };
   final pairedResults = resultOf.values.toSet();
+  if (!ctx.phone) {
+    void mark(Map<String, dynamic> request, StepMark mark) {
+      final call = approvalCall(events, request, pairs);
+      if (call != null) marks['event-${ctx.transcriptStart + call}'] = mark;
+    }
+
+    for (final (i, e) in events.indexed) {
+      if (e['kind'] != 'decision' ||
+          e['request'] != 'approval' ||
+          e['outcome'] != 'denied') {
+        continue;
+      }
+      final id = e['request_id'];
+      final request = events.take(i).lastWhere(
+          (r) =>
+              r['kind'] == 'approval_request' &&
+              (id == null || r['request_id'] == null || r['request_id'] == id),
+          orElse: () => const {});
+      if (request.isNotEmpty) mark(request, StepMark.denied);
+    }
+    final approval = ctx.approval;
+    if (ctx.sessionRunning && approval != null) {
+      mark(approval, StepMark.waiting);
+    }
+  }
 
   for (var idx = 0; idx < events.length; idx++) {
     curIdx = idx;
@@ -421,7 +460,10 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
               key);
           break;
         }
-        if (step == 'interrupted') break;
+        if (step == 'interrupted') {
+          if (!ctx.phone) endTools(key, stopped: true);
+          break;
+        }
         if (isRestartNote(_s(e['reasoning']))) {
           // One line per run of restart notices.
           var prev = idx - 1;
@@ -540,6 +582,31 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       above: above,
       pendingWake: pendingWakeOf(events),
       limitWait: limitWaitOf(events));
+}
+
+/// The call [request] asks about, or null when it is a lane's or cannot be told
+/// apart from the calls running beside it.
+int? approvalCall(List<Map<String, dynamic>> events,
+    Map<String, dynamic> request, Map<int, int> pairs) {
+  final at = events.indexOf(request);
+  final summary = _s(request['summary']);
+  if (at < 1 || ApprovalSummary.parse(summary).lane != null) return null;
+  final open = <int>[];
+  for (var i = at - 1; i >= 0; i--) {
+    final e = events[i];
+    if (e['kind'] == 'user_input') break;
+    if (e['kind'] != 'tool_call' || e['tool_name'] != request['tool_name']) {
+      continue;
+    }
+    if ((pairs[i] ?? events.length) < at) continue;
+    if (fullApprovalCommand([e, request], request, summary) != null) return i;
+    open.add(i);
+  }
+  final args = open.length == 1 ? events[open.single]['arguments'] : null;
+  // A command that does not match belongs to someone else.
+  return args is Map && args['command'] == null && args['changes'] == null
+      ? open.single
+      : null;
 }
 
 /// Someone spoke or acted after [idx]: the agent replied or called a tool,
