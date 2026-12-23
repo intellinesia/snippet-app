@@ -85,7 +85,7 @@ class DeskRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final compact = MediaQuery.sizeOf(context).height < 814;
+    final compact = MediaQuery.sizeOf(context).height < 810;
     return Column(children: [
       SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
@@ -181,7 +181,7 @@ class _RailItem extends StatelessWidget {
                   : Desk.stripNameWorking;
           final name = sans(12,
               weight: W.label, height: 13 / 12, spacing: -0.12, color: ink);
-          return AnimatedContainer(
+          final cell = AnimatedContainer(
             duration: deskFade(context),
             constraints: const BoxConstraints(minHeight: 54),
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -200,39 +200,25 @@ class _RailItem extends StatelessWidget {
                     right: face.badge == DeskBadge.working ? -2 : -6,
                     bottom: face.badge == DeskBadge.working ? -1 : -3,
                     child: DeskFaceBadge(badge: face.badge, ground: fill)),
-                if (face.unread > 0 && !face.group)
-                  Positioned(
-                      right: -6,
-                      top: -3,
-                      child: DeskUnreadBadge(count: face.unread)),
               ]),
               const SizedBox(height: 2),
               Padding(
                 padding: MediaQuery.textScalerOf(context).scale(1) >= 2
                     ? const EdgeInsets.only(bottom: 1)
                     : const EdgeInsets.fromLTRB(2, 0, 2, 1),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Holds the badge's height, so a message moves nothing.
-                    if (face.group)
-                      const SizedBox(height: DeskUnreadBadge.height),
-                    Flexible(
-                      child: DeskStripName(face.name,
-                          style: face.selected
-                              ? name.copyWith(fontWeight: FontWeight.w600)
-                              : name),
-                    ),
-                    // Beside the name, so it never covers a member's face.
-                    if (face.unread > 0 && face.group) ...[
-                      const SizedBox(width: 2),
-                      DeskUnreadBadge(count: face.unread),
-                    ],
-                  ],
-                ),
+                child: DeskStripName(face.name,
+                    style: face.selected
+                        ? name.copyWith(fontWeight: FontWeight.w600)
+                        : name),
               ),
             ]),
           );
+          return Stack(fit: StackFit.passthrough, children: [
+            cell,
+            if (face.unread > 0)
+              Positioned(
+                  right: 2, top: 2, child: DeskUnreadBadge(count: face.unread)),
+          ]);
         },
       ),
     );
