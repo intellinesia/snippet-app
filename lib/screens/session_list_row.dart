@@ -49,14 +49,17 @@ bool sessionNeedsYou(SessionInfo s) =>
 
 /// Status-bar attention count: waiting sessions plus agents the daemon says
 /// have open asks. An agent already represented by a waiting session is not
-/// counted a second time.
+/// counted a second time. A session an agent runs answers to that agent, so it
+/// counts only for an approval.
 int shellNeedsYouCount(
   Iterable<SessionInfo> sessions,
   Iterable<CoordinationAgent> agents,
 ) {
   final waiting = [
     for (final s in sessions)
-      if (sessionNeedsYou(s)) s,
+      if (sessionNeedsYou(s) &&
+          (!s.agentManaged || s.attention?['type'] == 'approval'))
+        s,
   ];
   final waitingOwners = <String>{};
   for (final s in waiting) {
