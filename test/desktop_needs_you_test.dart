@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/desk/desk_seam.dart';
-import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_view_mode.dart' as shell;
 import 'package:snippet/screens/session.dart' show SessionScreen;
 import 'package:snippet/theme.dart';
@@ -59,7 +58,7 @@ void main() {
     await closeShell(tester);
   });
 
-  testWidgets('waiting sessions are cards; only an approval is decided there',
+  testWidgets('waiting sessions are cards, and an approval opens its session',
       (tester) async {
     final daemon = (await tester.runAsync(() => FakeDaemon.start(
         extra: _daemon(sessions: [
@@ -80,9 +79,9 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
     await settle(tester);
-    expect(_in('session:s1', 'Approve'), findsOneWidget);
-    expect(_in('session:s1', 'Deny'), findsOneWidget);
-    expect(_in('session:s2', 'Approve'), findsNothing);
+    // The card does not show the command, so it cannot approve it.
+    expect(_in('session:s1', 'Review'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
     expect(_card('session:s3'), findsNothing);
     expect(DeskSeam.instance.order.value, hasLength(2));
 
@@ -90,7 +89,7 @@ void main() {
     await settle(tester);
     // Its page is open, so the card has no button of its own.
     expect(_in('session:s2', 'Open'), findsNothing);
-    expect(_in('session:s1', 'Approve'), findsOneWidget);
+    expect(_in('session:s1', 'Review'), findsOneWidget);
     expect(
         find.byWidgetPredicate((w) => w is SessionScreen && w.sessionId == 's2'),
         findsOneWidget);
@@ -103,12 +102,10 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final sent = <bool>[];
     var ok = false;
-    final item = deskItems(sessions: [
-      SessionInfo.fromJson({
-        ..._waiting('s1', 'Approve the migration'),
-        'attention': {'type': 'approval', 'text': 'Run: ls', 'command': 'ls'},
-      })
-    ]).single;
+    const item = DeskItem(
+        key: 'session:s1',
+        title: 'Approve the migration',
+        ask: DeskAsk('Wants to run a command', DeskAct.decide));
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: Scaffold(

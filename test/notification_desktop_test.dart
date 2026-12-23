@@ -404,6 +404,39 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a toast offers Approve only beside the whole command',
+      (t) async {
+    Future<void> pump(String body, String command) =>
+        _pumpCard(t, <String, dynamic>{
+          'kind': 'waiting',
+          'title': 'Lead',
+          'body': body,
+          'session': 's',
+          'url': 'u',
+          'attention': {
+            'type': 'approval',
+            'tool': 'bash',
+            'text': command,
+            'command': command,
+          },
+        });
+    final long = 'git push origin ${'feature/' * 60}main --force';
+    for (final (body, command, whole) in [
+      ('Run a command: ls -la', 'ls -la', true),
+      ('Run a command: $long', long, false),
+      ('Publish the branch', 'git push --force', false),
+      ('Run a command: git push…', 'git push…', false),
+    ]) {
+      await pump(body, command);
+      expect(find.text('Approve'), whole ? findsOneWidget : findsNothing,
+          reason: body);
+      expect(find.text('Review'), whole ? findsNothing : findsOneWidget,
+          reason: body);
+      expect(find.text('Deny'), findsOneWidget);
+    }
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('NT-02 desktop reply card sends quick reply', (t) async {
     final sent = <QuickAction>[];
     await _pumpCard(t, <String, dynamic>{

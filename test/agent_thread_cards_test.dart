@@ -601,6 +601,38 @@ void main() {
     expect(find.text('Deny'), findsOneWidget);
   });
 
+  testWidgets('a desktop approval card shows the whole command, or Review',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    Future<void> pump(String command) => tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: SingleChildScrollView(
+          child: agentThreadEventCard(
+              _ev(1, 'agent', 'Run', {
+                'kind': 'approval',
+                'approval': {
+                  'session': 's1',
+                  'tool': 'bash',
+                  'summary': 'git add',
+                  'command': command,
+                  'approval_id': '3:x',
+                },
+              }),
+              client: _Client(const []),
+              agentId: 'builder'),
+        ))));
+    final lines = [for (var i = 0; i < 20; i++) 'git add file$i'].join('\n');
+    await pump(lines);
+    expect(find.text('Approve'), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).maxLines,
+        isNull);
+
+    await pump('$lines…');
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Review'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   group('live desk asks', () {
     testWidgets(
         'desk approval is docked in agent chat and approves its inbox session',

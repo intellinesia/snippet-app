@@ -218,8 +218,9 @@ class NotchNote {
 List<Map<String, dynamic>> _askActions(Map? attn) {
   final type = attn?['type'];
   if (type == 'approval') {
+    // The notch shows one line of the request, so it cannot be approved there.
     return [
-      {'label': 'Approve', 'action': 'approve', 'primary': true},
+      {'label': 'Review', 'action': 'open', 'primary': true},
       {'label': 'Deny', 'action': 'deny', 'primary': false},
     ];
   }

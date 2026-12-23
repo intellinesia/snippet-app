@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart';
@@ -1143,15 +1142,6 @@ bool deskTypingFocused() {
   return ctx.widget is EditableText ||
       ctx.findAncestorWidgetOfExactType<EditableText>() != null;
 }
-
-bool deskPlainEnter(KeyEvent e) =>
-    e is KeyDownEvent &&
-    (e.logicalKey == LogicalKeyboardKey.enter ||
-        e.logicalKey == LogicalKeyboardKey.numpadEnter) &&
-    !HardwareKeyboard.instance.isMetaPressed &&
-    !HardwareKeyboard.instance.isControlPressed &&
-    !HardwareKeyboard.instance.isShiftPressed &&
-    !HardwareKeyboard.instance.isAltPressed;
 
 String _deskRunningElapsed(DateTime? at) {
   if (at == null) return '';

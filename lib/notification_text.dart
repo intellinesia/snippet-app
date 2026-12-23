@@ -59,6 +59,10 @@ class ApprovalSummary {
     return text;
   }
 
+  /// Whether [command] is all of what would run. The service ends a request it
+  /// had to shorten with an ellipsis.
+  bool get whole => command.isNotEmpty && !command.endsWith('…');
+
   String headline(String tool) {
     final String base;
     if (customTool != null) {
