@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../plain_error.dart';
+import '../error_text.dart';
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -139,7 +141,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
     if (_files.length >= maxMessageAttachments) {
-      throw StateError('Up to $maxMessageAttachments attachments per message.');
+      throw SaidError('Up to $maxMessageAttachments attachments per message.');
     }
     final dir = await Directory.systemTemp.createTemp('snippet-voice');
     final file = File('${dir.path}/$name');
@@ -311,7 +313,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       final files = await pickLocalFiles();
       if (files.isNotEmpty && mounted) _appendFiles(files);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -352,7 +354,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _startError = '$e'.replaceFirst('Exception: ', ''));
+        setState(() => _startError = kMobile
+            ? '$e'.replaceFirst('Exception: ', '')
+            : thrownText(e));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -728,7 +732,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 Text('$_agentName did not start',
                     style: sans(14, weight: W.label, color: AppColors.fg1)),
                 SizedBox(height: S.s2),
-                Text('$why Your message is kept.',
+                Text('${kMobile ? redactToken(why) : plainErrorText(why)} Your message is kept.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13, color: AppColors.fg2)),
@@ -1933,7 +1937,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted || id != _run) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -2029,7 +2033,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2179,7 +2183,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_error!,
+                              ErrorText(_error!,
                                   textAlign: TextAlign.center,
                                   style: sans(12, color: AppColors.fg3)),
                               SizedBox(height: S.of(10)),

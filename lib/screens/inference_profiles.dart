@@ -4,6 +4,7 @@ import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
@@ -66,7 +67,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _keepTaskProfile = !on);
-      toast(context, "Couldn't change it: $e", danger: true);
+      toast(context, "Couldn't change it: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -111,7 +112,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     }, onError: (Object e) {
       if (!mounted) return;
       setState(() => _saving.remove(draft.name));
-      toast(context, "Couldn't save ${draft.name}: $e", danger: true);
+      toast(context, "Couldn't save ${draft.name}: ${thrownText(e)}", danger: true);
     });
   }
 
@@ -623,7 +624,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     } catch (e) {
       if (!mounted) return false;
       setState(() => _deletingProfiles.remove(p.name));
-      toast(context, "Couldn't delete ${p.name}: $e", danger: true);
+      toast(context, "Couldn't delete ${p.name}: ${thrownText(e)}", danger: true);
       return false;
     }
   }

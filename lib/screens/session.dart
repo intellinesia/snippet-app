@@ -1,3 +1,4 @@
+import '../plain_error.dart';
 import '../solar_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
@@ -1054,7 +1055,7 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _resumeMode = before);
-        toast(context, "Couldn't change cold resume: $e", danger: true);
+        toast(context, "Couldn't change cold resume: ${thrownText(e)}", danger: true);
       }
       return false;
     }
@@ -1082,7 +1083,7 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       _keepAwake = before;
       if (mounted) {
-        toast(context, "Couldn't change auto-settle: $e", danger: true);
+        toast(context, "Couldn't change auto-settle: ${thrownText(e)}", danger: true);
       }
     }
   }
@@ -1147,7 +1148,7 @@ class _SessionScreenState extends State<SessionScreen>
       await widget.client.unsettleSession(widget.sessionId);
       if (mounted) setState(() => _settled = false);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't wake: $e", danger: true);
+      if (mounted) toast(context, "Couldn't wake: ${thrownText(e)}", danger: true);
     }
   }
 

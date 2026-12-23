@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../plain_error.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
 import '../desk_list.dart' show DeskRetry;
@@ -92,7 +93,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
     try {
       await change();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

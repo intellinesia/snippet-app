@@ -5,6 +5,7 @@ import '../api.dart';
 import '../models.dart';
 import '../swr.dart';
 import '../theme.dart';
+import '../plain_error.dart';
 import 'capture.dart';
 import 'controller.dart';
 import 'voice.dart';
@@ -167,7 +168,7 @@ class AmbientModel extends ChangeNotifier {
       settings = saved.withMode(mode);
     } catch (e) {
       settings = before;
-      error = '$e';
+      error = shownError(thrownText(e));
     }
     if (!_disposed) notifyListeners();
   }

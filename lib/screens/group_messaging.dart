@@ -1,4 +1,6 @@
+import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../plain_error.dart';
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
 import 'dart:convert';
@@ -294,7 +296,7 @@ Future<bool> confirmDeleteGroup(
     if (context.mounted) toast(context, 'Deleted $name');
     return true;
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return false;
   }
 }
@@ -551,7 +553,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -576,7 +578,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _creating = false;
       });
     }
@@ -621,7 +623,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
           Padding(
             padding: EdgeInsets.symmetric(vertical: S.s12),
             child: Column(children: [
-              Text(_error!, style: TS.meta(AppColors.danger)),
+              ErrorText(_error!, style: TS.meta(AppColors.danger)),
               SizedBox(height: S.s8),
               Btn('Retry', small: true, onTap: _load),
             ]),
@@ -681,7 +683,7 @@ class _CreateGroupSheetState extends State<_CreateGroupSheet> {
         if (_error != null && _agents.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(bottom: S.s8),
-            child: Text(_error!, style: TS.meta(AppColors.danger)),
+            child: ErrorText(_error!, style: TS.meta(AppColors.danger)),
           ),
         Btn(
             n == 0
@@ -905,7 +907,7 @@ class _GroupMembersSheetState extends State<GroupMembersSheet> {
       setState(() => _group = g);
       widget.onChanged?.call(g);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1676,7 +1678,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           _attachments.restore(sentAttachments);
           if (replyTarget != null) setState(() => _replyTo = replyTarget);
         }
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -2003,7 +2005,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             children: [
               AppIcon('alert-circle', size: 24, color: AppColors.fg2),
               SizedBox(height: S.of(10)),
-              Text(_error!,
+              ErrorText(_error!,
                   textAlign: TextAlign.center,
                   style: sans(13, color: AppColors.fg2)),
               SizedBox(height: S.of(14)),
@@ -2213,7 +2215,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2254,7 +2256,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2682,7 +2684,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       if (!mounted) return;
       setState(() => _group = updated);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

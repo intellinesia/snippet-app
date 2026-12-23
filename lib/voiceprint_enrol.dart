@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'error_text.dart';
 import 'models.dart';
 import 'platform.dart';
 import 'settings_form.dart';
@@ -195,7 +196,7 @@ class VoiceprintGroup extends StatelessWidget {
         if (!done && error == null)
           _Sentence(text: enrolSentences[n % enrolSentences.length], n: n),
         if (error != null) ...[
-          Text(error!, style: sans(13, color: AppColors.danger, height: 1.4)),
+          ErrorText(error!, style: sans(13, color: AppColors.danger, height: 1.4)),
           SizedBox(height: S.s8),
         ],
         if (!done && error == null) SizedBox(height: S.s12),

@@ -2,14 +2,31 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:snippet/api.dart';
+import 'package:snippet/error_text.dart';
 import 'package:snippet/plain_error.dart';
 import 'package:snippet/scrubbed_client.dart';
+import 'package:snippet/screens/create_agent_form.dart';
 import 'package:snippet/settings_form.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart';
+
+class _Mystery {
+  @override
+  String toString() => 'mystery backend payload token=abc123';
+}
+
+class _Refusing extends DaemonClient {
+  _Refusing() : super('http://127.0.0.1:9', 'tok');
+  @override
+  Future<String?> buildCoordinationAgent(String prompt,
+          {String? nickname, String? character}) async =>
+      throw _Mystery();
+}
 
 void main() {
   test('an error says what failed and what to do', () {
@@ -47,6 +64,27 @@ void main() {
     }
   });
 
+  test('only words written for people are shown as they were thrown', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const unknown = 'Something went wrong. Try again.';
+    for (final (thrown, shown) in <(Object, String)>[
+      (_Mystery(), unknown),
+      (StateError('No element'), unknown),
+      ('{"error":"nope"}', unknown),
+      ('That is not a valid link.', 'That is not a valid link.'),
+      (SaidError('Remove an attachment.'), 'Remove an attachment.'),
+      (const DownloadCancelled(), 'Download cancelled.'),
+      (Exception('model not found'), 'Model not found.'),
+    ]) {
+      expect(plainErrorText(thrownText(thrown)), shown);
+    }
+    expect(plainErrorText("Couldn't save: ${thrownText(_Mystery())}"),
+        "Couldn't save. Try again.");
+    expect(plainErrorText("Couldn't save: ${thrownText(Exception('no room'))}"),
+        "Couldn't save. No room.");
+  });
+
   const leaks = [
     'HttpException: Connection closed, uri = http://h/x?token=abc123',
     'ClientException: refused, uri=http://h/x?token=abc123&a=1',
@@ -79,6 +117,7 @@ void main() {
                 child: Column(children: [
                   SettingsFailed("Couldn't load", error: raw, onRetry: () {}),
                   EmptyState(title: "Couldn't load", body: raw),
+                  ErrorText(raw),
                 ]),
               );
             }),
@@ -95,6 +134,54 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('a form error can be copied, without the token', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    await t.pumpWidget(const MaterialApp(
+        home: Material(
+            child: ErrorText(
+                'HttpException: closed, uri = http://h/x?token=abc123'))));
+    expect(
+        find.text(
+            "Couldn't reach this machine. Check the connection and try again."),
+        findsOneWidget);
+    await t.tap(find.text('Copy details'));
+    expect(copied, contains('http://h/x'));
+    expect(copied, isNot(contains('abc123')));
+
+    await t.pumpWidget(const MaterialApp(
+        home: Material(child: ErrorText('Give the agent a name.'))));
+    expect(find.text('Copy details'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the new agent form has words for an error it does not know',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    t.view.physicalSize = const Size(1000, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+        home: Material(
+            child: CreateAgentForm(
+                client: _Refusing(),
+                initialPrompt: 'A writer that keeps the guides current.'))));
+    await t.tap(find.text('Build agent'));
+    await t.pump();
+    expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    expect(find.text('Copy details'), findsOneWidget);
+    expect(find.textContaining('mystery'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   test('a network error loses the token where it is caught', () async {
     final uri = Uri.parse('http://h/x?token=abc123');

@@ -335,7 +335,7 @@ class _PrReaderState extends State<_PrReader> {
       if (!mounted) return;
       _pr == null
           ? setState(() => _failed = true)
-          : toast(context, '$e', danger: true);
+          : toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -355,7 +355,7 @@ class _PrReaderState extends State<_PrReader> {
       _preview = false;
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -454,7 +454,7 @@ class _PrReaderState extends State<_PrReader> {
       await widget.client.prState(widget.session, widget.number, action);
       await _reload();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

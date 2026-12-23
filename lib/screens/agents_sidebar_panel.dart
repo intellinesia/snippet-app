@@ -12,6 +12,7 @@ import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
 import '../markdown_preview.dart' show describeAttachments;
 import '../models.dart';
+import '../plain_error.dart';
 import 'agent_attention_navigation.dart';
 import '../pins.dart';
 import 'mobile_home/create_agent_phone.dart';
@@ -321,7 +322,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       toast(context, 'Deleted $name');
       refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

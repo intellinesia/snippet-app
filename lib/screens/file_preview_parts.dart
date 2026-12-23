@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
 import '../desk/desk_note.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -289,7 +290,7 @@ class _PdfPreviewState extends State<PdfPreview> {
           widget.client.downloadFile(widget.path));
       if (mounted) setState(() => _bytes = b);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 

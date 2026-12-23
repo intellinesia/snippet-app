@@ -9,6 +9,7 @@ import '../api.dart';
 import '../background_work.dart';
 import '../models.dart';
 import '../platform.dart';
+import '../plain_error.dart';
 import 'capture.dart';
 import 'voice.dart';
 import 'hold.dart';
@@ -53,7 +54,7 @@ class AmbientServiceModule extends ServiceModule {
       await capture.start();
     } catch (e) {
       FlutterForegroundTask.sendDataToMain(
-          AmbientStatus(error: 'Could not start listening: ${redactToken('$e')}').toMap());
+          AmbientStatus(error: shownError('Could not start listening: ${thrownText(e)}')).toMap());
       _stopSelf();
     }
   }
@@ -174,7 +175,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
     try {
       await client.claimAmbientLease(deviceId, deviceLabel);
     } catch (e) {
-      return 'Could not claim listening: ${redactToken('$e')}';
+      return shownError('Could not claim listening: ${thrownText(e)}');
     }
     if (_android) {
       final notifications = await FlutterForegroundTask.checkNotificationPermission();
@@ -213,7 +214,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
       await _localSub?.cancel();
       await _local?.dispose();
       _local = null;
-      return 'Could not start listening: ${redactToken('$e')}';
+      return shownError('Could not start listening: ${thrownText(e)}');
     }
   }
 
@@ -254,7 +255,7 @@ class AmbientController extends ChangeNotifier implements AmbientControl {
       await stop();
       return (await client.setAmbientSettings(enabled: false), null);
     } catch (e) {
-      return (null, '$e');
+      return (null, shownError(thrownText(e)));
     }
   }
 }
