@@ -403,12 +403,16 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         final at = _me?.nextWakeAt ?? 0;
         final wake = view.pendingWake;
         if (wake != null || at > now) {
+          final due = at > 0 ? at : wake?.dueAt ?? 0;
           lines.add(ComposerWaitLine(
             key: const ValueKey('wait-wake'),
             icon: 'clock',
-            text: at > now
-                ? 'Wake-up pending at ${limitLabel(at)}'
-                : 'Wake-up pending',
+            text: due <= 0
+                ? 'Wake-up pending'
+                : due > now
+                    ? 'Wake-up pending at ${limitLabel(due)}'
+                    : 'Wake-up due since ${limitLabel(due)}',
+            onTap: () => _openWake(due),
           ));
         }
         return AnimatedSize(
