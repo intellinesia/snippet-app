@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'desk/desk_button.dart';
 import 'desk/desk_press.dart';
 import 'desk/desk_rail.dart' show deskFocusRing;
+import 'desk/desk_tip.dart';
 import 'desk/reader/reader_header.dart' show ReaderPressable;
 import 'desk_tokens.dart';
 import 'desktop_layout.dart' show SettingsChromeScope;
@@ -943,7 +944,9 @@ class GroupedCircleButton extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+    return tooltip == null
+        ? button
+        : IconName(tooltip!, excludeFromSemantics: !kMobile, child: button);
   }
 }
 

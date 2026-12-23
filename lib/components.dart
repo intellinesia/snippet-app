@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ambient_loop.dart';
+import 'desk/desk_tip.dart';
 import 'desk_tokens.dart' show Desk;
 import 'platform.dart';
 import 'theme.dart';
@@ -1147,8 +1148,8 @@ class InlineEditField extends StatelessWidget {
   Widget build(BuildContext context) {
     final actions = showActions ?? !kMobile;
     Widget action(String icon, String tip, VoidCallback onTap, Color color) =>
-        Tooltip(
-          message: tip,
+        IconName(
+          tip,
           child: InkWell(
             borderRadius: BorderRadius.circular(R.xs),
             onTap: onTap,

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk_tokens.dart';
 import '../theme.dart';
@@ -160,7 +161,12 @@ class _DeskButtonState extends State<DeskButton> {
         ),
       ),
     );
-    if (widget.tooltip != null) w = Tooltip(message: widget.tooltip!, child: w);
+    if (widget.tooltip case final tip?) {
+      // Only an icon button has a fixed size; the others show their own words.
+      w = widget.size == null
+          ? Tooltip(message: tip, child: w)
+          : IconName(tip, child: w);
+    }
     return w;
   }
 }
@@ -349,6 +355,7 @@ class DeskSendButton extends StatelessWidget {
             : stop
                 ? 'Stop'
                 : 'Send',
+        shortcut: stop && !busy ? deskShortcut('.') : null,
         onTap: busy ? null : onTap,
         radius: 10,
         fill: AppColors.accent,

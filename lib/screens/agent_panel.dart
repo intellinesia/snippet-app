@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/desk_tip.dart';
 import '../models.dart';
 import '../plain_error.dart';
 import '../shell_panel.dart';
@@ -365,8 +366,8 @@ class AgentSidePanel extends StatelessWidget {
                 Text(text, style: TS.ui(on ? AppColors.fg1 : AppColors.fg3)),
                 if (onClose != null) ...[
                   SizedBox(width: S.of(5)),
-                  Tooltip(
-                    message: 'Close tab',
+                  IconName(
+                    'Close tab',
                     child: TapDetector(
                       onTap: onClose,
                       behavior: HitTestBehavior.opaque,

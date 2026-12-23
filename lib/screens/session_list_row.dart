@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../crew_status.dart';
+import '../desk/desk_tip.dart';
 import '../models.dart';
 import '../needs_you.dart';
 import '../notification_text.dart' show approvalOf;
@@ -669,8 +670,8 @@ class SessionListRow extends StatelessWidget {
                     ..layout())
                   .width
                   .ceilToDouble();
-      Widget action(String icon, String tip, VoidCallback? tap) => Tooltip(
-            message: tip,
+      Widget action(String icon, String tip, VoidCallback? tap) => IconName(
+            tip,
             child: TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: tap,

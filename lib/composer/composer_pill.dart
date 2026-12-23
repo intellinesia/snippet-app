@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_tip.dart';
 import '../gesture_physics.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -252,7 +253,7 @@ class ComposerBareButton extends StatelessWidget {
         ),
       ),
     );
-    return Tooltip(message: label, child: w);
+    return IconName(label, child: w);
   }
 }
 

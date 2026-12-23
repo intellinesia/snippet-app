@@ -1,3 +1,4 @@
+import '../desk/desk_tip.dart';
 import 'mobile_chrome.dart';
 import 'package:flutter/material.dart';
 
@@ -359,9 +360,8 @@ class ShellSectionAction extends StatelessWidget {
   final bool active;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        waitDuration: const Duration(milliseconds: 400),
+  Widget build(BuildContext context) => IconName(
+        tooltip,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(kMobile ? R.md : R.of(9)),

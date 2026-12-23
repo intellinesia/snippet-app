@@ -4,6 +4,7 @@ import '../chat/fold_card.dart' show kCardRadius;
 import '../api.dart';
 import '../chat/chat_card.dart';
 import '../composer/desktop_composer.dart' show DeskIconButton;
+import '../desk/desk_tip.dart';
 import '../media_views.dart';
 import '../plain_error.dart';
 import '../platform.dart';
@@ -96,8 +97,8 @@ class PresentedFileCard extends StatelessWidget {
         _ => _ext.isEmpty ? 'File' : _ext.toUpperCase(),
       };
 
-  Widget _downloadButton(BuildContext context) => Tooltip(
-        message: 'Download',
+  Widget _downloadButton(BuildContext context) => IconName(
+        'Download',
         child: Pressable(
           child: InkWell(
             onTap: () => _download(context),

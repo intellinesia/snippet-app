@@ -44,10 +44,11 @@ class DeskRailFace {
 
 class DeskRailTool {
   const DeskRailTool(this.id, this.icon, this.label, this.onTap,
-      {this.selected = false});
+      {this.selected = false, this.shortcut});
   final String id;
   final String icon;
   final String label;
+  final String? shortcut;
   final void Function(BuildContext anchor) onTap;
   final bool selected;
 }
@@ -88,7 +89,7 @@ class DeskRail extends StatelessWidget {
                       key: const ValueKey('desk-show-list'),
                       icon: 'sidebar',
                       label: 'Show list',
-                      tooltip: kMacOS ? 'Show list (⌘B)' : 'Show list (Ctrl+B)',
+                      shortcut: deskShortcut('B'),
                       onTap: (_) => onShowList!(),
                     ),
                   ),
@@ -114,6 +115,7 @@ class DeskRail extends StatelessWidget {
               key: ValueKey('desk-tool-${t.id}'),
               icon: t.icon,
               label: t.label,
+              shortcut: t.shortcut,
               selected: t.selected,
               onTap: t.onTap,
             ),
@@ -223,20 +225,21 @@ class DeskToolButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    this.tooltip,
+    this.shortcut,
     required this.onTap,
     this.selected = false,
   });
 
   final String icon;
   final String label;
-  final String? tooltip;
+  final String? shortcut;
   final void Function(BuildContext anchor) onTap;
   final bool selected;
 
   @override
   Widget build(BuildContext context) => DeskTip(
-        title: tooltip ?? label,
+        title: label,
+        state: shortcut,
         child: DeskPress(
           label: label,
           selected: selected ? true : null,

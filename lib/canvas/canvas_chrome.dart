@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_minimap.dart';
@@ -493,8 +494,8 @@ class _MapCollapsedButton extends StatelessWidget {
         button: true,
         label: 'Show canvas map',
         excludeSemantics: true,
-        child: Tooltip(
-          message: 'Show canvas map',
+        child: IconName(
+          'Show canvas map',
           child: Material(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(R.of(8)),

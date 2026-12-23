@@ -10,6 +10,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../desk_seam.dart';
+import '../desk_tip.dart';
 import 'reader_markdown.dart' show readerStrong;
 
 /// The band at the top of the desktop reader: 56 high with a line under it.
@@ -93,6 +94,7 @@ class ReaderIconButton extends StatefulWidget {
     this.icon, {
     super.key,
     required this.tooltip,
+    this.shortcut,
     required this.onTap,
     this.selected = false,
     this.iconSize = 18,
@@ -101,6 +103,7 @@ class ReaderIconButton extends StatefulWidget {
 
   final String icon;
   final String tooltip;
+  final String? shortcut;
   final VoidCallback? onTap;
   final bool selected;
   final double iconSize;
@@ -117,6 +120,7 @@ class _ReaderIconButtonState extends State<ReaderIconButton> {
     final ink = widget.selected ? Desk.onSelected : Desk.readerIcon;
     return ReaderPressable(
       tooltip: widget.tooltip,
+      shortcut: widget.shortcut,
       selected: widget.selected,
       onTap: widget.onTap,
       radius: 10,
@@ -226,6 +230,7 @@ class ReaderPressable extends StatefulWidget {
     required this.onTap,
     required this.radius,
     this.tooltip,
+    this.shortcut,
     this.label,
     this.fill,
     this.hoverFill,
@@ -236,6 +241,9 @@ class ReaderPressable extends StatefulWidget {
   final VoidCallback? onTap;
   final double radius;
   final String? tooltip;
+
+  /// Shown under [tooltip].
+  final String? shortcut;
 
   /// Spoken instead of [tooltip] when they differ.
   final String? label;
@@ -256,7 +264,7 @@ class _ReaderPressableState extends State<ReaderPressable>
     final on = widget.onTap != null;
     final base = widget.fill ?? Colors.transparent;
     final shape = BorderRadius.circular(widget.radius);
-    Widget w = FocusableActionDetector(
+    final w = FocusableActionDetector(
       enabled: on,
       mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
       onShowHoverHighlight: (v) => setState(() => _hover = v),
@@ -267,36 +275,36 @@ class _ReaderPressableState extends State<ReaderPressable>
           return null;
         }),
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      // Inside the detector, so a screen reader also hears that it has focus.
+      child: Semantics(
+        button: true,
+        enabled: on,
+        selected: widget.selected,
+        label: widget.label ?? widget.tooltip,
         onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: reduceMotion(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 100),
-          decoration: BoxDecoration(
-              color: on && _hover ? widget.hoverFill ?? base : base,
-              borderRadius: shape),
-          foregroundDecoration: deskFocusRing(keyRing, widget.radius,
-              // Too faint on the bright main fill.
-              outside: on && widget.fill == AppColors.accent),
-          child: widget.child,
+        excludeSemantics: widget.label != null || widget.tooltip != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: reduceMotion(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 100),
+            decoration: BoxDecoration(
+                color: on && _hover ? widget.hoverFill ?? base : base,
+                borderRadius: shape),
+            foregroundDecoration: deskFocusRing(keyRing, widget.radius,
+                // Too faint on the bright main fill.
+                outside: on && widget.fill == AppColors.accent),
+            child: widget.child,
+          ),
         ),
       ),
     );
-    w = Semantics(
-      button: true,
-      enabled: on,
-      selected: widget.selected,
-      label: widget.label ?? widget.tooltip,
-      onTap: widget.onTap,
-      excludeSemantics: widget.label != null || widget.tooltip != null,
-      child: w,
-    );
     return widget.tooltip == null
         ? w
-        : Tooltip(
-            message: widget.tooltip!, excludeFromSemantics: true, child: w);
+        : IconName(widget.tooltip!,
+            shortcut: widget.shortcut, excludeFromSemantics: true, child: w);
   }
 }
 

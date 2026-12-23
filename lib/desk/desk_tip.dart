@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
+import '../platform.dart';
 import '../theme.dart';
 
 /// A name in full, and a line under it, beside or [below] its target. It has
@@ -16,16 +17,52 @@ class DeskTip extends StatefulWidget {
       required this.title,
       this.state,
       this.below = false,
-      this.wait = const Duration(milliseconds: 400),
       required this.child});
   final String title;
   final String? state;
   final bool below;
-  final Duration wait;
   final Widget child;
 
   @override
   State<DeskTip> createState() => _DeskTipState();
+}
+
+/// ⌘ or Ctrl with [key], as this machine writes it.
+String deskShortcut(String key) => kMacOS ? '⌘ $key' : 'Ctrl+$key';
+
+/// The name of a button that shows only an icon, and its [shortcut].
+class IconName extends StatelessWidget {
+  const IconName(this.name,
+      {super.key,
+      this.shortcut,
+      this.excludeFromSemantics = false,
+      required this.child});
+  final String name;
+  final String? shortcut;
+
+  /// For a [child] that already says its own name.
+  final bool excludeFromSemantics;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kMobile) {
+      return Tooltip(
+          message: name,
+          excludeFromSemantics: excludeFromSemantics,
+          child: child);
+    }
+    // A tooltip alone is a hint to a screen reader, not the button's name.
+    final named = Tooltip(
+        message: name, excludeFromSemantics: true, child: child);
+    return DeskTip(
+        title: name,
+        state: shortcut,
+        below: true,
+        child: excludeFromSemantics
+            ? named
+            : Semantics(label: name, child: named));
+  }
 }
 
 class _DeskTipState extends State<DeskTip> with KeyFocusMark {
@@ -50,7 +87,7 @@ class _DeskTipState extends State<DeskTip> with KeyFocusMark {
     _keyed = keyFocus;
     _timer?.cancel();
     if (_hover || _keyed) {
-      _timer = Timer(widget.wait, () {
+      _timer = Timer(const Duration(milliseconds: 400), () {
         if (mounted) _portal.show();
       });
     } else if (_portal.isShowing) {

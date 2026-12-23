@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../desk/desk_tip.dart';
 import '../keyboard_moves.dart';
 import '../mochi.dart';
 import '../platform.dart';
@@ -316,8 +317,8 @@ class _SectionBtnState extends State<_SectionBtn> with KeyFocusMark {
         : _hover && enabled
             ? AppColors.hoverPlate
             : Colors.transparent;
-    return Tooltip(
-      message: widget.tooltip,
+    return IconName(
+      widget.tooltip,
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,

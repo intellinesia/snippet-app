@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
 import '../desk/composer_bounds.dart';
+import '../desk/desk_tip.dart' show deskShortcut;
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
@@ -251,6 +252,7 @@ class ChatComposer extends StatelessWidget {
             child: ReaderIconButton('stop',
                 key: const ValueKey('composer-stop'),
                 tooltip: 'Stop',
+                shortcut: deskShortcut('.'),
                 iconSize: 17,
                 onTap: onStop),
           ),

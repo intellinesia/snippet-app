@@ -311,29 +311,24 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
         child: Stack(children: [
           if (!renaming)
             Positioned.fill(
-              child: DeskTip(
-                title: item.title,
-                below: true,
-                wait: const Duration(milliseconds: 700),
-                child: DeskPress(
-                  label: widget.spoken ??
-                      deskItemSpoken(item, draft: widget.draft),
-                  selected: picking ? widget.checked : selected,
-                  focusNode: widget.focusNode,
-                  onTap: widget.onOpen,
-                  onMiddle: picking ? null : widget.onOpenNew,
-                  onMenu: picking ? null : widget.onMenu,
-                  builder: (context, state) => DeskRaised(
-                    fill: selected
-                        ? Desk.rowSelected
-                        : _hover || (widget.checked ?? false)
-                            ? Desk.hoverFill
-                            // Clear, so the row above keeps its shadow.
-                            : Desk.hoverFill.withValues(alpha: 0),
-                    edge: selected ? Desk.rowSelectedEdge : null,
-                    shadow: selected ? Desk.rowSelectedShadow : const [],
-                    focus: state.focus,
-                  ),
+              child: DeskPress(
+                label: widget.spoken ??
+                    deskItemSpoken(item, draft: widget.draft),
+                selected: picking ? widget.checked : selected,
+                focusNode: widget.focusNode,
+                onTap: widget.onOpen,
+                onMiddle: picking ? null : widget.onOpenNew,
+                onMenu: picking ? null : widget.onMenu,
+                builder: (context, state) => DeskRaised(
+                  fill: selected
+                      ? Desk.rowSelected
+                      : _hover || (widget.checked ?? false)
+                          ? Desk.hoverFill
+                          // Clear, so the row above keeps its shadow.
+                          : Desk.hoverFill.withValues(alpha: 0),
+                  edge: selected ? Desk.rowSelectedEdge : null,
+                  shadow: selected ? Desk.rowSelectedShadow : const [],
+                  focus: state.focus,
                 ),
               ),
             ),
@@ -585,20 +580,15 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     );
     return Stack(children: [
       Positioned.fill(
-        child: DeskTip(
-          title: item.title,
-          state: ask.detail,
-          below: true,
-          child: DeskPress(
-            label: deskItemSpoken(item),
-            selected: widget.selected,
-            focusNode: widget.focusNode,
-            onTap: widget.onOpen,
-            onMiddle: widget.onOpenNew,
-            onMenu: widget.onMenu,
-            builder: (context, state) => DeskRaised(
-                fill: Desk.needsCard, edge: Desk.needsEdge, focus: state.focus),
-          ),
+        child: DeskPress(
+          label: deskItemSpoken(item),
+          selected: widget.selected,
+          focusNode: widget.focusNode,
+          onTap: widget.onOpen,
+          onMiddle: widget.onOpenNew,
+          onMenu: widget.onMenu,
+          builder: (context, state) => DeskRaised(
+              fill: Desk.needsCard, edge: Desk.needsEdge, focus: state.focus),
         ),
       ),
       Padding(

@@ -17,6 +17,7 @@ import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
 import '../desk/desk_seam.dart';
 import '../desk/composer_bounds.dart';
+import '../desk/desk_tip.dart';
 import '../desk/prs/pr_facts.dart';
 import '../desk/prs/prs_list.dart';
 import '../desk/prs/prs_model.dart';
@@ -485,8 +486,8 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
       );
 
   Widget _tool({String? icon, String? glyph, TextStyle? style, required String tip, required VoidCallback onTap}) =>
-      Tooltip(
-        message: tip,
+      IconName(
+        tip,
         child: InkWell(
           onTap: _preview ? null : onTap,
           borderRadius: BorderRadius.circular(R.sm),
@@ -496,7 +497,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
             child: Center(
               child: icon != null
                   ? AppIcon(icon, size: 14, color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))
-                  : Text(glyph!, style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
+                  : Text(glyph!, semanticsLabel: kMobile ? null : '', style: (style ?? sans(14)).copyWith(color: _preview ? AppColors.fg3 : (kMobile ? AppColors.fg2 : AppColors.fg3))),
             ),
           ),
         ),

@@ -1,8 +1,12 @@
+import 'dart:ui' show SemanticsAction, Tristate;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/desktop_rich_cards.dart';
+import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/desk/desk_search_field.dart';
 import 'package:snippet/desk/desk_tip.dart';
@@ -11,6 +15,7 @@ import 'package:snippet/media_views.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_rows.dart';
+import 'package:snippet/settings_form.dart';
 import 'package:snippet/tap_detector.dart';
 import 'package:snippet/widgets.dart';
 
@@ -248,6 +253,41 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pump();
     expect(first.hasFocus, isTrue);
+    await hide(t);
+  });
+
+  testWidgets('an icon button is one outlined stop that says its name once',
+      (t) async {
+    const names = ['Retry upload', 'Send now', 'Copy code', 'Refresh'];
+    final semantics = t.ensureSemantics();
+    await show(t, [
+      TooltipVisibility(
+        visible: false,
+        child: Column(children: [
+          IconBtn('refresh', size: 28, tooltip: names[0], onTap: () {}),
+          DeskIconButton('arrow-up', tooltip: names[1], onTap: () {}),
+          DesktopCardIconButton('copy', tooltip: names[2], onTap: () {}),
+          GroupedCircleButton(
+              icon: 'refresh', tooltip: names[3], onTap: () {}),
+        ]),
+      ),
+    ]);
+    second.requestFocus();
+    await t.pump();
+    for (final name in names) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(rings(), 1, reason: name);
+      final button = find.semantics.byLabel(name);
+      expect(button, findsOne, reason: name);
+      final data = button.evaluate().single.getSemanticsData();
+      expect(data.hasAction(SemanticsAction.tap), isTrue, reason: name);
+      expect(data.flagsCollection.isFocused, Tristate.isTrue, reason: name);
+    }
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(first.hasFocus, isTrue);
+    semantics.dispose();
     await hide(t);
   });
 }
