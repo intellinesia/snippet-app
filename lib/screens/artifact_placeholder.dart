@@ -164,7 +164,8 @@ class ArtifactPlaceholder extends StatelessWidget {
                       style: mono(width * 0.2,
                           height: 1.05,
                           color:
-                              glyph == null ? AppColors.fg1 : AppColors.fg2)),
+                              glyph == null ? AppColors.fg1 : AppColors.fg2)
+                          .copyWith(fontSize: width * 0.2)),
                 ),
             ],
           ),

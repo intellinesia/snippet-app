@@ -69,7 +69,8 @@ class _CountBadge extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text('$count',
               maxLines: 1,
-              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)),
+              style: sans(d * 0.55, weight: W.label, color: AppColors.fg1)
+                  .copyWith(fontSize: d * 0.55)),
         ),
       ),
     );

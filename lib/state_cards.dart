@@ -27,8 +27,8 @@ class ToolErrorPanel extends StatelessWidget {
     final shown = more ? lines.take(maxLines).join('\n') : text;
     final mono = TextStyle(
         fontFamily: 'monospace',
-        fontSize: 11.5,
-        height: 16 / 11.5,
+        fontSize: kMobile ? 11.5 : 12,
+        height: 16 / (kMobile ? 11.5 : 12),
         fontWeight: FontWeight.w400,
         color: AppColors.fg2);
     if (!kMobile) {

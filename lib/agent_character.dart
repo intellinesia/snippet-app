@@ -491,7 +491,7 @@ class _AgentCharacterState extends State<AgentCharacter> {
               textScaler: TextScaler.noScaling,
               style: sans(font * (0.85 + 0.3 * p),
                       weight: FontWeight.w600, color: AppColors.fg3)
-                  .copyWith(height: 1)),
+                  .copyWith(fontSize: font * (0.85 + 0.3 * p), height: 1)),
         ),
       ),
     );
@@ -522,7 +522,7 @@ class _AgentCharacterState extends State<AgentCharacter> {
           widget.badge!,
           textScaler: TextScaler.noScaling,
           style: sans(d * 0.58, weight: FontWeight.w700, color: ink)
-              .copyWith(height: 1),
+              .copyWith(fontSize: d * 0.58, height: 1),
         ),
       ),
     );

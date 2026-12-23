@@ -167,8 +167,8 @@ class _RailItem extends StatelessWidget {
               : face.badge == DeskBadge.none && !state.lit
                   ? Desk.stripName
                   : Desk.stripNameWorking;
-          final name = sans(11.5,
-              weight: W.label, height: 13 / 11.5, spacing: -0.115, color: ink);
+          final name = sans(12,
+              weight: W.label, height: 13 / 12, spacing: -0.12, color: ink);
           return AnimatedContainer(
             duration: deskFade(context),
             constraints: const BoxConstraints(minHeight: 54),
