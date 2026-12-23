@@ -6,6 +6,7 @@ import '../components.dart' show Spinner;
 import '../desk/reader/reader_header.dart'
     show ReaderPressable, ReaderPrimaryEdge;
 import '../desk_tokens.dart';
+import '../page_action.dart';
 import '../platform.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -157,7 +158,9 @@ class AskButton extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) {
     final enabled = !busy && onTap != null;
     if (!kMobile) return _desk(context, enabled);
     final fill = !enabled

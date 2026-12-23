@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../desk_tokens.dart';
 import '../diff_counts.dart';
 import '../keyboard_moves.dart';
+import '../page_action.dart';
 import '../settled_sessions.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -650,7 +651,9 @@ class DeskCardButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => DeskPress(
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) => DeskPress(
         label: label,
         enabled: onTap != null,
         onTap: onTap ?? () {},

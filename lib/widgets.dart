@@ -14,6 +14,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
 import 'plain_error.dart';
+import 'page_action.dart';
 import 'platform.dart';
 import 'shell_panel.dart' show openSessionInTab;
 import 'package:flutter/gestures.dart'
@@ -877,7 +878,9 @@ class Btn extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     // Busy keeps the button's own colours: it is working, not unavailable.
     final (Color bg, Color fg, Color? bd) = disabled && !busy
