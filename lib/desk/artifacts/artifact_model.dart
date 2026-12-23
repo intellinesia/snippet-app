@@ -30,7 +30,7 @@ ArtifactType artifactType(ArtifactCard c) {
     case 'image':
       return (label: 'Image', icon: 'image');
     case 'pdf':
-      return (label: 'PDF', icon: 'file-text');
+      return (label: 'PDF', icon: 'pdf');
     case 'document':
       return switch (c.subkind) {
         'html' => (label: 'Web page', icon: 'web'),

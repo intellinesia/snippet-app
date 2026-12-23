@@ -59,7 +59,12 @@ void _desk(String name, Future<void> Function(WidgetTester t) body) =>
     });
 
 /// The tool's list beside its reader, as the shell lays them out.
+void _listShown(bool shown) => DeskSeam.instance.stage.value =
+    (reader: Rect.zero, listShown: shown, toolOpen: true);
+
 Future<void> _pump(WidgetTester t, FakeWakeClient c, {double scale = 1}) async {
+  _listShown(true);
+  addTearDown(() => DeskSeam.instance.stage.value = null);
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
     builder: (context, child) => MediaQuery(
@@ -250,9 +255,14 @@ void main() {
 
   _desk('no wakes', (t) async {
     await _pump(t, FakeWakeClient());
-    expect(find.text('No wakes'), findsWidgets);
-    expect(
-        find.text('Agents wake on their own when you set one.'), findsWidgets);
+    final page = find.descendant(
+        of: find.byType(DesktopWakes), matching: find.text('No wakes'));
+    expect(find.text('No wakes'), findsOneWidget);
+    expect(page, findsNothing);
+    // A hidden list cannot say it, so the page does.
+    _listShown(false);
+    await t.pump();
+    expect(page, findsOneWidget);
   });
 
   _desk('nothing clips at 200% text', (t) async {

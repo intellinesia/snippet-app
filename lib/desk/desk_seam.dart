@@ -61,3 +61,17 @@ class DeskSeam {
     return i < 0 || j < 0 || j >= keys.length ? null : keys[j];
   }
 }
+
+/// A message the list already gives. The page repeats it only while the list is
+/// hidden, as in a narrow window.
+class DeskUnlisted extends StatelessWidget {
+  const DeskUnlisted({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: DeskSeam.instance.stage,
+        builder: (_, stage, __) =>
+            stage?.listShown ?? false ? const SizedBox.shrink() : child,
+      );
+}

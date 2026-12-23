@@ -168,18 +168,21 @@ class _DesktopWakesState extends State<DesktopWakes> {
         children: [
           const ReaderHeader(title: 'Wakes'),
           Expanded(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(title,
-                      style: sans(15.5, height: 22 / 15.5, color: AppColors.fg1)
-                          .copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text(body,
-                      textAlign: TextAlign.center,
-                      style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-                ]),
+            child: DeskUnlisted(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(title,
+                        style:
+                            sans(15.5, height: 22 / 15.5, color: AppColors.fg1)
+                                .copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(body,
+                        textAlign: TextAlign.center,
+                        style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+                  ]),
+                ),
               ),
             ),
           ),
@@ -208,17 +211,18 @@ class _DesktopWakesState extends State<DesktopWakes> {
         final e = _model.selected;
         if (e == null) {
           if (_model.book == null) {
-            return Column(children: [
-              const ReaderHeader(title: 'Wakes'),
-              // The list beside it says what went wrong.
-              if (_model.error == null)
-                const Expanded(child: Center(child: DelayedSpinner(size: 18))),
-            ]);
+            return _model.error == null
+                ? const Column(children: [
+                    ReaderHeader(title: 'Wakes'),
+                    Expanded(child: Center(child: DelayedSpinner(size: 18))),
+                  ])
+                : _message(
+                    "Couldn't load wakes", 'Check the connection and try again.');
           }
           return _model.entries.isEmpty
               ? _message(
                   'No wakes', 'Agents wake on their own when you set one.')
-              : _message('Nothing matches', 'Pick a wake to read it here.');
+              : _message('Nothing matches', 'Try another search or filter.');
         }
         final can = WakeCan(_model, e);
         return WakeReader(
