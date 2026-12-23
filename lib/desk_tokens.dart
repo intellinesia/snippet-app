@@ -85,6 +85,7 @@ abstract final class Desk {
   static Color get primaryEdge => _c(0xFFFFFFFF, 0xFF44444B);
 
   /// Secondary button fill.
+  static Color get fieldFill => _c(0xFF1F1F21, 0xFFF3F3F4);
   static Color get secondaryFill => _c(0xFF37383B, 0xFFE9E9EB);
 
   /// Selected tab in a side panel or the reader.

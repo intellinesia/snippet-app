@@ -48,7 +48,8 @@ class EmptyCanvasClient implements CanvasClient {
   }) =>
       throw UnimplementedError();
   @override
-  Future<CanvasPin> patchPin(String pinId, {String? status, String? reply}) =>
+  Future<CanvasPin> patchPin(String pinId,
+          {String? status, String? reply, String? text}) =>
       throw UnimplementedError();
   @override
   Future<List<CanvasOpBatch>> fetchOps({int since = 0}) async => const [];
