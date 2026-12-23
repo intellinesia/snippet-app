@@ -31,7 +31,7 @@ class DeskPicking {
   final Widget bar;
 }
 
-/// The middle column: search, filters and one list of sessions and chats.
+/// The middle column: search, filters and one list.
 class DeskList extends StatefulWidget {
   const DeskList({
     super.key,
@@ -208,7 +208,7 @@ class _DeskListState extends State<DeskList> {
   Widget _filters() {
     final needs = widget.items.where((i) => i.ask != null).length;
     final sessions =
-        widget.items.where((i) => i.isSession && !i.settled).length;
+        deskFiltered(widget.items, filter: DeskFilter.sessions).length;
     final only = widget.only;
     Widget chip(DeskFilter f, String label,
             {int? count, void Function(Offset)? onMenu}) =>
@@ -370,9 +370,13 @@ class _DeskListState extends State<DeskList> {
           'Nothing needs you',
           'Approvals and questions appear here.'
         ),
-      _ when widget.face != null => (
+      DeskFilter.chats when widget.face != null => (
           'Nothing here yet',
-          'Sessions and messages appear here.'
+          'Messages appear here.'
+        ),
+      _ when widget.face != null => (
+          'No sessions',
+          'Sessions show up here as soon as they start.'
         ),
       DeskFilter.sessions => switch (widget.only) {
           DeskSessionsOnly.running => (
@@ -393,8 +397,8 @@ class _DeskListState extends State<DeskList> {
           'Pick an agent on the left to start one.'
         ),
       DeskFilter.all => (
-          'Nothing here yet',
-          'Sessions and messages appear here.'
+          'No sessions yet',
+          'Start one here, or by mentioning an agent.'
         ),
     };
     final start = widget.face == null &&

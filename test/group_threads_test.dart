@@ -15,6 +15,7 @@ import 'package:snippet/chat/message_info.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/motion.dart' show TabShown;
 import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
@@ -59,6 +60,53 @@ void main() {
       expect(g.lead, isNull);
       expect(g.unread, 0);
     });
+  });
+
+  testWidgets('a hidden desktop group tab loads nothing until it is shown',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    SharedPreferences.setMockInitialValues({});
+    final client = _GroupClient([
+      CoordinationEvent.fromJson({
+        'event_id': 'e1',
+        'thread_id': 'g1',
+        'sequence': 1,
+        'actor_kind': 'agent',
+        'actor_id': 'argon',
+        'created_at': '2026-11-22T12:00:00Z',
+        'payload': {'body': 'hi'},
+      }),
+    ]);
+    final group = GroupSummary.fromJson({'id': 'g1', 'title': 'Launch'});
+    Future<int> loads({required bool shown, bool message = false}) async {
+      final before = client.groupEventsCalls;
+      await tester.pumpWidget(MaterialApp(
+        home: TabShown(
+            shown: shown,
+            child: GroupThreadScreen(client: client, group: group)),
+      ));
+      if (message) {
+        client.deviceEvents.add({
+          'kind': 'coordination_event',
+          'event': {'thread_id': 'g1'},
+        });
+      }
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return client.groupEventsCalls - before;
+    }
+
+    expect(await loads(shown: true), greaterThan(0));
+    expect(await loads(shown: false, message: true), 0,
+        reason: 'loading marks the group read');
+    expect(await loads(shown: true), 1);
+    expect(await loads(shown: false), 0);
+    expect(await loads(shown: true), 0, reason: 'nothing was missed');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    debugDefaultTargetPlatformOverride = null;
   });
 
   group('group receipts', () {

@@ -131,6 +131,7 @@ List<DeskItem> deskItems({
   Iterable<CoordinationAgent> agents = const [],
   Iterable<GroupSummary> groups = const [],
   int? Function(Object item)? pinnedAt,
+  Map<String, int> unread = const {},
 }) {
   final byId = {for (final a in agents) a.id: a};
   final titles = {for (final g in groups) g.id: g.title};
@@ -155,11 +156,7 @@ List<DeskItem> deskItems({
       at: s.lastActive,
       ask: asks ? deskSessionAsk(s) : null,
       pinnedAt: pinnedAt?.call(s),
-      agents: {
-        for (final id in [s.agentId, s.ownerAgentId, s.workerAgentId])
-          if (id != null && id.isNotEmpty) id,
-        s.displayAgentId ?? 'snippet',
-      },
+      agents: deskSessionAgents(s),
       session: s,
     ));
   }
@@ -212,7 +209,10 @@ List<DeskItem> deskItems({
       faces: [a.id],
       at: _seconds(last?.at),
       ask: asks ? _agentAsk(own.firstOrNull?.$2) : null,
-      unread: last?.unread ?? false,
+      unread: switch (unread[a.id]) {
+        final n? => n > 0,
+        null => last?.unread ?? false,
+      },
       pinnedAt: pinnedAt?.call(a),
       agents: {a.id},
       agent: a,
@@ -222,8 +222,20 @@ List<DeskItem> deskItems({
   return out;
 }
 
-/// The entries a filter and a picked face leave. Settled sessions are kept for
-/// the Sessions filter, where they can be woken.
+/// The agents whose face shows [s].
+Set<String> deskSessionAgents(SessionInfo s) => {
+      for (final id in [s.agentId, s.ownerAgentId, s.workerAgentId])
+        if (id != null && id.isNotEmpty) id,
+      s.displayAgentId ?? 'snippet',
+    };
+
+/// Whether All shows [s]; the count in an agent's header follows it.
+bool deskListed(SessionInfo s) =>
+    !s.settled && !isDedicatedLeadSession(s.id) && !isInboxSessionRow(s);
+
+/// The entries a filter and a picked face leave. All is sessions only: a chat
+/// opens from its face, which carries its unread count and asks. Settled
+/// sessions are kept for the Sessions filter, where they can be woken.
 List<DeskItem> deskFiltered(
   Iterable<DeskItem> items, {
   DeskFilter filter = DeskFilter.all,
@@ -234,7 +246,7 @@ List<DeskItem> deskFiltered(
       ? null
       : items.where((i) => i.key == face && i.group != null).firstOrNull?.group;
   bool shown(DeskItem i) => switch (filter) {
-        DeskFilter.all => !i.settled,
+        DeskFilter.all => i.session != null && deskListed(i.session!),
         DeskFilter.chats => !i.isSession,
         DeskFilter.sessions => i.isSession &&
             switch (only) {

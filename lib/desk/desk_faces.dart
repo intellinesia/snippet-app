@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
 import '../mochi.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 /// One agent's character, or up to three of a group's drawn as a cluster.
@@ -95,4 +96,27 @@ class DeskFaceBadge extends StatelessWidget {
           : DeskWorkingDot(color: Desk.badgeIcon),
     );
   }
+}
+
+/// How many messages in a face's chat are unread.
+class DeskUnreadBadge extends StatelessWidget {
+  const DeskUnreadBadge({super.key, required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 17,
+        constraints: const BoxConstraints(minWidth: 17),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+            color: Desk.stripNameWorking,
+            borderRadius: BorderRadius.circular(8.5)),
+        // The strip's names grow with large text; a badge on a face cannot.
+        child: Text(count > 99 ? '99+' : '$count',
+            maxLines: 1,
+            textScaler: TextScaler.noScaling,
+            style: sans(12,
+                weight: FontWeight.w600, height: 1, color: Desk.stripFill)),
+      );
 }

@@ -131,6 +131,45 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('a face carries its unread count beside its ask', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final spoken = t.ensureSemantics();
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Material(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: kDeskRailWidth,
+            child: DeskRail(faces: [
+              for (final (id, unread) in [('a', 3), ('b', 140), ('c', 0)])
+                DeskRailFace(
+                    id: id,
+                    name: id,
+                    faces: [id],
+                    badge: DeskBadge.needsYou,
+                    unread: unread,
+                    onTap: () {}),
+            ], tools: const []),
+          ),
+        ),
+      ),
+    ));
+    expect(find.bySemanticsLabel('a, needs you, 3 unread'), findsOneWidget);
+    expect(find.bySemanticsLabel('c, needs you'), findsOneWidget);
+    expect(find.text('99+'), findsOneWidget);
+    expect(find.byType(DeskUnreadBadge), findsNWidgets(2));
+    final counts = find.byType(DeskUnreadBadge);
+    final asks = find.byType(DeskFaceBadge);
+    expect(t.getRect(counts.first).overlaps(t.getRect(asks.first)), isFalse);
+    final wide = t.getRect(counts.last);
+    expect(wide.right, lessThanOrEqualTo(kDeskRailWidth));
+    expect(wide.height, 17);
+    spoken.dispose();
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('a list row has no tip; its icon buttons do, under them or over the last',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
