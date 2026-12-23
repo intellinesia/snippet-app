@@ -13,6 +13,7 @@ import '../api.dart';
 import '../diagnostics.dart';
 import '../media_views.dart';
 import '../platform.dart';
+import '../toast.dart';
 import 'composer_card.dart';
 
 typedef VoiceNoteToast = void Function(String message, {bool danger});
@@ -57,6 +58,10 @@ class VoiceNoteController extends ChangeNotifier {
   /// The take's upload, started as soon as recording stops so Send is instant.
   Future<String>? _takeUpload;
   String? _takeName;
+  VoidCallback? _aside;
+
+  /// The recorder finishing a cancelled take; a new one waits for it.
+  Future<void>? _settling;
 
   bool get isRecording => _isRecording;
   bool get hasTake => _recordingPath != null || _recordingBytes != null;
@@ -152,6 +157,10 @@ class VoiceNoteController extends ChangeNotifier {
 
   Future<void> _start() async {
     if (hasTake) await discard();
+    if (_settling case final settling?) {
+      await settling;
+      _settling = null;
+    }
     if (_disposed) return;
     _isRecording = true;
     _recordingElapsed = Duration.zero;
@@ -337,6 +346,72 @@ class VoiceNoteController extends ChangeNotifier {
     return null;
   }
 
+  /// Discards the take but keeps it briefly, for the returned call to bring
+  /// back. Null when nothing had been recorded.
+  Future<void> Function()? setAside() {
+    final wasRecording = _isRecording;
+    final elapsed = _recordingElapsed;
+    final levels = [..._waveform.samples];
+    final kept = (_recordingPath, _recordingBytes);
+    _aside?.call();
+    if (kept.$1 == null && kept.$2 == null) {
+      unawaited(discard());
+      return null;
+    }
+    // discard() must not delete the file while it can still come back.
+    _recordingPath = null;
+    _isRecording = false;
+    final cleared = discard();
+    final take = () async {
+      await cleared;
+      try {
+        final path = wasRecording ? await _recorder.stop() ?? kept.$1 : kept.$1;
+        return (path, kept.$2 ?? await _waitForRecordingFile(path!));
+      } catch (_) {
+        return kept;
+      }
+    }();
+    if (wasRecording) _settling = take;
+
+    var open = true;
+    late final Timer timer;
+    void drop() {
+      if (!open) return;
+      open = false;
+      timer.cancel();
+      unawaited(take.then((t) => _deleteTake(t.$1)));
+    }
+
+    // Outlasts the message, whose clock stops while it is pressed.
+    timer = Timer(const Duration(seconds: 10), drop);
+    _aside = drop;
+    return () async {
+      if (!open) return;
+      open = false;
+      timer.cancel();
+      final (path, bytes) = await take;
+      if (isActive || _starting || bytes == null || bytes.isEmpty) {
+        await _deleteTake(path);
+        _toast("Couldn't bring the recording back.", danger: true);
+        return;
+      }
+      if (_disposed) return _deleteTake(path);
+      _recordingPath = path;
+      _recordingBytes = bytes;
+      _recordingElapsed = elapsed;
+      levels.forEach(_waveform.add);
+      _notify();
+      _startTakeUpload(bytes);
+    };
+  }
+
+  static Future<void> _deleteTake(String? path) async {
+    if (path == null) return;
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
   Future<void> discard() async {
     _take++;
     _takeUpload = null;
@@ -473,6 +548,7 @@ class VoiceNoteController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _aside?.call();
     _amplitudeSub?.cancel();
     _recordingTimer?.cancel();
     _playerStateSub?.cancel();
@@ -561,7 +637,11 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
                 : 'Voice note ready to send',
             time: time,
             wave: wave,
-            onDiscard: discard,
+            onDiscard: () {
+              final undo = controller.setAside();
+              toast(context, 'Recording discarded',
+                  actionLabel: undo == null ? null : 'Undo', onAction: undo);
+            },
             onPlay: play,
             onStop: stop,
             onSend: onSend,
