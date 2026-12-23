@@ -50,7 +50,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
                   textAlign: TextAlign.center,
                   style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             DeskRetry(onTap: _retry),
           ]),
         ),
