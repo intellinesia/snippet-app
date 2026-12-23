@@ -612,9 +612,6 @@ class _SessionScreenState extends State<SessionScreen>
               mine: true, text: text, selectable: false, client: widget.client))
       : _deskMessage(text: text, mine: true, note: 'Sending');
 
-  /// The agent already spoke this turn, so a live answer needs no name.
-  bool _replyNamed = false;
-
   final Map<String, GlobalKey> _postKeys = {};
 
   /// Find in the Lead chat.
@@ -2028,8 +2025,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                                           ? null
                                                                           : (text) => _deskMessage(
                                                                               text: text,
-                                                                              mine: false,
-                                                                              named: _replyNamed),
+                                                                              mine: false),
                                                                       frame:
                                                                           _liveFrame,
                                                                       agentId: _me

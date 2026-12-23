@@ -21,7 +21,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     });
 
     final out = <Widget>[];
-    var named = false;
     TranscriptItem? before;
     for (final item in view.items) {
       if (item is AgentEventItem) {
@@ -29,17 +28,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         continue;
       }
       if (!kMobile) {
-        if (item is UserTurnItem || item is AmbientTurnItem) named = false;
-        final reply = item is AgentReplyItem && !item.quiet;
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
               padding: EdgeInsets.only(
                   top: _deskGap(before, item),
                   bottom: identical(item, view.items.last) ? 5 : 0),
-              child: _deskRow(item, events, named: named)),
+              child: _deskRow(item, events)),
         ));
-        if (reply) named = true;
         before = item;
         continue;
       }
@@ -50,8 +46,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             child: _transcriptRow(item, events)),
       ));
     }
-
-    _replyNamed = named;
 
     if (kMobile && isDedicatedLeadSession(widget.sessionId)) {
       final delegations = [
@@ -86,10 +80,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     return (_rowGap(before) + _rowGap(item)) / 2;
   }
 
-  /// Desktop: your turns and the agent's answers read as chat messages. The
-  /// first answer of a turn carries the face; later ones only continue it.
-  Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
-      {required bool named}) {
+  /// Desktop: your turns and the agent's answers read as chat messages.
+  Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -99,8 +91,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           item.key,
           text: text,
           mine: true,
-          named: false,
-          at: eventTime(events[item.index]),
           attachments: attachments,
         );
       case AgentReplyItem(:final text, quiet: false):
@@ -108,8 +98,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           item.key,
           text: text,
           mine: false,
-          named: named,
-          at: eventTime(events[item.index]),
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -122,8 +110,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     String key, {
     required String text,
     required bool mine,
-    required bool named,
-    DateTime? at,
     Object? attachments,
   }) {
     final found = _isLead && _search.open && _search.current == key;
@@ -138,8 +124,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           key: bubbleKey,
           text: text,
           mine: mine,
-          named: named,
-          time: at == null ? null : wallClock(at),
           attachments: attachments,
           found: found,
         ),
@@ -151,8 +135,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     Key? key,
     required String text,
     required bool mine,
-    bool named = false,
-    String? time,
     String? note,
     Object? attachments,
     bool found = false,
@@ -174,7 +156,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               : agent.isEmpty
                   ? 'Snippet'
                   : agent,
-      time: named ? null : time,
       note: note,
       found: found,
       child: body,

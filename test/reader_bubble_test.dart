@@ -23,7 +23,7 @@ Widget _message(String body, {required bool mine, String? speaker}) =>
       mine: mine,
       name: mine ? 'You' : 'Acra',
       speakerId: speaker,
-      time: '09:00',
+      note: mine ? 'Sending' : null,
       child: ChatMessageBody(client: FakeWakeClient(), body: body, mine: mine),
     );
 
@@ -60,7 +60,7 @@ void main() {
     expect(box.width, lessThan(80));
     expect(box.height, 38);
     expect(find.text('You'), findsNothing);
-    expect(t.getRect(find.text('09:00')).right, lessThan(box.left));
+    expect(t.getRect(find.text('Sending')).right, lessThan(box.left));
 
     await _pump(t, _message('word ' * 200, mine: true));
     expect(t.getRect(_box).width, lessThanOrEqualTo(480));
@@ -80,7 +80,7 @@ void main() {
     expect(top('Third') - top('Second.'), 22 + 8);
   });
 
-  desk('a reaction hangs under the bubble and leaves its time level',
+  desk('a reaction hangs under the bubble and leaves its note level',
       (t) async {
     for (final mine in [true, false]) {
       await _pump(
@@ -88,7 +88,7 @@ void main() {
           ReaderBubble(
             mine: mine,
             name: 'Acra',
-            time: '09:00',
+            note: 'Sending',
             decorate: (line) => ReactionTuck(
               mine: mine,
               reactions: const [
@@ -100,9 +100,9 @@ void main() {
             ),
             child: const Text('On it'),
           ));
-      final box = t.getRect(_box), time = t.getRect(find.text('09:00'));
+      final box = t.getRect(_box), note = t.getRect(find.text('Sending'));
       final pill = t.getRect(find.byType(ReactionPill));
-      expect(box.bottom - time.bottom, 4);
+      expect(box.bottom - note.bottom, 4);
       expect(pill.top, greaterThan(box.bottom));
       expect(mine ? box.right - pill.right : pill.left - box.left,
           inInclusiveRange(0, 1));
