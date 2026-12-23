@@ -587,8 +587,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       _openItem(item.key);
       return;
     }
-    void open(SessionInfo s) => widget.onOpenSession(s.id, s.title, s.profile);
-    void fallback() => _openItem(item.key);
+    final choice = widget.desk?.tabChoice() ?? (VoidCallback open) => open();
+    void open(SessionInfo s) =>
+        choice(() => widget.onOpenSession(s.id, s.title, s.profile));
+    void fallback() => choice(() => _openItem(item.key));
     final sessions = widget.sessions ?? const <SessionInfo>[];
     unawaited(item.group == null && item.attention.length > 1
         ? openAgentAttentionList(context, client, agent,
@@ -1114,6 +1116,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         point: point,
         items: [
           appMenuItem(value: 'tab', icon: 'layers', label: 'Open in new tab'),
+          appMenuItem(
+              value: 'here', icon: 'layers', label: 'Open in this tab'),
           appMenuItem(value: 'copy', icon: 'copy', label: 'Copy title'),
           const PopupMenuDivider(height: 9),
           appMenuItem(
@@ -1135,6 +1139,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       if (selected == 'tab') {
         widget.desk
             ?.inNewTab(() => widget.onOpenSession(s.id, s.title, s.profile));
+      } else if (selected == 'here') {
+        widget.desk
+            ?.inThisTab(() => widget.onOpenSession(s.id, s.title, s.profile));
       } else if (selected == 'copy') {
         await Clipboard.setData(ClipboardData(text: s.title.trim()));
         if (mounted) toast(context, 'Title copied');
