@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import 'plain_error.dart';
 import 'platform.dart';
-import 'desk/composer_bounds.dart';
 import 'tap_detector.dart';
 import 'theme.dart';
 import 'toast_avoid.dart';
@@ -36,6 +35,14 @@ Iterable<({int order, Widget card})> get desktopToasts => _toasts.value.map(
   (item) => (order: item.id, card: _ToastCard(key: ValueKey(item.id), data: item)),
 );
 OverlayEntry? _host;
+
+/// Marks a subtree whose toasts join the desktop notification stack.
+class DesktopToasts extends InheritedWidget {
+  const DesktopToasts({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(DesktopToasts oldWidget) => false;
+}
 
 
 /// Show a transient message. Plain 3 s, with an action 6 s, error 8 s; an
@@ -68,7 +75,7 @@ void toast(BuildContext context, String message,
     next = next.sublist(0, 2);
   }
   _toasts.value = next;
-  if (!kMobile && context.getInheritedWidgetOfExactType<ComposerScope>() != null) return;
+  if (!kMobile && context.getInheritedWidgetOfExactType<DesktopToasts>() != null) return;
   if (_host == null) {
     _host = OverlayEntry(builder: (_) => const _ToastHost());
     overlay.insert(_host!);
