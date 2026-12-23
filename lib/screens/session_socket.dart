@@ -398,7 +398,14 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           session: widget.sessionId,
           workspace: next.workspace,
         );
-        if (kMacOS && cur != null && next.events.length > cur.events.length) {
+        // An agent's session stays quiet here; the service alerts when it
+        // needs the user.
+        if (kMacOS &&
+            (_isLead ||
+                (knownSessions[widget.sessionId] ?? _me)?.agentManaged ==
+                    false) &&
+            cur != null &&
+            next.events.length > cur.events.length) {
           final added = next.events.sublist(cur.events.length);
           for (final e in added.reversed) {
             final kind = e['kind'] as String? ?? '';
