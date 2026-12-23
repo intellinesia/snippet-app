@@ -52,8 +52,9 @@ class ReaderBubble extends StatelessWidget {
   final bool found;
   final Widget child;
 
-  /// Wraps the bubble alone, so what is added sits on it and not on the row.
-  final Widget Function(Widget bubble)? decorate;
+  /// Wraps the bubble with its time, so what hangs under it leaves the time
+  /// level with the bubble.
+  final Widget Function(Widget line)? decorate;
 
   static const double _face = 20;
 
@@ -62,7 +63,7 @@ class ReaderBubble extends StatelessWidget {
     final speaker = speakerId;
     final about = [time, note].whereType<String>().join(', ');
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
-    Widget bubble = boxed
+    final bubble = boxed
         ? DecoratedBox(
             decoration: BoxDecoration(
               color: Desk.yourFill,
@@ -77,7 +78,6 @@ class ReaderBubble extends StatelessWidget {
             ),
           )
         : child;
-    bubble = decorate?.call(bubble) ?? bubble;
     final beside = about.isEmpty || speaker != null
         ? null
         : Padding(
@@ -85,6 +85,21 @@ class ReaderBubble extends StatelessWidget {
                 left: mine ? 0 : 8, right: mine ? 8 : 0, bottom: 4),
             child: Text(about, style: quiet),
           );
+    Widget line(BoxConstraints box) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (mine && beside != null) beside,
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: mine ? box.maxWidth * .8 : box.maxWidth),
+                child: bubble,
+              ),
+            ),
+            if (!mine && beside != null) beside,
+          ],
+        );
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -118,21 +133,7 @@ class ReaderBubble extends StatelessWidget {
             // Its 28 target holds 4 of the 6 below the line.
             if (quote != null)
               Padding(padding: const EdgeInsets.only(bottom: 2), child: quote),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (mine && beside != null) beside,
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxWidth: mine ? box.maxWidth * .8 : box.maxWidth),
-                    child: bubble,
-                  ),
-                ),
-                if (!mine && beside != null) beside,
-              ],
-            ),
+            decorate?.call(line(box)) ?? line(box),
             if (footer != null)
               Padding(padding: const EdgeInsets.only(top: 8), child: footer),
           ],
