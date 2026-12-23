@@ -52,8 +52,9 @@ class _WokeRowState extends State<WokeRow> {
       child: Row(children: [
         SizedBox.square(
             dimension: _glyph,
-            child: Center(
-                child: AppIcon('clock', size: 13, color: AppColors.fg3))),
+            child: ExcludeSemantics(
+                child: Center(
+                    child: AppIcon('clock', size: 13, color: AppColors.fg3)))),
         const SizedBox(width: _gap),
         Expanded(
           child: Text(widget.label,
@@ -71,9 +72,10 @@ class _WokeRowState extends State<WokeRow> {
           width: 16,
           child: parts.isEmpty
               ? null
-              : Center(
-                  child: DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg3)),
+              : ExcludeSemantics(
+                  child: Center(
+                      child: DisclosureChevron(
+                          open: _open, size: 12, color: AppColors.fg3))),
         ),
       ]),
     );
@@ -82,32 +84,34 @@ class _WokeRowState extends State<WokeRow> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          expanded: _open,
-          child: DeskPress(
-            onTap: () => setState(() => _open = !_open),
-            builder: (context, state) => Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // Runs past both ends, so the text keeps the column's edges.
-                Positioned(
-                  left: -_bleed,
-                  right: -_bleed,
-                  top: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: state.hover && !kMobile
-                            ? Desk.yourFill
-                            : null,
-                        borderRadius: BorderRadius.circular(8)),
+        MergeSemantics(
+          child: Semantics(
+            expanded: _open,
+            child: DeskPress(
+              onTap: () => setState(() => _open = !_open),
+              builder: (context, state) => Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Runs past both ends, so the text keeps the column's edges.
+                  Positioned(
+                    left: -_bleed,
+                    right: -_bleed,
+                    top: 0,
+                    bottom: 0,
                     child: DecoratedBox(
-                        decoration: deskFocusRing(state.focus, 8) ??
-                            const BoxDecoration()),
+                      decoration: BoxDecoration(
+                          color: state.hover && !kMobile
+                              ? Desk.yourFill
+                              : null,
+                          borderRadius: BorderRadius.circular(8)),
+                      child: DecoratedBox(
+                          decoration: deskFocusRing(state.focus, 8) ??
+                              const BoxDecoration()),
+                    ),
                   ),
-                ),
-                line,
-              ],
+                  line,
+                ],
+              ),
             ),
           ),
         ),
