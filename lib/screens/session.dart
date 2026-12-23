@@ -51,7 +51,6 @@ import 'session_list_row.dart' show sessionStepLabel;
 import '../approval_code.dart';
 import '../notification_text.dart';
 import '../api.dart';
-import '../clock.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;

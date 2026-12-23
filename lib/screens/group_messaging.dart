@@ -2151,7 +2151,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final at = _eventTime(e);
             final prevAt = i > 0 ? _eventTime(items[i - 1].event) : null;
-            // Desktop marks only the day; each post carries its own time.
             final showStamp =
                 at != null && (prevAt == null || !_sameDay(prevAt, at));
             final stamp = showStamp ? _dayTimeStamp(at) : null;
