@@ -97,8 +97,9 @@ Future<_FakeSocket> _pumpSession(
   WidgetTester tester, {
   required _UploadDaemon client,
   required String sessionId,
+  TargetPlatform platform = TargetPlatform.linux,
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   final socket = _FakeSocket();
   final uris = <Uri>[];
@@ -111,7 +112,9 @@ Future<_FakeSocket> _pumpSession(
   sessionRailCollapsed.value = false;
   sessionRailFloating.value = false;
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.physicalSize = platform == TargetPlatform.android
+      ? const Size(390, 844)
+      : const Size(1280, 800);
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(MaterialApp(
@@ -366,4 +369,58 @@ void main() {
     expect(find.byType(ComposerAttachmentTile), findsNothing);
     await _disposeSession(tester);
   });
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    for (final leave in ['closing', 'switching']) {
+      testWidgets(
+          '${platform.name}: a recording brought back by Undo survives $leave '
+          'the session mid-upload', (tester) async {
+        final id = 'undo-leave-${platform.name}-$leave';
+        final daemon = _UploadDaemon()..pauseUploads = true;
+        final socket = await _pumpSession(tester,
+            client: daemon, sessionId: id, platform: platform);
+        socket.pushRunning(id);
+        await tester.pump();
+
+        final voice =
+            tester.widget<ChatComposer>(find.byType(ChatComposer)).voice!;
+        voice.debugSeedTake(Uint8List.fromList(const [1, 2, 3]), upload: true);
+        final undo = voice.setAside()!;
+        await tester.pump();
+        await _io(tester, undo());
+        expect(voice.isReviewing, isTrue);
+
+        if (leave == 'switching') {
+          await tester.pumpWidget(MaterialApp(
+            theme: buildAppTheme(),
+            home: SessionScreen(
+                client: daemon, sessionId: '$id-other', title: 'Other'),
+          ));
+          await tester.pump();
+          expect(voice.isActive, isFalse,
+              reason: 'a recording stays with the session it was made in');
+        } else {
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+        expect(Drafts.instance.of(_key(id)), isNull);
+
+        daemon.controlled.single.complete('/uploads/take.m4a');
+        await tester.pump();
+        final kept = Drafts.instance.of(_key(id))!.attachments.single;
+        expect(kept.voiceNote, isTrue);
+        expect(kept.remotePath, '/uploads/take.m4a');
+        expect(Drafts.instance.has(_key('$id-other')), isFalse);
+        expect(daemon.uploads, hasLength(1));
+        expect(_chatFrames(socket), isEmpty);
+        await _disposeSession(tester);
+
+        final back = await _pumpSession(tester,
+            client: daemon, sessionId: id, platform: platform);
+        back.pushRunning(id);
+        await tester.pump();
+        expect(_sessionState(tester).debugFileAttachmentCount, 1);
+        await _disposeSession(tester);
+      });
+    }
+  }
 }

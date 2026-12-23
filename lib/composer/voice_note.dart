@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../ambient/hold.dart';
 import '../api.dart';
 import '../diagnostics.dart';
+import '../drafts.dart';
 import '../media_views.dart';
 import '../platform.dart';
 import '../toast.dart';
@@ -80,6 +81,20 @@ class VoiceNoteController extends ChangeNotifier {
   /// The upload begun when the take stopped, so a leaving screen can keep it.
   Future<String>? get takeUpload => isReviewing ? _takeUpload : null;
 
+  /// Leaving with a take under review: its upload joins [draftKey]'s draft.
+  void keepInDraft(String draftKey) {
+    _aside?.call();
+    final upload = takeUpload;
+    final name = _takeName;
+    if (upload == null || name == null) return;
+    unawaited(upload.then((remote) {
+      Drafts.instance.addAttachment(
+          draftKey,
+          DraftAttachment(
+              name: name, isAudio: true, voiceNote: true, remotePath: remote));
+    }).catchError((_) {}));
+  }
+
   /// Upload [bytes] as [name], reusing the upload begun at stop for this take.
   Future<String> uploadTake(Uint8List bytes, String name,
       {void Function(double sent)? onProgress}) async {
@@ -98,6 +113,7 @@ class VoiceNoteController extends ChangeNotifier {
     Uint8List bytes, {
     String? path,
     Duration elapsed = const Duration(seconds: 2),
+    bool upload = false,
   }) {
     _isRecording = false;
     _recordingPath = path;
@@ -106,6 +122,7 @@ class VoiceNoteController extends ChangeNotifier {
     _waveform
       ..clear()
       ..add(0.4);
+    if (upload) _startTakeUpload(bytes);
     notifyListeners();
   }
 
