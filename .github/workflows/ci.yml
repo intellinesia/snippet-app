@@ -13,11 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: e8098cfca5e1eb42afcea942dc8248f795386fe9
+          ref: 1e562921da5924e923e97a49c32a799bf2a77d9a
       - name: Verify QA source commit
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e8098cfca5e1eb42afcea942dc8248f795386fe9
+          test "$(git rev-parse HEAD)" = 1e562921da5924e923e97a49c32a799bf2a77d9a
           git rev-parse HEAD
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -42,7 +42,7 @@ jobs:
           shasum -a 256 snippet-macos.zip | tee snippet-macos.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: qa-macos-e8098cf
+          name: qa-macos-1e56292
           path: |
             snippet-macos.zip
             snippet-macos.zip.sha256
