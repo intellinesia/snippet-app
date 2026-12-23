@@ -227,6 +227,30 @@ void main() {
     expect(c.deletedWakes, ['wake-scout-digest']);
   });
 
+  _desk('the editor is named for its wake and shows nothing but the form',
+      (t) async {
+    final c = _client();
+    c.named['daily-digest'] = WakeSchedule.fromJson(
+        {...wakeJson(name: 'daily-digest'), 'title': ''});
+    await _pump(t, c);
+    for (final (row, title) in [
+      ('every-wake-scout-daily-digest', 'Daily digest'),
+      ('every-wake-scout', 'Weekdays at 09:00'),
+    ]) {
+      await t.tap(_row(row));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('wake-edit')));
+      await t.pumpAndSettle();
+      final header = find.byKey(const ValueKey('reader-header')).last;
+      expect(_in(header, title), findsOneWidget);
+      expect(find.text('Watches'), findsNothing);
+      expect(find.text('One-offs and failures'), findsNothing);
+      await t.ensureVisible(find.text('Cancel'));
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+    }
+  });
+
   _desk('Edit opens the form in the reader, saves, and returns', (t) async {
     final c = _client();
     await _pump(t, c);

@@ -8,6 +8,8 @@ import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'morph_sheet.dart' show showSpringSheet, SheetSize;
 import 'app_dialog.dart';
 import 'app_popover.dart';
+import 'desk/desk_rail.dart' show deskFocusRing;
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -86,13 +88,16 @@ class _AppFieldState extends State<AppField> {
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(kMobile ? 16 : R.md),
             border: Border.all(
-              color: _focus.hasFocus
-                  ? AppColors.accentLine
-                  : (kMobile
-                      ? AppColors.fg1.withValues(alpha: 0.08)
-                      : AppColors.lineStrong),
+              color: !kMobile
+                  ? Desk.switchOutline
+                  : _focus.hasFocus
+                      ? AppColors.accentLine
+                      : AppColors.fg1.withValues(alpha: 0.08),
             ),
           ),
+          // Drawn over the edge, so the text keeps its place.
+          foregroundDecoration:
+              kMobile ? null : deskFocusRing(_focus.hasFocus, R.md),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [

@@ -17,6 +17,7 @@ import '../platform.dart';
 import '../inline_flow.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, kAndroidLook;
 import '../settings_form.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
@@ -117,6 +118,33 @@ Color wakeStatusColor(String? status) => switch (status) {
         AppColors.ok,
       'error' || 'failed' => AppColors.danger,
       _ => AppColors.fg3,
+    };
+
+String _statusWord(String status) => switch (status) {
+      'ok' || 'done' || 'completed' || 'success' => 'Finished',
+      'failed' || 'error' => 'Failed',
+      'running' || 'started' || 'fired' => 'Running',
+      'skipped' => 'Skipped',
+      '' => 'Ran',
+      _ => _sentence(status),
+    };
+
+String _sentence(String raw) {
+  final words = raw.replaceAll('_', ' ').trim();
+  return words.isEmpty ? raw : words[0].toUpperCase() + words.substring(1);
+}
+
+/// A watch waits between checks, so "idle" and "running" both mean it is on.
+String _watchWord(String status) => switch (status) {
+      'idle' || 'running' => 'Watching',
+      'error' || 'failed' => 'Failed',
+      _ => _sentence(status),
+    };
+
+String _watchEventWord(String kind) => switch (kind) {
+      'fired' => 'Woke the agent',
+      'error' || 'failed' => 'Failed',
+      _ => _sentence(kind),
     };
 
 Widget _statusDot(String? status) => Container(
@@ -701,11 +729,11 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           ),
         _wakeSection(),
-        if (_wakeAttentionEntries.isNotEmpty) ...[
+        if (!_editing && _wakeAttentionEntries.isNotEmpty) ...[
           _panelDivider(),
           _wakeAttentionSection(),
         ],
-        if (_watches.isNotEmpty) ...[
+        if (!_editing && _watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
         ],
@@ -853,6 +881,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             if (w.lastStatus != null && !failed) ...[
               SizedBox(width: S.s6),
               _statusDot(w.lastStatus),
+              SizedBox(width: S.s4),
+              Text(_statusWord(w.lastStatus!), style: value),
             ],
           ]),
         ]),
@@ -885,7 +915,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ],
         if (w.setBy.isNotEmpty) ...[
           SizedBox(height: S.s8),
-          Text('Set by ${w.setBy}', style: small),
+          Text('Set by ${w.setBy == 'user' ? 'you' : w.setBy}', style: small),
         ],
       ]),
     );
@@ -930,6 +960,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     ('none', 'Nobody', 'Runs silently'),
   ];
 
+  static String _tabName(WakeSchedule w) =>
+      w.givenName.isEmpty ? 'Default wake' : w.givenName;
+
   Widget _wakeSection() {
     final w = _wake;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -954,7 +987,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                   padding: EdgeInsets.symmetric(vertical: S.s4),
                   options: [
                     for (final x in _wakes)
-                      MkFilter(x.name ?? '', x.name ?? 'Default'),
+                      MkFilter(x.name ?? '', _tabName(x)),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -962,7 +995,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               : Pills<String>(
                   key: const ValueKey('wake-switcher'),
                   items: [
-                    for (final x in _wakes) (x.name ?? '', x.name ?? 'Default'),
+                    for (final x in _wakes) (x.name ?? '', _tabName(x)),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -1045,15 +1078,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   /// alone only when there is nothing else to say.
   static String _runText(WakeRun r) {
     final summary = (r.summary ?? '').trim();
-    final word = switch (r.status) {
-      'ok' || 'done' || 'completed' || 'success' => 'Finished',
-      'failed' || 'error' => 'Failed',
-      'running' || 'started' || 'fired' => 'Running',
-      'skipped' => 'Skipped',
-      final other => other.isEmpty
-          ? 'Ran'
-          : '${other[0].toUpperCase()}${other.substring(1)}',
-    };
+    final word = _statusWord(r.status);
     if (summary.isEmpty) return word;
     return _runFailed(r) || word == 'Skipped' ? '$word: $summary' : summary;
   }
@@ -1078,6 +1103,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         decoration: BoxDecoration(
           color: on ? AppColors.fg1 : AppColors.surface2,
           borderRadius: BorderRadius.circular(99),
+          border: kMobile
+              ? null
+              : Border.all(color: on ? AppColors.fg1 : Desk.switchOutline),
         ),
         child: Text(label,
             style: sans(kMobile ? 14 : 12.5,
@@ -1218,24 +1246,24 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   Widget _watchesSection() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head('Watches', icon: 'eye'),
-        for (final w in _watches) _watchRow(w),
+        SettingsGroup(children: [for (final w in _watches) _watchRow(w)]),
       ]);
 
   Widget _watchRow(AgentWatch w) {
     final statusLabel = w.effectiveStatus;
     final sub = [
+      _watchWord(statusLabel),
       w.modeLabel,
-      statusLabel,
-      if (w.lastFiredAt != null) 'fired ${wakeWhen(w.lastFiredAt!)}',
+      if (w.lastFiredAt != null) 'Last woke ${wakeWhen(w.lastFiredAt!)}',
     ].join(' · ');
     return Builder(
-      builder: (ctx) => ListRow(
+      builder: (ctx) => SettingsRow(
         key: ValueKey('watch-${w.id}'),
-        title: w.name,
-        subtitle: sub,
-        leading: _statusDot(statusLabel),
-        trailing: AppSwitch(
-          on: w.enabled,
+        label: w.name,
+        sub: sub,
+        chevron: false,
+        trailing: SettingsSwitch(
+          value: w.enabled,
           onChanged: (on) => _toggleWatch(w, on),
         ),
         onTap: () => _openWatch(ctx, w),
@@ -1402,15 +1430,15 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _panelLine('Status', statusLabel, color: statusColor),
+        _panelLine('Status', _watchWord(statusLabel), color: statusColor),
         _panelLine('Mode', w.modeLabel),
         if (w.filter != null) _panelLine('Filter', w.filter!),
         if (w.quietStart != null && w.quietEnd != null)
           _panelLine('Quiet hours', '${w.quietStart} to ${w.quietEnd}'),
         _panelLine('Today', '${w.firesLastDay} of ${w.maxWakesPerDay} wakes'),
-        if (w.lastRunAt != null) _panelLine('Last run', wakeWhen(w.lastRunAt!)),
+        if (w.lastRunAt != null) _panelLine('Last check', wakeWhen(w.lastRunAt!)),
         if (w.lastFiredAt != null)
-          _panelLine('Last fired', wakeWhen(w.lastFiredAt!)),
+          _panelLine('Last woke', wakeWhen(w.lastFiredAt!)),
         if (w.lastError != null)
           _panelLine('Error', w.lastError!,
               color: AppColors.danger, maxLines: 6),
@@ -1418,7 +1446,9 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
           child: Text('Recent events',
-              style: sans(12, weight: FontWeight.w600, color: AppColors.fg3)),
+              style: sans(12,
+                  weight: FontWeight.w600,
+                  color: kMobile ? AppColors.fg3 : AppColors.fg2)),
         ),
         if (_loading)
           Padding(
@@ -1446,7 +1476,9 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
           Padding(
             padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
             child: Text('Script',
-                style: sans(12, weight: FontWeight.w600, color: AppColors.fg3)),
+                style: sans(12,
+                  weight: FontWeight.w600,
+                  color: kMobile ? AppColors.fg3 : AppColors.fg2)),
           ),
           if (w.scriptPath.isNotEmpty)
             Padding(
@@ -1512,7 +1544,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
               _statusDot(e.kind),
               SizedBox(width: S.s8),
               Expanded(
-                child: Text(e.kind,
+                child: Text(_watchEventWord(e.kind),
                     style: sans(13, weight: W.label, color: AppColors.fg2)),
               ),
               if (e.at != null)
