@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../desk/desk_tip.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -464,7 +465,7 @@ class _ArtifactCollectionState extends State<ArtifactCollection> {
           path: path, name: name);
       if (msg != null && mounted) toast(context, msg);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

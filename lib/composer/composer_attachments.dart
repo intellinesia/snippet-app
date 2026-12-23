@@ -9,6 +9,7 @@ import '../api.dart';
 import '../desktop_pick.dart';
 import '../drafts.dart';
 import '../media_views.dart' show pastedTextBlock;
+import '../plain_error.dart';
 import '../screens/artifacts_screen.dart' show openArtifactsList;
 import '../platform.dart';
 import '../widgets.dart';
@@ -249,7 +250,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     try {
       files = await (pickFilesOverride?.call() ?? pickLocalFiles());
     } catch (e) {
-      if (!_disposed) onToast('$e', danger: true);
+      if (!_disposed) onToast(thrownText(e), danger: true);
       return;
     }
     if (files.isEmpty) return;
@@ -285,7 +286,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     final current = fileCount + (voiceNote ? 0 : reservedFileSlots);
     // confirmTake restores the recording on failure instead of discarding it.
     if (voiceNote && fileCount >= maxMessageAttachments) {
-      throw StateError('Remove an attachment to add this recording.');
+      throw SaidError('Remove an attachment to add this recording.');
     }
     final count = attachmentSlots(current, picked.length, onToast);
     final entries = picked
@@ -332,7 +333,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     if (custom != null) return custom();
     final path = a.localPath;
     if (path != null) return File(path).readAsBytes();
-    throw StateError('File not found');
+    throw SaidError('File not found');
   }
 
   /// Upload one entry without moving it. Ordinary failures stay in place for

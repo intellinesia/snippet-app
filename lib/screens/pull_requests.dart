@@ -5,6 +5,7 @@ import '../github_models.dart';
 import '../desk/prs/prs_model.dart' show appendPrs, prFilters;
 import '../mobile_kit.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -124,7 +125,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
         });
       }
     } catch (e) {
-      if (mounted && filter == _filter) setState(() => _error = '$e');
+      if (mounted && filter == _filter) setState(() => _error = thrownText(e));
     }
   }
 

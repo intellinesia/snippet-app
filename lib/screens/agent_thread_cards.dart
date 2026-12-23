@@ -2,6 +2,7 @@ import '../diagnostics.dart';
 import 'package:flutter/material.dart';
 import '../chat/fold_card.dart';
 import '../chat/brief_disclosure.dart';
+import '../plain_error.dart';
 import '../screens/tasks/task_common.dart';
 
 import '../api.dart';
@@ -34,6 +35,7 @@ import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 import '../clock.dart';
 import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
+import '../error_text.dart';
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -924,7 +926,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -1026,7 +1028,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
                         ),
                 if (_error != null) ...[
                   if (inReview) SizedBox(height: S.s6),
-                  Text(
+                  ErrorText(
                     _error!,
                     style: TS.caption(AppColors.danger),
                   ),

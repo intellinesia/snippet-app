@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
+import '../plain_error.dart';
 import '../solar_icons.dart';
 import '../platform.dart';
 import '../settings_form.dart';
@@ -79,7 +81,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
     widget.client.agentReach(widget.agentId).then((r) {
       if (mounted) setState(() => _reach = r);
     }).catchError((Object e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     });
   }
 
@@ -96,7 +98,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           .setAgentReach(widget.agentId, policy: policy, channels: channels);
       if (mounted) setState(() => _reach = r);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -144,7 +146,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         padding: EdgeInsets.symmetric(vertical: S.s24),
         child: Center(
           child: _error != null
-              ? Text(_error!, style: sans(12, color: AppColors.danger))
+              ? ErrorText(_error!, style: sans(12, color: AppColors.danger))
               : const SizedBox(width: 18, height: 18, child: Spinner(size: 18)),
         ),
       );
@@ -158,7 +160,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         if (_error != null)
           Padding(
             padding: EdgeInsets.only(bottom: S.s8),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           ),
         SettingsGroup(children: [
           SettingsRow(
@@ -226,7 +228,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
+            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
           ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

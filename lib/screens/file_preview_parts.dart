@@ -9,6 +9,9 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../api.dart';
+import '../desk/desk_note.dart';
+import '../plain_error.dart';
+import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -180,57 +183,60 @@ class PreviewNotice extends StatelessWidget {
   final double? progress;
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(R.of(12))),
-              child: Center(child: AppIcon(icon, size: 22, color: AppColors.fg2)),
-            ),
-            const SizedBox(height: 12),
-            Text(title,
-                textAlign: TextAlign.center,
-                style: sans(15, weight: W.label, color: AppColors.fg1)),
-            if (line != null) ...[
-              const SizedBox(height: 4),
-              Text(line!,
-                  textAlign: TextAlign.center,
-                  style: sans(13, color: AppColors.fg3)),
-            ],
-            if (progress != null) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: 160,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 4,
-                    color: AppColors.fg2,
-                    backgroundColor: AppColors.surface3,
-                  ),
-                ),
+  Widget build(BuildContext context) {
+    final bar = progress == null
+        ? null
+        : SizedBox(
+            width: 160,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 4,
+                color: AppColors.fg2,
+                backgroundColor: AppColors.surface3,
               ),
+            ),
+          );
+    final buttons = actions.isEmpty
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, a) in actions.indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Btn(a.$1,
+                  variant: a.$3 ? BtnVariant.primary : BtnVariant.secondary,
+                  onTap: a.$2),
             ],
-            if (actions.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                for (final (i, a) in actions.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Btn(a.$1,
-                      variant: a.$3 ? BtnVariant.primary : BtnVariant.secondary,
-                      onTap: a.$2),
-                ],
-              ]),
-            ],
-          ]),
-        ),
-      );
+          ]);
+    if (!kMobile) return DeskNote(title, line, action: buttons ?? bar);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(R.of(12))),
+            child: Center(child: AppIcon(icon, size: 22, color: AppColors.fg2)),
+          ),
+          const SizedBox(height: 12),
+          Text(title,
+              textAlign: TextAlign.center,
+              style: sans(15, weight: W.label, color: AppColors.fg1)),
+          if (line != null) ...[
+            const SizedBox(height: 4),
+            Text(line!,
+                textAlign: TextAlign.center,
+                style: sans(13, color: AppColors.fg3)),
+          ],
+          if (bar != null) ...[const SizedBox(height: 12), bar],
+          if (buttons != null) ...[const SizedBox(height: 16), buttons],
+        ]),
+      ),
+    );
+  }
 }
 
 /// On-device PDF (PDFium via pdfrx): pages fit the width with 16 gutters and
@@ -284,7 +290,7 @@ class _PdfPreviewState extends State<PdfPreview> {
           widget.client.downloadFile(widget.path));
       if (mounted) setState(() => _bytes = b);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 

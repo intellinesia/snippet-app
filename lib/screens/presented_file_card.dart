@@ -6,6 +6,7 @@ import '../chat/chat_card.dart';
 import '../composer/desktop_composer.dart' show DeskIconButton;
 import '../desk/desk_tip.dart';
 import '../media_views.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -80,7 +81,7 @@ class PresentedFileCard extends StatelessWidget {
           path: path, name: _name);
       if (msg != null && context.mounted) toast(context, msg);
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -475,7 +476,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
           path: path, name: 'files.zip');
       if (msg != null && mounted) toast(context, msg);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

@@ -1,4 +1,6 @@
+import '../error_text.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../plain_error.dart';
 import 'agent_profile_popover.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -91,7 +93,7 @@ Future<CoordinationAgent?> pickAgentId(
   try {
     agents = await client.coordinationAgents();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return null;
   }
   final candidates = agents
@@ -206,7 +208,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -253,7 +255,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
       // they just typed.
       setState(() {
         _sending = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -319,7 +321,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
         ),
         if (_error != null) ...[
           SizedBox(height: S.s12),
-          Text(_error!, style: sans(12, color: AppColors.fg1)),
+          ErrorText(_error!, style: sans(12, color: AppColors.fg1)),
         ],
         SizedBox(height: S.of(18)),
         Row(children: [
@@ -965,7 +967,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       });
       return true;
     } catch (e) {
-      if (mounted && !_focusing) toast(context, '$e', danger: true);
+      if (mounted && !_focusing) toast(context, thrownText(e), danger: true);
       return false;
     }
   }
@@ -1012,7 +1014,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (next != null) _deliveries = {..._deliveries, ...next.deliveries};
       _loading = _thread.loading;
       _error =
-          next == null && _thread.error != null ? '${_thread.error}' : null;
+          next == null && _thread.error != null ? thrownText(_thread.error!) : null;
     });
     if (hadNew) {
       if (!first && _bottom.stickToBottom) _jumpToBottom();
@@ -1340,7 +1342,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       });
       if (_input.text.isEmpty) _input.text = typed;
       if (_attachments.isEmpty) _attachments.restore(sentDrafts);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1386,7 +1388,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1425,7 +1427,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1712,7 +1714,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               children: [
                 AppIcon('alert-circle', size: 24, color: AppColors.fg2),
                 SizedBox(height: S.of(10)),
-                Text(_error!,
+                ErrorText(_error!,
                     textAlign: TextAlign.center,
                     style: sans(13, color: AppColors.fg2)),
                 SizedBox(height: S.of(14)),

@@ -5,6 +5,7 @@ import '../../desk/tasks/desk_tasks_page.dart' show showDeskTasksOf;
 import '../../models.dart';
 import '../../motion.dart';
 import '../../motion_routes.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -336,7 +337,7 @@ class TasksPanelState extends State<TasksPanel> {
       await widget.client.setTaskStatus(task.id, picked);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -760,7 +761,7 @@ class TasksPanelState extends State<TasksPanel> {
       await widget.client.setTaskStatus(task.id, TaskStatus.done);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

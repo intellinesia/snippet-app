@@ -1,3 +1,4 @@
+import '../error_text.dart';
 import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_prefs.dart';
 import '../desk_tokens.dart';
@@ -5,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../plain_error.dart';
 import '../solar_icons.dart';
 
 import '../api.dart';
@@ -977,7 +979,7 @@ class SettingsPanelState extends State<SettingsPanel> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -1203,7 +1205,7 @@ class SettingsPanelState extends State<SettingsPanel> {
             Expanded(
               child: Padding(
                 padding: EdgeInsets.only(left: S.s4, right: S.s12),
-                child: Text(_addMachineError!,
+                child: ErrorText(_addMachineError!,
                     style: sans(12, height: 1.4, color: AppColors.danger)),
               ),
             ),
@@ -1645,7 +1647,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = before);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1712,7 +1714,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -1851,7 +1853,9 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       ),
       SettingsGroup(
         header: 'Here',
-        footer: _addMachineError,
+        footer: _addMachineError == null
+            ? null
+            : shownError(_addMachineError!),
         children: [
           SettingsRow(
             label: 'Link',
@@ -2452,7 +2456,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (_addMachineError != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
-          child: Text(_addMachineError!,
+          child: ErrorText(_addMachineError!,
               style: sans(12, height: 1.4, color: AppColors.danger)),
         ),
       SizedBox(height: S.s16),
@@ -2683,7 +2687,7 @@ class _ApprovalsRowState extends State<ApprovalsRow> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = current);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -3059,7 +3063,7 @@ Future<void> _runThemeUpdate(
   try {
     await action();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
   }
 }
 
@@ -3760,7 +3764,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Connection failed: $e';
+          _error = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -3897,7 +3901,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 8),
-                        Text(_error!,
+                        ErrorText(_error!,
                             style:
                                 sans(12, height: 1.4, color: AppColors.danger)),
                       ],

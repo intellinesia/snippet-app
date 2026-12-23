@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../desk/desk_tip.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../shell_panel.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -230,7 +231,7 @@ class _NicknamePageState extends State<_NicknamePage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 

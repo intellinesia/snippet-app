@@ -1,3 +1,4 @@
+import '../plain_error.dart';
 import 'agent_messaging.dart' show openAgentThread;
 import 'group_messaging.dart' show openGroupThread;
 import 'phone_agent_page.dart';
@@ -1090,7 +1091,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       unawaited(_refreshOlder());
     } catch (e) {
       if (mounted) {
-        toast(context, "Couldn't ${settle ? 'settle' : 'wake'}: $e",
+        toast(context, "Couldn't ${settle ? 'settle' : 'wake'}: ${thrownText(e)}",
             danger: true);
       }
     }
@@ -1364,7 +1365,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       widget.onRefreshSessions();
       unawaited(_refreshOlder());
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

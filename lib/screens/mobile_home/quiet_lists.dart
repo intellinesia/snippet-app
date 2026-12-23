@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../quiet.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -41,7 +42,7 @@ class _QuietTasksScreenState extends State<QuietTasksScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
