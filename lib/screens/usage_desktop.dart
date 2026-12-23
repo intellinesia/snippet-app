@@ -186,15 +186,8 @@ class _UsageDesktopViewState extends State<UsageDesktopView> {
     ];
     if (data == null && _series.error != null) {
       children.add(SettingsGroup(children: [
-        SettingsRow(
-          label: 'Unable to load usage',
-          sub: '${_series.error}',
-          danger: true,
-          trailing: Btn('Retry',
-              small: true,
-              variant: BtnVariant.secondary,
-              onTap: () => _series.refresh()),
-        ),
+        SettingsFailed("Couldn't load usage",
+            error: _series.error, onRetry: () => _series.refresh()),
       ]));
     } else if (data == null) {
       children.add(const SettingsGroup(children: [SettingsRow(label: 'Loading usage…')]));

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'plain_error.dart';
 import 'platform.dart';
 import 'desk/composer_bounds.dart';
 import 'tap_detector.dart';
@@ -42,6 +44,13 @@ void toast(BuildContext context, String message,
     {bool danger = false, String? actionLabel, VoidCallback? onAction}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  final raw = message = redactToken(message);
+  final plain = kMobile ? message : plainErrorText(message);
+  if (plain != message && actionLabel == null) {
+    actionLabel = 'Copy details';
+    onAction = () => Clipboard.setData(ClipboardData(text: raw));
+  }
+  message = plain;
   final live = _toasts.value;
   final now = DateTime.now();
   if (live.any((t) =>
@@ -352,7 +361,11 @@ class _ToastCardState extends State<_ToastCard>
                       child: Padding(
                         padding: EdgeInsets.symmetric(vertical: d.danger ? 12 : 7),
                         child: Text(d.message,
-                            maxLines: hasAction ? 1 : 2,
+                            maxLines: d.danger
+                                ? 3
+                                : hasAction
+                                    ? 1
+                                    : 2,
                             overflow: TextOverflow.ellipsis,
                             style: style),
                       ),
@@ -366,7 +379,8 @@ class _ToastCardState extends State<_ToastCard>
                         },
                         child: Container(
                           key: const Key('toastAction'),
-                          width: 60,
+                          constraints: const BoxConstraints(minWidth: 60),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           height: 36,
                           margin: const EdgeInsets.all(6),
                           alignment: Alignment.center,
