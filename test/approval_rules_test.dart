@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/approval_code.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/notification_text.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/session_quick_send.dart';
@@ -37,6 +38,7 @@ Map<String, dynamic> _request({
 /// Pumps a phone SessionScreen fed one snapshot; returns the attach socket.
 Future<_Socket> _pumpSession(WidgetTester tester,
     {required List<Map<String, dynamic>> events,
+    Map<String, dynamic>? question,
     String sessionId = 'sess-rules'}) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -69,6 +71,7 @@ Future<_Socket> _pumpSession(WidgetTester tester,
     'session_id': sessionId,
     'status': 'waiting_for_input',
     'events': events,
+    if (question != null) 'pending_question': question,
   }));
   await tester.pump(const Duration(milliseconds: 200));
   await tester.pump(const Duration(milliseconds: 200));
@@ -212,6 +215,122 @@ void main() {
             'You approved · always for pushes · git push --force-with-lease · 9:52'),
         findsNothing);
     await _unmount(tester);
+  });
+
+  group('a covered call beside a waiting approval', () {
+    Map<String, dynamic> call(String command, {String? label}) => {
+          'kind': 'tool_call',
+          'tool_name': 'bash',
+          'arguments': {
+            'command': command,
+            if (label != null) 'label': label,
+          },
+        };
+    Map<String, dynamic> decision(String via) => {
+          'kind': 'decision',
+          'request': 'approval',
+          'request_id': '',
+          'outcome': 'approved',
+          'tool_name': 'bash',
+          'summary': 'cargo test',
+          'by': via == 'rule' ? 'rule' : 'human',
+          'via': via,
+          'at': _ts,
+        };
+    const result = {'kind': 'tool_result', 'tool_name': 'bash', 'result': {}};
+    const text = {'kind': 'assistant_text', 'text': 'Tests are running.'};
+
+    testWidgets('leaves it on show, and the answer names the request',
+        (t) async {
+      final socket = await _pumpSession(t, events: [
+        {..._request(), 'request_id': '0:2026-12-23T16:00:00.5Z'},
+        decision('rule'),
+        call('cargo test'),
+        result,
+        text,
+      ]);
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      expect(find.textContaining('git push --force-with-lease'),
+          findsOneWidget);
+      await t.tap(find.text('Approve'));
+      await t.pump();
+      final sent = _sentKinds(socket).singleWhere((f) => f['kind'] == 'approve');
+      expect(sent['request_id'], '0:2026-12-23T16:00:00.5Z');
+      await _unmount(t);
+    });
+
+    testWidgets('a person\'s answer still closes it', (t) async {
+      await _pumpSession(t,
+          events: [_request(), decision('rule'), decision('app')]);
+      expect(find.byType(ApprovalBar), findsNothing);
+      await _unmount(t);
+    });
+
+    testWidgets('an approval with no recorded answer stays out of a question',
+        (t) async {
+      final question = {
+        'questions': [
+          {
+            'id': 'q',
+            'text': 'Ship it?',
+            'answer_kind': {'kind': 'yes_no'},
+          },
+        ],
+      };
+      await _pumpSession(t, question: question, events: [
+        _request(),
+        decision('rule'),
+        result,
+        {'kind': 'user_question', 'questions': question},
+      ]);
+      expect(find.text('Ship it?'), findsOneWidget);
+      expect(find.byType(ApprovalBar), findsNothing);
+      await _unmount(t);
+    });
+
+    test('the newest request is the one waiting', () {
+      final next = _request(title: 'Next');
+      expect(pendingApprovalRequest([_request(), decision('app'), next]), next);
+      expect(
+          pendingApprovalRequest([_request(), next, decision('rule')]), next);
+      expect(pendingApprovalRequest([decision('rule')]), isNull);
+    });
+
+    test('its command never stands in for the one being asked about', () {
+      const shared = 'cd /srv/app/releases/current/service/worker && ';
+      String? shown(String ran, String summary) {
+        final request = {
+          'kind': 'approval_request',
+          'tool_name': 'bash',
+          'summary': summary,
+        };
+        return fullApprovalCommand([call(ran), request], request, summary);
+      }
+
+      expect(shown('${shared}cargo test', '${shared}rm -rf build'), isNull);
+      expect(shown('$shared\n  rm -rf build', '${shared}rm -rf build'),
+          '$shared\n  rm -rf build');
+      expect(
+          shown('git push', '⚠ uses vault secret(s) [KEY] — git push'),
+          'git push');
+      final long = 'echo ${'a' * 200}';
+      expect(shown(long, '${long.substring(0, 120)}…'), long);
+      expect(shown('cargo test', '${long.substring(0, 120)}…'), isNull);
+    });
+
+    testWidgets('its label is not the headline', (t) async {
+      await _pumpSession(t, events: [
+        call('cargo test', label: 'Run the tests'),
+        _request(),
+      ]);
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ApprovalBar),
+              matching: find.text('Run the tests')),
+          findsNothing);
+      await _unmount(t);
+    });
   });
 
   group('mirrored DeskApprovalCard', () {

@@ -162,6 +162,21 @@ class _QuestionRecord extends StatelessWidget {
   }
 }
 
+/// The approval still waiting for the user, or null. A call an allow-rule covers
+/// can run beside it, so neither its automatic decision nor its result settles it.
+Map<String, dynamic>? pendingApprovalRequest(
+    List<Map<String, dynamic>> events) {
+  for (final e in events.reversed) {
+    if (e['kind'] == 'approval_request') return e;
+    if (e['kind'] == 'decision' &&
+        e['request'] == 'approval' &&
+        e['via'] != 'rule') {
+      return null;
+    }
+  }
+  return null;
+}
+
 class ApprovalBar extends StatefulWidget {
   final List<Map<String, dynamic>> events;
   final void Function(Map<String, dynamic>) onSend;
@@ -190,16 +205,11 @@ class ApprovalBarState extends State<ApprovalBar> {
   void _decide(Map<String, dynamic> m) {
     if (_sent) return;
     setState(() => _sent = true);
-    widget.onSend(m);
+    final id = _request?['request_id'];
+    widget.onSend({...m, if (id is String) 'request_id': id});
   }
 
-  Map<String, dynamic>? get _request {
-    for (var i = widget.events.length - 1; i >= 0; i--) {
-      final e = widget.events[i];
-      if (e['kind'] == 'approval_request') return e;
-    }
-    return null;
-  }
+  Map<String, dynamic>? get _request => pendingApprovalRequest(widget.events);
 
   Widget _askRow(Map<String, dynamic>? req) {
     final raw = req?['at'] ?? req?['created_at'];
@@ -236,16 +246,15 @@ class ApprovalBarState extends State<ApprovalBar> {
     final tool = req?['tool_name']?.toString() ?? '';
     var detail = (req?['summary']?.toString() ?? '').trim();
     if (detail.isEmpty) detail = toolArgSummary(tool, req?['arguments']);
-    final parsed = ApprovalSummary.parse(detail,
-        fullCommand: req == null
-            ? null
-            : fullApprovalCommand(widget.events, req, detail));
+    final fullCommand = req == null
+        ? null
+        : fullApprovalCommand(widget.events, req, detail);
+    final parsed = ApprovalSummary.parse(detail, fullCommand: fullCommand);
     final call = req == null ? -1 : widget.events.indexOf(req) - 1;
     final callArgs = call >= 0 ? widget.events[call]['arguments'] : null;
     final callLabel = parsed.lane == null &&
             parsed.customTool == null &&
-            call >= 0 &&
-            widget.events[call]['tool_name'] == tool &&
+            fullCommand != null &&
             callArgs is Map
         ? '${callArgs['label'] ?? ''}'.trim()
         : '';

@@ -1715,13 +1715,9 @@ class _SessionScreenState extends State<SessionScreen>
   // How many tool calls this batch is awaiting approval (0 = none pending). Drives
   // whether "Approve all" is shown — it only makes sense with more than one.
   int _pendingApprovalTotal(List<Map<String, dynamic>> events) {
-    for (var i = events.length - 1; i >= 0; i--) {
-      final e = events[i];
-      final k = e['kind'];
-      if (k == 'approval_request') return (e['total'] as num?)?.toInt() ?? 1;
-      if (k == 'tool_result' || k == 'assistant_text') return 0;
-    }
-    return 0;
+    final request = pendingApprovalRequest(events);
+    if (request == null) return 0;
+    return (request['total'] as num?)?.toInt() ?? 1;
   }
 
   bool get _glassHeader => kMobile && !widget.readOnly;
@@ -1821,6 +1817,7 @@ class _SessionScreenState extends State<SessionScreen>
                                         // bottom of a scrolled-up transcript it read as "the agent is stuck".
                                         if (!widget.readOnly &&
                                             waiting &&
+                                            s?.pendingQuestion == null &&
                                             _pendingApproval(events))
                                           _centerWide(ConstrainedBox(
                                             constraints: BoxConstraints(
