@@ -46,7 +46,7 @@ jobs:
             echo "::warning::DEBUG_KEYSTORE_B64 is not set; this APK will use a generated signing key."
           fi
       - name: Build arm64 APK
-        run: bash .github/scripts/retry-sqlite-download.sh flutter build apk --release --split-per-abi
+        run: bash .github/scripts/retry-sqlite-download.sh flutter build apk --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-per-abi
       - name: Stage APK
         run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk snippet-android-arm64.apk
       - uses: actions/upload-artifact@v4
@@ -71,7 +71,7 @@ jobs:
       - run: bash .github/scripts/retry-sqlite-download.sh flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: bash .github/scripts/retry-sqlite-download.sh flutter build macos --release --split-debug-info=build/symbols/macos
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter build macos --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/macos
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-macos
@@ -101,7 +101,7 @@ jobs:
       - run: flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: flutter build windows --release --split-debug-info=build/symbols/windows
+      - run: flutter build windows --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/windows
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-windows
@@ -136,7 +136,7 @@ jobs:
       - run: bash .github/scripts/retry-sqlite-download.sh flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: bash .github/scripts/retry-sqlite-download.sh flutter build linux --release --split-debug-info=build/symbols/linux
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter build linux --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/linux
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-linux

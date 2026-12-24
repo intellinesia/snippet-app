@@ -54,6 +54,15 @@ GroupSummary _g(String id, List<String> agents) => GroupSummary.fromJson({
 List<String> _keys(Iterable<DeskItem> items) => [for (final i in items) i.key];
 
 void main() {
+  test('a finished session not looked at yet reads as unread until opened', () {
+    SessionInfo done(bool back) => SessionInfo.fromJson(
+        {'id': 'd', 'title': 'd', 'folder': '/w', 'came_back': back});
+    final fresh = deskItems(sessions: [done(true)]).single;
+    expect((fresh.unread, fresh.unreadWords), (true, 'Unread'));
+    expect(deskItems(sessions: [done(true).markSeen()]).single.unread, isFalse);
+    expect(deskItems(sessions: [done(false)]).single.unreadWords, '');
+  });
+
   test('sections run needs you, pinned, working, then by day, each item once',
       () {
     final items = deskItems(
