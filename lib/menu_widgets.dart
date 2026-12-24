@@ -593,13 +593,17 @@ Future<T?> showAppMenu<T>(
   final width = point == null && anchor != null && control.width <= 480
       ? control.width.clamp(280.0, 360.0)
       : 280.0;
+  // Custom entries (the reaction card) size their own surface.
+  final custom =
+      items.any((e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider);
   return trackMenuTrigger<T?>(
     control.expandToInclude(vertical),
     () => showAppPopoverMenu<T>(
       context,
       items: items,
       onStay: onStay,
-      minWidth: width,
+      minWidth: custom && point != null ? 200 : width,
+      maxWidth: custom && point != null ? 260 : 360,
       anchor: AppPopoverAnchor(
         control: control,
         vertical: vertical,
