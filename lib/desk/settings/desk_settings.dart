@@ -35,6 +35,7 @@ const _icons = {
   SettingsPage.webSearch: 'web',
   SettingsPage.voice: 'mic',
   SettingsPage.appearance: 'palette',
+  SettingsPage.about: 'info',
 };
 
 /// Desktop Settings while it is open: what its list and its page share.

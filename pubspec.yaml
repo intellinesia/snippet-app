@@ -36,6 +36,7 @@ dependencies:
   file_picker: ^12.0.0
   share_plus: ^13.3.0
   path_provider: ^2.1.5
+  package_info_plus: ^10.2.1
   media_store_plus: ^0.1.3
   open_filex: ^4.7.0
   video_player: ^2.11.1
@@ -60,6 +61,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/icon.png
     - assets/art/
     - assets/providers/
     - assets/avatars/

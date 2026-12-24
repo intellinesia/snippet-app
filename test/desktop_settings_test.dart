@@ -171,7 +171,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.end);
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(t, 2);
-    expect(_title(t), 'Theme and fonts');
+    expect(_title(t), 'About Snippet');
   });
 
   _shell('Accounts opens API keys in place and Escape goes back one step',
