@@ -1978,36 +1978,6 @@ class SettingsSectionViewState extends State<SettingsSectionView>
         crossAxisAlignment:
             largeText ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                alignment: Alignment.center,
-                child: Icon(SolarIcons.monitor, size: 16, color: AppColors.fg1),
-              ),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: health == true ? AppColors.ok : AppColors.fg3,
-                    border: Border.all(color: AppColors.surface1, width: 2),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2122,18 +2092,6 @@ class SettingsSectionViewState extends State<SettingsSectionView>
         crossAxisAlignment:
             largeText ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: largeText ? 6 : 0),
-            child: Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: health == true ? AppColors.ok : AppColors.fg3,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2191,11 +2149,14 @@ class SettingsSectionViewState extends State<SettingsSectionView>
           onConnected: _connected,
         ),
       if (_instances.isEmpty && !_connecting)
-        const SettingsGroup(children: [
+        SettingsGroup(children: [
           SettingsRow(
             iconData: SolarIcons.monitor,
             label: 'No saved machines',
             sub: 'Run snippet serve on one and add its link.',
+            trailing: Btn('Add machine',
+                small: true,
+                onTap: () => setState(() => _connecting = true)),
           ),
         ])
       else ...[
@@ -2406,7 +2367,12 @@ class SettingsSectionViewState extends State<SettingsSectionView>
             AppearanceScreen(client: widget.client, embedded: true),
           ],
         SettingsPage.routing => [
-            RoutingScreen(client: widget.client, embedded: true)
+            RoutingScreen(
+                client: widget.client,
+                embedded: true,
+                onAddProfile: widget.onSelectPage == null
+                ? null
+                : () => widget.onSelectPage!(SettingsPage.models))
           ],
         SettingsPage.usage => [
             UsageScreen(client: widget.client, embedded: true)
@@ -2520,8 +2486,12 @@ class SettingsSectionViewState extends State<SettingsSectionView>
             onEditingChanged: (editing) =>
                 setState(() => _modelsEditing = editing),
           ),
-        SettingsPage.routing =>
-          RoutingScreen(client: widget.client, embedded: true),
+        SettingsPage.routing => RoutingScreen(
+            client: widget.client,
+            embedded: true,
+            onAddProfile: widget.onSelectPage == null
+                ? null
+                : () => widget.onSelectPage!(SettingsPage.models)),
         SettingsPage.usage =>
           UsageScreen(client: widget.client, embedded: true),
         SettingsPage.voice =>
@@ -3760,15 +3730,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel>
         autofocus: true,
         child: Material(
           type: MaterialType.transparency,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 20),
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(10)),
-              border: Border.all(
-                  color: AppColors.paneLine, width: AppColors.hairline),
-            ),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3830,6 +3793,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel>
                         child: TextField(
                           controller: _link,
                           focusNode: _linkFocus,
+                          // The link carries a token; the host is named below.
+                          obscureText: true,
                           style: mono(12.5, color: AppColors.fg1),
                           cursorColor: AppColors.fg1,
                           textAlignVertical: TextAlignVertical.center,
@@ -3844,6 +3809,12 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel>
                           onSubmitted: (_) => _connect(),
                         ),
                       ),
+                      if (parseConnection(_link.text.trim())
+                          case (final url, _)) ...[
+                        const SizedBox(height: 8),
+                        Text('Connects to ${hostOf(url)}',
+                            style: sans(12, color: AppColors.fg3)),
+                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 8),
                         ErrorText(_error!,

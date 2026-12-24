@@ -48,11 +48,15 @@ class RoutingScreen extends StatefulWidget {
     required this.client,
     this.embedded = false,
     this.onBack,
+    this.onAddProfile,
   });
 
   final DaemonClient client;
   final bool embedded;
   final VoidCallback? onBack;
+
+  /// Desktop: where a route naming a missing profile can be put right.
+  final VoidCallback? onAddProfile;
 
   @override
   State<RoutingScreen> createState() => _RoutingScreenState();
@@ -158,6 +162,11 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       items: [
         appMenuHeading<String>(
             index == 0 ? 'Primary model' : 'Fallback #$index'),
+        if (!kMobile &&
+            widget.onAddProfile != null &&
+            !profiles.any((p) => p.name == name))
+          appMenuItem<String>(
+              value: 'add-profile', icon: 'plus', label: 'Add profile'),
         if (index > 0)
           appMenuItem<String>(
               value: 'primary', icon: 'sparkles', label: 'Make primary'),
@@ -182,6 +191,7 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       ],
     );
     if (action == null || !mounted) return;
+    if (action == 'add-profile') return widget.onAddProfile!();
     final next = [...chosen];
     if (action == 'primary') {
       next.removeAt(index);
@@ -296,9 +306,13 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
                       ],
                     ]),
                     Text(
-                        isPrimary
-                            ? 'Primary · ${kMobile ? 'tap' : 'click'} to edit'
-                            : 'Fallback · ${kMobile ? 'tap' : 'click'} to edit',
+                        kMobile
+                            ? '${isPrimary ? 'Primary' : 'Fallback'} · tap to edit'
+                            : p == null
+                                ? 'Profile missing'
+                                : isPrimary
+                                    ? 'Primary'
+                                    : 'Fallback $i',
                         style: sans(11, color: AppColors.fg3)),
                   ],
                 ),
@@ -397,63 +411,47 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
     );
   }
 
-  static const _icons = {
-    'session': 'chat',
-    'lead': 'sparkles',
-    'inbox': 'inbox',
-    'lanes': 'git-branch',
-    'memory': 'book',
-  };
-
   /// Desktop: a row per kind of work; the name on the left and its
   /// model chain on the right.
   Widget _deskRow(String key, String title, String about, {Widget? chain}) {
     final chosen = shownValue<List<String>>(key, _routes[key] ?? const []);
-    return savedRow(key, Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 28,
-          height: 28,
-          margin: const EdgeInsets.only(top: 2),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.of(7)),
-          ),
-          child: Center(
-              child: AppIcon(_icons[key] ?? 'cpu',
-                  size: 15, color: AppColors.fg2)),
+    return savedRow(key, Builder(builder: (context) {
+      final name =
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: sans(14, height: 20 / 14, color: AppColors.fg1)),
+        Text(about, style: sans(13, height: 19 / 13, color: AppColors.fg3)),
+      ]);
+      final models = Align(
+          alignment: Alignment.centerLeft,
+          child: chain ?? _chainWrap(key, chosen));
+      final stacked = SettingsFit.of(context).stacked;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                      Row(children: [
+                        Expanded(child: name),
+                        if (savingRow(key)) SettingsRowSaving.mark(),
+                      ]),
+                      const SizedBox(height: 8),
+                      models,
+                    ])
+              : Row(children: [
+                  SizedBox(width: 200, child: name),
+                  const SizedBox(width: 16),
+                  if (savingRow(key)) ...[
+                    SettingsRowSaving.mark(),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(child: models),
+                ]),
         ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 170,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: sans(14.5,
-                      height: 22 / 14.5,
-                      weight: W.label,
-                      color: AppColors.fg1)),
-              Text(about,
-                  style: sans(13.5, height: 18 / 13.5, color: AppColors.fg3)),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 16),
-        if (savingRow(key)) ...[
-          Padding(
-              padding: const EdgeInsets.only(top: 9),
-              child: SettingsRowSaving.mark()),
-          const SizedBox(width: 12),
-        ],
-        Expanded(
-            child: Align(
-                alignment: Alignment.centerLeft,
-                child: chain ?? _chainWrap(key, chosen))),
-      ]),
-    ));
+      );
+    }));
   }
 
   Widget _deskRoutes() {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desktop_layout.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../settings_form.dart';
@@ -193,6 +194,12 @@ class _UsageDesktopViewState extends State<UsageDesktopView> {
     } else if (data == null) {
       children.add(const SettingsGroup(children: [SettingsRow(label: 'Loading usage…')]));
     } else {
+      if (_series.error != null && !kMobile) {
+        children.add(SettingsGroup(children: [
+          SettingsFailed("Couldn't refresh usage, showing earlier numbers",
+              error: _series.error, onRetry: () => _series.refresh()),
+        ]));
+      }
       children.add(_ChartCard(
         range: _range,
         split: _split,
@@ -249,7 +256,10 @@ class _Card extends StatelessWidget {
   const _Card({required this.child, this.padding});
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      // Desktop sections sit on the page, parted by their labels and space.
+      ? Padding(padding: EdgeInsets.symmetric(vertical: S.s8), child: child)
+      : Container(
         // Desktop cards are the page's own colour, so they keep its edge.
         padding: padding ??
             EdgeInsets.symmetric(
@@ -366,7 +376,7 @@ class _ChartCardState extends State<_ChartCard> {
                   hover: _hover,
                   axis: axis,
                   grid: AppColors.line,
-                  label: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true)),
+                  label: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true)),
                   hoverFill: AppColors.tint1,
                 ),
               ),
@@ -378,14 +388,14 @@ class _ChartCardState extends State<_ChartCard> {
           padding: const EdgeInsets.only(left: 40),
           child: Row(children: [
             Text(_bucketLabel(buckets.first.start).replaceFirst('Week of ', ''),
-                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
             const Spacer(),
             if (buckets.length > 2)
               Text(_bucketLabel(buckets[buckets.length ~/ 2].start).replaceFirst('Week of ', ''),
-                  style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                  style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
             const Spacer(),
             Text(_bucketLabel(buckets.last.start).replaceFirst('Week of ', ''),
-                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
           ]),
         ),
         if (colours.isNotEmpty) ...[

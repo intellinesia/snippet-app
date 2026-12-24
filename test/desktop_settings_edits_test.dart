@@ -35,8 +35,12 @@ class _Machine extends DaemonClient {
 
   @override
   Future<Map<String, dynamic>> reasoningSpec(
-          String provider, String model) async =>
-      {};
+      String provider, String model) async {
+    if (effortFails) throw StateError('offline');
+    return {};
+  }
+
+  bool effortFails = false;
 
   @override
   Future<String> putProfile({
@@ -212,11 +216,13 @@ void main() {
       (t, b) async {
     await _press(t, 'opus');
     await t.enterText(_field('Model'), '');
+    await t.pump();
     await _press(t, 'Save changes');
     expect(b.client.value.profiles, isEmpty);
     expect(t.widget<EditableText>(_field('Model')).focusNode.hasFocus, isTrue);
 
     await t.enterText(_field('Model'), 'claude-next');
+    await t.pump();
     await t.tap(find.text('Save changes'));
     await t.pump();
     b.client.value.profiles.single.completeError(StateError('no such model'));
@@ -298,6 +304,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('NEW_KEY'), findsNothing);
     expect(b.model.breadcrumb.guard.dirty, isFalse);
+  });
+
+  _bench('effort levels that could not be checked are not offered',
+      SettingsPage.models, (t, b) async {
+    b.client.value.effortFails = true;
+    await _press(t, 'opus');
+    expect(find.text("Couldn't check effort levels"), findsOneWidget);
+    await _press(t, 'Default');
+    expect(find.text('High'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    b.client.value.effortFails = false;
+    await _press(t, 'Retry');
+    expect(find.text("Couldn't check effort levels"), findsNothing);
   });
 
   _bench('a profile that could not be deleted says so and retries',

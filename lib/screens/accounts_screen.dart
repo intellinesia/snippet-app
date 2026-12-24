@@ -552,6 +552,11 @@ class AccountsScreenState extends State<AccountsScreen>
 
   String _title(String provider) => accountProviderTitle(provider);
 
+  // Desktop never shows a whole account id as a name.
+  static String _maskedId(Account a) => a.id == 'main'
+      ? 'Main account'
+      : 'Account ending ${a.id.substring(a.id.length > 4 ? a.id.length - 4 : 0)}';
+
   bool _canRemove(String provider, Account account) =>
       (_kinds[provider]?.mainRemovable ?? true) || account.id != 'main';
 
@@ -815,6 +820,11 @@ class AccountsScreenState extends State<AccountsScreen>
       ),
       SizedBox(height: S.s8),
       _apiKeysGroup(),
+      if (_signedIn.isEmpty)
+        SettingsGroup(children: [
+          SettingsRow(
+              label: 'No signed-in accounts', trailing: _addAccountButton()),
+        ]),
       for (final provider in _signedIn)
         SettingsGroup(
           header: _title(provider),
@@ -823,6 +833,7 @@ class AccountsScreenState extends State<AccountsScreen>
               _listRow(provider, account),
           ],
         ),
+      if (_signedIn.isNotEmpty)
       Padding(
         padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s4 : 0),
         child: Text(
@@ -833,7 +844,7 @@ class AccountsScreenState extends State<AccountsScreen>
   }
 
   Widget _listRow(String provider, Account account) {
-    final name = account.label.isEmpty ? account.id : account.label;
+    final name = account.label.isEmpty ? _maskedId(account) : account.label;
     return SettingsRow(
       label: name,
       labelWidget: _accountTop(name, account),
@@ -1019,7 +1030,7 @@ class AccountsScreenState extends State<AccountsScreen>
 
   Widget _accountPage(String provider, List<Account> accounts, int index) {
     final account = accounts[index];
-    final name = account.label.isEmpty ? account.id : account.label;
+    final name = account.label.isEmpty ? _maskedId(account) : account.label;
     final canRemove = _canRemove(provider, account);
     final limited = account.limitedUntil;
     final limitedLabel = limited == null ? null : rateResetLabel(limited);
@@ -1061,7 +1072,7 @@ class AccountsScreenState extends State<AccountsScreen>
                       onTap: () => setState(() => _renaming = false)),
                 ])
               : Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(shownName.isEmpty ? account.id : shownName,
+                  Text(shownName.isEmpty ? _maskedId(account) : shownName,
                       style: sans(13, color: AppColors.fg2)),
                   SizedBox(width: S.s12),
                   Btn('Rename', variant: BtnVariant.surface, small: true,
@@ -1118,8 +1129,7 @@ class AccountsScreenState extends State<AccountsScreen>
       if (canRemove && _removingAccount == '$provider/${account.id}')
         SettingsGroup(children: [
           InlineConfirmStrip(
-            title:
-                'Remove ${account.label.isEmpty ? account.id : account.label}?',
+            title: 'Remove $name?',
             body:
                 'Snippet will stop switching to it from ${_title(provider)}.',
             onCancel: () {
@@ -1157,7 +1167,9 @@ class AccountsScreenState extends State<AccountsScreen>
           badge: Tag(account.active ? 'In use' : 'Standby',
               tone: account.active ? Tone.ok : Tone.neutral,
               dot: account.active),
-          subtitle: '${_title(provider)} · ${account.id}',
+          subtitle: account.label.isEmpty
+              ? _title(provider)
+              : '${_title(provider)} · ${_maskedId(account)}',
           trailing: (index > 0 || index < accounts.length - 1) ? reorder : null,
         ),
         footerLeft: canRemove && _removingAccount != '$provider/${account.id}'
