@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'fold_card.dart' show kCardRadius;
+import '../desk/desk_lines.dart' show DeskAct;
+import '../desk_tokens.dart';
+import 'event_line.dart';
 import '../desk/approval_card.dart' show ApprovalCommand;
 import '../platform.dart';
 import '../mochi.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'ask_kit.dart';
 
 /// How a desk request ended.
 enum DecidedKind {
@@ -91,96 +93,34 @@ class DecidedCard extends StatelessWidget {
       final rest = startsWithVerb
           ? cleanTitle.substring(kind.label.length).trim()
           : cleanTitle;
-      final (badgeBg, badgeFg) = switch (kind) {
-        DecidedKind.approved || DecidedKind.answered => (
-            AppColors.diffAddFg.withValues(alpha: 0.13),
-            AppColors.diffAddFg,
-          ),
-        DecidedKind.denied => (
-            AppColors.danger.withValues(alpha: 0.13),
-            AppColors.danger,
-          ),
-        DecidedKind.outdated ||
-        DecidedKind.skipped ||
-        DecidedKind.expired ||
-        DecidedKind.superseded => (
-            AppColors.surface2,
-            AppColors.fg3,
-          ),
-      };
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s2),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(kCardRadius),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: AppIcon(kind.icon, size: 11, color: badgeFg),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: verb,
-                      style: sans(12,
-                          height: 17 / 12,
-                          weight: FontWeight.w500,
-                          color: dim ? AppColors.fg3 : AppColors.fg2),
-                    ),
-                    if (rest.isNotEmpty) ...[
-                      const TextSpan(text: '  '),
-                      TextSpan(
-                        text: rest,
-                        style: code
-                            ? codeMono(11.5,
-                                height: 17 / 11.5, color: AppColors.fg3)
-                            : sans(12,
-                                height: 17 / 12, color: AppColors.fg3),
-                      ),
-                    ],
-                  ]),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (command.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: ApprovalCommand(command),
-                  ),
-                if (subtitle != null && subtitle!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Text(subtitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(11.5,
-                            height: 16 / 11.5, color: AppColors.fg3)),
-                  ),
-              ],
-            ),
-          ),
-          if (actionLabel != null) ...[
-            const SizedBox(width: 10),
-            AskButton(actionLabel!,
-                variant: AskButtonVariant.ghost, onTap: onAction),
-          ],
-        ]),
+      final note = subtitle?.trim() ?? '';
+      return EventLine(
+        lead: AppIcon(kind.icon,
+            size: 14,
+            color: kind == DecidedKind.denied ? AppColors.danger : Desk.time),
+        words: [
+          TextSpan(
+              text: verb, style: eventInk(AppColors.fg1, weight: FontWeight.w500)),
+          if (rest.isNotEmpty)
+            TextSpan(
+                text: '  $rest',
+                style: code
+                    ? codeMono(12.5, height: 20 / 12.5, color: AppColors.fg2)
+                    : null),
+        ],
+        trailing: [
+          if (actionLabel != null) DeskAct(actionLabel!, onTap: onAction),
+        ],
+        body: command.isEmpty && note.isEmpty
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (command.isNotEmpty) ApprovalCommand(command),
+                  if (note.isNotEmpty) SelectableText(note, style: eventBodyStyle),
+                ],
+              ),
       );
     }
     return Container(

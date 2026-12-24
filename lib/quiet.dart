@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'chat/event_line.dart';
+import 'desk_tokens.dart';
 import 'package:flutter/material.dart';
 
 import 'chat/fold_card.dart' show kCardRadius;
@@ -217,6 +219,16 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
   Widget build(BuildContext context) {
     final detail = widget.detail?.trim() ?? '';
     final expandable = detail.isNotEmpty;
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon('check', size: 14, color: Desk.time),
+        words: [TextSpan(text: widget.summary)],
+        body: expandable
+            ? SelectableText(detail,
+                style: codeMono(12.5, height: 20 / 12.5, color: Desk.time))
+            : null,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -868,13 +868,13 @@ void main() {
     ]);
 
     expect(find.byType(TaskResultCard), findsNWidgets(3));
-    expect(find.text('Index docs'), findsOneWidget);
+    expect(find.textContaining('Index docs'), findsOneWidget);
     expect(find.textContaining('Push release'), findsOneWidget);
     expect(find.textContaining('Run suite'), findsOneWidget);
 
-    expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Blocked'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
+    expect(find.textContaining('Done'), findsOneWidget);
+    expect(find.textContaining('Blocked'), findsOneWidget);
+    expect(find.textContaining('Failed'), findsOneWidget);
 
     await t.tap(find.textContaining('Push release'));
     await t.pump();

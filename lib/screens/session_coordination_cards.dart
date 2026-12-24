@@ -1,4 +1,7 @@
 import 'dart:async';
+import '../chat/event_line.dart';
+import '../desk/reader/reader_bubble.dart' show ReaderBubble;
+import '../desk/reader/reader_markdown.dart' show readerBody;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -166,6 +169,31 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = _relayedMedia(client, body, mine: true);
     final text = _relayedText(body, media).trim();
+    if (!kMobile) {
+      return ReaderBubble(
+        mine: true,
+        name: 'You',
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (media != null) media,
+              if (media != null && text.isNotEmpty) const SizedBox(height: 4),
+              if (media == null || text.isNotEmpty)
+                MarkdownBody(
+                  data: unwrapCodedLinks(text),
+                  selectable: true,
+                  styleSheet: chatMarkdownStyle(context, mine: true),
+                  extensionSet: chatMarkdownExtensions,
+                  onTapLink: (txt, href, _) =>
+                      openMarkdownLink(href, context, txt),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     final bubble = Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
       decoration: BoxDecoration(
@@ -874,6 +902,12 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
+  String _waitingFor() {
+    final at = _eventDate(widget.notes.last.at);
+    return 'Waiting for a reply'
+        '${at == null ? '' : _elapsed(DateTime.now().difference(at))}';
+  }
+
   /// Nobody is waiting on this lane, so it closes like any other message.
   Widget _closing() {
     final notes = widget.notes;
@@ -888,6 +922,11 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
       id: Object.hash('lane', widget.laneTitle, notes.firstOrNull?.at, reply),
       icon: laneGlyph(widget.laneTitle),
       name: widget.laneTitle,
+      status: widget.waiting && !kMobile ? _waitingFor() : '',
+      actions: [
+        if (!kMobile && widget.onOpenLane != null)
+          FoldAction('arrow-right', 'Open lane', widget.onOpenLane!),
+      ],
       kind: notes.isEmpty
           ? 'Told'
           : '${notes.length} ${notes.length == 1 ? 'note' : 'notes'}'
@@ -931,7 +970,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.waiting) return _closing();
+    if (!widget.waiting || !kMobile) return _closing();
     final notes = widget.notes;
     final newest = notes.last;
     final earlier = notes.sublist(0, notes.length - 1);
@@ -953,155 +992,6 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
         ? CardMarkdownBody(body: n.body.trim())
         : Text(_plain(n.body),
             maxLines: 3, overflow: TextOverflow.ellipsis, style: text);
-
-    if (!kMobile) {
-      final statusBg = AppColors.run.withValues(alpha: 0.12);
-      final statusFg = AppColors.run;
-      final bodyChildren = <Widget>[];
-      if (earlier.isNotEmpty) {
-        bodyChildren.add(Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _earlier = !_earlier),
-            child: Row(children: [
-              DisclosureChevron(
-                  open: _earlier, size: 12, color: AppColors.fg3),
-              const SizedBox(width: 5),
-              Text(
-                  _earlier
-                      ? 'Hide ${earlier.length} earlier'
-                      : '${earlier.length} earlier',
-                  style: sans(11.5,
-                      height: 16 / 11.5,
-                      weight: FontWeight.w500,
-                      color: AppColors.fg3)),
-            ]),
-          ),
-        ));
-        bodyChildren.add(Reveal(
-          show: _earlier,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final n in earlier)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: noteBody(n, open: _open)),
-                        if (formatEventTime(n.at) case final t?) ...[
-                          const SizedBox(width: 8),
-                          Text(t,
-                              style: sans(11.5,
-                                  height: 18 / 11.5, color: faint)),
-                        ],
-                      ]),
-                ),
-            ],
-          ),
-        ));
-      }
-      bodyChildren.add(noteBody(newest, open: _open));
-
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s4),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(kCardRadius),
-          border: Border.all(
-            color: AppColors.run.withValues(alpha: 0.45),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _open = !_open),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
-                child: Row(children: [
-                  Expanded(
-                    child: Row(children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                            color: AppColors.run, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(widget.laneTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(12.5,
-                                height: 16 / 12.5,
-                                weight: FontWeight.w500,
-                                color: AppColors.fg1)),
-                      ),
-                      if (status.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(status,
-                              style: sans(11,
-                                  height: 15 / 11,
-                                  weight: FontWeight.w500,
-                                  color: statusFg)),
-                        ),
-                      ],
-                    ]),
-                  ),
-                  const SizedBox(width: 8),
-                  DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg3),
-                ]),
-              ),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                  child: SizeEase(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: bodyChildren,
-                    ),
-                  ),
-                ),
-              if (widget.onOpenLane != null)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      AskButton('Open lane',
-                          variant: AskButtonVariant.secondary,
-                          onTap: widget.onOpenLane!),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
 
     final header = Row(children: [
       Expanded(
@@ -1328,6 +1218,35 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
     );
   }
 
+  /// Your spoken words as your message, with how they were heard below.
+  Widget _desk(String meta) {
+    Text fact(String text) =>
+        Text(text, textAlign: TextAlign.end, style: eventInk(Desk.time));
+    final heard = [
+      if (turn.judged.isNotEmpty) 'Judged ${turn.judged}',
+      if (turn.addressed != null)
+        'reply expected ${(turn.addressed! * 100).round()}%',
+      if (turn.expects.isNotEmpty) 'answering a ${turn.expects} question',
+    ].join(' \u00b7 ');
+    return ReaderBubble(
+      mine: true,
+      name: 'You',
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          fact(meta),
+          if (heard.isNotEmpty) fact(heard),
+          if (turn.interruptedReply.isNotEmpty)
+            fact('Heard of its last reply: ${turn.interruptedReply}'),
+          for (final line in turn.context) fact('Earlier, not sent: $line'),
+        ],
+      ),
+      child: SelectionArea(
+          child: Text(turn.text, style: readerBody(bubble: true))),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final at = turn.at;
@@ -1344,6 +1263,7 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
         '${turn.context.length} earlier ${turn.context.length == 1 ? 'line' : 'lines'}',
     ].join(' · ');
     final detail = sans(kMobile ? 13 : 13, height: 1.4, color: AppColors.fg3);
+    if (!kMobile) return _desk(meta);
     return LayoutBuilder(builder: (context, box) {
       final inset = kMobile
           ? 48.0
@@ -1434,6 +1354,20 @@ class SpeakCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final asking =
         expecting.isNotEmpty && expecting != 'none' && text.contains('?');
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon('volume', size: 14, color: Desk.time),
+        words: [
+          const TextSpan(text: 'Said aloud'),
+          if (asking)
+            TextSpan(
+                text: '  Waiting for you',
+                style: eventInk(AppColors.fg1, weight: FontWeight.w500)),
+        ],
+        body: CardMarkdownBody(
+            body: text, blockSpacing: 8, style: eventBodyStyle),
+      );
+    }
     return TranscriptCard(
       icon: 'volume',
       tone: asking ? Tone.accent : Tone.neutral,

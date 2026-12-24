@@ -11,6 +11,7 @@ import 'package:snippet/desktop_pick.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
+import 'package:snippet/platform.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
@@ -84,6 +85,7 @@ Future<void> _pump(WidgetTester t, Widget child, TargetPlatform plat) async {
 }
 
 Future<void> _openCard(WidgetTester t) async {
+  if (!kMobile) return;
   await t.tap(find.byType(FoldCard));
   await t.pumpAndSettle();
 }

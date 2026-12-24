@@ -788,7 +788,7 @@ extension on _MdCodeBlockState {
           final text = SelectableText.rich(highlightedCodeSpan(code,
               language: widget.language, fontSize: 13, height: 21 / 13));
           final flat = InBubble.of(context);
-          final side = kMobile ? 14.0 : (flat ? 0.0 : 41.0);
+          final side = kMobile ? 14.0 : (flat ? 0.0 : 12.0);
           final right = flat ? 0.0 : 14.0;
           return Padding(
             padding: EdgeInsets.only(top: flat ? 8 : 10, bottom: flat ? 4 : 12),

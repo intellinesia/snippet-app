@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../envelope.dart';
+import '../desk_tokens.dart';
+import 'event_line.dart';
 import '../mochi.dart';
 import '../solar_icons.dart';
 import '../platform.dart';
@@ -8,7 +10,6 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'brief_disclosure.dart';
-import 'fold_card.dart';
 import 'handoff_brief_card.dart';
 import 'signal_row.dart' show showSignalDetails;
 
@@ -444,9 +445,8 @@ IconData _deskIcon(SystemNotice n) => switch (n.kind) {
       _ => SolarIcons.info,
     };
 
-/// The notice in a transcript; tap opens the full note when there is one.
-/// Desktop (MSG-11): min 28 high, icon 14 fg3 at x+7, text 12/400 fg2 lh17
-/// at x+27; a notice with detail adds a chevron and expands in place.
+/// The notice in a transcript. On phones a tap opens the full note; on desktop
+/// the note is always below the line.
 class SystemNoticeLine extends StatefulWidget {
   const SystemNoticeLine({super.key, required this.notice});
   final SystemNotice notice;
@@ -456,8 +456,6 @@ class SystemNoticeLine extends StatefulWidget {
 }
 
 class _SystemNoticeLineState extends State<SystemNoticeLine> {
-  bool _open = false;
-
   SystemNotice get notice => widget.notice;
 
   Widget _phone() {
@@ -481,35 +479,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             if (p.trim().isNotEmpty) (null, p.trim()),
         ];
 
-  Widget _detail() {
-    final text = sans(kMobile ? 14 : 12, height: kMobile ? 19 / 14 : 17 / 12, color: AppColors.fg2);
-    return Padding(
-      padding: const EdgeInsets.only(left: 22, bottom: 6),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(kCardRadius),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (k, v) in _rows)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2.5),
-                child: CardMarkdownBody(
-                    body: k == null ? v : '$k: $v', style: text),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _desk() {
-    final interactive = notice.detail.isNotEmpty || notice.rows.isNotEmpty;
     // The finished compaction checkpoint is only a dim centred label.
     if (notice.kind == 'compacted') {
       return Padding(
@@ -522,86 +492,50 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         ),
       );
     }
-    final line = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 28),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5.5),
-        // Flush with the run rows around it: a 14 px icon at the column's
-        // edge, then the text 8 px on, and no plate behind it.
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final member = notice.memberId;
+    final rows = notice.detail.isEmpty && notice.rows.isEmpty
+        ? const <(String?, String)>[]
+        : _rows;
+    return EventLine(
+      lead: member == null
+          ? Icon(_deskIcon(notice), size: 14, color: Desk.time)
+          : AgentMochi(member, size: 16),
+      words: [TextSpan(text: notice.summary)],
+      trailing: [
+        if (notice.progress case final done?)
           Padding(
-            padding: const EdgeInsets.only(top: 1.5),
-            child: SizedBox(
-              width: 14,
-              height: 14,
-              child: Center(
-                  child: Icon(_deskIcon(notice), size: 13, color: AppColors.fg3)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (notice.memberId != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: AgentMochi(notice.memberId!, size: 18),
-            ),
-          ],
-          Expanded(
-            child: Text(notice.summary,
-                style: sans(kMobile ? 14 : 12, height: kMobile ? 19 / 14 : 17 / 12, color: AppColors.fg2)),
-          ),
-          if (notice.progress != null) ...[
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: SizedBox(
-                  width: 92,
-                  height: 4,
-                  child: Stack(children: [
-                    Positioned.fill(
-                        child: ColoredBox(color: AppColors.surface2)),
-                    FractionallySizedBox(
-                      widthFactor: notice.progress!.clamp(0.0, 1.0),
-                      child: ColoredBox(color: AppColors.fg3),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          ],
-          if (interactive) ...[
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(top: 1.5),
+            padding: const EdgeInsets.only(top: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
               child: SizedBox(
-                width: 16,
-                height: 14,
-                child: Center(
-                  child: DisclosureChevron(
-                      open: _open, down: true, size: 14, color: AppColors.fg3),
-                ),
+                width: 92,
+                height: 4,
+                child: Stack(children: [
+                  Positioned.fill(child: ColoredBox(color: AppColors.surface2)),
+                  FractionallySizedBox(
+                    widthFactor: done.clamp(0.0, 1.0),
+                    child: ColoredBox(color: AppColors.fg3),
+                  ),
+                ]),
               ),
             ),
-          ],
-        ]),
-      ),
-    );
-    if (!interactive) return Semantics(container: true, child: line);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: true,
-          expanded: _open,
-          child: CardRowPress(
-            onTap: () => setState(() => _open = !_open),
-            child: line,
           ),
-        ),
-        Reveal(show: _open, child: _detail()),
       ],
+      body: rows.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, (k, v)) in rows.indexed) ...[
+                  if (i > 0) const SizedBox(height: 4),
+                  CardMarkdownBody(
+                      body: k == null ? v : '$k: $v',
+                      blockSpacing: 8,
+                      style: eventBodyStyle),
+                ],
+              ],
+            ),
     );
   }
 
@@ -616,7 +550,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         line,
         for (final brief in notice.handoffBriefs)
           Padding(
-            padding: EdgeInsets.only(left: kMobile ? 12 : 22),
+            padding: EdgeInsets.only(left: kMobile ? 12 : 0),
             child: HandoffBriefCard(body: brief),
           ),
       ],

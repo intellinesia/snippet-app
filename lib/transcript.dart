@@ -3,6 +3,7 @@
 // and styled system rows for watches, goals, and compaction.
 
 import 'dart:async';
+import 'chat/event_line.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1402,6 +1403,7 @@ class _WatchFiredState extends State<_WatchFired> {
         ),
     };
     final canExpand = read.lines.isNotEmpty;
+    final desk = !kMobile;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1410,12 +1412,15 @@ class _WatchFiredState extends State<_WatchFired> {
           tone: tone,
           text: text,
           time: widget.time,
-          onTap: canExpand ? () => setState(() => _open = !_open) : null,
+          onTap: canExpand && !desk
+              ? () => setState(() => _open = !_open)
+              : null,
         ),
         Reveal(
-          show: _open && canExpand,
+          show: (desk || _open) && canExpand,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(S.of(28), S.s2, 0, S.s8),
+            padding: EdgeInsets.fromLTRB(
+                desk ? 36 : S.of(28), desk ? 0 : S.s2, desk ? 12 : 0, S.s8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1429,7 +1434,10 @@ class _WatchFiredState extends State<_WatchFired> {
                   child: SingleChildScrollView(
                     reverse: true,
                     child: SelectableText(read.lines.join('\n'),
-                        style: sans(11, height: 1.4, color: AppColors.fg3)),
+                        style: kMobile
+                            ? sans(11, height: 1.4, color: AppColors.fg3)
+                            : codeMono(12.5,
+                                height: 20 / 12.5, color: AppColors.fg2)),
                   ),
                 ),
               ],
@@ -1467,6 +1475,15 @@ class AgentEventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final color = accent ? AppColors.accent : AppColors.fg3;
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon(icon, size: 14, color: Desk.time),
+        words: [TextSpan(text: label)],
+        body: detail.trim().isEmpty
+            ? null
+            : Text(detail.trim(), style: eventInk(Desk.time)),
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: S.s6, horizontal: S.s2),
       child: Row(
@@ -1579,6 +1596,23 @@ class HandoffNotice extends StatelessWidget {
         if (note.isNotEmpty && !showBrief) '"$note"',
         if (who.isNotEmpty) '${note.isEmpty || showBrief ? '' : '\u00b7 '}$who',
       ].join(' ');
+      if (!kMobile) {
+        return EventLine(
+          lead: to.isEmpty
+              ? AppIcon('arrow-right', size: 14, color: Desk.time)
+              : AgentMochi(to, size: 16),
+          words: [
+            ...signalSpans('**$toName** takes over from $fromName',
+                eventInk(AppColors.fg2)),
+            if (byLabel.isNotEmpty)
+              TextSpan(text: '  by $byLabel', style: eventInk(Desk.time)),
+          ],
+          time: time ?? '',
+          body: note.isEmpty
+              ? null
+              : BriefBody(body: rawNote, style: eventBodyStyle),
+        );
+      }
       final line = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
       final rule =
           Expanded(child: Container(height: 1, color: AppColors.border2));

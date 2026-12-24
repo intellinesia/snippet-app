@@ -633,6 +633,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final files = parseSentAttachments(body, field: attachments).length;
     final words = hideAttachmentMarkers(body);
     return FoldCard(
+      folds: true,
       id: id,
       agentId: agentId,
       name: _agentName(agentId),

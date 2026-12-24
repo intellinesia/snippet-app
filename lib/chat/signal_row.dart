@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart' show DaemonClient;
+import '../desk/desk_lines.dart' show DeskAct;
+import '../desk_tokens.dart';
+import 'event_line.dart';
 import '../models.dart' show InferenceProfile, agentIdTitle;
 import '../envelope.dart';
 import '../platform.dart';
@@ -93,9 +96,29 @@ class SignalRow extends StatelessWidget {
     );
   }
 
+  Widget _event() {
+    final trouble = tone == SignalTone.danger;
+    final under = sub?.trim() ?? '';
+    final act = action;
+    return EventLine(
+      lead: leading ??
+          AppIcon(icon ?? (trouble ? 'alert-triangle' : 'info'),
+              size: 14, color: trouble ? AppColors.danger : Desk.time),
+      words: signalSpans(text,
+          eventInk(trouble ? AppColors.fg1 : AppColors.fg2)),
+      time: time ?? '',
+      trailing: [if (act != null) DeskAct(act, onTap: onAction)],
+      onTap: onTap,
+      body: under.isEmpty
+          ? null
+          : Text(under, style: eventInk(Desk.time)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    if (!kMobile && !center) return _event();
     final trouble = tone == SignalTone.danger;
     final base = sans(kMobile ? 14 : 13,
         height: 1.35,

@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../transcript_card.dart' show TranscriptCard;
 import '../widgets.dart';
 import 'brief_disclosure.dart' show CardMarkdownBody;
+import 'event_line.dart';
 
 final _uuid = RegExp(
     r'\s*[`(\[]?\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b[`)\]]?',
@@ -37,6 +38,29 @@ class _WokeRowState extends State<WokeRow> {
   static const _glyph = 14.0, _gap = 8.0, _bleed = 8.0;
   bool _open = false;
 
+  Widget _event(List<(String?, List<String>)> parts) => EventLine(
+        lead: AppIcon('clock', size: 14, color: Desk.time),
+        words: [TextSpan(text: widget.label)],
+        time: widget.time,
+        body: parts.isEmpty
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, (label, list)) in parts.indexed) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    if (label != null)
+                      Text(label,
+                          style: eventInk(AppColors.fg1, weight: W.label)),
+                    for (final text in list)
+                      CardMarkdownBody(
+                          body: text, blockSpacing: 8, style: eventBodyStyle),
+                  ],
+                ],
+              ),
+      );
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -46,7 +70,8 @@ class _WokeRowState extends State<WokeRow> {
             case final shown when shown.isNotEmpty)
           (label, shown)
     ];
-    final size = kMobile ? 13.0 : 12.0;
+    if (!kMobile) return _event(parts);
+    const size = 13.0;
     final line = ConstrainedBox(
       constraints: BoxConstraints(minHeight: kMobile ? 48 : 30),
       child: Row(children: [
