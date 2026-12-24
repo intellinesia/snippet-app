@@ -1,4 +1,5 @@
 import '../error_text.dart';
+import '../desk/settings/about_snippet.dart';
 import '../desk_prefs.dart';
 import 'dart:async';
 
@@ -195,6 +196,9 @@ enum SettingsPage {
   voice,
   webSearch,
   accounts,
+
+  /// Desktop only.
+  about,
 }
 
 /// Settings dialog: Zed-style sidebar + content pane. Models and vault
@@ -349,6 +353,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.voice:
         case SettingsPage.webSearch:
         case SettingsPage.accounts:
+        case SettingsPage.about:
           break;
       }
     });
@@ -931,6 +936,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           embedded: true,
           onBack: back,
         ),
+      SettingsPage.about => const SizedBox.shrink(),
     };
   }
 
@@ -1526,6 +1532,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
     SettingsPage.usage,
     SettingsPage.voice,
     SettingsPage.webSearch,
+    SettingsPage.about,
   };
 
   @override
@@ -1594,6 +1601,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
       case SettingsPage.memory:
       case SettingsPage.routing:
       case SettingsPage.voice:
+      case SettingsPage.about:
       case SettingsPage.webSearch:
         break;
     }
@@ -1808,6 +1816,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
         SettingsPage.voice => 'Voice',
         SettingsPage.webSearch => 'Web search',
         SettingsPage.accounts => 'Accounts',
+        SettingsPage.about => 'About Snippet',
       };
 
   String _pageSubtitle(SettingsPage page) => switch (page) {
@@ -2408,6 +2417,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
         SettingsPage.webSearch => [
             WebSearchScreen(client: widget.client, embedded: true)
           ],
+        SettingsPage.about => [AboutSnippet(client: widget.client)],
         _ => const [],
       };
 
@@ -2531,6 +2541,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
           ),
         SettingsPage.wakes =>
           WakesScreen(key: _wakesKey, client: widget.client, embedded: true),
+        SettingsPage.about => const SizedBox.shrink(),
       };
 
   Widget _pageBody() {

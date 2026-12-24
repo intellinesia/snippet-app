@@ -29,6 +29,7 @@ import '../desk/desk_nav.dart';
 import '../desk/desk_seam.dart';
 import '../desk/escape_closes.dart';
 import '../desk/settings/desk_settings.dart';
+import '../desk/settings/settings_search.dart';
 import '../desk/wakes/desktop_wakes.dart';
 import '../desk/terminal/desk_terminals_page.dart';
 import '../device_events.dart';
@@ -1359,6 +1360,22 @@ class _DesktopShellState extends State<DesktopShell>
               () => _openShellSettings(r.page, _settingsOrigin(tab)),
               kind: PaletteKind.setting,
               keywords: settingsPageKeywords(r.page)),
+      if (!kMobile)
+        for (final p in kSettingsPlaces)
+          PaletteItem(
+            id: 'setting:${p.page.name}:${p.label}',
+            kind: PaletteKind.setting,
+            icon: settingsPageIcon(p.page),
+            title: p.label,
+            subtitle: [
+              'Settings',
+              settingsPageLabel(p.page),
+              if (p.group.isNotEmpty) p.group,
+            ].join(', '),
+            keywords: p.words.split(' '),
+            run: () =>
+                _openShellSettings(p.page, _settingsOrigin(tab), p.label),
+          ),
       for (final t in _mainTabs)
         if (t != tab)
           PaletteItem(

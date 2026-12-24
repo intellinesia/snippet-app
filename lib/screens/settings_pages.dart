@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../platform.dart';
 import '../solar_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
@@ -14,7 +15,7 @@ typedef SettingsPageRow = ({
 
 /// The settings pages in their 4 groups (spec D2): This machine, Models,
 /// Agents, This device.
-const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
+List<(String, List<SettingsPageRow>)> get kSettingsGroups => [
   (
     'This machine',
     [
@@ -99,6 +100,13 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
         icon: 'sliders',
         iconData: null,
       ),
+      if (!kMobile)
+        (
+          page: SettingsPage.about,
+          label: 'About Snippet',
+          icon: 'info',
+          iconData: null,
+        ),
     ],
   ),
 ];
@@ -128,6 +136,10 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
   SettingsPage.appearance: (
     'Light or dark, UI typeface and code font saved on this device.',
     ['theme', 'light', 'dark', 'font', 'typeface', 'cove', 'geist'],
+  ),
+  SettingsPage.about: (
+    'The version installed here',
+    ['version', 'build', 'update', 'installation', 'status'],
   ),
   SettingsPage.models: (
     'Models, providers and the keys they use',

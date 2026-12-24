@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 import '../../desk_tokens.dart';
 import '../../desktop_layout.dart'
     show SettingsBreadcrumbController, SettingsFit, SettingsReadingColumn;
+import '../../keyboard_moves.dart';
 import '../../motion.dart' show Swap;
+import '../../platform.dart' show kMacOS;
 import '../../screens/settings_overlay.dart' show SettingsHost;
 import '../../screens/settings_pages.dart';
 import '../../screens/settings_panel.dart' show SettingsPage;
+import '../../settings_landing.dart';
 import '../../theme.dart';
 import '../../widgets.dart' show AppIcon, HeaderAction;
 import '../desk_button.dart';
@@ -17,6 +20,7 @@ import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import '../desk_seam.dart';
+import 'settings_search.dart';
 import '../reader/reader_header.dart';
 
 const _icons = {
@@ -31,6 +35,7 @@ const _icons = {
   SettingsPage.webSearch: 'web',
   SettingsPage.voice: 'mic',
   SettingsPage.appearance: 'palette',
+  SettingsPage.about: 'info',
 };
 
 /// Desktop Settings while it is open: what its list and its page share.
@@ -45,6 +50,7 @@ class DeskSettings extends ChangeNotifier {
   })  : page = page ?? _last,
         first = page ?? _last {
     _last = this.page;
+    if (targetId case final row?) landing.go(row);
   }
 
   /// A plain reopen lands where the user last was.
@@ -62,6 +68,7 @@ class DeskSettings extends ChangeNotifier {
   final VoidCallback onWakes;
   final ValueChanged<String>? onSearchAll;
   final breadcrumb = SettingsBreadcrumbController();
+  final landing = SettingsLanding();
   final searchFocus = FocusNode(debugLabel: 'Search settings');
   final _rows = {
     for (final p in _icons.keys) p: FocusNode(debugLabel: 'Settings ${p.name}')
@@ -69,16 +76,36 @@ class DeskSettings extends ChangeNotifier {
   String query = '';
 
   /// The pages the list shows, top to bottom.
-  List<SettingsPage> get shown => query.trim().isEmpty
-      ? [
-          for (final (_, rows) in kSettingsGroups)
-            for (final r in rows) r.page
-        ]
-      : [for (final h in searchSettingsPages(query)) h.row.page];
+  static final _pages = [
+    for (final (_, rows) in kSettingsGroups)
+      for (final r in rows) r.page
+  ];
+
+  List<SettingsFound> found = const [];
+
+  /// The result Enter opens.
+  int cursor = 0;
+  bool get searching => query.trim().isNotEmpty;
 
   void search(String text) {
     query = text;
+    found = findSettings(text);
+    cursor = 0;
     notifyListeners();
+  }
+
+  void openFound(SettingsFound to) {
+    cursor = found.indexOf(to);
+    if (to.page == SettingsPage.wakes) return onWakes();
+    breadcrumb.guard.leave(() {
+      if (to.page == page) breadcrumb.current?.onBack();
+      _show(to.page, keepSearch: true);
+      if (to.row case final row?) {
+        landing.go(row);
+      } else {
+        focusPage();
+      }
+    });
   }
 
   void open(SettingsPage to) {
@@ -96,11 +123,15 @@ class DeskSettings extends ChangeNotifier {
   void back() => breadcrumb.guard
       .leave(() => (breadcrumb.current?.onBack ?? onClose).call());
 
-  void _show(SettingsPage to) {
+  void _show(SettingsPage to, {bool keepSearch = false}) {
     final inList = _rows.values.any((n) => n.hasFocus);
     breadcrumb.clear();
+    landing.cancel();
     page = _last = to;
-    query = '';
+    if (!keepSearch) {
+      query = '';
+      found = const [];
+    }
     if (inList) focusPage();
     notifyListeners();
     DeskSeam.instance.closeListOver?.call();
@@ -109,8 +140,12 @@ class DeskSettings extends ChangeNotifier {
   void focusPage() => _rows[page]!.requestFocus();
 
   void step(int by) {
-    final all = shown;
-    if (all.isEmpty) return;
+    if (searching) {
+      if (found.isEmpty) return;
+      cursor = (cursor + by).clamp(0, found.length - 1);
+      return notifyListeners();
+    }
+    final all = _pages;
     final at = all.indexWhere((p) => _rows[p]!.hasFocus);
     final next = at < 0 ? (by > 0 ? 0 : all.length - 1) : at + by;
     _rows[all[next.clamp(0, all.length - 1)]]!.requestFocus();
@@ -126,7 +161,12 @@ class DeskSettings extends ChangeNotifier {
     final typing = FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>() !=
         null;
-    if (e.logicalKey == LogicalKeyboardKey.slash && !typing) {
+    final keys = HardwareKeyboard.instance;
+    final find = e.logicalKey == LogicalKeyboardKey.keyF &&
+        (kMacOS ? keys.isMetaPressed : keys.isControlPressed) &&
+        !keys.isShiftPressed &&
+        !keys.isAltPressed;
+    if (find || (e.logicalKey == LogicalKeyboardKey.slash && !typing)) {
       searchFocus.requestFocus();
       return KeyEventResult.handled;
     }
@@ -140,6 +180,7 @@ class DeskSettings extends ChangeNotifier {
   @override
   void dispose() {
     breadcrumb.dispose();
+    landing.dispose();
     searchFocus.dispose();
     for (final n in _rows.values) {
       n.dispose();
@@ -167,7 +208,7 @@ class DeskSettingsList extends StatelessWidget {
       child: ListenableBuilder(
         listenable: model,
         builder: (context, _) {
-          final shown = model.shown.toSet();
+          final found = model.found;
           return Column(
             key: const Key('settings-list'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,9 +222,9 @@ class DeskSettingsList extends StatelessWidget {
                   focusNode: model.searchFocus,
                   onChanged: model.search,
                   onSubmitted: () {
-                    if (shown.isEmpty) return;
-                    model.open(shown.first);
-                    model.focusPage();
+                    if (found.isEmpty) return;
+                    movingByKeyboard.value = true;
+                    model.openFound(found[model.cursor]);
                   },
                 ),
               ),
@@ -191,21 +232,25 @@ class DeskSettingsList extends StatelessWidget {
                 child: ListView(
                   key: const Key('settings-list-rows'),
                   padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
-                  children: [
-                    if (shown.isEmpty) _nothing(),
-                    for (final (group, rows) in kSettingsGroups)
-                      if (rows.any((r) => shown.contains(r.page))) ...[
-                        DeskSectionLabel(group),
-                        for (final r in rows)
-                          if (shown.contains(r.page))
-                            _row(r.page,
-                                last: r.page ==
-                                    rows
-                                        .lastWhere(
-                                            (r) => shown.contains(r.page))
-                                        .page),
-                      ],
-                  ],
+                  children: model.searching
+                      ? [
+                          const SizedBox(height: 8),
+                          if (found.isEmpty) _nothing(),
+                          for (final (i, f) in found.indexed)
+                            _Found(
+                              f,
+                              key: ValueKey('settings-found-$i'),
+                              picked: i == model.cursor,
+                              at: '${i + 1} of ${found.length}',
+                              onTap: () => model.openFound(f),
+                            ),
+                        ]
+                      : [
+                          for (final (group, rows) in kSettingsGroups) ...[
+                            _group(group),
+                            for (final r in rows) _row(r.page),
+                          ],
+                        ],
                 ),
               ),
             ],
@@ -215,41 +260,57 @@ class DeskSettingsList extends StatelessWidget {
     );
   }
 
-  Widget _nothing() => Padding(
-        key: const Key('settings-no-results'),
-        padding: const EdgeInsets.fromLTRB(10, 200, 10, 0),
-        child: Column(children: [
-          Semantics(
-            liveRegion: true,
-            child: Text('No settings match "${model.query.trim()}"',
-                textAlign: TextAlign.center,
-                style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                    .copyWith(fontWeight: FontWeight.w600)),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              if (model.onSearchAll case final all?)
-                DeskButton('Search all of Snippet',
-                    key: const Key('settings-search-all'),
-                    onTap: () => all(model.query.trim())),
-              DeskButton('Browse all settings',
-                  key: const Key('settings-browse-all'),
-                  onTap: () => model.search('')),
-            ],
-          ),
-        ]),
+  Widget _group(String name) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 16, 10, 6),
+          child: Text(name,
+              style: sans(12.5, height: 16 / 12.5, color: Desk.secondText)),
+        ),
       );
 
-  Widget _row(SettingsPage page, {required bool last}) {
+  Widget _nothing() => Column(
+        key: const Key('settings-no-results'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 0, 0),
+            child: Row(children: [
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text('No matches',
+                      style:
+                          sans(13, height: 19 / 13, color: Desk.secondText)),
+                ),
+              ),
+              DeskButton('Clear search',
+                  key: const Key('settings-browse-all'),
+                  onTap: () {
+                    model.search('');
+                    model.searchFocus.requestFocus();
+                  }),
+            ]),
+          ),
+          if (model.onSearchAll case final all?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: DeskButton('Search all of Snippet',
+                    key: const Key('settings-search-all'),
+                    onTap: () => all(model.query.trim())),
+              ),
+            ),
+        ],
+      );
+
+  Widget _row(SettingsPage page) {
     final selected = page == model.page;
     final ink = selected ? Desk.onSelected : Desk.listText;
     return Padding(
       key: ValueKey('settings-row-${page.name}'),
-      padding: EdgeInsets.only(bottom: last ? 0 : 1),
+      padding: const EdgeInsets.only(bottom: 1),
       child: DeskPress(
         label: settingsPageLabel(page),
         selected: selected,
@@ -267,17 +328,75 @@ class DeskSettingsList extends StatelessWidget {
             ),
           ),
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 34),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(children: [
-                AppIcon(_icons[page]!, size: 18, color: ink),
+                AppIcon(_icons[page]!, size: 17, color: ink),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(settingsPageLabel(page),
-                      style: deskRowTitle(ink, strong: selected)),
+                      style: sans(13.5, height: 18 / 13.5, color: ink)),
                 ),
               ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A search result. The keyboard stays in the field, so it is read out there.
+class _Found extends StatelessWidget {
+  const _Found(this.found,
+      {super.key, required this.picked, required this.at, required this.onTap});
+  final SettingsFound found;
+  final bool picked;
+  final String at;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (picked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          Scrollable.ensureVisible(context,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        }
+      });
+    }
+    final ink = picked ? Desk.onSelected : Desk.listText;
+    return Semantics(
+      container: true,
+      liveRegion: picked,
+      child: DeskPress(
+        label: '${found.label}, ${found.where}, $at',
+        selected: picked,
+        onTap: onTap,
+        builder: (context, state) => Stack(children: [
+          Positioned.fill(
+            child: DeskRaised(
+              fill: picked
+                  ? Desk.rowSelected
+                  : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+              edge: picked ? Desk.rowSelectedEdge : null,
+              shadow: picked ? Desk.rowSelectedShadow : const [],
+              focus: state.focus,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(found.label,
+                    style: sans(14, height: 19 / 14, color: ink)),
+                Text(found.where,
+                    style: sans(13,
+                        height: 19 / 13,
+                        color: picked ? ink : Desk.secondText)),
+              ],
             ),
           ),
         ]),
@@ -338,8 +457,8 @@ class DeskSettingsPage extends StatelessWidget {
               // Another machine's page starts over, with nothing left in it.
               child: KeyedSubtree(
                 key: ValueKey(host.client.baseUrl),
-                child: SettingsFit.wrap(host.body(model.page,
-                    onOpenPage: model.open, breadcrumb: model.breadcrumb)),
+                child: SettingsLandingScope(landing: model.landing, child: SettingsFit.wrap(host.body(model.page,
+                    onOpenPage: model.open, breadcrumb: model.breadcrumb))),
               ),
             ),
           ),

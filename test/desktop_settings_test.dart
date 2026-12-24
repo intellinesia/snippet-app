@@ -8,6 +8,8 @@ import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/settings/desk_settings.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/settings_overlay.dart';
+import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/settings_landing.dart';
 import 'package:snippet/theme.dart';
 
 import 'support/agent_shell_harness.dart';
@@ -105,7 +107,7 @@ void main() {
         matching: find.byType(EditableText));
     await t.enterText(field, 'secrets');
     await t.pump();
-    expect(_row(SettingsPage.vault), findsOneWidget);
+    expect(find.byKey(const Key('settings-found-0')), findsOneWidget);
     expect(_row(SettingsPage.models), findsNothing);
     await t.testTextInput.receiveAction(TextInputAction.search);
     await settle(t, 2);
@@ -124,6 +126,40 @@ void main() {
     expect(_list, findsNothing);
   });
 
+  _shell('a search lands on the row it names and lights it for two seconds',
+      (t) async {
+    await _openSettings(t);
+    final field = find.descendant(
+        of: find.byKey(const Key('settings-search')),
+        matching: find.byType(EditableText));
+    await t.enterText(field, 'fomt');
+    await t.pump();
+    expect(find.text('Theme and fonts, Type'), findsNWidgets(2));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await settle(t, 2);
+    expect(_title(t), 'Theme and fonts');
+
+    final row = find.ancestor(
+        of: find.byKey(const Key('appearance-code-font')),
+        matching: find.byType(SettingsLandingRow));
+    final fill = find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate((w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).color == Desk.hoverFill));
+    expect(fill, findsOneWidget);
+    expect(
+        find.ancestor(
+            of: find.byElementPredicate(
+                (e) => e == FocusManager.instance.primaryFocus!.context),
+            matching: find.byKey(const Key('appearance-code-font'))),
+        findsOneWidget);
+    await t.pump(const Duration(milliseconds: 2100));
+    expect(fill, findsNothing);
+  });
+
   _shell('Down then Enter opens the next page', (t) async {
     await _openSettings(t);
     await t.tap(_row(SettingsPage.general));
@@ -135,7 +171,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.end);
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(t, 2);
-    expect(_title(t), 'Theme and fonts');
+    expect(_title(t), 'About Snippet');
   });
 
   _shell('Accounts opens API keys in place and Escape goes back one step',
