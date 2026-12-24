@@ -4,6 +4,7 @@ import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
+import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
 import '../plain_error.dart';
 import '../solar_icons.dart';
 import '../platform.dart';
@@ -78,6 +79,15 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  /// Repeats what failed last: the load, or the change it is about.
+  VoidCallback? _again;
+
+  void _load() {
+    if (_error != null) setState(() => _error = null);
+    _again = _load;
     widget.client.agentReach(widget.agentId).then((r) {
       if (mounted) setState(() => _reach = r);
     }).catchError((Object e) {
@@ -89,6 +99,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
       {Map<String, List<String>>? policy,
       Map<String, Map<String, bool>>? channels}) async {
     if (_saving) return;
+    _again = () => _save(policy: policy, channels: channels);
     setState(() {
       _saving = true;
       _error = null;
@@ -141,6 +152,10 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
   @override
   Widget build(BuildContext context) {
     final reach = _reach;
+    if (reach == null && _error != null && !kMobile) {
+      return DeskLineNote("Couldn't load how this agent reaches you",
+          action: DeskAct('Retry', onTap: _load));
+    }
     if (reach == null) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
@@ -228,7 +243,11 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
+            child: Semantics(
+              liveRegion: true,
+              child: DeskLineNote("Couldn't save that. $_error",
+                  action: DeskAct('Retry', onTap: _again)),
+            ),
           ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
