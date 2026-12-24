@@ -98,7 +98,7 @@ class EmptyPaneHint extends StatelessWidget {
 
   const EmptyPaneHint({
     super.key,
-    this.message = 'Drag a tab here, or open a terminal from the sidebar.',
+    this.message = 'Drop a tab here to open it on this side.',
   });
 
   @override

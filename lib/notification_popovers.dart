@@ -10,6 +10,7 @@ import 'page_action.dart';
 import 'api.dart';
 import 'call_prompt_card.dart';
 import 'call_tracking.dart';
+import 'desk/desk_regions.dart';
 import 'desk/desk_seam.dart';
 import 'desk/reader/reader_header.dart' show ReaderHeader;
 import 'keyboard_moves.dart' show movingByKeyboard;
@@ -226,7 +227,7 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     _arm();
   }
 
-  /// F6 goes to the toasts and back.
+  /// F6 goes to the toasts and back, or through the window without any.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.f6) {
       return false;
@@ -237,7 +238,10 @@ class _NotificationPopoversState extends State<NotificationPopovers>
     }
     final first = _ordered.where(needsYou).firstOrNull ?? _ordered.firstOrNull;
     final node = first == null ? desktopToastFocus : _nodeOf(first);
-    if (node == null) return false;
+    if (node == null) {
+      return !kMobile &&
+          moveDeskRegion(back: HardwareKeyboard.instance.isShiftPressed);
+    }
     _before = FocusManager.instance.primaryFocus;
     if (_folded) _unfold();
     WidgetsBinding.instance.addPostFrameCallback((_) {

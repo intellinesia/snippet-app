@@ -140,14 +140,14 @@ void main() {
         ));
     await t.pumpAndSettle();
     expect(smallTargets(t), isEmpty);
-    final more = find.textContaining(RegExp(r'^\+\d+$'));
+    final more = find.byTooltip('All tabs');
     expect(hitReach(t, tapBox(t, more)), _big);
 
     await t.tap(more);
     await t.pumpAndSettle();
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(t.getCenter(find.text('Session 9')));
+    await mouse.moveTo(t.getCenter(find.text('Session 9').last));
     await t.pumpAndSettle();
     expect(smallTargets(t), isEmpty);
     await mouse.removePointer();

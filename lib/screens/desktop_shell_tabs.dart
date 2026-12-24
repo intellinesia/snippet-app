@@ -638,21 +638,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   bool _isWaitingShell(_ShellTab t) =>
       t.isTerminal && t.termSessionKey == null && _hiddenTabs.contains(t.key);
 
-  /// Sessions, Tasks, Artifacts, Agents and PRs: destinations that always
-  /// get their own tab.
-  bool _isPlaceTab(_ShellTab t) {
-    if (t.isBoard || t.isPrs) return true;
-    final purpose = t.readout?.request?.purpose;
-    return purpose == ShellPanelPurpose.sessions ||
-        purpose == ShellPanelPurpose.agents ||
-        purpose == ShellPanelPurpose.artifacts ||
-        purpose == ShellPanelPurpose.wakes ||
-        purpose == ShellPanelPurpose.pullRequests;
-  }
-
   /// Puts [tab] in the active tab's place, else appends it. Returns its index.
   int _placeTab(_ShellTab tab) {
-    final r = _isPlaceTab(tab) ? -1 : _replaceableIndex();
+    final r = _replaceableIndex();
     if (r < 0) {
       _tabs.add(tab);
       return _tabs.length - 1;
@@ -669,55 +657,9 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     return r;
   }
 
-  /// The sidebar place a tab shows (Sessions, Tasks or Artifacts), or null.
-  String? _placeOf(_ShellTab t) {
-    if (t.isBoard) return 'tasks';
-    return switch (t.readout?.request?.purpose) {
-      ShellPanelPurpose.sessions => 'sessions',
-      ShellPanelPurpose.artifacts => 'artifacts',
-      _ => null,
-    };
-  }
-
-  /// Desktop: the sidebar's places share one tab. Opening one takes the slot
-  /// of another that is open, so clicking Sessions, then Tasks, then
-  /// Artifacts leaves one tab, not three.
-  int _placeSlot(_ShellTab tab) {
-    if (kMobile || _forceNewTab) return -1;
-    final place = _placeOf(tab);
-    if (place == null) return -1;
-    return _tabs.indexWhere((t) {
-      final p = _placeOf(t);
-      return p != null && p != place && t.instanceUrl == tab.instanceUrl;
-    });
-  }
-
   void _openMainTab(_ShellTab? tab, int existing) {
     if (_settingsHold(() => _openMainTab(tab, existing))) return;
     _leaveSettings();
-    if (tab != null && existing < 0) {
-      final slot = _placeSlot(tab);
-      if (slot >= 0) {
-        _setState(() {
-          _listOver = false;
-          final old = _tabs[slot];
-          old.readout?.request?.complete();
-          tab.pane = _Pane.left;
-          _tabs[slot] = tab;
-          _activeIndex = slot;
-          _activePane = _Pane.left;
-          for (final p in _Pane.values) {
-            if (_activeKey[p] == old.key) _activeKey.remove(p);
-            if (_groupRootKey[p] == old.key) _groupRootKey.remove(p);
-          }
-          _groupRootKey[_Pane.left] = tab.key;
-          _activeKey[_Pane.left] = tab.key;
-        });
-        _persistTabs();
-        _syncPage();
-        return;
-      }
-    }
     _setState(() {
       _listOver = false;
       if (existing >= 0) {

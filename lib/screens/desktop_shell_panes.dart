@@ -486,7 +486,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _openArtifactsPage() =>
       openArtifactsList(_panelScopeKey.currentContext ?? context);
 
-  /// Rail Terminal: its page, in a tab of its own so no session gives way.
+  /// Rail Terminal: its page, in a tab like any other.
   void _openTerminalTool(BuildContext _) {
     final client = _client;
     final url = _active?.url;
@@ -506,7 +506,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
           ),
         )));
     final existing = _tabs.indexWhere((t) => t.key == tab.key);
-    _inNewTab(() => _openMainTab(existing >= 0 ? null : tab, existing));
+    _openMainTab(existing >= 0 ? null : tab, existing);
   }
 
   List<DeskTermSession> _terminalSessions() => [

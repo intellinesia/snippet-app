@@ -5,6 +5,7 @@ import '../desk_tokens.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import 'desk_layout.dart';
+import 'desk_regions.dart';
 import 'desk_seam.dart';
 import 'resize_band.dart';
 
@@ -61,7 +62,7 @@ class DeskNavLayout extends StatelessWidget {
                   color: shape.docked
                       ? Colors.transparent
                       : AppColors.windowChrome,
-                  child: _inOrder(2, list)),
+                  child: _inOrder(2, DeskRegion(DeskPlace.list, child: list))),
             ),
           ),
         ),
@@ -76,7 +77,7 @@ class DeskNavLayout extends StatelessWidget {
             decoration: BoxDecoration(
                 color: Desk.stripFill,
                 border: Border(right: BorderSide(color: Desk.stripEdge))),
-            child: _inOrder(1, rail)),
+            child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
       ),
     ]);
   }
@@ -206,7 +207,9 @@ class _DeskFrameState extends State<DeskFrame>
                   sortKey: const OrdinalSortKey(2),
                   container: true,
                   child: FocusTraversalGroup(
-                      child: DeskReaderSurface(child: widget.reader)),
+                      child: DeskReaderSurface(
+                          child: DeskRegion(DeskPlace.reader,
+                              child: widget.reader))),
                 ),
               ),
             ),

@@ -311,6 +311,7 @@ void showDesktopShortcutsDialog(BuildContext context) {
           'Back / forward'),
       shortcutRow('⌘/Ctrl K · ⌘/Ctrl P', 'Command palette'),
       shortcutRow('⌘/Ctrl L', 'Focus message input'),
+      shortcutRow('F6 · ⇧ F6', 'Next / previous part of the window'),
       shortcutRow('⌘/Ctrl ⇧ E · ⌘/Ctrl ⇧ F', 'File explorer'),
       shortcutRow('⌘/Ctrl ⇧ G', 'Git diff'),
       shortcutRow('⌘/Ctrl .', 'Stop active run'),

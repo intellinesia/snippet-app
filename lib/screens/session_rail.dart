@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../desk/desk_lines.dart';
+import '../desk/desk_regions.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
 import '../desk_tokens.dart';
@@ -438,7 +439,7 @@ class _SessionRailState extends State<SessionRail> {
           decoration: BoxDecoration(
               color: AppColors.surface1,
               border: Border(left: BorderSide(color: AppColors.border2))),
-          child: _pane(),
+          child: DeskRegion(DeskPlace.panel, child: _pane()),
         );
         final body = outer == null
             ? open
@@ -494,7 +495,9 @@ class _SessionRailState extends State<SessionRail> {
   }
 
   Widget _inPlace() => BlockSemantics(
-        child: ColoredBox(color: AppColors.surface1, child: _pane()),
+        child: ColoredBox(
+            color: AppColors.surface1,
+            child: DeskRegion(DeskPlace.panel, child: _pane())),
       );
 
   double? _contextPct(HarnessState? s) => s != null &&

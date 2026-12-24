@@ -112,4 +112,48 @@ void main() {
     await settle(tester);
     await closeShell(tester);
   });
+
+  testWidgets('rail pages and chats open in new tabs too; Ctrl reuses the '
+      'open one', (tester) async {
+    final daemon =
+        (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
+    addTearDown(() => daemon.server.close(force: true));
+    List<String> tabs() {
+      final s = tester.widget<MainTabsStrip>(find.byType(MainTabsStrip));
+      return [
+        for (final t in s.tabs) t == s.activeTab ? '[${t.title}]' : t.title
+      ];
+    }
+
+    Future<void> click(String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await settle(tester);
+    }
+
+    await mountShell(tester, daemon);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await click('desk-row-session:p/a');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await click('desk-row-session:p/b');
+    expect(tabs(), ['Session a', '[Session b]']);
+    await click('desk-tool-tasks');
+    expect(tabs(), ['Session a', 'Session b', '[Tasks]']);
+    await click('desk-tool-artifacts');
+    expect(tabs(), ['Session a', 'Session b', 'Tasks', '[Artifacts]']);
+    await click('desk-tool-wakes');
+    expect(tabs(), hasLength(5));
+    await click('desk-tool-tasks');
+    expect(tabs(), hasLength(5), reason: 'open, so it comes forward');
+    await click('desk-face-agent:snippet');
+    expect(tabs(), hasLength(6));
+
+    await click('desk-row-session:p/b');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await click('desk-tool-prs');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(tabs(), hasLength(6), reason: 'it took the open tab');
+    expect(tabs(), isNot(contains('Session b')));
+    await settle(tester, 12);
+    await closeShell(tester);
+  });
 }
