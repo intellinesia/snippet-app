@@ -207,10 +207,20 @@ class _VaultRuleEditorState extends State<VaultRuleEditor>
   String? _configuredProvider(VaultRuleDocument doc, String? current) =>
       doc.liveProviders.contains(current)
           ? current
-          // Desktop never swaps a classifier the user chose for another one.
-          : doc.liveProviders.length == 1 && (kMobile || current == null)
+          // A classifier the user chose is never swapped for another one.
+          : doc.liveProviders.length == 1 && current == null
               ? doc.liveProviders.single
               : null;
+
+  String? _unavailable(VaultRuleDocument doc) {
+    final saved = doc.evaluation?.provider;
+    if (_provider != null ||
+        saved == null ||
+        doc.liveProviders.contains(saved)) {
+      return null;
+    }
+    return '${liveVaultProviders[saved] ?? saved} is unavailable on this machine';
+  }
 
   void _back() {
     if (_busy) return;
@@ -644,6 +654,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor>
                 _flagged(_providerRow, SettingsPickerRow<String>(
                   label: 'Classifier',
                   value: liveVaultProviders[_provider] ?? 'Choose a classifier',
+                  detail: _unavailable(doc),
                   selected: _provider,
                   enabled: _editable,
                   items: [

@@ -125,6 +125,24 @@ class _VoicePicker extends StatefulWidget {
 class _VoicePickerState extends State<_VoicePicker> {
   String _q = '';
   String? _group;
+  final _search = TextEditingController();
+  late final ScrollController _list;
+
+  @override
+  void initState() {
+    super.initState();
+    // Phone rows are 56 tall, so the chosen voice opens near the top.
+    final at = widget.voices.indexWhere((v) => v.id == widget.selected);
+    _list = ScrollController(
+        initialScrollOffset: kMobile && at > 1 ? (at - 1) * 56.0 : 0);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _list.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,6 +164,7 @@ class _VoicePickerState extends State<_VoicePicker> {
       height: widget.height ?? (h * 0.62).clamp(320.0, 460.0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         TextField(
+          controller: _search,
           onChanged: (v) => setState(() => _q = v),
           style: sans(kMobile ? 15 : 13, color: AppColors.fg1),
           decoration: InputDecoration(
@@ -184,14 +203,29 @@ class _VoicePickerState extends State<_VoicePicker> {
         Expanded(
           child: shown.isEmpty
               ? Center(
-                  child: Text('No voices match',
-                      style: sans(13, color: AppColors.fg3)))
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('No voices match',
+                      style: sans(13, color: AppColors.fg3)),
+                  if (kMobile) ...[
+                    SizedBox(height: S.s8),
+                    Btn('Clear',
+                        small: true,
+                        onTap: () => setState(() {
+                              _search.clear();
+                              _q = '';
+                              _group = null;
+                            })),
+                  ],
+                ]))
               : ListView.builder(
+                  controller: _list,
                   itemCount: shown.length,
                   itemBuilder: (_, i) {
                     final v = shown[i];
                     final on = v.id == widget.selected;
-                    return InkWell(
+                    return Semantics(
+                      selected: on ? true : null,
+                      child: InkWell(
                       borderRadius: BorderRadius.circular(R.md),
                       onTap: () => widget.onPick != null
                           ? widget.onPick!(v.id)
@@ -227,7 +261,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                           ],
                         ]),
                       ),
-                    );
+                    ));
                   },
                 ),
         ),

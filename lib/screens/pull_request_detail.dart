@@ -582,6 +582,65 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
   }
 }
 
+class _FileJumpList extends StatefulWidget {
+  const _FileJumpList({required this.files, required this.viewed});
+  final List<PrFile> files;
+  final Set<String> viewed;
+
+  @override
+  State<_FileJumpList> createState() => _FileJumpListState();
+}
+
+class _FileJumpListState extends State<_FileJumpList> {
+  final _q = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _q.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.text.trim().toLowerCase();
+    final shown = [
+      for (final f in widget.files)
+        if (f.path.toLowerCase().contains(q)) f
+    ];
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppField(controller: _q, hint: 'Search files', icon: 'search'),
+          SizedBox(height: S.s8),
+          if (shown.isEmpty) ...[
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: S.s16),
+              child: Text('No files match',
+                  textAlign: TextAlign.center, style: TS.ui(AppColors.fg3)),
+            ),
+            Btn('Clear', variant: BtnVariant.secondary, onTap: _q.clear),
+          ],
+          for (final f in shown)
+            ListRow(
+              leading: AppIcon(
+                  widget.viewed.contains(f.path) ? 'check-circle' : 'file-code',
+                  size: 16,
+                  color: AppColors.fg3),
+              title: f.path,
+              titleWidget: Text(f.path, style: TS.code(AppColors.fg1)),
+              onTap: () => Navigator.pop(context, f.path),
+            ),
+        ]);
+  }
+}
+
 /// A sheet for writing a conversation comment.
 Future<String?> showPrCommentSheet(BuildContext context, {required String title, String action = 'Comment'}) {
   return showAppSheet<String>(context,
@@ -2236,6 +2295,13 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
   }
 
   Future<void> _jumpMenu(BuildContext anchor) async {
+    if (kMobile) {
+      final picked = await showAppSheet<String>(context,
+          title: 'Jump to file',
+          child: _FileJumpList(files: widget.files, viewed: widget.viewed));
+      if (picked != null && mounted) _jump(picked);
+      return;
+    }
     final path = await showAppMenu<String>(
       context,
       anchor: anchor,
