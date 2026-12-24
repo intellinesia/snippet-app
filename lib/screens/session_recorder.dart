@@ -219,9 +219,14 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       );
 
   Future<void> _pickPhotos() async {
-    final photos =
-        await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2200);
-    if (photos.isEmpty) return;
+    final photos = await guardedPick(
+        context,
+        () => ImagePicker()
+            .pickMultiImage(imageQuality: 85, maxWidth: 2200),
+        retry: () {
+      if (mounted) _pickPhotos();
+    });
+    if (photos == null || photos.isEmpty || !mounted) return;
     await _ingest([
       for (final x in photos)
         (name: x.name, localPath: x.path, readBytes: x.readAsBytes),
@@ -229,9 +234,14 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   }
 
   Future<void> _pickCamera() async {
-    final x = await ImagePicker().pickImage(
-        source: ImageSource.camera, imageQuality: 85, maxWidth: 2200);
-    if (x == null) return;
+    final x = await guardedPick(
+        context,
+        () => ImagePicker().pickImage(
+            source: ImageSource.camera, imageQuality: 85, maxWidth: 2200),
+        retry: () {
+      if (mounted) _pickCamera();
+    });
+    if (x == null || !mounted) return;
     await _ingest(
         [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }

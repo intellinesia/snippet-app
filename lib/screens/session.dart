@@ -4,7 +4,7 @@ import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController, showAttachMenu, failedFileNotice, missingFileNotice;
+    show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
@@ -54,6 +54,7 @@ import '../api.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
+import 'inference_profile_editor.dart';
 import '../approval_answers.dart';
 import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
@@ -503,6 +504,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// profile (or the global default). [_modelFollowing] names that agent.
   String? _modelPin;
   String? _modelFollowing;
+  bool _switchingModel = false;
 
   /// When set, the composer sends a DIRECT MESSAGE to this agent instead of a
   /// turn in the current session. Null means ordinary chat input.
@@ -1125,7 +1127,7 @@ class _SessionScreenState extends State<SessionScreen>
 
   /// Persist the session's cold-resume mode, restoring the previous one when
   /// the daemon refuses. Returns whether the pick stuck.
-  Future<bool> _setResumeMode(String mode) async {
+  Future<bool> _setResumeMode(String mode, {VoidCallback? onRetry}) async {
     final before = _resumeMode;
     setState(() => _resumeMode = mode);
     try {
@@ -1134,7 +1136,10 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _resumeMode = before);
-        toast(context, "Couldn't change cold resume: ${thrownText(e)}", danger: true);
+        toast(context, "Couldn't change cold resume: ${thrownText(e)}",
+            danger: true,
+            actionLabel: kMobile && onRetry != null ? 'Retry' : null,
+            onAction: kMobile ? onRetry : null);
       }
       return false;
     }
@@ -1146,7 +1151,10 @@ class _SessionScreenState extends State<SessionScreen>
   /// daemon resumes on the next turn.
   Future<void> _onColdPick(String mode) async {
     final wasAsk = _resumeMode == 'ask';
-    if (!await _setResumeMode(mode) || !mounted || !wasAsk) return;
+    final saved = await _setResumeMode(mode, onRetry: () {
+      if (mounted && _cold != null) _onColdPick(mode);
+    });
+    if (!saved || !mounted || !wasAsk) return;
     if (mode == 'lean') _send({'kind': 'continue_lean'});
     _warmSeenAt = DateTime.now();
     setState(() => _cold = null);

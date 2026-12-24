@@ -349,7 +349,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   /// in it can mean another message by the time a menu closes.
   QueuedInput? _stillQueued(String id) {
     final item = _heldQueue.where((item) => item.id == id).firstOrNull;
-    if (item == null) _toast('That message is no longer waiting.');
+    if (item == null) {
+      _toast(kMobile ? 'Already sent' : 'That message is no longer waiting.');
+    }
     return item;
   }
 
@@ -575,9 +577,17 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   }
 
   Future<void> _queuedMore(String id, BuildContext anchor) async {
+    final item = _stillQueued(id);
+    if (item == null) return;
     final running = _state?.status == 'running';
+    final said = _queuedText(item.text).replaceAll('\n', ' ');
     final pick = await showAppMenu<String>(
       context,
+      title: said.isEmpty
+          ? 'Queued attachment'
+          : said.characters.length > 60
+              ? '${said.characters.take(60)}…'
+              : said,
       anchor: anchor,
       alignEnd: true,
       items: [
@@ -585,6 +595,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (running)
           appMenuItem(
               value: 'interrupt', icon: 'stop', label: 'Interrupt and send'),
+        const PopupMenuDivider(),
         appMenuItem(value: 'remove', icon: 'x', label: 'Remove', danger: true),
       ],
     );
@@ -593,7 +604,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       case 'edit':
         _editQueued(id);
       case 'interrupt':
-        _interruptAndSendQueued(id);
+        // The turn may have ended while the sheet was open.
+        _state?.status == 'running'
+            ? _interruptAndSendQueued(id)
+            : _steerQueued(id);
       case 'remove':
         _cancelQueued(id);
     }

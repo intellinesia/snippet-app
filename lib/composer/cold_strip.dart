@@ -44,15 +44,20 @@ class ColdTab extends StatelessWidget {
   /// Phone: every resume choice in one sheet; the current mode is checked.
   Future<void> _phoneSheet(BuildContext context, String? tokens) async {
     Widget row(BuildContext c, String value, String label, String sub) =>
-        MkGroupRow(
-          key: ValueKey('cold-mode-$value'),
-          label: label,
-          subtitle: sub,
-          chevron: false,
-          trailing: value == mode
-              ? AppIcon('check', size: 20, color: AppColors.fg1)
-              : null,
-          onTap: () => Navigator.of(c).pop(value),
+        MergeSemantics(
+          child: Semantics(
+            selected: value == mode ? true : null,
+            child: MkGroupRow(
+              key: ValueKey('cold-mode-$value'),
+              label: label,
+              subtitle: sub,
+              chevron: false,
+              trailing: value == mode
+                  ? AppIcon('check', size: 20, color: AppColors.fg1)
+                  : null,
+              onTap: () => Navigator.of(c).pop(value),
+            ),
+          ),
         );
     final picked = await showMkSheet<String>(
       context,

@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../api.dart';
 import '../desktop_pick.dart';
@@ -229,9 +231,9 @@ class ComposerAttachmentController extends ChangeNotifier {
     }
     final choice = await showAttachMenu(context, anchor: anchor ?? context);
     if (choice == 'camera') {
-      await _pickCamera();
+      if (context.mounted) await _pickCamera(context);
     } else if (choice == 'photos') {
-      await _pickPhotos();
+      if (context.mounted) await _pickPhotos(context);
     } else if (choice == 'files') {
       await pickFiles();
     } else if (choice == 'artifacts' && context.mounted) {
@@ -239,18 +241,23 @@ class ComposerAttachmentController extends ChangeNotifier {
     }
   }
 
-  Future<void> _pickPhotos() async {
-    final photos = await ImagePicker()
-        .pickMultiImage(imageQuality: 85, maxWidth: 2200);
+  Future<void> _pickPhotos(BuildContext context) async {
+    final photos = await guardedPick(
+        context,
+        () => ImagePicker()
+            .pickMultiImage(imageQuality: 85, maxWidth: 2200));
+    if (photos == null) return;
     await ingest([
       for (final x in photos)
         (name: x.name, localPath: x.path, readBytes: x.readAsBytes),
     ]);
   }
 
-  Future<void> _pickCamera() async {
-    final x = await ImagePicker().pickImage(
-        source: ImageSource.camera, imageQuality: 85, maxWidth: 2200);
+  Future<void> _pickCamera(BuildContext context) async {
+    final x = await guardedPick(
+        context,
+        () => ImagePicker().pickImage(
+            source: ImageSource.camera, imageQuality: 85, maxWidth: 2200));
     if (x == null) return;
     await ingest([(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
@@ -564,6 +571,28 @@ void appendToInput(TextEditingController input, String text) {
     text: joined,
     selection: TextSelection.collapsed(offset: joined.length),
   );
+}
+
+/// Runs a system photo or camera pick. A refusal or failure says so and offers
+/// the way back; null then, the draft untouched.
+Future<T?> guardedPick<T>(BuildContext context, Future<T> Function() pick,
+    {void Function()? retry}) async {
+  try {
+    return await pick();
+  } on PlatformException catch (e) {
+    if (!context.mounted) return null;
+    final refused = e.code.contains('access_');
+    toast(context,
+        refused ? 'Allow access in Settings to add this.' : thrownText(e),
+        danger: true,
+        actionLabel: refused
+            ? 'Settings'
+            : retry == null
+                ? null
+                : 'Retry',
+        onAction: refused ? openAppSettings : retry);
+    return null;
+  }
 }
 
 /// The phone attach menu: the Quiet anchored menu opening up from the
