@@ -388,8 +388,13 @@ class DaemonClient {
     return RepoWorktrees.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// [inventory] asks for the list of the session's terminals. The service
+  /// sends it only on request: older apps read it as a terminal of its own.
   WebSocketChannel attach(String sessionId,
-      {bool packed = false, int? resumeFrom, int? resumeAt}) {
+      {bool packed = false,
+      bool inventory = false,
+      int? resumeFrom,
+      int? resumeAt}) {
     final base = Uri.parse(baseUrl);
     final wsScheme = base.scheme == 'https' ? 'wss' : 'ws';
     final uri = base.replace(
@@ -401,6 +406,7 @@ class DaemonClient {
         'compact': '1',
         'stream_delta': '1',
         if (packed) 'enc': 'zstream',
+        if (inventory) 'term_inventory': '1',
         if (resumeFrom != null && resumeAt != null) ...{
           'from': '$resumeFrom',
           'at': '$resumeAt',
