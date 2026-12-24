@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../inline_flow.dart';
@@ -138,6 +139,15 @@ class _WebSearchScreenState extends State<WebSearchScreen>
         },
       );
 
+  Future<void> _openDashboard() async {
+    try {
+      await launchUrl(Uri.parse('https://dashboard.exa.ai'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) toast(context, "Couldn't open the browser", danger: true);
+    }
+  }
+
   Widget _desktopKey() {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       SettingsField(
@@ -209,11 +219,16 @@ class _WebSearchScreenState extends State<WebSearchScreen>
                 ? const Tag('Active', tone: Tone.ok, dot: true)
                 : const SettingsTag('Not set'),
           ),
+          SettingsRow(
+            label: 'Exa dashboard',
+            sub: 'dashboard.exa.ai',
+            trailing: SettingsPill('Open', onTap: _openDashboard),
+          ),
           savedRow(
             'key',
             SettingsRow(
               label: keySet ? 'Replace key' : 'API key',
-              sub: 'From dashboard.exa.ai',
+              sub: 'Paste a key from the dashboard',
               trailing: _desktopKey(),
             ),
           ),

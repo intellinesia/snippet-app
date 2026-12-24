@@ -306,6 +306,7 @@ class VaultScreenState extends State<VaultScreen>
     setState(() {
       _adding = true;
       _formError = null;
+      _replacing = null;
     });
     widget.onAddingChanged?.call(true);
   }
@@ -315,15 +316,31 @@ class VaultScreenState extends State<VaultScreen>
     widget.onAddingChanged?.call(false);
   }
 
+  /// The stored name the user has been told this save would overwrite.
+  String? _replacing;
+
   Future<void> _save() async {
     if (_busy) return;
     final n = _name.text.trim().toUpperCase();
     final v = _value.text;
-    if (n.isEmpty || v.trim().isEmpty) {
-      setState(() => _formError =
-          n.isEmpty ? 'Give the secret a name.' : 'Give the secret a value.');
-      (n.isEmpty ? _nameFocus : _valueFocus).requestFocus();
-      return;
+    void refuse(String why, FocusNode at) {
+      setState(() => _formError = why);
+      at.requestFocus();
+    }
+
+    if (n.isEmpty) return refuse('Give the secret a name.', _nameFocus);
+    // Agents read it as a shell variable.
+    if (!RegExp(r'^[A-Z_][A-Z0-9_]*$').hasMatch(n)) {
+      return refuse(
+          'Use letters, numbers and underscores, not starting with a number.',
+          _nameFocus);
+    }
+    if (v.trim().isEmpty) {
+      return refuse('Give the secret a value.', _valueFocus);
+    }
+    if ((_names?.contains(n) ?? false) && _replacing != n) {
+      _replacing = n;
+      return refuse('$n already exists. Save again to replace it.', _nameFocus);
     }
     setState(() {
       _busy = true;

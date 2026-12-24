@@ -73,6 +73,11 @@ class _Machine extends DaemonClient {
   @override
   Future<List<String>> vaultList() async => ['STAGING_TOKEN'];
 
+  final stored = <String>[];
+
+  @override
+  Future<void> vaultSet(String name, String value) async => stored.add(name);
+
   @override
   Future<void> vaultDelete(String name) async {
     deletes.add(name);
@@ -318,6 +323,21 @@ void main() {
     b.client.value.effortFails = false;
     await _press(t, 'Retry');
     expect(find.text("Couldn't check effort levels"), findsNothing);
+  });
+
+  _bench('a secret is named correctly before it is stored or replaced',
+      SettingsPage.vault, (t, b) async {
+    await _press(t, 'Add secret');
+    await t.enterText(_field('Name'), '1 key');
+    await t.enterText(_field('Value'), 'private');
+    await _press(t, 'Save secret');
+    expect(find.textContaining('letters, numbers'), findsOneWidget);
+    await t.enterText(_field('Name'), 'staging_token');
+    await _press(t, 'Save secret');
+    expect(find.textContaining('already exists'), findsOneWidget);
+    expect(b.client.value.stored, isEmpty);
+    await _press(t, 'Save secret');
+    expect(b.client.value.stored, ['STAGING_TOKEN']);
   });
 
   _bench('a profile that could not be deleted says so and retries',
