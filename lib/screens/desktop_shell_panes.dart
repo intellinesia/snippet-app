@@ -416,11 +416,12 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         child: _deskPanes(),
       );
 
-  Widget _deskPanes() => ValueListenableBuilder(
-      valueListenable: DeskSeam.instance.fullWidth,
-      builder: (context, _, __) => DeskFrame(
+  Widget _deskPanes() => ListenableBuilder(
+      listenable: Listenable.merge(
+          [DeskSeam.instance.fullWidth, DeskSeam.instance.scopeEmpty]),
+      builder: (context, _) => DeskFrame(
             key: const ValueKey('desk-frame'),
-            listHidden: _listHidden || _toolFillsWindow,
+            listHidden: _listHidden || _emptyClosed || _toolFillsWindow,
             listOver: _listOver && !_toolFillsWindow,
             toolOpen: _railPlace.isNotEmpty,
             listChoice: _listWidth,

@@ -444,6 +444,27 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     );
   }
 
+  /// Tells the shell when the chosen face has nothing to list. A list that is
+  /// still loading, failed or unpaged is not known to be empty.
+  void _reportScope(DeskNavHost desk, [AgentsSidebarPanelState? panel]) {
+    final face = _deskFace;
+    final empty = face != null &&
+        desk.list == null &&
+        desk.place.isEmpty &&
+        _deskFilter == DeskFilter.all &&
+        widget.sessions != null &&
+        widget.sessionsError == null &&
+        !_mayHaveOlder &&
+        deskFiltered(_deskItems(panel),
+                filter: _deskFilter, only: _deskOnly, face: face)
+            .isEmpty;
+    final seam = DeskSeam.instance;
+    if (seam.scopeEmpty.value == empty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) seam.scopeEmpty.value = empty;
+    });
+  }
+
   Widget _deskNav(DeskNavHost desk) {
     final client = widget.client;
     if (client == null) {
@@ -466,15 +487,18 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           activeShellPlace,
           DeskSeam.instance.toolList,
         ]),
-        builder: (context, _) => DeskNavLayout(
-          shape: desk.shape,
-          rail: DeskRail(
-            faces: _railFaces(client, panel),
-            tools: desk.tools,
-            onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
-          ),
-          list: _toolList(desk) ?? _deskList(desk, panel),
-        ),
+        builder: (context, _) {
+          _reportScope(desk, panel);
+          return DeskNavLayout(
+            shape: desk.shape,
+            rail: DeskRail(
+              faces: _railFaces(client, panel),
+              tools: desk.tools,
+              onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
+            ),
+            list: _toolList(desk) ?? _deskList(desk, panel),
+          );
+        },
       ),
     );
   }

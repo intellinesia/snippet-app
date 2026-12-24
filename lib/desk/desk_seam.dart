@@ -43,6 +43,12 @@ class DeskSeam {
   VoidCallback? toggleSidePanel;
   final ValueNotifier<bool> sidePanelOpen = ValueNotifier(false);
 
+  /// Hides or shows the list beside the reader. The shell sets it.
+  VoidCallback? toggleList;
+
+  /// The list is narrowed to a face that has no sessions. The list writes it.
+  final ValueNotifier<bool> scopeEmpty = ValueNotifier(false);
+
   /// Null while no desktop window is up. The frame writes it.
   final ValueNotifier<DeskStage?> stage = ValueNotifier(null);
 
