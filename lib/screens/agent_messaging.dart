@@ -679,6 +679,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   final Map<String, GlobalKey> _messageKeys = {};
   CoordinationEvent? _replyTo;
 
+  /// Why the message now back in the box did not go out.
+  String _notSent = '';
+
   /// Set when the answer is to these words of [_replyTo] rather than all of it.
   String _replyWords = '';
   List<CoordinationEvent> _events = const [];
@@ -1261,7 +1264,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   Future<void> _send() async {
     if (_sending) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _notSent = '';
+    });
     try {
       await _sendUnlocked();
     } finally {
@@ -1371,6 +1377,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         if (_attachments.isEmpty) _attachments.restore(sentDrafts);
       } else {
         _kit.putBack(sent);
+        setState(() => _notSent = thrownText(e));
+        return;
       }
       toast(context, thrownText(e), danger: true);
     }
@@ -2676,6 +2684,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         onStop: _stopAgent,
         stopping: _stopping,
         fileProblem: () => _attachments.problem,
+        notSent: _notSent,
+        lastSent: () => _events.reversed
+            .where((e) => e.actorKind == 'human' && !isReactionEvent(e))
+            .map((e) => hideAttachmentMarkers(e.body).trim())
+            .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
         voice: _voice,
         listen: _attachments,
         recipient: widget.agentName,
@@ -2719,7 +2732,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         banner: reply,
         attachments: () => _attachments.isNotEmpty
             ? _attachments.buildBar(context,
-                onInsertText: (t) => appendToInput(_input, t))
+                onInsertText: _kit.putBackText)
             : null,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
         onAttachFrom: (a) =>

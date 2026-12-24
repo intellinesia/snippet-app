@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/chat_composer.dart';
@@ -19,6 +20,7 @@ Future<void> _pumpComposer(
   List<Widget> attachments = const [],
   FocusNode? focus,
   TargetPlatform platform = TargetPlatform.macOS,
+  String lastSent = '',
 }) async {
   debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -33,6 +35,7 @@ Future<void> _pumpComposer(
           hint: 'Message agent',
           voice: voice,
           onSend: () {},
+          lastSent: () => lastSent,
           canSend: () => input.text.trim().isNotEmpty,
           hasDraft: () => input.text.trim().isNotEmpty,
           onAttach: () {},
@@ -84,7 +87,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop previews sit above the composer with metadata and a gap',
+  testWidgets('desktop files sit inside the composer, above the words',
       (tester) async {
     tester.view.physicalSize = const Size(1100, 700);
     tester.view.devicePixelRatio = 1;
@@ -105,11 +108,64 @@ void main() {
       ),
     ]);
     expect(find.text('notes.txt'), findsOneWidget);
-    expect(find.text('TXT, 2 KB'), findsOneWidget);
     final preview = tester.getRect(find.byType(ComposerAttachmentTile));
-    expect(preview.size, const Size(172, 155));
-    expect(tester.getTopLeft(find.byType(DeskComposerCard)).dy,
-        preview.bottom + 12);
+    final card = tester.getRect(find.byType(DeskComposerCard));
+    expect(preview.height, 32);
+    expect(preview.top, greaterThan(card.top));
+    expect(preview.bottom, lessThan(tester.getRect(find.byType(TextField)).top));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a line shares the row with the buttons until it wraps',
+      (tester) async {
+    tester.view.physicalSize = const Size(700, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final input = TextEditingController();
+    final voice = VoiceNoteController(client: FakeWakeClient());
+    addTearDown(input.dispose);
+    addTearDown(voice.dispose);
+
+    await _pumpComposer(tester, input: input, voice: voice);
+    Rect text() => tester.getRect(find.byType(TextField));
+    Rect send() => tester.getRect(find.byType(DeskSendButton));
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    final narrow = text();
+    expect(narrow.right, lessThanOrEqualTo(send().left));
+    expect(narrow.overlaps(send().shift(const Offset(-200, 0))), isTrue);
+
+    await tester.enterText(find.byType(TextField), 'hello there ' * 20);
+    await tester.pump();
+    expect(text().width, greaterThan(narrow.width));
+    expect(text().bottom, lessThanOrEqualTo(send().top));
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    expect(text(), narrow);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Up in an empty box brings back the last message, and only then',
+      (tester) async {
+    final input = TextEditingController();
+    final voice = VoiceNoteController(client: FakeWakeClient());
+    addTearDown(input.dispose);
+    addTearDown(voice.dispose);
+
+    await _pumpComposer(tester,
+        input: input, voice: voice, lastSent: 'ship the build');
+    await tester.enterText(find.byType(TextField), 'typing');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(input.text, 'typing');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(input.text, 'ship the build');
     debugDefaultTargetPlatformOverride = null;
   });
 

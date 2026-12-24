@@ -1362,7 +1362,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               IgnorePointer(
                 ignoring: _postingNote,
                 child: _attachments.buildBar(context,
-                    onInsertText: (t) => appendToInput(_composer, t)),
+                    onInsertText: _kit.putBackText),
               ),
               row,
             ]);

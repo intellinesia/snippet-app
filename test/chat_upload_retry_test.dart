@@ -330,4 +330,27 @@ void main() {
     f.daemon.finish('slow.txt');
     await uploading;
   });
+
+  test('a pasted card put back as text stays text', () async {
+    final f = _fixture();
+    final input = TextEditingController(text: 'look at this');
+    final voice = VoiceNoteController(client: f.daemon);
+    final kit = ThreadComposerKit(
+      input: input,
+      attachments: f.tray,
+      voice: voice,
+      draftKey: 'test-put-back-key',
+      onToast: (_) {},
+    )..start();
+    addTearDown(() async {
+      kit.dispose();
+      voice.dispose();
+      input.dispose();
+    });
+    final long = 'x' * 900;
+    kit.putBackText(long);
+    await pumpEventQueue();
+    expect(input.text, 'look at this\n\n$long');
+    expect(f.tray.items, isEmpty);
+  });
 }

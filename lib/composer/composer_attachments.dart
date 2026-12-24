@@ -503,6 +503,12 @@ class ComposerAttachmentController extends ChangeNotifier {
             onOpen: () => preview(context, a, onInsertText: onInsertText),
             onRemove: () => remove(a),
             onRetry: a.retryable ? () => retry(a) : null,
+            onPutBack: a.pastedText == null || onInsertText == null
+                ? null
+                : () {
+                    remove(a);
+                    onInsertText(a.pastedText!);
+                  },
           ),
       ]);
 

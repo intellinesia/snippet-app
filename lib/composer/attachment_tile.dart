@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 import '../api.dart' show DaemonClient;
 import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_tip.dart';
-import '../desk/reader/reader_header.dart' show ReaderBox;
 import '../desk_tokens.dart';
 import 'desktop_attachment_content.dart';
 
@@ -76,6 +76,7 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.client,
     this.bytes,
     this.attachmentId,
+    this.onPutBack,
   });
 
   final bool missing;
@@ -84,6 +85,9 @@ class ComposerAttachmentTile extends StatelessWidget {
   final DaemonClient? client;
   final Uint8List? bytes;
   final Object? attachmentId;
+
+  /// Desktop: turns pasted text back into words in the message.
+  final VoidCallback? onPutBack;
   final String name;
   final bool isImage;
   final bool isAudio;
@@ -106,6 +110,9 @@ class ComposerAttachmentTile extends StatelessWidget {
   /// Non-null once the upload failed; the tile shows the failure and Retry.
   final VoidCallback? onRetry;
   bool get _failed => onRetry != null;
+
+  /// Desktop shows the picture itself; anything else is a named chip.
+  bool get _shown => isImage && !_failed && !missing;
 
   Widget _retryBtn() => IconBtn('refresh',
       size: 28, iconSize: 13, tooltip: 'Retry upload', onTap: onRetry);

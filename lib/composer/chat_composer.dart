@@ -65,7 +65,15 @@ class ChatComposer extends StatelessWidget {
     this.offline = false,
     this.stopping = false,
     this.fileProblem,
+    this.notSent = '',
+    this.lastSent,
   });
+
+  /// Why the message in the box did not go out. Desktop only.
+  final String notSent;
+
+  /// Desktop: the newest message of yours, which Up brings back to an empty box.
+  final ValueGetter<String>? lastSent;
 
   final TextEditingController input;
   final FocusNode focus;
@@ -145,6 +153,10 @@ class ChatComposer extends StatelessWidget {
   /// Desktop: the one line over the card. What stops the message comes before
   /// what it answers.
   Widget? _notice() {
+    if (highlight) {
+      return const ComposerWaitLine(
+          key: ValueKey('composer-drop'), icon: 'upload', text: 'Drop to attach');
+    }
     if (offline) return null;
     final problem = fileProblem?.call();
     if (problem != null) {
@@ -152,6 +164,18 @@ class ChatComposer extends StatelessWidget {
           key: const ValueKey('composer-file-problem'),
           icon: 'alert-circle',
           text: problem);
+    }
+    if (notSent.isNotEmpty && hasDraft()) {
+      return ComposerWaitLine(
+          key: const ValueKey('composer-not-sent'),
+          icon: 'alert-circle',
+          text: 'Not sent. $notSent');
+    }
+    if (uploading) {
+      return const ComposerWaitLine(
+          key: ValueKey('composer-uploading'),
+          icon: 'upload',
+          text: 'Waiting for upload');
     }
     if (fileCount >= maxMessageAttachments) {
       return const ComposerWaitLine(
@@ -249,7 +273,10 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
-  Widget _deskCard() {
+  void _recall(String text) => input.value = TextEditingValue(
+      text: text, selection: TextSelection.collapsed(offset: text.length));
+
+  Widget _deskCard({Widget? files}) {
     Widget field = TextField(
       controller: input,
       focusNode: focus,
@@ -263,9 +290,16 @@ class ChatComposer extends StatelessWidget {
     );
     if (fieldWrapper != null) field = fieldWrapper!(field);
     final stop = running && onStop != null && !hasDraft();
+    final last = input.text.isEmpty ? lastSent?.call() ?? '' : '';
     return DeskComposerCard(
-      highlight: highlight,
-      field: CallbackShortcuts(bindings: _bindings, child: field),
+      files: files,
+      field: CallbackShortcuts(bindings: {
+        ..._bindings,
+        // Anywhere else Up moves the caret.
+        if (last.isNotEmpty)
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+              _recall(last),
+      }, child: field),
       attach: deskAttach ??
           ReaderIconButton('plus',
               tooltip: 'Attach', iconSize: 19, onTap: onAttach),
@@ -335,7 +369,10 @@ class ChatComposer extends StatelessWidget {
                 listenable: Listenable.merge([voice, input, listen]),
                 builder: (context, _) {
                   final recording = voice.isActive;
-                  final attachmentBar = attachments?.call();
+                  final tray = attachments?.call();
+                  final attachmentBar = tray == null || kMobile
+                      ? tray
+                      : AttachmentField(focus: focus, child: tray);
                   final notice = kMobile ? null : _notice();
                   return Column(
                     mainAxisSize: MainAxisSize.min,
@@ -361,11 +398,12 @@ class ChatComposer extends StatelessWidget {
                                     alignment: Alignment.centerLeft,
                                     child: notice),
                               ),
-                            if (attachmentBar != null)
-                              if (kMobile)
-                                attachmentBar
-                              else
-                                AttachmentField(focus: focus, child: attachmentBar),
+                            if (attachmentBar != null && (kMobile || recording))
+                              kMobile
+                                  ? attachmentBar
+                                  : Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: attachmentBar),
                           ],
                         ),
                       ),
@@ -394,7 +432,7 @@ class ChatComposer extends StatelessWidget {
                                           key: cardKey,
                                           child: kMobile
                                               ? _phoneCard()
-                                              : _deskCard(),
+                                              : _deskCard(files: attachmentBar),
                                         ),
                                       ),
                                     ],
@@ -403,7 +441,7 @@ class ChatComposer extends StatelessWidget {
                                     key: cardKey,
                                     child: kMobile
                                         ? _phoneCard()
-                                        : _deskCard()),
+                                        : _deskCard(files: attachmentBar)),
                       ),
                     ],
                   );
