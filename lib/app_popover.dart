@@ -426,9 +426,13 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
     // Opens at the current choice, which may be far down a long list.
     final now = kMobile ? -1 : _items.indexWhere(_chosen);
     if (now >= 0) _setActive(now);
-    _search.addListener(
-      () => setState(() => _active = _rows.isEmpty ? -1 : _rows.first),
-    );
+    var query = '';
+    _search.addListener(() {
+      // Taking focus moves the caret, which is not a search.
+      if (_search.text == query) return;
+      query = _search.text;
+      setState(() => _active = _rows.isEmpty ? -1 : _rows.first);
+    });
   }
 
   static bool _chosen(PopupMenuEntry e) {
