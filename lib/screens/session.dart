@@ -56,6 +56,8 @@ import '../composer/desktop_composer.dart' show DeskModelChip;
 import '../approval_answers.dart';
 import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/desk_seam.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
@@ -260,6 +262,9 @@ class SessionScreen extends StatefulWidget {
   /// A transcript to watch, not to talk to: a delegated lane's run. No
   /// composer, approvals or actions; [banner] sits under the header.
   final bool readOnly;
+
+  /// Desktop: leaves a session that could not be loaded.
+  final VoidCallback? onBack;
   final Widget? banner;
 
   const SessionScreen(
@@ -294,6 +299,7 @@ class SessionScreen extends StatefulWidget {
       this.readOnly = false,
       this.banner,
       this.onTitle,
+      this.onBack,
       this.onDeleted});
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -499,6 +505,10 @@ class _SessionScreenState extends State<SessionScreen>
   final ValueNotifier<_LiveFrame> _liveFrame =
       ValueNotifier(const _LiveFrame());
   String? _connError;
+
+  /// Desktop: nothing to show arrived in time.
+  bool _loadFailed = false;
+  Timer? _loadWait;
   bool _termOpen = false;
   bool _draggingFiles = false;
   final List<_LiveTerm> _terms = [];
@@ -1444,6 +1454,7 @@ class _SessionScreenState extends State<SessionScreen>
         });
       }
     }
+    _awaitFirstLoad();
     _connect();
     if (_isLead) {
       unawaited(widget.client
@@ -1451,6 +1462,43 @@ class _SessionScreenState extends State<SessionScreen>
           .timeout(const Duration(seconds: 8))
           .catchError((_) => ''));
     }
+  }
+
+  void _awaitFirstLoad() {
+    _loadWait?.cancel();
+    if (kMobile || !mounted) return;
+    if (_loadFailed) _setState(() => _loadFailed = false);
+    if (_state != null) return;
+    _loadWait = Timer(const Duration(seconds: 15), _firstLoadFailed);
+  }
+
+  void _firstLoadFailed() {
+    if (kMobile || _parked || _state != null || _loadFailed) return;
+    _setState(() => _loadFailed = true);
+  }
+
+  Widget _couldNotLoad() {
+    final back = widget.onBack ??
+        (Navigator.canPop(context)
+            ? () => unawaited(Navigator.maybePop(context))
+            : null);
+    return DeskNote(
+      "Couldn't load session",
+      _connError == null
+          ? 'It has not answered. It opens by itself if it does.'
+          : "This machine can't be reached, and there is no saved copy of the session here.",
+      action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            DeskRetry(onTap: () {
+              _awaitFirstLoad();
+              _retryNow();
+            }),
+            if (back != null) DeskRetry(label: 'Back', onTap: back),
+          ]),
+    );
   }
 
   @override
@@ -1662,6 +1710,7 @@ class _SessionScreenState extends State<SessionScreen>
   void _park() {
     if (_parked) return;
     _parked = true;
+    _loadWait?.cancel();
     // Android can restore the activity with the previous EditableText still
     // focused after a bottom-swipe app switch. Release the focus before the
     // route is resized again so the IME cannot remain visually stuck on resume.
@@ -1681,6 +1730,7 @@ class _SessionScreenState extends State<SessionScreen>
     _parked = false;
     if (_closed) return;
     _reconnectAttempt = 0;
+    _awaitFirstLoad();
     _connect();
   }
 
@@ -1770,6 +1820,7 @@ class _SessionScreenState extends State<SessionScreen>
     _decisionTimer?.cancel();
     _decisionGiveUp?.cancel();
     _stopping?.cancel();
+    _loadWait?.cancel();
     if (_sharedAnswer case final shared?) ApprovalAnswers.instance.drop(shared);
     _streamFlushTimer?.cancel();
     _liveFrame.dispose();
@@ -2044,7 +2095,9 @@ class _SessionScreenState extends State<SessionScreen>
                                               child: Stack(
                                                   clipBehavior: Clip.none,
                                                   children: [
-                                                    s == null
+                                                    s == null && _loadFailed
+                                                        ? _couldNotLoad()
+                                                        : s == null
                                                         ? Center(
                                                             child:
                                                                 DelayedSpinner(
