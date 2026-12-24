@@ -1725,7 +1725,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               children: [
                 AppIcon('alert-circle', size: 24, color: AppColors.fg2),
                 SizedBox(height: S.of(10)),
-                ErrorText(_error!,
+                ErrorText(kMobile ? _error! : "Couldn't load messages",
                     textAlign: TextAlign.center,
                     style: sans(13, color: AppColors.fg2)),
                 SizedBox(height: S.of(14)),
@@ -1751,6 +1751,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               purpose: _role(),
               skills: [for (final x in caps) _cap(x.replaceAll('-', ' '))],
               note: 'No messages yet',
+              onRefresh: () => unawaited(_load(silent: true)),
+              stale: _thread.error != null,
               suggestions: kMobile
                   ? const [
                       'What are you working on right now?',

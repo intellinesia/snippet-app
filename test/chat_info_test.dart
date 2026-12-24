@@ -36,6 +36,9 @@ class _Client extends FakeWakeClient {
   GroupSummary? group;
   final List<CoordinationEvent> threadEvents = const [];
 
+  int agentLoads = 0;
+  int agentFailures = 0;
+  bool updateFails = false;
   final added = <String>[];
   final removed = <String>[];
   final leads = <String>[];
@@ -55,13 +58,15 @@ class _Client extends FakeWakeClient {
       });
 
   @override
-  Future<List<CoordinationAgent>> coordinationAgents() async => [
-        if (agent != null) agent!,
-        CoordinationAgent.fromJson(
-            {'id': 'scout', 'display_name': 'Revenue Scout'}),
-        CoordinationAgent.fromJson(
-            {'id': 'snippet', 'display_name': 'Snippet'}),
-      ];
+  Future<List<CoordinationAgent>> coordinationAgents() async {
+    if (agentLoads++ < agentFailures) throw Exception('offline');
+    return [
+      if (agent != null) agent!,
+      CoordinationAgent.fromJson(
+          {'id': 'scout', 'display_name': 'Revenue Scout'}),
+      CoordinationAgent.fromJson({'id': 'snippet', 'display_name': 'Snippet'}),
+    ];
+  }
 
   @override
   Future<DirectThreadPage> agentThreadPage({
@@ -86,6 +91,7 @@ class _Client extends FakeWakeClient {
       String? lead,
       List<String>? addMembers,
       List<String>? removeMembers}) async {
+    if (updateFails) throw Exception('offline');
     final g = group!;
     if (addMembers != null) added.addAll(addMembers);
     if (removeMembers != null) removed.addAll(removeMembers);
@@ -223,6 +229,48 @@ void main() {
     expect(find.text('Lead'), findsNothing);
     expect(find.text('Leads'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop group panel says what did not load or save',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.reset);
+    final client = _Client(group: _group())..agentFailures = 1;
+    await tester.pumpWidget(_app(Align(
+      alignment: Alignment.centerRight,
+      child: SizedBox(
+        width: 340,
+        height: 800,
+        child: GroupInfoPanel(
+            client: client, group: _group(), docked: true, onClose: () {}),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load agents"), findsOneWidget);
+    expect(find.text('Add member'), findsNothing);
+    // Who is in the group stays on show.
+    expect(find.text('Leads'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load agents"), findsNothing);
+
+    client.updateFails = true;
+    await tester.tap(find.bySemanticsLabel('Add member'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Snippet'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't add Snippet"), findsOneWidget);
+
+    client.updateFails = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't add Snippet"), findsNothing);
+    expect(client.added, ['snippet']);
     debugDefaultTargetPlatformOverride = null;
   });
 }
