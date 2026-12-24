@@ -1087,10 +1087,25 @@ void main() {
       ));
       await settle(tester);
 
-      expect(find.text('You: Can someone check CI?'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ReaderQuote),
+              matching: find.text('Can someone check CI?')),
+          findsOneWidget);
       expect(find.text('Original message unavailable'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
+
+      // Escape drops the message being answered and keeps the draft.
+      bubbleFor(tester, 'On it, CI is green').onReply!();
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Thanks');
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsNothing);
+      expect(find.text('Thanks'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

@@ -7,6 +7,7 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/open_cards.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk_tokens.dart';
+import 'package:snippet/media_views.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/mochi.dart';
 import 'package:snippet/theme.dart';
@@ -58,7 +59,7 @@ void main() {
     var box = t.getRect(_box);
     expect(box.right, 600);
     expect(box.width, lessThan(80));
-    expect(box.height, 38);
+    expect(box.height, 34);
     expect(find.text('You'), findsNothing);
     expect(t.getRect(find.text('Sending')).right, lessThan(box.left));
 
@@ -72,12 +73,57 @@ void main() {
     expect(find.byType(AgentMochi), findsNothing);
   });
 
+  desk('an agent\'s bubble stops at 640 on a wide page', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1000, 600);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: OpenCards(
+                chat: 'c', child: _message('word ' * 200, mine: false)))));
+    expect(t.getRect(_box).width, 640);
+  });
+
+  desk('a quote, a file and the text share one edge inside the bubble',
+      (t) async {
+    await _pump(
+        t,
+        ReaderBubble(
+          mine: false,
+          name: 'Acra',
+          quote: const ReaderQuote(
+              author: 'You', text: 'Please send the original export.'),
+          child: ChatMessageWithAttachments(
+            client: FakeWakeClient(),
+            mine: false,
+            body: 'Here is the original file.',
+            attachments: const [
+              {'path': '/tmp/none/orders.csv', 'name': 'orders.csv', 'size': 18432}
+            ],
+          ),
+        ));
+    final edge = t.getRect(_box).left + 12;
+    expect(t.getRect(find.byType(ReaderQuote)).left, edge);
+    expect(t.getRect(find.byType(FileChip)).left, edge);
+    expect(
+        t
+            .getRect(find.text('Here is the original file.',
+                findRichText: true))
+            .left,
+        edge);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.byTooltip('Download orders.csv'), findsOneWidget);
+    expect(t.getRect(find.byType(ReaderQuote)).bottom,
+        lessThan(t.getRect(find.byType(FileChip)).top));
+  });
+
   desk('paragraphs in a bubble sit 8 apart', (t) async {
     await _pump(t, _message('First.\n\nSecond.\n\n- Third', mine: false));
     double top(String s) =>
         t.getTopLeft(find.textContaining(s, findRichText: true).last).dy;
-    expect(top('Second.') - top('First.'), 22 + 8);
-    expect(top('Third') - top('Second.'), 22 + 8);
+    expect(top('Second.') - top('First.'), 20 + 8);
+    expect(top('Third') - top('Second.'), 20 + 8);
   });
 
   desk('a reaction hangs under the bubble and leaves its note level',

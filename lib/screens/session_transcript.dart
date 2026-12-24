@@ -70,14 +70,18 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ? 8
           : transcriptGap;
 
-  /// Your turn stands apart; answers in a row sit close, and work between
-  /// them keeps its own gap.
+  /// A change of speaker stands apart, one speaker's messages sit close, and
+  /// work keeps its own gap.
   double _deskGap(TranscriptItem? before, TranscriptItem item) {
     if (before == null) return _rowGap(item) / 2;
-    if (before is UserTurnItem && item is UserTurnItem) return kBubbleRunGap;
-    if (before is UserTurnItem || item is UserTurnItem) return kBubbleTurnGap;
-    bool answer(TranscriptItem i) => i is AgentReplyItem && !i.quiet;
-    if (answer(before) && answer(item)) return kBubbleRunGap;
+    bool message(TranscriptItem i) =>
+        i is UserTurnItem || (i is AgentReplyItem && !i.quiet);
+    if (message(before) && message(item)) {
+      return (before is UserTurnItem) == (item is UserTurnItem)
+          ? kBubbleRunGap
+          : kBubbleTurnGap;
+    }
+    if (message(before) || message(item)) return kBubbleWorkGap;
     return (_rowGap(before) + _rowGap(item)) / 2;
   }
 
