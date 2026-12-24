@@ -343,21 +343,15 @@ class DenseToolRow extends StatefulWidget {
 
 class _DenseToolRowState extends State<DenseToolRow> {
   bool _localOpen = false;
-  bool _touched = false;
 
   ToolStep get _step => widget.step;
 
   bool get _isCommand => toolBaseName(widget.step.tool) == 'bash';
 
-  // A command still running starts open; a failed one stays folded like any
-  // other step.
-  bool get _autoOpen => _isCommand && widget.pending;
-
-  bool get _open => !_touched && _autoOpen ? true : (widget.open ?? _localOpen);
+  bool get _open => widget.open ?? _localOpen;
 
   void _toggle() {
     final next = !_open;
-    _touched = true;
     widget.onOpenChanged?.call(next);
     setState(() => _localOpen = next);
   }

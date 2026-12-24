@@ -144,8 +144,8 @@ class AppPopoverRowBody extends StatelessWidget {
       child: Row(
         children: [
           if (lead != null) ...[
-            SizedBox(width: 16, child: Center(child: lead)),
-            SizedBox(width: S.of(10)),
+            lead,
+            const SizedBox(width: 8),
           ],
           Expanded(
             child: Column(
