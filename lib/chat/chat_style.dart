@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../clock.dart' show wallClock;
 import '../desk/desk_tip.dart';
 import 'open_cards.dart' show InBubble;
 import '../desk/reader/reader_markdown.dart';
@@ -596,6 +597,15 @@ const _monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December'
 ];
+
+/// "Wednesday 23 December 2026, 14:32".
+String fullMoment(DateTime t) =>
+    '${_dayNames[t.weekday - 1]} ${t.day} ${_monthNames[t.month - 1]} '
+    '${t.year}, ${wallClock(t)}';
+
+/// The selected words as the opening quote of an answer.
+String quoteWords(String words) =>
+    [for (final l in words.trim().split('\n')) '> $l'].join('\n');
 
 /// "Today, 26 November", "Thursday, 20 November", "3 March 2025".
 String chatDayLabel(DateTime t, {DateTime? now}) {

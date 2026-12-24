@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ class ReaderBubble extends StatelessWidget {
     required this.child,
     this.speakerId,
     this.note,
+    this.sending = false,
     this.quote,
     this.footer,
     this.boxed = true,
@@ -45,8 +47,11 @@ class ReaderBubble extends StatelessWidget {
   /// Shows this agent's face and [name] above the bubble.
   final String? speakerId;
 
-  /// Beside the bubble: "Sending", or where the message came from.
+  /// Beside the bubble: where the message came from.
   final String? note;
+
+  /// Still on its way, which is only worth saying once it takes a while.
+  final bool sending;
 
   /// The message being answered, first inside the bubble.
   final Widget? quote;
@@ -93,7 +98,9 @@ class ReaderBubble extends StatelessWidget {
             ),
           )
         : body;
-    final beside = about.isEmpty || speaker != null
+    final beside = sending
+        ? _Sending(style: quiet)
+        : about.isEmpty || speaker != null
         ? null
         : Padding(
             padding: EdgeInsets.only(
@@ -157,6 +164,39 @@ class ReaderBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Sending extends StatefulWidget {
+  const _Sending({required this.style});
+  final TextStyle style;
+
+  @override
+  State<_Sending> createState() => _SendingState();
+}
+
+class _SendingState extends State<_Sending> {
+  bool _late = false;
+  late final Timer _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(
+        const Duration(seconds: 1), () => setState(() => _late = true));
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _late
+      ? Padding(
+          padding: const EdgeInsets.only(right: 8, bottom: 4),
+          child: Text('Sending', style: widget.style))
+      : const SizedBox.shrink();
 }
 
 /// The message being answered: a rule, who wrote it and how it starts.

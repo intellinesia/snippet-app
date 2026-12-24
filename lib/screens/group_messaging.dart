@@ -1111,6 +1111,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   /// The post the next send quotes (`in_reply_to`), set from a bubble's Reply.
   CoordinationEvent? _replyTo;
+
+  /// Set when the answer is to these words of [_replyTo] rather than all of it.
+  String _replyWords = '';
   final Map<String, GlobalKey> _messageKeys = {};
   // Last built rows, so a quote tap can jump to an unbuilt target.
   List<CoordinationEvent> _visibleRows = const [];
@@ -1359,7 +1362,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         next == null ? null : withoutUnsent([...next, ..._pending], _unsentIds);
     final hadNew = merged != null && merged.length > _events.length;
     final first = _events.isEmpty;
+    final arrived = merged == null || first ? 0 : newFrom(_events, merged);
     setState(() {
+      if (!_bottom.stickToBottom) _newBelow += arrived;
       if (merged != null) _events = merged;
       _markUnreadBoundary();
       _loading = _thread.loading;
@@ -1415,8 +1420,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       e.eventId.isNotEmpty &&
       !e.eventId.startsWith('local-');
 
-  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+  void _startReply(CoordinationEvent target,
+      {WidgetBuilder? bubble, String words = ''}) {
     _touchComposer();
+    _replyWords = words;
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();
@@ -1513,7 +1520,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   bool _onScroll(ScrollNotification n) {
     // The floating jump button shows only while scrolled up.
     if (_bottom.handleScroll(n, _scroll) && mounted) {
-      if (_bottom.stickToBottom) _unreadBelow = false;
+      if (_bottom.stickToBottom) {
+        _unreadBelow = false;
+        _newBelow = 0;
+      }
       setState(() {});
     }
     return false;
@@ -1522,6 +1532,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   /// Unread messages wait below the reader: the jump button carries a dot.
   late bool _unreadBelow = _startsUnread;
   bool get _startsUnread => widget.group.unread > 0;
+  late int _newBelow = widget.group.unread;
 
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
@@ -1529,6 +1540,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   void _jumpToLatest() {
     _bottom.stickToBottom = true;
     _unreadBelow = false;
+    _newBelow = 0;
     setState(() {});
     _jumpToBottom();
   }
@@ -1616,11 +1628,16 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final sentAttachments = _attachments.readyDrafts();
     final draftKey = _kit.draftKey;
     CoordinationEvent? replyTarget;
+    var replyWords = '';
     int? clearedRevision;
     String? key;
     String? localId;
     try {
-      final body = _attachments.bodyWith(typed);
+      replyWords = _replyTo == null ? '' : _replyWords;
+      final body = [
+        if (replyWords.isNotEmpty) quoteWords(replyWords),
+        _attachments.bodyWith(typed),
+      ].join('\n\n');
       final files = _attachments.outgoing();
       final mentions = extractGroupMentions(_input.text, _mentionIds);
       replyTarget = _replyTo;
@@ -1707,7 +1724,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             !_voice.isActive;
         if (!kMobile) {
           _kit.putBack(Draft(text: typed, attachments: sentAttachments));
-          if (replyTarget != null) setState(() => _replyTo ??= replyTarget);
+          if (_replyTo == null) {
+            setState(() {
+              _replyTo = replyTarget;
+              _replyWords = replyWords;
+            });
+          }
         } else if (composerClear) {
           _input.value = TextEditingValue(
             text: typed,
@@ -1814,12 +1836,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             child: Stack(clipBehavior: Clip.hardEdge, children: [
               Positioned.fill(child: _body(hideChrome: true)),
               Positioned(
-                right: 16,
+                left: 0,
+                right: 0,
                 bottom: 12,
-                child: JumpToLatest(
-                  visible: !_bottom.stickToBottom,
-                  unread: _unreadBelow,
-                  onTap: _jumpToLatest,
+                child: Center(
+                  heightFactor: 1,
+                  child: JumpToLatest(
+                    visible: !_bottom.stickToBottom,
+                    unread: _unreadBelow,
+                    count: _newBelow,
+                    onTap: _jumpToLatest,
+                  ),
                 ),
               ),
             ]),
@@ -2358,7 +2385,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         chosen: chosen,
         forwarded: msg?.forwarded,
         body: bodyText,
-        quote: replyToId == null || adjacent
+        quote: replyToId == null || adjacent || e.body.startsWith('> ')
             ? null
             : _deskQuote(replyToId, quotedTarget),
       );
@@ -2570,8 +2597,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           MessageBubbleInteractive(
             text: e.body,
             mine: mine,
+            at: _eventTime(e),
             onReply: _canQuote(e) && !_group.isArchived
                 ? () => _startReply(e)
+                : null,
+            onQuote: _canQuote(e) && !_group.isArchived
+                ? (words) => _startReply(e, words: words)
                 : null,
             onReact: (name) => unawaited(_sendReaction(e, name)),
             // The daemon allows unsend in archived groups too.
@@ -2590,7 +2621,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 decorate: (bubble) =>
                     _withTapback(bubble, e, reactions, mine: mine),
                 name: mine ? 'You' : _agentFullName(e.actorId),
-                note: mine && e.eventId.startsWith('local-') ? 'Sending' : null,
+                sending: mine && e.eventId.startsWith('local-'),
                 quote: quote,
                 found: _search.open && _search.current == e.eventId,
                 footer: choices.isEmpty
@@ -2751,8 +2782,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   ? null
                   : PendingReplyBanner(
                       author: _quoteAuthor(_replyTo!, self: 'yourself'),
-                      text: quotePreviewText(_replyTo!.body,
-                          field: _replyTo!.payload['attachments']),
+                      text: _replyWords.isNotEmpty
+                          ? _replyWords
+                          : quotePreviewText(_replyTo!.body,
+                              field: _replyTo!.payload['attachments']),
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [

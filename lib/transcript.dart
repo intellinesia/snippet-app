@@ -1288,6 +1288,12 @@ class SystemRow extends StatelessWidget {
           preview: (m?.group(3) ?? reasoning).trim(),
           time: time,
         );
+      case 'interrupted' when !kMobile:
+        return EventLine(
+          lead: AppIcon('stop', size: 14, color: Desk.time),
+          words: const [TextSpan(text: 'You stopped the run')],
+          time: time ?? '',
+        );
       case 'interrupted':
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),

@@ -678,6 +678,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   final Map<String, GlobalKey> _messageKeys = {};
   CoordinationEvent? _replyTo;
+
+  /// Set when the answer is to these words of [_replyTo] rather than all of it.
+  String _replyWords = '';
   List<CoordinationEvent> _events = const [];
   List<CoordinationEvent> _older = const [];
   Future<bool>? _olderFetch;
@@ -1010,6 +1013,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         (_newestSequence(merged) > _newestSequence(_events) ||
             (_newestSequence(merged) == 0 && merged.length > _events.length));
     final first = _events.isEmpty;
+    final arrived = merged == null || first ? 0 : newFrom(_events, merged);
     setState(() {
       if (merged != null) _events = merged;
       _markUnreadBoundary();
@@ -1020,7 +1024,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     });
     if (hadNew) {
       if (!first && _bottom.stickToBottom) _jumpToBottom();
-      if (!_bottom.stickToBottom) setState(() => _unreadBelow = true);
+      if (!_bottom.stickToBottom) {
+        setState(() {
+          _unreadBelow = true;
+          _newBelow += arrived;
+        });
+      }
     }
     _applyFocus();
     // Don't react to incoming data while the reader is up in history. Scrolling
@@ -1130,7 +1139,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   bool _onScroll(ScrollNotification n) {
     // The floating jump button shows only while scrolled up.
     if (_bottom.handleScroll(n, _scroll) && mounted) {
-      if (_bottom.stickToBottom) _unreadBelow = false;
+      if (_bottom.stickToBottom) {
+        _unreadBelow = false;
+        _newBelow = 0;
+      }
       setState(() {});
     }
     if (n.depth == 0 && !_bottom.userScrolling && !_focusing) {
@@ -1143,6 +1155,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   /// Unread messages wait below the reader: the jump button carries a dot.
   late bool _unreadBelow = _startsUnread;
   bool get _startsUnread => (_initialUnread ?? 0) > 0;
+  late int _newBelow = _initialUnread ?? 0;
 
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
@@ -1232,6 +1245,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   void _jumpToLatest() {
     _bottom.stickToBottom = true;
     _unreadBelow = false;
+    _newBelow = 0;
     setState(() {});
     _jumpToBottom();
   }
@@ -1270,9 +1284,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     }
     if (!_attachments.checkSendable()) return;
     if (!_attachments.checkSendLimit()) return;
-    final body = _attachments.bodyWith(_input.text);
+    var body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
+    final replyWords = _replyTo == null ? '' : _replyWords;
+    if (replyWords.isNotEmpty) body = '${quoteWords(replyWords)}\n\n$body';
     final sentDrafts = _attachments.readyDrafts();
     final typed = _input.text;
     final replyTarget = _replyTo;
@@ -1341,7 +1357,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (!isTransientFailure(e)) _sendKeys.settle(scope);
       _unechoed.removeWhere((p) => p.eventId == key);
       setState(() {
-        _replyTo ??= replyTarget;
+        if (_replyTo == null) {
+          _replyTo = replyTarget;
+          _replyWords = replyWords;
+        }
         _events = [
           for (final ev in _events)
             if (ev.eventId != key) ev
@@ -1442,7 +1461,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     }
   }
 
-  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+  void _startReply(CoordinationEvent target,
+      {WidgetBuilder? bubble, String words = ''}) {
+    _replyWords = words;
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();
@@ -1574,12 +1595,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   }
 
   Widget _jump(double right, double bottom) => Positioned(
-        right: right,
+        left: kMobile ? null : 0,
+        right: kMobile ? right : 0,
         bottom: bottom,
-        child: JumpToLatest(
-          visible: !_bottom.stickToBottom,
-          unread: _unreadBelow,
-          onTap: _jumpToLatest,
+        child: Center(
+          widthFactor: kMobile ? 1 : null,
+          heightFactor: 1,
+          child: JumpToLatest(
+            visible: !_bottom.stickToBottom,
+            unread: _unreadBelow,
+            count: _newBelow,
+            onTap: _jumpToLatest,
+          ),
         ),
       );
 
@@ -2075,7 +2102,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         MessageBubbleInteractive(
           text: e.body,
           mine: mine,
+          at: at,
           onReply: () => _startReply(e),
+          onQuote: (words) => _startReply(e, words: words),
           onReact: (name) => unawaited(_sendReaction(e, name)),
           onUnsend: canUnsend(e) ? () => _unsend(e) : null,
           onTrack: mine && e.eventId.isNotEmpty
@@ -2103,11 +2132,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     child: bubble,
                   ),
-              note: mine && _unechoed.any((p) => p.eventId == e.eventId)
-                  ? 'Sending'
-                  : !showOrigin
-                      ? null
-                      : task is String && task.isNotEmpty
+              sending: mine && _unechoed.any((p) => p.eventId == e.eventId),
+              note: !showOrigin
+                  ? null
+                  : task is String && task.isNotEmpty
                           ? 'from a task'
                           : 'from a work session',
               quote: quote,
@@ -2171,8 +2199,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           showStamp: showStamp,
           showOrigin: showOrigin,
           reactions: reactions,
-          quote: replyToId == null || replyToId == prevId
-              // A reply right under the message it answers needs no quote.
+          quote: replyToId == null ||
+                  replyToId == prevId ||
+                  e.body.startsWith('> ')
+              // A reply right under the message it answers, or one that
+              // quotes its own words, needs no quote.
               ? null
               : _deskQuote(replyToId, quotedTarget));
     }
@@ -2607,8 +2638,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         : PendingReplyBanner(
             author:
                 _replyTo!.actorKind == 'human' ? 'yourself' : widget.agentName,
-            text: quotePreviewText(_replyTo!.body,
-                field: _replyTo!.payload['attachments']),
+            text: _replyWords.isNotEmpty
+                ? _replyWords
+                : quotePreviewText(_replyTo!.body,
+                    field: _replyTo!.payload['attachments']),
             onClear: () => setState(() => _replyTo = null),
           );
     bool canSend() =>
