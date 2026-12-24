@@ -1138,7 +1138,6 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   Future<void> _pickMore(BuildContext anchor) async {
     final pick = await showAppMenu<String>(anchor,
         anchor: anchor,
-        minWidth: 180,
         items: [
           for (final (label, value) in widget.moreFilters)
             appMenuRow<String>(

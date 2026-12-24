@@ -1076,7 +1076,6 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       anchor: anchor,
       below: widget.pane != null,
       alignEnd: widget.pane != null,
-      minWidth: 200,
       title: kMobile ? 'Version' : null,
       items: [
         if (!kMobile) appMenuHeading<int>('Versions'),
@@ -1112,7 +1111,6 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 220,
       below: widget.pane != null,
       alignEnd: widget.pane != null,
       items: [

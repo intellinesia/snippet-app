@@ -1424,7 +1424,6 @@ Future<void> _showMachineMenu(
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 160,
       items: [
         if (connect)
           appMenuItem(value: 'connect', label: 'Connect', icon: 'link'),

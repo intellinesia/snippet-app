@@ -469,8 +469,6 @@ Future<T?> showAppMenu<T>(
 
   /// Explicit screen point (long-press / right-click). Wins over [anchor].
   Offset? point,
-  double minWidth = 260,
-  double maxWidth = 340,
   Color? color,
 
   /// Open BELOW the anchor instead of above it. Set for controls at the TOP of
@@ -590,29 +588,22 @@ Future<T?> showAppMenu<T>(
     control = const Rect.fromLTWH(16, 80, 0, 0);
     vertical = control;
   }
-  var effMin = (point != null && minWidth == 260)
-      ? 200.0
-      : (minWidth == 260 ? 280.0 : minWidth);
-  // A menu is never narrower than the control it drops from, unless that
+  // A compact dropdown: as wide as its control within 280 to 360. A wider
   // "control" is a whole pane passed as a fallback anchor.
-  if (point == null &&
-      anchor != null &&
-      control.width > effMin &&
-      control.width <= 480) {
-    effMin = control.width;
-  }
-  var effMax = (point != null && maxWidth == 340)
-      ? 260.0
-      : (maxWidth == 340 ? 360.0 : maxWidth);
-  if (effMax < effMin) effMax = effMin;
+  final width = point == null && anchor != null && control.width <= 480
+      ? control.width.clamp(280.0, 360.0)
+      : 280.0;
+  // Custom entries (the reaction card) size their own surface.
+  final custom =
+      items.any((e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider);
   return trackMenuTrigger<T?>(
     control.expandToInclude(vertical),
     () => showAppPopoverMenu<T>(
       context,
       items: items,
       onStay: onStay,
-      minWidth: effMin,
-      maxWidth: effMax,
+      minWidth: custom && point != null ? 200 : width,
+      maxWidth: custom && point != null ? 260 : 360,
       anchor: AppPopoverAnchor(
         control: control,
         vertical: vertical,
@@ -811,8 +802,8 @@ Future<T?> showAnchoredMenu<T>(
       below: below,
       alignEnd: alignEnd,
     ),
-    minWidth: minWidth,
-    maxWidth: maxWidth,
+    minWidth: kMobile ? minWidth : 280,
+    maxWidth: kMobile ? maxWidth : 360,
     child: _AnchoredMenu<T>(
       sections: sections,
       title: title,
@@ -928,7 +919,7 @@ class _AnchoredRow<T> extends StatelessWidget {
             ? AppColors.danger
             : AppColors.fg1;
     final lead = item.leading ??
-        (item.icon == null
+        (item.icon == null || !kMobile
             ? null
             : AppIcon(
                 item.icon!,

@@ -324,8 +324,6 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
         point: point,
         below: true,
         alignEnd: anchor != null,
-        minWidth: 190,
-        maxWidth: 240,
         items: [
           appMenuItem(value: 'rename', label: 'Rename', icon: 'edit'),
           appMenuItem(value: 'copy', label: 'Copy output', icon: 'copy'),

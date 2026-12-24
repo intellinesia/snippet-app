@@ -324,8 +324,6 @@ class TasksPanelState extends State<TasksPanel> {
     final picked = await showAppMenu<TaskStatus>(context,
         anchor: anchor,
         below: true,
-        minWidth: 180,
-        maxWidth: 220,
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
@@ -346,8 +344,6 @@ class TasksPanelState extends State<TasksPanel> {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        minWidth: 150,
-        maxWidth: 200,
         items: [
           for (final s in TaskSort.values)
             appMenuItem<TaskSort>(

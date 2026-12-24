@@ -348,7 +348,6 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     final closable = widget.canCloseTab(t);
     final pick = await showAppMenu<String>(context,
         point: point,
-        minWidth: 200,
         items: [
           appMenuItem(value: 'open', icon: 'right', label: 'Show tab'),
           if (closable)
@@ -414,8 +413,6 @@ class _MainTabsStripState extends State<MainTabsStrip> {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        minWidth: 280,
-        maxWidth: 280,
         items: [
           for (final t in widget.tabs)
             appMenuItem(

@@ -276,8 +276,6 @@ class _DesktopWakesState extends State<DesktopWakes> {
         anchor: anchor,
         point: point,
         alignEnd: true,
-        minWidth: 220,
-        maxWidth: 220,
         items: items);
     if (!mounted || picked == null) return;
     if (point != null && picked != 'toggle') _show(e);

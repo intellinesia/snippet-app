@@ -411,7 +411,6 @@ class _PrReaderState extends State<_PrReader> {
     final action = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 230,
       items: [
         if (open && !s.draft)
           appMenuRow<String>(

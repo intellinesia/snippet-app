@@ -219,18 +219,17 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   List<PaneAddEntry> _menu() => [
         if (widget.onPause != null)
           PaneAddEntry(
-              icon: widget.paused ? 'play' : 'pause',
               label: widget.paused ? 'Resume' : 'Pause',
               onTap: widget.onPause!),
         if (widget.onNickname != null)
           PaneAddEntry(
-              icon: 'edit', label: 'Rename', onTap: widget.onNickname!),
+              label: 'Rename', onTap: widget.onNickname!),
         if (widget.onPicture != null)
           PaneAddEntry(
-              icon: 'image', label: 'Change picture', onTap: widget.onPicture!),
+              label: 'Change picture', onTap: widget.onPicture!),
         if (widget.onDelete != null)
           PaneAddEntry(
-              icon: 'trash', label: 'Delete agent', onTap: widget.onDelete!),
+              label: 'Delete agent', onTap: widget.onDelete!),
       ];
 
   List<Widget> _section(String label, List<Widget> rows) =>
@@ -427,7 +426,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     if (id == null) return;
     final pick = await showAppMenu<String>(anchor,
         anchor: anchor,
-        minWidth: 180,
         items: [
           appMenuItem(value: 'ask', icon: 'help-circle', label: 'Ask'),
           appMenuItem(value: 'lean', icon: 'zap', label: 'Lean'),

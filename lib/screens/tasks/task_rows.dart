@@ -169,7 +169,6 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
   Future<void> _menu(Offset point, String id) async {
     final pick = await showAppMenu<String>(context,
         point: point,
-        minWidth: 200,
         items: [
           appMenuItem(value: 'open', icon: 'right', label: 'Open'),
           if (widget.onStatus != null)

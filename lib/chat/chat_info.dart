@@ -1687,7 +1687,6 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   Future<void> _more(BuildContext anchor) async {
     final pick = await showAppMenu<VoidCallback>(anchor,
         anchor: anchor,
-        minWidth: 180,
         items: [
           appMenuItem(value: _rename, icon: 'edit', label: 'Rename'),
           appMenuItem(
@@ -1701,14 +1700,14 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
 
   void _panelMenu(BuildContext anchor) =>
       showPaneAddMenu(anchor, title: _group.title, views: [
-        PaneAddEntry(icon: 'plus', label: 'Add member', onTap: _pickAdd),
-        PaneAddEntry(icon: 'edit', label: 'Rename', onTap: _rename),
-        PaneAddEntry(icon: 'trash', label: 'Delete group', onTap: _deleteGroup),
+        PaneAddEntry(label: 'Add member', onTap: _pickAdd),
+        PaneAddEntry(label: 'Rename', onTap: _rename),
+        PaneAddEntry(label: 'Delete group', onTap: _deleteGroup),
       ], pages: [
         if (widget.onOpenTasks != null)
-          PaneAddEntry(icon: 'tasks', label: 'Tasks', onTap: _openGroupTasks),
+          PaneAddEntry(label: 'Tasks', onTap: _openGroupTasks),
         PaneAddEntry(
-            icon: 'message-text', label: 'Open threads', onTap: _openThreads),
+            label: 'Open threads', onTap: _openThreads),
       ]);
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {

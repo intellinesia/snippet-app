@@ -934,7 +934,6 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final action = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 230,
       items: [
         if (open && !s.draft)
           appMenuRow<String>(value: 'draft', icon: 'git-branch', label: 'Convert to draft'),
@@ -1664,7 +1663,6 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 300,
       title: 'Merge method',
       items: [
         if (kMobile) appMenuHeading('${_s.head} → ${_s.base}'),
@@ -1735,7 +1733,6 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     final how = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
       items: [
         appMenuRow<String>(
             value: 'update', icon: 'git-commit', label: 'Update with merge commit', description: 'Merge ${_s.base} into ${_s.head}'),
@@ -2305,7 +2302,6 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
     final path = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 280,
       items: [
         appMenuHeading<String>('Jump to file'),
         for (final f in widget.files)

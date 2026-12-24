@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -873,8 +872,6 @@ class SettingsPickerRow<T> extends StatelessWidget {
                       anchor: anchor,
                       below: true,
                       alignEnd: !kMobile,
-                      minWidth: 160,
-                      maxWidth: 300,
                       sheetHeightFactor: sheetHeightFactor,
                       title: label,
                       items: [
@@ -1284,13 +1281,10 @@ class SettingsPopup<T> extends StatelessWidget {
 
   Future<void> _open(BuildContext context, BuildContext anchor,
       {String? title}) async {
-    final width = SettingsChromeScope.flat(context) ? anchor.size?.width : null;
     final picked = await showAppMenu<T>(context,
         anchor: anchor,
         below: true,
         alignEnd: !kMobile,
-        minWidth: width ?? 160,
-        maxWidth: math.max(width ?? 0, 300),
         sheetHeightFactor: sheetHeightFactor,
         title: title,
         items: [

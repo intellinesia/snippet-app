@@ -188,7 +188,6 @@ class _PrFilesViewState extends State<_PrFilesView> {
   Future<void> _jump(BuildContext anchor) async {
     final path = await showAppMenu<String>(anchor,
         anchor: anchor,
-        minWidth: 300,
         items: [
           for (final f in _prFileOrder(widget.files))
             appMenuRow<String>(

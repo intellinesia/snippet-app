@@ -612,8 +612,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       title: 'Inference profile',
       anchor: anchor?.mounted == true ? anchor : context,
       verticalAnchor: _composerCardKey.currentContext,
-      minWidth: 260,
-      maxWidth: 360,
       items: [
         if (!kMobile) appMenuHeading<String>('Inference profile'),
         appMenuRow<String>(

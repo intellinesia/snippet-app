@@ -30,8 +30,6 @@ class ColdTab extends StatelessWidget {
       context,
       anchor: context,
       alignEnd: true,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         for (final m in const ['ask', 'lean', 'full'])
           appMenuItem<String>(
@@ -160,8 +158,6 @@ class ColdChip extends StatelessWidget {
     final picked = await showAppMenu<String>(
       context,
       anchor: context,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         appMenuItem<String>(
             value: 'ask', label: 'Ask each time', selected: mode == 'ask'),
@@ -221,8 +217,6 @@ class DeskColdComposerStrip extends StatelessWidget {
     final picked = await showAppMenu<String>(
       context,
       anchor: context,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         appMenuItem<String>(
             value: 'ask', label: 'Ask each time', selected: mode == 'ask'),

@@ -392,8 +392,6 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
     final choice = await showAppMenu<String>(
       context,
       point: point,
-      minWidth: 200,
-      maxWidth: 240,
       items: [
         if (e != null && !e.isDir)
           appMenuItem(value: 'open', label: 'Open', icon: 'file-text'),
@@ -453,8 +451,6 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 200,
-      maxWidth: 240,
       items: [
         appMenuItem(
           value: 'file',

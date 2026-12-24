@@ -36,8 +36,6 @@ class DeskComposerPlusButton extends StatelessWidget {
     final choice = await showAppMenu<String>(
       anchor,
       anchor: anchor,
-      minWidth: 168,
-      maxWidth: usage == null ? 190 : 300,
       items: [
         _item('photo', 'image', 'Photo'),
         _item('file', 'file', 'File'),
