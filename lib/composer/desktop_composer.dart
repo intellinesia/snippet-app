@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_regions.dart';
 import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk_tokens.dart';
@@ -450,7 +451,7 @@ class DeskComposerCard extends StatelessWidget {
     final line = scaledChrome(context, 36);
     Widget slot(Widget w) =>
         SizedBox(height: line, child: Center(widthFactor: 1, child: w));
-    return Column(
+    return DeskRegion(DeskPlace.composer, child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -504,7 +505,7 @@ class DeskComposerCard extends StatelessWidget {
           ),
         ),
       ],
-    );
+    ));
   }
 }
 

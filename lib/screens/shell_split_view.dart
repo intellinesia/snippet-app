@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_regions.dart';
 import '../desk/escape_closes.dart';
 import '../desk/reader/reader_header.dart';
 import '../platform.dart';
@@ -452,8 +453,11 @@ class _ShellSplitViewState extends State<ShellSplitView>
                         child: Semantics(
                           container: true,
                           explicitChildNodes: true,
-                          child: _dropOn(ShellPane.right,
-                              _paneView(ShellPane.right, roundRight: true)),
+                          child: DeskRegion(DeskPlace.panel,
+                              child: _dropOn(
+                                  ShellPane.right,
+                                  _paneView(ShellPane.right,
+                                      roundRight: true))),
                         ),
                       ),
                     ),
