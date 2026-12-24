@@ -122,6 +122,8 @@ class SessionRail extends StatefulWidget {
     required this.onModel,
     required this.onWakes,
     required this.onCycleResume,
+    this.autoSettle,
+    this.onAutoSettle,
     this.floating = false,
     this.columnWidth,
     this.agentId,
@@ -182,6 +184,12 @@ class SessionRail extends StatefulWidget {
   final VoidCallback onModel;
   final VoidCallback onWakes;
   final VoidCallback onCycleResume;
+
+  /// Null until the service has said.
+  final bool? autoSettle;
+
+  /// Completes false when it did not save.
+  final Future<bool> Function(bool on)? onAutoSettle;
   final VoidCallback? onChanges;
   final VoidCallback? onFiles;
 
@@ -300,6 +308,9 @@ class _SessionRailState extends State<SessionRail> {
 
   /// Checkpoint whose Rewind was tapped once and now asks to confirm.
   String? _armedRewind;
+
+  /// The Auto-settle choice that did not save.
+  bool? _settleFailed;
 
   @override
   void initState() {

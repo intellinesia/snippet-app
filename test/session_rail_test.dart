@@ -181,4 +181,59 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('Auto-settle waits for its value, and a failed change stays '
+      'with a Retry', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    SharedPreferences.setMockInitialValues({});
+    sessionRailCollapsed.value = false;
+    addTearDown(() => sessionRailCollapsed.value = true);
+    final asked = <bool>[];
+    var saves = false;
+    Future<void> show(bool? on) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: SessionRail(
+            client: _Counting(),
+            sessionId: 'sess-1',
+            state: HarnessState.fromJson({'status': 'idle'}),
+            isLead: false,
+            profileLabel: 'Default',
+            resumeMode: 'ask',
+            onModel: () {},
+            onWakes: () {},
+            onCycleResume: () {},
+            autoSettle: on,
+            onAutoSettle: (v) async {
+              asked.add(v);
+              return saves;
+            },
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await show(null);
+    expect(find.text('Cold resume'), findsOneWidget);
+    expect(find.text('Auto-settle'), findsNothing);
+
+    await show(true);
+    await tester.tap(find.text('Auto-settle'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text("Couldn't change Auto-settle."), findsOneWidget);
+
+    saves = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump();
+    expect(asked, [false, false]);
+    expect(find.text("Couldn't change Auto-settle."), findsNothing);
+    sessionRailCollapsed.value = true;
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

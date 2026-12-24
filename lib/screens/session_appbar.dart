@@ -1401,6 +1401,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       onModel: () => _switchModel(_modelChipKey.currentContext ?? context),
       onWakes: _openWakes,
       onCycleResume: _cycleResumeMode,
+      autoSettle: _keepAwakeKnown ? !_keepAwake : null,
+      onAutoSettle: _setAutoSettle,
       onAnswer:
           mc ? (v) => _sendDecision({'kind': 'answer', 'value': v}) : null,
       onAutonomy: mc ? _openAutonomy : null,
