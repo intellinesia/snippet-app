@@ -1,4 +1,6 @@
 import 'desk/desk_tip.dart';
+import 'desk/reader/reader_bubble.dart' show ReaderQuote;
+import 'desk/reader/reader_header.dart' show ReaderIconButton;
 import 'keyboard_moves.dart';
 import 'motion_routes.dart' show BackSwipeYield;
 import 'dart:math' as math;
@@ -301,45 +303,21 @@ class PendingReplyBanner extends StatelessWidget {
   final String text;
   final VoidCallback onClear;
 
-  // MSG-07: one s2 strip, 32 high at rest, "Replying to X: ..." 12/400 fg2
-  // and a 12 x in a 28 target at the right.
+  // Outside the input, with its text on the input's own 12 inset.
   Widget _desk() => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 32, maxHeight: 40),
-          padding: const EdgeInsets.only(left: 12, right: 2),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(8),
+        padding: const EdgeInsets.only(left: 12, bottom: 6),
+        child: Row(children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ReaderQuote(
+                  author: author == 'yourself' ? 'You' : author, text: text),
+            ),
           ),
-          child: Row(children: [
-            Expanded(
-              child: Text('Replying to $author: $text',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, height: 17 / 12, color: AppColors.fg2)),
-            ),
-            IconName(
-              'Clear reply',
-              excludeFromSemantics: !kMobile,
-              child: Semantics(
-                button: true,
-                label: 'Clear reply',
-                child: HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
-                  onTap: onClear,
-                  child: SizedBox.square(
-                    dimension: 28,
-                    child: Center(
-                        child:
-                            Icon(SolarIcons.x, size: 12, color: AppColors.fg3)),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
+          const SizedBox(width: 8),
+          ReaderIconButton('x',
+              size: 28, iconSize: 14, tooltip: 'Clear reply', onTap: onClear),
+        ]),
       );
 
   @override

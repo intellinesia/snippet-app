@@ -15,6 +15,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'chat/desktop_rich_cards.dart';
+import 'desk/desk_lines.dart' show DeskAct;
+import 'desk/reader/reader_header.dart' show ReaderIconButton;
 import 'gesture_physics.dart';
 import 'platform.dart';
 import 'preview_canvas.dart' show showPreviewCanvas;
@@ -237,12 +239,14 @@ class SentAttachmentMedia extends StatelessWidget {
     }
     if (files.isNotEmpty) {
       add(SizedBox(
-        width: width,
+        width: kMobile ? width : null,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: kMobile
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < files.length; i++) ...[
-              if (i > 0) SizedBox(height: S.s6),
+              if (i > 0 && kMobile) SizedBox(height: S.s6),
               FileChip(
                 client: client,
                 path: files[i].path,
@@ -761,12 +765,13 @@ class FileChip extends StatelessWidget {
           if (file.existsSync()) bytes = file.lengthSync();
         } catch (_) {}
       }
-      return DesktopFileChip(
+      return _DeskFileLine(
+        client: client,
+        path: path,
         icon: _iconFor(kind),
         name: label,
         sizeLabel: bytes == null ? '' : desktopFileSizeLabel(bytes),
         onTap: tap,
-        trailing: trailing,
       );
     }
     var bytes = sizeBytes;
@@ -820,6 +825,89 @@ class FileChip extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// A file on desktop with its own download, which keeps a failure beside it.
+class _DeskFileLine extends StatefulWidget {
+  const _DeskFileLine({
+    required this.client,
+    required this.path,
+    required this.icon,
+    required this.name,
+    required this.sizeLabel,
+    required this.onTap,
+  });
+
+  final DaemonClient? client;
+  final String path;
+  final String icon;
+  final String name;
+  final String sizeLabel;
+  final VoidCallback? onTap;
+
+  @override
+  State<_DeskFileLine> createState() => _DeskFileLineState();
+}
+
+class _DeskFileLineState extends State<_DeskFileLine> {
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _download() async {
+    final client = widget.client;
+    if (client == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final said = await downloadRemoteFile(context, client,
+          path: widget.path, name: widget.name);
+      if (said != null && mounted) toast(context, said);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = DesktopFileChip(
+      icon: widget.icon,
+      name: widget.name,
+      sizeLabel: widget.sizeLabel,
+      onTap: widget.onTap,
+      trailing: widget.client == null
+          ? null
+          : ReaderIconButton('download',
+              size: 28,
+              iconSize: 15,
+              tooltip: _busy ? 'Downloading' : 'Download ${widget.name}',
+              onTap: _busy ? null : () => unawaited(_download())),
+    );
+    if (!_failed) return line;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        line,
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text("Couldn't download this file",
+                  style: sans(13, height: 20 / 13, color: AppColors.fg2)),
+            ),
+            DeskAct('Retry', onTap: () => unawaited(_download())),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -93,7 +93,7 @@ void main() {
     expect(find.text('m9'), findsNothing);
   });
 
-  testWidgets('MSG-07 pending reply: one 32 strip, 28 clear target', (t) async {
+  testWidgets('MSG-07 pending reply: name and text, 28 clear target', (t) async {
     var cleared = false;
     await pump(
       t,
@@ -102,9 +102,8 @@ void main() {
           text: 'Landed the TextPainter cache',
           onClear: () => cleared = true),
     );
-    expect(find.text('Replying to Buddy: Landed the TextPainter cache'),
-        findsOneWidget);
-    expect(t.getSize(find.byType(PendingReplyBanner)).height, 32 + 6);
+    expect(find.text('Buddy'), findsOneWidget);
+    expect(find.text('Landed the TextPainter cache'), findsOneWidget);
     final x = find.bySemanticsLabel('Clear reply');
     expect(t.getSize(x).height, 28);
     await t.tap(x);
