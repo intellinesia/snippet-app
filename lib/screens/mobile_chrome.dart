@@ -716,8 +716,8 @@ class _MobileMenu extends StatelessWidget {
           tapHaptic();
           onPick(pick);
         },
-        child: SizedBox(
-          height: M.minTarget + 8,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: M.minTarget + 8),
           child: Row(children: [
             AppIcon(icon, size: 19, color: AppColors.fg3),
             SizedBox(width: S.of(14)),

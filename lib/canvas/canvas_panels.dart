@@ -4,6 +4,7 @@ import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'canvas_desk.dart' show CanvasDraft;
 import 'canvas_models.dart';
 
 /// Draft anchor created when the user places a new pin via long-press or Pin tool.
@@ -28,19 +29,28 @@ class PinComposerView extends StatefulWidget {
     required this.anchor,
     required this.onCancel,
     required this.onSubmit,
+    this.draft,
   });
 
   final PendingPinAnchor anchor;
   final VoidCallback onCancel;
-  final Future<void> Function(String text) onSubmit;
+
+  /// False when the pin was not saved; the words stay for a retry.
+  final Future<bool> Function(String text) onSubmit;
+
+  /// Keeps the words across a closed sheet.
+  final CanvasDraft? draft;
 
   @override
   State<PinComposerView> createState() => _PinComposerViewState();
 }
 
 class _PinComposerViewState extends State<PinComposerView> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.draft?.text)
+    ..addListener(() => widget.draft?.text = _controller.text);
   bool _saving = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -51,9 +61,13 @@ class _PinComposerViewState extends State<PinComposerView> {
   Future<void> _submit() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _failed = false;
+    });
     try {
-      await widget.onSubmit(text);
+      final saved = await widget.onSubmit(text);
+      if (!saved && mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -131,6 +145,11 @@ class _PinComposerViewState extends State<PinComposerView> {
             ),
             onSubmitted: (_) => _submit(),
           ),
+          if (_failed) ...[
+            SizedBox(height: S.s8),
+            Text("Couldn't save the pin. Your words are kept.",
+                style: sans(13, color: AppColors.fault)),
+          ],
           SizedBox(height: S.s12),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
@@ -154,7 +173,7 @@ class _PinComposerViewState extends State<PinComposerView> {
                       borderRadius: BorderRadius.circular(R.sm),
                     ),
                   ),
-                  child: BusyLabel('Place pin', busy: _saving,
+                  child: BusyLabel(_failed ? 'Retry' : 'Place pin', busy: _saving,
                       style:
                           sans(13, weight: W.label, color: AppColors.accentFg)),
                 ),

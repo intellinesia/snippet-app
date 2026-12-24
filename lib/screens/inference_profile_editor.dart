@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 
 import '../error_text.dart';
@@ -193,6 +194,13 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
 
   void _scheduleReasoning() {
     if ('$_provider|${_model.text.trim()}' == _reasoningKey) return;
+    // Another model's options must not be offered while this one is checked.
+    if (kMobile) {
+      _reasoning = null;
+      _effortError = null;
+      _reasoningKey = '';
+      _reasoningSeq++;
+    }
     _reasoningDebounce?.cancel();
     _reasoningDebounce =
         Timer(const Duration(milliseconds: 350), _loadReasoning);
@@ -231,9 +239,6 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
     };
     final spec = _reasoning;
     if (spec == null) {
-      if (kMobile) {
-        return [('', 'Default'), ...labels.entries.map((e) => (e.key, e.value))];
-      }
       // Unchecked levels are not offered; a saved one is never lost.
       return [
         ('', 'Default'),
@@ -308,6 +313,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
       _loadingModels = true;
       _error = null;
     });
+    final asked = '$_provider|${_baseUrl.text.trim()}';
     final List<CatalogModel> models;
     try {
       models = await widget.client.providerModels(
@@ -327,6 +333,8 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
     }
     if (!mounted) return;
     setState(() => _loadingModels = false);
+    // The provider moved on while this list was loading.
+    if (asked != '$_provider|${_baseUrl.text.trim()}') return;
     if (models.isEmpty) {
       setState(() => _error =
           'The provider returned no models (this provider may not have a catalog).');
@@ -345,8 +353,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
       isScrollControlled: true,
-      builder: (ctx) =>
-          AppSheetSurface(child: _ModelPickerSheet(models: models)),
+      builder: (ctx) => AppSheetSurface(
+          child: _ModelPickerSheet(
+              models: models, current: _model.text.trim())),
     );
     if (picked != null) _applyPick(picked);
   }
@@ -1243,6 +1252,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
                       : 'Not adjustable',
                   style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
         ),
+        if (_effortError != null && _reasoning == null)
+          SettingsFailed("Couldn't check effort levels",
+              error: _effortError, onRetry: _loadReasoning),
       ]),
       if (_modelHint != null)
         Padding(
@@ -1348,17 +1360,21 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
 /// model ID (that's what gets sent) with capability metadata as the subtitle.
 class _ModelPickerSheet extends StatefulWidget {
   final List<CatalogModel> models;
-  const _ModelPickerSheet({required this.models});
+  final String current;
+  const _ModelPickerSheet({required this.models, required this.current});
   @override
   State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
 }
 
 class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   final _query = TextEditingController();
+  final _current = GlobalKey();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
     // AppField has no onChanged — rebuild the filtered list as the user types.
     _query.addListener(() => setState(() {}));
   }
@@ -1366,7 +1382,22 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   @override
   void dispose() {
     _query.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// The list is lazy, so page down until the current row is built.
+  void _reveal() {
+    if (!mounted || !widget.models.any((m) => m.id == widget.current)) return;
+    final row = _current.currentContext;
+    if (row != null) {
+      Scrollable.ensureVisible(row, alignment: 0.5);
+    } else if (_scroll.hasClients &&
+        _scroll.offset < _scroll.position.maxScrollExtent) {
+      _scroll.jumpTo(math.min(_scroll.position.maxScrollExtent,
+          _scroll.offset + _scroll.position.viewportDimension));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
   }
 
   @override
@@ -1398,7 +1429,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               child: Row(children: [
                 AppIcon('cpu', size: 16, color: AppColors.fg2),
                 SizedBox(width: S.of(9)),
-                Text('Inference profiles', style: TS.sectionTitle()),
+                Text('Model', style: TS.sectionTitle()),
                 SizedBox(width: S.s8),
                 Container(
                   padding:
@@ -1417,7 +1448,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               child: AppField(
                 controller: _query,
                 mono: true,
-                hint: 'Search profiles…',
+                hint: 'Search models…',
               ),
             ),
             Flexible(
@@ -1430,11 +1461,14 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       child: Column(children: [
                         AppIcon('search', size: 18, color: AppColors.fg3),
                         SizedBox(height: S.of(9)),
-                        Text('No profile matches “${_query.text.trim()}”',
+                        Text('No model matches “${_query.text.trim()}”',
                             textAlign: TextAlign.center, style: TS.meta()),
+                        SizedBox(height: S.s8),
+                        Btn('Clear', small: true, onTap: _query.clear),
                       ]),
                     )
                   : ListView.builder(
+                      controller: _scroll,
                       shrinkWrap: true,
                       padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, S.s8),
                       itemCount: filtered.length,
@@ -1465,7 +1499,11 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
       ...meta,
     ].join(' · ');
 
-    return Padding(
+    final selected = m.id == widget.current;
+    return Semantics(
+      key: selected ? _current : null,
+      selected: selected ? true : null,
+      child: Padding(
       padding: EdgeInsets.only(bottom: S.s2),
       child: Material(
         color: Colors.transparent,
@@ -1483,10 +1521,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(m.id,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono(13, color: AppColors.fg1)),
+                      Text(m.id, style: mono(13, color: AppColors.fg1)),
                       if (subtitle.isNotEmpty) ...[
                         SizedBox(height: S.of(3)),
                         Text(subtitle,
@@ -1497,10 +1532,15 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     ]),
               ),
               SizedBox(width: S.s8),
-              AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+              SizedBox(
+                  width: 18,
+                  child: selected
+                      ? AppIcon('check', size: 18, color: AppColors.fg1)
+                      : null),
             ]),
           ),
         ),
+      ),
       ),
     );
   }

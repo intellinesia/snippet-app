@@ -6,6 +6,7 @@ import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_client.dart';
+import 'canvas_desk.dart' show CanvasDraft;
 import 'canvas_models.dart';
 
 /// A pin's conversation: the note, the agent reply, what changed, and the
@@ -22,7 +23,11 @@ class PinThreadView extends StatelessWidget {
     this.onRevert,
     this.revertBusy = false,
     this.onPostReply,
+    this.draft,
   });
+
+  /// Keeps an unsent reply across a closed sheet.
+  final CanvasDraft? draft;
 
   final CanvasPin pin;
   final String frameTitle;
@@ -187,7 +192,8 @@ class PinThreadView extends StatelessWidget {
     );
     return Column(children: [
       Expanded(child: content),
-      if (onPostReply != null) _PinReplyComposer(onPost: onPostReply!),
+      if (onPostReply != null)
+        _PinReplyComposer(onPost: onPostReply!, draft: draft),
     ]);
   }
 
@@ -196,7 +202,9 @@ class PinThreadView extends StatelessWidget {
 }
 
 class _PinReplyComposer extends StatefulWidget {
-  const _PinReplyComposer({required this.onPost});
+  const _PinReplyComposer({required this.onPost, this.draft});
+
+  final CanvasDraft? draft;
 
   final Future<void> Function(String text) onPost;
 
@@ -205,8 +213,11 @@ class _PinReplyComposer extends StatefulWidget {
 }
 
 class _PinReplyComposerState extends State<_PinReplyComposer> {
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.draft?.text)
+    ..addListener(() => widget.draft?.text = _controller.text);
   bool _sending = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -217,12 +228,17 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
   Future<void> _submit() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _failed = false;
+    });
     try {
       await widget.onPost(text);
+      widget.draft?.text = '';
       if (mounted) _controller.clear();
     } catch (_) {
       // The owning screen surfaces the failure; keep the draft intact.
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -253,6 +269,11 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
             Text('Reply to pin',
                 style: sans(11, weight: W.label, color: AppColors.fg3)),
             SizedBox(height: S.s6),
+            if (_failed && kMobile) ...[
+              Text("Couldn't post the reply. Your words are kept.",
+                  style: sans(13, color: AppColors.fault)),
+              SizedBox(height: S.s6),
+            ],
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
                 child: TextField(
@@ -304,7 +325,8 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
                           BorderRadius.circular(kMobile ? R.sm : R.of(7)),
                     ),
                   ),
-                  child: BusyLabel('Post', busy: _sending,
+                  child: BusyLabel(_failed && kMobile ? 'Retry' : 'Post',
+                      busy: _sending,
                       style:
                           sans(12, weight: W.label, color: AppColors.accentFg)),
                 ),

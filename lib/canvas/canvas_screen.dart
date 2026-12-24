@@ -1658,6 +1658,7 @@ class _CanvasScreenState extends State<CanvasScreen>
         await _togglePinResolve(pin);
         onChanged?.call();
       },
+      draft: _drafts.putIfAbsent(pin.id, CanvasDraft.new),
       onPostReply: (text) async {
         await _sendPinReply(pin, text);
         onChanged?.call();
@@ -2133,6 +2134,13 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Future<void> _showPinComposerSheet(PendingPinAnchor anchor) async {
+    final key = 'new:${anchor.frame.id}:${anchor.element?.id ?? ''}';
+    final draft = _drafts.putIfAbsent(key, CanvasDraft.new);
+    void close(BuildContext sheet) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(sheet).pop();
+    }
+
     await showModalBottomSheet<void>(
       sheetAnimationStyle: _sheetMotionFor(context),
       context: context,
@@ -2157,17 +2165,19 @@ class _CanvasScreenState extends State<CanvasScreen>
                     Text('New pin',
                         style: sans(15, weight: W.label, color: AppColors.fg1)),
                     const Spacer(),
-                    CanvasCloseButton(
-                        onPressed: () => Navigator.of(sheetCtx).pop()),
+                    CanvasCloseButton(onPressed: () => close(sheetCtx)),
                   ],
                 ),
               ),
               PinComposerView(
                 anchor: anchor,
-                onCancel: () => Navigator.of(sheetCtx).pop(),
+                draft: draft,
+                onCancel: () => close(sheetCtx),
                 onSubmit: (text) async {
                   final saved = await _submitPendingPin(anchor, text);
-                  if (saved && sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                  if (saved) _drafts.remove(key);
+                  if (saved && sheetCtx.mounted) close(sheetCtx);
+                  return saved;
                 },
               ),
             ],

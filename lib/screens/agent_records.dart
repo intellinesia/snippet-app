@@ -1236,7 +1236,21 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     }
     if (_items.isEmpty) {
       final q = _query;
-      return _Notice(text: q != null ? 'Nothing matches "$q".' : widget.empty);
+      final filtered = widget.filterChips && _filter != null;
+      return _Notice(
+        text: q != null ? 'Nothing matches "$q".' : widget.empty,
+        action: kMobile && (q != null || filtered) ? 'Clear' : null,
+        onAction: () {
+          _debounce?.cancel();
+          _search.clear();
+          if (widget.filterChips) {
+            _pickFilter(null);
+          } else {
+            setState(() => _loading = true);
+            _reload();
+          }
+        },
+      );
     }
     if (!kMobile) {
       final rows = _deskList();

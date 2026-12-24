@@ -1077,8 +1077,9 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       below: widget.pane != null,
       alignEnd: widget.pane != null,
       minWidth: 200,
+      title: kMobile ? 'Version' : null,
       items: [
-        appMenuHeading<int>('Versions'),
+        if (!kMobile) appMenuHeading<int>('Versions'),
         for (final v in a.versions.reversed)
           appMenuRow<int>(
             value: v.n,
