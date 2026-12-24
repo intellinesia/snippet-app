@@ -46,7 +46,6 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           _reconnectAttempt = 0;
           if (mounted) _setState(() => _connError = null);
         }
-        if (!_termAttached) _termsBack();
         // Flush sends queued while the socket was down, in order.
         if (_outbox.isNotEmpty) {
           for (final p in _outbox) {
@@ -109,6 +108,13 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       // fromJson wiped the transcript to empty until the next real state
       // frame (often only after a TUI-side persist).
       final wire = j['wire'] as String? ?? 'snapshot';
+      // Which shells still run is known before typing or sizes go out again.
+      if (wire == 'term' && j['op'] == 'list') {
+        if (!kMobile) _applyTermList(j['shells']);
+        if (!_termAttached) _termsBack();
+        return;
+      }
+      if (!_termAttached) _termsBack();
       if (wire == 'hb') {
         _serverSupportsHeartbeat = true;
         return;

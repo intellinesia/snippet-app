@@ -30,16 +30,39 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         if (rows != null) pane.rows = rows;
         if (op == 'out') pane.live = true;
       }
-      if (exited) {
-        pane.ended = true;
-        final t = pane.terminal;
-        final nl = t.buffer.cursorX == 0 ? '' : '\r\n';
-        t.write('$nl\x1b[90m[process exited]\x1b[0m\r\n\x1b[?25l');
-      }
+      if (exited) _endPane(pane);
     });
     // Only an `alive`/`live` transition or a new terminal changes what the
     // sidebar shows. Output frames must not republish: that would rebuild the
     // shell on every byte the pty writes.
+    _publishTerminals();
+  }
+
+  void _endPane(_LiveTerm pane) {
+    pane
+      ..alive = false
+      ..ended = true;
+    final t = pane.terminal;
+    final nl = t.buffer.cursorX == 0 ? '' : '\r\n';
+    t.write('$nl\x1b[90m[process exited]\x1b[0m\r\n\x1b[?25l');
+  }
+
+  /// The service's list of shells. It names no shell of its own and carries no
+  /// output, so it only corrects the ones already here.
+  void _applyTermList(Object? shells) {
+    final alive = shellInventory(shells);
+    if (alive == null || _terms.isEmpty || !mounted) return;
+    _setState(() {
+      for (final pane in _terms) {
+        if (alive[pane.id] ?? false) {
+          pane
+            ..alive = true
+            ..ended = false;
+        } else if (!pane.ended && (pane.alive || pane.live)) {
+          _endPane(pane);
+        }
+      }
+    });
     _publishTerminals();
   }
 
@@ -236,7 +259,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   }
 
   void _termInFor(String id, Uint8List bytes) {
-    if (!kMobile && !_termAttached) return;
+    if (!kMobile &&
+        (!_termAttached || _terms.any((t) => t.id == id && t.ended))) {
+      return;
+    }
     _send({
       'wire': 'term',
       'op': 'in',

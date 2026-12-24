@@ -126,9 +126,10 @@ void main() {
   final sockets = <_Socket>[];
   _Socket at(String path) => sockets.lastWhere((s) => s.uri.path == path);
 
-  void desktop(String name, Future<void> Function(WidgetTester) body) =>
+  void desktop(String name, Future<void> Function(WidgetTester) body,
+          {TargetPlatform on = TargetPlatform.linux}) =>
       testWidgets(name, (t) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        debugDefaultTargetPlatformOverride = on;
         sockets.clear();
         DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
           sockets.add(_Socket(uri));
@@ -423,6 +424,121 @@ void main() {
     expect(host!.attached, isTrue);
     expect(at('/attach').ops, isNot(contains('in $id')));
     expect(at('/attach').ops, contains('resize $id'));
+  });
+
+  Future<TerminalHost? Function()> openSession(WidgetTester t) async {
+    SharedPreferences.setMockInitialValues({});
+    TerminalHost? host;
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: SessionScreen(
+          client: client,
+          sessionId: 's1',
+          title: 'Fix',
+          embedded: true,
+          onTerminalHost: (h, _) => host = h),
+    ));
+    await t.pump(const Duration(milliseconds: 500));
+    return () => host;
+  }
+
+  Future<void> list(WidgetTester t, List<Map<String, Object?>> shells) async {
+    at('/attach').say({'op': 'list', 'shells': shells});
+    await t.pump(const Duration(milliseconds: 200));
+  }
+
+  Future<void> snapshot(WidgetTester t) async {
+    at('/attach').say({
+      'wire': 'snapshot',
+      'session_id': 's1',
+      'status': 'idle',
+      'events': const [],
+    });
+    await t.pump(const Duration(milliseconds: 200));
+  }
+
+  for (final on in [TargetPlatform.linux, TargetPlatform.android]) {
+    for (final shells in [
+      <Map<String, Object?>>[],
+      [
+        {'id': '7', 'alive': true},
+        {'id': '0', 'alive': false},
+      ],
+    ]) {
+      desktop('a list of ${shells.length} shells opens no terminal on $on',
+          on: on, (t) async {
+        final host = await openSession(t);
+        await list(t, shells);
+        await snapshot(t);
+        expect(host()?.terms ?? const [], isEmpty);
+        expect(at('/attach').ops.where((o) => !o.startsWith('null')), isEmpty);
+      });
+    }
+  }
+
+  desktop('the list settles a session terminal before typing reaches it',
+      (t) async {
+    final host = await openSession(t);
+    await list(t, const []);
+    await snapshot(t);
+    host()!.newTerminal();
+    await t.pump();
+    final id = host()!.terms.single.id;
+    SessionTermView view() =>
+        host()!.buildView(id, mobileKeys: false) as SessionTermView;
+    // Not listed yet, and still starting.
+    await list(t, const []);
+    expect(view().ended, isFalse);
+    at('/attach').out(id, r'$ ');
+    await t.pump(const Duration(milliseconds: 100));
+
+    Future<void> comeBack(List<Map<String, Object?>> shells) async {
+      final was = at('/attach');
+      unawaited(was.drop());
+      await t.pump();
+      view().onResize(90, 20);
+      await t.pump(const Duration(milliseconds: 1000));
+      expect(at('/attach'), isNot(was));
+      expect(host()!.attached, isFalse);
+      await list(t, shells);
+      expect(host()!.attached, isTrue);
+      expect(host()!.terms, hasLength(1));
+    }
+
+    await comeBack([
+      {'id': id, 'alive': true}
+    ]);
+    expect(view().alive, isTrue);
+    expect(at('/attach').ops, contains('resize $id'));
+
+    await comeBack(const []);
+    expect(view().ended, isTrue);
+    expect(deskTermOutput(view().terminal), contains('[process exited]'));
+    view().onInput(Uint8List(1));
+    await t.pump();
+    expect(at('/attach').ops, isNot(contains('resize $id')));
+    expect(at('/attach').ops, isNot(contains('in $id')));
+  });
+
+  desktop('the list says which terminals of a closed session still run',
+      (t) async {
+    final term = ClearScrollTerminal();
+    await open(t, sessions: [session(term)]);
+    await t.tap(find.byKey(const ValueKey('terminal-session:s1:0')));
+    await t.pump(const Duration(milliseconds: 200));
+    await list(t, [
+      {'id': '0', 'alive': true}
+    ]);
+    expect(lost, findsNothing);
+    // The filter alone.
+    expect(find.text('Stopped'), findsOneWidget);
+    expect(deskTermOutput(term).trim(), isEmpty);
+
+    await list(t, const []);
+    expect(find.text('Stopped'), findsNWidgets(2));
+    term.textInput('x');
+    await t.pump();
+    expect(at('/attach').sent, isEmpty);
   });
 
   desktop('nothing overflows at 200% in the narrowest list', (t) async {
