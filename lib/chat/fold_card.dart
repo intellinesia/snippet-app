@@ -77,6 +77,7 @@ class FoldCard extends StatefulWidget {
     this.top,
     this.openText,
     this.folds = false,
+    this.tonal = false,
   });
 
   /// What the open state is remembered under; the words on the line if unset.
@@ -135,6 +136,9 @@ class FoldCard extends StatefulWidget {
 
   /// Desktop outside a chat, where a long history stays closed.
   final bool folds;
+
+  /// Desktop: set apart by its fill alone, with no edge.
+  final bool tonal;
 
   /// Reading text inside an open card.
   static TextStyle get bodyStyle =>
@@ -258,12 +262,13 @@ class _FoldCardState extends State<FoldCard> {
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _fill.withValues(alpha: lit && !flat ? 1 : 0),
+          color: _fill.withValues(
+              alpha: (lit || desk && widget.tonal) && !flat ? 1 : 0),
           borderRadius: radius,
         ),
         foregroundDecoration: BoxDecoration(
           borderRadius: radius,
-          border: flat || !_folds
+          border: flat || !_folds || desk && widget.tonal
               ? null
               : Border.all(color: desk ? Desk.factsLine : AppColors.border),
         ),

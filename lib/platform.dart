@@ -48,6 +48,9 @@ bool get kWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 /// `paintedTitleBarHeight` 60), so they end near 37.
 const double kMacTitlebar = 38.0;
 
+/// Below [kMacTitlebar], so 16 stay clear between the lights and the strip.
+const double kMacRailTop = 16.0;
+
 /// The desktop layout (sidebar + panes) kicks in at/above this logical width.
 const double kDesktopBreakpoint = 900;
 

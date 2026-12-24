@@ -634,6 +634,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final words = hideAttachmentMarkers(body);
     return FoldCard(
       folds: true,
+      tonal: true,
       id: id,
       agentId: agentId,
       name: _agentName(agentId),
