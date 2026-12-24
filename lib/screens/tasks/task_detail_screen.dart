@@ -151,6 +151,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
     },
+    onConfirmTake: (bytes, name) =>
+        _attachments.attachRecordedTake(bytes, name, _voice.uploadTake),
   );
   late final ThreadComposerKit _kit = ThreadComposerKit(
     input: _composer,

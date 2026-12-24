@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart';
@@ -13,6 +14,7 @@ import '../tap_detector.dart';
 import '../text_size.dart';
 import '../app_activity.dart';
 import 'composer_layout.dart';
+import 'composer_wait_line.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
 /// keeps the pill in composer_card.dart.
@@ -417,6 +419,15 @@ class DeskComposerCard extends StatelessWidget {
   /// What goes with the message, never on the same line as its text.
   final Widget? files;
 
+  static BoxDecoration get surface => BoxDecoration(
+        color: Desk.light ? AppColors.surface1 : AppColors.surface2,
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: [
+          ...Desk.composerShadow,
+          BoxShadow(color: AppColors.border2, spreadRadius: 1),
+        ],
+      );
+
   static TextStyle get fieldStyle =>
       sans(15, height: 22 / 15, color: AppColors.fg1);
 
@@ -458,14 +469,7 @@ class DeskComposerCard extends StatelessWidget {
           constraints:
               BoxConstraints(maxHeight: ReaderBox.heightOf(context) * 0.4),
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Desk.light ? AppColors.surface1 : AppColors.surface2,
-            borderRadius: BorderRadius.circular(15),
-            boxShadow: [
-              ...Desk.composerShadow,
-              BoxShadow(color: AppColors.border2, spreadRadius: 1),
-            ],
-          ),
+          decoration: surface,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -644,136 +648,106 @@ class DeskQueueEntry {
   final VoidCallback onRemove;
 }
 
-/// Held messages above the composer: header with Clear / Send all now, then
-/// one soft row per message with send now, edit and remove.
+/// Messages waiting for the turn to end, as open lines above the box.
 class DeskQueueCard extends StatelessWidget {
   const DeskQueueCard({
     super.key,
     required this.entries,
-    required this.onClear,
-    required this.onSendAll,
+    required this.onLeave,
     this.maxHeight = 176,
   });
 
   final List<DeskQueueEntry> entries;
-  final VoidCallback onClear;
-  final VoidCallback onSendAll;
+
+  /// Esc, back to typing.
+  final VoidCallback onLeave;
   final double maxHeight;
 
-  // One compact s1 strip: a single summary line only when several are held,
-  // then one dense row per message.
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) return const SizedBox.shrink();
-    final n = entries.length;
-    Widget link(String label, VoidCallback onTap, Color ink) => DeskButton(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          onTap: onTap,
-          child: Text(label, style: sans(11.5, height: 15 / 11.5, color: ink)),
-        );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(10, 3, 3, 3),
-      decoration: Raised.decoration(),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (n > 1)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
-              child: Row(children: [
-                Expanded(
-                  child: Text('$n queued, sent in order when this turn ends',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          sans(11.5, height: 15 / 11.5, color: AppColors.fg3)),
-                ),
-                link('Clear', onClear, AppColors.fg3),
-                link('Send all', onSendAll, AppColors.fg2),
-              ]),
-            ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: SingleChildScrollView(
-              reverse: true,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                for (var i = 0; i < n; i++) _row(entries[i], single: n == 1),
-              ]),
-            ),
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onLeave},
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8, bottom: 6),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SingleChildScrollView(
+            reverse: true,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final e in entries) _row(context, e),
+            ]),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _row(DeskQueueEntry e, {required bool single}) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 28),
-        child: Row(children: [
-          AppIcon('clock', size: 12, color: AppColors.fg3),
-          const SizedBox(width: 8),
-          if (e.lead != null) ...[e.lead!, const SizedBox(width: 6)],
-          Expanded(
+  Widget _row(BuildContext context, DeskQueueEntry e) {
+    final line = scaledChrome(context, 32);
+    Widget level(Widget w) =>
+        SizedBox(height: line, child: Center(widthFactor: 1, child: w));
+    return Semantics(
+      container: true,
+      label: 'Waiting to send',
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        level(AppIcon('history', size: 14, color: AppColors.fg2)),
+        const SizedBox(width: 8),
+        if (e.lead != null) ...[level(e.lead!), const SizedBox(width: 6)],
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(e.label,
-                maxLines: 1,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12,
-                    height: 17 / 12,
-                    color: e.muted ? AppColors.fg3 : AppColors.fg2)),
+                style: sans(13,
+                    height: 20 / 13,
+                    color: e.muted ? AppColors.fg2 : Desk.listText)),
           ),
-          if (single) ...[
-            const SizedBox(width: 8),
-            Text('Queued',
-                style: sans(11, height: 15 / 11, color: AppColors.fg3)),
-            const SizedBox(width: 4),
-          ],
-          if (e.extra != null) ...[const SizedBox(width: 6), e.extra!],
-          DeskIconButton('arrow-up',
-              tooltip: 'Send now', onTap: e.onSendNow, iconSize: 12),
-          DeskIconButton('edit',
-              tooltip: 'Edit queued message', onTap: e.onEdit, iconSize: 12),
-          DeskIconButton('x',
-              tooltip: 'Remove queued message',
-              onTap: e.onRemove,
-              iconSize: 12),
-        ]),
-      );
+        ),
+        if (e.extra != null) ...[const SizedBox(width: 6), level(e.extra!)],
+        const SizedBox(width: 8),
+        level(DeskButton(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          onTap: e.onSendNow,
+          child: Text('Send now',
+              style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+        )),
+        level(ReaderIconButton('edit',
+            tooltip: 'Edit queued message', onTap: e.onEdit, iconSize: 14)),
+        level(ReaderIconButton('x',
+            tooltip: 'Remove queued message', onTap: e.onRemove, iconSize: 14)),
+      ]),
+    );
+  }
 }
 
-/// The voice-note card: timer and wave replace the toolbar.
+/// A voice note in the message box's place, on one line. Done puts it with the
+/// message's files; a take that could not join them stays here to try again.
 class DeskVoiceCard extends StatelessWidget {
   const DeskVoiceCard({
     super.key,
     required this.recording,
-    required this.sending,
     required this.playing,
-    required this.label,
     required this.time,
     required this.wave,
     required this.onDiscard,
     required this.onPlay,
-    required this.onStop,
-    required this.onSend,
-    this.onMore,
+    required this.onDone,
+    this.note = '',
     this.onSeek,
-    this.atLimit = false,
-    this.uploading = false,
   });
 
   final bool recording;
-  final bool atLimit;
-  final bool uploading;
-  final bool sending;
   final bool playing;
-  final String label;
+
+  /// What has to happen before Done can work.
+  final String note;
   final String time;
   final Widget wave;
   final VoidCallback onDiscard;
   final VoidCallback onPlay;
-  final VoidCallback onStop;
-  final VoidCallback onSend;
-  final VoidCallback? onMore;
+  final VoidCallback? onDone;
 
   final ValueChanged<double>? onSeek;
 
@@ -798,50 +772,62 @@ class DeskVoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget action(String text, VoidCallback? tap, {Color? fill, bool primary = false}) =>
+    Widget action(String text, VoidCallback? tap, {bool primary = false}) =>
         DeskButton(
           height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          fill: tap == null ? AppColors.surface3 : fill,
-          outlined: fill != null && !primary,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          fill: !primary
+              ? null
+              : tap == null
+                  ? AppColors.surface3
+                  : AppColors.accent,
           hoverFill: primary ? AppColors.accent.withValues(alpha: .88) : null,
-          onTap: sending ? null : tap,
-          child: Text(text, style: sans(13, weight: W.label,
-              color: tap == null ? AppColors.fg3 : primary ? AppColors.accentFg : AppColors.fg2)),
+          onTap: tap,
+          child: Text(text,
+              style: sans(13,
+                  weight: W.label,
+                  color: !primary
+                      ? AppColors.fg1
+                      : tap == null
+                          ? AppColors.fg2
+                          : AppColors.accentFg)),
         );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: _cardDecoration(hairline: false),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(label, style: sans(12, color: AppColors.fg2)),
-          SizedBox(height: 56, child: Row(children: [
-            if (!recording) ...[
-              DeskIconButton(playing ? 'pause' : 'play',
-                  tooltip: playing ? 'Pause' : 'Play', onTap: onPlay),
-              const SizedBox(width: 8),
-            ],
-            Expanded(child: _track()),
-            const SizedBox(width: 12),
-            Text(time, maxLines: 1, softWrap: false,
-                style: mono(13, weight: FontWeight.w500, height: 18 / 13,
-                    color: AppColors.fg1)),
-          ])),
-          const SizedBox(height: 8),
-          Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
-            if (!recording && onMore != null)
-              action('Add more', atLimit ? null : onMore, fill: Desk.secondaryFill),
-            action('Cancel', onDiscard),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (note.isNotEmpty) ComposerWaitLine(icon: 'alert-circle', text: note),
+        Container(
+          key: const ValueKey('desk-voice'),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.all(8),
+          decoration: DeskComposerCard.surface,
+          child: Row(children: [
             if (recording)
-              action('Stop', onStop, fill: Desk.secondaryFill)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                child: Semantics(
+                    label: 'Recording a voice note',
+                    child: AppIcon('mic', size: 18, color: AppColors.fg1)),
+              )
             else
-              action(sending ? 'Sending…' : 'Send', atLimit || uploading ? null : onSend,
-                  fill: AppColors.accent, primary: true),
+              ReaderIconButton(playing ? 'pause' : 'play',
+                  tooltip: playing ? 'Pause' : 'Play', onTap: onPlay),
+            const SizedBox(width: 4),
+            Text(time,
+                maxLines: 1,
+                softWrap: false,
+                style: sans(15,
+                    height: 22 / 15, tabular: true, color: AppColors.fg1)),
+            const SizedBox(width: 8),
+            Expanded(child: _track()),
+            const SizedBox(width: 8),
+            action('Cancel', onDiscard),
+            const SizedBox(width: 4),
+            action('Done', onDone, primary: true),
           ]),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

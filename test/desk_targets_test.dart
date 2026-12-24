@@ -103,9 +103,9 @@ void main() {
           for (final label in ['One', 'Two'])
             DeskQueueEntry(
                 label: label, onSendNow: () {}, onEdit: () {}, onRemove: () {}),
-        ], onClear: () {}, onSendAll: () {}));
+        ], onLeave: () {}));
     expect(smallTargets(t), isEmpty);
-    expect(hitReach(t, tapBox(t, find.text('Clear'))), _big);
+    expect(hitReach(t, tapBox(t, find.text('Send now').first)), _big);
     expect(
         hitReach(t, tapBox(t, find.byTooltip('Remove queued message').first)),
         _big);
