@@ -27,6 +27,7 @@ import '../screens/memory_screen.dart' show MemoryScreen;
 import '../screens/open_threads_screen.dart';
 import '../desk/desk_confirm.dart' show confirmDesk;
 import '../desk/desk_faces.dart' show DeskFaces;
+import '../desk/desk_lines.dart' show DeskAct, deskLineText;
 import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
 import '../screens/pane_add_menu.dart' show PaneAddEntry, showPaneAddMenu;
@@ -1340,6 +1341,12 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   List<CoordinationAgent> _agents = const [];
   Map<String, CoordinationAgent> _byId = const {};
   bool _busy = false;
+
+  /// Null until the agent list first loads or fails.
+  bool? _agentsLoaded;
+
+  /// What did not save, and how to try it again.
+  ({String text, bool member, VoidCallback retry})? _unsaved;
   int? _openTasks;
   final _navKey = GlobalKey<NavigatorState>();
 
@@ -1417,8 +1424,12 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
         _agents = all.where((a) => !a.isLead && a.status != 'archived').toList()
           ..sort((a, b) => a.displayName.compareTo(b.displayName));
         _byId = {for (final a in _agents) a.id: a};
+        _agentsLoaded = true;
       });
-    } catch (_) {}
+    } catch (_) {
+      // Names already known stay.
+      if (mounted) setState(() => _agentsLoaded ??= false);
+    }
     if (kMobile) return;
     try {
       final n = await openTaskCountFor(widget.client, _group.agentIds);
@@ -1435,16 +1446,30 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
-  Future<void> _update(Future<GroupSummary> Function() call) async {
+  Future<void> _update(Future<GroupSummary> Function() call,
+      {String failed = "Couldn't save this change", bool member = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _unsaved = null;
+    });
     try {
       final g = await call();
       if (!mounted) return;
       setState(() => _group = g);
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) toast(context, thrownText(e), danger: true);
+      if (!mounted) return;
+      if (kMobile) {
+        toast(context, thrownText(e), danger: true);
+      } else {
+        setState(() => _unsaved = (
+              text: failed,
+              member: member,
+              retry: () =>
+                  unawaited(_update(call, failed: failed, member: member)),
+            ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1463,7 +1488,8 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (text == null || !mounted) return;
     final title = text.trim();
     if (title.isEmpty || title == _group.title) return;
-    await _update(() => widget.client.updateGroup(_group.id, title: title));
+    await _update(() => widget.client.updateGroup(_group.id, title: title),
+        failed: "Couldn't rename the group to $title");
   }
 
   List<CoordinationAgent> get _addable => [
@@ -1471,7 +1497,34 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
           if (!_group.agentIds.contains(a.id)) a,
       ];
 
+  Future<void> _reloadAgents() async {
+    setState(() => _agentsLoaded = null);
+    await _loadAgents();
+  }
+
+  Widget _failure(String text, VoidCallback? retry) => Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: kPanelBleed, vertical: 4),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+                liveRegion: true,
+                child: Text(text, style: deskLineText(color: AppColors.fg2))),
+          ),
+          const SizedBox(width: 10),
+          DeskAct('Retry', onTap: retry),
+        ]),
+      );
+
+  Widget _unsavedLine(({String text, bool member, VoidCallback retry}) u) =>
+      _failure(u.text, _busy ? null : u.retry);
+
   Future<void> _pickAdd() async {
+    // An unknown list must not read as an empty one.
+    if (!kMobile && _agentsLoaded != true) {
+      if (_agentsLoaded == false) await _reloadAgents();
+      return;
+    }
     final addable = _addable;
     if (addable.isEmpty) {
       toast(context, 'Every agent is already in this group');
@@ -1486,7 +1539,9 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     );
     if (picked == null || !mounted) return;
     await _update(
-        () => widget.client.updateGroup(_group.id, addMembers: [picked]));
+        () => widget.client.updateGroup(_group.id, addMembers: [picked]),
+        failed: "Couldn't add ${_name(picked, 'agent')}",
+        member: true);
   }
 
   Future<void> _deleteGroup() async {
@@ -1534,6 +1589,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
             sub: Text(_memberLine(), style: panelNote(size: 13.5)),
             onMore: _busy ? null : _more,
           ),
+          if (_unsaved case final u? when !u.member) _unsavedLine(u),
           const DeskPanelLabel('Open'),
           if (tasks != null)
             DeskPanelRow(
@@ -1552,10 +1608,14 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
             if (!m.isHuman) _memberRow(m),
           for (final m in _group.members)
             if (m.isHuman) _memberRow(m),
-          DeskPanelRow(
-              label: 'Add member',
-              icon: 'plus',
-              onTap: _busy ? null : _pickAdd),
+          if (_unsaved case final u? when u.member) _unsavedLine(u),
+          if (_agentsLoaded == false)
+            _failure("Couldn't load agents", _reloadAgents)
+          else
+            DeskPanelRow(
+                label: 'Add member',
+                icon: 'plus',
+                onTap: _busy || _agentsLoaded == null ? null : _pickAdd),
           const DeskPanelLabel('Notifications'),
           ValueListenableBuilder<Set<String>>(
             valueListenable: mutedGroups,
@@ -1636,8 +1696,11 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                 : null,
         onRemove: _busy || m.isHuman
             ? null
-            : () => _update(() =>
-                widget.client.updateGroup(_group.id, removeMembers: [m.id])),
+            : () => _update(
+                () => widget.client
+                    .updateGroup(_group.id, removeMembers: [m.id]),
+                failed: "Couldn't remove ${_name(m.id, m.kind)}",
+                member: true),
       );
 
   Future<void> _confirmRemove(GroupMember m) async {

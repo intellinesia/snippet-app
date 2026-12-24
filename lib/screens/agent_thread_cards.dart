@@ -18,6 +18,8 @@ import '../mochi.dart';
 import '../chat/decided_card.dart';
 import '../chat/grouped_card.dart';
 import '../chat/chat_style.dart';
+import '../chat/message_body.dart' show ChatMessageBody;
+import '../desk/reader/reader_bubble.dart' show ReaderBubble;
 import '../media_views.dart';
 import '../models.dart';
 import '../notification_text.dart';
@@ -805,6 +807,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   bool _busy = false;
   String? _error;
 
+  /// Desktop: a finding that did not send.
+  String _unsentFinding = '';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -822,6 +827,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       _loaded = false;
       _busy = false;
       _error = null;
+      _unsentFinding = '';
       _future = _load();
     }
   }
@@ -900,6 +906,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
         seen.hasChecklist ? seen.checklist.revision : null,
       );
       if (!mounted) return;
+      _unsentFinding = '';
       final current = _task;
       if (current != null) {
         final optimistic = current.movedTo(nextStatus);
@@ -919,14 +926,21 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       setState(() {
         if (refreshed != null) _task = refreshed;
         _busy = false;
-        _error =
-            e.message.isNotEmpty ? e.message : 'Task is no longer in review.';
+        _error = !kMobile
+            ? 'This task changed. Check it, then decide again.'
+            : e.message.isNotEmpty
+                ? e.message
+                : 'Task is no longer in review.';
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = thrownText(e);
+        _error = kMobile
+            ? thrownText(e)
+            : verdict == 'approve'
+                ? "Couldn't approve this task. Try again."
+                : "Couldn't send it back. Your note is kept.";
       });
     }
   }
@@ -934,13 +948,24 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   Future<void> _promptSendBack() async {
     final seen = _task;
     if (_busy || seen == null) return;
-    final finding = await promptTaskReviewFinding(context);
+    final finding =
+        await promptTaskReviewFinding(context, initial: _unsentFinding);
     if (!mounted || finding == null || finding.trim().isEmpty) return;
+    if (!kMobile) _unsentFinding = finding.trim();
     await _submitVerdict('changes', seen, [finding.trim()]);
   }
 
   Widget _fallbackBubble(BuildContext context) {
     final body = widget.event.body.trim();
+    if (!kMobile) {
+      return body.isEmpty
+          ? const SizedBox.shrink()
+          : ReaderBubble(
+              mine: false,
+              name: '',
+              child: ChatMessageBody(
+                  client: widget.client, body: body, mine: false));
+    }
     return ChatBubble(
       mine: false,
       tail: true,
@@ -1039,18 +1064,25 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   }
 }
 
-Future<String?> promptTaskReviewFinding(BuildContext context) => showAppSheet<String>(
-      context, title: 'Send back', maxWidth: 500, child: const _SendBackSheet());
+/// [initial] is a finding that did not send, ready to try again.
+Future<String?> promptTaskReviewFinding(BuildContext context,
+        {String initial = ''}) =>
+    showAppSheet<String>(context,
+        title: 'Send back',
+        maxWidth: 500,
+        child: _SendBackSheet(initial: initial));
 
 class _SendBackSheet extends StatefulWidget {
-  const _SendBackSheet();
+  const _SendBackSheet({this.initial = ''});
+
+  final String initial;
 
   @override
   State<_SendBackSheet> createState() => _SendBackSheetState();
 }
 
 class _SendBackSheetState extends State<_SendBackSheet> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void initState() {

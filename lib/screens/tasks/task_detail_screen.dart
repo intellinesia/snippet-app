@@ -345,6 +345,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     feed.mutate([for (final x in data) x.id == t.id ? t : x]);
   }
 
+  /// Desktop: a finding that did not send.
+  String _unsentFinding = '';
+
   Future<void> _setStatus(TaskStatus status, {bool sendBack = false}) async {
     final before = task;
     if (before == null || busy) return;
@@ -358,11 +361,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (sendBack && before.hasChecklist && note.isNotEmpty) {
       finding = note;
     } else if (sendBack && before.hasChecklist) {
-      finding = (await promptTaskReviewFinding(context))?.trim();
+      finding = (await promptTaskReviewFinding(context,
+              initial: _unsentFinding))
+          ?.trim();
       if (!mounted ||
           before.id != widget.taskId ||
           finding == null ||
           finding.isEmpty) return;
+      if (!kMobile) _unsentFinding = finding;
     }
     setState(() => busy = true);
     // A desk edit can invalidate a verdict while we are looking at it.
@@ -377,6 +383,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           await _taskUpdates.setStatus(before, status, finding: finding);
       if (!mounted) return;
       setState(() => task = updated);
+      _unsentFinding = '';
       _publish(updated);
       if (note.isNotEmpty) finding == null ? await _send() : _composer.clear();
     } catch (e) {

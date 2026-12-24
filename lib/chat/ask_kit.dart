@@ -514,11 +514,11 @@ class AskChoiceRow extends StatelessWidget {
     final fill = selected ? AppColors.surface2 : Colors.transparent;
     final borderColor = selected ? AppColors.fg2 : AppColors.border;
     final desc = description?.trim() ?? '';
-    return Semantics(
-      button: true,
-      selected: selected,
+    return MergeSemantics(
+        child: Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
       enabled: enabled,
-      label: label,
       child: MouseRegion(
         cursor:
             enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
@@ -630,7 +630,7 @@ class AskChoiceRow extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -837,7 +837,11 @@ class AskCheckboxRow extends StatelessWidget {
     final desc = description?.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: Material(
+      child: MergeSemantics(
+          child: Semantics(
+        checked: selected,
+        enabled: onTap != null,
+        child: Material(
         color: selected ? AppColors.surface2 : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
@@ -889,7 +893,7 @@ class AskCheckboxRow extends StatelessWidget {
             ]),
           ),
         ),
-      ),
+      ))),
     );
   }
 }

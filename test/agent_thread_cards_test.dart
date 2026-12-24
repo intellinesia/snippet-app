@@ -525,6 +525,42 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('desktop keeps the finding when sending back fails', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final client = _Client(
+      [
+        _ev(1, 'agent', 'Ready for review.', {'task_id': 't-102'}),
+      ],
+      tasksById: {
+        't-102': TaskItem.fromJson(
+            {'id': 't-102', 'title': 'Tidy copy', 'status': 'in_review'})
+      },
+    )..verdictError = Exception('offline');
+    await _open(t, client.thread, client: client);
+
+    await t.tap(find.text('Send back'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'Fix the title');
+    await t.pump();
+    await t.tap(find.text('Send back').last);
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't send it back. Your note is kept."),
+        findsOneWidget);
+
+    client.verdictError = const TaskVerdictConflict('stale');
+    await t.tap(find.text('Send back'));
+    await t.pumpAndSettle();
+    expect(find.text('Fix the title'), findsOneWidget);
+    await t.tap(find.text('Send back').last);
+    await t.pumpAndSettle();
+    // The task moved on, so nothing is sent again until you decide.
+    expect(client.verdicts, hasLength(2));
+    expect(find.text('This task changed. Check it, then decide again.'),
+        findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('opening the newest card keeps its top still', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final code = [for (var i = 0; i < 30; i++) 'line$i();'].join('\n');
