@@ -45,7 +45,6 @@ import '../mochi.dart';
 import '../panel.dart';
 import '../platform.dart';
 import '../presence.dart';
-import '../pull_refresh.dart';
 import '../swr.dart';
 import '../glass.dart' show StatusInset;
 import '../theme.dart';
@@ -2047,7 +2046,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             children: [
               AppIcon('alert-circle', size: 24, color: AppColors.fg2),
               SizedBox(height: S.of(10)),
-              ErrorText(_error!,
+              ErrorText(kMobile ? _error! : "Couldn't load messages",
                   textAlign: TextAlign.center,
                   style: sans(13, color: AppColors.fg2)),
               SizedBox(height: S.of(14)),
@@ -2082,6 +2081,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   '${_agentName(lead)} leads.',
               ].join(' '),
               note: 'Everyone in the group sees what you send',
+              onRefresh: () => unawaited(_load(silent: true)),
+              stale: _thread.error != null,
               suggestions: kMobile
                   ? const [
                       'Who is working on what?',
@@ -2095,27 +2096,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               },
             ),
           ),
-        ),
-      );
-    }
-    if (items.isEmpty) {
-      return PullToRefresh(
-        onRefresh: () => _load(silent: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(top: topPad),
-          children: [
-            SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.45,
-              child: Center(
-                child: EmptyState(
-                  icon: 'users',
-                  title: _title,
-                  body: 'Say hello — everyone in the group sees it.',
-                ),
-              ),
-            ),
-          ],
         ),
       );
     }

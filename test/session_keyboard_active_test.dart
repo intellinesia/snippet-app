@@ -109,4 +109,36 @@ void main() {
     expect(beta.selected, isFalse);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('an answer that did not send stays and can be sent again',
+      (tester) async {
+    useLinux();
+    final sent = <Object?>[];
+    Future<void> show({required bool failed}) =>
+        tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: QuestionBar(
+                question: question(),
+                failed: failed,
+                onSend: (m) => sent.add(m['value'])),
+          ),
+        ));
+    await show(failed: false);
+    await tester.pump();
+    await tester.tap(find.text('Beta'));
+    await tester.pump();
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    expect(sent, hasLength(1));
+
+    await show(failed: true);
+    await tester.pump();
+    expect(find.text("Couldn't send your answer. It is still here."),
+        findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(sent, hasLength(2));
+    expect(sent.last, sent.first);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

@@ -524,7 +524,11 @@ class QuestionBar extends StatefulWidget {
       required this.onSend,
       this.agentName,
       this.agentId,
+      this.failed = false,
       this.active = true});
+
+  /// The last answer never arrived; it stays filled in to send again.
+  final bool failed;
 
   /// The asking agent's id, for the phone card's face.
   final String? agentId;
@@ -585,6 +589,7 @@ class QuestionBarState extends State<QuestionBar> {
   @override
   void didUpdateWidget(covariant QuestionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.failed && !oldWidget.failed) _sent = false;
     if (oldWidget.active == widget.active) return;
     if (widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1031,7 +1036,25 @@ class QuestionBarState extends State<QuestionBar> {
       );
     }
 
-    final body = _review ? reviewRows() : questionInput();
+    final input = _review ? reviewRows() : questionInput();
+    final failed = widget.failed && !_sent;
+    final body = !failed
+        ? input
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              input,
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text("Couldn't send your answer. It is still here.",
+                      style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+                ),
+              ),
+            ],
+          );
     return DesktopAskCard(
       kindLabel: kindLabel,
       title: title,
@@ -1045,7 +1068,7 @@ class QuestionBarState extends State<QuestionBar> {
         if (_step > 0 || _review)
           AskButton('Back',
               variant: AskButtonVariant.secondary, onTap: _sent ? null : _back),
-        AskButton(nextLabel,
+        AskButton(failed && last ? 'Retry' : nextLabel,
             variant: AskButtonVariant.primary,
             busy: _sent,
             shortcut: '↵',
