@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -43,7 +44,8 @@ PopupMenuItem<T> appMenuItem<T>({
         icon: icon,
         leading: leading,
         label: label,
-        trailing: detail,
+        detail: enabled ? null : detail,
+        trailing: enabled ? detail : null,
         danger: danger,
         selected: selected,
         disabled: !enabled,
@@ -180,9 +182,10 @@ class _SheetRowBody extends StatelessWidget {
                         ? AppColors.danger
                         : AppColors.fg1,
               ));
-    final reason = trailing;
     return Semantics(
-      hint: detail,
+      button: true,
+      enabled: !disabled,
+      selected: selected ? true : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         // One edge for the whole sheet: the title, group labels and every
@@ -196,45 +199,53 @@ class _SheetRowBody extends StatelessWidget {
               if (lead != null) ...[
                 SizedBox(
                     width: 28,
-                    child: Align(alignment: Alignment.centerLeft, child: lead)),
+                    // Icons are decoration; the row's words carry the meaning.
+                    child: ExcludeSemantics(
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: lead))),
                 const SizedBox(width: 12),
               ],
               Expanded(
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(
-                    15,
-                    weight: FontWeight.w400,
-                    color: disabled
-                        ? AppColors.fg3
-                        : danger
-                            ? AppColors.danger
-                            : AppColors.fg1,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Values tell choices apart, so they wrap and never cut.
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          label,
+                          style: sans(
+                            15,
+                            weight: FontWeight.w400,
+                            color: disabled
+                                ? AppColors.fg3
+                                : danger
+                                    ? AppColors.danger
+                                    : AppColors.fg1,
+                          ),
+                        ),
+                        if (trailing != null)
+                          Text(trailing!,
+                              style: sans(12, color: AppColors.fg3)),
+                      ],
+                    ),
+                    if (detail != null)
+                      Text(detail!, style: sans(13, color: AppColors.fg3)),
+                  ],
                 ),
               ),
               if (trailingWidget != null) ...[
                 const SizedBox(width: 8),
                 trailingWidget!,
               ],
-              if (reason != null) ...[
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140),
-                  child: Text(
-                    reason,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: sans(12, color: AppColors.fg3),
-                  ),
-                ),
-              ],
               if (selected) ...[
                 const SizedBox(width: 10),
-                AppIcon('check', size: 18, color: AppColors.fg1),
+                ExcludeSemantics(
+                    child: AppIcon('check', size: 18, color: AppColors.fg1)),
               ],
             ],
           ),
@@ -242,6 +253,28 @@ class _SheetRowBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the sheet's current choice into view when it opens.
+class _Reveal extends StatefulWidget {
+  const _Reveal({required this.child});
+  final Widget child;
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The kit sheet header: 22 start-aligned on Android, 17 centred on iPhone.
@@ -470,23 +503,44 @@ Future<T?> showAppMenu<T>(
       isScrollControlled: true,
       builder: (sheet) {
         final media = MediaQuery.of(sheet);
-        return AppSheetSurface(
-          color: color,
+        final keyboard = media.viewInsets.bottom;
+        final height = media.size.height;
+        // The route strips the top inset, so read the status bar off the view.
+        final top = MediaQueryData.fromView(View.of(sheet)).padding.top;
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: media.size.height * (sheetHeightFactor ?? 0.85),
+              maxHeight: math.max(
+                  0,
+                  math.min(height * (sheetHeightFactor ?? 0.85),
+                      height - keyboard - top - 8)),
             ),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(bottom: media.padding.bottom),
-              child: Material(
-                color: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (title != null) _SheetTitle(title),
-                    ..._appMenuSheetEntries(sheet, items),
-                  ],
+            child: AppSheetSurface(
+              color: color,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (title != null) _SheetTitle(title),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding:
+                              EdgeInsets.only(bottom: media.padding.bottom),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _appMenuSheetEntries(sheet, items),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -576,7 +630,18 @@ List<Widget> _appMenuSheetEntries<T>(
 ) {
   final out = <Widget>[];
   var prevRow = false;
-  var first = true;
+  bool isCurrent(PopupMenuEntry<T> e) =>
+      e is PopupMenuItem<T> &&
+      e.enabled &&
+      e.child is _SheetRowBody &&
+      (e.child as _SheetRowBody).selected;
+  bool isSafe(PopupMenuEntry<T> e) =>
+      e is PopupMenuItem<T> &&
+      e.enabled &&
+      !(e.child is _SheetRowBody && (e.child as _SheetRowBody).danger);
+  // Keyboard focus starts on the current choice, else the first safe one.
+  final current = items.where(isCurrent).firstOrNull;
+  final focused = current ?? items.where(isSafe).firstOrNull;
   // Hairlines run the full row, from the icon edge at x24 to 24 from the
   // right, so every line in the sheet shares the title's edge.
   Widget hairline([Widget? next]) => Container(
@@ -602,7 +667,7 @@ List<Widget> _appMenuSheetEntries<T>(
       final child = entry.child;
       if (child is _SheetRowBody) {
         if (prevRow) out.add(hairline(child));
-        out.add(child);
+        out.add(MergeSemantics(child: child));
         prevRow = true;
         continue;
       }
@@ -613,19 +678,19 @@ List<Widget> _appMenuSheetEntries<T>(
       continue;
     }
     if (prevRow) out.add(hairline(entry.child));
-    out.add(
-      InkWell(
-        autofocus: first,
+    final row = MergeSemantics(
+      child: InkWell(
+        autofocus: identical(entry, focused),
         onTap: () => Navigator.pop(sheet, entry.value),
         splashFactory: NoSplash.splashFactory,
         hoverColor: Colors.transparent,
         highlightColor: AppColors.surface2,
-        // Autofocus is for keyboards; a touch-opened sheet shows no preselection.
-        focusColor: Colors.transparent,
+        // Drawn for keyboard users only; touch shows no preselection.
+        focusColor: AppColors.surface2,
         child: entry.child,
       ),
     );
-    first = false;
+    out.add(identical(entry, current) ? _Reveal(child: row) : row);
     prevRow = true;
   }
   return out;
