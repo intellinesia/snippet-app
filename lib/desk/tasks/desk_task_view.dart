@@ -127,8 +127,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        minWidth: 200,
-        maxWidth: 240,
         items: [
           appMenuItem(value: 'agent', label: 'Add an agent', icon: 'agent'),
           appMenuItem(value: 'link', label: 'Link a task', icon: 'link'),
@@ -789,8 +787,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
     };
     final pick = await showAppMenu<String>(context,
         anchor: anchor,
-        minWidth: 190,
-        maxWidth: 260,
         items: [
           appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
           appMenuHeading('Send to'),

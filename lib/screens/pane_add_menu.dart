@@ -9,7 +9,6 @@ import '../tap_detector.dart';
 /// One row of the pane "+" menu.
 class PaneAddEntry {
   const PaneAddEntry({
-    required this.icon,
     required this.label,
     required this.onTap,
     this.meta,
@@ -17,7 +16,6 @@ class PaneAddEntry {
     this.checked = false,
   });
 
-  final String icon;
   final String label;
   final VoidCallback onTap;
 
@@ -32,8 +30,6 @@ PopupMenuItem<VoidCallback> _row(PaneAddEntry e) => PopupMenuItem<VoidCallback>(
       height: 28,
       padding: EdgeInsets.symmetric(horizontal: S.of(10)),
       child: Row(children: [
-        AppIcon(e.icon, size: 16, color: AppColors.fg2),
-        SizedBox(width: S.of(10)),
         Expanded(
           child: Text(e.label,
               maxLines: 1,
@@ -78,8 +74,6 @@ Future<void> showPaneAddMenu(
     anchor,
     anchor: anchor,
     below: true,
-    minWidth: 320,
-    maxWidth: 320,
     color: AppColors.surface1,
     shape: RoundedRectangleBorder(
         side: BorderSide(color: AppColors.border),

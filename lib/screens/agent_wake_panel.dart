@@ -581,8 +581,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 240,
-        maxWidth: 320,
         title: 'Report to',
         items: [
           for (final (v, label, sub) in reports)
@@ -648,8 +646,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 240,
-        maxWidth: 320,
         title: 'Group',
         items: [
           for (final g in _groups)
@@ -705,8 +701,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 260,
-        maxWidth: 340,
         title: 'Task',
         items: [
           if (open.isNotEmpty) appMenuHeading<String>('Open tasks'),
@@ -1015,8 +1009,6 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         context,
         anchor: anchor,
         alignEnd: true,
-        minWidth: 240,
-        maxWidth: 300,
         title: 'Report to',
         items: [
           for (final (v, label, sub) in _reports)

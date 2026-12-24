@@ -218,8 +218,6 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 380,
       items: [
         appMenuHeading<String>('Existing worktrees'),
         for (final w in worktrees)
@@ -244,8 +242,6 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 360,
       items: [
         appMenuHeading<String>('Inference profile'),
         for (final p in _profiles)
@@ -877,8 +873,6 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 380,
       items: [
         appMenuHeading<String>('Existing worktrees'),
         for (final w in worktrees)

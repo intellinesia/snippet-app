@@ -106,8 +106,7 @@ extension _RailPages on _SessionRailState {
     final files = _git?.ok == true && !_gitFailed ? _git!.files.length : 0;
     final wide = sessionRailWide.value;
     String? count(int n) => n > 0 ? '$n' : null;
-    PaneAddEntry e(String page, String icon, {String? meta}) => PaneAddEntry(
-        icon: icon,
+    PaneAddEntry e(String page, {String? meta}) => PaneAddEntry(
         label: _tabLabel(page)!,
         meta: meta,
         checked: _page == page,
@@ -119,46 +118,40 @@ extension _RailPages on _SessionRailState {
     final pages = [
       if (_page != null)
         PaneAddEntry(
-            icon: 'list',
             label: 'Overview',
             onTap: () {
               _go(null);
               _takeFocus();
             }),
-      if (w.onChanges != null) e('changes', 'file-diff', meta: count(files)),
-      if (w.onFiles != null) e('files', 'folder'),
+      if (w.onChanges != null) e('changes', meta: count(files)),
+      if (w.onFiles != null) e('files'),
       if (w.onShell != null)
-        PaneAddEntry(icon: 'terminal', label: 'Terminal', onTap: w.onShell!),
-      e('checkpoints', 'history', meta: count(cps)),
-      e('memory', 'memory'),
+        PaneAddEntry(label: 'Terminal', onTap: w.onShell!),
+      e('checkpoints', meta: count(cps)),
+      e('memory'),
       if (w.onDeliverables != null)
         PaneAddEntry(
-            icon: 'filetext',
             label: 'Shared files',
             meta: count(_artifacts.length),
             onTap: w.onDeliverables!),
       if (w.onPullRequests != null)
         PaneAddEntry(
-            icon: 'pull-request',
             label: 'Pull requests',
             onTap: w.onPullRequests!),
-      e('lanes', 'git-branch', meta: lanes > 0 ? '$lanes running' : null),
-      e('jobs', 'activity', meta: jobs > 0 ? '$jobs running' : null),
+      e('lanes', meta: lanes > 0 ? '$lanes running' : null),
+      e('jobs', meta: jobs > 0 ? '$jobs running' : null),
       PaneAddEntry(
-          icon: 'machine',
           label: 'Model and effort',
           meta: w.profileLabel,
           onTap: w.onModel),
       PaneAddEntry(
-          icon: 'repeat',
           label: 'Cold resume',
           meta: _resumeLabel,
           onTap: w.onCycleResume),
-      e('wakes', 'wakes'),
-      e('usage', 'gauge'),
+      e('wakes'),
+      e('usage'),
       if (!w.floating)
         PaneAddEntry(
-            icon: wide ? 'minimize-2' : 'maximize-2',
             label: wide ? 'Restore width' : 'Widen panel',
             onTap: () => sessionRailWide.value = !wide),
     ];

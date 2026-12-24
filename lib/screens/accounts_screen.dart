@@ -573,8 +573,6 @@ class AccountsScreenState extends State<AccountsScreen>
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 240,
-      maxWidth: 320,
       title: kMobile ? 'Add account' : null,
       items: [
         for (final e in _kinds.entries)

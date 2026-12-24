@@ -468,27 +468,26 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
   void _more(BuildContext ctx) {
     final lead = widget.agentId == 'lead';
     final own = _menu.entries?.call() ?? const <PaneAddEntry>[];
-    PaneAddEntry e(String action, String icon, String label) => PaneAddEntry(
-        icon: icon,
+    PaneAddEntry e(String action, String label) => PaneAddEntry(
         label: label,
         checked: _reading?.label == label,
         onTap: () => widget.onAction(action));
     final pages = [
       if (_reading != null) ...[
-        if (!lead) e('inbox', 'inbox', 'Inbox'),
-        if (!lead) e('board', 'board', 'Board'),
-        e('memory', 'memory', 'Memory'),
-        e('tasks', 'tasks', 'Tasks'),
+        if (!lead) e('inbox', 'Inbox'),
+        if (!lead) e('board', 'Board'),
+        e('memory', 'Memory'),
+        e('tasks', 'Tasks'),
       ],
       if (lead)
-        e('autonomy', 'activity', 'Automated wakes')
+        e('autonomy', 'Automated wakes')
       else
-        e('wakes', 'wakes', 'Wakes'),
-      if (!lead) e('threads', 'list', 'Open threads'),
-      e('reach', 'bell', 'Reach'),
+        e('wakes', 'Wakes'),
+      if (!lead) e('threads', 'Open threads'),
+      e('reach', 'Reach'),
       if (widget.onAllSessions != null)
         PaneAddEntry(
-            icon: 'sessions', label: 'Sessions', onTap: widget.onAllSessions!),
+            label: 'Sessions', onTap: widget.onAllSessions!),
     ];
     showPaneAddMenu(ctx,
         title: widget.agentName,

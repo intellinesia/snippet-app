@@ -321,8 +321,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         anchor: anchor,
         point: point,
         below: true,
-        minWidth: 180,
-        maxWidth: 220,
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
@@ -441,8 +439,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         anchor: anchor,
         point: point,
         below: true,
-        minWidth: 200,
-        maxWidth: 260,
         items: [
           appMenuHeading<String>('Assign to'),
           for (final id in _agentNames.keys)
@@ -465,7 +461,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
 
   Future<void> _rowMenu(TaskItem t, Offset point) async {
     final pick =
-        await showAppMenu<String>(context, point: point, minWidth: 190, items: [
+        await showAppMenu<String>(context, point: point, items: [
       appMenuItem(value: 'full', label: 'Open full view', icon: 'expand'),
       if (t.sessionId.isNotEmpty && openSessionInTab != null)
         appMenuItem(
@@ -542,8 +538,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        minWidth: 220,
-        maxWidth: 280,
         items: items(),
         onStay: (pick) {
           _applyFilter(pick);

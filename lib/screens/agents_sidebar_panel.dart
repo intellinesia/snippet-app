@@ -339,7 +339,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   Future<void> openCreateMenu(BuildContext anchor, {bool above = true}) async {
     final pick = await showAnchoredPanel<String>(
       anchor,
-      width: kMobile ? 288 : 260,
+      width: kMobile ? 288 : 280,
       maxHeight: 200,
       above: above,
       alignRight: true,
@@ -1367,7 +1367,7 @@ class _CreateMenu extends StatelessWidget {
       );
 
   // Desktop: the same row as appMenuRow, so it reads like every other menu.
-  Widget _row(BuildContext context, String value, String icon, String title,
+  Widget _row(BuildContext context, String value, String title,
           String subtitle) =>
       InkWell(
         key: ValueKey('create-$value'),
@@ -1378,10 +1378,9 @@ class _CreateMenu extends StatelessWidget {
         borderRadius: BorderRadius.circular(R.sm),
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(5)),
+          // With the panel's inset, text starts 16 from the edge.
+          padding: EdgeInsets.symmetric(horizontal: 16 - S.s8, vertical: S.of(5)),
           child: Row(children: [
-            AppIcon(icon, size: 15, color: AppColors.fg3),
-            SizedBox(width: S.of(10)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1406,9 +1405,9 @@ class _CreateMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => !kMobile
       ? Column(mainAxisSize: MainAxisSize.min, children: [
-          _row(context, 'agent', 'bot', 'New agent',
+          _row(context, 'agent', 'New agent',
               'A specialist with its own model and memory'),
-          _row(context, 'group', 'users', 'New group',
+          _row(context, 'group', 'New group',
               'Several agents in one conversation'),
         ])
       : Column(

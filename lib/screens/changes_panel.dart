@@ -352,30 +352,25 @@ class ChangesPanelState extends State<ChangesPanel> {
       if (file != null) ...[
         if (file.git != null)
           PaneAddEntry(
-              icon: 'clipboard',
               label: 'Copy diff',
               onTap: () => _diff.currentState?.copy()),
         if (file.git case final git? when widget.onOpenTab != null)
           PaneAddEntry(
-              icon: 'maximize-2',
               label: 'Open in a tab',
               onTap: () => widget.onOpenTab!(git)),
       ] else ...[
-        PaneAddEntry(icon: 'refresh', label: 'Refresh', onTap: _retry),
+        PaneAddEntry(label: 'Refresh', onTap: _retry),
         if (repo && widget.onWorkspace != null)
           PaneAddEntry(
-              icon: 'pull-request',
               label: 'Commit, push or open a PR',
               onTap: widget.onWorkspace!),
         if (repo)
           PaneAddEntry(
-              icon: 'git-branch',
               label: 'Switch branch',
               meta: _git.data!.branch,
               onTap: _branches),
         if (dirty) ...[
           PaneAddEntry(
-              icon: 'archive',
               label: 'Stash changes',
               onTap: () => _change(
                   title: 'Stash changes?',
@@ -384,7 +379,6 @@ class ChangesPanelState extends State<ChangesPanel> {
                   button: 'Stash',
                   run: () => widget.client.gitStash(widget.sessionId, 'push'))),
           PaneAddEntry(
-              icon: 'trash',
               label: 'Discard all changes',
               onTap: () => _change(
                   title: 'Discard all changes?',

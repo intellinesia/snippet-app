@@ -51,13 +51,12 @@ List<Widget> buildShellRailTools({
       anchor: ctx,
       below: true,
       alignEnd: true,
-      minWidth: 260,
-      maxWidth: 280,
       items: [
         if (win > 0 && used > 0) ...[
           PopupMenuItem<VoidCallback>(
             enabled: false,
             height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: S.s6),
               child: Column(
@@ -92,6 +91,7 @@ List<Widget> buildShellRailTools({
           PopupMenuItem<VoidCallback>(
             enabled: false,
             height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Builder(
               builder: (ctx) => Align(
                 alignment: Alignment.centerLeft,

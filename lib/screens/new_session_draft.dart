@@ -396,8 +396,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       context,
       anchor: anchor,
       below: _sheet,
-      minWidth: 260,
-      maxWidth: 360,
       title: kMobile ? 'Inference profile' : null,
       items: [
         if (!kMobile) appMenuHeading<String>('Inference profile'),
@@ -434,8 +432,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       context,
       anchor: anchor,
       below: _sheet,
-      minWidth: 220,
-      maxWidth: 300,
       title: kMobile ? 'Agent' : null,
       items: [
         for (final a in _agents.where((a) => a.kind != 'group'))
@@ -465,8 +461,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final picked = await showAppMenu<Object>(
       context,
       anchor: anchor,
-      minWidth: 240,
-      maxWidth: 320,
       title: kMobile ? 'Workspace' : null,
       items: [
         appMenuRow<Object>(
@@ -1263,8 +1257,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       context,
       anchor: box,
       below: true,
-      minWidth: 280,
-      maxWidth: 360,
       items: [
         for (final w in _worktrees)
           appMenuRow<Worktree>(

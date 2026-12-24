@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/app_popover.dart';
 import 'package:snippet/menu_widgets.dart';
+import 'package:snippet/widgets.dart';
 
 void main() {
   testWidgets('popover search filters rows and keyboard picks one',
@@ -101,6 +102,42 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
     expect(picked, '25');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a desktop dropdown is compact, with one text edge and the tick last',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    t.view.physicalSize = const Size(1200, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => Center(
+          child: TextButton(
+            onPressed: () => showAppMenu<String>(c, anchor: c, items: [
+              appMenuItem<String>(value: 'a', label: 'Plain', icon: 'trash'),
+              appMenuItem<String>(
+                  value: 'b',
+                  label: 'Chosen',
+                  detail: 'Working',
+                  selected: true),
+            ]),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    final menu = t.getRect(find.byType(AppPopoverSurface));
+    expect(menu.width, 280);
+    expect(t.getTopLeft(find.text('Plain')).dx - menu.left, 16);
+    expect(t.getTopLeft(find.text('Chosen')).dx - menu.left, 16);
+    final tick = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'check');
+    expect(t.getRect(tick).left,
+        greaterThan(t.getRect(find.text('Working')).right));
+    expect(menu.right - t.getRect(tick).right, 16);
     debugDefaultTargetPlatformOverride = null;
   });
 }

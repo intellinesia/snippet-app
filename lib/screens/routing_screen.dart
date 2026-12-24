@@ -168,8 +168,6 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 230,
-      maxWidth: 320,
       title: kMobile
           ? '${_routeTitle(key)}: ${chosen.isEmpty ? 'primary' : 'add fallback'}'
           : null,
@@ -203,8 +201,6 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
     var action = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 220,
-      maxWidth: 300,
       title: kMobile
           ? '${_routeTitle(key)}, ${index == 0 ? 'primary' : 'fallback $index'}: $name'
           : null,

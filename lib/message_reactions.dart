@@ -657,8 +657,6 @@ Future<String?> _showSplitMenu(
         point: point,
         anchor: anchor,
         below: anchor != null,
-        minWidth: 236,
-        maxWidth: 236,
         color: Colors.transparent,
         shape: const RoundedRectangleBorder(),
         items: [

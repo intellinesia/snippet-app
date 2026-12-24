@@ -303,7 +303,6 @@ class _DeskListState extends State<DeskList> {
   Future<void> _sessionsMenu(Offset point) async {
     final pick = await showAppMenu<DeskSessionsOnly>(context,
         point: point,
-        minWidth: 180,
         items: [
           for (final (only, label) in const [
             (DeskSessionsOnly.every, 'All sessions'),

@@ -176,7 +176,6 @@ class _MakeBoxState extends State<_MakeBox> {
     final pick = await showAppMenu<MakeKind>(anchor,
         anchor: anchor,
         below: true,
-        minWidth: 180,
         items: [
           for (final k in MakeKind.values)
             appMenuItem(

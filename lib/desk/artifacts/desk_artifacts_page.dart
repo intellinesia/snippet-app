@@ -205,7 +205,7 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
 
   Future<void> _menu(ArtifactCard c, Offset point) async {
     final pick =
-        await showAppMenu<String>(context, point: point, minWidth: 190, items: [
+        await showAppMenu<String>(context, point: point, items: [
       appMenuItem(value: 'open', label: 'Open', icon: 'eye'),
       if (c.isCanvas || c.documentRef != null)
         appMenuItem(

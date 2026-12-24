@@ -221,7 +221,6 @@ class _EditorScreenState extends State<EditorScreen> {
                           tooltip: 'More', onTap: () async {
                         final pick = await showAppMenu<String>(context,
                             anchor: anchor,
-                            minWidth: 200,
                             items: [
                               if (_controller.canRedo)
                                 appMenuRow<String>(
