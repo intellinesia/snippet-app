@@ -219,17 +219,42 @@ class SettingsChromeScope extends InheritedWidget {
       breadcrumb != oldWidget.breadcrumb;
 }
 
-/// Desktop Settings content: one column of 704, centred in the reader.
+/// How much room a desktop Settings page has for its controls.
+class SettingsFit extends InheritedWidget {
+  const SettingsFit({super.key, required this.width, required super.child});
+  final double width;
+
+  static Widget wrap(Widget child) => LayoutBuilder(
+      builder: (_, box) => SettingsFit(width: box.maxWidth, child: child));
+
+  static ({double control, bool stacked}) of(BuildContext context) {
+    final w = context.dependOnInheritedWidgetOfExactType<SettingsFit>()?.width;
+    return w == null || w >= 600
+        ? (control: 240, stacked: false)
+        : w >= 470
+            ? (control: 172, stacked: false)
+            : (control: double.infinity, stacked: true);
+  }
+
+  @override
+  bool updateShouldNotify(SettingsFit old) => width != old.width;
+}
+
+/// Desktop Settings content: one column of 680, centred in the reader.
 class SettingsReadingColumn extends StatelessWidget {
-  const SettingsReadingColumn({super.key, required this.children});
+  const SettingsReadingColumn({super.key, this.top = 0, required this.children});
+  final double top;
   final List<Widget> children;
+
+  static const double side = 32;
+  static const double maxWidth = 680;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
+        padding: EdgeInsets.fromLTRB(side, top, side, 48),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 704),
+            constraints: const BoxConstraints(maxWidth: maxWidth),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: children),
@@ -247,7 +272,7 @@ class SettingsIntro extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child:
-            Text(text, style: sans(14, height: 21 / 14, color: AppColors.fg3)),
+            Text(text, style: sans(13, height: 19 / 13, color: AppColors.fg3)),
       );
 }
 
@@ -407,16 +432,19 @@ class _SettingsNestedPageState extends State<SettingsNestedPage> {
           Container(
             constraints: const BoxConstraints(minHeight: 54),
             padding: EdgeInsets.symmetric(
-                horizontal: inDialog ? 24 : 32, vertical: 6),
+                horizontal: SettingsReadingColumn.side, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.surface1,
+              color: inDialog ? null : AppColors.surface1,
               border: Border(top: BorderSide(color: AppColors.line)),
             ),
             child: Center(
               heightFactor: 1,
               child: ConstrainedBox(
                 constraints:
-                    BoxConstraints(maxWidth: inDialog ? 704 : double.infinity),
+                    BoxConstraints(
+                    maxWidth: inDialog
+                        ? SettingsReadingColumn.maxWidth
+                        : double.infinity),
                 child: Row(
                   children: [
                     if (widget.footerLeft != null) widget.footerLeft!,

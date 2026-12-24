@@ -47,13 +47,18 @@ class DeskPrefs extends ChangeNotifier {
   }
 
   Future<void> setWidth(ChatWidth w) async {
-    if (w == _width) return;
+    final before = _width;
+    if (w == before) return;
     _width = w;
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_widthKey, w.name);
-    } catch (_) {}
+    } catch (_) {
+      _width = before;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> setReduceMotion(bool on) async {
@@ -63,7 +68,11 @@ class DeskPrefs extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_motionKey, on);
-    } catch (_) {}
+    } catch (_) {
+      _reduceMotion = !on;
+      notifyListeners();
+      rethrow;
+    }
   }
 }
 

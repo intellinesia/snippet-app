@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/desk_seam.dart';
-import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/desk/settings/desk_settings.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/settings_overlay.dart';
@@ -17,8 +16,8 @@ final _list = find.byKey(const Key('settings-list'));
 final _page = find.byKey(const Key('settings-content'));
 
 String? _title(WidgetTester t) => t
-    .widget<ReaderHeader>(
-        find.descendant(of: _page, matching: find.byType(ReaderHeader)))
+    .widget<DeskSettingsHeader>(
+        find.descendant(of: _page, matching: find.byType(DeskSettingsHeader)))
     .title;
 
 Finder _row(SettingsPage p) => find.byKey(ValueKey('settings-row-${p.name}'));
@@ -136,7 +135,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.end);
     await t.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(t, 2);
-    expect(_title(t), 'Theme');
+    expect(_title(t), 'Theme and fonts');
   });
 
   _shell('Accounts opens API keys in place and Escape goes back one step',

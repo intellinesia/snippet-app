@@ -1065,6 +1065,7 @@ class ThemeManager extends ChangeNotifier {
     final safe = _retiredThemes.contains(next.id)
         ? ResolvedTheme.fromPreset(_quiet)
         : next;
+    final before = _resolved;
     _resolved = safe;
     _activeId = safe.id;
     syncMacWindowAppearance();
@@ -1072,7 +1073,14 @@ class ThemeManager extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(activeJsonPrefsKey, jsonEncode(safe.toJson()));
-    } catch (_) {}
+    } catch (_) {
+      if (kMobile) return;
+      _resolved = before;
+      _activeId = before.id;
+      syncMacWindowAppearance();
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> applyTheme(String id) => setName(id);
