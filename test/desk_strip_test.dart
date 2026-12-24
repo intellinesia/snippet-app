@@ -177,6 +177,55 @@ void main() {
     }
   });
 
+  testWidgets('every face mark sits at the top right, clear of a group',
+      (t) async {
+    for (final group in [false, true]) {
+      for (final (badge, unread) in [
+        (DeskBadge.needsYou, 0),
+        (DeskBadge.error, 0),
+        (DeskBadge.working, 0),
+        (DeskBadge.none, 3),
+      ]) {
+        await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Material(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: kDeskRailWidth,
+                height: 600,
+                child: DeskRail(faces: [
+                  DeskRailFace(
+                      id: 'a',
+                      name: 'a',
+                      faces: group ? const ['a', 'b', 'c'] : const ['a'],
+                      group: group,
+                      badge: badge,
+                      unread: unread,
+                      onTap: () {})
+                ], tools: const []),
+              ),
+            ),
+          ),
+        ));
+        await t.pump(const Duration(milliseconds: 300));
+        final faces = t.getRect(find.byType(DeskFaces));
+        final mark = t.getRect(find.byType(DeskFaceBadge));
+        final why = 'group $group, $badge, unread $unread';
+        expect(mark.center.dy, lessThan(faces.center.dy), reason: why);
+        expect(mark.center.dx, greaterThan(faces.center.dx), reason: why);
+        if (group) {
+          for (final e in find.byType(AgentMochi).evaluate()) {
+            final face = t.getRect(find.byElementPredicate((x) => x == e));
+            expect(mark.center.dx < face.right && face.contains(mark.center),
+                isFalse,
+                reason: why);
+          }
+        }
+      }
+    }
+  });
+
   testWidgets('a face shows one mark, the most pressing, and says the rest', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final spoken = t.ensureSemantics();

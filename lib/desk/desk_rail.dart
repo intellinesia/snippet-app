@@ -205,7 +205,7 @@ class _RailItem extends StatelessWidget {
                     groupSize: const Size(38, 30)),
                 Positioned(
                     right: small ? -2 : -6,
-                    bottom: small ? -1 : -3,
+                    top: small ? -1 : -3,
                     child: DeskFaceBadge(badge: mark, ground: fill)),
               ]),
               const SizedBox(height: 2),
