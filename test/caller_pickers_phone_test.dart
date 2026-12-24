@@ -72,17 +72,6 @@ class _ModelClient extends FakeWakeClient {
   }
 }
 
-class _ConfigClient extends DaemonClient {
-  _ConfigClient() : super('http://127.0.0.1:9', 'tok');
-  bool fail = true;
-
-  @override
-  Future<ServerConfig> getConfig({bool force = false}) async {
-    if (fail) throw Exception('offline');
-    return _config();
-  }
-}
-
 Future<void> _settle(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 400));
   await t.pump(const Duration(milliseconds: 400));
@@ -140,29 +129,21 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('create agent tells a failed load from no profiles, and can go '
-      'back to Default', (t) async {
+  testWidgets('phone creation offers nothing it cannot send', (t) async {
     _phone(t);
     await CharacterRoster.load();
-    final client = _ConfigClient();
     await t.pumpWidget(MaterialApp(
-        theme: buildAppTheme(), home: PhoneCreateAgentPage(client: client)));
+        theme: buildAppTheme(),
+        home: PhoneCreateAgentPage(client: FakeWakeClient())));
     await _settle(t);
-    expect(find.text("Couldn't load profiles. Tap to retry"), findsOneWidget);
-    client.fail = false;
-    final row = find.text('Inference profile');
-    await t.tap(row);
-    await _settle(t);
-    await t.tap(row);
-    await _settle(t);
-    await t.tap(find.text('Sonnet'));
-    await _settle(t);
-    expect(find.text('Default'), findsNothing);
-    await t.tap(row);
-    await _settle(t);
-    await t.tap(find.text('Default'));
-    await _settle(t);
-    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Name'), findsWidgets);
+    for (final gone in [
+      'Inference profile',
+      'Wake on schedule',
+      'Reach me on phone'
+    ]) {
+      expect(find.text(gone, skipOffstage: false), findsNothing);
+    }
     debugDefaultTargetPlatformOverride = null;
   });
 
