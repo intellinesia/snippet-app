@@ -204,10 +204,13 @@ Future<void> showAgentMenu(
   required bool pinned,
   required VoidCallback onTogglePin,
   Offset? point,
+  VoidCallback? onReply,
   VoidCallback? onDelete,
   VoidCallback? onChanged,
 }) async {
   final items = [
+    if (onReply != null)
+      appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
     if (!agent.isLead) ...[
       appMenuItem(
           value: 'pin',
@@ -227,6 +230,7 @@ Future<void> showAgentMenu(
     anchor: point == null ? context : null,
     items: items,
   );
+  if (picked == 'reply') onReply?.call();
   if (picked == 'pin') onTogglePin();
   if (picked == 'delete') onDelete?.call();
   if (picked == 'nickname' && context.mounted) {

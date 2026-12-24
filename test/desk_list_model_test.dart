@@ -229,4 +229,27 @@ void main() {
     expect(act(null, status: 'in_review'), DeskAct.review);
     expect(act(null, status: 'failed'), DeskAct.open);
   });
+
+  test('held rows keep their place through a refresh', () {
+    DeskItem i(String key, [String preview = '']) =>
+        DeskItem(key: key, title: key, preview: preview);
+    final held = [
+      DeskSection('Working', [i('a'), i('b')]),
+      DeskSection('Yesterday', [i('c'), i('d')]),
+    ];
+    final fresh = [
+      DeskSection('Needs you', [i('n')], needsYou: true),
+      DeskSection('Working', [i('c'), i('new'), i('b')]),
+      DeskSection('Earlier today', [i('a', 'done')]),
+    ];
+    final now = deskHeldSections(held, fresh);
+    expect([
+      for (final s in now) (s.label, [for (final x in s.items) x.key].join(' '))
+    ], [
+      ('Needs you', 'n'),
+      ('Working', 'new a b'),
+      ('Yesterday', 'c'),
+    ]);
+    expect(now[1].items[1].preview, 'done');
+  });
 }

@@ -171,21 +171,13 @@ void main() {
             t.getRect(find.byElementPredicate((x) => x == e))
         ];
         spots.add('$faces');
-        if (unread > 0 && unread < 100) {
-          final count = t.getRect(find.byType(DeskUnreadBadge));
-          expect(count.overlaps(faces.first), isFalse, reason: '$unread');
-        }
-        if (unread > 0) {
-          expect(t.getRect(find.byType(DeskUnreadBadge)).topRight,
-              t.getRect(cell).topRight + const Offset(-2, 2));
-        }
       }
       expect(heights, hasLength(1), reason: 'at $scale: $heights');
       expect(spots, hasLength(1), reason: 'at $scale: $spots');
     }
   });
 
-  testWidgets('a face carries its unread count beside its ask', (t) async {
+  testWidgets('a face shows one mark, the most pressing, and says the rest', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final spoken = t.ensureSemantics();
     await t.pumpWidget(MaterialApp(
@@ -196,12 +188,16 @@ void main() {
           child: SizedBox(
             width: kDeskRailWidth,
             child: DeskRail(faces: [
-              for (final (id, unread) in [('a', 3), ('b', 140), ('c', 0)])
+              for (final (id, unread, badge) in [
+                ('a', 3, DeskBadge.needsYou),
+                ('b', 140, DeskBadge.none),
+                ('c', 0, DeskBadge.none)
+              ])
                 DeskRailFace(
                     id: id,
                     name: id,
                     faces: [id],
-                    badge: DeskBadge.needsYou,
+                    badge: badge,
                     unread: unread,
                     onTap: () {}),
             ], tools: const []),
@@ -210,15 +206,12 @@ void main() {
       ),
     ));
     expect(find.bySemanticsLabel('a, needs you, 3 unread'), findsOneWidget);
-    expect(find.bySemanticsLabel('c, needs you'), findsOneWidget);
-    expect(find.text('99+'), findsOneWidget);
-    expect(find.byType(DeskUnreadBadge), findsNWidgets(2));
-    final counts = find.byType(DeskUnreadBadge);
-    final asks = find.byType(DeskFaceBadge);
-    expect(t.getRect(counts.first).overlaps(t.getRect(asks.first)), isFalse);
-    final wide = t.getRect(counts.last);
-    expect(wide.right, lessThanOrEqualTo(kDeskRailWidth));
-    expect(wide.height, 17);
+    expect(find.bySemanticsLabel('b, 140 unread'), findsOneWidget);
+    expect([
+      for (final b in t.widgetList<DeskFaceBadge>(find.byType(DeskFaceBadge)))
+        b.badge
+    ], [DeskBadge.needsYou, DeskBadge.unread, DeskBadge.none]);
+    expect(find.text('3'), findsNothing);
     spoken.dispose();
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
@@ -245,7 +238,7 @@ void main() {
                     item: DeskItem(key: 'agent:$id', title: title),
                     onOpen: () {},
                     onOpenNew: () {},
-                    onReply: () {}),
+                    buttons: [DeskRowButton('desk-reply', 'Reply', () {})]),
               ),
           ],
         ),

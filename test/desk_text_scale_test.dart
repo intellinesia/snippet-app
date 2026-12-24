@@ -50,7 +50,7 @@ DeskItem _item(SessionInfo? s,
     );
 
 Widget _row(DeskItem i) => DeskListRow(
-    item: i, onOpen: () {}, onOpenNew: () {}, onReply: () {}, onMenu: (_) {});
+    item: i, onOpen: () {}, onOpenNew: () {}, onMenu: (_) {});
 
 Widget _card(DeskItem i) => DeskNeedsCard(
     item: i, onOpen: () {}, onOpenNew: () {}, onDecide: (_) async => false);
@@ -71,10 +71,10 @@ Widget _list(List<DeskItem> items,
       onNewSession: () {},
       onOpen: (_) {},
       onOpenNew: (_) {},
-      onReply: (_) {},
       onMenu: (_, __) {},
       onDecide: (_, __) async => false,
       onRetry: () {},
+      onShowAll: () {},
     );
 
 Future<void> _pump(WidgetTester t, Widget child, double width, double scale,

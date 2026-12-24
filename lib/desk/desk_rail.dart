@@ -43,14 +43,16 @@ class DeskRailFace {
         name,
         if (badge == DeskBadge.working) 'working',
         if (badge == DeskBadge.needsYou) 'needs you',
+        if (badge == DeskBadge.error) 'stopped with an error',
         if (unread > 0) '$unread unread',
       ].join(', ');
 
   String get state => [
         switch (badge) {
-          DeskBadge.none => 'Not working',
+          DeskBadge.none || DeskBadge.unread => 'Not working',
           DeskBadge.working => 'Working',
           DeskBadge.needsYou => 'Needs you',
+          DeskBadge.error => 'Stopped with an error',
         },
         if (unread > 0) '$unread unread',
       ].join(', ');
@@ -169,6 +171,10 @@ class _RailItem extends StatelessWidget {
         onMiddle: face.onMiddle,
         onMenu: face.onMenu,
         builder: (context, state) {
+          final mark = face.badge == DeskBadge.none && face.unread > 0
+              ? DeskBadge.unread
+              : face.badge;
+          final small = mark == DeskBadge.working || mark == DeskBadge.unread;
           final fill = face.selected
               ? Desk.stripSelected
               : state.hover
@@ -176,7 +182,7 @@ class _RailItem extends StatelessWidget {
                   : Desk.stripFill;
           final ink = face.selected
               ? Desk.onSelected
-              : face.badge == DeskBadge.none && !state.lit
+              : mark == DeskBadge.none && !state.lit
                   ? Desk.stripName
                   : Desk.stripNameWorking;
           final name = sans(12,
@@ -198,9 +204,9 @@ class _RailItem extends StatelessWidget {
                     groupFace: 18,
                     groupSize: const Size(38, 30)),
                 Positioned(
-                    right: face.badge == DeskBadge.working ? -2 : -6,
-                    bottom: face.badge == DeskBadge.working ? -1 : -3,
-                    child: DeskFaceBadge(badge: face.badge, ground: fill)),
+                    right: small ? -2 : -6,
+                    bottom: small ? -1 : -3,
+                    child: DeskFaceBadge(badge: mark, ground: fill)),
               ]),
               const SizedBox(height: 2),
               Padding(
@@ -214,12 +220,7 @@ class _RailItem extends StatelessWidget {
               ),
             ]),
           );
-          return Stack(fit: StackFit.passthrough, children: [
-            cell,
-            if (face.unread > 0)
-              Positioned(
-                  right: 2, top: 2, child: DeskUnreadBadge(count: face.unread)),
-          ]);
+          return cell;
         },
       ),
     );

@@ -364,14 +364,18 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
 
   void openGroup(GroupSummary g) => _openGroup(g);
 
-  Future<void> groupMenu(GroupSummary g, Offset point) =>
-      _groupActions(g, point: point);
+  Future<void> groupMenu(GroupSummary g, Offset point,
+          {VoidCallback? onReply}) =>
+      _groupActions(g, point: point, onReply: onReply);
 
-  Future<void> agentMenu(CoordinationAgent a, Offset point) => showAgentMenu(
+  Future<void> agentMenu(CoordinationAgent a, Offset point,
+          {VoidCallback? onReply}) =>
+      showAgentMenu(
         context,
         client: widget.client,
         agent: a,
         point: point,
+        onReply: onReply,
         pinned: _isPinnedAgent(a),
         onTogglePin: () =>
             Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
@@ -399,7 +403,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       : Pins.instance
           .pinnedAt(Pins.group, (item as GroupSummary).id, host: _pinHost);
 
-  Future<void> _groupActions(GroupSummary g, {Offset? point}) async {
+  Future<void> _groupActions(GroupSummary g,
+      {Offset? point, VoidCallback? onReply}) async {
     final name = g.title.trim().isEmpty ? 'Group' : g.title.trim();
     final pinned = _isPinnedGroup(g);
     if (kMobile) {
@@ -441,6 +446,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       context,
       point: pos,
       items: [
+        if (onReply != null)
+          appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
         appMenuItem(
             value: 'pin',
             icon: pinned ? 'pin-off' : 'pin',
@@ -453,7 +460,9 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             danger: true),
       ],
     );
-    if (picked == 'pin') {
+    if (picked == 'reply') {
+      onReply?.call();
+    } else if (picked == 'pin') {
       await Pins.instance.toggle(Pins.group, g.id, host: _pinHost);
     } else if (picked == 'delete' && mounted) {
       if (await confirmDeleteGroup(context, widget.client, g)) {

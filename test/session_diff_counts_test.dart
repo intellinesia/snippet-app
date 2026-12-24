@@ -53,8 +53,7 @@ void main() {
                   DeskListRow(
                       item: deskItems(sessions: [_session(a, r)]).single,
                       onOpen: () {},
-                      onOpenNew: () {},
-                      onReply: () {}),
+                      onOpenNew: () {}),
               ]),
             ),
           ),
