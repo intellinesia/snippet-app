@@ -23,6 +23,28 @@ class _Down extends FakeWakeClient {
       : await super.wakeBook(owner: owner, kind: kind);
 }
 
+class _Refusing extends FakeWakeClient {
+  _Refusing(FakeWakeClient from) : super(wakeState: from.wakeState) {
+    named.addAll(from.named);
+  }
+  bool refuse = true;
+
+  Future<T> _or<T>(Future<T> Function() go) async =>
+      refuse ? throw Exception('offline') : go();
+
+  @override
+  Future<WakeSchedule> setWake(String owner, Map<String, dynamic> body) =>
+      _or(() => super.setWake(owner, body));
+
+  @override
+  Future<void> patchWake(String id, Map<String, dynamic> body) =>
+      _or(() => super.patchWake(id, body));
+
+  @override
+  Future<List<WakeRun>> wakeRuns({String? owner, int limit = 10}) =>
+      _or(() => super.wakeRuns(owner: owner, limit: limit));
+}
+
 FakeWakeClient _client() {
   final c = FakeWakeClient(wakeState: WakeSchedule.fromJson(wakeJson()));
   c.named['digest'] =
@@ -95,7 +117,7 @@ Finder _in(Finder where, String text) =>
 Finder _row(String key) => find.byKey(ValueKey('wake-row-$key'));
 
 void main() {
-  test('wakes sit under the day they fire, then watches, paused and finished',
+  test('failed wakes come first, then today, later, watches and paused',
       () {
     final now = DateTime(2026, 10, 31, 10);
     WakeEntry wake(String id, WakeStatus status,
@@ -125,11 +147,9 @@ void main() {
     expect([
       for (final s in sections) (s.label, s.wakes.map((e) => e.id).join())
     ], [
-      ('Due now', 'late'),
-      ('Later today', 'tonight'),
-      ('Tomorrow', 'early'),
-      ('4 November', 'failed'),
-      ('1 January 2027', 'newyear'),
+      ('Failed', 'failed'),
+      ('Today', 'latetonight'),
+      ('Later', 'newyearearly'),
       ('Not scheduled', 'unset'),
       ('Watching', 'watch'),
       ('Paused', 'paused'),
@@ -141,30 +161,11 @@ void main() {
     final c = _Down();
     await _pump(t, c);
     expect(find.text("Couldn't load wakes"), findsOneWidget);
-    expect(find.text('Check the connection and try again.'), findsOneWidget);
     expect(find.textContaining('HTTP'), findsNothing);
     c.down = false;
     await t.tap(find.text('Retry'));
     await t.pumpAndSettle();
     expect(find.text("Couldn't load wakes"), findsNothing);
-  });
-
-  _desk('filters and search narrow the list', (t) async {
-    await _pump(t, _client());
-    for (final id in ['once-f-2', 'watch-pin', 'every-wake-scout-digest']) {
-      expect(_row(id), findsOneWidget, reason: id);
-    }
-    await t.tap(find.byKey(const ValueKey('wakes-filter-watch')));
-    await t.pumpAndSettle();
-    expect(_row('watch-pin'), findsOneWidget);
-    expect(_row('once-f-2'), findsNothing);
-
-    await t.tap(find.byKey(const ValueKey('wakes-filter-all')));
-    await t.pumpAndSettle();
-    await t.enterText(find.byType(EditableText).first, 'ping');
-    await t.pumpAndSettle();
-    expect(_row('once-f-2'), findsOneWidget);
-    expect(_row('watch-pin'), findsNothing);
   });
 
   _desk('the reader shows the wake and only what it allows', (t) async {
@@ -199,6 +200,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Cancel wake'));
     await t.pumpAndSettle();
+    expect(find.text('Cancel \u201cPing again\u201d?'), findsOneWidget);
+    await t.tap(find.text('Cancel wake'));
+    await t.pumpAndSettle();
     expect(c.deletedWakes, ['f-2']);
     expect(_in(_row('once-f-2'), 'Cancelled'), findsOneWidget);
   });
@@ -227,15 +231,14 @@ void main() {
     expect(c.deletedWakes, ['wake-scout-digest']);
   });
 
-  _desk('the editor is named for its wake and shows nothing but the form',
-      (t) async {
+  _desk('the editor is named for its wake', (t) async {
     final c = _client();
     c.named['daily-digest'] = WakeSchedule.fromJson(
         {...wakeJson(name: 'daily-digest'), 'title': ''});
     await _pump(t, c);
     for (final (row, title) in [
-      ('every-wake-scout-daily-digest', 'Daily digest'),
-      ('every-wake-scout', 'Weekdays at 09:00'),
+      ('every-wake-scout-daily-digest', 'Edit daily digest'),
+      ('every-wake-scout', 'Edit wake'),
     ]) {
       await t.tap(_row(row));
       await t.pumpAndSettle();
@@ -243,46 +246,92 @@ void main() {
       await t.pumpAndSettle();
       final header = find.byKey(const ValueKey('reader-header')).last;
       expect(_in(header, title), findsOneWidget);
-      expect(find.text('Watches'), findsNothing);
-      expect(find.text('One-offs and failures'), findsNothing);
-      await t.ensureVisible(find.text('Cancel'));
-      await t.tap(find.text('Cancel'));
+      await t.tap(find.byKey(const Key('wake-edit-back')));
       await t.pumpAndSettle();
+      expect(_reader, findsOneWidget);
     }
   });
 
-  _desk('Edit opens the form in the reader, saves, and returns', (t) async {
-    final c = _client();
+  _desk('Save stops on the first wrong field and keeps a refused draft',
+      (t) async {
+    final c = _Refusing(_client());
     await _pump(t, c);
     await t.tap(_row('every-wake-scout'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wake-edit')));
     await t.pumpAndSettle();
-    expect(_reader, findsNothing);
-    await t.tap(find.byKey(const ValueKey('wake-preset-every 60m')));
-    await t.pump();
-    final save = find.text('Save');
-    await t.ensureVisible(save);
-    await t.tap(save);
+    final time = find.descendant(
+        of: find.byKey(const Key('wake-value')),
+        matching: find.byType(EditableText));
+    await t.enterText(time, '29:00');
+    await t.tap(find.byKey(const Key('wake-save')));
     await t.pumpAndSettle();
-    expect(c.puts.single['schedule'], 'every 60m');
-    expect(_reader, findsOneWidget);
+    expect(find.text('Use a time between 00:00 and 23:59.'), findsOneWidget);
+    expect(t.widget<EditableText>(time).focusNode.hasFocus, isTrue);
+    expect(c.puts, isEmpty);
 
-    await t.tap(find.byKey(const Key('wake-edit')));
+    await t.enterText(time, '10:30');
     await t.pumpAndSettle();
-    final cancel = find.text('Cancel');
-    await t.ensureVisible(cancel);
-    await t.tap(cancel);
+    expect(find.textContaining('Every weekday at 10:30. Next: '),
+        findsOneWidget);
+    await t.tap(find.byKey(const Key('wake-save')));
     await t.pumpAndSettle();
+    expect(find.textContaining("Couldn't save"), findsOneWidget);
+    expect(_in(find.byType(WakeEditor), '10:30'), findsOneWidget);
+
+    // Leaving asks before the draft goes.
+    await t.tap(find.byKey(const Key('wake-edit-back')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep editing'));
+    await t.pumpAndSettle();
+    c.refuse = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(c.puts.single['schedule'], 'weekdays 10:30');
     expect(_reader, findsOneWidget);
-    expect(c.puts, hasLength(1));
+  });
+
+  _desk('a refused pause stays on the wake with Retry', (t) async {
+    final c = _Refusing(_client());
+    await _pump(t, c);
+    await t.tap(_row('every-wake-scout'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('wake-toggle')));
+    await t.pumpAndSettle();
+    expect(find.textContaining("Couldn't pause this wake"), findsOneWidget);
+    expect(_in(_reader, 'Today, 11:30'), findsOneWidget);
+    c.refuse = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.textContaining("Couldn't pause"), findsNothing);
+    expect(c.patches['wake-scout'], {'enabled': false});
+  });
+
+  _desk('runs that fail to load are not called none', (t) async {
+    final c = _Refusing(_client());
+    await _pump(t, c);
+    await t.tap(_row('every-wake-scout'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('wake-more')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Recent runs'));
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't load runs"), findsOneWidget);
+    expect(find.text('No recent runs.'), findsNothing);
+    c
+      ..refuse = false
+      ..runs = sampleRuns();
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(find.text('Two deals stalled'), findsOneWidget);
+    expect(find.text('Failed: Session was busy'), findsOneWidget);
   });
 
   _desk('no wakes', (t) async {
     await _pump(t, FakeWakeClient());
     final page = find.descendant(
-        of: find.byType(DesktopWakes), matching: find.text('No wakes'));
-    expect(find.text('No wakes'), findsOneWidget);
+        of: find.byType(DesktopWakes), matching: find.text('No wakes yet.'));
+    expect(find.text('No wakes yet.'), findsOneWidget);
     expect(page, findsNothing);
     // A hidden list cannot say it, so the page does.
     _listShown(false);
