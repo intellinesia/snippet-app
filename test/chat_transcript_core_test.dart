@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart' as flutter_test
 import 'package:snippet/chat/group_notice.dart';
 import 'package:snippet/chat/system_notice.dart';
 import 'package:snippet/message_reactions.dart';
-import 'package:snippet/widgets.dart' show HoverSurface;
 import 'package:snippet/theme.dart';
 
 // Desktop transcript core, spec_desktop_chat section 1 (MSG-01..18).
