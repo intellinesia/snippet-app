@@ -1683,6 +1683,23 @@ class _PrMergeBoxState extends State<PrMergeBox> {
       ],
     );
     if (how == null || !mounted) return;
+    if (kMobile) {
+      // The phone menu shows no descriptions, so name the branches before running.
+      final rebase = how == 'update_rebase';
+      final head = widget.pr.headOid;
+      final ok = await confirmAction(context,
+          title: rebase ? 'Update with rebase?' : 'Update with merge commit?',
+          body: rebase
+              ? 'Rebases ${_s.head} onto ${_s.base}. Its commits are rewritten.'
+              : 'Merges ${_s.base} into ${_s.head}.',
+          confirmLabel: rebase ? 'Update with rebase' : 'Update with merge',
+          danger: false);
+      if (!ok || !mounted || _busy) return;
+      if (widget.pr.headOid != head) {
+        toast(context, 'This pull request changed. Check it and try again.');
+        return;
+      }
+    }
     await _run(() => widget.client.prState(widget.session, _s.number, how), 'Branch updated');
   }
 
