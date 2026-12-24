@@ -86,7 +86,8 @@ void main() {
       expect(t.getSize(fill).width, closeTo(half * 1.9, .1),
           reason: 'it holds at 95% until the server confirms');
       final name = t.getTopLeft(find.text('a.zip'));
-      expect(t.getTopLeft(fill).dx, name.dx, reason: 'it fills from the left');
+      expect(t.getTopLeft(fill).dx, lessThan(name.dx),
+          reason: 'it fills from the left');
       await show(false);
       expect(fill, findsNothing);
       expect(t.getTopLeft(find.text('a.zip')), name);

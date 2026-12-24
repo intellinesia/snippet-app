@@ -65,15 +65,24 @@ class ThreadComposerKit {
 
   /// Puts back a message that could not be sent, ahead of anything written
   /// since, so neither is lost.
+  /// Words from a card, which must not be read as a new paste.
+  void putBackText(String text) {
+    _write(joinDraftText(input.text, text));
+    _save(now: true);
+  }
+
   void putBack(Draft sent) {
-    final all = joinDraftText(sent.text, input.text);
+    _write(joinDraftText(sent.text, input.text));
+    attachments.restore(sent.attachments);
+    _save(now: true);
+  }
+
+  void _write(String all) {
     _restoring = true;
     input.value = TextEditingValue(
         text: all, selection: TextSelection.collapsed(offset: all.length));
     _restoring = false;
     _lastInput = all;
-    attachments.restore(sent.attachments);
-    _save(now: true);
   }
 
   String _ids() => attachments.readyDrafts().map((d) => d.id).join('|');

@@ -12,6 +12,7 @@ import '../widgets.dart';
 import '../tap_detector.dart';
 import '../text_size.dart';
 import '../app_activity.dart';
+import 'composer_layout.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
 /// keeps the pill in composer_card.dart.
@@ -389,7 +390,7 @@ class DeskSendButton extends StatelessWidget {
 }
 
 /// The desktop composer: one box with attach, the text, mic and send.
-/// Attached files and any [notes] sit above it.
+/// Attached [files] sit first inside it, and any [notes] above it.
 class DeskComposerCard extends StatelessWidget {
   const DeskComposerCard({
     super.key,
@@ -399,7 +400,7 @@ class DeskComposerCard extends StatelessWidget {
     this.model,
     this.mic,
     this.notes = const [],
-    this.highlight = false,
+    this.files,
   });
 
   final Widget field;
@@ -413,8 +414,8 @@ class DeskComposerCard extends StatelessWidget {
   /// Things to know before sending: a full context, a cold cache, who gets it.
   final List<Widget> notes;
 
-  /// Files are being dragged over the chat.
-  final bool highlight;
+  /// What goes with the message, never on the same line as its text.
+  final Widget? files;
 
   static TextStyle get fieldStyle =>
       sans(15, height: 22 / 15, color: AppColors.fg1);
@@ -423,6 +424,8 @@ class DeskComposerCard extends StatelessWidget {
 
   static InputDecoration decoration(String hint) => InputDecoration(
         isCollapsed: true,
+        // Without it a lone line reports 48 as its natural height.
+        isDense: true,
         contentPadding: EdgeInsets.zero,
         border: InputBorder.none,
         hintText: hint,
@@ -434,10 +437,8 @@ class DeskComposerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final line = scaledChrome(context, 36);
-    final pad = math.max(
-        0.0, (line - MediaQuery.textScalerOf(context).scale(15) * 22 / 15) / 2);
-    // Buttons stay beside the last line as the text grows.
-    Widget slot(Widget w) => SizedBox(height: line, child: Center(child: w));
+    Widget slot(Widget w) =>
+        SizedBox(height: line, child: Center(widthFactor: 1, child: w));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -462,35 +463,40 @@ class DeskComposerCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(15),
             boxShadow: [
               ...Desk.composerShadow,
-              BoxShadow(
-                  color: highlight ? Desk.focusRing : AppColors.border2,
-                  spreadRadius: 1),
+              BoxShadow(color: AppColors.border2, spreadRadius: 1),
             ],
           ),
-          child: LayoutBuilder(
-            builder: (context, box) => Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (attach != null) ...[
-                  slot(attach!),
-                  const SizedBox(width: 4),
-                ],
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: pad),
-                    child: field,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (files != null) ...[files!, const SizedBox(height: 8)],
+              Flexible(
+                child: LayoutBuilder(
+                  builder: (context, box) => ComposerLayout(
+                    line: MediaQuery.textScalerOf(context).scale(15) * 22 / 15,
+                    row: line,
+                    attach: attach == null ? null : slot(attach!),
+                    field: field,
+                    controls: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (model != null) ...[
+                        slot(model!(box.maxWidth <
+                            math.max(
+                                440,
+                                MediaQuery.textScalerOf(context)
+                                    .scale(320)))),
+                        const SizedBox(width: 4),
+                      ],
+                      if (mic != null) ...[
+                        slot(mic!),
+                        const SizedBox(width: 4)
+                      ],
+                      slot(action),
+                    ]),
                   ),
                 ),
-                const SizedBox(width: 8),
-                if (model != null) ...[
-                  slot(model!(box.maxWidth <
-                      math.max(440, MediaQuery.textScalerOf(context).scale(320)))),
-                  const SizedBox(width: 4),
-                ],
-                if (mic != null) ...[slot(mic!), const SizedBox(width: 4)],
-                slot(action),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],

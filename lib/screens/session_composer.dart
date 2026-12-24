@@ -1135,6 +1135,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       offline: _connError != null,
       stopping: _stopping != null,
       fileProblem: () => _fileProblem,
+      lastSent: () => _view.items.reversed
+          .whereType<UserTurnItem>()
+          .map((i) => hideAttachmentMarkers(i.text).trim())
+          .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
     );
   }
 
@@ -1382,6 +1386,12 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           : widget.client.imageProvider(a.remotePath!),
       onOpen: () => _previewAttachment(a),
       onRemove: () => _setState(() => _removeAttachment(a)),
+      onPutBack: pasted == null
+          ? null
+          : () => _setState(() {
+                _removeAttachment(a);
+                _putBackText(pasted);
+              }),
     );
   }
 
@@ -1419,12 +1429,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       }),
       onInsertText: (p, text) => _setState(() {
         _removeAttachment(pairs[p]);
-        final current = _input.text;
-        final joined = current.trim().isEmpty ? text : '$current\n$text';
-        _input.value = TextEditingValue(
-          text: joined,
-          selection: TextSelection.collapsed(offset: joined.length),
-        );
+        _putBackText(text);
       }),
     );
   }

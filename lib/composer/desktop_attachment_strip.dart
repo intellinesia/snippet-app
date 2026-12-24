@@ -34,15 +34,7 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
   double get scale => math.max(1, MediaQuery.textScalerOf(context).scale(1));
   List<ComposerAttachmentTile> get files =>
       widget.tiles.whereType<ComposerAttachmentTile>().toList();
-  double width(ComposerAttachmentTile t) =>
-      (t.name.toLowerCase().endsWith('.pdf') ? 148 : 172) * scale;
-  double _previewHeight() {
-    final labels = files.any((t) => t._failed) ? 77 : 45;
-    return (ReaderBox.heightOf(context) * .4 - labels * scale - 12)
-        .clamp(72.0, 110 * scale);
-  }
-
-  late double previewHeight;
+  bool get images => files.any((t) => t._shown);
 
   @override
   void initState() {
@@ -82,21 +74,8 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
     }
   }
 
-  void step(bool forward) {
-    var x = 0.0;
-    for (final file in files) {
-      final end = x + width(file) + 12 * scale;
-      if (forward && end > scroll.offset + .5) {
-        move(end);
-        return;
-      }
-      if (!forward && end >= scroll.offset - .5) {
-        move(x);
-        return;
-      }
-      x = end;
-    }
-  }
+  void step(bool forward) => move(scroll.offset +
+      scroll.position.viewportDimension * (forward ? .8 : -.8));
 
   void remove(ComposerAttachmentTile t) {
     final all = files;
@@ -128,7 +107,7 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
   }
 
   Widget edge(bool forward) => Positioned(
-        top: (previewHeight - 28 * scale) / 2,
+        top: ((images ? 56 : 32) - 28) * scale / 2,
         left: forward ? null : 6,
         right: forward ? 6 : null,
         child: DeskPress(
@@ -149,13 +128,10 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
       );
   @override
   Widget build(BuildContext context) {
-    previewHeight = _previewHeight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _edges();
     });
-    return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: FocusTraversalGroup(
+    return FocusTraversalGroup(
             policy: WidgetOrderTraversalPolicy(),
             child: Stack(clipBehavior: Clip.none, children: [
               ClipRect(
@@ -169,15 +145,13 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
                         primary: false,
                         clipBehavior: Clip.none,
                         child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               for (final (i, t) in widget.tiles.indexed) ...[
-                                if (i > 0) SizedBox(width: 12 * scale),
+                                if (i > 0) const SizedBox(width: 8),
                                 if (t is ComposerAttachmentTile)
-                                  SizedBox(
+                                  KeyedSubtree(
                                       key: ObjectKey(
                                           t.attachmentId ?? t.key ?? t),
-                                      width: width(t),
                                       child: t)
                                 else
                                   t,
@@ -186,7 +160,7 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
                       ))),
               if (left) edge(false),
               if (right) edge(true),
-            ])));
+            ]));
   }
 }
 
@@ -199,13 +173,6 @@ class _DesktopTile extends StatefulWidget {
 
 class _DesktopTileState extends State<_DesktopTile> {
   final preview = FocusNode(), retry = FocusNode();
-  Duration? _duration;
-  void _setDuration(Duration duration) {
-    if (mounted && duration > Duration.zero && _duration != duration) {
-      setState(() => _duration = duration);
-    }
-  }
-
   ComposerAttachmentTile get t => widget.tile;
   _AttachmentStripState? get strip =>
       context.findAncestorStateOfType<_AttachmentStripState>();
@@ -273,9 +240,6 @@ class _DesktopTileState extends State<_DesktopTile> {
       final lines = '\n'.allMatches(text.trimRight()).length + 1;
       return '$lines ${lines == 1 ? 'line' : 'lines'}';
     }
-    if (_duration case final d?) {
-      return '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
-    }
     final ext =
         t.name.contains('.') ? t.name.split('.').last.toUpperCase() : 'File';
     final n = t.sizeBytes ?? t.bytes?.length ?? t._effectiveSizeBytes;
@@ -293,144 +257,169 @@ class _DesktopTileState extends State<_DesktopTile> {
             : 'Uploading, ${(math.min(sent, .95) * 100).round()} percent'));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final h = strip?.previewHeight ?? 110 * s;
-    final label = t.pastedText != null
-        ? 'Pasted text'
-        : t.voiceNote
-            ? 'Voice note'
-            : t.name;
-    final state = meta;
-    final radius = BorderRadius.circular(12 * s);
-    final nameStyle = sans(13.5,
-        height: 20 / 13.5, weight: FontWeight.w500, color: Desk.listText);
-    final edge = Theme.of(context).brightness == Brightness.dark
-        ? Colors.white
-        : Colors.black;
-    return CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.delete): remove,
-          const SingleActivator(LogicalKeyboardKey.backspace): remove
-        },
-        child: Stack(clipBehavior: Clip.none, children: [
-          Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DeskTip(
-                    title: t.name,
-                    below: true,
-                    child: _spoken((said) => DeskPress(
-                        label: '$label, ${said ?? state}',
-                        focusNode: preview,
-                        onTap: () => t.onOpen?.call(),
-                        builder: (context, interaction) =>
-                            Stack(clipBehavior: Clip.none, children: [
-                              if (interaction.lit)
-                                Positioned.fill(
-                                    left: -4,
-                                    right: -4,
-                                    top: -4,
-                                    bottom: -4,
-                                    child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(
-                                                12 * s + 4),
-                                            border: Border.all(
-                                                width: 2,
-                                                color: Desk.focusRing)))),
-                              Container(
-                                  width: double.infinity,
-                                  height: h,
-                                  clipBehavior: Clip.antiAlias,
-                                  decoration: BoxDecoration(
-                                      color: Desk.secondaryFill,
-                                      borderRadius: radius),
-                                  foregroundDecoration: BoxDecoration(
-                                      borderRadius: radius,
-                                      border: Border.all(
-                                          color: edge.withValues(alpha: .12))),
-                                  child: Stack(fit: StackFit.expand, children: [
-                                    Opacity(
-                                        opacity: t.uploading ? .4 : 1,
-                                        child: DesktopAttachmentContent(
-                                            tile: t, onDuration: _setDuration)),
-                                  ])),
-                            ])))),
-                SizedBox(
-                    height: 7 * s,
-                    width: double.infinity,
-                    child: switch (t.progress) {
-                      final p? when t.uploading => _UploadLine(p),
-                      _ => null,
-                    }),
-                ExcludeSemantics(
-                    child: LayoutBuilder(
-                        builder: (context, box) => Text(
-                            _shortName(context, label, nameStyle, box.maxWidth),
-                            style: nameStyle,
-                            maxLines: 1,
-                            softWrap: false))),
-                ExcludeSemantics(
-                    child: Text(state,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            height: 18 / 13,
-                            color: t.missing || t._failed
-                                ? Desk.linesRemoved
-                                : Desk.railText))),
-                if (t._failed) ...[
-                  SizedBox(height: 4 * s),
-                  DeskPress(
-                      label: 'Retry ${t.name}',
-                      focusNode: retry,
-                      onTap: t.onRetry!,
-                      builder: (_, interaction) => Container(
-                          height: 28 * s,
-                          padding: EdgeInsets.symmetric(horizontal: 12 * s),
+  String get label => t.pastedText != null
+      ? 'Pasted text'
+      : t.voiceNote
+          ? 'Voice note'
+          : t.name;
+
+  double get scale =>
+      math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
+
+  Widget _open(Widget child, double radius, {bool outside = false}) => DeskTip(
+      title: t.name,
+      below: true,
+      child: _spoken((said) => DeskPress(
+          label: '$label, ${said ?? meta}',
+          focusNode: preview,
+          onTap: () => t.onOpen?.call(),
+          builder: (_, state) => Container(
+              foregroundDecoration:
+                  deskFocusRing(state.focus, radius, outside: outside),
+              child: child))));
+
+  Widget _say(String text, VoidCallback onTap,
+          {FocusNode? focus, String? spoken}) =>
+      DeskPress(
+          label: spoken ?? text,
+          focusNode: focus,
+          onTap: onTap,
+          builder: (_, state) => Container(
+              height: 28 * scale,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              foregroundDecoration: deskFocusRing(state.focus, 6),
+              child: Text(text,
+                  style: sans(13,
+                      height: 20 / 13,
+                      color:
+                          state.hover ? AppColors.fg1 : Desk.listText))));
+
+  Widget _image() {
+    final side = 56 * scale;
+    return Stack(children: [
+      _open(
+          Container(
+              width: side,
+              height: side,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                  color: Desk.secondaryFill,
+                  borderRadius: BorderRadius.circular(8)),
+              child: Opacity(
+                  opacity: t.uploading ? .4 : 1,
+                  child: DesktopAttachmentContent(tile: t))),
+          8,
+          outside: true),
+      if (t.progress case final p? when t.uploading)
+        Positioned(left: 4, right: 4, bottom: 4, child: _UploadLine(p)),
+      Positioned(
+          right: 0,
+          top: 0,
+          child: DeskPress(
+              label: 'Remove ${t.name}',
+              onTap: remove,
+              builder: (_, state) => SizedBox.square(
+                  dimension: 28 * scale,
+                  child: Center(
+                      child: Container(
+                          width: 18 * scale,
+                          height: 18 * scale,
                           decoration: BoxDecoration(
-                              color: Desk.secondaryFill,
-                              borderRadius: BorderRadius.circular(8 * s),
+                              // Has to read over any picture.
+                              color: const Color(0xff1d1d21),
+                              borderRadius: BorderRadius.circular(5),
                               border: Border.all(
-                                  color: interaction.lit
-                                      ? Desk.focusRing
-                                      : Desk.switchOutline)),
-                          child: Align(
-                              widthFactor: 1,
-                              child: Text('Retry',
+                                  color: Colors.white.withValues(
+                                      alpha: state.lit ? 1 : .35),
+                                  width: state.lit ? 2 : 1)),
+                          alignment: Alignment.center,
+                          child: const AppIcon('x',
+                              size: 11, color: Color(0xfffefefe))))))),
+    ]);
+  }
+
+  Widget _file() {
+    final bad = t._failed || t.missing;
+    final style = sans(13,
+        height: 20 / 13, weight: FontWeight.w500, color: Desk.listText);
+    final putBack = t.onPutBack;
+    return Container(
+        height: 32 * scale,
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+            color: Desk.secondaryFill, borderRadius: BorderRadius.circular(8)),
+        child: Stack(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            _open(
+                Container(
+                    height: 28 * scale,
+                    padding: const EdgeInsets.only(left: 8, right: 4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      AppIcon(attachmentIcon(t),
+                          size: 15,
+                          color: bad ? AppColors.danger : AppColors.fg2),
+                      const SizedBox(width: 7),
+                      ExcludeSemantics(
+                          child: Text(
+                              _shortName(context, label, style, 180 * scale),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: style)),
+                      if (t.missing) ...[
+                        const SizedBox(width: 8),
+                        ExcludeSemantics(
+                            child: Text('File not found',
+                                style: sans(13,
+                                    height: 20 / 13,
+                                    color: AppColors.danger))),
+                      ],
+                    ])),
+                6),
+            if (t.progress case final p? when t.uploading)
+              ExcludeSemantics(
+                  child: ValueListenableBuilder(
+                      valueListenable: p,
+                      builder: (_, sent, __) => sent <= 0
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: Text(
+                                  '${(math.min(sent, .95) * 100).round()}%',
                                   style: sans(13,
-                                      weight: FontWeight.w600,
-                                      color: Desk.listText))))),
-                ],
-              ]),
-          Positioned(
-              right: 0,
-              top: 0,
-              child: DeskPress(
+                                      height: 20 / 13,
+                                      tabular: true,
+                                      color: Desk.time))))),
+            if (t._failed)
+              _say('Retry', t.onRetry!,
+                  focus: retry, spoken: 'Retry ${t.name}'),
+            if (putBack != null) _say('Put back as text', putBack),
+            if (bad) ...[
+              _say('Remove', remove, spoken: 'Remove ${t.name}'),
+              const SizedBox(width: 4),
+            ] else
+              DeskPress(
                   label: 'Remove ${t.name}',
                   onTap: remove,
-                  builder: (_, interaction) => SizedBox.square(
-                      dimension: 28 * s,
-                      child: Center(
-                          child: Container(
-                              width: 20 * s,
-                              height: 20 * s,
-                              decoration: BoxDecoration(
-                                  color: const Color(0xff1d1d21),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                      color: Colors.white.withValues(
-                                          alpha: interaction.lit ? 1 : .35),
-                                      width: interaction.lit ? 2 : 1)),
-                              alignment: Alignment.center,
-                              child: AppIcon('x',
-                                  size: 11,
-                                  color: const Color(0xfffefefe))))))),
+                  builder: (_, state) => Container(
+                      width: 28 * scale,
+                      height: 28 * scale,
+                      foregroundDecoration: deskFocusRing(state.focus, 6),
+                      alignment: Alignment.center,
+                      child: AppIcon('x',
+                          size: 14,
+                          color: state.hover ? AppColors.fg1 : AppColors.fg2))),
+          ]),
+          if (t.progress case final p? when t.uploading)
+            Positioned(left: 8, right: 8, bottom: 0, child: _UploadLine(p)),
         ]));
   }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(bindings: {
+        const SingleActivator(LogicalKeyboardKey.delete): remove,
+        const SingleActivator(LogicalKeyboardKey.backspace): remove
+      }, child: t._shown ? _image() : _file());
 }
 
 String _shortName(

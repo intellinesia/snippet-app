@@ -1112,6 +1112,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   /// The post the next send quotes (`in_reply_to`), set from a bubble's Reply.
   CoordinationEvent? _replyTo;
 
+  /// Why the message now back in the box did not go out.
+  String _notSent = '';
+
   /// Set when the answer is to these words of [_replyTo] rather than all of it.
   String _replyWords = '';
   final Map<String, GlobalKey> _messageKeys = {};
@@ -1624,7 +1627,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     if (!_attachments.checkSendLimit()) return;
     final typed = _input.text.trim();
     if (typed.isEmpty && _attachments.isEmpty) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _notSent = '';
+    });
     final sentAttachments = _attachments.readyDrafts();
     final draftKey = _kit.draftKey;
     CoordinationEvent? replyTarget;
@@ -1738,7 +1744,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           _attachments.restore(sentAttachments);
           if (replyTarget != null) setState(() => _replyTo = replyTarget);
         }
-        toast(context, thrownText(e), danger: true);
+        if (kMobile) {
+          toast(context, thrownText(e), danger: true);
+        } else {
+          setState(() => _notSent = thrownText(e));
+        }
       } else if (!kMobile && key != null) {
         Drafts.instance.putBack(
             draftKey, Draft(text: typed, attachments: sentAttachments));
@@ -2794,7 +2804,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               ],
               attachments: () => _attachments.isNotEmpty
                   ? _attachments.buildBar(context,
-                      onInsertText: (t) => appendToInput(_input, t))
+                      onInsertText: _kit.putBackText)
                   : null,
               onAttach: () => unawaited(_attachments.pickFromSheet(context)),
               onAttachFrom: (a) =>
@@ -2805,6 +2815,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               fileCount: _attachments.fileCount,
               uploading: _attachments.isUploading,
               fileProblem: () => _attachments.problem,
+              notSent: _notSent,
+              lastSent: () => _events.reversed
+                  .where((e) => e.actorKind == 'human' && !isReactionEvent(e))
+                  .map((e) => hideAttachmentMarkers(e.body).trim())
+                  .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
               hasDraft: () =>
                   _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
               canSend: _canSend,

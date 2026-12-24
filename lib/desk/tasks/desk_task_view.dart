@@ -764,7 +764,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
             : IgnorePointer(
                 ignoring: _postingNote,
                 child: _attachments.buildBar(context,
-                    onInsertText: (s) => appendToInput(_composer, s))),
+                    onInsertText: _kit.putBackText)),
         onAttach: () => unawaited(_attachments.pickFiles()),
         deskAttach: Builder(
           builder: (anchor) => ReaderIconButton('plus',

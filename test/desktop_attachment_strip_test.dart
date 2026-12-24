@@ -61,7 +61,7 @@ void main() {
         Finder press(String label) =>
             find.byWidgetPredicate((w) => w is DeskPress && w.label == label);
         final first = t.getRect(find.byType(ComposerAttachmentTile).first);
-        expect(first.width, 172 * scale);
+        expect(first.height, 32 * scale);
         expect(t.getSize(press('Remove 0.zip')), Size.square(28 * scale));
         expect(press('Next attachment').hitTestable(), findsOneWidget);
         await t.tap(press('Next attachment'));
@@ -146,9 +146,9 @@ void main() {
           }
 
           for (final side in [
-            Offset(box.left - 3, box.center.dy),
-            Offset(box.right + 2, box.center.dy),
-            Offset(box.center.dx, box.top - 3),
+            Offset(box.left + 1, box.center.dy),
+            Offset(box.right - 1, box.center.dy),
+            Offset(box.center.dx, box.top + 1),
           ]) {
             expect(at(side), Desk.focusRing, reason: '$name at $side');
           }
