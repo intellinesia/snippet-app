@@ -96,6 +96,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           item.key,
           text: text,
           mine: true,
+          at: eventTime(events[item.index]),
           attachments: attachments,
         );
       case AgentReplyItem(:final text, quiet: false):
@@ -103,6 +104,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           item.key,
           text: text,
           mine: false,
+          at: eventTime(events[item.index]),
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -115,6 +117,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     String key, {
     required String text,
     required bool mine,
+    DateTime? at,
     Object? attachments,
   }) {
     final found = _isLead && _search.open && _search.current == key;
@@ -125,6 +128,15 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: MessageBubbleInteractive(
         text: text,
         mine: mine,
+        at: at,
+        onQuote: (words) {
+          final own = _input.text;
+          final all = '${quoteWords(words)}\n\n$own';
+          _input.value = TextEditingValue(
+              text: all,
+              selection: TextSelection.collapsed(offset: all.length));
+          _inputFocus.requestFocus();
+        },
         builder: (_, __, bubbleKey) => _deskMessage(
           key: bubbleKey,
           text: text,
@@ -140,7 +152,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     Key? key,
     required String text,
     required bool mine,
-    String? note,
+    bool sending = false,
     Object? attachments,
     bool found = false,
   }) {
@@ -161,7 +173,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               : agent.isEmpty
                   ? 'Snippet'
                   : agent,
-      note: note,
+      sending: sending,
       found: found,
       child: body,
     );

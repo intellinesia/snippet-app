@@ -1,3 +1,5 @@
+import 'desk/desk_press.dart';
+import 'desk/desk_rail.dart' show deskFocusRing;
 import 'desk/desk_tip.dart';
 import 'desk/reader/reader_bubble.dart' show ReaderQuote;
 import 'desk/reader/reader_header.dart' show ReaderIconButton;
@@ -11,8 +13,10 @@ import 'package:flutter/services.dart';
 import 'solar_icons.dart';
 
 import 'chat/attachment_model.dart';
-import 'chat/chat_style.dart' show ChatBubbleFill;
+import 'chat/chat_style.dart' show ChatBubbleFill, fullMoment;
 import 'chat/message_focus_overlay.dart';
+import 'chat/message_moves.dart';
+import 'desk_tokens.dart';
 import 'emoji_text.dart';
 import 'media_views.dart';
 import 'mochi.dart';
@@ -101,6 +105,18 @@ String reactionActorLabel(String actor) {
   if (i < 0) return actor;
   if (actor.substring(0, i) == 'human') return 'You';
   return actor.substring(i + 1);
+}
+
+/// How many messages from others [now] has past the end of [before].
+int newFrom(List<CoordinationEvent> before, List<CoordinationEvent> now) {
+  final newest = before.fold(0, (a, e) => math.max(a, e.sequence));
+  return now
+      .where((e) =>
+          e.sequence > newest &&
+          e.actorKind != 'human' &&
+          !isReactionEvent(e) &&
+          e.body.trim().isNotEmpty)
+      .length;
 }
 
 bool isReactionEvent(CoordinationEvent e) =>
@@ -567,7 +583,7 @@ class MessageSelectionArea extends StatelessWidget {
 
 bool _messageMenuOpen = false;
 
-/// Right-click menu on a desktop message: quick reactions, Reply, Copy.
+/// Desktop message menu: quick reactions, when it was written, then actions.
 Future<void> showMessageContextMenu(
   BuildContext context, {
   required Offset point,
@@ -578,6 +594,8 @@ Future<void> showMessageContextMenu(
   VoidCallback? onInfo,
   VoidCallback? onUnsend,
   VoidCallback? onTrack,
+  DateTime? at,
+  ValueChanged<String>? onQuote,
 }) async {
   // One menu at a time: a second right-click while open must not stack another.
   if (_messageMenuOpen) return;
@@ -587,10 +605,13 @@ Future<void> showMessageContextMenu(
     picked = await _showSplitMenu(context,
         point: point,
         react: onReact != null,
+        time: at == null ? '' : fullMoment(at),
         actions: [
           if (onReply != null) ('reply', 'reply', 'Reply'),
-          if (onInfo != null) ('info', 'info', 'Message info'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
+          if (onQuote != null && selection.trim().isNotEmpty)
+            ('quote', 'message', 'Quote selection'),
+          if (onInfo != null) ('info', 'info', 'Message info'),
           if (onTrack != null) ('track', 'list-checks', 'Track'),
           if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
         ]);
@@ -600,6 +621,8 @@ Future<void> showMessageContextMenu(
   if (picked == null) return;
   if (picked == 'reply') {
     onReply?.call();
+  } else if (picked == 'quote') {
+    onQuote?.call(selection.trim());
   } else if (picked == 'info') {
     onInfo?.call();
   } else if (picked == 'unsend') {
@@ -627,23 +650,31 @@ Future<String?> _showSplitMenu(
   BuildContext? anchor,
   bool react = true,
   bool grid = false,
+  String time = '',
   List<(String, String, String)> actions = const [],
 }) =>
     showAppMenu<String>(context,
         point: point,
         anchor: anchor,
         below: anchor != null,
-        minWidth: grid ? 236 : 208,
-        maxWidth: grid ? 236 : 208,
+        minWidth: 236,
+        maxWidth: 236,
         color: Colors.transparent,
         shape: const RoundedRectangleBorder(),
-        items: [_SplitMenuEntry(react: react, grid: grid, actions: actions)]);
+        items: [
+          _SplitMenuEntry(
+              react: react, grid: grid, time: time, actions: actions)
+        ]);
 
 class _SplitMenuEntry extends PopupMenuEntry<String> {
   const _SplitMenuEntry(
-      {required this.react, required this.grid, required this.actions});
+      {required this.react,
+      required this.grid,
+      required this.time,
+      required this.actions});
   final bool react;
   final bool grid;
+  final String time;
   final List<(String, String, String)> actions;
 
   @override
@@ -651,7 +682,9 @@ class _SplitMenuEntry extends PopupMenuEntry<String> {
     if (grid) return 148;
     final reaction = react ? 36.0 : 0.0;
     final gap = react && actions.isNotEmpty ? 6.0 : 0.0;
-    final card = actions.isEmpty ? 0.0 : 8.0 + actions.length * 28.0;
+    final card = actions.isEmpty
+        ? 0.0
+        : 8.0 + (actions.length + (time.isEmpty ? 0 : 1)) * 28.0;
     return reaction + gap + card;
   }
 
@@ -663,6 +696,23 @@ class _SplitMenuEntry extends PopupMenuEntry<String> {
 }
 
 class _SplitMenuEntryState extends State<_SplitMenuEntry> {
+  final _first = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // Arrow keys work at once when the menu key opened this.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.grid) _first.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _first.dispose();
+    super.dispose();
+  }
+
   void _pick(String v) => Navigator.of(context).pop(v);
 
   // DL-02 desktop menu: flat s2 with the single overlay shadow.
@@ -672,20 +722,27 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
         boxShadow: overlayShadow,
       );
 
-  Widget _emoji(String emoji, {String? tip}) {
-    final b = HoverSurface(
-      radius: 6,
-      hoverColor: AppColors.surface3,
-      onTap: () => _pick('react:$emoji'),
-      child: SizedBox(
+  Widget _tile(String label, String value, Widget child) => DeskPress(
+        label: label,
+        onTap: () => _pick(value),
+        builder: (_, state) => Container(
           width: 28,
           height: 28,
-          child: Center(child: Text(emoji, style: emojiTextStyle(15)))),
-    );
-    return Semantics(
-        label: 'React ${tip ?? emoji}',
-        button: true,
-        child: tip == null ? b : Tooltip(message: tip, child: b));
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: state.lit ? AppColors.surface3 : null,
+              borderRadius: BorderRadius.circular(6)),
+          foregroundDecoration: deskFocusRing(state.focus, 6),
+          child: child,
+        ),
+      );
+
+  Widget _emoji(String emoji, {String? tip}) {
+    final b = _tile('React ${tip ?? emoji}', 'react:$emoji',
+        Text(emoji, style: emojiTextStyle(15)));
+    return tip == null
+        ? b
+        : Tooltip(message: tip, excludeFromSemantics: true, child: b);
   }
 
   @override
@@ -709,38 +766,38 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
             decoration: _surface(8),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final e in kMessageReactions) _emoji(e),
-              Semantics(
-                label: 'More reactions',
-                button: true,
-                child: HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
-                  onTap: () => _pick('more'),
-                  child: SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Center(
-                          child:
-                              AppIcon('plus', size: 14, color: AppColors.fg3))),
-                ),
-              ),
+              _tile('More reactions', 'more',
+                  AppIcon('plus', size: 14, color: AppColors.fg3)),
             ]),
           ),
         if (widget.react && widget.actions.isNotEmpty)
           const SizedBox(height: 6),
         if (widget.actions.isNotEmpty)
           Container(
-            width: 208,
+            width: 236,
             padding: const EdgeInsets.all(4),
             decoration: _surface(8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final (value, icon, label) in widget.actions)
-                HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
+              if (widget.time.isNotEmpty)
+                Container(
+                  height: 28,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(widget.time,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12, color: Desk.time)),
+                ),
+              for (final (i, (value, icon, label)) in widget.actions.indexed)
+                DeskPress(
+                  focusNode: i == 0 ? _first : null,
                   onTap: () => _pick(value),
-                  child: SizedBox(
+                  builder: (_, state) => Container(
                     height: 28,
+                    decoration: BoxDecoration(
+                        color: state.lit ? AppColors.surface3 : null,
+                        borderRadius: BorderRadius.circular(6)),
+                    foregroundDecoration: deskFocusRing(state.focus, 6),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Row(children: [
@@ -954,6 +1011,8 @@ class MessageBubbleInteractive extends StatefulWidget {
     this.onInfo,
     this.onUnsend,
     this.onTrack,
+    this.at,
+    this.onQuote,
     this.focusBuilder,
     required this.builder,
   });
@@ -969,6 +1028,12 @@ class MessageBubbleInteractive extends StatefulWidget {
 
   /// Offered on the user's own messages that an agent may owe a reply to.
   final VoidCallback? onTrack;
+
+  /// When it was written, first in the desktop menu.
+  final DateTime? at;
+
+  /// Desktop: answers just the selected words.
+  final ValueChanged<String>? onQuote;
   final WidgetBuilder? focusBuilder;
   final Widget Function(
           BuildContext context, VoidCallback openActions, GlobalKey bubbleKey)
@@ -1058,6 +1123,8 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       onInfo: widget.onInfo,
       onUnsend: widget.onUnsend,
       onTrack: widget.onTrack,
+      at: widget.at,
+      onQuote: widget.onQuote,
     );
   }
 
@@ -1188,7 +1255,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
             if (mounted) _openMenuAt(e.position);
           });
         },
-        child: detector,
+        child: MessageStop(onMenu: _openMenuAt, child: detector),
       ),
     );
   }

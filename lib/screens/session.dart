@@ -8,7 +8,8 @@ import '../composer/composer_attachments.dart'
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
-    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel;
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
+import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
 import '../chat/system_notice.dart';
 import '../diagnostics.dart';
@@ -405,43 +406,19 @@ class _SessionScreenState extends State<SessionScreen>
         ),
       );
     }
-    // Desktop: a small centred chip, quiet until hovered.
     return Center(
-      child: Semantics(
-        button: true,
-        label: 'New messages',
-        excludeSemantics: true,
-        child: Tooltip(
-          message: 'Jump to latest',
-          child: Material(
-            color: AppColors.surface2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(R.of(7)),
-              side: BorderSide(
-                  color: AppColors.paneSeam, width: AppColors.hairline),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(R.of(7)),
-              hoverColor: AppColors.hoverPlate,
-              onTap: jump,
-              child: SizedBox(
-                height: 26,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('New messages',
-                        style: sans(11.5,
-                            height: 15 / 11.5, color: AppColors.fg2)),
-                    const SizedBox(width: 4),
-                    AppIcon('arrow-down', size: 12, color: AppColors.fg3),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+        child: JumpToLatest(visible: true, count: _newBelow, onTap: jump));
+  }
+
+  /// The agent's messages past the last row seen at the end.
+  int get _newBelow {
+    final items = _view.items;
+    final seen = items.lastIndexWhere((i) => i.key == _seenKey);
+    if (seen < 0) return 0;
+    return items
+        .skip(seen + 1)
+        .where((i) => i is AgentReplyItem && !i.quiet)
+        .length;
   }
 
   Map<String, String> _profileProviders = const {};
@@ -623,7 +600,7 @@ class _SessionScreenState extends State<SessionScreen>
       ? SendFlightTarget(
           child: Bubble(
               mine: true, text: text, selectable: false, client: widget.client))
-      : _deskMessage(text: text, mine: true, note: 'Sending');
+      : _deskMessage(text: text, mine: true, sending: true);
 
   final Map<String, GlobalKey> _postKeys = {};
 
@@ -1755,6 +1732,9 @@ class _SessionScreenState extends State<SessionScreen>
   String? _lastItemKey;
   bool _unseenBelow = false;
 
+  /// The last row when the reader was at the end.
+  String? _seenKey;
+
   // Always keep one Scrollable attached to _scroll (no ListView/CustomScrollView swaps).
   Widget _transcriptList({
     required EdgeInsets padding,
@@ -1928,7 +1908,10 @@ class _SessionScreenState extends State<SessionScreen>
       if (_lastItemKey != null && !_stickToBottom) _unseenBelow = true;
       _lastItemKey = newestKey;
     }
-    if (_stickToBottom) _unseenBelow = false;
+    if (_stickToBottom) {
+      _unseenBelow = false;
+      _seenKey = newestKey;
+    }
     // The mobile end-drawer is the ONLY host for the action list on a phone, so
     // the scaffold needs a key (Navigator.pop cannot close a drawer) and the
     // drawer itself. Desktop keeps the pull-up sheet.

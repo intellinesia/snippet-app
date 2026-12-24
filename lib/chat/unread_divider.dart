@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -48,15 +50,48 @@ class JumpToLatest extends StatelessWidget {
     required this.visible,
     required this.onTap,
     this.unread = false,
+    this.count = 0,
   });
 
   final bool visible;
   final bool unread;
+
+  /// How many messages wait below; desktop says so on the button.
+  final int count;
   final VoidCallback onTap;
+
+  Widget _desk() => DeskPress(
+        key: const ValueKey('jump-to-latest'),
+        label: count == 0 ? 'Jump to latest' : 'Jump to latest, $count new',
+        onTap: onTap,
+        builder: (_, state) => Container(
+          constraints: const BoxConstraints(minHeight: 30, minWidth: 34),
+          padding: EdgeInsets.symmetric(horizontal: count == 0 ? 0 : 12),
+          decoration: BoxDecoration(
+            color: state.hover ? AppColors.surface3 : AppColors.surface2,
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(
+                color: AppColors.border, width: AppColors.hairline),
+          ),
+          foregroundDecoration: deskFocusRing(state.focus, 15),
+          child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppIcon('chevron-down', size: 14, color: AppColors.fg2),
+                if (count > 0) ...[
+                  const SizedBox(width: 6),
+                  Text('$count new',
+                      style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+                ],
+              ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final d = kMobile ? 40.0 : 34.0;
+    if (!kMobile) return visible ? _desk() : const SizedBox.shrink();
+    final d = 40.0;
     final reduced = reduceMotion(context);
     return IgnorePointer(
       ignoring: !visible,
@@ -81,7 +116,7 @@ class JumpToLatest extends StatelessWidget {
               },
               child: Padding(
                 // A 48 target around the smaller circle on the phone.
-                padding: EdgeInsets.all(kMobile ? 4 : 0),
+                padding: const EdgeInsets.all(4),
                 child: Stack(clipBehavior: Clip.none, children: [
                   Container(
                     width: d,
@@ -94,7 +129,7 @@ class JumpToLatest extends StatelessWidget {
                     ),
                     child: Center(
                       child: AppIcon('arrow-down',
-                          size: kMobile ? 18 : 15, color: AppColors.fg1),
+                          size: 18, color: AppColors.fg1),
                     ),
                   ),
                   if (unread)

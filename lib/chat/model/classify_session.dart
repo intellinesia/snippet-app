@@ -461,7 +461,15 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           break;
         }
         if (step == 'interrupted') {
-          if (!ctx.phone) endTools(key, stopped: true);
+          if (ctx.phone) break;
+          flushPending(key);
+          if (run.isNotEmpty) {
+            endTools(key, stopped: true);
+          } else if (items.lastOrNull case final last
+              when last is! SystemLineItem || last.step != 'interrupted') {
+            // Stopped while writing, so there is no work to mark.
+            add(SystemLineItem(key, idx, step: step, reasoning: ''));
+          }
           break;
         }
         if (isRestartNote(_s(e['reasoning']))) {
