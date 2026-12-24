@@ -136,6 +136,37 @@ void main() {
     }
   }
 
+  phoneTest('a task that finishes under the prompt is not cancelled',
+      (tester) async {
+    final c = Fake(row('in_progress'));
+    await pump(tester, c, 393, 1);
+    await tester.tap(find.byWidgetPredicate(
+        (w) => w is AppIcon && w.name == 'more-horizontal'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.tap(find.text('Cancel task'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    c.row = row('done');
+    c.deviceEvents.add({
+      'kind': 'coordination_event',
+      'event': {
+        'event_type': 'task.reported',
+        'payload': {'task_id': 't1'},
+      },
+    });
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Cancel task').last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(c.row['status'], 'done');
+    expect(find.text('This task has already finished.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
   for (final st in ['todo', 'in_progress', 'in_review', 'blocked', 'done', 'cancelled']) {
     phoneTest('mark done visibility $st', (tester) async {
       await pump(tester, Fake(row(st, desc: '')), 393, 1);
