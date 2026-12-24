@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../error_text.dart';
 import '../../../api.dart';
+import '../../../desk/desk_lines.dart';
 import '../../../plain_error.dart';
 import '../../../platform.dart';
 import '../../../theme.dart';
@@ -171,7 +172,12 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
     }
   }
 
+  /// Repeats what failed last: the load, or the change it is about.
+  VoidCallback? _again;
+
   Future<void> _load() async {
+    _again = _load;
+    if (_error != null) setState(() => _error = null);
     try {
       final loaded = await loadAutonomy(widget.client);
       if (mounted) setState(() => _autonomy = loaded);
@@ -197,6 +203,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
 
   Future<void> _set(Map<String, dynamic> changes) async {
     final before = _autonomy;
+    _again = () => _set(changes);
     setState(() {
       _autonomy = {..._autonomy, ...changes};
       _error = null;
@@ -280,6 +287,7 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
     final tabRoot =
         !kMobile && !widget.embedded && ShellPanelRoot.isRoot(context);
     final on = _autonomy['on'] == true;
+    final known = kMobile || _autonomy.containsKey('on');
     final wakes = ((_autonomy['wakes'] ?? _autonomy['followups']) as List? ?? const [])
         .cast<Map>();
     final lastAt = _autonomy['last_round_at'] as int?;
@@ -297,101 +305,115 @@ class _AutonomyPanelState extends State<AutonomyPanel> {
         Text('Automated wakes', style: TS.sectionTitle()),
         SizedBox(height: S.s6),
       ],
+      if (!kMobile && known && _error != null)
+        Semantics(
+          liveRegion: true,
+          child: DeskLineNote(_error!,
+              action: DeskAct('Retry', onTap: _again)),
+        ),
       if (!kMobile) ...[
         Text(
             'With automated wakes on, Lead is woken on a schedule while you are away, like a chief of staff checking in: it looks at running work, verifies results, retries and re-routes, answers workers when it can, and pings your phone only for decisions, finished work and problems.',
             style: TS.meta().copyWith(height: 1.45)),
         SizedBox(height: S.s16),
       ],
-      AppToggle(
-        flat: kMobile,
-        on: on,
-        onChanged: (v) => _set({'on': v}),
-        label: on ? 'Wakes on' : 'Wakes off',
-        sub: on
-            ? () {
-                final detail = autonomyStatusLine(_autonomy)
-                    .replaceFirst(RegExp(r'^Wakes on( · )?'), '');
-                return detail.isEmpty
-                    ? 'Checks in on running work while you are away'
-                    : detail;
-              }()
-            : 'Lead only acts when you message it',
-      ),
-      SizedBox(height: S.s20),
-      Text('Wake every', style: TS.label(AppColors.fg2)),
-      SizedBox(height: S.s8),
-      Pills<int>(
-        items: _rhythms,
-        selected: rhythm,
-        onSelect: (v) => _set({'round_minutes': v}),
-      ),
-      if (!kMobile) ...[
-        SizedBox(height: S.s6),
-        Text(
-            'Reports and worker questions wake it at once. A timed wake only runs when something changed, so quiet hours cost nothing.',
-            style: TS.meta().copyWith(height: 1.4)),
-      ],
-      SizedBox(height: S.s20),
-      Text('Quiet hours · ${_offsetLabel(_offset)}',
-          style: TS.label(AppColors.fg2)),
-      SizedBox(height: S.s8),
-      Pills<String>(
-        items: quietItems,
-        selected: quietKey,
-        onSelect: (v) {
-          final parts = v.split('-');
-          _set({
-            'quiet_start': parts.length == 2 ? parts[0] : '',
-            'quiet_end': parts.length == 2 ? parts[1] : '',
-          });
-        },
-      ),
-      if (!kMobile || held > 0) ...[
-        SizedBox(height: S.s6),
-        Text(
-            held > 0
-                ? '$held ping${held == 1 ? '' : 's'} held until quiet hours end.'
-                : 'Non-urgent pings wait until quiet hours end; urgent ones come through.',
-            style: TS.meta().copyWith(height: 1.4)),
-      ],
-      if (lastAt != null) ...[
-        SizedBox(height: S.of(22)),
-        _card(children: [
-          Row(children: [
-            AppIcon('activity', size: 13, color: AppColors.fg3),
-            SizedBox(width: S.s6),
-            Text('Last wake', style: TS.label(AppColors.fg2)),
-            const Spacer(),
-            Text(_relative(lastAt), style: sans(12, color: AppColors.fg3)),
-          ]),
-          if (summary != null && summary.trim().isNotEmpty) ...[
-            SizedBox(height: S.of(10)),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final part in summary.split(' · '))
-                if (part.trim().isNotEmpty) _stat(part.trim()),
+      // Nothing is on or off until the setting has been read.
+      if (!known && _error == null)
+        const DeskLate(child: DeskLineLoading('Loading automated wakes')),
+      if (!known && _error != null)
+        DeskLineNote("Couldn't load automated wakes",
+            action: DeskAct('Retry', onTap: _load)),
+      if (known) ...[
+        AppToggle(
+          flat: kMobile,
+          on: on,
+          onChanged: (v) => _set({'on': v}),
+          label: on ? 'Wakes on' : 'Wakes off',
+          sub: on
+              ? () {
+                  final detail = autonomyStatusLine(_autonomy)
+                      .replaceFirst(RegExp(r'^Wakes on( · )?'), '');
+                  return detail.isEmpty
+                      ? 'Checks in on running work while you are away'
+                      : detail;
+                }()
+              : 'Lead only acts when you message it',
+        ),
+        SizedBox(height: S.s20),
+        Text('Wake every', style: TS.label(AppColors.fg2)),
+        SizedBox(height: S.s8),
+        Pills<int>(
+          items: _rhythms,
+          selected: rhythm,
+          onSelect: (v) => _set({'round_minutes': v}),
+        ),
+        if (!kMobile) ...[
+          SizedBox(height: S.s6),
+          Text(
+              'Reports and worker questions wake it at once. A timed wake only runs when something changed, so quiet hours cost nothing.',
+              style: TS.meta().copyWith(height: 1.4)),
+        ],
+        SizedBox(height: S.s20),
+        Text('Quiet hours · ${_offsetLabel(_offset)}',
+            style: TS.label(AppColors.fg2)),
+        SizedBox(height: S.s8),
+        Pills<String>(
+          items: quietItems,
+          selected: quietKey,
+          onSelect: (v) {
+            final parts = v.split('-');
+            _set({
+              'quiet_start': parts.length == 2 ? parts[0] : '',
+              'quiet_end': parts.length == 2 ? parts[1] : '',
+            });
+          },
+        ),
+        if (!kMobile || held > 0) ...[
+          SizedBox(height: S.s6),
+          Text(
+              held > 0
+                  ? '$held ping${held == 1 ? '' : 's'} held until quiet hours end.'
+                  : 'Non-urgent pings wait until quiet hours end; urgent ones come through.',
+              style: TS.meta().copyWith(height: 1.4)),
+        ],
+        if (lastAt != null) ...[
+          SizedBox(height: S.of(22)),
+          _card(children: [
+            Row(children: [
+              AppIcon('activity', size: 13, color: AppColors.fg3),
+              SizedBox(width: S.s6),
+              Text('Last wake', style: TS.label(AppColors.fg2)),
+              const Spacer(),
+              Text(_relative(lastAt), style: sans(12, color: AppColors.fg3)),
             ]),
-          ],
-        ]),
-      ],
-      if (wakes.isNotEmpty) ...[
-        SizedBox(height: S.s12),
-        _card(children: [
-          Row(children: [
-            AppIcon('clock', size: 13, color: AppColors.fg3),
-            SizedBox(width: S.s6),
-            Text('Wake-ups it set', style: TS.label(AppColors.fg2)),
-            const Spacer(),
-            Text('${wakes.length}', style: sans(12, color: AppColors.fg3)),
+            if (summary != null && summary.trim().isNotEmpty) ...[
+              SizedBox(height: S.of(10)),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final part in summary.split(' · '))
+                  if (part.trim().isNotEmpty) _stat(part.trim()),
+              ]),
+            ],
           ]),
-          SizedBox(height: S.s4),
-          for (var i = 0; i < wakes.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: AppColors.border),
-            _wakeRow(wakes[i]),
-          ],
-        ]),
+        ],
+        if (wakes.isNotEmpty) ...[
+          SizedBox(height: S.s12),
+          _card(children: [
+            Row(children: [
+              AppIcon('clock', size: 13, color: AppColors.fg3),
+              SizedBox(width: S.s6),
+              Text('Wake-ups it set', style: TS.label(AppColors.fg2)),
+              const Spacer(),
+              Text('${wakes.length}', style: sans(12, color: AppColors.fg3)),
+            ]),
+            SizedBox(height: S.s4),
+            for (var i = 0; i < wakes.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: AppColors.border),
+              _wakeRow(wakes[i]),
+            ],
+          ]),
+        ],
       ],
-      if (_error != null) ...[
+      if (_error != null && kMobile) ...[
         SizedBox(height: S.s16),
         ErrorText(_error!, style: TS.meta().copyWith(color: AppColors.danger)),
       ],
