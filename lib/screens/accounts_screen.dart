@@ -1214,45 +1214,63 @@ class AccountsScreenState extends State<AccountsScreen>
               onTap: _busy
                   ? null
                   : () async {
-                      final choice = await showAppMenu<String>(context,
+                      final choice = await showAnchoredMenu<String>(context,
                           anchor: anchor,
-                          minWidth: 180,
-                          items: [
-                            if (_canMakePrimary(account, index))
-                              appMenuItem(
-                                  value: 'primary',
-                                  label: 'Make primary',
-                                  icon: 'star'),
-                            if (index > 0)
-                              appMenuItem(
+                          title:
+                              '$name, ${index == 0 ? 'primary' : 'fallback $index'}',
+                          sections: [
+                            AnchoredMenuSection(items: [
+                              if (_canMakePrimary(account, index))
+                                const AnchoredMenuItem(
+                                    value: 'primary',
+                                    label: 'Make primary',
+                                    icon: 'star'),
+                              AnchoredMenuItem(
                                   value: 'up',
                                   label: 'Move up',
-                                  icon: 'chevron-up'),
-                            if (index < accounts.length - 1)
-                              appMenuItem(
+                                  icon: 'chevron-up',
+                                  enabled: index > 0,
+                                  detail: index > 0 ? null : 'Already first'),
+                              AnchoredMenuItem(
                                   value: 'down',
                                   label: 'Move down',
-                                  icon: 'chevron-down'),
-                            appMenuItem(
-                                value: 'rename', label: 'Rename', icon: 'edit'),
+                                  icon: 'chevron-down',
+                                  enabled: index < accounts.length - 1,
+                                  detail: index < accounts.length - 1
+                                      ? null
+                                      : 'Already last'),
+                              const AnchoredMenuItem(
+                                  value: 'rename',
+                                  label: 'Rename',
+                                  icon: 'edit'),
+                            ]),
                             if (canRemove)
-                              appMenuItem(
-                                  value: 'remove',
-                                  label: 'Remove',
-                                  icon: 'trash',
-                                  danger: true),
+                              const AnchoredMenuSection(danger: true, items: [
+                                AnchoredMenuItem(
+                                    value: 'remove',
+                                    label: 'Remove',
+                                    icon: 'trash'),
+                              ]),
                           ]);
+                      if (choice == null || !mounted) return;
+                      // The list can reload while the menu is open.
+                      final now = _accounts[provider] ?? const <Account>[];
+                      final at = now.indexWhere((a) => a.id == account.id);
+                      if (at < 0) {
+                        _message('That account is no longer here');
+                        return;
+                      }
                       switch (choice) {
                         case 'primary':
-                          await _makePrimary(provider, accounts, index);
-                        case 'up':
-                          await _move(provider, accounts, index, -1);
-                        case 'down':
-                          await _move(provider, accounts, index, 1);
+                          await _makePrimary(provider, now, at);
+                        case 'up' when at > 0:
+                          await _move(provider, now, at, -1);
+                        case 'down' when at < now.length - 1:
+                          await _move(provider, now, at, 1);
                         case 'rename':
-                          await _rename(provider, account);
+                          await _rename(provider, now[at]);
                         case 'remove':
-                          await _remove(provider, account);
+                          await _remove(provider, now[at]);
                       }
                     },
             ));

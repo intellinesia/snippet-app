@@ -41,7 +41,8 @@ Future<void> _frames(WidgetTester tester) async {
 Future<void> _pick(WidgetTester tester, String filter) async {
   await tester.tap(find.bySemanticsLabel('Filter'));
   await _frames(tester);
-  await tester.tap(find.text(filter).last);
+  // The sheet's own Done button shares the Done filter's word.
+  await tester.tap(find.widgetWithText(MkGroupRow, filter));
   await _frames(tester);
   await tester.tapAt(const Offset(5, 5));
   await _frames(tester);

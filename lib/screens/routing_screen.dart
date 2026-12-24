@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -80,6 +81,7 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       setState(() {
         _config = c;
         _error = null;
+        _failed.clear();
         _routes
           ..clear()
           ..addAll({
@@ -99,19 +101,52 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       });
       return;
     }
+    if (_saving.contains(route)) return;
     final before = [...?_routes[route]];
-    setState(() => _routes[route] = next);
+    setState(() {
+      _saving.add(route);
+      _failed.remove(route);
+      _routes[route] = next;
+    });
     try {
       await widget.client.setRouting(route, next);
     } catch (e) {
       if (!mounted) return;
-      final current = _routes[route] ?? const <String>[];
-      final unchanged = current.length == next.length &&
-          [for (var i = 0; i < current.length; i++) current[i] == next[i]]
-              .every((x) => x);
-      if (unchanged) setState(() => _routes[route] = before);
+      if (listEquals(_routes[route], next)) {
+        setState(() {
+          _routes[route] = before;
+          _failed[route] = (before: before, next: next);
+        });
+      }
       toast(context, "Couldn't save the route: ${thrownText(e)}", danger: true);
+    } finally {
+      if (mounted) setState(() => _saving.remove(route));
     }
+  }
+
+  /// Phone: routes being saved, and rejected changes that can be retried.
+  final _saving = <String>{};
+  final _failed = <String, ({List<String> before, List<String> next})>{};
+
+  void _retry(String route) {
+    final failed = _failed[route];
+    if (failed == null) return;
+    if (!listEquals(_routes[route] ?? const [], failed.before)) {
+      setState(() => _failed.remove(route));
+      toast(context, 'The route changed. Choose again.');
+      return;
+    }
+    _save(route, failed.next);
+  }
+
+  String _routeTitle(String key) =>
+      _routeDefs.where((d) => d.$1 == key).firstOrNull?.$2 ?? key;
+
+  /// Phone: false when the route moved on while a menu was open.
+  bool _stillCurrent(String key, List<String> chosen) {
+    if (!kMobile || listEquals(_routes[key] ?? const [], chosen)) return true;
+    toast(context, 'The route changed. Choose again.');
+    return false;
   }
 
   Future<void> _addFallbackMenu(
@@ -121,8 +156,13 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       for (final p in profiles)
         if (!chosen.contains(p.name)) p
     ];
+    if (kMobile && _saving.contains(key)) return;
     if (available.isEmpty) {
-      toast(context, 'All profiles are already in this route');
+      toast(
+          context,
+          kMobile && profiles.isEmpty
+              ? 'No inference profiles. Add one in Settings.'
+              : 'All profiles are already in this route');
       return;
     }
     final picked = await showAppMenu<String>(
@@ -130,9 +170,14 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       anchor: anchor,
       minWidth: 230,
       maxWidth: 320,
+      title: kMobile
+          ? '${_routeTitle(key)}: ${chosen.isEmpty ? 'primary' : 'add fallback'}'
+          : null,
       items: [
-        appMenuHeading<String>(
-            chosen.isEmpty ? 'Select primary profile' : 'Add fallback profile'),
+        if (!kMobile)
+          appMenuHeading<String>(chosen.isEmpty
+              ? 'Select primary profile'
+              : 'Add fallback profile'),
         for (final p in available)
           appMenuRow<String>(
             value: p.name,
@@ -142,7 +187,7 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
           ),
       ],
     );
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || !_stillCurrent(key, chosen)) return;
     await _save(key, [...chosen, picked]);
   }
 
@@ -154,14 +199,19 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
       for (final p in profiles)
         if (!chosen.contains(p.name)) p
     ];
-    final action = await showAppMenu<String>(
+    if (kMobile && _saving.contains(key)) return;
+    var action = await showAppMenu<String>(
       context,
       anchor: anchor,
       minWidth: 220,
       maxWidth: 300,
+      title: kMobile
+          ? '${_routeTitle(key)}, ${index == 0 ? 'primary' : 'fallback $index'}: $name'
+          : null,
       items: [
-        appMenuHeading<String>(
-            index == 0 ? 'Primary model' : 'Fallback #$index'),
+        if (!kMobile)
+          appMenuHeading<String>(
+              index == 0 ? 'Primary model' : 'Fallback #$index'),
         if (!kMobile &&
             widget.onAddProfile != null &&
             !profiles.any((p) => p.name == name))
@@ -170,19 +220,35 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
         if (index > 0)
           appMenuItem<String>(
               value: 'primary', icon: 'sparkles', label: 'Make primary'),
-        if (index > 0)
+        if (kMobile || index > 0)
           appMenuItem<String>(
-              value: 'left', icon: 'arrow-left', label: 'Move earlier'),
-        if (index < chosen.length - 1)
+              value: 'left',
+              icon: 'arrow-left',
+              label: 'Move earlier',
+              enabled: index > 0,
+              detail: index > 0 ? null : 'Already first'),
+        if (kMobile || index < chosen.length - 1)
           appMenuItem<String>(
-              value: 'right', icon: 'arrow-right', label: 'Move later'),
-        for (final p in unused)
-          appMenuRow<String>(
-            value: 'swap:${p.name}',
-            icon: 'provider:${p.provider}',
-            label: 'Replace with ${p.name}',
-            description: p.model,
-          ),
+              value: 'right',
+              icon: 'arrow-right',
+              label: 'Move later',
+              enabled: index < chosen.length - 1,
+              detail: index < chosen.length - 1 ? null : 'Already last'),
+        if (kMobile)
+          appMenuItem<String>(
+              value: 'replace',
+              icon: 'refresh',
+              label: 'Replace',
+              enabled: unused.isNotEmpty,
+              detail: unused.isNotEmpty ? null : 'No other profile to use')
+        else
+          for (final p in unused)
+            appMenuRow<String>(
+              value: 'swap:${p.name}',
+              icon: 'provider:${p.provider}',
+              label: 'Replace with ${p.name}',
+              description: p.model,
+            ),
         appMenuItem<String>(
             value: 'remove',
             icon: 'trash',
@@ -190,7 +256,24 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
             danger: true),
       ],
     );
-    if (action == null || !mounted) return;
+    if (action == 'replace' && mounted && anchor.mounted) {
+      final picked = await showAppMenu<String>(
+        context,
+        anchor: anchor,
+        title: 'Replace $name',
+        items: [
+          for (final p in unused)
+            appMenuRow<String>(
+              value: p.name,
+              icon: 'provider:${p.provider}',
+              label: p.name,
+              description: '${p.provider} · ${p.model}',
+            ),
+        ],
+      );
+      action = picked == null ? null : 'swap:$picked';
+    }
+    if (action == null || !mounted || !_stillCurrent(key, chosen)) return;
     if (action == 'add-profile') return widget.onAddProfile!();
     final next = [...chosen];
     if (action == 'primary') {
@@ -406,6 +489,24 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
           ),
           SizedBox(height: S.s8),
           chain ?? _chainWrap(key, chosen),
+          if (_saving.contains(key))
+            Padding(
+              padding: EdgeInsets.only(top: S.s8),
+              child: Text('Saving…', style: sans(12, color: AppColors.fg3)),
+            ),
+          if (_failed.containsKey(key))
+            Row(children: [
+              Expanded(
+                  child: Text('Not saved',
+                      style: sans(12, color: AppColors.danger))),
+              TextButton(
+                  style:
+                      TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _retry(key),
+                  child: Text('Retry',
+                      style:
+                          sans(14, weight: W.label, color: AppColors.fg1))),
+            ]),
         ],
       ),
     );

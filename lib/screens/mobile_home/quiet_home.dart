@@ -496,7 +496,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
       // The preview alone: when it was sent tells you nothing you act on.
       final line = detail;
-      return MkIndexRow(
+      final row = MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
         onLeadingTap: w.onOpenAgent == null || w.onOpenChat == null
@@ -526,6 +526,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         },
         onLongPress: hold(a.agent),
       );
+      return w.pinHost == null
+          ? row
+          : agentPinSemantics(context, a.agent,
+              key: ValueKey((#pin, rowKey)), host: w.pinHost!, child: row);
     }
 
     final f = _filter;
