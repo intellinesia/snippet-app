@@ -2,11 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../app_popover.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
-import '../desk_tokens.dart';
 import '../platform.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
 /// Desktop CMP-15 plus menu. The composer owns this menu instead of the phone
@@ -33,33 +30,7 @@ class DeskComposerPlusButton extends StatelessWidget {
 
   PopupMenuEntry<String> _item(String value, String icon, String label,
           [String? detail]) =>
-      AppMenuItem<String>(
-        value: value,
-        height: 28,
-        padding: EdgeInsets.zero,
-        searchText: label,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9),
-          child: Row(children: [
-            AppIcon(icon, size: 14, color: AppColors.fg2),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12,
-                      weight: FontWeight.w500,
-                      height: 17 / 12,
-                      color: AppColors.fg1)),
-            ),
-            if (detail != null) ...[
-              const SizedBox(width: 12),
-              Text(detail,
-                  style: sans(12, height: 17 / 12, color: Desk.time)),
-            ],
-          ]),
-        ),
-      );
+      appMenuItem(value: value, icon: icon, label: label, detail: detail);
 
   Future<void> _open(BuildContext anchor) async {
     final choice = await showAppMenu<String>(

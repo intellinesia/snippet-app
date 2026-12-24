@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/app_popover.dart';
 import 'package:snippet/menu_widgets.dart';
 
 void main() {
@@ -61,6 +62,45 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
     expect(picked, 'y');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a long menu opens at its choice, with every label in line',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    t.view.physicalSize = const Size(1000, 420);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    String? picked;
+    await t.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: Builder(
+          builder: (c) => TextButton(
+            onPressed: () async => picked = await showAppMenu<String>(c,
+                anchor: c,
+                below: true,
+                items: [
+                  for (var i = 0; i < 30; i++)
+                    appMenuItem<String>(
+                        value: '$i', label: 'Item $i', selected: i == 24),
+                ]),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    final menu = t.getRect(find.byType(AppPopoverSurface));
+    final choice = t.getRect(find.text('Item 24'));
+    expect(menu.contains(choice.center), isTrue);
+    expect(menu.bottom, lessThanOrEqualTo(420));
+    expect(t.getTopLeft(find.text('Item 23')).dx, choice.left);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(picked, '25');
     debugDefaultTargetPlatformOverride = null;
   });
 }

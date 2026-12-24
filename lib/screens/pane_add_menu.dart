@@ -32,20 +32,19 @@ PopupMenuItem<VoidCallback> _row(PaneAddEntry e) => PopupMenuItem<VoidCallback>(
       height: 28,
       padding: EdgeInsets.symmetric(horizontal: S.of(10)),
       child: Row(children: [
-        AppIcon(e.icon, size: 14, color: AppColors.fg3),
-        SizedBox(width: S.of(9)),
+        AppIcon(e.icon, size: 16, color: AppColors.fg2),
+        SizedBox(width: S.of(10)),
         Expanded(
           child: Text(e.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: sans(12.5,
-                  color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
+              style: sans(13, height: 20 / 13, color: AppColors.fg1)),
         ),
         if (e.meta != null)
-          Text(e.meta!, style: sans(12, color: AppColors.fg3, tabular: true)),
+          Text(e.meta!, style: sans(12, color: AppColors.fg2, tabular: true)),
         if (e.chevron) ...[
           SizedBox(width: S.s4),
-          AppIcon('chevron-right', size: 12, color: AppColors.fg3),
+          AppIcon('chevron-right', size: 13, color: AppColors.fg2),
         ],
         if (e.checked) ...[
           SizedBox(width: S.s8),
@@ -62,7 +61,7 @@ PopupMenuItem<VoidCallback> _label(String text, {double height = 26}) =>
       child: Text(text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: sans(11, color: AppColors.fg3)),
+          style: sans(12, weight: W.label, color: AppColors.fg2)),
     );
 
 /// The "+" menu of a session's pane row: the session title, the views it can

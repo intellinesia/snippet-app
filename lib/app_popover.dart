@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'mobile_kit/controls.dart' show MkSheetGlass, kIPhoneLook;
 import 'mobile_kit/tokens.dart' show MK;
+import 'desk_tokens.dart';
 import 'platform.dart';
+import 'text_size.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -32,7 +34,9 @@ class AppMenuHeading extends StatelessWidget {
     label,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
-    style: sans(12.5, weight: FontWeight.w500, color: AppColors.fg3),
+    style: kMobile
+        ? sans(12.5, weight: FontWeight.w500, color: AppColors.fg3)
+        : sans(12, height: 16 / 12, weight: W.label, color: AppColors.fg2),
   );
 }
 
@@ -46,10 +50,9 @@ class AppPopoverSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The desktop menus are nearly square: 8 pt corners.
-    final radius = BorderRadius.circular(kMobile ? R.lg : R.of(8));
-    final body =
-        Padding(padding: padding ?? EdgeInsets.all(S.s4), child: child);
+    final radius = BorderRadius.circular(kMobile ? R.lg : 9);
+    final body = Padding(
+        padding: padding ?? EdgeInsets.all(kMobile ? S.s4 : 6), child: child);
     if (kIPhoneLook) {
       return DecoratedBox(
         decoration:
@@ -67,17 +70,23 @@ class AppPopoverSurface extends StatelessWidget {
         ),
       );
     }
-    // Flat on desktop: the thin edge alone sets the menu off, no shadow.
     return DecoratedBox(
       decoration: BoxDecoration(
-          borderRadius: radius, boxShadow: kMobile ? overlayShadow : null),
+          borderRadius: radius,
+          boxShadow: kMobile
+              ? overlayShadow
+              : const [
+                  BoxShadow(
+                      color: Color(0x22000000),
+                      offset: Offset(0, 8),
+                      blurRadius: 20)
+                ]),
       child: Material(
-        // The menu fill is its #15 plate, one step below surface2.
-        color: kMobile ? AppColors.surface2 : PaneRow.menuPlate,
+        color: kMobile ? AppColors.surface2 : AppColors.surface1,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
           side: BorderSide(
-              color: kMobile ? AppColors.panelOutline : AppColors.lineStrong),
+              color: kMobile ? AppColors.panelOutline : AppColors.border2),
         ),
         clipBehavior: Clip.antiAlias,
         child: body,
@@ -110,8 +119,13 @@ class AppPopoverRowBody extends StatelessWidget {
   final Widget? trailingWidget;
   final bool danger, selected, disabled;
 
+  /// Icon rows keep their tick at the end, since the start is taken.
+  bool get _ticksFirst =>
+      !kMobile && icon == null && leading == null && trailingWidget == null;
+
   @override
   Widget build(BuildContext context) {
+    final tickFirst = _ticksFirst && _TickColumn.of(context);
     final color = disabled
         ? AppColors.fg3
         : danger
@@ -124,12 +138,26 @@ class AppPopoverRowBody extends StatelessWidget {
             : AppIcon(
                 icon!,
                 size: 16,
-                color: danger ? AppColors.danger : AppColors.fg3,
+                color: danger
+                    ? AppColors.danger
+                    : kMobile
+                        ? AppColors.fg3
+                        : AppColors.fg2,
               ));
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: S.s8),
+      padding: EdgeInsets.symmetric(
+          horizontal: kMobile ? S.s8 : 10,
+          vertical: !kMobile && detail != null ? 2 : 0),
       child: Row(
         children: [
+          if (tickFirst) ...[
+            SizedBox(
+                width: 16,
+                child: selected
+                    ? AppIcon('check', size: 16, color: AppColors.fg1)
+                    : null),
+            const SizedBox(width: 10),
+          ],
           if (lead != null) ...[
             SizedBox(width: 16, child: Center(child: lead)),
             SizedBox(width: S.of(10)),
@@ -145,7 +173,10 @@ class AppPopoverRowBody extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: sans(
                     13,
-                    weight: selected ? FontWeight.w500 : FontWeight.w400,
+                    height: kMobile ? null : 20 / 13,
+                    weight: selected && kMobile
+                        ? FontWeight.w500
+                        : FontWeight.w400,
                     color: color,
                   ),
                 ),
@@ -155,7 +186,8 @@ class AppPopoverRowBody extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: sans(
-                      11.5,
+                      kMobile ? 11.5 : 12,
+                      height: kMobile ? null : 16 / 12,
                       weight: FontWeight.w400,
                       color: AppColors.fg2,
                     ),
@@ -175,7 +207,7 @@ class AppPopoverRowBody extends StatelessWidget {
               style: sans(12, weight: FontWeight.w400, color: AppColors.fg2),
             ),
           ],
-          if (selected) ...[
+          if (selected && !tickFirst) ...[
             SizedBox(width: S.s8),
             AppIcon('check', size: 14, color: AppColors.fg1),
           ],
@@ -183,6 +215,18 @@ class AppPopoverRowBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether a menu keeps a column for its tick, so every label lines up.
+class _TickColumn extends InheritedWidget {
+  const _TickColumn({required this.on, required super.child});
+  final bool on;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TickColumn>()?.on ?? false;
+
+  @override
+  bool updateShouldNotify(_TickColumn old) => on != old.on;
 }
 
 /// Where a popover sits relative to what opened it.
@@ -379,9 +423,22 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   @override
   void initState() {
     super.initState();
-    _search.addListener(
-      () => setState(() => _active = _rows.isEmpty ? -1 : _rows.first),
-    );
+    // Opens at the current choice, which may be far down a long list.
+    final now = kMobile ? -1 : _items.indexWhere(_chosen);
+    if (now >= 0) _setActive(now);
+    var query = '';
+    _search.addListener(() {
+      // Taking focus moves the caret, which is not a search.
+      if (_search.text == query) return;
+      query = _search.text;
+      setState(() => _active = _rows.isEmpty ? -1 : _rows.first);
+    });
+  }
+
+  static bool _chosen(PopupMenuEntry e) {
+    if (e is! PopupMenuItem || !e.enabled) return false;
+    final body = e.child;
+    return body is AppPopoverRowBody && body.selected;
   }
 
   @override
@@ -402,7 +459,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
   }
 
   void _setActive(int i) {
-    setState(() => _active = i);
+    if (i != _active) setState(() => _active = i);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _keys[i]?.currentContext;
       if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.5);
@@ -472,7 +529,9 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         children.add(
           Container(
             height: 1,
-            margin: EdgeInsets.symmetric(vertical: kMobile ? S.s4 : 3),
+            margin: kMobile
+                ? EdgeInsets.symmetric(vertical: S.s4)
+                : const EdgeInsets.fromLTRB(10, 6, 10, 6),
             color: kMobile
                 ? AppColors.line
                 : Color.lerp(AppColors.line, AppColors.lineStrong, 0.5),
@@ -485,9 +544,9 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         children.add(
           Padding(
             padding: EdgeInsets.fromLTRB(
-              S.s8,
+              kMobile ? S.s8 : 10,
               firstGroup ? S.s4 : S.s8 + S.s2,
-              S.s8,
+              kMobile ? S.s8 : 10,
               S.s4,
             ),
             child: e.child,
@@ -497,7 +556,7 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         continue;
       }
       firstGroup = false;
-      final floor = kMobile ? 30.0 : 28.0;
+      final floor = kMobile ? 30.0 : scaledChrome(context, 32);
       final height = e.height < floor ? floor : e.height;
       // Items that bring their own inset (pane menus, rail tools) keep it.
       final pad = e.padding;
@@ -525,26 +584,36 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           key: _keys.putIfAbsent(i, GlobalKey.new),
           child: MouseRegion(
             onEnter: (_) => setState(() => _active = i),
-            child: GestureDetector(
+            child: Semantics(
+              button: true,
+              selected: _chosen(e) ? true : null,
+              child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _pick(i),
               child: Container(
                 constraints: BoxConstraints(minHeight: height),
                 alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: active
-                      ? AppColors.fg1.withValues(alpha: 0.07)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(R.md),
+                  color: !active
+                      ? Colors.transparent
+                      : kMobile
+                          ? AppColors.fg1.withValues(alpha: 0.07)
+                          : Desk.hoverFill,
+                  borderRadius: BorderRadius.circular(kMobile ? R.md : 6),
                 ),
+                foregroundDecoration:
+                    active && !kMobile ? const _ActiveBar() : null,
                 child: body,
               ),
+            ),
             ),
           ),
         ),
       );
     }
-    return AppPopoverSurface(
+    return _TickColumn(
+        on: _items.any(_chosen),
+        child: AppPopoverSurface(
       child: Focus(
         focusNode: _hasSearch ? null : _focus,
         autofocus: !_hasSearch,
@@ -556,21 +625,21 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
             if (_hasSearch && !kMobile) ...[
               // A bare query line over a full-width hairline.
               SizedBox(
-                height: 30,
+                height: scaledChrome(context, 32),
                 child: TextField(
                   controller: _search,
                   autofocus: true,
-                  style: sans(12.5, color: AppColors.fg1),
+                  style: sans(13, color: AppColors.fg1),
                   cursorColor: AppColors.fg1,
                   textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     isDense: true,
                     border: InputBorder.none,
                     hintText: 'Search',
-                    hintStyle: sans(12.5, color: AppColors.fg3),
+                    hintStyle: sans(13, color: AppColors.fg2),
                     prefixIcon: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: S.s8),
-                      child: AppIcon('search', size: 14, color: AppColors.fg3),
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                      child: AppIcon('search', size: 16, color: AppColors.fg2),
                     ),
                     prefixIconConstraints: const BoxConstraints(),
                     contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -648,6 +717,27 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           ],
         ),
       ),
-    );
+    ));
+  }
+}
+
+/// The thin bar at the start of the row the keyboard or pointer is on.
+class _ActiveBar extends Decoration {
+  const _ActiveBar();
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _ActiveBarPainter();
+}
+
+class _ActiveBarPainter extends BoxPainter {
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size!;
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTRB(offset.dx, offset.dy + 5, offset.dx + 2,
+                offset.dy + size.height - 5),
+            const Radius.circular(1)),
+        Paint()..color = Desk.focusRing);
   }
 }
