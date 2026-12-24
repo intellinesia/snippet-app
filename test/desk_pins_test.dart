@@ -69,15 +69,10 @@ Finder _row(String title) => find.ancestor(
     of: find.descendant(of: find.byType(DeskList), matching: find.text(title)),
     matching: find.byType(DeskListRow));
 
-Finder _pin(String title, String label) => find.descendant(
-    of: _row(title),
-    matching: find.byWidgetPredicate(
-        (w) => w is DeskRowButton && w.label == label));
-
 double _y(WidgetTester t, String title) => t.getTopLeft(_row(title)).dy;
 
 void main() {
-  testWidgets('any row pins from its button and unpins back to its place',
+  testWidgets('any row pins from its menu and unpins back to its place',
       (tester) async {
     final daemon =
         await tester.runAsync(() => FakeDaemon.start(extra: _daemon));
@@ -86,12 +81,14 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       Future<void> press(String title, String label) async {
+        // The pointer stays on the row, which must not hold it in place.
         await mouse.moveTo(tester.getCenter(_row(title)));
         await tester.pump(const Duration(milliseconds: 200));
-        await mouse.moveTo(tester.getCenter(_pin(title, label)));
-        await mouse.down(tester.getCenter(_pin(title, label)));
-        await mouse.up();
-        await mouse.moveTo(Offset.zero);
+        await tester.tapAt(tester.getCenter(_row(title)),
+            buttons: kSecondaryButton);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text(label));
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }
 

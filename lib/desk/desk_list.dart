@@ -1,15 +1,17 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../desk_tokens.dart';
 import '../theme.dart';
-import '../components.dart' show ListSkeleton;
+import '../keyboard_moves.dart' show movingByKeyboard;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
-import '../widgets.dart' show AppIcon, Btn;
+import '../widgets.dart' show AppIcon;
 import 'desk_layout.dart' show kDeskTopInset;
+import 'desk_lines.dart' show DeskLate, DeskLineLoading, DeskLineNote;
 import 'desk_list_model.dart';
-import 'desk_note.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'desk_rows.dart';
@@ -46,11 +48,11 @@ class DeskList extends StatefulWidget {
     required this.onNewSession,
     required this.onOpen,
     required this.onOpenNew,
-    required this.onReply,
-    this.onPin,
     required this.onMenu,
+    this.onRename,
     required this.onDecide,
     required this.onRetry,
+    required this.onShowAll,
     this.offline = false,
     this.loading = false,
     this.error,
@@ -74,11 +76,13 @@ class DeskList extends StatefulWidget {
   final VoidCallback onNewSession;
   final ValueChanged<DeskItem> onOpen;
   final ValueChanged<DeskItem> onOpenNew;
-  final ValueChanged<DeskItem> onReply;
-  final ValueChanged<DeskItem>? onPin;
   final void Function(DeskItem item, Offset point) onMenu;
+  final ValueChanged<DeskItem>? onRename;
   final Future<bool> Function(DeskItem item, bool approve) onDecide;
   final VoidCallback onRetry;
+
+  /// Drops the filter and the picked face.
+  final VoidCallback onShowAll;
   final bool offline;
 
   /// Nothing to show yet.
@@ -99,6 +103,12 @@ class _DeskListState extends State<DeskList> {
   final _nodes = <String, FocusNode>{};
   List<String> _order = const [];
 
+  bool _pointed = false, _focused = false;
+
+  /// Where each row was when the pointer or the keyboard came in. A refresh
+  /// must not move a row someone is about to press.
+  List<DeskSection>? _held;
+
   @override
   void didUpdateWidget(DeskList old) {
     super.didUpdateWidget(old);
@@ -108,6 +118,36 @@ class _DeskListState extends State<DeskList> {
         _scroll.hasClients) {
       _scroll.jumpTo(0);
     }
+    if (old.filter != widget.filter ||
+        old.only != widget.only ||
+        old.face != widget.face ||
+        (old.picking == null) != (widget.picking == null) ||
+        !setEquals(_pinned(old), _pinned(widget))) {
+      _held = null;
+    }
+  }
+
+  static Set<String> _pinned(DeskList list) => {
+        for (final i in list.items)
+          if (i.pinnedAt != null) i.key
+      };
+
+  void _hold({bool? pointed, bool? focused}) {
+    final was = _pointed || _focused;
+    _pointed = pointed ?? _pointed;
+    _focused = focused ?? _focused;
+    if (was && !_pointed && !_focused) setState(() => _held = null);
+  }
+
+  void _renameFocused() {
+    final item = _focusedItem();
+    if (item != null && item.isSession) widget.onRename?.call(item);
+  }
+
+  DeskItem? _focusedItem() {
+    final at = FocusManager.instance.primaryFocus?.context;
+    return at?.findAncestorWidgetOfExactType<DeskListRow>()?.item ??
+        at?.findAncestorWidgetOfExactType<DeskNeedsCard>()?.item;
   }
 
   @override
@@ -123,6 +163,8 @@ class _DeskListState extends State<DeskList> {
       _nodes.putIfAbsent(key, () => FocusNode(debugLabel: key));
 
   void _publish(List<String> keys) {
+    final on = _nodes.entries.where((e) => e.value.hasFocus).firstOrNull?.key;
+    final at = on == null ? 0 : math.max(0, _order.indexOf(on));
     _order = keys;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -130,21 +172,24 @@ class _DeskListState extends State<DeskList> {
         DeskSeam.instance.order.value = _order;
       }
       final live = _order.toSet();
+      var lost = false;
       _nodes.removeWhere((key, node) {
         if (live.contains(key)) return false;
+        lost = lost || node.hasFocus;
         node.dispose();
         return true;
       });
+      // The row the keyboard was on is gone, so its neighbour takes over.
+      if (lost && _order.isNotEmpty) {
+        _node(_order[at.clamp(0, _order.length - 1)]).requestFocus();
+      }
     });
   }
 
   /// Up and Down step from row to row, whatever inside the row has focus.
   void _step(int by) {
     if (_order.isEmpty) return;
-    final focused = FocusManager.instance.primaryFocus?.context;
-    final key = (focused?.findAncestorWidgetOfExactType<DeskListRow>()?.item ??
-            focused?.findAncestorWidgetOfExactType<DeskNeedsCard>()?.item)
-        ?.key;
+    final key = _focusedItem()?.key;
     final at = key == null ? -1 : _order.indexOf(key);
     final next = at < 0 ? 0 : (at + by).clamp(0, _order.length - 1);
     final node = _node(_order[next]);
@@ -168,7 +213,10 @@ class _DeskListState extends State<DeskList> {
         filter: picking != null ? DeskFilter.sessions : widget.filter,
         only: widget.only,
         face: widget.face);
-    final sections = deskSections(shown, DateTime.now());
+    final fresh = deskSections(shown, DateTime.now());
+    final sections = _pointed || _focused && movingByKeyboard.value
+        ? _held = deskHeldSections(_held ?? fresh, fresh)
+        : fresh;
     _publish([
       for (final s in sections)
         for (final i in s.items) i.key
@@ -179,6 +227,7 @@ class _DeskListState extends State<DeskList> {
         if (widget.renamingId == null) ...{
           const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
           const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
+          const SingleActivator(LogicalKeyboardKey.f2): _renameFocused,
         },
         if (picking != null)
           const SingleActivator(LogicalKeyboardKey.escape): picking.onDone,
@@ -199,7 +248,18 @@ class _DeskListState extends State<DeskList> {
             padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
             child: picking?.bar ?? _filters(),
           ),
-          Expanded(child: _body(sections)),
+          Expanded(
+            child: MouseRegion(
+              onEnter: (_) => _hold(pointed: true),
+              onExit: (_) => _hold(pointed: false),
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onFocusChange: (on) => _hold(focused: on),
+                child: _body(sections),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -262,12 +322,10 @@ class _DeskListState extends State<DeskList> {
   Widget _body(List<DeskSection> sections) {
     if (sections.isEmpty) {
       if (widget.error != null) {
-        return DeskNote.list(widget.error!, null,
-            action: DeskRetry(onTap: widget.onRetry));
+        return _note(widget.error!, DeskRetry(onTap: widget.onRetry));
       }
       if (widget.loading) {
-        return const Align(
-            alignment: Alignment.topCenter, child: ListSkeleton(rows: 8));
+        return const DeskLate(child: DeskLineLoading('Loading sessions'));
       }
       return _empty();
     }
@@ -359,62 +417,39 @@ class _DeskListState extends State<DeskList> {
       onOpen: () =>
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
-      onReply: () => widget.onReply(item),
-      onPin: widget.onPin == null ? null : () => widget.onPin!(item),
       onMenu: (p) => widget.onMenu(item, p),
     );
   }
 
   Widget _empty() {
-    final (title, body) = switch (widget.filter) {
-      DeskFilter.needsYou => (
-          'Nothing needs you',
-          'Approvals and questions appear here.'
-        ),
-      DeskFilter.chats when widget.face != null => (
-          'Nothing here yet',
-          'Messages appear here.'
-        ),
-      _ when widget.face != null => (
-          'No sessions',
-          'Sessions show up here as soon as they start.'
-        ),
-      DeskFilter.sessions => switch (widget.only) {
-          DeskSessionsOnly.running => (
-              'Nothing is running right now',
-              'Sessions show up here as soon as they start.'
-            ),
-          DeskSessionsOnly.mine => (
-              "You haven't started a session yet",
-              'Sessions show up here as soon as they start.'
-            ),
-          DeskSessionsOnly.every => (
-              'No sessions yet',
-              'Start one here, or by mentioning an agent.'
-            ),
-        },
-      DeskFilter.chats => (
-          'No chats yet',
-          'Pick an agent on the left to start one.'
-        ),
-      DeskFilter.all => (
-          'No sessions yet',
-          'Start one here, or by mentioning an agent.'
-        ),
+    final everything = widget.filter == DeskFilter.all &&
+        widget.only == DeskSessionsOnly.every &&
+        widget.face == null;
+    final text = switch (widget.filter) {
+      DeskFilter.needsYou => 'Nothing needs you',
+      DeskFilter.chats => 'No chats yet',
+      DeskFilter.sessions when widget.only == DeskSessionsOnly.running =>
+        'Nothing is running',
+      DeskFilter.sessions when widget.only == DeskSessionsOnly.mine =>
+        'No sessions of your own yet',
+      _ => 'No sessions yet',
     };
-    final start = widget.face == null &&
-        (widget.filter == DeskFilter.all ||
-            widget.filter == DeskFilter.sessions &&
-                widget.only != DeskSessionsOnly.running);
-    return DeskNote.list(
-      title,
-      body,
-      action: start
-          ? Btn('New session',
-              icon: 'plus', small: true, onTap: widget.onNewSession)
-          : null,
-    );
+    return _note(
+        text,
+        everything ||
+                widget.face == null && widget.filter == DeskFilter.sessions
+            ? DeskRetry(label: 'New session', onTap: widget.onNewSession)
+            : DeskRetry(label: 'Show all', onTap: widget.onShowAll));
   }
+
+  Widget _note(String text, Widget action) => Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 10, top: 6),
+          child: Semantics(
+              liveRegion: true, child: DeskLineNote(text, action: action)),
+        ),
+      );
 }
 
 /// The list's search button; opens the command palette.
@@ -565,8 +600,8 @@ class _Offline extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(26, 8, 10, 0),
           child: Row(children: [
             Expanded(
-              child: Text('Offline',
-                  style: sans(13.5, weight: W.label, color: Desk.listText)),
+              child: Text('Offline. Showing the last update.',
+                  style: sans(13, height: 20 / 13, color: Desk.secondText)),
             ),
             DeskRetry(onTap: onRetry),
           ]),

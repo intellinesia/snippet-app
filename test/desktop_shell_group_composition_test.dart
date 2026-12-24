@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/chat/chat_info.dart';
-import 'package:snippet/desk/desk_faces.dart';
+import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
@@ -74,9 +74,14 @@ void main() {
         }));
     try {
       await mountShell(tester, daemon!);
-      expect(find.widgetWithText(DeskUnreadBadge, '2'), findsOneWidget);
+      int unread() => tester
+          .widget<DeskRail>(find.byType(DeskRail))
+          .faces
+          .firstWhere((f) => f.id == 'group:g1')
+          .unread;
+      expect(unread(), 2);
       await _openGroup(tester);
-      expect(find.byType(DeskUnreadBadge), findsNothing);
+      expect(unread(), 0);
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));

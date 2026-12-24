@@ -546,12 +546,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       onNewSession: widget.onNewSession,
       onOpen: _openDeskItem,
       onOpenNew: (i) => desk.inNewTab(() => _openDeskItem(i)),
-      onReply: (i) {
-        _openItem(i.key);
-        DeskSeam.instance.requestComposerFocus(i.key);
-      },
-      onPin: _toggleDeskPin,
       onMenu: _deskItemMenu,
+      onRename: (i) => _beginRename(i.session!),
+      onShowAll: () => _setDeskFilter(DeskFilter.all),
       onDecide: _decideAsk,
       onRetry: () {
         widget.onRefreshSessions();
@@ -613,27 +610,36 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
 
   void _deskItemMenu(DeskItem item, Offset point) {
     final panel = _agentsPanelKey.currentState;
+    void reply() {
+      _openItem(item.key);
+      DeskSeam.instance.requestComposerFocus(item.key);
+    }
+
     if (item.session case final s?) {
-      _sessionActions(s, position: point);
+      _sessionActions(s, position: point, onReply: reply);
     } else if (item.group case final g?) {
-      panel?.groupMenu(g, point);
+      panel?.groupMenu(g, point, onReply: reply);
     } else if (item.agent case final a? when !a.isLead) {
-      panel?.agentMenu(a, point);
+      panel?.agentMenu(a, point, onReply: reply);
     } else if (item.agent != null) {
-      unawaited(_leadMenu(item, point));
+      unawaited(_leadMenu(item, point, reply));
     }
   }
 
   /// Lead can be pinned like any chat, but not edited or deleted.
-  Future<void> _leadMenu(DeskItem item, Offset point) async {
+  Future<void> _leadMenu(
+      DeskItem item, Offset point, VoidCallback onReply) async {
     final pinned = item.pinnedAt != null;
     final picked = await showAppMenu<String>(context, point: point, items: [
+      appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
       appMenuItem(
           value: 'pin',
           icon: pinned ? 'pin-off' : 'pin',
           label: pinned ? 'Unpin' : 'Pin'),
     ]);
-    if (picked != null && mounted) _toggleDeskPin(item);
+    if (!mounted) return;
+    if (picked == 'reply') onReply();
+    if (picked == 'pin') _toggleDeskPin(item);
   }
 
   Future<bool> _decideAsk(DeskItem item, bool approve) async {
@@ -1106,7 +1112,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   }
 
   // Long-press / right-click a session → pin, rename, settle or delete.
-  Future<void> _sessionActions(SessionInfo s, {Offset? position}) async {
+  Future<void> _sessionActions(SessionInfo s,
+      {Offset? position, VoidCallback? onReply}) async {
     if (isDedicatedLeadSession(s.id)) return;
     final pinned = _isPinnedSession(s);
     if (!kMobile) {
@@ -1117,6 +1124,8 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         context,
         point: point,
         items: [
+          if (onReply != null)
+            appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
           appMenuItem(value: 'tab', icon: 'layers', label: 'Open in new tab'),
           appMenuItem(
               value: 'here', icon: 'layers', label: 'Open in this tab'),
@@ -1138,7 +1147,9 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         ],
       );
       if (!mounted) return;
-      if (selected == 'tab') {
+      if (selected == 'reply') {
+        onReply?.call();
+      } else if (selected == 'tab') {
         widget.desk
             ?.inNewTab(() => widget.onOpenSession(s.id, s.title, s.profile));
       } else if (selected == 'here') {

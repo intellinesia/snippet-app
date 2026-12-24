@@ -81,9 +81,10 @@ class DeskWorkingDot extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle)));
 }
 
-enum DeskBadge { none, working, needsYou }
+enum DeskBadge { none, unread, working, error, needsYou }
 
-/// The mark on a rail face. Needs you is always a hand on amber, no number.
+/// The one mark on a rail face, the most pressing of what it could say. Never
+/// a number.
 class DeskFaceBadge extends StatelessWidget {
   const DeskFaceBadge({super.key, required this.badge, required this.ground});
   final DeskBadge badge;
@@ -95,39 +96,26 @@ class DeskFaceBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (badge == DeskBadge.none) return const SizedBox.shrink();
     final needs = badge == DeskBadge.needsYou;
+    final size = needs || badge == DeskBadge.error ? 17.0 : 12.0;
     return Container(
-      width: needs ? 17 : 12,
-      height: needs ? 17 : 12,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
           color: needs ? Desk.amber : ground, shape: BoxShape.circle),
-      child: needs
-          ? AppIcon('hand', size: 11, color: Desk.amberInk)
-          : DeskWorkingDot(color: Desk.badgeIcon),
+      child: switch (badge) {
+        DeskBadge.needsYou =>
+          AppIcon('hand', size: 11, color: Desk.amberInk),
+        DeskBadge.error =>
+          AppIcon('alert-circle', size: 14, color: AppColors.danger),
+        DeskBadge.unread => SizedBox.square(
+            dimension: 8,
+            child: DecoratedBox(
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Desk.badgeIcon, width: 1.5)))),
+        _ => DeskWorkingDot(color: Desk.badgeIcon),
+      },
     );
   }
-}
-
-/// How many messages in a face's chat are unread.
-class DeskUnreadBadge extends StatelessWidget {
-  const DeskUnreadBadge({super.key, required this.count});
-  static const double height = 17;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        height: height,
-        constraints: const BoxConstraints(minWidth: height),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-            color: Desk.stripNameWorking,
-            borderRadius: BorderRadius.circular(8.5)),
-        // The strip's names grow with large text; a badge on a face cannot.
-        child: Text(count > 99 ? '99+' : '$count',
-            maxLines: 1,
-            textScaler: TextScaler.noScaling,
-            style: sans(12,
-                weight: FontWeight.w600, height: 1, color: Desk.stripFill)),
-      );
 }

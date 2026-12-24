@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../crew_status.dart';
 import '../models.dart';
+import '../needs_you.dart' show sessionStoppedStatus;
 import 'desk_faces.dart';
 import 'desk_frame.dart';
 import 'desk_rail.dart';
@@ -100,6 +101,12 @@ int deskFaceOrder(int? pinA, String nameA, int? pinB, String nameB) {
 }
 
 DeskBadge deskCrewBadge(CrewEntry? crew) => switch (crew?.state) {
+      // Stopped, with nothing asked.
+      CrewState.needsYou
+          when crew!.lead != null &&
+              crew.lead!.attention == null &&
+              sessionStoppedStatus(crew.lead!.status) =>
+        DeskBadge.error,
       CrewState.needsYou => DeskBadge.needsYou,
       CrewState.working => DeskBadge.working,
       _ => DeskBadge.none,

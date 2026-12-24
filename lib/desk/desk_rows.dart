@@ -7,7 +7,6 @@ import '../diff_counts.dart';
 import '../keyboard_moves.dart';
 import '../page_action.dart';
 import '../approval_answers.dart';
-import '../platform.dart';
 import '../session_quick_send.dart' show approvalRequestId;
 import '../settled_sessions.dart';
 import '../text_size.dart';
@@ -26,7 +25,7 @@ const double _radius = 11;
 
 TextStyle deskRowTitle(Color color, {bool strong = false}) {
   final style = sans(14.5,
-      weight: W.label, height: 20 / 14.5, spacing: -0.012 * 14.5, color: color);
+      weight: W.label, height: 18 / 14.5, spacing: -0.012 * 14.5, color: color);
   return strong ? style.copyWith(fontWeight: FontWeight.w600) : style;
 }
 
@@ -49,7 +48,7 @@ String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       if (i.ask?.detail != null) i.ask!.detail!,
       if (i.working) 'Working',
       if (i.settled) 'Settled',
-      if (i.unread) 'Unread',
+      i.unreadWords,
       if (i.pinnedAt != null) 'Pinned',
       if (draft) 'Draft',
       if (i.ask == null)
@@ -170,13 +169,13 @@ class DeskRaised extends StatelessWidget {
 
 /// A row's face: 24, or as tall as the title's line once that is taller.
 double deskRowFace(BuildContext context) =>
-    math.max(24, scaledChrome(context, 20));
+    math.max(24, scaledChrome(context, 18));
 
 /// Beside large text a face sits level with the title, not the whole row.
 Widget _levelWithTitle(BuildContext context, Widget face) =>
     largeDesktopText(context)
         ? SizedBox(
-            height: scaledChrome(context, 20),
+            height: scaledChrome(context, 18),
             child: Center(widthFactor: 1, child: face))
         : face;
 
@@ -196,22 +195,20 @@ Widget _face(BuildContext context, DeskItem item) {
   );
 }
 
-/// A session, chat or group: two lines, with Reply, Open and Pin under the
-/// pointer.
+/// A session, chat or group on two lines. What can be done with it is in its
+/// menu.
 class DeskListRow extends StatefulWidget {
   const DeskListRow({
     super.key,
     required this.item,
     required this.onOpen,
     this.onOpenNew,
-    this.onReply,
-    this.onPin,
     this.onMenu,
     this.face,
     this.second,
     this.spoken,
     this.strong,
-    this.buttons,
+    this.buttons = const [],
     this.selected = false,
     this.checked,
     this.draft = false,
@@ -223,10 +220,6 @@ class DeskListRow extends StatefulWidget {
   final DeskItem item;
   final VoidCallback onOpen;
   final VoidCallback? onOpenNew;
-  final VoidCallback? onReply;
-
-  /// Pins the row, or unpins it.
-  final VoidCallback? onPin;
   final void Function(Offset point)? onMenu;
 
   /// In place of the item's face, in the same 24 box.
@@ -241,8 +234,8 @@ class DeskListRow extends StatefulWidget {
   /// Bright, bold title; decided from the item when null.
   final bool? strong;
 
-  /// In place of Reply, Open and Pin under the pointer.
-  final List<DeskRowButton>? buttons;
+  /// Shown under the pointer.
+  final List<DeskRowButton> buttons;
   final bool selected;
 
   /// Ticked or not while picking several; null otherwise.
@@ -269,18 +262,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
     final picking = widget.checked != null;
     final selected = widget.selected && !picking;
     final renaming = widget.renameField != null;
-    final buttons = widget.buttons ??
-        [
-          if (widget.onReply case final reply?)
-            DeskRowButton('desk-reply', 'Reply', reply),
-          if (widget.onOpenNew != null)
-            DeskRowButton('open-out', 'Open in new tab', widget.onOpen,
-                hint: '${kMacOS ? 'Cmd' : 'Ctrl'}+click for this tab'),
-          if (widget.onPin case final pin?)
-            item.pinnedAt == null
-                ? DeskRowButton('pin', 'Pin', pin)
-                : DeskRowButton('pin-off', 'Unpin', pin),
-        ];
+    final buttons = widget.buttons;
     final lit =
         (_hover || keyFocus) && !picking && !renaming && buttons.isNotEmpty;
     final strong = selected ||
@@ -330,7 +312,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 builder: (context, state) => DeskRaised(
                   fill: selected
                       ? Desk.rowSelected
-                      : _hover || (widget.checked ?? false)
+                      : widget.checked ?? false
                           ? Desk.hoverFill
                           // Clear, so the row above keeps its shadow.
                           : Desk.hoverFill.withValues(alpha: 0),
@@ -345,10 +327,10 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
             child: ExcludeSemantics(
               excluding: !renaming,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
+                constraints: const BoxConstraints(minHeight: 46),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                      10, 7, lit ? 16 + 34.0 * buttons.length : 10, 7),
+                      10, 5, lit ? 16 + 34.0 * buttons.length : 10, 5),
                   child: Row(
                       crossAxisAlignment: largeDesktopText(context)
                           ? CrossAxisAlignment.start
@@ -361,10 +343,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                     _levelWithTitle(
                         context, widget.face ?? _face(context, item)),
                     const SizedBox(width: 11),
-                    Expanded(
-                        child: Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: text)),
+                    Expanded(child: text),
                   ]),
                 ),
               ),
@@ -391,13 +370,21 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
         overflow: TextOverflow.ellipsis,
         style: style);
     final diff = widget.lines ? deskDiff(item) : null;
-    final age = widget.draft ? 'Draft' : deskItemAge(item);
+    final age = widget.draft
+        ? 'Draft'
+        : item.unread
+            ? item.unreadWords
+            : deskItemAge(item);
     final working = widget.selected ? Desk.onSelected : Desk.working;
     final said = Row(children: [
       if (item.working) ...[
-        Text('Working', style: deskRowSecond(working, strong: true)),
-        const SizedBox(width: 8),
-        Expanded(child: line(deskRepo(item))),
+        DeskWorkingDot(color: working),
+        const SizedBox(width: 7),
+        Expanded(
+            child: line([
+          'Working',
+          if (deskRepo(item).isNotEmpty) deskRepo(item),
+        ].join(', '))),
       ] else
         Expanded(
             child: line(item.preview.isEmpty && item.isSession
@@ -416,8 +403,13 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
             Text('−${compactCount(diff.removed)}',
                 style: deskRowSecond(Desk.linesRemoved)),
         ]),
-      if (!lit && item.pinnedAt != null) AppIcon('pin', size: 12, color: color),
-      if (!lit && age.isNotEmpty) Text(age, style: style),
+      if (!lit && age.isNotEmpty)
+        Text(age,
+            style: item.unread && !widget.draft
+                ? deskRowSecond(
+                    widget.selected ? Desk.onSelected : Desk.listTitleStrong,
+                    strong: true)
+                : style),
     ];
     return DeskSecondLine(said: said, facts: facts);
   }
@@ -606,10 +598,6 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
         Row(children: [
           Expanded(child: NeedsMark(ask.reason, style: label)),
           const SizedBox(width: 8),
-          if (item.pinnedAt != null) ...[
-            AppIcon('pin', size: 12, color: Desk.needsLabel),
-            const SizedBox(width: 7),
-          ],
           Text(deskItemAge(item), style: label),
         ]),
       ],

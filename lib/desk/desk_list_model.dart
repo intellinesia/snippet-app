@@ -39,6 +39,7 @@ class DeskItem {
     this.at = 0,
     this.ask,
     this.unread = false,
+    this.newCount = 0,
     this.pinnedAt,
     this.agents = const {},
     this.session,
@@ -57,6 +58,9 @@ class DeskItem {
   final int at;
   final DeskAsk? ask;
   final bool unread;
+
+  /// How many messages are unread, 0 when only [unread] is known.
+  final int newCount;
   final int? pinnedAt;
 
   /// Agents whose face in the rail shows this entry.
@@ -71,6 +75,12 @@ class DeskItem {
   bool get isSession => session != null;
   bool get working => ask == null && (session?.isWorking ?? false) && !settled;
   bool get settled => session?.settled ?? false;
+
+  String get unreadWords => !unread
+      ? ''
+      : newCount > 0
+          ? '$newCount new'
+          : 'Unread';
 }
 
 class DeskSection {
@@ -182,6 +192,7 @@ List<DeskItem> deskItems({
       at: _seconds(DateTime.tryParse(g.lastEventAt ?? g.createdAt)),
       ask: asks.isEmpty ? null : _agentAsk(asks.first.$2),
       unread: g.unread > 0,
+      newCount: g.unread,
       pinnedAt: pinnedAt?.call(g),
       group: g,
       attention: asks,
@@ -214,6 +225,7 @@ List<DeskItem> deskItems({
         final n? => n > 0,
         null => last?.unread ?? false,
       },
+      newCount: unread[a.id] ?? 0,
       pinnedAt: pinnedAt?.call(a),
       agents: {a.id},
       agent: a,
@@ -346,6 +358,49 @@ List<DeskSection> deskSections(Iterable<DeskItem> items, DateTime now) {
     if (pinned.isNotEmpty) DeskSection('Pinned', pinned..sort(newest)),
     if (working.isNotEmpty) DeskSection('Working', working..sort(newest)),
     for (final d in days.entries) DeskSection(d.key, d.value),
+  ];
+}
+
+/// [fresh] in the order [held] had: known rows stay where they were with what
+/// they say now, gone ones leave, and new ones join their own section.
+List<DeskSection> deskHeldSections(
+    List<DeskSection> held, List<DeskSection> fresh) {
+  final now = {
+    for (final s in fresh)
+      for (final i in s.items) i.key: i,
+  };
+  final known = {
+    for (final s in held)
+      for (final i in s.items) i.key,
+  };
+  final added = {
+    for (final s in fresh)
+      s.label: [
+        for (final i in s.items)
+          if (!known.contains(i.key)) i
+      ],
+  };
+  final out = [
+    for (final s in held)
+      DeskSection(
+          s.label,
+          [
+            ...?added.remove(s.label),
+            for (final i in s.items)
+              if (now[i.key] case final item?) item,
+          ],
+          needsYou: s.needsYou),
+  ];
+  // A section that was not there goes where it would sit now.
+  for (final (n, s) in fresh.indexed) {
+    final items = added[s.label];
+    if (items == null || items.isEmpty) continue;
+    out.insert(n.clamp(0, out.length),
+        DeskSection(s.label, items, needsYou: s.needsYou));
+  }
+  return [
+    for (final s in out)
+      if (s.items.isNotEmpty) s
   ];
 }
 
