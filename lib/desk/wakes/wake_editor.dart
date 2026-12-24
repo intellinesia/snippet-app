@@ -56,6 +56,9 @@ class _WakeEditorState extends State<WakeEditor> {
   late WakeReport _report = widget.wake?.report ?? const WakeReport();
   bool _ownQuiet = false;
   bool _saving = false;
+
+  /// Why the last save failed.
+  String? _refused;
   List<TaskItem> _tasks = const [];
   List<GroupSummary> _groups = const [];
 
@@ -177,7 +180,10 @@ class _WakeEditorState extends State<WakeEditor> {
     final w = widget.wake;
     final slug = _new ? wakeNameSlug(_name.text) : w!.name ?? '';
     final who = widget.model.ownerName(_owner);
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _refused = null;
+    });
     try {
       final saved = await widget.model.client.setWake(_owner, {
         if (slug.isNotEmpty) 'name': slug,
@@ -199,8 +205,10 @@ class _WakeEditorState extends State<WakeEditor> {
       if (mounted) widget.onDone(saved);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      toast(context, thrownText(e), danger: true);
+      setState(() {
+        _saving = false;
+        _refused = "Couldn't save. ${thrownText(e)}";
+      });
     }
   }
 
@@ -450,6 +458,19 @@ class _WakeEditorState extends State<WakeEditor> {
                     onTap: _saving ? null : _save),
               ],
             ),
+            if (_refused case final reason?)
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 736),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: DeskLineNote(reason,
+                        leading: AppIcon('alert-circle',
+                            size: 15, color: AppColors.danger),
+                        action: DeskAct('Retry', onTap: _save)),
+                  ),
+                ),
+              ),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),

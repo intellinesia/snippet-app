@@ -51,6 +51,9 @@ class _DesktopWakesState extends State<DesktopWakes> {
   /// The page over the wake it belongs to, which is null for a new one.
   (_Page, WakeEntry?)? _page;
 
+  /// The last change that failed, shown on the wake it was for.
+  ({String key, String text, VoidCallback retry})? _refused;
+
   @override
   void initState() {
     super.initState();
@@ -162,23 +165,34 @@ class _DesktopWakesState extends State<DesktopWakes> {
     });
   }
 
-  Future<void> _run(Future<void> Function() change) async {
+  Future<void> _run(
+      WakeEntry e, String what, Future<void> Function() change) async {
+    if (_refused != null) setState(() => _refused = null);
     try {
       await change();
-    } catch (e) {
-      if (mounted) toast(context, thrownText(e), danger: true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _refused = (
+            key: wakeKey(e),
+            text: "Couldn't $what this wake. ${thrownText(error)}",
+            retry: () => unawaited(_run(e, what, change)),
+          ));
+      // A row's menu can act on a wake that is not on show.
+      _model.select(wakeKey(e));
     }
   }
 
-  void _toggle(WakeEntry e) =>
-      unawaited(_run(() => _model.setEnabled(e.id, !e.enabled)));
+  void _toggle(WakeEntry e) => unawaited(_run(
+      e,
+      e.enabled ? 'pause' : 'resume',
+      () => _model.setEnabled(e.id, !e.enabled)));
 
   Future<void> _cancel(WakeEntry e) async {
     final yes = await confirmDesk(context,
         title: 'Cancel \u201c${_title(e)}\u201d?',
         keep: 'Keep wake',
         act: 'Cancel wake');
-    if (yes && mounted) await _run(() => _model.cancel(e));
+    if (yes && mounted) await _run(e, 'cancel', () => _model.cancel(e));
   }
 
   String _title(WakeEntry e) => wakeTitle(e, _model.ownerName(e.owner));
@@ -401,6 +415,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
             key: ValueKey(wakeKey(e)),
             model: _model,
             entry: e,
+            refused: _refused?.key == wakeKey(e) ? _refused : null,
             onBack: hidden ? _backToList : null,
             onPrevious: _model.neighbour(-1) == null ? null : () => _step(-1),
             onNext: _model.neighbour(1) == null ? null : () => _step(1),

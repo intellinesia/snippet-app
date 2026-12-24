@@ -20,10 +20,14 @@ class WakeReader extends StatelessWidget {
     this.actions = const [],
     this.firstAction,
     this.onMore,
+    this.refused,
   });
 
   final WakesModel model;
   final WakeEntry entry;
+
+  /// A change to this wake that did not go through.
+  final ({String key, String text, VoidCallback retry})? refused;
 
   /// Set while the list is hidden: Back brings it up again.
   final VoidCallback? onBack;
@@ -126,6 +130,22 @@ class WakeReader extends StatelessWidget {
                         child: Text(wakeTitle(e, owner),
                             style: wakeTitleStyle()),
                       ),
+                      if (refused case final no?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Row(children: [
+                              Expanded(
+                                child: Text(no.text,
+                                    style:
+                                        deskLineText(color: AppColors.danger)),
+                              ),
+                              const SizedBox(width: 10),
+                              DeskAct('Retry', onTap: no.retry),
+                            ]),
+                          ),
+                        ),
                       const SizedBox(height: 16),
                       DeskFact('Agent', value: owner),
                       if (failed)
