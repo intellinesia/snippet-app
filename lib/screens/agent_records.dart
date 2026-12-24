@@ -1225,7 +1225,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     if (_error != null && _items.isEmpty) {
       return _Notice(
         text: "Couldn't load this. "
-            "${(kMobile ? null : plainError(thrownText(_error!))?.next) ?? redactToken('$_error')}",
+            "${plainError(thrownText(_error!))?.next ?? redactToken('$_error')}",
         action: 'Try again',
         onAction: () {
           setState(() => _loading = true);

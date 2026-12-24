@@ -1459,7 +1459,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     setState(() => _deleting.removeAll(failed));
     if (failed.isNotEmpty) {
       toast(context,
-          "Couldn't delete ${failed.length == 1 ? 'a session' : '${failed.length} sessions'}: $lastError",
+          "Couldn't delete ${failed.length == 1 ? 'a session' : '${failed.length} sessions'}: ${thrownText(lastError!)}",
           danger: true);
     }
     widget.onRefreshSessions();

@@ -1,4 +1,3 @@
-import 'platform.dart';
 
 final _credential = RegExp(
     r'''((?:token|secret|password|api_?key|signature)(?:=|%3D|"\s*:\s*"))[^&\s,)\]}"']+''',
@@ -35,7 +34,7 @@ class SaidError extends StateError implements PlainlySaid {
 /// unknown, so [plainError] says so instead of showing it as a message.
 String thrownText(Object e) {
   final raw = '$e';
-  if (kMobile || plainError(raw) != null) return raw;
+  if (plainError(raw) != null) return raw;
   final said = (e is String || e is PlainlySaid) && _sentence(raw) != null;
   return said ? raw : 'UnknownError: $raw';
 }
@@ -95,9 +94,8 @@ String plainErrorText(String raw) => switch (plainError(raw)) {
       (:final what, :final next) => '$what. $next',
     };
 
-/// [raw] as this platform shows an error: plain on desktop, and without
-/// credentials on both.
-String shownError(String raw) => kMobile ? redactToken(raw) : plainErrorText(raw);
+/// [raw] as the screen shows an error: plain, and without credentials.
+String shownError(String raw) => plainErrorText(raw);
 
 String _couldnt(String text) =>
     text.replaceFirst(RegExp('^Could not '), "Couldn't ");

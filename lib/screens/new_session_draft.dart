@@ -367,9 +367,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _startError = kMobile
-            ? '$e'.replaceFirst('Exception: ', '')
-            : thrownText(e));
+        setState(() => _startError = thrownText(e));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -765,7 +763,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 Text('$_agentName did not start',
                     style: sans(14, weight: W.label, color: AppColors.fg1)),
                 SizedBox(height: S.s2),
-                Text('${kMobile ? redactToken(why) : plainErrorText(why)} Your message is kept.',
+                Text('${plainErrorText(why)} Your message is kept.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13, color: AppColors.fg2)),

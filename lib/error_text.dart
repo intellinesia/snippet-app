@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'plain_error.dart';
-import 'platform.dart';
 import 'tap_detector.dart';
 import 'theme.dart';
 
-/// An error inside a form or panel. Desktop says what failed and what to do,
-/// with the technical text to copy; phones show the text without credentials.
+/// An error inside a form or panel: what failed and what to do, with the
+/// technical text to copy.
 class ErrorText extends StatelessWidget {
   const ErrorText(this.error,
       {super.key,
@@ -29,7 +28,7 @@ class ErrorText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final raw = redactToken(error);
-    final plain = kMobile ? null : plainError(raw);
+    final plain = plainError(raw);
     final text = Text(
         plain == null
             ? raw
