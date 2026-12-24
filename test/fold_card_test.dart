@@ -32,6 +32,7 @@ FoldCard _card(String text,
         text: text,
         more: more ?? false,
         pinned: pinned,
+        folds: true,
         body: (_) => Text(body));
 
 final _arrow = find.byType(DisclosureChevron);
@@ -135,6 +136,7 @@ void main() {
     await t.pumpWidget(_app(FoldCard(
         name: 'Code',
         kind: '30 lines',
+        folds: true,
         actions: [FoldAction('copy', 'Copy', () => copied++)],
         body: (_) => const Text('The whole story'))));
     await t.tap(find.text('Copy'));
@@ -143,8 +145,21 @@ void main() {
     expect(find.text('The whole story'), findsNothing);
   });
 
-  _desktop('code closes, except when short or written by the user',
+  _desktop('in a desktop chat everything a line came with is already shown',
       (t) async {
+    await t.pumpWidget(_app(FoldCard(
+        name: 'Growth',
+        text: _long,
+        more: true,
+        body: (_) => const Text('The whole story'))));
+    expect(find.text('The whole story'), findsOneWidget);
+    expect(_arrow, findsNothing);
+    await t.tapAt(const Offset(60, 12));
+    await t.pumpAndSettle();
+    expect(find.text('The whole story'), findsOneWidget);
+  });
+
+  testWidgets('code closes on phones, except when short or yours', (t) async {
     String code(int n) =>
         '```dart\n${[for (var i = 0; i < n; i++) 'line$i();'].join('\n')}\n```';
     Widget chat(String text, {bool mine = false}) {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../desk/desk_lines.dart' show DeskAct;
 import '../desk/desk_press.dart';
 import '../desk_tokens.dart';
 import '../markdown_preview.dart';
@@ -10,6 +11,7 @@ import '../mochi.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'event_line.dart';
 import 'open_cards.dart';
 
 /// The corner of every transcript card.
@@ -74,6 +76,7 @@ class FoldCard extends StatefulWidget {
     this.onCopy,
     this.top,
     this.openText,
+    this.folds = false,
   });
 
   /// What the open state is remembered under; the words on the line if unset.
@@ -130,9 +133,12 @@ class FoldCard extends StatefulWidget {
   /// Replaces [text] while open.
   final String? openText;
 
+  /// Desktop outside a chat, where a long history stays closed.
+  final bool folds;
+
   /// Reading text inside an open card.
   static TextStyle get bodyStyle =>
-      sans(14.5, height: (kMobile ? 22 : 23) / 14.5, color: AppColors.fg2);
+      kMobile ? sans(14.5, height: 22 / 14.5, color: AppColors.fg2) : eventBodyStyle;
 
   @override
   State<FoldCard> createState() => _FoldCardState();
@@ -152,8 +158,10 @@ class _FoldCardState extends State<FoldCard> {
       widget.id ??
       Object.hash(widget.name, widget.kind, widget.title, widget.text);
 
+  bool get _folds => kMobile || widget.folds;
+
   bool get _foldable =>
-      widget.body != null && widget.onGo == null && !widget.pinned;
+      _folds && widget.body != null && widget.onGo == null && !widget.pinned;
 
   @override
   void didChangeDependencies() {
@@ -232,7 +240,10 @@ class _FoldCardState extends State<FoldCard> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final body = widget.body;
-    final open = widget.pinned || (_foldable && _open);
+    if (!_folds && widget.top == null && !widget.edgeToEdge) return _event();
+    final open = widget.pinned ||
+        (_foldable && _open) ||
+        (!_folds && body != null && widget.onGo == null);
     final desk = !kMobile;
     final flat = InBubble.of(context);
     final radius = BorderRadius.circular(flat ? 0 : kCardRadius);
@@ -252,7 +263,7 @@ class _FoldCardState extends State<FoldCard> {
         ),
         foregroundDecoration: BoxDecoration(
           borderRadius: radius,
-          border: flat
+          border: flat || !_folds
               ? null
               : Border.all(color: desk ? Desk.factsLine : AppColors.border),
         ),
@@ -283,6 +294,54 @@ class _FoldCardState extends State<FoldCard> {
     );
   }
 
+  /// Desktop chats show everything, so nothing here opens or closes.
+  Widget _event() {
+    final w = widget;
+    final body = w.onGo == null && (w.more || w.pinned) ? w.body : null;
+    final title = w.title.trim();
+    final text = w.text.trim();
+    // The body below repeats the first words.
+    final says = [
+      title,
+      if (body == null) text,
+    ].where((s) => s.isNotEmpty).join('. ').replaceAllMapped(RegExp(r'([.!?:])\. '), (m) => '${m[1]} ');
+    final parts = <(String, TextStyle)>[
+      if (w.name.isNotEmpty)
+        (w.name, eventInk(AppColors.fg1, weight: FontWeight.w600)),
+      if (w.kind.isNotEmpty) (w.kind, eventInk(Desk.time)),
+      if (w.status.isNotEmpty)
+        (
+          w.status,
+          eventInk(w.alarm ? AppColors.danger : AppColors.fg1,
+              weight: FontWeight.w500)
+        ),
+      if (w.replyExpected)
+        ('Reply expected', eventInk(AppColors.fg1, weight: FontWeight.w500)),
+      if (says.isNotEmpty) (says, eventInk(AppColors.fg2)),
+    ];
+    final id = w.agentId?.trim() ?? '';
+    return EventLine(
+      lead: w.lead ??
+          (id.isNotEmpty
+              ? AgentMochi(id, size: 16)
+              : AppIcon(w.icon ?? 'message',
+                  size: 14,
+                  color: w.alarm ? AppColors.danger : Desk.time)),
+      leadWidth: w.leadWidth == 20 ? 16 : w.leadWidth,
+      words: [
+        for (final (i, (words, style)) in parts.indexed)
+          TextSpan(text: i == 0 ? words : '  $words', style: style),
+      ],
+      time: w.time,
+      trailing: [
+        for (final a in w.actions) DeskAct(a.label, onTap: a.onTap),
+      ],
+      onTap: w.onGo,
+      onCopy: w.onCopy,
+      body: body == null ? null : Builder(builder: body),
+    );
+  }
+
   Color get _fill => kMobile ? AppColors.surface2 : Desk.cardFill;
   Color get _quiet => kMobile ? AppColors.fg3 : Desk.readerHeaderText;
 
@@ -299,7 +358,7 @@ class _FoldCardState extends State<FoldCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.edgeToEdge)
+        if (widget.edgeToEdge && _folds)
           Container(
               height: 1, color: desk ? Desk.factsLine : AppColors.border),
         Padding(

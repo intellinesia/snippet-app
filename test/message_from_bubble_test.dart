@@ -47,14 +47,14 @@ void main() {
         ),
       ));
       await t.pump();
-      expect(find.text('Acra'), findsOneWidget);
+      expect(find.textContaining('Acra'), findsOneWidget);
       expect(find.textContaining('Reply from'), findsNothing);
       expect(find.text('Your message'), findsNothing);
       // It all fits, so there is nothing to open.
       final card = find.byType(FoldCard);
       expect(find.descendant(of: card, matching: find.byType(DisclosureChevron)),
           findsNothing);
-      expect(t.getSize(card).height, kMobile ? 48 : 40);
+      expect(t.getSize(card).height, kMobile ? 48 : 26);
       // Yours sits on the right.
       final mine = t.getRect(find.text('Thanks.'));
       expect(mine.right, greaterThan(900 - 60));

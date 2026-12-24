@@ -51,18 +51,23 @@ void _expectNoFoldControls() {
   expect(find.text('Show less'), findsNothing);
 }
 
-/// A card that informs shows its first words, and everything once pressed.
+/// On phones a card that informs shows its first words, and everything once
+/// pressed. On desktop it is all there.
 Future<void> _expectOneLineThenAll(WidgetTester tester) async {
   final card = find.byType(FoldCard);
+  if (!kMobile) {
+    expect(find.textContaining('must be visible'), findsOneWidget);
+    return;
+  }
   expect(find.byType(CardMarkdownBody), findsNothing);
-  expect(tester.getSize(card).height, kMobile ? 48 : 40);
+  expect(tester.getSize(card).height, 48);
   await tester.tap(card);
   await tester.pumpAndSettle();
   expect(find.textContaining('must be visible'), findsOneWidget);
   expect(tester.getSize(card).height, greaterThan(400));
   await tester.tapAt(tester.getTopLeft(card) + const Offset(60, 20));
   await tester.pumpAndSettle();
-  expect(tester.getSize(card).height, kMobile ? 48 : 40);
+  expect(tester.getSize(card).height, 48);
 }
 
 void main() {
@@ -73,7 +78,7 @@ void main() {
     ('desktop', TargetPlatform.linux),
     ('mobile', TargetPlatform.android),
   ]) {
-    testWidgets('an agent message closes to one line on $label', (tester) async {
+    testWidgets('an agent message is whole or one press away on $label', (tester) async {
       await _pumpChatWidget(
         tester,
         AgentMessageCard(
@@ -88,7 +93,7 @@ void main() {
       );
     });
 
-    testWidgets('a board message closes to one line on $label', (tester) async {
+    testWidgets('a board message is whole or one press away on $label', (tester) async {
       await _pumpChatWidget(
         tester,
         BoardMessageCard(

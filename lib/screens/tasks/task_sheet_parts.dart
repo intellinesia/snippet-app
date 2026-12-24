@@ -209,6 +209,7 @@ class TaskUpdateLine extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 8),
         child: AgentNamesBuilder(
           builder: (_, names) => FoldCard(
+            folds: true,
             icon: 'message',
             agentId: agentId,
             name: agentId.isEmpty ? '' : agentDisplayName(agentId, names),

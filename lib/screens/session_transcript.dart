@@ -82,7 +82,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           : kBubbleTurnGap;
     }
     if (message(before) || message(item)) return kBubbleWorkGap;
-    return (_rowGap(before) + _rowGap(item)) / 2;
+    return before is DayItem || item is DayItem ? transcriptGap : 4;
   }
 
   /// Desktop: your turns and the agent's answers read as chat messages.
