@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'fold_card.dart' show kCardRadius;
+import '../desk/approval_card.dart' show ApprovalCommand;
 import '../platform.dart';
 import '../mochi.dart';
 import '../theme.dart';
@@ -59,6 +60,7 @@ class DecidedCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.code = false,
+    this.command = '',
     this.actionLabel,
     this.onAction,
   });
@@ -69,6 +71,9 @@ class DecidedCard extends StatelessWidget {
 
   /// The title is a command, shown in the code face.
   final bool code;
+
+  /// The whole command, on desktop.
+  final String command;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -153,6 +158,11 @@ class DecidedCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (command.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: ApprovalCommand(command),
+                  ),
                 if (subtitle != null && subtitle!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 1),

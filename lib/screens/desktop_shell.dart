@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../agent_directory.dart';
 import '../api.dart';
+import '../approval_answers.dart';
 import 'artifacts_screen.dart' show openArtifactsList;
 import 'artifacts_home.dart' show openLeadInTab;
 import '../github_models.dart';
@@ -1667,6 +1668,7 @@ class _DesktopShellState extends State<DesktopShell>
       if (mounted) {
         final profiles = {for (final x in s) x.id: x.profile};
         _noteSessionAgents(s);
+        ApprovalAnswers.instance.setOffline(c.baseUrl, false);
         setState(() {
           _sessions = s;
           _sessionsLoading = false;
@@ -1683,6 +1685,7 @@ class _DesktopShellState extends State<DesktopShell>
     } catch (_) {
       // Unreachable daemon must not masquerade as "No chats yet" — surface it.
       if (identical(c, _client) && serial == _sessionsLoadSerial && mounted) {
+        ApprovalAnswers.instance.setOffline(c.baseUrl, true);
         setState(() {
           _sessionsLoading = false;
           _sessionsError =
