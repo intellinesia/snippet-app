@@ -156,4 +156,29 @@ void main() {
     await settle(tester, 12);
     await closeShell(tester);
   });
+
+  testWidgets('one chat and a rail page are two views, so the strip shows',
+      (tester) async {
+    final daemon =
+        (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
+    addTearDown(() => daemon.server.close(force: true));
+    Future<void> click(String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await settle(tester);
+    }
+
+    await mountShell(tester, daemon);
+    // Ctrl reuses the start page's tab, leaving the chat as the only view.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await click('desk-row-session:p/a');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(find.byType(MainTabsStrip), findsNothing);
+    await click('desk-tool-tasks');
+    final strip = find.byType(MainTabsStrip);
+    expect(strip, findsOneWidget);
+    expect([for (final t in tester.widget<MainTabsStrip>(strip).tabs) t.title],
+        ['Session a', 'Tasks']);
+    await settle(tester, 12);
+    await closeShell(tester);
+  });
 }

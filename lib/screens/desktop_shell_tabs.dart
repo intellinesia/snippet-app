@@ -1047,8 +1047,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     ];
   }
 
-  /// The strip over the reader; nothing with a single tab. A rail tool is a
-  /// screen of the window, so its tab does not count.
+  /// The strip over the reader; nothing with a single view.
   Widget _readerStrip(
       VoidCallback onDragStarted, void Function(DraggableDetails) onDragEnd) {
     final tabs = _stripTabs;
@@ -1059,8 +1058,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         final onDesk = desk != null &&
             desk.id != 'lead' &&
             agentWorkView.value.contains(desk.id);
-        final windows = tabs.where((t) => _toolOf(t).isEmpty).length;
-        if (windows < 2 && !onDesk) return const SizedBox.shrink();
+        if (tabs.length < 2 && !onDesk) return const SizedBox.shrink();
         return ShellTabStripFrame(
           tabs: _mainTabsRow(tabs, onDragStarted, onDragEnd),
           trailing: [

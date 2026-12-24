@@ -166,6 +166,8 @@ List<DeskItem> deskItems({
       faces: [s.displayAgentId ?? 'snippet'],
       at: s.lastActive,
       ask: asks ? deskSessionAsk(s) : null,
+      // Finished and not looked at yet. The service sends no count for this.
+      unread: s.cameBack && !asks,
       pinnedAt: pinnedAt?.call(s),
       agents: deskSessionAgents(s),
       session: s,

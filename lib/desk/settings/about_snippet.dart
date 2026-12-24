@@ -12,8 +12,14 @@ import '../desk_lines.dart' show DeskLineLoading;
 
 /// What is installed here, and whether it can reach its machine.
 class AboutSnippet extends StatefulWidget {
-  const AboutSnippet({super.key, required this.client});
+  const AboutSnippet(
+      {super.key,
+      required this.client,
+      this.commit = const String.fromEnvironment('SNIPPET_COMMIT')});
   final DaemonClient client;
+
+  /// The source commit the build was made from, when the build says.
+  final String commit;
 
   @override
   State<AboutSnippet> createState() => _AboutSnippetState();
@@ -69,6 +75,8 @@ class _AboutSnippetState extends State<AboutSnippet> {
   Widget build(BuildContext context) {
     final app = _app;
     final version = app?.version ?? '', build = app?.buildNumber ?? '';
+    final commit = widget.commit;
+    final shortCommit = commit.length > 8 ? commit.substring(0, 8) : commit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -101,7 +109,12 @@ class _AboutSnippetState extends State<AboutSnippet> {
           )
         else ...[
           SettingsGroup(header: 'Installation', children: [
-            if (version.isNotEmpty) SettingsRow(label: 'Version', value: version),
+            if (version.isNotEmpty)
+              SettingsRow(
+                  label: 'Version',
+                  value: shortCommit.isEmpty
+                      ? version
+                      : '$version · $shortCommit'),
             if (build.isNotEmpty) SettingsRow(label: 'Build', value: build),
             if (_online case final on?)
               SettingsRow(
@@ -115,9 +128,11 @@ class _AboutSnippetState extends State<AboutSnippet> {
                   label: _copied ? 'Copied' : 'Copy version and build',
                   trailing: AppIcon(_copied ? 'check' : 'copy',
                       size: 16, color: AppColors.fg2),
-                  onTap: () => _copy(build.isEmpty
-                      ? 'Snippet $version'
-                      : 'Snippet $version ($build)'),
+                  onTap: () => _copy([
+                    'Snippet $version',
+                    if (build.isNotEmpty) '($build)',
+                    if (commit.isNotEmpty) commit,
+                  ].join(' ')),
                 ),
               ),
             ]),
