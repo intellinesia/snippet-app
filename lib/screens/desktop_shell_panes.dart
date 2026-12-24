@@ -87,6 +87,8 @@ extension _DesktopShellPanesExt on _DesktopShellState {
           onInput: (bytes) => _shells.write(s.id, bytes),
           onResize: (cols, rows) => _shells.resize(s.id, cols, rows),
           onClose: () => _closePaneTab(t),
+          attached: _shells.attached(s.id),
+          onReconnect: _shells.retry,
           mobileKeys: kMobile,
           showChrome: false,
         );
@@ -162,6 +164,11 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                     _mobileHome.isSessionsHome),
             onTitle: (title) => _onSessionTitle(t.sessionId!, title),
             onDeleted: primary ? () => _onSessionDeleted(t.sessionId!) : null,
+            onBack: kMobile || !primary
+                ? null
+                : () => _canNavigateBack
+                    ? _navigateBack()
+                    : _closeTabByKey(t.key),
             onMenu: kMobile ? _showMobileChats : null,
             mobileTopBar: kMobile && t.isLead
                 ? (openActions) => _mobileMissionBar(onActions: openActions)
@@ -685,6 +692,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _newGlobalShell() {
     final root = _activeTab;
     if (root == null) return;
+    if (_settingsHold(_newGlobalShell)) return;
     _leaveSettings();
     final s = _shells.create();
     // Creating it may already have mirrored it into a hidden tab.
@@ -709,6 +717,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   }
 
   void _focusGlobalShell(String id) {
+    if (_settingsHold(() => _focusGlobalShell(id))) return;
     _leaveSettings();
     _shells.focus(id);
     for (final t in _tabs) {
@@ -858,7 +867,10 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       open.open(page!);
       return;
     }
-    if (open != null) _leaveSettings();
+    if (_settingsHold(() => _openDeskSettings(page, backLabel, targetId))) {
+      return;
+    }
+    _leaveSettings();
     final next = DeskSettings(
       page: page,
       backLabel: backLabel,
@@ -866,8 +878,12 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       onClose: _leaveSettings,
       onWakes: _openWakesTile,
       onSearchAll: (q) {
-        _leaveSettings();
-        _openCommandPalette(query: q);
+        void go() {
+          _leaveSettings();
+          _openCommandPalette(query: q);
+        }
+
+        if (!_settingsHold(go)) go();
       },
     );
     _setState(() {

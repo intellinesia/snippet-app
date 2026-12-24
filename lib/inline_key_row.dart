@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'platform.dart';
 import 'settings_form.dart';
+import 'settings_guard.dart';
+import 'settings_saves.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -19,6 +21,8 @@ class InlineKeyRow extends StatefulWidget {
   final String label;
   final bool keySet;
   final String hint;
+
+  /// On desktop this throws when the key wasn't saved.
   final Future<void> Function(String key) onSave;
   final bool busy;
   final bool optional;
@@ -30,19 +34,40 @@ class InlineKeyRow extends StatefulWidget {
   State<InlineKeyRow> createState() => _InlineKeyRowState();
 }
 
-class _InlineKeyRowState extends State<InlineKeyRow> {
+class _InlineKeyRowState extends State<InlineKeyRow>
+    with SettingsDraft, SettingsSaves {
   final _ctl = TextEditingController();
+  final _focus = FocusNode();
   bool _editing = false;
+
+  @override
+  bool get draftDirty => _editing && _ctl.text.trim().isNotEmpty;
+
+  @override
+  void discardDraft() => _close();
+
+  void _close() => setState(() {
+        _ctl.clear();
+        _editing = false;
+      });
 
   @override
   void dispose() {
     _ctl.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     final k = _ctl.text.trim();
-    if (k.isEmpty) return;
+    if (k.isEmpty) return kMobile ? null : _focus.requestFocus();
+    if (!kMobile) {
+      await saveRow('key', null, () async {
+        await widget.onSave(k);
+        if (mounted) _close();
+      });
+      return;
+    }
     await widget.onSave(k);
     if (mounted) {
       _ctl.clear();
@@ -61,7 +86,7 @@ class _InlineKeyRowState extends State<InlineKeyRow> {
         onTap: () => setState(() => _editing = true),
       );
     }
-    return Padding(
+    final form = Padding(
       padding: EdgeInsets.symmetric(
           horizontal: kMobile ? S.s16 : S.of(14),
           vertical: kMobile ? S.s12 : S.of(10)),
@@ -71,6 +96,8 @@ class _InlineKeyRowState extends State<InlineKeyRow> {
         SizedBox(height: S.s8),
         TextField(
           controller: _ctl,
+          focusNode: _focus,
+          onChanged: (_) => clearSave('key'),
           autofocus: true,
           obscureText: true,
           autocorrect: false,
@@ -95,14 +122,15 @@ class _InlineKeyRowState extends State<InlineKeyRow> {
           Btn('Cancel',
               small: true,
               variant: BtnVariant.secondary,
-              onTap: () => setState(() {
-                    _ctl.clear();
-                    _editing = false;
-                  })),
+              onTap: _close),
           SizedBox(width: S.s8),
-          Btn('Save key', small: true, onTap: widget.busy ? null : _submit),
+          Btn('Save key',
+              small: true,
+              busy: savingRow('key'),
+              onTap: widget.busy ? null : _submit),
         ]),
       ]),
     );
+    return kMobile ? form : savedRow('key', form);
   }
 }

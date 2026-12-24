@@ -136,13 +136,13 @@ class _WakeHistoryState extends State<WakeHistory> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_failed)
-                        DeskLineNote('Could not load $what',
+                        DeskLineNote("Couldn't load $what",
                             action:
                                 DeskAct('Retry', autofocus: true, onTap: _load))
                       else if (runs == null)
                         DeskLate(child: DeskLineLoading('Loading $what'))
                       else if (runs.isEmpty)
-                        DeskLineNote('No $what yet.')
+                        DeskLineNote('No recent $what.')
                       else
                         for (final r in runs)
                           widget.reports ? _report(r, now) : _run(r, now),

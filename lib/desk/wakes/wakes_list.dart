@@ -121,7 +121,7 @@ class _WakesListState extends State<WakesList> {
     if (m.book == null) {
       return m.error == null
           ? top(const DeskLate(child: DeskLineLoading('Loading wakes')))
-          : top(DeskLineNote('Could not load wakes',
+          : top(DeskLineNote("Couldn't load wakes",
               action: DeskAct('Retry', autofocus: true, onTap: m.refresh)));
     }
     if (m.entries.isEmpty) {

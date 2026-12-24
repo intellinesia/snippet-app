@@ -341,6 +341,7 @@ class _DeskListState extends State<DeskList> {
         onOpen: () => widget.onOpen(item),
         onOpenNew: () => widget.onOpenNew(item),
         onDecide: (ok) => widget.onDecide(item, ok),
+        offline: widget.offline,
         onMenu: (p) => widget.onMenu(item, p),
       );
 
@@ -575,12 +576,13 @@ class _Offline extends StatelessWidget {
 
 /// Try a failed load again.
 class DeskRetry extends StatelessWidget {
-  const DeskRetry({super.key, required this.onTap});
+  const DeskRetry({super.key, this.label = 'Retry', required this.onTap});
+  final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => DeskPress(
-        label: 'Retry',
+        label: label,
         onTap: onTap,
         builder: (context, state) => Container(
           constraints: const BoxConstraints(minHeight: 30),
@@ -592,7 +594,7 @@ class DeskRetry extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: Text('Retry',
+            child: Text(label,
                 style: sans(13.5, weight: W.label, color: Desk.onSelected)),
           ),
         ),

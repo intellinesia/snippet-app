@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../desk/desk_tip.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk_tokens.dart';
+import '../platform.dart' show kMacOS;
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -347,11 +348,15 @@ class DeskSendButton extends StatelessWidget {
     required this.onTap,
     this.stop = false,
     this.busy = false,
+    this.steers = false,
   });
 
   final VoidCallback? onTap;
   final bool stop;
   final bool busy;
+
+  /// Sending waits for the turn, unless the other shortcut is used.
+  final bool steers;
 
   @override
   Widget build(BuildContext context) => ReaderPressable(
@@ -359,7 +364,10 @@ class DeskSendButton extends StatelessWidget {
             ? 'Sending'
             : stop
                 ? 'Stop'
-                : 'Send',
+                : steers
+                    ? 'Queue with Enter \u00b7 Send now with '
+                        '${kMacOS ? 'Cmd' : 'Ctrl'} Enter'
+                    : 'Send',
         shortcut: stop && !busy ? deskShortcut('.') : null,
         onTap: busy ? null : onTap,
         radius: 10,

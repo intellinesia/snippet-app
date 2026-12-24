@@ -9,6 +9,7 @@ import '../platform.dart';
 import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../settings_form.dart';
+import '../settings_saves.dart';
 import '../mobile_kit.dart' show MkPill, MkPillTone, kAndroidLook;
 import '../settings_target.dart';
 import '../widgets.dart';
@@ -50,7 +51,7 @@ class InferenceProfilesScreen extends StatefulWidget {
 }
 
 class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, SettingsSaves {
   late Future<ServerConfig> _future;
   bool _inEditor = false;
   InferenceProfile? _editProfile;
@@ -61,6 +62,13 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
   bool get _desk => !kMobile && widget.embedded && widget.onBack == null;
 
   Future<void> _setKeepTaskProfile(bool on) async {
+    if (!kMobile) {
+      await saveRow('keep', on, () async {
+        await widget.client.setKeepTaskProfile(on);
+        if (mounted) setState(() => _keepTaskProfile = on);
+      });
+      return;
+    }
     setState(() => _keepTaskProfile = on);
     try {
       await widget.client.setKeepTaskProfile(on);
@@ -112,6 +120,8 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     }, onError: (Object e) {
       if (!mounted) return;
       setState(() => _saving.remove(draft.name));
+      // The open form says it itself.
+      if (_desk && (_deskAdding || _deskSel == draft.name)) return;
       toast(context, "Couldn't save ${draft.name}: ${thrownText(e)}", danger: true);
     });
   }
@@ -518,11 +528,15 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
             const SettingsRow(label: 'No inference profiles yet'),
           for (final p in profiles) _mark(p, _deskRow(p)),
           SettingsGroup(header: 'Behaviour', children: [
-            SettingsRow(
-              label: "Keep a task's model",
-              sub: 'Chats stay on the model a task used.',
-              trailing:
-                  SettingsSwitch(value: keep, onChanged: _setKeepTaskProfile),
+            savedRow(
+              'keep',
+              SettingsRow(
+                label: "Keep a task's model",
+                sub: 'Chats stay on the model a task used.',
+                trailing: SettingsSwitch(
+                    value: shownValue('keep', keep),
+                    onChanged: _setKeepTaskProfile),
+              ),
             ),
           ]),
         ];

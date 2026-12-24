@@ -6,6 +6,7 @@ import '../plain_error.dart';
 import '../screens/tasks/task_common.dart';
 
 import '../api.dart';
+import '../approval_answers.dart';
 import '../open_threads/chase_card.dart';
 import '../open_threads/open_thread.dart' show chaseItems;
 import '../approval_code.dart';
@@ -687,10 +688,8 @@ Widget _approvalSegments({
       return DecidedCard(
         kind: kind,
         title: title,
-        subtitle: [
-          if (first.isNotEmpty) first,
-          if (from.isNotEmpty) from,
-        ].join(' · '),
+        command: code,
+        subtitle: from,
       );
     }
     return Padding(
@@ -1325,7 +1324,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   bool _busy = false;
   String? _localOutcome;
 
-  /// The answer that did not arrive: 'approve', 'rule' or 'deny'.
+  /// The answer that did not arrive: 'approve', 'approve_rule' or 'deny'.
   String? _failed;
 
   Map<String, dynamic>? get _daemonDecision {
@@ -1345,6 +1344,25 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   }
 
   String _s(String k) => '${widget.approval[k] ?? ''}'.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kMobile) ApprovalAnswers.instance.addListener(_onAnswers);
+  }
+
+  @override
+  void dispose() {
+    ApprovalAnswers.instance.removeListener(_onAnswers);
+    super.dispose();
+  }
+
+  void _onAnswers() {
+    if (mounted) setState(() {});
+  }
+
+  ApprovalAnswer? get _shared =>
+      ApprovalAnswers.instance.of(_s('session'), _s('approval_id'));
 
   Future<void> _decide(bool approve, {bool rule = false}) async {
     setState(() {
@@ -1369,7 +1387,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
       if (ok) {
         _localOutcome = approve ? 'approved' : 'denied';
       } else if (!kMobile) {
-        _failed = !approve ? 'deny' : (rule ? 'rule' : 'approve');
+        _failed = !approve ? 'deny' : (rule ? 'approve_rule' : 'approve');
       }
     });
     if (!ok && kMobile) toast(context, 'Could not send. Open the session to answer.', danger: true);
@@ -1392,12 +1410,16 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     final context_ = '${widget.event.payload['context'] ?? ''}'.trim();
     // The daemon's decision record wins; the stamped outcome covers older daemons.
     final decision = _daemonDecision;
+    final shared = _shared;
+    final here = shared != null && shared.sent
+        ? (shared.denied ? 'denied' : 'approved')
+        : _localOutcome ?? '';
     final stamped = widget.approval['outcome'];
     final stampedState =
         stamped is Map ? '${stamped['state'] ?? ''}'.trim() : '';
     final outcome = '${decision?['outcome'] ?? ''}'.trim().isNotEmpty
         ? '${decision!['outcome']}'.trim().toLowerCase()
-        : (stampedState.isNotEmpty ? stampedState : (_localOutcome ?? ''))
+        : (stampedState.isNotEmpty ? stampedState : here)
             .toLowerCase();
     final title = parsed.headline(tool);
     // Commands read as themselves; other requests keep their headline.
@@ -1418,7 +1440,11 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           DecidedKind.expired => 'expired',
           _ => 'declined',
         },
-        title: isCommand ? 'Ran a command' : line,
+        title: !isCommand
+            ? line
+            : kMobile
+                ? 'Ran a command'
+                : 'Run a command',
         from: from,
         code: isCommand ? parsed.shownCommand : '',
         shell: isCommand,
@@ -1468,18 +1494,19 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
             icons: true,
             denyToo: true,
             onReview: parsed.whole ? null : review,
-            state: _busy
-                ? ApprovalSend.sending
-                : switch (_failed) {
-                    null => ApprovalSend.ready,
-                    'deny' => ApprovalSend.failedDeny,
-                    _ => ApprovalSend.failedApprove,
-                  },
+            state: ApprovalSend.of(shared,
+                busy: _busy,
+                failed: _failed,
+                offline:
+                    ApprovalAnswers.instance.offline(widget.client.baseUrl),
+                kinds: const {'approve', 'approve_rule', 'deny'}),
             left: ruleLabel == null
                 ? null
                 : ApprovalAlways('Always allow $ruleLabel',
                     onTap: () => _decide(true, rule: true)),
-            onDecide: (ok) => _decide(ok, rule: ok && _failed == 'rule'),
+            // Retry sends what was first pressed.
+            onDecide: (ok) => _decide(ok,
+                rule: ok && (shared?.kind ?? _failed) == 'approve_rule'),
           ),
         ),
       );

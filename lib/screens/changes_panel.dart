@@ -238,17 +238,36 @@ class ChangesPanelState extends State<ChangesPanel> {
     _git.refresh();
   }
 
+  /// Git has no current changes to show, so the files are what the session
+  /// itself edited earlier.
+  bool get _past {
+    final status = _git.data;
+    return status == null
+        ? _git.error != null
+        : !status.ok || status.files.isEmpty;
+  }
+
   /// Source first, then tests. Null while it is not known yet.
   List<ChangedFile>? get _files {
     final status = _git.data;
-    if (status == null) return null;
-    var files = [for (final f in status.files) ChangedFile(f.path, git: f)];
-    if (!status.ok || files.isEmpty) {
+    if (status == null && _git.error == null) return null;
+    var files = [
+      if (status != null && status.ok)
+        for (final f in status.files) ChangedFile(f.path, git: f)
+    ];
+    if (_past) {
       final events = widget.events;
       if (events == null) return null;
       if (_editsFrom != events.length) {
         _editsFrom = events.length;
-        _edits = sessionEdits(events, widget.workspace);
+        _edits = [
+          for (final f in sessionEdits(events, widget.workspace))
+            ChangedFile(f.path, rows: [
+              const DiffRow(DiffMark.note,
+                  'Earlier activity. This is not the current diff.'),
+              ...?f.rows,
+            ])
+        ];
       }
       files = _edits!;
     }
@@ -258,9 +277,15 @@ class ChangesPanelState extends State<ChangesPanel> {
     ];
   }
 
-  bool get _failed => _git.data == null && _git.error != null && !_git.validating;
+  /// Git could not be read. A folder without Git is an answer, not a failure.
+  bool get _failed {
+    final status = _git.data;
+    return status == null
+        ? _git.error != null
+        : _git.error != null || (!status.ok && !status.notRepo);
+  }
 
-  bool get _tabs => _files?.isNotEmpty ?? true;
+  bool get _tabs => !_past && (_files?.isNotEmpty ?? true);
 
   /// A key the focused panel did not use itself.
   bool onKey(KeyEvent e) {
@@ -290,12 +315,14 @@ class ChangesPanelState extends State<ChangesPanel> {
       setState(() => _showDiff = k == LogicalKeyboardKey.arrowRight);
       return true;
     }
-    if (_failed) {
-      if (enter) _retry();
-      return enter;
-    }
     final files = _files ?? const <ChangedFile>[];
-    if (files.isEmpty) return false;
+    if (files.isEmpty || (_at < 0 && _past)) {
+      if (enter && _failed) {
+        _retry();
+        return true;
+      }
+      if (files.isEmpty) return false;
+    }
     final at = _at.clamp(-1, files.length - 1);
     if (enter && at >= 0) {
       widget.onOpen(files[at]);
@@ -323,10 +350,11 @@ class ChangesPanelState extends State<ChangesPanel> {
     final dirty = repo && _git.data!.files.isNotEmpty;
     return [
       if (file != null) ...[
-        PaneAddEntry(
-            icon: 'clipboard',
-            label: 'Copy diff',
-            onTap: () => _diff.currentState?.copy()),
+        if (file.git != null)
+          PaneAddEntry(
+              icon: 'clipboard',
+              label: 'Copy diff',
+              onTap: () => _diff.currentState?.copy()),
         if (file.git case final git? when widget.onOpenTab != null)
           PaneAddEntry(
               icon: 'maximize-2',
@@ -445,35 +473,16 @@ class ChangesPanelState extends State<ChangesPanel> {
   }
 
   Widget _body() {
-    if (_failed) {
-      return Align(
-        alignment: Alignment.topCenter,
-        child: DeskLineNote('Could not load changes',
-            action: DeskLineAct('Retry',
-                focused: widget.focused, onTap: _retry)),
-      );
-    }
     final files = _files;
-    if (files == null) {
+    if (files == null && !_failed) {
       return Align(
           alignment: Alignment.topCenter,
           child: _slow ? const DeskLineLoading('Loading files') : null);
     }
-    if (files.isEmpty) {
-      final repo = _git.data!.ok;
-      return Align(
-        alignment: Alignment.topCenter,
-        child: DeskLineNote('No files have changed in this session.',
-            action: repo || widget.workspace.isEmpty
-                ? null
-                : DeskLineAct('Initialize Git',
-                    onTap: () => _runGit(
-                        () => widget.client.gitInit(widget.sessionId),
-                        'Could not initialize Git',
-                        'Git initialized'))),
-      );
+    if (files == null || files.isEmpty) {
+      return Align(alignment: Alignment.topCenter, child: _standing(true));
     }
-    if (_showDiff) {
+    if (_showDiff && _tabs) {
       return _DiffPane(
           key: _diff,
           client: widget.client,
@@ -490,14 +499,12 @@ class ChangesPanelState extends State<ChangesPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_git.error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: Text(_age(_git.entry.updatedAt),
-                  style: deskLineText(size: 12, color: AppColors.fg3)),
-            ),
+          if (_past || _failed) _standing(false),
+          if (_past) const DeskLineGroup('Earlier activity', top: 4),
           for (final (i, f) in files.indexed) ...[
-            if (i == tests)
+            if (_past)
+              const SizedBox.shrink()
+            else if (i == tests)
               const DeskLineGroup('Tests', top: 12)
             else if (i == 0)
               const DeskLineGroup('Source', top: 12),
@@ -521,6 +528,41 @@ class ChangesPanelState extends State<ChangesPanel> {
         ],
       ),
     );
+  }
+
+  /// What Git says now, over whatever else there is to show.
+  Widget _standing(bool alone) {
+    final status = _git.data;
+    if (_failed) {
+      if (_git.validating) {
+        return _slow
+            ? const DeskLineLoading('Checking Git')
+            : const DeskLineNote('');
+      }
+      return DeskLineNote(
+          status == null || !status.ok
+              ? "Couldn't check Git for current changes."
+              : _age(_git.entry.updatedAt),
+          action: DeskLineAct('Retry status',
+              focused: widget.focused && (alone || (_past && _at < 0)),
+              onTap: _retry));
+    }
+    if (status!.ok) {
+      return DeskLineNote(alone
+          ? 'No files have changed in this session.'
+          : 'No current changes.');
+    }
+    return DeskLineNote(
+        alone
+            ? 'No files have changed in this session.'
+            : 'This folder does not use Git.',
+        action: widget.workspace.isEmpty
+            ? null
+            : DeskLineAct('Initialize Git',
+                onTap: () => _runGit(
+                    () => widget.client.gitInit(widget.sessionId),
+                    'Could not initialize Git',
+                    'Git initialized')));
   }
 
   static String _age(DateTime? at) {

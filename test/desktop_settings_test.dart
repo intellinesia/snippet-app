@@ -152,6 +152,27 @@ void main() {
     expect(_title(t), 'Accounts');
   });
 
+  _shell('closing Settings asks before it drops an unsaved key', (t) async {
+    await _openSettings(t);
+    await t.tap(_row(SettingsPage.webSearch));
+    await settle(t, 8);
+    final key = find.descendant(of: _page, matching: find.byType(EditableText));
+    await t.enterText(key, 'exa-private');
+    await _ctrl(t, LogicalKeyboardKey.keyW);
+    await settle(t, 2);
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await t.tap(find.text('Keep editing'));
+    await settle(t, 3);
+    expect(_page, findsOneWidget);
+    expect(t.widget<EditableText>(key).controller.text, 'exa-private');
+
+    await _ctrl(t, LogicalKeyboardKey.keyW);
+    await settle(t, 2);
+    await t.tap(find.text('Discard'));
+    await settle(t, 3);
+    expect(_page, findsNothing);
+  });
+
   _shell('Ctrl+W closes Settings and reopening lands on the last page',
       (t) async {
     await _openSettings(t);

@@ -1277,6 +1277,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     final typed = _input.text;
     final replyTarget = _replyTo;
     final replyToId = replyTarget?.eventId;
+    final draftKey = _kit.draftKey;
     const scope = 'composer';
     final signature = jsonEncode([
       body,
@@ -1326,7 +1327,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (!mounted) return;
       await _load(silent: true);
     } catch (e) {
-      if (!mounted) return;
+      final sent = Draft(text: typed, attachments: sentDrafts);
+      if (!mounted) {
+        if (!kMobile) Drafts.instance.putBack(draftKey, sent);
+        return;
+      }
       // A matching live echo is already proof of delivery if the POST response
       // happened to time out. A repeated body is not proof.
       if (_events.any((p) => p.eventId != key && p.idempotencyKey == key)) {
@@ -1342,8 +1347,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             if (ev.eventId != key) ev
         ];
       });
-      if (_input.text.isEmpty) _input.text = typed;
-      if (_attachments.isEmpty) _attachments.restore(sentDrafts);
+      if (kMobile) {
+        if (_input.text.isEmpty) _input.text = typed;
+        if (_attachments.isEmpty) _attachments.restore(sentDrafts);
+      } else {
+        _kit.putBack(sent);
+      }
       toast(context, thrownText(e), danger: true);
     }
   }
@@ -2624,6 +2633,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 'waiting') !=
             'waiting',
         onStop: _stopAgent,
+        stopping: _stopping,
+        fileProblem: () => _attachments.problem,
         voice: _voice,
         listen: _attachments,
         recipient: widget.agentName,
@@ -2683,12 +2694,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     );
   }
 
+  bool _stopping = false;
+
   Future<void> _stopAgent() async {
+    if (!kMobile) {
+      if (_stopping) return;
+      setState(() => _stopping = true);
+    }
     final ok = await quickSend(
         client: widget.client,
         session: 'inbox-${widget.agentId}',
         action: const QuickInterrupt());
-    if (!ok && mounted) toast(context, "Couldn't stop ${widget.agentName}");
+    // The state the desk reports follows a moment later.
+    if (ok && !kMobile) await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    if (_stopping) setState(() => _stopping = false);
+    if (!ok) toast(context, "Couldn't stop ${widget.agentName}");
   }
 }
 

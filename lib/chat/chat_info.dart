@@ -359,6 +359,10 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   CoordinationAgent? _fetched;
   CoordinationAgent? get _agentNow => widget.agent ?? _fetched;
 
+  /// The service answered without this agent.
+  bool _gone = false;
+  bool _agentFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -366,13 +370,32 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     if (!kMobile) _loadProfile();
   }
 
+  @override
+  void didUpdateWidget(AgentInfoPanel old) {
+    super.didUpdateWidget(old);
+    if (kMobile || old.agentId != widget.agentId) return;
+    if (widget.agent != null) {
+      _gone = _agentFailed = false;
+    } else if (old.agent != null) {
+      _fetched = old.agent;
+      _loadAgent();
+    }
+  }
+
   Future<void> _loadAgent() async {
+    if (_agentFailed) setState(() => _agentFailed = false);
     try {
       final all = await widget.client.coordinationAgents();
       final a = all.where((x) => x.id == widget.agentId).firstOrNull;
-      if (mounted && a != null) setState(() => _fetched = a);
+      if (!mounted) return;
+      setState(() {
+        _fetched = a ?? _fetched;
+        _gone = a == null && widget.agentId != 'lead';
+      });
       if (a != null && !kMobile) _loadProfile();
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _agentFailed = true);
+    }
   }
 
   /// The name after a rename here, so the page shows it at once.
@@ -750,6 +773,9 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   /// The docked desktop page.
   Widget _dockedBody(BuildContext ctx) {
+    if (_gone && widget.agent == null) {
+      return AgentUnavailable(name: _nameShown, onBack: _close);
+    }
     final agent = _agentNow;
     final mc = _mc;
     final own = agent != null && !mc;
@@ -772,6 +798,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       name: _nameShown,
       sub: role,
       agent: agent,
+      onRetryAgent: _agentFailed && widget.agent == null ? _loadAgent : null,
       settings: [
         if (own)
           AgentSettingRow(

@@ -5,6 +5,8 @@ import '../inline_flow.dart';
 import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_table.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -26,16 +28,25 @@ class WebSearchScreen extends StatefulWidget {
   State<WebSearchScreen> createState() => _WebSearchScreenState();
 }
 
-class _WebSearchScreenState extends State<WebSearchScreen> {
+class _WebSearchScreenState extends State<WebSearchScreen>
+    with SettingsDraft, SettingsSaves {
   bool? _keySet;
   Object? _error;
   bool _busy = false;
   bool _removing = false;
   final _keyField = TextEditingController();
+  final _keyFocus = FocusNode();
+
+  @override
+  bool get draftDirty => _keyField.text.trim().isNotEmpty;
+
+  @override
+  void discardDraft() => setState(_keyField.clear);
 
   @override
   void dispose() {
     _keyField.dispose();
+    _keyFocus.dispose();
     super.dispose();
   }
 
@@ -75,10 +86,21 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
+  Future<void> _saveRow(String row, String apiKey, String done) =>
+      saveRow(row, null, () async {
+        final set = await widget.client.setWebSearchKey(apiKey);
+        if (!mounted) return;
+        setState(() {
+          _keySet = set;
+          if (set) _keyField.clear();
+        });
+        toast(context, done);
+      });
+
   Future<void> _saveKeyInline() async {
     final key = _keyField.text.trim();
-    if (key.isEmpty) return;
-    await _save(key, 'Key saved');
+    if (key.isEmpty) return _keyFocus.requestFocus();
+    await _saveRow('key', key, 'Key saved');
   }
 
   Future<void> _editKey(bool keySet) async {
@@ -112,27 +134,27 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         },
         onConfirm: () {
           setState(() => _removing = false);
-          _save('', 'Key removed');
+          _saveRow('remove', '', 'Key removed');
         },
       );
 
   Widget _desktopKey() {
-    final empty = _keyField.text.trim().isEmpty;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       SettingsField(
         controller: _keyField,
+        focusNode: _keyFocus,
         hint: 'exa-…',
         width: 240,
         mono: true,
         obscure: true,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => clearSave('key'),
         onSubmitted: (_) => _saveKeyInline(),
       ),
       SizedBox(width: S.s8),
       Btn('Save',
           small: true,
-          disabled: empty || _busy,
-          onTap: empty || _busy ? null : _saveKeyInline),
+          busy: savingRow('key'),
+          onTap: _saveKeyInline),
     ]);
   }
 
@@ -187,19 +209,26 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                 ? const Tag('Active', tone: Tone.ok, dot: true)
                 : const SettingsTag('Not set'),
           ),
-          SettingsRow(
-            label: keySet ? 'Replace key' : 'API key',
-            sub: 'From dashboard.exa.ai',
-            trailing: _desktopKey(),
+          savedRow(
+            'key',
+            SettingsRow(
+              label: keySet ? 'Replace key' : 'API key',
+              sub: 'From dashboard.exa.ai',
+              trailing: _desktopKey(),
+            ),
           ),
           if (keySet && _removing)
             _removeStrip()
           else if (keySet)
-            SettingsRow(
-              label: 'Remove key',
-              sub: 'Turns web search off for new sessions',
-              trailing:
-                  SettingsPill('Remove', onTap: _busy ? null : _removeKey),
+            savedRow(
+              'remove',
+              SettingsRow(
+                label: 'Remove key',
+                sub: 'Turns web search off for new sessions',
+                trailing: SettingsPill('Remove',
+                    onTap: savingRow('remove') ? null : _removeKey),
+              ),
+              failed: "Couldn't remove the key",
             ),
         ],
       ),

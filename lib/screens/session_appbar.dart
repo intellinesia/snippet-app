@@ -30,16 +30,39 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         if (rows != null) pane.rows = rows;
         if (op == 'out') pane.live = true;
       }
-      if (exited) {
-        pane.ended = true;
-        final t = pane.terminal;
-        final nl = t.buffer.cursorX == 0 ? '' : '\r\n';
-        t.write('$nl\x1b[90m[process exited]\x1b[0m\r\n\x1b[?25l');
-      }
+      if (exited) _endPane(pane);
     });
     // Only an `alive`/`live` transition or a new terminal changes what the
     // sidebar shows. Output frames must not republish: that would rebuild the
     // shell on every byte the pty writes.
+    _publishTerminals();
+  }
+
+  void _endPane(_LiveTerm pane) {
+    pane
+      ..alive = false
+      ..ended = true;
+    final t = pane.terminal;
+    final nl = t.buffer.cursorX == 0 ? '' : '\r\n';
+    t.write('$nl\x1b[90m[process exited]\x1b[0m\r\n\x1b[?25l');
+  }
+
+  /// The service's list of shells. It names no shell of its own and carries no
+  /// output, so it only corrects the ones already here.
+  void _applyTermList(Object? shells) {
+    final alive = shellInventory(shells);
+    if (alive == null || _terms.isEmpty || !mounted) return;
+    _setState(() {
+      for (final pane in _terms) {
+        if (alive[pane.id] ?? false) {
+          pane
+            ..alive = true
+            ..ended = false;
+        } else if (!pane.ended && (pane.alive || pane.live)) {
+          _endPane(pane);
+        }
+      }
+    });
     _publishTerminals();
   }
 
@@ -196,6 +219,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         onFocus: _focusTermById,
         onRequestNew: () => _openTerm(fresh: true),
         onRequestClose: _closeTerm,
+        attached: _termAttached,
       ),
       // `_termOpen` is the "not minimized" flag. Minimizing hides the pane but
       // deliberately keeps the pty alive — only the sidebar destroys a shell.
@@ -220,6 +244,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
       terminal: t.terminal,
       onInput: (bytes) => _termInFor(t.id, bytes),
       onResize: (cols, rows) => _termResizeFor(t.id, cols, rows),
+      attached: _termAttached,
+      onReconnect: _retryNow,
       onClose: () => _closeTerm(t.id),
       mobileKeys: mobileKeys,
       showChrome: false,
@@ -233,6 +259,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   }
 
   void _termInFor(String id, Uint8List bytes) {
+    if (!kMobile &&
+        (!_termAttached || _terms.any((t) => t.id == id && t.ended))) {
+      return;
+    }
     _send({
       'wire': 'term',
       'op': 'in',
@@ -249,6 +279,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         break;
       }
     }
+    if (!kMobile && !_termAttached) {
+      _termResized = true;
+      return;
+    }
     _send({
       'wire': 'term',
       'op': 'resize',
@@ -259,7 +293,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   }
 
   void _termIn(Uint8List bytes) {
-    if (_terms.isEmpty) return;
+    if (_terms.isEmpty || (!kMobile && !_termAttached)) return;
     final t = _terms[_termFocus.clamp(0, _terms.length - 1)];
     _send({
       'wire': 'term',
@@ -276,6 +310,10 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     final t = _terms[_termFocus.clamp(0, _terms.length - 1)];
     t.cols = cols;
     t.rows = rows;
+    if (!kMobile && !_termAttached) {
+      _termResized = true;
+      return;
+    }
     _send({
       'wire': 'term',
       'op': 'resize',
@@ -631,6 +669,8 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
               branch: _termBranch,
               terminal: _terms[i].terminal,
               onInput: _termIn,
+              attached: _termAttached,
+              onReconnect: _retryNow,
               onResize: _termResize,
               onClose: () => _closeTerm(_terms[i].id),
               mobileKeys: false,

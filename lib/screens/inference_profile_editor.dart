@@ -10,6 +10,7 @@ import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
 
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -86,7 +87,8 @@ class InferenceProfileEditor extends StatefulWidget {
   State<InferenceProfileEditor> createState() => InferenceProfileEditorState();
 }
 
-class InferenceProfileEditorState extends State<InferenceProfileEditor> {
+class InferenceProfileEditorState extends State<InferenceProfileEditor>
+    with SettingsDraft {
   String _baseline = '';
 
   String _snapshot() => [
@@ -105,6 +107,17 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       ].join('\u0001');
 
   bool get dirty => _snapshot() != _baseline;
+
+  @override
+  bool get draftDirty => dirty;
+
+  @override
+  void discardDraft() {
+    _baseline = _snapshot();
+    if (mounted) widget.onClose?.call();
+  }
+
+  final _modelFocus = FocusNode();
 
   late String _provider;
   late final TextEditingController _name;
@@ -222,6 +235,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
 
   @override
   void dispose() {
+    _modelFocus.dispose();
     _name.dispose();
     _baseUrl.dispose();
     _model.dispose();
@@ -461,6 +475,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         _error = 'Model is required.';
         _busy = false;
       });
+      if (!kMobile) _modelFocus.requestFocus();
       return;
     }
     final submit = widget.onSubmit;
@@ -485,6 +500,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         'supports_images': _images,
         'x_search': _isXai && _xSearch,
       });
+      if (!kMobile) return _submitAndWait(submit, draft);
       submit(draft, _persist());
       if (widget.detail) {
         setState(() {
@@ -506,6 +522,30 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
           _busy = false;
         });
       }
+    }
+  }
+
+  /// Desktop: the form stays, and stays unsaved, until the service agrees.
+  Future<void> _submitAndWait(
+      void Function(InferenceProfile, Future<void>) submit,
+      InferenceProfile draft) async {
+    final sent = _snapshot();
+    final saving = _persist();
+    submit(draft, saving);
+    try {
+      await saving;
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _baseline = sent;
+      });
+      if (!widget.detail) _dismiss();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = "Couldn't save: ${thrownText(e)}";
+      });
     }
   }
 
@@ -662,7 +702,6 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         '${(_reasoning?['label'] as String?) ?? 'Reasoning'} effort';
     final compact = (int.tryParse(_compact.text.trim()) ?? 90).clamp(10, 100);
     final signIn = _subscriptionSignIn();
-    final canSave = !_busy && modelName.isNotEmpty;
     Widget providerPicker() => SettingsPopup<String>(
           label: _providerLabel(_provider),
           leading: ProviderLogo(_provider, size: 12),
@@ -746,10 +785,11 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
             label: 'Model',
             trailing: SettingsField(
               controller: _model,
+              focusNode: _modelFocus,
               width: 240,
               mono: true,
               onChanged: (_) {
-                setState(() {});
+                setState(() => _error = null);
                 _scheduleReasoning();
               },
               hint: _isChatgpt
@@ -945,7 +985,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
               small: true, variant: BtnVariant.ghost, onTap: _dismiss),
           const SizedBox(width: 8),
           Btn((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
-              small: true, disabled: !canSave, onTap: _save),
+              small: true, disabled: _busy, onTap: _save),
         ]),
         children: sections,
       );
@@ -961,7 +1001,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         ].join(' · '),
         actions: [
           Btn((_isEdit ? 'Save' : 'Add profile'), busy: _busy,
-              small: true, disabled: !canSave, onTap: _save),
+              small: true, disabled: _busy, onTap: _save),
         ],
       ),
       SizedBox(height: S.s8),

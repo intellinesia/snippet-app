@@ -35,6 +35,24 @@ GitStatus _status(List<String> paths, {bool ok = true}) => GitStatus.fromJson({
       ],
     });
 
+final _edited = <Map<String, dynamic>>[
+  {
+    'kind': 'tool_call',
+    'tool_name': 'change_files',
+    'arguments': {
+      'changes': [
+        {
+          'action': 'replace',
+          'path': '/w/lib/export.dart',
+          'find': 'one();',
+          'with': 'all();'
+        }
+      ]
+    }
+  },
+  {'kind': 'tool_result', 'result': {'status': 'success'}},
+];
+
 class _Client extends DaemonClient {
   _Client(this.status) : super('http://127.0.0.1:9090', 'tok');
   Future<GitStatus> Function() status;
@@ -193,7 +211,8 @@ void main() {
     load.completeError(Exception('offline'));
     await t.pump();
     await t.pump();
-    expect(find.text('Could not load changes'), findsOneWidget);
+    expect(find.textContaining("Couldn't check Git"), findsOneWidget);
+    expect(find.text('Retry status'), findsOneWidget);
     load = Completer()..complete(_status(['lib/export.dart']));
     await press(t, LogicalKeyboardKey.enter);
     expect(marked(t), 'export.dart');
@@ -210,38 +229,57 @@ void main() {
     await t.pump();
     expect(marked(t), 'export.dart');
     expect(find.text('Updated 10 minutes ago'), findsOneWidget);
+    expect(find.text('Retry status'), findsOneWidget);
     await done(t);
   });
 
-  testWidgets('committed edits still count as this session\u2019s changes',
+  testWidgets('a clean folder has no changes, only earlier activity',
       (t) async {
     final client = _Client(() async => _status([]));
     await panel(t, client);
     expect(find.text('No files have changed in this session.'), findsOneWidget);
     expect(find.text('Diff'), findsNothing);
 
-    await panel(t, client, events: [
-      {
-        'kind': 'tool_call',
-        'tool_name': 'change_files',
-        'arguments': {
-          'changes': [
-            {
-              'action': 'replace',
-              'path': '/w/lib/export.dart',
-              'find': 'one();',
-              'with': 'all();'
-            }
-          ]
-        }
-      },
-      {'kind': 'tool_result', 'result': {'status': 'success'}},
-    ]);
-    expect(find.text('No files have changed in this session.'), findsNothing);
+    await panel(t, client, events: _edited);
+    expect(find.text('No current changes.'), findsOneWidget);
+    expect(find.text('Earlier activity'), findsOneWidget);
+    expect(find.text('Source'), findsNothing);
+    expect(find.text('Diff'), findsNothing);
     expect(marked(t), 'export.dart');
     await press(t, LogicalKeyboardKey.enter);
     expect(find.text('all();'), findsOneWidget);
+    expect(find.textContaining('not the current diff'), findsOneWidget);
     expect(client.diffs, isEmpty);
+    expect(t.state<ChangesPanelState>(find.byType(ChangesPanel)).menu, isEmpty);
+    await done(t);
+  });
+
+  testWidgets('without Git status, earlier edits are not current changes',
+      (t) async {
+    var up = false;
+    final client = _Client(() async =>
+        up ? _status(['lib/now.dart']) : throw Exception('offline'));
+    await panel(t, client, events: _edited);
+    expect(find.textContaining("Couldn't check Git"), findsOneWidget);
+    expect(find.text('Earlier activity'), findsOneWidget);
+    expect(marked(t), 'export.dart');
+
+    await press(t, LogicalKeyboardKey.escape);
+    sessionRailCollapsed.value = false;
+    sessionRailPageRequest.value = 'overview';
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Not checked'), findsOneWidget);
+    expect(find.text('No changes'), findsNothing);
+    expect(find.text('Earlier activity'), findsOneWidget);
+    expect(find.text('1 file'), findsNothing);
+
+    up = true;
+    await t.tap(find.text('Retry status'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('Not checked'), findsNothing);
+    expect(find.text('1 file'), findsOneWidget);
+    expect(find.text('Earlier activity'), findsNothing);
     await done(t);
   });
 

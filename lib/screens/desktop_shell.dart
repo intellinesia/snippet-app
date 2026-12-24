@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../agent_directory.dart';
 import '../api.dart';
+import '../approval_answers.dart';
 import 'artifacts_screen.dart' show openArtifactsList;
 import 'artifacts_home.dart' show openLeadInTab;
 import '../github_models.dart';
@@ -772,6 +773,7 @@ class _DesktopShellState extends State<DesktopShell>
     final changed = prev == null ||
         prevTerms.length != hostTerms.length ||
         host.focus != prev.focus ||
+        host.attached != prev.attached ||
         [_termPaneOpen[key] != open].any((x) => x) ||
         [
           for (var i = 0; i < hostTerms.length; i++)
@@ -926,7 +928,17 @@ class _DesktopShellState extends State<DesktopShell>
     if (_listOver) setState(() => _listOver = false);
   }
 
+  /// Settings holds an unsaved edit and asks about it; [go] runs once the
+  /// user discards it.
+  bool _settingsHold(VoidCallback go) {
+    final guard = _settings?.breadcrumb.guard;
+    if (guard == null || !guard.dirty) return false;
+    guard.leave(go);
+    return true;
+  }
+
   void _leaveSettings() {
+    if (_settingsHold(_leaveSettings)) return;
     final open = _settings;
     if (open == null) return;
     setState(() => _settings = null);
@@ -1026,6 +1038,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   /// Brings up the inbox list, from a tool's page too.
   void _showInbox() {
+    if (_settingsHold(_showInbox)) return;
     _leaveSettings();
     if (_railPlace.isNotEmpty) {
       bool chat(_ShellTab t) => _toolOf(t).isEmpty;
@@ -1526,6 +1539,7 @@ class _DesktopShellState extends State<DesktopShell>
     if (_client == null ||
         norm(_client!.baseUrl) != norm(resolved.url) ||
         _client!.token != resolved.token) {
+      if (_settingsHold(() => _onNotif(m))) return;
       setState(() {
         _active = resolved;
         _client = DaemonClient(resolved.url, resolved.token);
@@ -1673,6 +1687,7 @@ class _DesktopShellState extends State<DesktopShell>
       if (mounted) {
         final profiles = {for (final x in s) x.id: x.profile};
         _noteSessionAgents(s);
+        ApprovalAnswers.instance.setOffline(c.baseUrl, false);
         setState(() {
           _sessions = s;
           _sessionsLoading = false;
@@ -1689,6 +1704,7 @@ class _DesktopShellState extends State<DesktopShell>
     } catch (_) {
       // Unreachable daemon must not masquerade as "No chats yet" — surface it.
       if (identical(c, _client) && serial == _sessionsLoadSerial && mounted) {
+        ApprovalAnswers.instance.setOffline(c.baseUrl, true);
         setState(() {
           _sessionsLoading = false;
           _sessionsError =
@@ -1873,6 +1889,7 @@ class _DesktopShellState extends State<DesktopShell>
   }
 
   void _selectInstance(Instance inst) {
+    if (_settingsHold(() => _selectInstance(inst))) return;
     setState(() {
       _active = inst;
       _client = DaemonClient(inst.url, inst.token);

@@ -387,7 +387,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
           }
           return _message(_model.error == null
               ? const DeskLate(child: DeskLineLoading('Loading wakes'))
-              : DeskLineNote('Could not load wakes',
+              : DeskLineNote("Couldn't load wakes",
                   action: DeskAct('Retry', onTap: _model.refresh)));
         }
         final actions = _actions(e);

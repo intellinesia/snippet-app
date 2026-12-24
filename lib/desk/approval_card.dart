@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../approval_answers.dart';
 import '../components.dart' show Spinner;
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
@@ -16,7 +17,32 @@ import 'desk_rail.dart' show deskFocusRing;
 import 'reader/reader_header.dart' show ReaderPressable;
 
 /// Where an answer to an approval has got to.
-enum ApprovalSend { ready, sending, failedApprove, failedDeny, offline }
+enum ApprovalSend {
+  ready,
+  sending,
+  failedApprove,
+  failedDeny,
+  offline;
+
+  /// From an [answer] given anywhere. A failed standing approval is offered
+  /// again only by a card in [kinds], since the others cannot repeat it.
+  static ApprovalSend of(ApprovalAnswer? answer,
+          {bool busy = false,
+          String? failed,
+          bool offline = false,
+          Set<String> kinds = const {'approve', 'deny'}}) =>
+      busy || (answer != null && !answer.failed)
+          ? sending
+          : offline
+              ? ApprovalSend.offline
+              : switch (answer != null && kinds.contains(answer.kind)
+                    ? answer.kind
+                    : failed) {
+                  null => ready,
+                  'deny' => failedDeny,
+                  _ => failedApprove,
+                };
+}
 
 TextStyle approvalCommandStyle(Color color) =>
     codeMono(12, height: 18 / 12, color: color);
@@ -290,7 +316,7 @@ class _ApprovalCardState extends State<ApprovalCard>
                 if (w.command.isNotEmpty)
                   Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: _Command(w.command)),
+                      child: ApprovalCommand(w.command)),
                 if (w.secrets.isNotEmpty && !gone)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -357,15 +383,15 @@ class _ApprovalCardState extends State<ApprovalCard>
 }
 
 /// The whole command. Past eight lines it scrolls, and says so.
-class _Command extends StatefulWidget {
-  const _Command(this.text);
+class ApprovalCommand extends StatefulWidget {
+  const ApprovalCommand(this.text, {super.key});
   final String text;
 
   @override
-  State<_Command> createState() => _CommandState();
+  State<ApprovalCommand> createState() => _ApprovalCommandState();
 }
 
-class _CommandState extends State<_Command> {
+class _ApprovalCommandState extends State<ApprovalCommand> {
   final _scroll = ScrollController();
 
   static const _visible = 8;

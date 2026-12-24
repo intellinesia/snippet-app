@@ -122,8 +122,10 @@ extension _RailPages on _SessionRailState {
     final s = w.state;
     final cps = s?.checkpoints.length ?? 0;
     final lanes = s?.lanes.where((l) => l.running).length ?? 0;
-    final jobs = _procs.where((p) => p['running'] == true).length;
-    final files = _git?.ok == true ? _git!.files.length : 0;
+    final jobs = _procsFailed
+        ? 0
+        : (_procs ?? const []).where((p) => p['running'] == true).length;
+    final files = _git?.ok == true && !_gitFailed ? _git!.files.length : 0;
     final wide = sessionRailWide.value;
     String? count(int n) => n > 0 ? '$n' : null;
     PaneAddEntry e(String page, String icon, {String? meta}) => PaneAddEntry(
@@ -254,6 +256,14 @@ extension _RailPages on _SessionRailState {
   Widget _empty(String text) =>
       _padded(Text(text, style: panelNote()), top: 16);
 
+  Widget _failure(String text, String retry, VoidCallback onTap) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Semantics(
+            liveRegion: true, child: Text(text, style: panelNote())),
+        const SizedBox(height: 8),
+        Btn(retry, small: true, variant: BtnVariant.outline, onTap: onTap),
+      ]);
+
   List<Widget> _overview() {
     final s = widget.state;
     final w = widget;
@@ -288,7 +298,9 @@ extension _RailPages on _SessionRailState {
     final fallback = gitFiles.isEmpty
         ? fileChanges(sessionChangeSteps(s?.events ?? const []))
         : const <FileChange>[];
-    final nFiles = gitFiles.isNotEmpty ? gitFiles.length : fallback.length;
+    // Neither an unread Git nor what was edited earlier is a count of now.
+    final unread = (s?.workspace ?? '').trim().isNotEmpty &&
+        (_gitFailed || (git != null && !git.ok && !git.notRepo));
     final steps = _activitySteps(s);
     final ws = (s?.workspace ?? '').trim();
     final pct = _contextPct(s);
@@ -307,9 +319,17 @@ extension _RailPages on _SessionRailState {
       DeskPanelRow(
           leading: const DeskDiffGlyph(),
           label: 'Changes',
-          value: nFiles == 0
-              ? 'No changes'
-              : '$nFiles ${nFiles == 1 ? 'file' : 'files'}',
+          value: unread
+              ? 'Not checked'
+              : git == null
+                  ? null
+                  : git.ok
+                      ? switch (gitFiles.length) {
+                          0 => 'No changes',
+                          1 => '1 file',
+                          final n => '$n files',
+                        }
+                      : 'No Git',
           chevron: true,
           onTap: () => _go('changes', under: true)),
       if (w.onFiles != null)
@@ -325,7 +345,15 @@ extension _RailPages on _SessionRailState {
             label: 'Terminal',
             chevron: true,
             onTap: w.onShell),
-      if (nFiles > 0) const DeskPanelLabel('Changes'),
+      if (unread)
+        _padded(
+            top: 8,
+            _failure("Couldn't check Git for current changes.", 'Retry status',
+                _retryLive)),
+      if (gitFiles.isNotEmpty)
+        DeskPanelLabel(_gitFailed ? 'Changes when last checked' : 'Changes')
+      else if (fallback.isNotEmpty)
+        const DeskPanelLabel('Earlier activity'),
       for (final f in gitFiles.take(6))
         _changeRow(f.path, _lineCounts['${f.path}|${f.staged}|${f.unstaged}'],
             () {
@@ -449,7 +477,7 @@ extension _RailPages on _SessionRailState {
     return DeskPanelRow(
       label: lastPathSegment(path, ifEmpty: path),
       labelStyle: mono(12.5, color: AppColors.fg1),
-      spoken: '$path, $added added, $removed removed',
+      spoken: counts == null ? path : '$path, $added added, $removed removed',
       trailing: added == 0 && removed == 0
           ? null
           : Text(
@@ -491,7 +519,13 @@ extension _RailPages on _SessionRailState {
     final lanes = widget.state?.lanes ?? const <LaneInfo>[];
     final run = lanes.where((l) => l.running).toList();
     final done = lanes.where((l) => !l.running).toList();
-    if (lanes.isEmpty) return [_empty('No lanes yet.')];
+    if (lanes.isEmpty) {
+      return [
+        _empty(widget.state == null
+            ? 'Lanes have not loaded yet.'
+            : 'No lanes yet.')
+      ];
+    }
     return [
       Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -545,18 +579,21 @@ extension _RailPages on _SessionRailState {
 
   List<Widget> _jobsPage() {
     // Old finished commands are history, so only the latest show.
-    final sorted = [..._procs]..sort((a, b) =>
+    final known = _procs;
+    final sorted = [...?known]..sort((a, b) =>
         '${b['started_at'] ?? ''}'.compareTo('${a['started_at'] ?? ''}'));
     final live = sorted.where((p) => p['running'] == true).toList();
     final done = sorted.where((p) => p['running'] != true).take(20).toList();
     Widget row(Map<String, dynamic> p) {
       final running = p['running'] == true;
       final st = '${p['status'] ?? ''}';
+      final stopping =
+          running && JobStops.instance.has(widget.sessionId, p['id']);
       return DeskPanelRow(
           icon: 'terminal',
           label: _jobTitle(p),
           value: running
-              ? null
+              ? (stopping ? 'Stopping' : null)
               : st.isEmpty
                   ? 'Done'
                   : switch (int.tryParse(st)) {
@@ -564,29 +601,39 @@ extension _RailPages on _SessionRailState {
                       0 => 'Done',
                       _ => 'Failed',
                     },
-          trailing: running
-              ? _stop(() async {
-                  final asked = await confirmStopJob(context, widget.client,
-                      session: widget.sessionId,
-                      id: '${p['id'] ?? ''}',
-                      name: _jobTitle(p));
-                  if (asked && mounted) _loadLive();
-                })
+          trailing: running && !stopping
+              ? _stop(() => JobStops.instance.stop(context, widget.client,
+                  session: widget.sessionId,
+                  id: '${p['id'] ?? ''}',
+                  name: _jobTitle(p),
+                  refresh: _loadLive))
               : null,
           onTap: widget.onProcesses);
     }
 
     return [
-      if (_procs.isEmpty) _empty('No background jobs.'),
+      if (_procsFailed)
+        _padded(
+            top: 16,
+            _failure(
+                known == null
+                    ? "Couldn't load background jobs."
+                    : "Couldn't refresh. This is how the jobs last looked.",
+                'Retry jobs',
+                _retryLive))
+      else if (known == null)
+        _empty('Loading jobs')
+      else if (known.isEmpty)
+        _empty('No background jobs.'),
       if (live.isNotEmpty) const DeskPanelLabel('Running'),
       for (final p in live) row(p),
       if (done.isNotEmpty) const DeskPanelLabel('Recent'),
       for (final p in done) row(p),
-      if (_procs.length > live.length + done.length)
+      if (sorted.length > live.length + done.length)
         DeskPanelRow(
             icon: 'history',
             label: 'All jobs',
-            value: '${_procs.length}',
+            value: '${sorted.length}',
             chevron: true,
             onTap: widget.onProcesses),
     ];
@@ -605,7 +652,13 @@ extension _RailPages on _SessionRailState {
   /// The first tap asks in place before files go back.
   List<Widget> _checkpointsPage() {
     final all = (widget.state?.checkpoints ?? const <Checkpoint>[]).reversed;
-    if (all.isEmpty) return [_empty('No checkpoints yet.')];
+    if (all.isEmpty) {
+      return [
+        _empty(widget.state == null
+            ? 'Checkpoints have not loaded yet.'
+            : 'No checkpoints yet.')
+      ];
+    }
     return [
       const SizedBox(height: 6),
       for (final (i, c) in all.indexed) ...[

@@ -13,6 +13,8 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../widgets.dart';
 import 'classifier_settings.dart';
 import 'shell_nav.dart';
@@ -242,7 +244,8 @@ class AccountsScreen extends StatefulWidget {
   State<AccountsScreen> createState() => AccountsScreenState();
 }
 
-class AccountsScreenState extends State<AccountsScreen> {
+class AccountsScreenState extends State<AccountsScreen>
+    with SettingsDraft, SettingsSaves {
   Map<String, List<Account>> _accounts = {};
   Object? _error;
   bool _loading = true;
@@ -261,6 +264,27 @@ class AccountsScreenState extends State<AccountsScreen> {
   })? _pendingSignIn;
   String? _removingAccount;
   final _nameField = TextEditingController();
+  final _tokenFocus = FocusNode();
+  final _codeFocus = FocusNode();
+  String _nameWas = '';
+
+  @override
+  bool get draftDirty {
+    if (kMobile) return false;
+    if (_addProvider != null) {
+      return _token.text.isNotEmpty || _label.text.isNotEmpty;
+    }
+    if (_pendingSignIn != null) return _code.text.isNotEmpty;
+    return _renaming && _nameField.text.trim() != _nameWas;
+  }
+
+  @override
+  void discardDraft() {
+    _token.clear();
+    _label.clear();
+    _code.clear();
+    setState(() => _renaming = false);
+  }
   final _token = TextEditingController();
   final _label = TextEditingController();
   final _code = TextEditingController();
@@ -284,6 +308,8 @@ class AccountsScreenState extends State<AccountsScreen> {
   void dispose() {
     _poll?.cancel();
     _nameField.dispose();
+    _tokenFocus.dispose();
+    _codeFocus.dispose();
     _token.dispose();
     _label.dispose();
     _code.dispose();
@@ -325,21 +351,31 @@ class AccountsScreenState extends State<AccountsScreen> {
     }
   }
 
-  Future<void> _mutate(
+  Future<void> _apply(
       Future<Map<String, dynamic>> Function() action, String provider) async {
+    final result = await action();
+    final listing = result[provider];
+    if (listing is List) {
+      final updated = Map<String, List<Account>>.from(_accounts);
+      updated[provider] = listing
+          .map((a) => Account.fromJson((a as Map).cast<String, dynamic>()))
+          .toList();
+      if (mounted) setState(() => _accounts = updated);
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _mutate(
+      Future<Map<String, dynamic>> Function() action, String provider,
+      {required String row, Object? value}) async {
+    if (!kMobile) {
+      await saveRow(row, value, () => _apply(action, provider));
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final result = await action();
-      final listing = result[provider];
-      if (listing is List) {
-        final updated = Map<String, List<Account>>.from(_accounts);
-        updated[provider] = listing
-            .map((a) => Account.fromJson((a as Map).cast<String, dynamic>()))
-            .toList();
-        if (mounted) setState(() => _accounts = updated);
-      } else {
-        await _load();
-      }
+      await _apply(action, provider);
     } catch (e) {
       if (mounted) _message(thrownText(e));
     } finally {
@@ -465,7 +501,9 @@ class AccountsScreenState extends State<AccountsScreen> {
       await _mutate(
           () => widget.client
               .updateAccount(provider, id: account.id, label: label),
-          provider);
+          provider,
+          row: _saveKey('name', provider, account),
+          value: label);
     }
   }
 
@@ -477,7 +515,8 @@ class AccountsScreenState extends State<AccountsScreen> {
         confirmLabel: 'Remove');
     if (yes) {
       await _mutate(
-          () => widget.client.removeAccount(provider, account.id), provider);
+          () => widget.client.removeAccount(provider, account.id), provider,
+          row: _saveKey('remove', provider, account));
     }
   }
 
@@ -489,7 +528,8 @@ class AccountsScreenState extends State<AccountsScreen> {
     await _mutate(
         () => widget.client.updateAccount(provider,
             order: reordered.map((a) => a.id).toList()),
-        provider);
+        provider,
+        row: _saveKey('order', provider, item));
   }
 
   // Order alone keeps skipping a limited account, so the daemon also clears its limit.
@@ -503,7 +543,8 @@ class AccountsScreenState extends State<AccountsScreen> {
             order: reordered.map((a) => a.id).toList(),
             id: item.id,
             primary: true),
-        provider);
+        provider,
+        row: _saveKey('primary', provider, item));
   }
 
   static bool _canMakePrimary(Account a, int index) =>
@@ -649,6 +690,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final token = _token.text.trim();
     if (pasted && token.isEmpty) {
       setState(() => _addError = kind.pasteEmptyError ?? 'Paste a token.');
+      _tokenFocus.requestFocus();
       return;
     }
     final label = _label.text.trim();
@@ -710,6 +752,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final code = _code.text.trim();
     if (code.isEmpty) {
       setState(() => _addError = 'Paste the code from the sign-in page.');
+      _codeFocus.requestFocus();
       return;
     }
     setState(() {
@@ -743,8 +786,13 @@ class AccountsScreenState extends State<AccountsScreen> {
     await _mutate(
         () =>
             widget.client.updateAccount(provider, id: account.id, label: label),
-        provider);
+        provider,
+        row: _saveKey('name', provider, account),
+        value: label);
   }
+
+  static String _saveKey(String what, String provider, Account a) =>
+      '$what:$provider/${a.id}';
 
   Widget _desktop() {
     if (_addProvider != null) return _addPage(_addProvider!);
@@ -813,6 +861,7 @@ class AccountsScreenState extends State<AccountsScreen> {
               sub: kind.pasteEmptyError,
               trailing: SettingsField(
                   controller: _token,
+                  focusNode: _tokenFocus,
                   hint: kind.pasteFieldHint,
                   mono: true,
                   obscure: true,
@@ -907,6 +956,7 @@ class AccountsScreenState extends State<AccountsScreen> {
             sub: 'Paste the code from the sign-in page.',
             trailing: SettingsField(
                 controller: _code,
+                focusNode: _codeFocus,
                 hint: 'Code from the sign-in page',
                 mono: true,
                 width: 240,
@@ -988,9 +1038,13 @@ class AccountsScreenState extends State<AccountsScreen> {
             tooltip: 'Move down',
             onTap: _busy ? null : () => _move(provider, accounts, index, 1)),
     ]);
+    String on(String what) => _saveKey(what, provider, account);
+    final shownName = shownValue(on('name'), account.label);
     final detailBody = <Widget>[
+      savedRow(on('order'), const SizedBox.shrink(),
+          failed: "Couldn't move this account"),
       SettingsGroup(children: [
-        SettingsRow(
+        savedRow(on('name'), SettingsRow(
           label: 'Name',
           trailing: _renaming
               ? Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1007,15 +1061,16 @@ class AccountsScreenState extends State<AccountsScreen> {
                       onTap: () => setState(() => _renaming = false)),
                 ])
               : Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(name, style: sans(13, color: AppColors.fg2)),
+                  Text(shownName.isEmpty ? account.id : shownName,
+                      style: sans(13, color: AppColors.fg2)),
                   SizedBox(width: S.s12),
                   Btn('Rename', variant: BtnVariant.surface, small: true,
                       onTap: () {
-                    _nameField.text = account.label;
+                    _nameWas = _nameField.text = account.label;
                     setState(() => _renaming = true);
                   }),
                 ]),
-        ),
+        )),
         // In the dialog the identity strip already carries status and id.
         if (!SettingsChromeScope.of(context) || limitedLabel != null)
           SettingsRow(
@@ -1026,7 +1081,7 @@ class AccountsScreenState extends State<AccountsScreen> {
                 dot: account.active),
           ),
         if (_canMakePrimary(account, index))
-          SettingsRow(
+          savedRow(on('primary'), SettingsRow(
             label: 'Make primary',
             sub: limited != null
                 ? 'Use this account now, even though its limit was reached.'
@@ -1036,7 +1091,7 @@ class AccountsScreenState extends State<AccountsScreen> {
                 small: true,
                 disabled: _busy,
                 onTap: () => _makePrimary(provider, accounts, index)),
-          ),
+          )),
         if (usage?.primary != null || usage?.secondary != null)
           SettingsRow(
             label: 'Usage',
@@ -1058,6 +1113,8 @@ class AccountsScreenState extends State<AccountsScreen> {
             trailing: Text(account.id, style: mono(13, color: AppColors.fg2)),
           ),
       ]),
+      savedRow(on('remove'), const SizedBox.shrink(),
+          failed: "Couldn't remove $name"),
       if (canRemove && _removingAccount == '$provider/${account.id}')
         SettingsGroup(children: [
           InlineConfirmStrip(
@@ -1072,7 +1129,8 @@ class AccountsScreenState extends State<AccountsScreen> {
               setState(() => _removingAccount = null);
               await _mutate(
                   () => widget.client.removeAccount(provider, account.id),
-                  provider);
+                  provider,
+                  row: _saveKey('remove', provider, account));
             },
           ),
         ])
@@ -1113,7 +1171,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         footerRight: Btn('Done',
             small: true,
             variant: BtnVariant.secondary,
-            onTap: () => _selectKey(null)),
+            onTap: () => leaveDraft(() => _selectKey(null))),
         children: detailBody,
       );
     }

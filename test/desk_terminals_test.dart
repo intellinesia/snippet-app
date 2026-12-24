@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/terminal/desk_terminals_page.dart';
 import 'package:snippet/desk/terminal/terminals_model.dart';
-import 'package:snippet/screens/session.dart' show TerminalHost, TerminalInfo;
+import 'package:snippet/screens/session.dart' show SessionScreen, TerminalHost, TerminalInfo;
 import 'package:snippet/shells.dart';
 import 'package:snippet/term.dart';
 import 'package:snippet/theme.dart';
@@ -26,6 +27,7 @@ class _Socket extends StreamChannelMixin<dynamic> implements WebSocketChannel {
   final Uri uri;
   final sent = <Map>[];
   final _down = StreamController<dynamic>();
+  Future<void> drop() => _down.close();
   final _up = StreamController<dynamic>();
 
   void say(Map<String, Object?> frame) =>
@@ -124,9 +126,10 @@ void main() {
   final sockets = <_Socket>[];
   _Socket at(String path) => sockets.lastWhere((s) => s.uri.path == path);
 
-  void desktop(String name, Future<void> Function(WidgetTester) body) =>
+  void desktop(String name, Future<void> Function(WidgetTester) body,
+          {TargetPlatform on = TargetPlatform.linux}) =>
       testWidgets(name, (t) async {
-        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        debugDefaultTargetPlatformOverride = on;
         sockets.clear();
         DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
           sockets.add(_Socket(uri));
@@ -299,6 +302,247 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('Stopped'), findsNWidgets(2));
+  });
+
+  final lost = find.textContaining('What you type is not sent');
+
+  desktop('typing while a machine is away is never sent later', (t) async {
+    final c = await open(t, shells: [
+      {'id': '1', 'alive': true},
+      {'id': '2', 'alive': true},
+    ]);
+    final term = c.byId('1')!.terminal;
+    at('/shells').out('1', 'before');
+    await t.pump();
+    term.textInput('a');
+    await t.pump();
+    expect(at('/shells').ops.where((o) => o == 'in 1'), hasLength(1));
+
+    final before = sockets.length;
+    unawaited(at('/shells').drop());
+    await t.pump();
+    term.textInput('rm -rf build');
+    c.resize('2', 90, 20);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(lost, findsOneWidget);
+    expect(deskTermOutput(term), contains('before'));
+
+    await t.tap(find.text('Retry'));
+    await t.pump();
+    expect(sockets, hasLength(before + 1));
+    term.textInput('b');
+    // The second shell went while the machine was away.
+    at('/shells').say({
+      'op': 'list',
+      'shells': [
+        {'id': '1', 'alive': true},
+        {'id': '2', 'alive': false},
+      ]
+    });
+    await t.pump();
+    await t.pump();
+    expect(lost, findsNothing);
+    expect(at('/shells').ops, isNot(contains('in 1')));
+    expect(at('/shells').ops, isNot(contains('resize 2')));
+    term.textInput('c');
+    await t.pump();
+    expect(
+        utf8.decode(base64Decode(
+            '${at('/shells').sent.lastWhere((f) => f['op'] == 'in')['data']}')),
+        'c');
+  });
+
+  desktop('typing in a session terminal is not replayed after a drop',
+      (t) async {
+    final term = ClearScrollTerminal();
+    await open(t, sessions: [session(term)]);
+    await t.tap(find.byKey(const ValueKey('terminal-session:s1:0')));
+    await t.pump(const Duration(milliseconds: 200));
+    at('/attach').out('0', 'hello');
+    await t.pump();
+    await t.pump();
+
+    unawaited(at('/attach').drop());
+    await t.pump();
+    term.textInput('x');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(lost, findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    at('/attach').out('0', '');
+    await t.pump();
+    await t.pump();
+    expect(lost, findsNothing);
+    expect(at('/attach').sent, isEmpty);
+    term.textInput('y');
+    await t.pump();
+    expect(at('/attach').ops, ['in 0']);
+  });
+
+  desktop('an open session drops terminal typing while it reconnects',
+      (t) async {
+    SharedPreferences.setMockInitialValues({});
+    TerminalHost? host;
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: SessionScreen(
+          client: client,
+          sessionId: 's1',
+          title: 'Fix',
+          embedded: true,
+          onTerminalHost: (h, _) => host = h),
+    ));
+    await t.pump(const Duration(milliseconds: 500));
+    void snapshot() => at('/attach').say({
+          'wire': 'snapshot',
+          'session_id': 's1',
+          'status': 'idle',
+          'events': const [],
+        });
+    snapshot();
+    await t.pump(const Duration(milliseconds: 200));
+    host!.newTerminal();
+    await t.pump();
+    final first = at('/attach');
+    final id = host!.terms.single.id;
+    SessionTermView view() =>
+        host!.buildView(id, mobileKeys: false) as SessionTermView;
+    first.out(id, r'$ ');
+    await t.pump(const Duration(milliseconds: 100));
+    expect(view().attached, isTrue);
+
+    unawaited(first.drop());
+    await t.pump();
+    expect(host!.attached, isFalse);
+    view().onInput(Uint8List.fromList(utf8.encode('rm')));
+    view().onResize(90, 20);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(at('/attach'), isNot(first));
+    view().onInput(Uint8List.fromList(utf8.encode('rm')));
+    snapshot();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(host!.attached, isTrue);
+    expect(at('/attach').ops, isNot(contains('in $id')));
+    expect(at('/attach').ops, contains('resize $id'));
+  });
+
+  Future<TerminalHost? Function()> openSession(WidgetTester t) async {
+    SharedPreferences.setMockInitialValues({});
+    TerminalHost? host;
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: SessionScreen(
+          client: client,
+          sessionId: 's1',
+          title: 'Fix',
+          embedded: true,
+          onTerminalHost: (h, _) => host = h),
+    ));
+    await t.pump(const Duration(milliseconds: 500));
+    return () => host;
+  }
+
+  Future<void> list(WidgetTester t, List<Map<String, Object?>> shells) async {
+    at('/attach').say({'op': 'list', 'shells': shells});
+    await t.pump(const Duration(milliseconds: 200));
+  }
+
+  Future<void> snapshot(WidgetTester t) async {
+    at('/attach').say({
+      'wire': 'snapshot',
+      'session_id': 's1',
+      'status': 'idle',
+      'events': const [],
+    });
+    await t.pump(const Duration(milliseconds: 200));
+  }
+
+  for (final on in [TargetPlatform.linux, TargetPlatform.android]) {
+    for (final shells in [
+      <Map<String, Object?>>[],
+      [
+        {'id': '7', 'alive': true},
+        {'id': '0', 'alive': false},
+      ],
+    ]) {
+      desktop('a list of ${shells.length} shells opens no terminal on $on',
+          on: on, (t) async {
+        final host = await openSession(t);
+        await list(t, shells);
+        await snapshot(t);
+        expect(host()?.terms ?? const [], isEmpty);
+        expect(at('/attach').uri.queryParameters['term_inventory'],
+            on == TargetPlatform.linux ? '1' : null);
+        expect(at('/attach').ops.where((o) => !o.startsWith('null')), isEmpty);
+      });
+    }
+  }
+
+  desktop('the list settles a session terminal before typing reaches it',
+      (t) async {
+    final host = await openSession(t);
+    await list(t, const []);
+    await snapshot(t);
+    host()!.newTerminal();
+    await t.pump();
+    final id = host()!.terms.single.id;
+    SessionTermView view() =>
+        host()!.buildView(id, mobileKeys: false) as SessionTermView;
+    // Not listed yet, and still starting.
+    await list(t, const []);
+    expect(view().ended, isFalse);
+    at('/attach').out(id, r'$ ');
+    await t.pump(const Duration(milliseconds: 100));
+
+    Future<void> comeBack(List<Map<String, Object?>> shells) async {
+      final was = at('/attach');
+      unawaited(was.drop());
+      await t.pump();
+      view().onResize(90, 20);
+      await t.pump(const Duration(milliseconds: 1000));
+      expect(at('/attach'), isNot(was));
+      expect(at('/attach').uri.queryParameters['term_inventory'], '1');
+      expect(host()!.attached, isFalse);
+      await list(t, shells);
+      expect(host()!.attached, isTrue);
+      expect(host()!.terms, hasLength(1));
+    }
+
+    await comeBack([
+      {'id': id, 'alive': true}
+    ]);
+    expect(view().alive, isTrue);
+    expect(at('/attach').ops, contains('resize $id'));
+
+    await comeBack(const []);
+    expect(view().ended, isTrue);
+    expect(deskTermOutput(view().terminal), contains('[process exited]'));
+    view().onInput(Uint8List(1));
+    await t.pump();
+    expect(at('/attach').ops, isNot(contains('resize $id')));
+    expect(at('/attach').ops, isNot(contains('in $id')));
+  });
+
+  desktop('the list says which terminals of a closed session still run',
+      (t) async {
+    final term = ClearScrollTerminal();
+    await open(t, sessions: [session(term)]);
+    await t.tap(find.byKey(const ValueKey('terminal-session:s1:0')));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(at('/attach').uri.queryParameters['term_inventory'], '1');
+    await list(t, [
+      {'id': '0', 'alive': true}
+    ]);
+    expect(lost, findsNothing);
+    // The filter alone.
+    expect(find.text('Stopped'), findsOneWidget);
+    expect(deskTermOutput(term).trim(), isEmpty);
+
+    await list(t, const []);
+    expect(find.text('Stopped'), findsNWidgets(2));
+    term.textInput('x');
+    await t.pump();
+    expect(at('/attach').sent, isEmpty);
   });
 
   desktop('nothing overflows at 200% in the narrowest list', (t) async {

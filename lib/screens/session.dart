@@ -4,7 +4,7 @@ import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController, showAttachMenu;
+    show ComposerAttachmentController, showAttachMenu, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
@@ -53,8 +53,11 @@ import '../api.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
+import '../approval_answers.dart';
 import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/desk_seam.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
@@ -62,6 +65,7 @@ import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart' show WorkLogScope;
+import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../keyboard_moves.dart' show movingByKeyboard;
@@ -258,6 +262,9 @@ class SessionScreen extends StatefulWidget {
   /// A transcript to watch, not to talk to: a delegated lane's run. No
   /// composer, approvals or actions; [banner] sits under the header.
   final bool readOnly;
+
+  /// Desktop: leaves a session that could not be loaded.
+  final VoidCallback? onBack;
   final Widget? banner;
 
   const SessionScreen(
@@ -292,6 +299,7 @@ class SessionScreen extends StatefulWidget {
       this.readOnly = false,
       this.banner,
       this.onTitle,
+      this.onBack,
       this.onDeleted});
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -497,6 +505,10 @@ class _SessionScreenState extends State<SessionScreen>
   final ValueNotifier<_LiveFrame> _liveFrame =
       ValueNotifier(const _LiveFrame());
   String? _connError;
+
+  /// Desktop: nothing to show arrived in time.
+  bool _loadFailed = false;
+  Timer? _loadWait;
   bool _termOpen = false;
   bool _draggingFiles = false;
   final List<_LiveTerm> _terms = [];
@@ -936,6 +948,15 @@ class _SessionScreenState extends State<SessionScreen>
   // (1) a fresh connection resends anything still unacked against the authoritative
   // snapshot; (2) a watchdog forces a resync if _pending doesn't clear in time.
   bool _freshConn = false;
+
+  /// Runs from a press of Stop until the turn ends or gives no sign of it.
+  Timer? _stopping;
+
+  /// This connection has carried a frame, so typing in a terminal reaches it.
+  bool _termAttached = false;
+
+  /// A terminal changed size while nothing could be told.
+  bool _termResized = false;
   bool _serverSupportsHeartbeat = false;
 
   /// Hidden / backgrounded: no attach socket. Background watching is the
@@ -963,6 +984,38 @@ class _SessionScreenState extends State<SessionScreen>
         (id == null ||
             now['request_id'] == null ||
             id == now['request_id']);
+  }
+
+  /// This screen's answer, as the other copies of the request see it.
+  ApprovalAnswer? _sharedAnswer;
+  String? _sharedRequest;
+
+  /// Settles [_sharedAnswer] by what the log says, once the request is answered.
+  void _settleShared() {
+    final shared = _sharedAnswer;
+    final id = _sharedRequest;
+    if (shared == null || id == null) return;
+    final events = _state?.events ?? const [];
+    final said = events.lastWhere(
+        (e) =>
+            e['kind'] == 'decision' &&
+            e['request'] == 'approval' &&
+            e['via'] != 'rule' &&
+            e['request_id'] == id,
+        orElse: () => const {});
+    if (said.isNotEmpty) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.finish(shared,
+          arrived: true,
+          kind: said['outcome'] == 'denied'
+              ? 'deny'
+              : shared.denied
+                  ? 'approve'
+                  : null);
+    } else if (pendingApprovalRequest(events)?['request_id'] != id) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.drop(shared);
+    }
   }
 
   // Force a fresh snapshot when an optimistic message hasn't been echoed in time —
@@ -1013,6 +1066,13 @@ class _SessionScreenState extends State<SessionScreen>
       // idempotency key instead of sending an untracked frame.
       outbound['nonce'] ??= _nextNonce();
       outbound['via'] ??= 'app';
+      final id = m['request_id'];
+      if (!kMobile && k != 'answer' && id is String) {
+        final shared = ApprovalAnswers.instance.start(widget.sessionId, id, k);
+        if (shared == null) return;
+        _sharedAnswer = shared;
+        _sharedRequest = id;
+      }
       setState(() {
         _pendingDecision = outbound;
         _failedApproval = null;
@@ -1031,6 +1091,10 @@ class _SessionScreenState extends State<SessionScreen>
           if (request != null && _answersCurrent(lost)) {
             setState(() => _failedApproval =
                 (request: approvalKey(request), kind: '${lost['kind']}'));
+            if (_sharedAnswer case final shared?) {
+              _sharedAnswer = null;
+              ApprovalAnswers.instance.finish(shared, arrived: false);
+            }
           }
           return;
         }
@@ -1261,7 +1325,7 @@ class _SessionScreenState extends State<SessionScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.onMacControls
-            ?.call(() => _send({'kind': 'interrupt'}), _performMacAction);
+            ?.call(_interrupt, _performMacAction);
       }
     });
     if (!_live && _state != null) _parked = true;
@@ -1390,6 +1454,7 @@ class _SessionScreenState extends State<SessionScreen>
         });
       }
     }
+    _awaitFirstLoad();
     _connect();
     if (_isLead) {
       unawaited(widget.client
@@ -1397,6 +1462,43 @@ class _SessionScreenState extends State<SessionScreen>
           .timeout(const Duration(seconds: 8))
           .catchError((_) => ''));
     }
+  }
+
+  void _awaitFirstLoad() {
+    _loadWait?.cancel();
+    if (kMobile || !mounted) return;
+    if (_loadFailed) _setState(() => _loadFailed = false);
+    if (_state != null) return;
+    _loadWait = Timer(const Duration(seconds: 15), _firstLoadFailed);
+  }
+
+  void _firstLoadFailed() {
+    if (kMobile || _parked || _state != null || _loadFailed) return;
+    _setState(() => _loadFailed = true);
+  }
+
+  Widget _couldNotLoad() {
+    final back = widget.onBack ??
+        (Navigator.canPop(context)
+            ? () => unawaited(Navigator.maybePop(context))
+            : null);
+    return DeskNote(
+      "Couldn't load session",
+      _connError == null
+          ? 'It has not answered. It opens by itself if it does.'
+          : "This machine can't be reached, and there is no saved copy of the session here.",
+      action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            DeskRetry(onTap: () {
+              _awaitFirstLoad();
+              _retryNow();
+            }),
+            if (back != null) DeskRetry(label: 'Back', onTap: back),
+          ]),
+    );
   }
 
   @override
@@ -1608,6 +1710,7 @@ class _SessionScreenState extends State<SessionScreen>
   void _park() {
     if (_parked) return;
     _parked = true;
+    _loadWait?.cancel();
     // Android can restore the activity with the previous EditableText still
     // focused after a bottom-swipe app switch. Release the focus before the
     // route is resized again so the IME cannot remain visually stuck on resume.
@@ -1627,6 +1730,7 @@ class _SessionScreenState extends State<SessionScreen>
     _parked = false;
     if (_closed) return;
     _reconnectAttempt = 0;
+    _awaitFirstLoad();
     _connect();
   }
 
@@ -1715,6 +1819,9 @@ class _SessionScreenState extends State<SessionScreen>
     _ackTimer?.cancel();
     _decisionTimer?.cancel();
     _decisionGiveUp?.cancel();
+    _stopping?.cancel();
+    _loadWait?.cancel();
+    if (_sharedAnswer case final shared?) ApprovalAnswers.instance.drop(shared);
     _streamFlushTimer?.cancel();
     _liveFrame.dispose();
     _sub?.cancel();
@@ -1890,7 +1997,9 @@ class _SessionScreenState extends State<SessionScreen>
                                                         _failedFor(events),
                                                     offline:
                                                         _connError != null,
-                                                    deskKey: deskKey),
+                                                    deskKey: deskKey,
+                                                    sessionId:
+                                                        widget.sessionId),
                                               ),
                                             ),
                                           ), extra: kMobile ? 0 : 2 * S.s20),
@@ -1986,7 +2095,9 @@ class _SessionScreenState extends State<SessionScreen>
                                               child: Stack(
                                                   clipBehavior: Clip.none,
                                                   children: [
-                                                    s == null
+                                                    s == null && _loadFailed
+                                                        ? _couldNotLoad()
+                                                        : s == null
                                                         ? Center(
                                                             child:
                                                                 DelayedSpinner(

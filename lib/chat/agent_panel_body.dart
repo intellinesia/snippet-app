@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../desk/desk_lines.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/desk_seam.dart';
 import '../desk/panels/panel_parts.dart' show panelInk;
 import '../desk/wakes/wake_words.dart' show wakeWhenLabel;
@@ -18,6 +20,19 @@ import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'mc_panel_sections.dart';
+
+/// In place of the panel of an agent the service no longer has.
+class AgentUnavailable extends StatelessWidget {
+  const AgentUnavailable({super.key, this.name = '', required this.onBack});
+  final String name;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => DeskNote(
+      'Agent unavailable',
+      '${name.isEmpty ? 'It' : name} was removed, or this machine no longer has it.',
+      action: DeskRetry(label: 'Back', onTap: onBack));
+}
 
 /// One row of the panel's Set up section.
 class AgentSettingRow {
@@ -62,11 +77,15 @@ class AgentPanelBody extends StatefulWidget {
     this.onModel,
     this.menu,
     this.onThreads,
+    this.onRetryAgent,
   });
 
   /// Set when the panel's header shows More.
   final AgentPanelMenu? menu;
   final VoidCallback? onThreads;
+
+  /// Set when the agent's own record did not load.
+  final VoidCallback? onRetryAgent;
 
   /// Lead's session, for its model and cold-resume rows.
   final String? sessionId;
@@ -119,6 +138,9 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   /// What the last load could not get.
   Set<String> _failed = const {};
 
+  /// What has been loaded at least once, so an empty answer means none.
+  final _known = <String>{};
+
   bool get _lead => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
 
   @override
@@ -146,6 +168,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
       _sessions = const [];
       _wake = null;
       _failed = const {};
+      _known.clear();
     }
     if (old.agentId != widget.agentId ||
         old.agent?.presence?.state != widget.agent?.presence?.state ||
@@ -175,6 +198,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     setState(() {
       _loaded = true;
       _failed = failed;
+      _known.addAll({'tasks', 'sessions', 'wake'}.difference(failed));
       // A failed part keeps what was last loaded.
       if (tasks != null) _tasks = tasks;
       if (sessions != null) _sessions = sessions;
@@ -216,13 +240,16 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
       _failed.contains('tasks') || _failed.contains('sessions');
 
   List<Widget> _notLoaded() => [
+        if (widget.onRetryAgent != null)
+          DeskLineNote("Couldn't load this agent's details",
+              action: DeskAct('Retry', onTap: widget.onRetryAgent!)),
         if (!_loaded)
           const DeskLate(child: DeskLineLoading('Loading activity'))
         else if (_unknown)
-          DeskLineNote('Could not load activity',
+          DeskLineNote("Couldn't load activity",
               action: DeskAct('Retry', onTap: _load))
         else if (_failed.contains('wake'))
-          DeskLineNote('Could not load the next wake',
+          DeskLineNote("Couldn't load the next wake",
               action: DeskAct('Retry', onTap: _load)),
       ];
 
@@ -263,7 +290,8 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   List<Widget> _workingOn() {
     final all = agentWorkingOn(_sessions, widget.agentId);
     final more = all.length - 3;
-    return _section('Working on', [
+    return _section(
+        _failed.contains('sessions') ? 'Last seen working on' : 'Working on', [
       for (final s in _allSessions ? all : all.take(3))
         DeskLinkLine(
           key: ValueKey('working-${s.id}'),
@@ -365,7 +393,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   }
 
   List<Widget> _today() {
-    if (!_lead || !_loaded || _failed.contains('tasks')) return const [];
+    if (!_lead || !_known.contains('tasks')) return const [];
     final now = DateTime.now();
     final flight =
         _tasks.where((t) => t.status == TaskStatus.inProgress).length;
