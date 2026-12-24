@@ -11,6 +11,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/cold_strip.dart';
 import 'package:snippet/composer/composer_attachments.dart';
+import 'package:snippet/composer/composer_queue.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
@@ -300,6 +301,41 @@ void main() {
       {'path': '/u/1.csv'},
     ]);
   });
+
+  testWidgets('a phone edit brings back files and keeps what is being written',
+      (t) async {
+    final key = Drafts.keyFor(_url, 'p');
+    addTearDown(() => Drafts.instance.save(key, const Draft()));
+    await _open(t, 'p');
+    await t.enterText(find.byType(TextField), 'half a thought');
+    await t.pump();
+    _attach.controller.add(jsonEncode({
+      'wire': 'snapshot',
+      'session_id': 'p',
+      'status': 'running',
+      'events': const [],
+      'queued_inputs': [
+        {'id': 'a', 'text': 'see these\n[attached file — read it at this exact path: /u/0.csv]'}
+      ],
+    }));
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(milliseconds: 200));
+    await t.tap(find.descendant(
+        of: find.byType(ComposerQueueList),
+        matching: find.byWidgetPredicate(
+            (w) => w is AppIcon && w.name == 'more-horizontal')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.text('Edit'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_text(t), 'see these\n\nhalf a thought');
+    expect([
+      for (final f in t.widgetList<ComposerAttachmentTile>(
+          find.byType(ComposerAttachmentTile)))
+        f.name
+    ], ['0.csv']);
+  }, on: TargetPlatform.android);
 
   testWidgets('each session keeps its own draft', (t) async {
     await _open(t, 'a');

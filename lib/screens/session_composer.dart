@@ -362,28 +362,22 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   void _editQueued(String id) {
     final item = _stillQueued(id);
     if (item == null) return;
-    final cleanText = _queuedText(item.text);
-    if (kMobile) {
-      _input.text = cleanText;
-      _input.selection = TextSelection.collapsed(offset: cleanText.length);
-    } else {
-      final files = parseAttachmentMarkers(item.text);
-      if (_fileAttachmentCount + files.length > maxMessageAttachments) {
-        _toast('Remove files from the message box first. '
-            'A message carries up to $maxMessageAttachments.');
-        return;
-      }
-      _putBackText(cleanText);
-      _attachments.addAll([
-        for (final f in files)
-          _Attachment.fromDraft(DraftAttachment(
-              name: f.name,
-              isImage: f.isImage,
-              isAudio: f.isAudio,
-              voiceNote: f.voiceNote,
-              remotePath: f.path)),
-      ]);
+    final files = parseAttachmentMarkers(item.text);
+    if (_fileAttachmentCount + files.length > maxMessageAttachments) {
+      _toast('Remove files from the message box first. '
+          'A message carries up to $maxMessageAttachments.');
+      return;
     }
+    _putBackText(_queuedText(item.text));
+    _attachments.addAll([
+      for (final f in files)
+        _Attachment.fromDraft(DraftAttachment(
+            name: f.name,
+            isImage: f.isImage,
+            isAudio: f.isAudio,
+            voiceNote: f.voiceNote,
+            remotePath: f.path)),
+    ]);
     _cancelQueued(id);
     _inputFocus.requestFocus();
   }

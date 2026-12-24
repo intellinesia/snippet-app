@@ -952,7 +952,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// The approval answer that never arrived: its request and its kind.
   ({String request, String kind})? _failedApproval;
 
-  /// Desktop: the question whose answer never arrived.
+  /// The question whose answer never arrived.
   String? _failedAnswer;
 
   /// Whether [decision] answers the approval now on show. One for an earlier
@@ -1080,9 +1080,10 @@ class _SessionScreenState extends State<SessionScreen>
           return;
         }
         final question = _state!.pendingQuestion;
-        if (!kMobile && question != null && lost['kind'] == 'answer') {
+        if (question != null && lost['kind'] == 'answer') {
           setState(() => _failedAnswer = jsonEncode(question));
-          return;
+          // The desktop card says so itself, beside Retry.
+          if (!kMobile) return;
         }
         toast(context, "That didn't reach the session. Try again.",
             danger: true);
@@ -1907,6 +1908,8 @@ class _SessionScreenState extends State<SessionScreen>
         reported == 'waiting_for_input' &&
         _pendingDecision != null &&
         _pendingDecision!['kind'] != 'answer';
+    final answeringQuestion = reported == 'waiting_for_input' &&
+        _pendingDecision?['kind'] == 'answer';
     final allEvents = s?.events ?? const [];
     final events = allEvents;
     if (_transcriptDirty || _transcriptCache == null) {
@@ -2009,9 +2012,14 @@ class _SessionScreenState extends State<SessionScreen>
                                             ),
                                           ), extra: kMobile ? 0 : 2 * S.s20),
                                         if (!widget.readOnly &&
-                                            waiting &&
+                                            (waiting || answeringQuestion) &&
                                             s?.pendingQuestion != null)
-                                          _centerWide(ConstrainedBox(
+                                          // Hidden, not removed, while the answer is on
+                                          // its way: a lost one has to come back filled in.
+                                          Visibility(
+                                              visible: waiting,
+                                              maintainState: true,
+                                              child: _centerWide(ConstrainedBox(
                                             constraints: BoxConstraints(
                                                 maxHeight: barsCap),
                                             child: Padding(
@@ -2053,7 +2061,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                     onSend: _sendDecision),
                                               ),
                                             ),
-                                          )),
+                                          ))),
                                         // Phone: the notice rides the composer, like the cold one.
                                         if (!widget.readOnly &&
                                             _settled &&
