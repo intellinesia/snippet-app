@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../platform.dart';
 
 import '../api.dart';
+import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
 import '../desk/panels/panel_parts.dart';
 import '../desk/panels/record_entry.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
@@ -50,6 +51,9 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
   List<LeadTask> _tasks = const [];
   List<RecurringJob> _jobs = const [];
   bool _loaded = false;
+
+  /// Part of the last load failed, so an empty board proves nothing.
+  bool _failed = false;
   Revalidator? _live;
   _BoardFilter _filter = _BoardFilter.active;
 
@@ -87,19 +91,24 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
   Future<void> _load() async {
     try {
       final o = await widget.client.leadOverview();
-      List<RecurringJob> jobs = const [];
+      List<RecurringJob>? jobs;
       try {
         jobs = await widget.client.recurringJobs();
       } catch (_) {}
       if (!mounted) return;
       setState(() {
         _tasks = o.recentTasks.where((t) => !t.archived).toList();
-        _jobs = jobs.where((j) => j.enabled && j.nextRunAt > 0).toList()
-          ..sort((a, b) => a.nextRunAt.compareTo(b.nextRunAt));
+        _failed = jobs == null;
+        if (jobs != null || kMobile) {
+          _jobs = [
+            for (final j in jobs ?? const <RecurringJob>[])
+              if (j.enabled && j.nextRunAt > 0) j
+          ]..sort((a, b) => a.nextRunAt.compareTo(b.nextRunAt));
+        }
         _loaded = true;
       });
     } catch (_) {
-      if (mounted) setState(() => _loaded = true);
+      if (mounted) setState(() => _loaded = _failed = true);
     }
   }
 
@@ -488,7 +497,10 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
               padding: EdgeInsets.only(bottom: S.s24),
               children: [
                 _headerBar(),
-                if (doing.isEmpty && _jobs.isEmpty && done.isEmpty)
+                if (_failed && !kMobile)
+                  DeskLineNote("Couldn't load all of the task board",
+                      action: DeskAct('Retry', onTap: _load))
+                else if (doing.isEmpty && _jobs.isEmpty && done.isEmpty)
                   const Padding(
                     padding: EdgeInsets.fromLTRB(24, 72, 24, 0),
                     child: TaskEmptyNote(

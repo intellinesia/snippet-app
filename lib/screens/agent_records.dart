@@ -8,6 +8,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../swr.dart';
 import '../crew_widgets.dart';
+import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
 import '../desk/panels/board_groups.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/panels/record_entry.dart';
@@ -904,6 +905,9 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   bool _loading = true;
   bool _more = false;
   bool _loadingMore = false;
+
+  /// Desktop: older entries did not load, so scrolling stops asking.
+  bool _moreFailed = false;
   int _generation = 0;
 
   String? get _query {
@@ -949,6 +953,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
       setState(() {
         _items = page;
         _more = page.length >= _pageSize;
+        _moreFailed = false;
         _error = null;
         _loading = false;
       });
@@ -957,6 +962,8 @@ class _RecordListState<T> extends State<_RecordList<T>> {
       setState(() {
         _error = thrownText(e);
         _loading = false;
+        // What is left answers another search or filter.
+        if (!kMobile) _items = [];
       });
     }
   }
@@ -989,13 +996,16 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   }
 
   void _nearEnd() {
-    if (_scroll.position.extentAfter < 400) _loadMore();
+    if (_scroll.position.extentAfter < 400 && !_moreFailed) _loadMore();
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_more || _items.isEmpty) return;
     final generation = _generation;
-    setState(() => _loadingMore = true);
+    setState(() {
+      _loadingMore = true;
+      _moreFailed = false;
+    });
     try {
       final page = await widget.load(
           before: widget.idOf(_items.last), query: _query, filter: _filter);
@@ -1005,7 +1015,12 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         _more = page.length >= _pageSize;
       });
     } catch (e) {
-      if (mounted) toast(context, thrownText(e), danger: true);
+      if (!mounted || generation != _generation) return;
+      if (kMobile) {
+        toast(context, thrownText(e), danger: true);
+      } else {
+        setState(() => _moreFailed = true);
+      }
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -1231,9 +1246,12 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         itemCount: rows.length + (_more ? 1 : 0),
         itemBuilder: (_, i) => i < rows.length
             ? rows[i]
-            : const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: Spinner(size: 16))),
+            : _moreFailed
+                ? DeskLineNote("Couldn't load older entries",
+                    action: DeskAct('Retry', onTap: _loadMore))
+                : const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: Spinner(size: 16))),
       );
     }
     final rows = _rows();
