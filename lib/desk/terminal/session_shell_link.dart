@@ -47,7 +47,7 @@ class SessionShellLink {
   void _connect() {
     if (_closed) return;
     try {
-      final ch = client.attach(sessionId);
+      final ch = client.attach(sessionId, inventory: true);
       _channel = ch;
       _sub = ch.stream.listen(_onFrame,
           onError: (_) => _again(), onDone: _again, cancelOnError: true);

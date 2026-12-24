@@ -471,6 +471,8 @@ void main() {
         await list(t, shells);
         await snapshot(t);
         expect(host()?.terms ?? const [], isEmpty);
+        expect(at('/attach').uri.queryParameters['term_inventory'],
+            on == TargetPlatform.linux ? '1' : null);
         expect(at('/attach').ops.where((o) => !o.startsWith('null')), isEmpty);
       });
     }
@@ -499,6 +501,7 @@ void main() {
       view().onResize(90, 20);
       await t.pump(const Duration(milliseconds: 1000));
       expect(at('/attach'), isNot(was));
+      expect(at('/attach').uri.queryParameters['term_inventory'], '1');
       expect(host()!.attached, isFalse);
       await list(t, shells);
       expect(host()!.attached, isTrue);
@@ -526,6 +529,7 @@ void main() {
     await open(t, sessions: [session(term)]);
     await t.tap(find.byKey(const ValueKey('terminal-session:s1:0')));
     await t.pump(const Duration(milliseconds: 200));
+    expect(at('/attach').uri.queryParameters['term_inventory'], '1');
     await list(t, [
       {'id': '0', 'alive': true}
     ]);
