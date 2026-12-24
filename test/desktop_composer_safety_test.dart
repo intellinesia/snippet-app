@@ -8,12 +8,14 @@ import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/cold_strip.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -210,11 +212,14 @@ void main() {
     }
 
     Future<void> openSecond(WidgetTester t) async {
+      resetToastsForTest();
       addTearDown(
           () => Drafts.instance.save(Drafts.keyFor(_url, 'm'), const Draft()));
       await _open(t, 'm');
       await queue(t, ['a', 'b', 'c']);
-      await t.tap(find.byWidgetPredicate((w) => w is AppIcon && w.name == 'more-horizontal').at(1));
+      await t.tap(find
+          .byWidgetPredicate((w) => w is AppIcon && w.name == 'more-horizontal')
+          .at(1));
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
     }
@@ -261,6 +266,39 @@ void main() {
         expect(find.text('That message is no longer waiting.'), findsOneWidget);
       }, on: TargetPlatform.android);
     }
+  });
+
+  testWidgets('editing a queued message brings its files back', (t) async {
+    final key = Drafts.keyFor(_url, 'q');
+    void draft(int files) => Drafts.instance.save(
+        key,
+        Draft(text: 'see these', attachments: [
+          for (var i = 0; i < files; i++)
+            DraftAttachment(name: '$i.csv', remotePath: '/u/$i.csv')
+        ]));
+    addTearDown(() => Drafts.instance.save(key, const Draft()));
+    draft(2);
+    await _open(t, 'q');
+    await t.tap(find.byType(TextField));
+    await t.pump();
+    await _enter(t);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ComposerAttachmentTile), findsNothing);
+    await t.tap(find.byTooltip('Edit queued message'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(_text(t), 'see these');
+    expect([
+      for (final f
+          in t.widgetList<ComposerAttachmentTile>(
+              find.byType(ComposerAttachmentTile)))
+        f.name
+    ], ['0.csv', '1.csv']);
+    expect(_attach.sent.last['kind'], 'unqueue');
+    await _enter(t);
+    expect(_attach.sent.last['attachments'], [
+      {'path': '/u/0.csv'},
+      {'path': '/u/1.csv'},
+    ]);
   });
 
   testWidgets('each session keeps its own draft', (t) async {

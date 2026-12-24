@@ -183,7 +183,6 @@ class _HomeComposerState extends State<HomeComposer> {
       quietCapsule: true,
       voice: _voice,
       listen: _attachments,
-      recipient: widget.agentName,
       attachments: () => _attachments.isNotEmpty
           ? _attachments.buildBar(context,
               onInsertText: (t) => appendToInput(_input, t))

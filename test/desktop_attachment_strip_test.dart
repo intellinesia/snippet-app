@@ -201,14 +201,12 @@ void main() {
       expect(find.text('Remove a file to add this recording'), findsOneWidget);
       DeskButton action(String name) =>
           t.widget<DeskButton>(find.widgetWithText(DeskButton, name));
-      expect(action('Send').onTap, isNull);
-      expect(action('Add more').onTap, isNull);
+      expect(action('Done').onTap, isNull);
       await t.tap(find.byWidgetPredicate(
           (w) => w is DeskPress && w.label == 'Remove 0.zip'));
       await t.pumpAndSettle();
       expect(find.byType(ComposerAttachmentTile), findsNWidgets(7));
-      expect(action('Send').onTap, isNotNull);
-      expect(action('Add more').onTap, isNotNull);
+      expect(action('Done').onTap, isNotNull);
       expect(voice.bytes, [1, 2]);
       await t.pumpWidget(const SizedBox());
     } finally {

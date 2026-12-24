@@ -1143,6 +1143,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         onToast: (msg, {bool danger = false}) {
           if (mounted) toast(context, msg, danger: danger);
         },
+        onConfirmTake: _attachVoiceBytes,
       );
 
   late final ThreadComposerKit _kit = ThreadComposerKit(

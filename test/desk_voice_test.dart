@@ -6,7 +6,7 @@ import 'package:snippet/theme.dart';
 
 void main() {
   testWidgets(
-      'review at 200% in a 520px reader keeps seeking and Send in reach',
+      'review at 200% in a 520px reader keeps seeking and Done in reach',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     try {
@@ -24,38 +24,33 @@ void main() {
                             width: 472,
                             child: DeskVoiceCard(
                               recording: recording,
-                              sending: false,
                               playing: false,
-                              label: 'Voice note',
-                              time: recording ? '0:28' : '0:00 / 0:28',
+                              time: '0:28',
                               wave: const SizedBox.expand(),
                               onDiscard: () => taps.add('discard'),
                               onPlay: () => taps.add('play'),
-                              onStop: () => taps.add('stop'),
-                              onSend: () => taps.add('send'),
-                              onMore: () => taps.add('more'),
+                              onDone: () => taps.add('done'),
                               onSeek: (f) => fraction = f,
                             )))))));
         final seek = find.byKey(const ValueKey('voice-seek'));
         expect(t.takeException(), isNull);
         if (recording) {
           expect(seek, findsNothing);
-          await t.tap(find.text('Stop'));
+          await t.tap(find.text('Done'));
         } else {
-          expect(find.text('Stop'), findsNothing);
           final track = t.getRect(seek);
           expect(track.width, greaterThanOrEqualTo(28));
           await t.tapAt(track.center);
           expect(fraction, closeTo(.5, .01));
           await t.tap(find.byTooltip('Play'));
-          for (final action in ['Add more', 'Cancel', 'Send']) {
-            expect(
-                t.getTopLeft(find.text(action)).dy, greaterThan(track.bottom));
+          for (final action in ['Cancel', 'Done']) {
+            expect(t.getTopLeft(find.text(action)).dx,
+                greaterThanOrEqualTo(track.right));
             await t.tap(find.text(action));
           }
         }
       }
-      expect(taps, ['stop', 'play', 'more', 'discard', 'send']);
+      expect(taps, ['done', 'play', 'discard', 'done']);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

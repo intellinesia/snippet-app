@@ -45,7 +45,6 @@ class ChatComposer extends StatelessWidget {
     this.sending = false,
     this.fileCount = 0,
     this.uploading = false,
-    this.recipient = '',
     this.onRecordMore,
     this.above = const [],
     this.attachments,
@@ -108,9 +107,6 @@ class ChatComposer extends StatelessWidget {
   final bool sending;
   final int fileCount;
   final bool uploading;
-
-  /// Who a voice note is for, named on the desktop recorder.
-  final String recipient;
 
   /// Attach this take and record another; defaults to the controller's own.
   final VoidCallback? onRecordMore;
@@ -414,9 +410,7 @@ class ChatComposer extends StatelessWidget {
                             ? VoiceNoteRecorderStrip(
                                 controller: voice,
                                 atLimit: fileCount >= 8,
-                                uploading: uploading,
                                 sending: sending,
-                                recipient: recipient,
                                 onSend: onSend,
                                 onMore: onRecordMore ??
                                     () => unawaited(voice.recordMore()),
