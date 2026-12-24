@@ -25,6 +25,7 @@ import '../screens/agent_profile_panel.dart' show showAgentProfileSettings;
 import '../desktop_layout.dart' show SettingsHeader;
 import '../screens/memory_screen.dart' show MemoryScreen;
 import '../screens/open_threads_screen.dart';
+import '../desk/desk_confirm.dart' show confirmDesk;
 import '../desk/desk_faces.dart' show DeskFaces;
 import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
@@ -314,8 +315,13 @@ class AgentInfoPanel extends StatefulWidget {
     this.sessionId,
     this.onModel,
     this.onOpenSession,
+    this.onPage,
+    this.menu,
   });
 
+  /// Opens one of the agent's pages in this panel, by its action name.
+  final void Function(String action)? onPage;
+  final AgentPanelMenu? menu;
   final String? sessionId;
   final VoidCallback? onModel;
   final void Function(SessionInfo s)? onOpenSession;
@@ -477,12 +483,18 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     final agent = _agentNow;
     if (agent == null) return;
     final name = agent.humanName;
-    final ok = await confirmAction(ctx,
-        title: 'Delete $name?',
-        body:
-            'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
-        confirmLabel: 'Delete agent',
-        typedName: name);
+    final ok = kMobile
+        ? await confirmAction(ctx,
+            title: 'Delete $name?',
+            body:
+                'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
+            confirmLabel: 'Delete agent',
+            typedName: name)
+        : await confirmDesk(context,
+            title: 'Delete $name?',
+            body: 'Its identity and notes are deleted for good.',
+            keep: 'Keep agent',
+            act: 'Delete agent');
     if (!ok || !mounted) return;
     try {
       await widget.client.deleteAgent(agent.id);
@@ -774,7 +786,10 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
             (profile.isNotEmpty ? profile : 'Routing default');
     final used = widget.contextUsed, window = widget.contextWindow;
     final known = window > 0 && used > 0;
+    final page = widget.onPage;
     return AgentPanelBody(
+      menu: widget.menu,
+      onThreads: page == null ? null : () => page('threads'),
       sessionId: widget.sessionId,
       onModel: widget.onModel,
       onOpenSession: widget.onOpenSession,
@@ -787,13 +802,15 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       settings: [
         if (own)
           AgentSettingRow(
-              'machine',
-              'Model and context',
-              () => showAgentProfileSettings(ctx,
-                  client: widget.client,
-                  agent: agent,
-                  name: widget.name,
-                  onChanged: widget.onChanged),
+              'cpu',
+              'Model',
+              () => page != null
+                  ? page('model')
+                  : showAgentProfileSettings(ctx,
+                      client: widget.client,
+                      agent: agent,
+                      name: widget.name,
+                      onChanged: widget.onChanged),
               value: profile.isEmpty ? 'Default' : profile),
         if (mc && widget.onAutonomy != null)
           AgentSettingRow('activity', 'Automated wakes', widget.onAutonomy!),
@@ -801,11 +818,13 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
           AgentSettingRow(
               'wakes',
               'Wakes and reporting',
-              () => showAgentWakeSettings(ctx,
-                  client: widget.client,
-                  owner: widget.agentId,
-                  name: widget.name,
-                  onChanged: widget.onChanged)),
+              () => page != null
+                  ? page('wakes')
+                  : showAgentWakeSettings(ctx,
+                      client: widget.client,
+                      owner: widget.agentId,
+                      name: widget.name,
+                      onChanged: widget.onChanged)),
         AgentSettingRow(
             'bell',
             'How it reaches you',
@@ -843,8 +862,10 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       onMemory: () => _openMemory(ctx),
       onTasks: () => _openTasks(ctx),
       onDesk: widget.onOpenDesk,
-      onNickname: own ? () => _editNickname(ctx) : null,
-      onPicture: () => _openAppearance(ctx),
+      onNickname: !own
+          ? null
+          : () => page != null ? page('nickname') : _editNickname(ctx),
+      onPicture: () => page != null ? page('appearance') : _openAppearance(ctx),
       paused: own && _paused,
       onPause: own ? _togglePause : null,
       onDelete: own ? () => _deleteAgent(ctx) : null,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../desk/desk_tip.dart';
@@ -13,6 +14,7 @@ import '../desk/desk_note.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../desk_tokens.dart';
+import '../chat/agent_panel_body.dart' show AgentPanelMenu;
 import '../chat/chat_info.dart' show AgentInfoPanel, AgentPageButton;
 import '../platform.dart';
 import 'agent_appearance.dart';
@@ -41,6 +43,8 @@ const agentPanelPages = [
   'reach',
   'tasks',
   'model',
+  'nickname',
+  'appearance',
 ];
 
 String _pageTitle(String action) => switch (action) {
@@ -53,8 +57,8 @@ String _pageTitle(String action) => switch (action) {
       'reach' => 'Reach',
       'tasks' => 'Tasks',
       'model' => 'Models and context',
-      'nickname' => 'Nickname',
-      _ => 'Appearance',
+      'nickname' => 'Rename',
+      _ => 'Change picture',
     };
 
 Widget _agentTabPage(String title, Widget child, {bool headed = false}) =>
@@ -317,9 +321,9 @@ class _NicknamePageState extends State<_NicknamePage> {
   }
 }
 
-/// The desktop right panel of an agent tab: the iMessage-style info page, then
-/// one closable tab per page opened from it ([readouts], scoped to this tab).
-class AgentSidePanel extends StatelessWidget {
+/// The desktop right panel of an agent tab: the About page, or one page opened
+/// from it ([readouts], scoped to this tab).
+class AgentSidePanel extends StatefulWidget {
   const AgentSidePanel({
     super.key,
     required this.client,
@@ -367,8 +371,22 @@ class AgentSidePanel extends StatelessWidget {
   final ValueChanged<RightTab>? onCloseReadout;
   final VoidCallback? onClearReadout;
 
+  @override
+  State<AgentSidePanel> createState() => _AgentSidePanelState();
+}
+
+class _AgentSidePanelState extends State<AgentSidePanel> {
+  final _menu = AgentPanelMenu();
+  final _keys = FocusNode(debugLabel: 'agent panel');
+
+  @override
+  void dispose() {
+    _keys.dispose();
+    super.dispose();
+  }
+
   RightTab? get _reading =>
-      readouts.where((r) => r.key == activeReadout).firstOrNull;
+      widget.readouts.where((r) => r.key == widget.activeReadout).firstOrNull;
 
   Widget _seg(String text, bool on, VoidCallback onTap,
       {VoidCallback? onClose}) {
@@ -409,59 +427,63 @@ class AgentSidePanel extends StatelessWidget {
     );
   }
 
-  /// About, then each opened page, plus and close.
-  Widget _tabRow(BuildContext context, RightTab? reading) => DeskPanelHeader(
-        key: const ValueKey('agent-panel-tabs'),
-        tabs: [
-          DeskPanelTab(
-              label: 'About',
-              selected: reading == null,
-              onTap: reading == null ? null : onClearReadout),
-          for (final r in readouts)
-            DeskPanelTab(
-                key: ValueKey('agent-panel-tab-${r.key}'),
-                label: r.label,
-                selected: r.key == reading?.key,
-                onTap: () => onSelectReadout?.call(r),
-                onClose: () => onCloseReadout?.call(r)),
-        ],
-        onAdd: _addMenu,
-        onClose: onHide,
+  /// What the panel shows, with Back while it is a page under About.
+  Widget _head(RightTab? reading) => PanelTitleBar(
+        key: const ValueKey('agent-panel-head'),
+        title: reading?.label ?? 'About',
+        onBack: reading == null ? null : _back,
+        onMore: _more,
+        onClose: widget.onHide,
       );
 
-  void _addMenu(BuildContext ctx) {
-    final lead = agentId == 'lead';
+  void _back() {
+    final open = _reading;
+    if (open != null) widget.onCloseReadout?.call(open);
+    widget.onClearReadout?.call();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keys.requestFocus();
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    if (_reading == null) return KeyEventResult.ignored;
+    _back();
+    return KeyEventResult.handled;
+  }
+
+  /// What can be done with the agent, then the pages About has no row for.
+  void _more(BuildContext ctx) {
+    final lead = widget.agentId == 'lead';
+    final own = _menu.entries?.call() ?? const <PaneAddEntry>[];
     PaneAddEntry e(String action, String icon, String label) => PaneAddEntry(
         icon: icon,
         label: label,
-        checked: readouts.any((r) => r.label == label),
-        onTap: () => onAction(action));
-    showPaneAddMenu(
-      ctx,
-      title: agentName,
-      views: [
+        checked: _reading?.label == label,
+        onTap: () => widget.onAction(action));
+    final pages = [
+      if (_reading != null) ...[
         if (!lead) e('inbox', 'inbox', 'Inbox'),
-        if (!lead) e('board', 'kanban', 'Board'),
-        e('memory', 'book', 'Memory'),
-        if (lead)
-          e('autonomy', 'activity', 'Automated wakes')
-        else
-          e('wakes', 'clock', 'Wakes'),
-        if (!lead) e('threads', 'list-checks', 'Open threads'),
-        e('reach', 'bell', 'Reach'),
-        if (lead) e('tasks', 'task', 'Tasks'),
+        if (!lead) e('board', 'board', 'Board'),
+        e('memory', 'memory', 'Memory'),
+        e('tasks', 'tasks', 'Tasks'),
       ],
-      crew: [
-        if (!lead)
-          PaneAddEntry(
-              icon: 'layers',
-              label: 'Desk work',
-              onTap: () => onAction('desk')),
-        if (onAllSessions != null)
-          PaneAddEntry(
-              icon: 'message', label: 'Sessions', onTap: onAllSessions!),
-      ],
-    );
+      if (lead)
+        e('autonomy', 'activity', 'Automated wakes')
+      else
+        e('wakes', 'wakes', 'Wakes'),
+      if (!lead) e('threads', 'list', 'Open threads'),
+      e('reach', 'bell', 'Reach'),
+      if (widget.onAllSessions != null)
+        PaneAddEntry(
+            icon: 'sessions', label: 'Sessions', onTap: widget.onAllSessions!),
+    ];
+    showPaneAddMenu(ctx,
+        title: widget.agentName,
+        views: own.isEmpty ? pages : own,
+        pages: own.isEmpty ? const [] : pages);
   }
 
   @override
@@ -470,8 +492,8 @@ class AgentSidePanel extends StatelessWidget {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!kMobile) _tabRow(context, reading),
-        if (kMobile && readouts.isNotEmpty)
+        if (!kMobile) _head(reading),
+        if (kMobile && widget.readouts.isNotEmpty)
           Container(
             height: 46,
             padding: EdgeInsets.fromLTRB(S.of(10), 0, S.s8, 0),
@@ -479,51 +501,58 @@ class AgentSidePanel extends StatelessWidget {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
-                _seg('Info', reading == null, () => onClearReadout?.call()),
-                for (final r in readouts)
+                _seg('Info', reading == null, () => widget.onClearReadout?.call()),
+                for (final r in widget.readouts)
                   _seg(r.label, r.key == reading?.key,
-                      () => onSelectReadout?.call(r),
-                      onClose: () => onCloseReadout?.call(r)),
+                      () => widget.onSelectReadout?.call(r),
+                      onClose: () => widget.onCloseReadout?.call(r)),
               ]),
             ),
           ),
         Expanded(
-          child: reading != null && readoutBody != null
-              ? readoutBody!(reading)
+          child: reading != null && widget.readoutBody != null
+              ? widget.readoutBody!(reading)
               : AgentInfoPanel(
-                  key: ValueKey('agent-info-$agentId'),
-                  client: client,
-                  agentId: agentId,
-                  name: agentName,
-                  agent: agent,
+                  key: ValueKey('agent-info-${widget.agentId}'),
+                  client: widget.client,
+                  agentId: widget.agentId,
+                  name: widget.agentName,
+                  agent: widget.agent,
                   docked: true,
                   // Lead has no inbox or board of its own.
                   onOpenInbox:
-                      agentId == 'lead' ? null : () => onAction('inbox'),
+                      widget.agentId == 'lead' ? null : () => widget.onAction('inbox'),
                   onOpenBoard:
-                      agentId == 'lead' ? null : () => onAction('board'),
-                  onOpenDesk: () => onAction('desk'),
-                  onOpenMemory: () => onAction('memory'),
-                  onOpenReach: () => onAction('reach'),
-                  onOpenTasks: () => onAction('tasks'),
-                  onClose: onHide,
-                  contextUsed: contextUsed,
-                  contextWindow: contextWindow,
-                  onCompact: onCompact,
-                  onAutonomy: onAutonomy,
-                  sessionId: sessionId,
-                  onModel: onModel,
-                  onOpenSession: onOpenSession,
+                      widget.agentId == 'lead' ? null : () => widget.onAction('board'),
+                  onOpenDesk: () => widget.onAction('desk'),
+                  onOpenMemory: () => widget.onAction('memory'),
+                  onOpenReach: () => widget.onAction('reach'),
+                  onOpenTasks: () => widget.onAction('tasks'),
+                  onClose: widget.onHide,
+                  contextUsed: widget.contextUsed,
+                  contextWindow: widget.contextWindow,
+                  onCompact: widget.onCompact,
+                  onAutonomy: widget.onAutonomy,
+                  sessionId: widget.sessionId,
+                  onModel: widget.onModel,
+                  onOpenSession: widget.onOpenSession,
+                  onPage: kMobile ? null : widget.onAction,
+                  menu: _menu,
                 ),
         ),
       ],
     );
     if (kMobile) return body;
-    return Container(
-      decoration: BoxDecoration(
-          color: AppColors.surface1,
-          border: Border(left: BorderSide(color: AppColors.border))),
-      child: body,
+    return Focus(
+      focusNode: _keys,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: Container(
+        decoration: BoxDecoration(
+            color: AppColors.surface1,
+            border: Border(left: BorderSide(color: AppColors.border2))),
+        child: body,
+      ),
     );
   }
 }

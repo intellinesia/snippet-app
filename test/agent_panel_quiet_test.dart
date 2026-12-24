@@ -150,12 +150,11 @@ Future<void> _pump(WidgetTester t, {String state = 'idle'}) async {
 }
 
 void main() {
-  testWidgets('panel never presents quiet or working presence', (t) async {
+  testWidgets('panel never presents presence prose', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await _pump(t, state: 'working');
     expect(find.textContaining('Quiet'), findsNothing);
     expect(find.text(_detail), findsNothing);
-    expect(find.text('Working'), findsNothing);
     expect(find.text('Working on'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -218,13 +217,12 @@ void main() {
       ),
     ));
     await t.pumpAndSettle();
-    expect(find.text("Couldn't load sessions"), findsOneWidget);
-    expect(find.text("Couldn't load tasks"), findsNothing);
+    expect(find.text("Couldn't load activity"), findsOneWidget);
 
     client.down = false;
     await t.tap(find.text('Retry'));
     await t.pumpAndSettle();
-    expect(find.text("Couldn't load sessions"), findsNothing);
+    expect(find.text("Couldn't load activity"), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -243,7 +241,7 @@ void main() {
     client.down = true;
     await t.pumpWidget(_about(client, _agent(state: 'waiting')));
     await _frames(t);
-    expect(find.text("Couldn't load sessions"), findsOneWidget);
+    expect(find.text("Couldn't load activity"), findsOneWidget);
     expect(find.text('Last seen working on'), findsOneWidget);
     expect(find.textContaining('Job '), findsNWidgets(5));
     debugDefaultTargetPlatformOverride = null;
@@ -257,7 +255,7 @@ void main() {
     expect(find.text('Tasks today'), findsNothing);
     expect(find.text('Next wake'), findsNothing);
     await _frames(t);
-    expect(find.text("Couldn't load tasks"), findsOneWidget);
+    expect(find.text("Couldn't load activity"), findsOneWidget);
     expect(find.text('Tasks today'), findsNothing);
     expect(find.text('Off'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
@@ -319,7 +317,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('working on is every live session the agent runs, latest first', () {
+  test('working on is every live session the agent runs, longest first', () {
     SessionInfo s(String id, String agent, String status, int at) =>
         SessionInfo.fromJson({
           'id': id,
@@ -334,7 +332,7 @@ void main() {
       s('idle', 'a', 'idle', 30),
       s('other', 'b', 'running', 40),
     ];
-    expect(agentWorkingOn(all, 'a').map((s) => s.id), ['new', 'old']);
+    expect(agentWorkingOn(all, 'a').map((s) => s.id), ['old', 'new']);
     expect(agentWorkingOn(all, 'c'), isEmpty);
   });
 }
