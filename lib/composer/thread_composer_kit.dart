@@ -63,6 +63,19 @@ class ThreadComposerKit {
     attachments.addListener(_onAttachments);
   }
 
+  /// Puts back a message that could not be sent, ahead of anything written
+  /// since, so neither is lost.
+  void putBack(Draft sent) {
+    final all = joinDraftText(sent.text, input.text);
+    _restoring = true;
+    input.value = TextEditingValue(
+        text: all, selection: TextSelection.collapsed(offset: all.length));
+    _restoring = false;
+    _lastInput = all;
+    attachments.restore(sent.attachments);
+    _save(now: true);
+  }
+
   String _ids() => attachments.readyDrafts().map((d) => d.id).join('|');
 
   Draft _draft() =>

@@ -352,6 +352,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           if (mounted && !_live) _park();
         });
       }
+      if (next.status != 'running') _stopSettled();
       _setState(() {
         _state = next;
         if (next.status == 'running') _transcriptOpen = true;
@@ -444,7 +445,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
         }
       }
       widget.onMacControls
-          ?.call(() => _send({'kind': 'interrupt'}), _performMacAction);
+          ?.call(_interrupt, _performMacAction);
       // Re-arm (or cancel) the ack watchdog against the new _pending state.
       _armAckWatchdog();
       if (follow) _scheduleBottom();

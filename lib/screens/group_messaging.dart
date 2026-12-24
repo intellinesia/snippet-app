@@ -1615,6 +1615,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     if (typed.isEmpty && _attachments.isEmpty) return;
     setState(() => _sending = true);
     final sentAttachments = _attachments.readyDrafts();
+    final draftKey = _kit.draftKey;
     CoordinationEvent? replyTarget;
     int? clearedRevision;
     String? key;
@@ -1705,7 +1706,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             _attachments.isEmpty &&
             _replyTo == null &&
             !_voice.isActive;
-        if (composerClear) {
+        if (!kMobile) {
+          _kit.putBack(Draft(text: typed, attachments: sentAttachments));
+          if (replyTarget != null) setState(() => _replyTo ??= replyTarget);
+        } else if (composerClear) {
           _input.value = TextEditingValue(
             text: typed,
             selection: TextSelection.collapsed(offset: typed.length),
@@ -1714,6 +1718,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (replyTarget != null) setState(() => _replyTo = replyTarget);
         }
         toast(context, thrownText(e), danger: true);
+      } else if (!kMobile && key != null) {
+        Drafts.instance.putBack(
+            draftKey, Draft(text: typed, attachments: sentAttachments));
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -2782,6 +2789,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               sending: _sending,
               fileCount: _attachments.fileCount,
               uploading: _attachments.isUploading,
+              fileProblem: () => _attachments.problem,
               hasDraft: () =>
                   _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
               canSend: _canSend,

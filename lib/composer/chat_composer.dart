@@ -6,13 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
-import '../desk/desk_tip.dart' show deskShortcut;
+import '../desktop_pick.dart' show maxMessageAttachments;
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'composer_card.dart';
 import 'attachment_tile.dart';
+import 'composer_wait_line.dart';
 import 'voice_note.dart';
 
 /// Desktop transcript column; the composer card uses the same measure.
@@ -61,6 +62,9 @@ class ChatComposer extends StatelessWidget {
     this.besideCard,
     this.hintColor,
     this.quietCapsule = false,
+    this.offline = false,
+    this.stopping = false,
+    this.fileProblem,
   });
 
   final TextEditingController input;
@@ -88,7 +92,8 @@ class ChatComposer extends StatelessWidget {
   /// Desktop: the session's inference profile, beside mic and send.
   final Widget Function(bool compact)? deskModel;
 
-  /// Stop is offered while [running]; [onSteer] is the long-press send.
+  /// Stop is offered while [running]; [onSteer] is the phone's long-press send
+  /// and the desktop's second shortcut.
   final VoidCallback? onStop;
   final VoidCallback? onSteer;
   final bool running;
@@ -127,6 +132,35 @@ class ChatComposer extends StatelessWidget {
   /// Variant C transcript capsule (agent/group chats): flat s2 with a
   /// hairline edge, tonal attach and mic, a bright 48pt send end-cap.
   final bool quietCapsule;
+
+  /// Desktop: nothing can be sent. The screen says so in [above].
+  final bool offline;
+
+  /// Desktop: Stop was pressed and the turn has not ended yet.
+  final bool stopping;
+
+  /// Desktop: why the attached files stop the message from being sent.
+  final ValueGetter<String?>? fileProblem;
+
+  /// Desktop: the one line over the card. What stops the message comes before
+  /// what it answers.
+  Widget? _notice() {
+    if (offline) return null;
+    final problem = fileProblem?.call();
+    if (problem != null) {
+      return ComposerWaitLine(
+          key: const ValueKey('composer-file-problem'),
+          icon: 'alert-circle',
+          text: problem);
+    }
+    if (fileCount >= maxMessageAttachments) {
+      return const ComposerWaitLine(
+          key: ValueKey('composer-file-limit'),
+          icon: 'alert-circle',
+          text: 'Attachment limit reached. Remove a file to add another.');
+    }
+    return banner;
+  }
 
   Map<ShortcutActivator, VoidCallback> get _bindings =>
       shortcuts ??
@@ -225,7 +259,7 @@ class ChatComposer extends StatelessWidget {
       cursorColor: AppColors.fg1,
       onSubmitted: (_) => _submit(),
       style: DeskComposerCard.fieldStyle,
-      decoration: DeskComposerCard.decoration(hint),
+      decoration: DeskComposerCard.decoration(stopping ? 'Stopping' : hint),
     );
     if (fieldWrapper != null) field = fieldWrapper!(field);
     final stop = running && onStop != null && !hasDraft();
@@ -243,24 +277,18 @@ class ChatComposer extends StatelessWidget {
               iconSize: 19,
               onTap: () => unawaited(voice.toggleRecording()))
           : null,
-      action: Row(mainAxisSize: MainAxisSize.min, children: [
-        // Send takes Stop's place while something is typed.
-        if (running && onStop != null && !stop)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ReaderIconButton('stop',
-                key: const ValueKey('composer-stop'),
-                tooltip: 'Stop',
-                shortcut: deskShortcut('.'),
-                iconSize: 17,
-                onTap: onStop),
-          ),
-        DeskSendButton(
-          busy: sending,
-          stop: stop,
-          onTap: stop ? onStop : (canSend() ? onSend : null),
-        ),
-      ]),
+      action: DeskSendButton(
+        busy: sending,
+        stop: stop,
+        steers: running && onSteer != null,
+        onTap: offline
+            ? null
+            : stop
+                ? (stopping ? null : onStop)
+                : canSend() && fileProblem?.call() == null
+                    ? onSend
+                    : null,
+      ),
     );
   }
 
@@ -308,6 +336,7 @@ class ChatComposer extends StatelessWidget {
                 builder: (context, _) {
                   final recording = voice.isActive;
                   final attachmentBar = attachments?.call();
+                  final notice = kMobile ? null : _notice();
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,12 +354,12 @@ class ChatComposer extends StatelessWidget {
                             ...above,
                             // The reply banner is the desktop strip directly
                             // above the card; phone keeps it inside the pill.
-                            if (!kMobile && banner != null)
+                            if (notice != null)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Align(
                                     alignment: Alignment.centerLeft,
-                                    child: banner),
+                                    child: notice),
                               ),
                             if (attachmentBar != null)
                               if (kMobile)
