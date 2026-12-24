@@ -9,7 +9,7 @@ import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_lines.dart';
 import '../desk_press.dart';
-import '../desk_rows.dart' show DeskRaised;
+import '../desk_rows.dart' show DeskRaised, DeskSectionLabel;
 import '../reader/reader_header.dart' show ReaderIconButton;
 import 'wake_words.dart';
 import 'wakes_model.dart';
@@ -136,16 +136,9 @@ class _WakesListState extends State<WakesList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final s in m.sections) ...[
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 28),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-                child: Semantics(
-                  header: true,
-                  child: Text(s.label,
-                      style: deskLineText(size: 12, color: AppColors.fg3)),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: DeskSectionLabel(s.label),
             ),
             for (final e in s.wakes)
               _row(m, e, now,
@@ -208,7 +201,7 @@ class _WakesListState extends State<WakesList> {
                         overflow: TextOverflow.ellipsis,
                         style: sans(14.5,
                             height: 21 / 14.5,
-                            weight: selected ? W.label : null,
+                            weight: W.label,
                             color:
                                 selected ? Desk.onSelected : Desk.listTitle)),
                     Text(sub,

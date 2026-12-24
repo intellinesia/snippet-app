@@ -405,11 +405,8 @@ class _Preview extends StatelessWidget {
     final type = artifactType(card);
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const SizedBox(height: 2),
-        AppIcon(type.icon, size: 28, color: Desk.secondText),
-        const SizedBox(height: 7),
-        Text(type.label,
-            style: sans(13, height: 18 / 13, color: Desk.secondText)),
+        // The line under the card names the type.
+        AppIcon(type.icon, size: 30, color: Desk.secondText),
       ]),
     );
   }

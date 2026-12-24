@@ -5,6 +5,7 @@ import '../../wake_models.dart';
 import '../../widgets.dart';
 import '../desk_lines.dart';
 import '../reader/reader_header.dart';
+import '../reader/reader_markdown.dart' show readerStrong;
 import 'wake_words.dart';
 import 'wakes_model.dart';
 
@@ -128,7 +129,8 @@ class WakeReader extends StatelessWidget {
                       Semantics(
                         header: true,
                         child: Text(wakeTitle(e, owner),
-                            style: wakeTitleStyle()),
+                            style: readerStrong(28,
+                                height: 35 / 28, spacing: -0.028 * 28)),
                       ),
                       if (refused case final no?)
                         Padding(

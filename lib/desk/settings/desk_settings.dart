@@ -493,7 +493,7 @@ class DeskSettingsHeader extends StatelessWidget {
         color: AppColors.fg1);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-          SettingsReadingColumn.side, 12, SettingsReadingColumn.side, 0),
+          SettingsReadingColumn.side, 28, SettingsReadingColumn.side, 0),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
