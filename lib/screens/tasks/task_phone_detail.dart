@@ -180,7 +180,14 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
         body: task?.title ?? '',
         confirmLabel: 'Cancel task',
         danger: false);
-    if (ok && mounted) await _setStatus(TaskStatus.cancelled);
+    if (!ok || !mounted) return;
+    // It can finish while the question is up.
+    final status = task?.status;
+    if (status == TaskStatus.done || status == TaskStatus.cancelled) {
+      toast(context, 'This task has already finished.');
+      return;
+    }
+    await _setStatus(TaskStatus.cancelled);
   }
 
   void _openSession() {
